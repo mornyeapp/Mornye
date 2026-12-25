@@ -4,7 +4,7 @@
   "extensionsStorageKeyringRequired": "Existing extension data needs its original key. Unlock the system keyring once, then enable unsecured storage again. Your data has been preserved.",
   "extensionsStorageKeyConflict": "The local and system keyring keys differ. Storage was not changed and both keys were preserved.",
   "extensionsStorageKeyringUnavailable": "The system keyring is unavailable or locked. Start or unlock it before switching to secure storage. Your local key has been preserved.",
-  "linkFileActionOn": "{action} on {name}",
+  "linkFileActionOn": "{action}（{name}）",
   "@linkFileActionOn": {
     "description": "File operation on a named linked computer",
     "placeholders": {
@@ -16,7 +16,7 @@
       }
     }
   },
-  "linkFileActionsDescription": "Changes apply to music files on {name}. Accepted work continues if this phone disconnects.",
+  "linkFileActionsDescription": "変更は{name}の音楽ファイルに適用されます。受け付けられた処理は、このスマートフォンの接続が切れても続きます。",
   "@linkFileActionsDescription": {
     "placeholders": {
       "name": {
@@ -24,7 +24,7 @@
       }
     }
   },
-  "linkFileDeleteConfirm": "Delete {count} {count, plural, =1{music file} other{music files}} from {name}? This removes the files from that computer's storage.",
+  "linkFileDeleteConfirm": "{name}から{count}個の音楽ファイルを削除しますか？ファイルはそのパソコンのストレージから削除されます。",
   "@linkFileDeleteConfirm": {
     "placeholders": {
       "count": {
@@ -35,11 +35,11 @@
       }
     }
   },
-  "linkFileJobs": "File changes",
+  "linkFileJobs": "ファイルの変更",
   "@linkFileJobs": {
     "description": "Title of the list of edits, conversions and deletions the phone started on the linked computer's music files"
   },
-  "linkFileJobsSubtitle": "Edits, conversions and deletions on {name}",
+  "linkFileJobsSubtitle": "{name}での編集、変換、削除",
   "@linkFileJobsSubtitle": {
     "placeholders": {
       "name": {
@@ -47,11 +47,11 @@
       }
     }
   },
-  "linkFileJobsEmpty": "No file changes yet",
-  "linkFileJobsEmptyMessage": "Edits, conversions and deletions you start on the computer's songs from this phone appear here.",
-  "linkDesktopFileJobsSubtitle": "Changes requested from your phones",
-  "linkDesktopFileJobsEmptyMessage": "Edits, conversions and deletions requested from your phones appear here.",
-  "linkFileJobRequestedBy": "From {name}",
+  "linkFileJobsEmpty": "ファイルの変更はまだありません",
+  "linkFileJobsEmptyMessage": "このスマートフォンからパソコンの曲を編集、変換、削除すると、ここに表示されます。",
+  "linkDesktopFileJobsSubtitle": "スマートフォンからリクエストされた変更",
+  "linkDesktopFileJobsEmptyMessage": "スマートフォンからリクエストされた編集、変換、削除がここに表示されます。",
+  "linkFileJobRequestedBy": "{name}から",
   "@linkFileJobRequestedBy": {
     "placeholders": {
       "name": {
@@ -59,13 +59,13 @@
       }
     }
   },
-  "linkFileJobsView": "View",
+  "linkFileJobsView": "表示",
   "@linkFileJobsView": {
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
-  "linkFileJobsUnsupported": "Update Mornye on your computer to manage its music files from this phone.",
-  "linkFileSelectionOneDevice": "Select songs from one linked computer at a time (up to 100 songs).",
-  "linkFileJobProgress": "{finished} of {total} {total, plural, =1{song} other{songs}}",
+  "linkFileJobsUnsupported": "このスマートフォンからパソコンの音楽ファイルを管理するには、パソコンのMornyeを更新してください。",
+  "linkFileSelectionOneDevice": "一度に選択できるのは、ペアリング済みのパソコン1台の曲だけです（最大100曲）。",
+  "linkFileJobProgress": "{finished}/{total}曲",
   "@linkFileJobProgress": {
     "placeholders": {
       "finished": {
@@ -76,7 +76,7 @@
       }
     }
   },
-  "linkFileJobFailedCount": "{count} failed",
+  "linkFileJobFailedCount": "{count}曲失敗",
   "@linkFileJobFailedCount": {
     "placeholders": {
       "count": {
@@ -84,7 +84,7 @@
       }
     }
   },
-  "linkFileJobFinished": "{action} finished on {name}",
+  "linkFileJobFinished": "{name}で「{action}」が完了しました",
   "@linkFileJobFinished": {
     "placeholders": {
       "action": {
@@ -95,15 +95,15 @@
       }
     }
   },
-  "linkFileDeleting": "Deleting...",
-  "linkFileReading": "Reading tags...",
-  "linkFileSavingCover": "Saving cover art...",
-  "linkFileCancelHint": "Stop after the current song",
-  "linkFileJobCancelled": "Stopped",
-  "linkFileJobQueued": "Queued",
-  "linkFileJobCompleted": "Finished",
-  "linkFileChanged": "The file changed since the preview. Preview it again before saving.",
-  "linkFileOperationFailed": "The operation could not be completed. Check the computer's logs for details.",
+  "linkFileDeleting": "削除中...",
+  "linkFileReading": "タグを読み込み中...",
+  "linkFileSavingCover": "カバー画像を保存中...",
+  "linkFileCancelHint": "処理中の曲が終わったら停止",
+  "linkFileJobCancelled": "停止しました",
+  "linkFileJobQueued": "待機中",
+  "linkFileJobCompleted": "完了",
+  "linkFileChanged": "プレビューの後にファイルが変更されました。保存する前に、もう一度プレビューしてください。",
+  "linkFileOperationFailed": "処理を完了できませんでした。詳しくは、パソコンのログを確認してください。",
   "trackBpm": "BPM",
   "trackMood": "Mood",
   "subsonicAddToLibrary": "Add server to Library",
@@ -4296,15 +4296,15 @@
   "@collectionFoldersTitle": {
     "description": "Library section title for custom folders"
   },
-  "collectionWishlist": "Wishlist",
+  "collectionWishlist": "ウィッシュリスト",
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
-  "collectionLoved": "Loved",
+  "collectionLoved": "お気に入りの曲",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"
   },
-  "collectionFavoriteArtists": "Favorite Artists",
+  "collectionFavoriteArtists": "お気に入りのアーティスト",
   "@collectionFavoriteArtists": {
     "description": "Custom folder for favorite artists"
   },
@@ -4380,7 +4380,7 @@
   "@collectionPlaylistRenamed": {
     "description": "Snackbar after renaming playlist"
   },
-  "collectionWishlistEmptyTitle": "Wishlist is empty",
+  "collectionWishlistEmptyTitle": "ウィッシュリストは空です",
   "@collectionWishlistEmptyTitle": {
     "description": "Wishlist empty state title"
   },
@@ -4388,7 +4388,7 @@
   "@collectionWishlistEmptySubtitle": {
     "description": "Wishlist empty state subtitle"
   },
-  "collectionLovedEmptyTitle": "Loved folder is empty",
+  "collectionLovedEmptyTitle": "お気に入りの曲はまだありません",
   "@collectionLovedEmptyTitle": {
     "description": "Loved empty state title"
   },
@@ -4396,7 +4396,7 @@
   "@collectionLovedEmptySubtitle": {
     "description": "Loved empty state subtitle"
   },
-  "collectionFavoriteArtistsEmptyTitle": "No favorite artists yet",
+  "collectionFavoriteArtistsEmptyTitle": "お気に入りのアーティストはまだいません",
   "@collectionFavoriteArtistsEmptyTitle": {
     "description": "Favorite artists empty state title"
   },
@@ -4420,7 +4420,7 @@
   "@collectionRemoveFromFolder": {
     "description": "Tooltip for removing track from wishlist/loved folder"
   },
-  "collectionAddedToLoved": "\"{trackName}\" added to Loved",
+  "collectionAddedToLoved": "「{trackName}」をお気に入りの曲に追加しました",
   "@collectionAddedToLoved": {
     "description": "Snackbar after adding track to loved folder",
     "placeholders": {
@@ -4429,7 +4429,7 @@
       }
     }
   },
-  "collectionRemovedFromLoved": "\"{trackName}\" removed from Loved",
+  "collectionRemovedFromLoved": "「{trackName}」をお気に入りの曲から削除しました",
   "@collectionRemovedFromLoved": {
     "description": "Snackbar after removing track from loved folder",
     "placeholders": {
@@ -4438,7 +4438,7 @@
       }
     }
   },
-  "collectionAddedToWishlist": "\"{trackName}\" added to Wishlist",
+  "collectionAddedToWishlist": "「{trackName}」をウィッシュリストに追加しました",
   "@collectionAddedToWishlist": {
     "description": "Snackbar after adding track to wishlist",
     "placeholders": {
@@ -4447,7 +4447,7 @@
       }
     }
   },
-  "collectionRemovedFromWishlist": "\"{trackName}\" removed from Wishlist",
+  "collectionRemovedFromWishlist": "「{trackName}」をウィッシュリストから削除しました",
   "@collectionRemovedFromWishlist": {
     "description": "Snackbar after removing track from wishlist",
     "placeholders": {
@@ -4456,7 +4456,7 @@
       }
     }
   },
-  "collectionAddedToFavoriteArtists": "\"{artistName}\" added to Favorite Artists",
+  "collectionAddedToFavoriteArtists": "「{artistName}」をお気に入りのアーティストに追加しました",
   "@collectionAddedToFavoriteArtists": {
     "description": "Snackbar after adding artist to favorite artists",
     "placeholders": {
@@ -4465,7 +4465,7 @@
       }
     }
   },
-  "collectionRemovedFromFavoriteArtists": "\"{artistName}\" removed from Favorite Artists",
+  "collectionRemovedFromFavoriteArtists": "「{artistName}」をお気に入りのアーティストから削除しました",
   "@collectionRemovedFromFavoriteArtists": {
     "description": "Snackbar after removing artist from favorite artists",
     "placeholders": {
@@ -4474,11 +4474,11 @@
       }
     }
   },
-  "trackOptionAddToLoved": "Add to Loved",
+  "trackOptionAddToLoved": "お気に入りの曲に追加",
   "@trackOptionAddToLoved": {
     "description": "Bottom sheet action label - add track to loved folder"
   },
-  "trackOptionRemoveFromLoved": "Remove from Loved",
+  "trackOptionRemoveFromLoved": "お気に入りの曲から削除",
   "@trackOptionRemoveFromLoved": {
     "description": "Bottom sheet action label - remove track from loved folder"
   },
@@ -4486,15 +4486,15 @@
   "@trackOptionAddToWishlist": {
     "description": "Bottom sheet action label - add track to wishlist"
   },
-  "trackOptionRemoveFromWishlist": "ウィッシュから削除",
+  "trackOptionRemoveFromWishlist": "ウィッシュリストから削除",
   "@trackOptionRemoveFromWishlist": {
     "description": "Bottom sheet action label - remove track from wishlist"
   },
-  "artistOptionAddToFavorites": "Add to Favorite Artists",
+  "artistOptionAddToFavorites": "お気に入りのアーティストに追加",
   "@artistOptionAddToFavorites": {
     "description": "Action label - add artist to favorite artists"
   },
-  "artistOptionRemoveFromFavorites": "Remove from Favorite Artists",
+  "artistOptionRemoveFromFavorites": "お気に入りのアーティストから削除",
   "@artistOptionRemoveFromFavorites": {
     "description": "Action label - remove artist from favorite artists"
   },
@@ -4863,7 +4863,7 @@
   "@tooltipAddToPlaylist": {
     "description": "Tooltip for the Add to Playlist button"
   },
-  "snackbarRemovedTracksFromLoved": "{count, plural, =1{Removed 1 track from Loved} other{Removed {count} tracks from Loved}}",
+  "snackbarRemovedTracksFromLoved": "{count}曲をお気に入りの曲から削除しました",
   "@snackbarRemovedTracksFromLoved": {
     "description": "Snackbar after removing multiple tracks from Loved folder",
     "placeholders": {
@@ -4872,7 +4872,7 @@
       }
     }
   },
-  "snackbarAddedTracksToLoved": "{count, plural, =1{Added 1 track to Loved} other{Added {count} tracks to Loved}}",
+  "snackbarAddedTracksToLoved": "{count}曲をお気に入りの曲に追加しました",
   "@snackbarAddedTracksToLoved": {
     "description": "Snackbar after adding multiple tracks to Loved folder",
     "placeholders": {
@@ -7438,15 +7438,15 @@
   "@linkDevicesTitle": {
     "description": "Mornye Link: title and button tooltip of the phone sheet that controls the paired desktop app"
   },
-  "linkConnectionConnected": "Connected",
+  "linkConnectionConnected": "接続済み",
   "@linkConnectionConnected": {
     "description": "Mornye Link: the phone is connected to the paired desktop"
   },
-  "linkConnectionConnecting": "Connecting",
+  "linkConnectionConnecting": "接続中",
   "@linkConnectionConnecting": {
     "description": "Mornye Link: the phone is connecting to the paired desktop"
   },
-  "linkConnectionDisconnected": "Not connected",
+  "linkConnectionDisconnected": "未接続",
   "@linkConnectionDisconnected": {
     "description": "Mornye Link: the paired desktop cannot be reached"
   },
@@ -7454,7 +7454,7 @@
   "@linkThisPhone": {
     "description": "Mornye Link: the phone's own row in the Devices sheet; choosing it plays music here again"
   },
-  "linkPlayingOn": "Playing on {name}",
+  "linkPlayingOn": "{name}で再生中",
   "@linkPlayingOn": {
     "description": "Mornye Link: shown in the player while the paired desktop plays in the phone's place",
     "placeholders": {
@@ -7463,7 +7463,7 @@
       }
     }
   },
-  "linkDesktopDownloads": "Downloads on {name}",
+  "linkDesktopDownloads": "{name}のダウンロード",
   "@linkDesktopDownloads": {
     "description": "Mornye Link: heading of the paired desktop's download queue",
     "placeholders": {
@@ -7472,7 +7472,7 @@
       }
     }
   },
-  "linkHandoffStarted": "Playing on {name}",
+  "linkHandoffStarted": "{name}で再生中",
   "@linkHandoffStarted": {
     "description": "Mornye Link: the paired desktop took over the phone's queue",
     "placeholders": {
@@ -7481,7 +7481,7 @@
       }
     }
   },
-  "linkHandoffSending": "Sending this song to {name}...",
+  "linkHandoffSending": "この曲を{name}に送信中...",
   "@linkHandoffSending": {
     "description": "Mornye Link: the phone uploads the current song, which the paired desktop lacks, before it plays there",
     "placeholders": {
@@ -7490,7 +7490,7 @@
       }
     }
   },
-  "linkHandoffMissing": "Playing on {name}. Not found there: {titles}",
+  "linkHandoffMissing": "{name}で再生中です。見つからない曲：{titles}",
   "@linkHandoffMissing": {
     "description": "Mornye Link: the paired desktop took over the phone's queue but lacks some tracks, listed by title",
     "placeholders": {
@@ -7502,7 +7502,7 @@
       }
     }
   },
-  "linkHandoffNotFound": "{name} has none of these tracks",
+  "linkHandoffNotFound": "これらの曲は{name}にありません",
   "@linkHandoffNotFound": {
     "description": "Mornye Link: the paired desktop has none of the tracks in the phone's queue",
     "placeholders": {
@@ -7511,11 +7511,11 @@
       }
     }
   },
-  "linkHandoffNothingPlaying": "Nothing is playing on this phone",
+  "linkHandoffNothingPlaying": "このスマートフォンでは何も再生されていません",
   "@linkHandoffNothingPlaying": {
     "description": "Mornye Link: Play on desktop needs a track playing on the phone"
   },
-  "linkContinueSkipped": "Not on this phone: {titles}",
+  "linkContinueSkipped": "このスマートフォンにない曲：{titles}",
   "@linkContinueSkipped": {
     "description": "Mornye Link: tracks of the desktop queue the phone could not play, listed by title",
     "placeholders": {
@@ -7524,11 +7524,11 @@
       }
     }
   },
-  "linkContinueNotFound": "None of these tracks are on this phone",
+  "linkContinueNotFound": "これらの曲はこのスマートフォンにありません",
   "@linkContinueNotFound": {
     "description": "Mornye Link: the phone has none of the tracks of the desktop queue"
   },
-  "linkRequestFailed": "Could not reach {name}",
+  "linkRequestFailed": "{name}に接続できませんでした",
   "@linkRequestFailed": {
     "description": "Mornye Link: a request to the paired desktop failed",
     "placeholders": {
@@ -7537,7 +7537,7 @@
       }
     }
   },
-  "linkDownloadOnDesktop": "Download on {name}",
+  "linkDownloadOnDesktop": "{name}でダウンロード",
   "@linkDownloadOnDesktop": {
     "description": "Mornye Link: queues a track, album or link for download in the paired desktop app",
     "placeholders": {
@@ -7546,7 +7546,7 @@
       }
     }
   },
-  "linkDownloadQueuedOnDesktop": "{count, plural, =1{Queued 1 track on {name}} other{Queued {count} tracks on {name}}}",
+  "linkDownloadQueuedOnDesktop": "{name}のダウンロードキューに{count}曲を追加しました",
   "@linkDownloadQueuedOnDesktop": {
     "description": "Mornye Link: the paired desktop queued downloads",
     "placeholders": {
@@ -7558,7 +7558,7 @@
       }
     }
   },
-  "linkOpenOnDesktop": "Open on {name}",
+  "linkOpenOnDesktop": "{name}で開く",
   "@linkOpenOnDesktop": {
     "description": "Mornye Link: opens a shared link in the paired desktop app",
     "placeholders": {
@@ -7567,7 +7567,7 @@
       }
     }
   },
-  "linkOpenedOnDesktop": "Opened on {name}",
+  "linkOpenedOnDesktop": "{name}で開きました",
   "@linkOpenedOnDesktop": {
     "description": "Mornye Link: the paired desktop opened the link",
     "placeholders": {
@@ -7576,7 +7576,7 @@
       }
     }
   },
-  "linkSendToDesktop": "Send to {name}",
+  "linkSendToDesktop": "{name}に送信",
   "@linkSendToDesktop": {
     "description": "Mornye Link: action on a shared link that offers to open or download it on the paired desktop",
     "placeholders": {
@@ -7585,7 +7585,7 @@
       }
     }
   },
-  "linkSaveToPhone": "Save to this phone",
+  "linkSaveToPhone": "このスマートフォンに保存",
   "@linkSaveToPhone": {
     "description": "Mornye Link: downloads songs of the paired desktop's library into the phone's download folder"
   },
@@ -7611,11 +7611,11 @@
       }
     }
   },
-  "linkSaveToPhoneCancelled": "Saving stopped",
+  "linkSaveToPhoneCancelled": "保存を停止しました",
   "@linkSaveToPhoneCancelled": {
     "description": "Mornye Link: the listener cancelled saving desktop songs to the phone"
   },
-  "linkTransferPhoneReceiving": "{count, plural, =1{Saving {title} from {name}} other{Saving {count} songs from {name}}}",
+  "linkTransferPhoneReceiving": "{count, plural, =1{{name}から「{title}」を保存中} other{{name}から{count}曲を保存中}}",
   "@linkTransferPhoneReceiving": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying songs from the paired computer into its download folder; title is the song's title when there is one song",
     "placeholders": {
@@ -7630,7 +7630,7 @@
       }
     }
   },
-  "linkTransferPhoneOffered": "{count, plural, =1{{name} is sending {title} to this phone} other{{name} is sending {count} songs to this phone}}",
+  "linkTransferPhoneOffered": "{count, plural, =1{{name}がこのスマートフォンに「{title}」を送信しています} other{{name}がこのスマートフォンに{count}曲を送信しています}}",
   "@linkTransferPhoneOffered": {
     "description": "Mornye Link: snackbar when the paired computer starts sending songs to the phone; title is the song's title when there is one song",
     "placeholders": {
@@ -7645,11 +7645,11 @@
       }
     }
   },
-  "linkTransferPhoneView": "View",
+  "linkTransferPhoneView": "表示",
   "@linkTransferPhoneView": {
     "description": "Mornye Link: snackbar action that opens the list of song transfers"
   },
-  "linkTransferPhoneWith": "Transfer with {name}",
+  "linkTransferPhoneWith": "{name}との転送",
   "@linkTransferPhoneWith": {
     "description": "Mornye Link: tooltip and sheet title of a playlist's button that sends its songs to the paired computer or saves the computer's songs to the phone",
     "placeholders": {
@@ -7658,7 +7658,7 @@
       }
     }
   },
-  "linkTransferPhoneNothing": "None of these songs are on {name}",
+  "linkTransferPhoneNothing": "これらの曲は{name}にありません",
   "@linkTransferPhoneNothing": {
     "description": "Mornye Link: Save to this phone found none of the chosen songs in the paired computer's library",
     "placeholders": {
@@ -7667,7 +7667,7 @@
       }
     }
   },
-  "linkSendSending": "{count, plural, =1{Sending {title} to {name}} other{Sending {count} songs to {name}}}",
+  "linkSendSending": "{count, plural, =1{「{title}」を{name}に送信中} other{{count}曲を{name}に送信中}}",
   "@linkSendSending": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying its own songs to the paired computer; title is the song's title when there is one song",
     "placeholders": {
@@ -7682,7 +7682,7 @@
       }
     }
   },
-  "linkSendNothing": "None of these songs can be sent to {name}",
+  "linkSendNothing": "{name}に送信できる曲がありません",
   "@linkSendNothing": {
     "description": "Mornye Link: none of the chosen songs is a file on this phone in a format the paired computer takes",
     "placeholders": {
@@ -7691,19 +7691,19 @@
       }
     }
   },
-  "linkDownloadStatusQueued": "Waiting",
+  "linkDownloadStatusQueued": "待機中",
   "@linkDownloadStatusQueued": {
     "description": "Mornye Link: a download on the paired desktop has not started"
   },
-  "linkDownloadStatusDownloading": "Downloading",
+  "linkDownloadStatusDownloading": "ダウンロード中",
   "@linkDownloadStatusDownloading": {
     "description": "Mornye Link: a download on the paired desktop is running"
   },
-  "linkDownloadStatusDone": "Done",
+  "linkDownloadStatusDone": "完了",
   "@linkDownloadStatusDone": {
     "description": "Mornye Link: a download on the paired desktop finished"
   },
-  "linkDownloadStatusFailed": "Failed",
+  "linkDownloadStatusFailed": "失敗",
   "@linkDownloadStatusFailed": {
     "description": "Mornye Link: a download on the paired desktop failed"
   },
@@ -8291,7 +8291,7 @@
   "profileTitle": "Profile",
   "profileSetUp": "プロフィールを設定する",
   "profileEdit": "名前と写真を編集",
-  "backupIncludesProfile": "Includes your profile name and photo",
+  "backupIncludesProfile": "プロフィール、テーマ、イコライザー、歌詞のタイミングも含まれます",
   "profileName": "Name",
   "profileNameHint": "Your name",
   "profileChangePhoto": "Choose photo",
@@ -8926,7 +8926,7 @@
   "audioInfoLocationLocal": "端末ストレージ",
   "audioInfoLocationShared": "共有フォルダー",
   "audioInfoLocationNetwork": "ネットワークストレージ",
-  "audioInfoLocationLink": "{device} via Mornye Link",
+  "audioInfoLocationLink": "{device}（Mornye Link経由）",
   "@audioInfoLocationLink": {
     "description": "Audio info location of a song played from a paired computer or phone over Mornye Link; device is that device's name",
     "placeholders": {
@@ -9196,27 +9196,27 @@
   "@desktopDownloadsCancel": {
     "description": "Tooltip of the button that cancels one download in the desktop downloads popover"
   },
-  "linkDesktopSettingsTitle": "Mornye on your phone",
+  "linkDesktopSettingsTitle": "スマートフォンのMornye",
   "@linkDesktopSettingsTitle": {
     "description": "Desktop Settings page that shares this computer's library with the Mornye phone app over the local network"
   },
-  "linkDesktopSettingsSubtitle": "Stream your library and control playback from your phone",
+  "linkDesktopSettingsSubtitle": "スマートフォンからライブラリをストリーミングしたり、再生を操作したりできます",
   "@linkDesktopSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your phone entry in desktop Settings"
   },
-  "linkDesktopEnableTitle": "Share with Mornye on your phone",
+  "linkDesktopEnableTitle": "スマートフォンとの共有",
   "@linkDesktopEnableTitle": {
     "description": "Switch that turns on the local server phones connect to"
   },
-  "linkDesktopEnableSubtitle": "Your phone can browse, play and download through this computer on your local network",
+  "linkDesktopEnableSubtitle": "同じローカルネットワークのスマートフォンから、このパソコンを通じてライブラリの閲覧、再生、ダウンロードができます",
   "@linkDesktopEnableSubtitle": {
     "description": "Subtitle of the switch that shares the library with phones, while it is off"
   },
-  "linkDesktopStatusStarting": "Starting",
+  "linkDesktopStatusStarting": "起動中",
   "@linkDesktopStatusStarting": {
     "description": "Status of the phone link server while it starts"
   },
-  "linkDesktopStatusRunning": "On, {count, plural, =0{no phone connected} =1{1 phone connected} other{{count} phones connected}}",
+  "linkDesktopStatusRunning": "オン、{count, plural, =0{接続済みのスマートフォンなし} other{{count}台のスマートフォンが接続済み}}",
   "@linkDesktopStatusRunning": {
     "description": "Status of the phone link server while it runs, with the number of connected phones",
     "placeholders": {
@@ -9225,7 +9225,7 @@
       }
     }
   },
-  "linkDesktopStatusFailed": "Could not start: {error}",
+  "linkDesktopStatusFailed": "起動できませんでした：{error}",
   "@linkDesktopStatusFailed": {
     "description": "Status of the phone link server when it failed to start",
     "placeholders": {
@@ -9234,35 +9234,35 @@
       }
     }
   },
-  "linkDesktopFirewallHint": "Your computer may ask whether Mornye can accept incoming network connections. Allow it so your phone can connect.",
+  "linkDesktopFirewallHint": "Mornyeへの外部からのネットワーク接続を許可するか、パソコンに確認が表示されることがあります。スマートフォンが接続できるように許可してください。",
   "@linkDesktopFirewallHint": {
     "description": "Hint shown while the phone link server is on, about the operating system firewall prompt"
   },
-  "linkDesktopSectionComputer": "This computer",
+  "linkDesktopSectionComputer": "このパソコン",
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
-  "linkDesktopDeviceName": "Name",
+  "linkDesktopDeviceName": "名前",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
   },
-  "linkDesktopDeviceNameHint": "Phones show this name when they find this computer",
+  "linkDesktopDeviceNameHint": "スマートフォンでこのパソコンを探すと、この名前で表示されます",
   "@linkDesktopDeviceNameHint": {
     "description": "Helper text of the field that renames this computer for phones"
   },
-  "linkDesktopAddress": "Address",
+  "linkDesktopAddress": "アドレス",
   "@linkDesktopAddress": {
     "description": "Row that shows the network addresses phones and Subsonic apps connect to"
   },
-  "linkDesktopSecurityCode": "Security code",
+  "linkDesktopSecurityCode": "セキュリティコード",
   "@linkDesktopSecurityCode": {
     "description": "Row that shows the short certificate fingerprint phones compare while pairing"
   },
-  "linkDesktopSecurityCodeHint": "Your phone shows the same code when it pairs",
+  "linkDesktopSecurityCodeHint": "ペアリングのとき、スマートフォンにも同じコードが表示されます",
   "@linkDesktopSecurityCodeHint": {
     "description": "Subtitle explaining the security code row"
   },
-  "linkDesktopCatalogSongs": "{count, plural, =1{1 song shared} other{{count} songs shared}}",
+  "linkDesktopCatalogSongs": "{count}曲を共有中",
   "@linkDesktopCatalogSongs": {
     "description": "How many Library songs phones can see",
     "placeholders": {
@@ -9271,27 +9271,27 @@
       }
     }
   },
-  "linkDesktopSectionPhones": "Phones",
+  "linkDesktopSectionPhones": "スマートフォン",
   "@linkDesktopSectionPhones": {
     "description": "Section of the phone link settings that lists paired phones"
   },
-  "linkDesktopPairPhone": "Pair a phone",
+  "linkDesktopPairPhone": "スマートフォンをペアリング",
   "@linkDesktopPairPhone": {
     "description": "Row and dialog title that shows a code to pair a phone with this computer"
   },
-  "linkDesktopPairPhoneSubtitle": "Show a code to enter on your phone",
+  "linkDesktopPairPhoneSubtitle": "スマートフォンに入力するコードを表示します",
   "@linkDesktopPairPhoneSubtitle": {
     "description": "Subtitle of the Pair a phone row"
   },
-  "linkDesktopNoDevices": "No phones paired yet",
+  "linkDesktopNoDevices": "ペアリング済みのスマートフォンはまだありません",
   "@linkDesktopNoDevices": {
     "description": "Shown in the paired phones list when it is empty"
   },
-  "linkDesktopDeviceConnected": "Connected",
+  "linkDesktopDeviceConnected": "接続済み",
   "@linkDesktopDeviceConnected": {
     "description": "Status of a paired phone that is connected now"
   },
-  "linkDesktopDeviceLastSeen": "Last seen {date}",
+  "linkDesktopDeviceLastSeen": "最終接続：{date}",
   "@linkDesktopDeviceLastSeen": {
     "description": "Status of a paired phone that is not connected",
     "placeholders": {
@@ -9300,19 +9300,19 @@
       }
     }
   },
-  "linkDesktopDeviceNeverSeen": "Not connected yet",
+  "linkDesktopDeviceNeverSeen": "まだ接続されていません",
   "@linkDesktopDeviceNeverSeen": {
     "description": "Status of a paired device that never connected"
   },
-  "linkDesktopSubsonicApp": "Subsonic app",
+  "linkDesktopSubsonicApp": "Subsonicアプリ",
   "@linkDesktopSubsonicApp": {
     "description": "Label of a paired device that is a third-party Subsonic app"
   },
-  "linkDesktopRevoke": "Remove",
+  "linkDesktopRevoke": "削除",
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
-  "linkDesktopRevokeTitle": "Remove {name}?",
+  "linkDesktopRevokeTitle": "{name}を削除しますか？",
   "@linkDesktopRevokeTitle": {
     "description": "Title of the dialog that confirms removing a paired device",
     "placeholders": {
@@ -9321,11 +9321,11 @@
       }
     }
   },
-  "linkDesktopRevokeMessage": "It has to pair again before it can connect to this computer.",
+  "linkDesktopRevokeMessage": "このパソコンに再び接続するには、もう一度ペアリングする必要があります。",
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
-  "linkDesktopRevoked": "{name} removed",
+  "linkDesktopRevoked": "{name}を削除しました",
   "@linkDesktopRevoked": {
     "description": "Snackbar after removing a paired device",
     "placeholders": {
@@ -9334,27 +9334,27 @@
       }
     }
   },
-  "linkDesktopSectionOtherApps": "Other apps",
+  "linkDesktopSectionOtherApps": "他のアプリ",
   "@linkDesktopSectionOtherApps": {
     "description": "Section of the phone link settings for third-party Subsonic apps"
   },
-  "linkDesktopAddSubsonicApp": "Add another Subsonic app",
+  "linkDesktopAddSubsonicApp": "他のSubsonicアプリを追加",
   "@linkDesktopAddSubsonicApp": {
     "description": "Row and dialog title that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAddSubsonicAppSubtitle": "Create a key for a Subsonic player on another device",
+  "linkDesktopAddSubsonicAppSubtitle": "別のデバイスのSubsonicプレイヤーで使うキーを作成します",
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
-  "linkDesktopAppName": "App name",
+  "linkDesktopAppName": "アプリ名",
   "@linkDesktopAppName": {
     "description": "Field label for the name of a third-party Subsonic app"
   },
-  "linkDesktopCreateKey": "Create key",
+  "linkDesktopCreateKey": "キーを作成",
   "@linkDesktopCreateKey": {
     "description": "Button that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAppKeyTitle": "Connect {name}",
+  "linkDesktopAppKeyTitle": "{name}を接続",
   "@linkDesktopAppKeyTitle": {
     "description": "Title of the dialog that shows the details for a new Subsonic app key",
     "placeholders": {
@@ -9363,23 +9363,23 @@
       }
     }
   },
-  "linkDesktopAppKeyMessage": "Enter these details in the app. The key is shown only now.",
+  "linkDesktopAppKeyMessage": "この情報をアプリに入力してください。キーが表示されるのは今回だけです。",
   "@linkDesktopAppKeyMessage": {
     "description": "Message of the dialog that shows a new Subsonic app key"
   },
-  "linkDesktopServerAddress": "Server address",
+  "linkDesktopServerAddress": "サーバーアドレス",
   "@linkDesktopServerAddress": {
     "description": "Label of the server address a Subsonic app connects to"
   },
-  "linkDesktopUsername": "Username",
+  "linkDesktopUsername": "ユーザーネーム",
   "@linkDesktopUsername": {
     "description": "Label of the username a Subsonic app uses"
   },
-  "linkDesktopApiKey": "Password or API key",
+  "linkDesktopApiKey": "パスワードまたはAPIキー",
   "@linkDesktopApiKey": {
     "description": "Label of the key a Subsonic app uses as its password or API key"
   },
-  "linkDesktopCopy": "Copy {label}",
+  "linkDesktopCopy": "{label}をコピー",
   "@linkDesktopCopy": {
     "description": "Tooltip of a copy button next to a value",
     "placeholders": {
@@ -9388,11 +9388,11 @@
       }
     }
   },
-  "linkDesktopPairInstructions": "Open Mornye on your phone, choose this computer and enter this code.",
+  "linkDesktopPairInstructions": "スマートフォンでMornyeを開き、このパソコンを選んで、このコードを入力してください。",
   "@linkDesktopPairInstructions": {
     "description": "Instructions in the pairing dialog above the code"
   },
-  "linkDesktopPairCheckCode": "Check that your phone shows security code {code}.",
+  "linkDesktopPairCheckCode": "スマートフォンにセキュリティコード{code}が表示されていることを確認してください。",
   "@linkDesktopPairCheckCode": {
     "description": "Line in the pairing dialog asking to compare the short certificate fingerprint",
     "placeholders": {
@@ -9401,7 +9401,7 @@
       }
     }
   },
-  "linkDesktopPairExpires": "The code expires in {time}",
+  "linkDesktopPairExpires": "コードの有効期限：あと{time}",
   "@linkDesktopPairExpires": {
     "description": "Countdown in the pairing dialog, as minutes and seconds",
     "placeholders": {
@@ -9410,7 +9410,7 @@
       }
     }
   },
-  "linkDesktopPaired": "Paired with {name}",
+  "linkDesktopPaired": "{name}とペアリングしました",
   "@linkDesktopPaired": {
     "description": "Snackbar after a phone paired",
     "placeholders": {
@@ -9419,15 +9419,15 @@
       }
     }
   },
-  "linkDesktopPairExpired": "The code expired. Pair again to get a new one.",
+  "linkDesktopPairExpired": "コードの有効期限が切れました。もう一度ペアリングすると、新しいコードが表示されます。",
   "@linkDesktopPairExpired": {
     "description": "Snackbar when the pairing code expired"
   },
-  "linkDesktopPairAttempts": "Too many wrong codes. Pair again to get a new one.",
+  "linkDesktopPairAttempts": "コードを間違えた回数が多すぎます。もう一度ペアリングすると、新しいコードが表示されます。",
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
-  "linkDesktopPairFailed": "Could not start pairing",
+  "linkDesktopPairFailed": "ペアリングを開始できませんでした",
   "@linkDesktopPairFailed": {
     "description": "Snackbar when the pairing code could not be created"
   },
@@ -9473,7 +9473,7 @@
       }
     }
   },
-  "linkDesktopNotDelivered": "The phone did not receive it",
+  "linkDesktopNotDelivered": "スマートフォンに届きませんでした",
   "@linkDesktopNotDelivered": {
     "description": "Snackbar when a message could not reach a phone"
   },
@@ -9481,7 +9481,7 @@
   "@linkDesktopNothingToContinue": {
     "description": "Snackbar when Continue on phone is used without a current song"
   },
-  "linkTransferDesktopSendTo": "Send to {name}",
+  "linkTransferDesktopSendTo": "{name}に送信",
   "@linkTransferDesktopSendTo": {
     "description": "Mornye Link desktop: song menu action that copies this computer's songs to the connected phone {name}",
     "placeholders": {
@@ -9490,11 +9490,11 @@
       }
     }
   },
-  "linkTransferDesktopSaveHere": "Save to this computer",
+  "linkTransferDesktopSaveHere": "このパソコンに保存",
   "@linkTransferDesktopSaveHere": {
     "description": "Mornye Link desktop: song menu action that copies a connected phone's songs into this computer's download folder"
   },
-  "linkTransferDesktopSendingSong": "Sending \"{title}\" to {name}",
+  "linkTransferDesktopSendingSong": "「{title}」を{name}に送信中",
   "@linkTransferDesktopSendingSong": {
     "description": "Mornye Link desktop: snackbar when one song starts copying to the phone {name}",
     "placeholders": {
@@ -9506,7 +9506,7 @@
       }
     }
   },
-  "linkTransferDesktopSendingSongs": "{count, plural, =1{Sending 1 song to {name}} other{Sending {count} songs to {name}}}",
+  "linkTransferDesktopSendingSongs": "{count}曲を{name}に送信中",
   "@linkTransferDesktopSendingSongs": {
     "description": "Mornye Link desktop: snackbar when songs start copying to the phone {name}",
     "placeholders": {
@@ -9518,7 +9518,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSong": "Receiving \"{title}\" from {name}",
+  "linkTransferDesktopReceivingSong": "{name}から「{title}」を受信中",
   "@linkTransferDesktopReceivingSong": {
     "description": "Mornye Link desktop: snackbar when one song of the phone {name} starts copying to this computer",
     "placeholders": {
@@ -9530,7 +9530,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSongs": "{count, plural, =1{Receiving 1 song from {name}} other{Receiving {count} songs from {name}}}",
+  "linkTransferDesktopReceivingSongs": "{name}から{count}曲を受信中",
   "@linkTransferDesktopReceivingSongs": {
     "description": "Mornye Link desktop: snackbar when songs of the phone {name} start copying to this computer",
     "placeholders": {
@@ -9542,15 +9542,15 @@
       }
     }
   },
-  "linkTransferDesktopView": "View",
+  "linkTransferDesktopView": "表示",
   "@linkTransferDesktopView": {
     "description": "Mornye Link desktop: snackbar action that opens the list of song transfers"
   },
-  "linkTransferDesktopNothingToSend": "None of these songs can be sent right now",
+  "linkTransferDesktopNothingToSend": "今送信できる曲がありません",
   "@linkTransferDesktopNothingToSend": {
     "description": "Mornye Link desktop: snackbar when Send to phone finds no song file on this computer to send"
   },
-  "linkTransferDesktopNothingToSave": "None of these songs can be saved right now",
+  "linkTransferDesktopNothingToSave": "今保存できる曲がありません",
   "@linkTransferDesktopNothingToSave": {
     "description": "Mornye Link desktop: snackbar when Save to this computer finds no song of a connected phone"
   },
@@ -9582,11 +9582,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on other devices",
+  "linkSettingsTitle": "他のデバイスのMornye",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
+  "linkSettingsSubtitle": "パソコンや別のスマートフォンのライブラリを再生、操作できます",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9602,23 +9602,23 @@
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
-  "linkPhoneSection": "This phone",
+  "linkPhoneSection": "このスマートフォン",
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the other device",
+  "linkShareSongsTitle": "もう1台のデバイスに曲を表示",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "接続している間、このスマートフォンの曲がもう1台のデバイスのライブラリに表示され、そこで再生できます",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the other device's playback",
+  "linkFollowDesktopTitle": "もう1台のデバイスの再生に連動",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
+  "linkFollowDesktopSubtitle": "もう1台のデバイスで再生が始まった曲を、ここに表示して操作します",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9626,7 +9626,7 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for devices...",
+  "linkSearching": "デバイスを探しています...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
@@ -9642,19 +9642,19 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Device address",
+  "linkManualHost": "デバイスのアドレス",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
-  "linkManualPort": "Port",
+  "linkManualPort": "ポート",
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
+  "linkManualMessage": "アドレスとポートは、もう1台のデバイスのMornyeで共有をオンにする画面に表示されます。",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
-  "linkContinue": "Continue",
+  "linkContinue": "続行",
   "@linkContinue": {
     "description": "Dialog action that continues to the PIN step after typing an address"
   },
@@ -9670,11 +9670,11 @@
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
-  "linkForget": "Forget",
+  "linkForget": "ペアリングを解除",
   "@linkForget": {
     "description": "Action that unpairs a computer from this phone"
   },
-  "linkForgetTitle": "Forget {name}?",
+  "linkForgetTitle": "{name}とのペアリングを解除しますか？",
   "@linkForgetTitle": {
     "description": "Title of the dialog confirming that a paired computer is forgotten",
     "placeholders": {
@@ -9683,11 +9683,11 @@
       }
     }
   },
-  "linkForgetMessage": "This phone stops connecting to it. You can pair again later.",
+  "linkForgetMessage": "このスマートフォンはそのデバイスに接続しなくなります。後でもう一度ペアリングできます。",
   "@linkForgetMessage": {
     "description": "Explanation in the forget computer dialog"
   },
-  "linkForgetRemoveLibrary": "Also remove its music from Library",
+  "linkForgetRemoveLibrary": "ライブラリからもそのデバイスの音楽を削除",
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
@@ -9725,7 +9725,7 @@
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
-  "linkPaired": "{name}とペアリングしました。このデバイスの音楽をライブラリに追加しています。",
+  "linkPaired": "{name}とペアリングしました。そのデバイスの音楽をライブラリに追加しています。",
   "@linkPaired": {
     "description": "Message after pairing succeeded",
     "placeholders": {
@@ -9734,35 +9734,35 @@
       }
     }
   },
-  "linkPairAgain": "Pair again",
+  "linkPairAgain": "もう一度ペアリング",
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
-  "linkTransfersTitle": "Transfers",
+  "linkTransfersTitle": "転送",
   "@linkTransfersTitle": {
     "description": "Mornye Link: title of the list of songs copied between this device and a linked phone or computer, and of the rows that open it"
   },
-  "linkTransfersInProgress": "In progress",
+  "linkTransfersInProgress": "進行中",
   "@linkTransfersInProgress": {
     "description": "Section of the Transfers list for transfers that are running or waiting their turn"
   },
-  "linkTransfersFinished": "Finished",
+  "linkTransfersFinished": "終了",
   "@linkTransfersFinished": {
     "description": "Section of the Transfers list for transfers that stopped: done, stopped by someone or failed"
   },
-  "linkTransfersClearFinished": "Clear finished",
+  "linkTransfersClearFinished": "終了した転送を消去",
   "@linkTransfersClearFinished": {
     "description": "Action that removes the finished transfers from the Transfers list; the copied songs stay"
   },
-  "linkTransfersEmptyTitle": "No transfers yet",
+  "linkTransfersEmptyTitle": "転送はまだありません",
   "@linkTransfersEmptyTitle": {
     "description": "Title of the empty Transfers list, also the status of the row that opens it while there is none"
   },
-  "linkTransfersEmptyMessage": "Send or save songs from a song's menu, an album or a selection.",
+  "linkTransfersEmptyMessage": "曲のメニュー、アルバム、または選択した曲から送信や保存ができます。",
   "@linkTransfersEmptyMessage": {
     "description": "Hint under the empty Transfers list naming where a transfer starts (the Send to and Save to this device actions)"
   },
-  "linkTransfersSending": "Sending {count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSending": "{count}曲を{name}に送信中",
   "@linkTransfersSending": {
     "description": "Title of a running or waiting transfer that copies this device's songs to a linked device",
     "placeholders": {
@@ -9774,7 +9774,7 @@
       }
     }
   },
-  "linkTransfersReceiving": "Receiving {count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersReceiving": "{name}から{count}曲を受信中",
   "@linkTransfersReceiving": {
     "description": "Title of a running or waiting transfer that copies a linked device's songs to this device",
     "placeholders": {
@@ -9786,7 +9786,7 @@
       }
     }
   },
-  "linkTransfersSendingSong": "Sending {title} to {name}",
+  "linkTransfersSendingSong": "「{title}」を{name}に送信中",
   "@linkTransfersSendingSong": {
     "description": "Title of a running or waiting transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9798,7 +9798,7 @@
       }
     }
   },
-  "linkTransfersReceivingSong": "Receiving {title} from {name}",
+  "linkTransfersReceivingSong": "{name}から「{title}」を受信中",
   "@linkTransfersReceivingSong": {
     "description": "Title of a running or waiting transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -9810,7 +9810,7 @@
       }
     }
   },
-  "linkTransfersSongsTo": "{count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSongsTo": "{name}へ{count}曲",
   "@linkTransfersSongsTo": {
     "description": "Title of a finished transfer from this device to a linked one; its outcome shows below",
     "placeholders": {
@@ -9822,7 +9822,7 @@
       }
     }
   },
-  "linkTransfersSongsFrom": "{count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersSongsFrom": "{name}から{count}曲",
   "@linkTransfersSongsFrom": {
     "description": "Title of a finished transfer from a linked device to this one; its outcome shows below",
     "placeholders": {
@@ -9834,7 +9834,7 @@
       }
     }
   },
-  "linkTransfersSongTo": "{title} to {name}",
+  "linkTransfersSongTo": "{name}へ「{title}」",
   "@linkTransfersSongTo": {
     "description": "Title of a finished transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9846,7 +9846,7 @@
       }
     }
   },
-  "linkTransfersSongFrom": "{title} from {name}",
+  "linkTransfersSongFrom": "{name}から「{title}」",
   "@linkTransfersSongFrom": {
     "description": "Title of a finished transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -9858,7 +9858,7 @@
       }
     }
   },
-  "linkTransfersPosition": "{position} of {total}",
+  "linkTransfersPosition": "{position}/{total}曲",
   "@linkTransfersPosition": {
     "description": "Which song of a running transfer is being copied, for example '3 of 12'",
     "placeholders": {
@@ -9879,11 +9879,11 @@
       }
     }
   },
-  "linkTransfersWaiting": "Waiting",
+  "linkTransfersWaiting": "待機中",
   "@linkTransfersWaiting": {
     "description": "Status of a transfer or song that waits for the ones before it"
   },
-  "linkTransfersSavedCount": "{count, plural, other{{count} saved}}",
+  "linkTransfersSavedCount": "{count}曲保存済み",
   "@linkTransfersSavedCount": {
     "description": "Outcome of a finished transfer: how many songs were copied",
     "placeholders": {
@@ -9892,7 +9892,7 @@
       }
     }
   },
-  "linkTransfersAlreadyThereCount": "{count, plural, other{{count} already there}}",
+  "linkTransfersAlreadyThereCount": "{count}曲はすでにあります",
   "@linkTransfersAlreadyThereCount": {
     "description": "Outcome of a finished transfer: how many songs the receiving device already had, so they were not copied again",
     "placeholders": {
@@ -9901,7 +9901,7 @@
       }
     }
   },
-  "linkTransfersFailedCount": "{count, plural, other{{count} failed}}",
+  "linkTransfersFailedCount": "{count}曲失敗",
   "@linkTransfersFailedCount": {
     "description": "Outcome of a finished transfer: how many songs could not be copied",
     "placeholders": {
@@ -9910,7 +9910,7 @@
       }
     }
   },
-  "linkTransfersStopped": "{done, plural, =0{Stopped} other{Stopped after {done} of {total}}}",
+  "linkTransfersStopped": "{done, plural, =0{停止しました} other{{total}曲中{done}曲で停止しました}}",
   "@linkTransfersStopped": {
     "description": "Outcome of a transfer someone stopped, with how many of its songs were finished",
     "placeholders": {
@@ -9922,15 +9922,15 @@
       }
     }
   },
-  "linkTransfersReasonDisconnected": "Connection lost",
+  "linkTransfersReasonDisconnected": "接続が切れました",
   "@linkTransfersReasonDisconnected": {
     "description": "Why a transfer failed: the devices lost their connection"
   },
-  "linkTransfersReasonNoFolder": "Choose a download folder first",
+  "linkTransfersReasonNoFolder": "先にダウンロードフォルダを選択してください",
   "@linkTransfersReasonNoFolder": {
     "description": "Why a transfer to this device failed: no download folder is set"
   },
-  "linkTransfersReasonNoFolderPeer": "{name} has no download folder",
+  "linkTransfersReasonNoFolderPeer": "{name}にダウンロードフォルダが設定されていません",
   "@linkTransfersReasonNoFolderPeer": {
     "description": "Why a transfer to the linked device failed: that device has no download folder set",
     "placeholders": {
@@ -9939,11 +9939,11 @@
       }
     }
   },
-  "linkTransfersReasonBusy": "Busy, try again later",
+  "linkTransfersReasonBusy": "今は受信できません。後でもう一度お試しください",
   "@linkTransfersReasonBusy": {
     "description": "Why a transfer failed: the receiving device could not take it now"
   },
-  "linkTransfersReasonError": "Something went wrong",
+  "linkTransfersReasonError": "問題が発生しました",
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
@@ -9951,27 +9951,27 @@
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
-  "linkTransfersSongAlreadyThere": "Already there",
+  "linkTransfersSongAlreadyThere": "すでにあります",
   "@linkTransfersSongAlreadyThere": {
     "description": "State of one song in a transfer: the receiving device already had it"
   },
-  "linkTransfersSongFailed": "Failed",
+  "linkTransfersSongFailed": "失敗",
   "@linkTransfersSongFailed": {
     "description": "State of one song in a transfer: it could not be copied"
   },
-  "linkTransfersSongCopying": "Copying",
+  "linkTransfersSongCopying": "コピー中",
   "@linkTransfersSongCopying": {
     "description": "State of the song a transfer copies right now"
   },
-  "linkTransfersSongNotCopied": "Not copied",
+  "linkTransfersSongNotCopied": "未コピー",
   "@linkTransfersSongNotCopied": {
     "description": "State of a song a stopped or failed transfer did not reach"
   },
-  "linkTransfersStop": "Stop transfer",
+  "linkTransfersStop": "転送を停止",
   "@linkTransfersStop": {
     "description": "Tooltip of the button that stops a running or waiting transfer; songs already copied stay"
   },
-  "linkTransfersActiveCount": "{count, plural, =1{1 transfer} other{{count} transfers}}",
+  "linkTransfersActiveCount": "{count}件の転送",
   "@linkTransfersActiveCount": {
     "description": "Status of the row that opens the Transfers list while several transfers run, followed by their progress",
     "placeholders": {
@@ -9980,7 +9980,7 @@
       }
     }
   },
-  "linkTransfersFinishedCount": "{count, plural, =1{1 transfer finished} other{{count} transfers finished}}",
+  "linkTransfersFinishedCount": "{count}件の転送が終了",
   "@linkTransfersFinishedCount": {
     "description": "Status of the row that opens the Transfers list when none runs: how many finished since the app opened",
     "placeholders": {
@@ -10049,7 +10049,7 @@
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
-  "linkIssueUnauthorized": "{name} no longer accepts this phone. Pair again to reconnect.",
+  "linkIssueUnauthorized": "{name}がこのスマートフォンを受け付けなくなりました。再接続するには、もう一度ペアリングしてください。",
   "@linkIssueUnauthorized": {
     "description": "Notice when the paired computer refuses the phone's key",
     "placeholders": {
@@ -10058,7 +10058,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
+  "linkIssueCertificate": "{name}のセキュリティ証明書が以前と異なります。そのデバイスでMornyeを再インストールまたはリセットした場合だけ、もう一度ペアリングしてください。",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10067,7 +10067,7 @@
       }
     }
   },
-  "linkIssueIncompatible": "Update Mornye on this phone and on {name} to connect.",
+  "linkIssueIncompatible": "接続するには、このスマートフォンと{name}のMornyeを更新してください。",
   "@linkIssueIncompatible": {
     "description": "Notice when the paired computer speaks another protocol version",
     "placeholders": {
@@ -10574,7 +10574,7 @@
   "linkPairWaitingTitle": "あと\n少しです",
   "linkPairDeniedTitle": "今回は\nできませんでした",
   "linkPairDiffersTitle": "確認して\n正解でした",
-  "linkPairDiffersMessage": "コードが違うのは別のデバイスです。何も共有されていません。",
+  "linkPairDiffersMessage": "コードが違う場合は、別のデバイスです。何も共有されていません。",
   "linkPairPinTitle": "表示されたPINを\n入力",
   "linkPairPinWrongTitle": "PINが\n違います",
   "linkPairConnectedTitle": "接続\nしました",
@@ -10595,9 +10595,9 @@
   "linkPairRequestCancelled": "リクエストをキャンセルしました。",
   "linkPairRequestDenied": "もう1台のデバイスがリクエストを拒否しました。",
   "linkPairRequestExpired": "リクエストの時間が切れました。もう一度お試しください。",
-  "linkPairUncompared": "{name}が確認なしでこのスマートフォンを許可したため、コードは照合されていません。そちらで\"Trust this network\"がオンになっている場合だけペアリングしてください。",
+  "linkPairUncompared": "{name}が確認なしでこのスマートフォンを許可したため、コードは照合されていません。そちらで「このネットワークを信頼」がオンになっている場合だけペアリングしてください。",
   "linkPairUsePin": "PINを使う",
-  "linkPairedWithoutLibrary": "{name}とペアリングしました。このデバイスの曲はライブラリに表示されません。",
+  "linkPairedWithoutLibrary": "{name}とペアリングしました。そのデバイスの曲はライブラリに表示されません。",
   "linkPlayTogether": "一緒に再生",
   "linkScanCode": "コードを読み取る",
   "linkScanFailed": "読み取り画面を開けませんでした。もう一度試すか、PINでペアリングしてください。",
@@ -10622,5 +10622,198 @@
   "upNextSimilarAfterLast": "最後の曲の後に似た曲を再生",
   "upNextSimilarWaits": "キューのリピート中は待機します",
   "upNextRemoved": "{title}を削除しました",
-  "upNextMovedNext": "次に{title}を再生します"
+  "upNextMovedNext": "次に{title}を再生します",
+  "linkHideDisconnectedNeedsSongs": "使うには「ペアリング済みのデバイスの曲を表示」をオンにしてください。",
+  "linkForgotten": "{name}とのペアリングを解除しました",
+  "linkFileChangesUnavailable": "このスマートフォンから{name}の曲は変更できません。",
+  "linkFileJobNotAllowed": "許可されていません",
+  "dialogClose": "閉じる",
+  "selectionButtonLinkSend": "ペアリング済みのデバイスに送信",
+  "linkPartSharing": "共有と同期",
+  "linkPartSharingHint": "表示する曲、共有する曲、同期する内容",
+  "linkPartTheirSongs": "他のデバイスの曲",
+  "linkPartYourSongs": "他のデバイスでの自分の曲",
+  "linkPartKeepInSync": "同期する内容",
+  "linkShowComputerSongsHint": "オフにしても、接続と保存済みの曲はそのまま残ります",
+  "linkDeviceKindBrowser": "ウェブブラウザ",
+  "linkDeviceKindSpeaker": "スピーカー",
+  "linkDeviceKindCast": "キャストデバイス",
+  "linkDeviceUnnamed": "名前のないデバイス",
+  "linkDeviceCannotPlay": "今は再生できません",
+  "linkDeviceMoveFailed": "再生を{name}に移せませんでした。",
+  "linkDeviceWhyUpdate": "アプリの更新が必要です",
+  "linkDeviceWhyNotAllowed": "操作が許可されていません",
+  "linkDeviceWhyOffHere": "{name}が再生を許可していません",
+  "linkDeviceWhyTogether": "一緒に再生中です",
+  "linkDeviceMoveWaiting": "再生が始まるのを待っています",
+  "linkDeviceMoveNoAnswer": "{name}から応答がなかったため、再生は移っていません。",
+  "linkDeviceMoveRefused": "{name}で許可されていません。{name}のMornye Linkで許可できます。",
+  "linkDeviceMoveSourceRefused": "{name}で音楽の移動が許可されていません。{name}のMornye Linkで許可できます。",
+  "linkDeviceMoveLocked": "{name}のキューがロックされているため、何も移していません。",
+  "linkDeviceMoveAway": "{name}は現在接続されていません。",
+  "linkDeviceTakesOver": "{name}から再生を引き継ぎます",
+  "linkDeviceMoveBusy": "再生を別のデバイスに移しています。少し待ってから、もう一度お試しください。",
+  "linkDeviceMoveNothing": "移せる再生中の曲がありません。",
+  "linkDeviceMoveSkipped": "{name}で再生中です。{name}にない{count}曲は除かれました。",
+  "linkPlayTogetherSubtitle": "このスマートフォンと{name}",
+  "linkDesktopPlayTogetherSubtitle": "このパソコンと{name}",
+  "linkPlayTogetherTiming": "スマートフォンのタイミング",
+  "linkPlayTogetherEarlier": "早く",
+  "linkPlayTogetherLater": "遅く",
+  "linkPlayTogetherTimingHint": "Bluetoothなどでこのスマートフォンの音が遅れる場合は、早くしてください",
+  "linkPlayTogetherFailed": "{name}と一緒に再生できませんでした",
+  "linkPlayTogetherNeedsUpdate": "一緒に再生するには、{name}のMornyeを更新してください",
+  "linkRefusedPlayer": "{name}では、このデバイスによるプレイヤーの操作が許可されていません。{name}のMornye Linkで許可できます。",
+  "linkRefusedCatalog": "{name}では、このデバイスによるライブラリの閲覧が許可されていません。{name}のMornye Linkで許可できます。",
+  "linkRefusedStream": "{name}では、このデバイスによる曲の再生が許可されていません。{name}のMornye Linkで許可できます。",
+  "linkRefusedTransfers": "{name}では、このデバイスによる曲のコピーが許可されていません。{name}のMornye Linkで許可できます。",
+  "linkRefusedCollections": "{name}では、このデバイスとのプレイリスト、お気に入りの曲、履歴の同期が許可されていません。{name}のMornye Linkで許可できます。",
+  "linkRefusedSettings": "{name}では、このデバイスとの設定の同期が許可されていません。{name}のMornye Linkで許可できます。",
+  "linkRefusedFiles": "{name}では、このデバイスによるファイルの変更と削除が許可されていません。{name}のMornye Linkで許可できます。",
+  "linkRefusedOther": "{name}では、このデバイスによるこの操作が許可されていません。{name}のMornye Linkで許可できます。",
+  "linkRefusedHereTransfers": "このデバイスでは、{name}からの曲のコピーが許可されていません。Mornye Linkの{name}のページで許可できます。",
+  "linkRefusedHereOther": "このデバイスでは、{name}によるこの操作が許可されていません。Mornye Linkの{name}のページで許可できます。",
+  "linkKeepOnPhone": "このスマートフォンに常に保存",
+  "linkKeepOnPhoneStop": "このスマートフォンへの保存をやめる",
+  "linkKeptOnPhone": "このスマートフォンに保存済み",
+  "homeLinkConnectedTo": "{name}に接続済み",
+  "homeLinkConnectedDevices": "{count}台のデバイスに接続済み",
+  "homeSectionLink": "接続済みのデバイス",
+  "homeSectionAboutLink": "別のデバイスがこのデバイスに接続している間に表示されます",
+  "linkPermissionsIntro": "{name}がここでできることです。変更は、接続中でもすぐに反映されます。",
+  "linkPermissionsLimited": "アクセス制限あり",
+  "linkPermissionsSubsonicOnly": "Subsonicアプリが使えるのは、ここにある音楽だけです。プレイヤーの操作、曲のコピー、同期はMornyeアプリでのみ使えます。",
+  "linkPermissionsSectionPlayback": "再生",
+  "linkPermissionsSectionLibrary": "ライブラリ",
+  "linkPermissionsSectionSync": "同期",
+  "linkPermissionsSectionFiles": "ファイル",
+  "linkPermissionPlayerTitle": "プレイヤーの操作",
+  "linkPermissionPlayerSubtitle": "再生中の曲の確認、再生、一時停止、スキップ、キューの変更、一緒に再生",
+  "linkPermissionPlayQueueTitle": "再生キューを記憶",
+  "linkPermissionPlayQueueSubtitle": "アプリで停止した位置を保存し、続きから再生します",
+  "linkPermissionCatalogTitle": "ライブラリの閲覧",
+  "linkPermissionCatalogSubtitle": "ここにある曲を、カバーや歌詞とともに閲覧、検索できます",
+  "linkPermissionStreamTitle": "曲の再生",
+  "linkPermissionStreamSubtitle": "ここにある曲を再生、ダウンロードできます",
+  "linkPermissionCatalogDeviceSubtitle": "ここにある曲を、カバーや歌詞とともに閲覧、検索できます。オフにすると、もう一度オンにするまで、相手の曲もこのパソコンのライブラリに表示されません",
+  "linkPermissionStreamDeviceSubtitle": "ここにある曲を再生、ダウンロードできます。オフにすると、もう一度オンにするまで、相手の曲もこのパソコンのライブラリに表示されません",
+  "linkPermissionTransfersTitle": "曲のコピー",
+  "linkPermissionTransfersSubtitle": "デバイス間で曲をコピーし、相手の曲をここに表示できます。ダウンロードしたり開いたりするリンクをここに送信することもできます",
+  "linkPermissionTransfersPhoneSubtitle": "デバイス間で曲をコピーし、相手の曲をここに表示できます",
+  "linkPermissionCollectionsTitle": "プレイリスト、お気に入りの曲、履歴",
+  "linkPermissionCollectionsSubtitle": "プレイリスト、お気に入りの曲、お気に入りのアーティスト、再生履歴を両方で同じ内容に保ちます",
+  "linkPermissionCollectionsAppSubtitle": "プレイリストとお気に入りの曲を読み取り、変更し、再生した曲を記録できます",
+  "linkPermissionSettingsTitle": "プロフィールと設定",
+  "linkPermissionSettingsSubtitle": "名前、写真、サウンドとアプリの設定を両方で同じ内容に保ちます",
+  "linkPermissionFilesTitle": "ファイルの変更と削除",
+  "linkPermissionFilesSubtitle": "ここにある曲のファイルのタグ編集、変換、名前の変更、削除ができます",
+  "linkPermissionNeeds": "先に「{name}」をオンにしてください",
+  "linkComputerPermissionsTitle": "{name}に許可する操作",
+  "linkComputerPermissionsSubtitle": "このスマートフォンで許可する操作を選びます",
+  "linkComputerPermissionsIntro": "{name}がこのスマートフォンでできることです。変更は、接続中でもすぐに反映されます。Mornye Linkのページにある設定も引き続き適用されます。",
+  "linkComputerPermissionsSectionSongs": "このスマートフォンの曲",
+  "linkComputerPermissionsUnreadable": "{name}の設定を読み取れなかったため、このスマートフォンでは何も許可されていません。下でもう一度設定してください。",
+  "linkComputerPermissionsNotSaved": "変更を保存できませんでした。{name}に許可された操作は以前のままです。",
+  "linkComputerPermissionPlayerTitle": "このスマートフォンのプレイヤーの操作",
+  "linkComputerPermissionPlayerSubtitle": "{name}から、ここでの再生、一時停止、スキップ、キューの変更ができます",
+  "linkComputerPermissionRelayTitle": "他のスマートフォンによる音楽の移動",
+  "linkComputerPermissionRelaySubtitle": "{name}に接続したスマートフォンから、このスマートフォンのプレイヤーを操作したり、再生を引き継いだり、ここに音楽を移したりできます",
+  "linkPermissionRelaySubtitle": "接続済みの他のスマートフォンから、このスマートフォンのプレイヤーを操作したり、再生を引き継いだり、ここに音楽を移したりできます",
+  "linkComputerPermissionCatalogTitle": "このスマートフォンの曲を表示",
+  "linkComputerPermissionCatalogSubtitle": "このスマートフォンの曲を、歌詞とともに{name}のライブラリに表示します",
+  "linkComputerPermissionStreamTitle": "このスマートフォンの曲を再生",
+  "linkComputerPermissionStreamSubtitle": "{name}で曲を再生するときに、その曲を送信します",
+  "linkComputerPermissionFilesTitle": "このスマートフォンの曲を削除",
+  "linkComputerPermissionFilesSubtitle": "{name}から、このスマートフォンの曲を削除できます",
+  "linkComputerPermissionTransfersTitle": "ここに曲とリンクを送信",
+  "linkComputerPermissionTransfersSubtitle": "{name}の曲をこのスマートフォンに保存し、送られてきたリンクを開きます",
+  "linkComputerPermissionCollectionsSubtitle": "プレイリスト、お気に入りの曲、お気に入りのアーティスト、再生履歴を、このスマートフォンと{name}で同じ内容に保ちます",
+  "linkComputerPermissionSettingsSubtitle": "名前、写真、サウンドとアプリの設定を、このスマートフォンと{name}で同じ内容に保ちます",
+  "linkDesktopPairScan": "または、ペアリングするスマートフォンのMornye Linkで「コードを読み取る」をタップしてください。",
+  "linkDesktopPairQrLabel": "読み取り用のペアリングコード",
+  "linkPhoneQueueChanged": "{name}のキューが変更されました。もう一度お試しください。",
+  "linkPhoneNoAnswer": "{name}からまだ応答がありません",
+  "linkPhoneRefused": "{name}で変更できませんでした",
+  "linkPhoneAway": "{name}は接続されていません",
+  "linkPhoneSongsMissing": "{name}で見つからない曲：{titles}",
+  "linkDesktopPhoneChosen": "ここで選んだ曲を再生します",
+  "linkDesktopPhoneMayNotPlay": "再生するには、このスマートフォンの「プレイヤーの操作」をオンにしてください",
+  "linkDesktopPhoneAwayWaiting": "未接続です。選んだ曲は待機中です",
+  "linkDesktopPhoneNoAnswerWaiting": "まだ応答がありません。選んだ曲は待機中です",
+  "linkDesktopContinueHere": "ここで曲の続きを再生",
+  "linkDesktopTryAgain": "再試行",
+  "linkDesktopPlayHere": "ここで再生",
+  "linkCompressUploadsTitle": "ロスレスの曲を小さくして送信",
+  "linkCompressUploadsSubtitle": "FLAC、ALAC、WAV、AIFFの曲を、AAC 256 kbpsに変換してパソコンに送信します。音質は少し下がりますが、ファイルサイズとデータ使用量を抑えられます。変換中は、曲の再生が始まるまでに時間がかかることがあります",
+  "linkShowComputerSongsTitle": "ペアリング済みのデバイスの曲を表示",
+  "linkShowComputerSongsSubtitle": "オフにすると、Mornye Linkを切断せずに、ペアリング済みのデバイスの曲を非表示にします。このスマートフォンに保存した曲はライブラリに残ります。",
+  "linkHideDisconnectedTitle": "未接続のときは曲を非表示",
+  "linkHideDisconnectedSubtitle": "ペアリング済みのデバイスの曲は、未接続の間はライブラリに表示されず、接続すると再び表示されます",
+  "linkSyncLibraryTitle": "プレイリストとお気に入りの同期",
+  "linkSyncLibrarySubtitle": "プレイリスト、お気に入りの曲、ウィッシュリスト、お気に入りのアーティスト、再生履歴は常に同期されます",
+  "linkSyncSoundTitle": "サウンド設定を同期",
+  "linkSyncSoundSubtitle": "イコライザーのプリセット、音量の均一化レベル、ミックスのつなぎ方",
+  "linkSyncProfileTitle": "プロフィールを同期",
+  "linkSyncProfileSubtitle": "名前と写真",
+  "linkSyncSettingsTitle": "設定を同期",
+  "linkSyncSettingsSubtitle": "言語、歌詞の翻訳、スキップボタン、自動再生（画面、ストレージ、音声出力は対象外）",
+  "linkTransfersReasonForbidden": "{name}で許可されていません",
+  "linkTransfersReasonForbiddenHere": "このデバイスで許可されていません",
+  "linkTransfersWaitingForConnection": "接続を待っています",
+  "linkTransfersReasonNoSpace": "ストレージの空き容量が足りません",
+  "linkTransfersRetryFailed": "失敗した曲を再試行",
+  "linkTransfersRetrySong": "この曲を再試行",
+  "linkTransfersRetryUnavailable": "再試行するには{name}を接続してください",
+  "linkTransfersRetryRefused": "{name}がこれらの曲を受け付けませんでした。後でもう一度お試しください。",
+  "linkTransfersRetryGone": "この転送はもう再試行できません",
+  "linkPlayTogetherNothingPlaying": "先にどちらかのデバイスで曲を再生してください",
+  "dlnaLinkSubtitle": "パソコンやスマートフォンに接続したり、ダウンロードした曲をテレビと共有したりできます",
+  "linkPhoneHostSection": "このスマートフォンを共有",
+  "linkPhoneHostTitle": "他のスマートフォンとの共有",
+  "linkPhoneHostSubtitle": "Mornyeを開いている間や再生中に、他のスマートフォンから曲を閲覧、再生できます",
+  "linkPhoneHostNameHint": "他のスマートフォンでこのスマートフォンを探すと、この名前で表示されます",
+  "linkPhoneHostSecurityCodeHint": "ペアリングのとき、もう1台のスマートフォンにも同じコードが表示されます",
+  "linkPhoneHostPairSubtitle": "もう1台のスマートフォンに入力するコードを表示します",
+  "linkPhoneHostPairInstructions": "もう1台のスマートフォンでMornyeを開き、このスマートフォンを選んで、このコードを入力してください。",
+  "linkPhoneHostPairCheckCode": "もう1台のスマートフォンにセキュリティコード{code}が表示されていることを確認してください。",
+  "linkPhoneHostRevokeMessage": "このスマートフォンに再び接続するには、もう一度ペアリングする必要があります。",
+  "linkMetadataUpdateTitle": "メタデータを更新",
+  "linkKeepComputerDownloads": "{name}のダウンロードを保存",
+  "linkKeepComputerDownloadsSubtitle": "このスマートフォンにないダウンロード済みの曲を、今すぐ、そして接続するたびにすべてコピーします。ストレージを多く使うことがあります。オフにしても、保存済みの曲は残ります。",
+  "linkCompareLyrics": "埋め込まれた歌詞も比較",
+  "linkMetadataUpdateSubtitle": "{name}から保存した曲に、タグと歌詞の変更を反映します",
+  "linkMetadataUpdateDescription": "このスマートフォンに保存した曲のうち、{name}と情報が異なる曲です。反映する内容を選んでください。更新するまで何も変わりません。",
+  "linkMetadataUpdateComparing": "{name}と比較中…",
+  "linkMetadataUpdateFailedTitle": "{name}と比較できませんでした",
+  "linkMetadataUpdateFailedMessage": "{name}が接続されたままか確認して、もう一度お試しください。",
+  "linkMetadataUpdateNoneTitle": "すべて一致しています",
+  "linkMetadataUpdateNoneMessage": "{name}から保存した曲の情報は、元の曲と同じです。",
+  "linkMetadataUpdateDiffers": "{count}件の違い",
+  "linkMetadataUpdateChosen": "{count}件中{chosen}件を選択",
+  "linkMetadataUpdateApply": "{count}曲を更新",
+  "linkMetadataUpdateUpdating": "{done}/{total}曲を更新中…",
+  "linkMetadataUpdateResult": "{count, plural, =0{更新された曲はありません} other{{count}曲を更新しました}}",
+  "linkMetadataUpdateResultFailed": "{count}曲を更新できませんでした",
+  "linkMetadataUpdateSelectAll": "すべて選択",
+  "linkMetadataUpdateSelectNone": "すべて選択解除",
+  "linkMetadataUpdateOnPhone": "このスマートフォン：{value}",
+  "linkMetadataUpdateOnHost": "{name}：{value}",
+  "linkMetadataUpdateEmpty": "空",
+  "linkMetadataFieldYear": "年",
+  "linkPublicUrlTitle": "公開アドレス",
+  "linkPublicUrlNotSet": "未設定",
+  "linkPublicUrlSuggested": "もう1台のデバイスからの提案：{url}",
+  "linkPublicUrlError": "https://で始まり、ホスト名の後に何も付かないアドレスを入力してください。",
+  "linkStateConnectedInternet": "インターネット経由で接続済み",
+  "linkPublicIdentityTitle": "公開アドレスが別のデバイスを指しています",
+  "linkPublicIdentityMessage": "{name}の公開アドレスに別のデバイスが応答しているため、Mornyeは自宅のネットワークを使っています。アドレスを変更するか、削除してください。",
+  "linkPublicUrlChange": "アドレスを変更",
+  "linkDesktopTrustNetworkTitle": "このネットワークを信頼",
+  "linkDesktopTrustNetworkSubtitle": "このネットワークの新しいスマートフォンは、PINも確認もなしでペアリングできます。信頼されるのは、オンにしたときにこのパソコンが接続しているネットワークだけで、他のネットワークでは確認が表示されます。別のネットワークを信頼するには、いったんオフにしてからもう一度オンにしてください。",
+  "linkDesktopPairRequestTitle": "{name}を許可しますか？",
+  "linkDesktopPairCompareMessage": "{name}（{address}）がこのパソコンとのペアリングを求めています。スマートフォンに同じコードが表示されている場合だけ許可してください。",
+  "linkDesktopPairRequestReplaces": "このIDでは{name}がすでにペアリング済みです。許可すると、そのペアリングは置き換えられます。このリクエストが別のデバイスからのものだった場合、{name}はもう一度ペアリングする必要があります。",
+  "linkDesktopPairRequestAllow": "許可",
+  "linkDesktopPairRequestDeny": "拒否",
+  "linkDesktopPairRequestGone": "このリクエストはすでに終了しています。"
 }

@@ -140,7 +140,7 @@
       }
     }
   },
-  "linkFileActionsDescription": "Changes apply to music files on {name}. Accepted work continues if this phone disconnects.",
+  "linkFileActionsDescription": "변경 사항은 {name}의 음악 파일에 적용됩니다. 이미 접수된 작업은 이 휴대폰의 연결이 끊겨도 계속됩니다.",
   "@linkFileActionsDescription": {
     "placeholders": {
       "name": {
@@ -148,7 +148,7 @@
       }
     }
   },
-  "linkFileDeleteConfirm": "Delete {count} {count, plural, =1{music file} other{music files}} from {name}? This removes the files from that computer's storage.",
+  "linkFileDeleteConfirm": "{name}에서 음악 파일 {count}개를 삭제하시겠습니까? 해당 컴퓨터의 저장소에서 파일이 삭제됩니다.",
   "@linkFileDeleteConfirm": {
     "placeholders": {
       "count": {
@@ -163,7 +163,7 @@
   "@linkFileJobs": {
     "description": "Title of the list of edits, conversions and deletions the phone started on the linked computer's music files"
   },
-  "linkFileJobsSubtitle": "Edits, conversions and deletions on {name}",
+  "linkFileJobsSubtitle": "{name}에서의 편집, 변환, 삭제",
   "@linkFileJobsSubtitle": {
     "placeholders": {
       "name": {
@@ -172,10 +172,10 @@
     }
   },
   "linkFileJobsEmpty": "아직 파일 변경 사항이 없습니다",
-  "linkFileJobsEmptyMessage": "Edits, conversions and deletions you start on the computer's songs from this phone appear here.",
-  "linkDesktopFileJobsSubtitle": "Changes requested from your phones",
-  "linkDesktopFileJobsEmptyMessage": "Edits, conversions and deletions requested from your phones appear here.",
-  "linkFileJobRequestedBy": "From {name}",
+  "linkFileJobsEmptyMessage": "이 휴대폰에서 컴퓨터의 노래를 편집, 변환, 삭제하면 여기에 표시됩니다.",
+  "linkDesktopFileJobsSubtitle": "휴대폰에서 요청한 변경",
+  "linkDesktopFileJobsEmptyMessage": "휴대폰에서 요청한 편집, 변환, 삭제가 여기에 표시됩니다.",
+  "linkFileJobRequestedBy": "{name}에서 요청",
   "@linkFileJobRequestedBy": {
     "placeholders": {
       "name": {
@@ -187,9 +187,9 @@
   "@linkFileJobsView": {
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
-  "linkFileJobsUnsupported": "Update Mornye on your computer to manage its music files from this phone.",
-  "linkFileSelectionOneDevice": "Select songs from one linked computer at a time (up to 100 songs).",
-  "linkFileJobProgress": "{finished} of {total} {total, plural, =1{song} other{songs}}",
+  "linkFileJobsUnsupported": "이 휴대폰에서 컴퓨터의 음악 파일을 관리하려면 컴퓨터의 Mornye를 업데이트하세요.",
+  "linkFileSelectionOneDevice": "한 번에 페어링된 컴퓨터 한 대의 노래만 선택할 수 있습니다(최대 100곡).",
+  "linkFileJobProgress": "{total}곡 중 {finished}곡",
   "@linkFileJobProgress": {
     "placeholders": {
       "finished": {
@@ -200,7 +200,7 @@
       }
     }
   },
-  "linkFileJobFailedCount": "{count} 개 실패",
+  "linkFileJobFailedCount": "{count}곡 실패",
   "@linkFileJobFailedCount": {
     "placeholders": {
       "count": {
@@ -208,7 +208,7 @@
       }
     }
   },
-  "linkFileJobFinished": "{action} finished on {name}",
+  "linkFileJobFinished": "{name}에서 {action} 완료",
   "@linkFileJobFinished": {
     "placeholders": {
       "action": {
@@ -226,8 +226,8 @@
   "linkFileJobCancelled": "중지됨",
   "linkFileJobQueued": "대기 중",
   "linkFileJobCompleted": "완료됨",
-  "linkFileChanged": "The file changed since the preview. Preview it again before saving.",
-  "linkFileOperationFailed": "The operation could not be completed. Check the computer's logs for details.",
+  "linkFileChanged": "미리보기 이후 파일이 변경되었습니다. 저장하기 전에 다시 미리보기 하세요.",
+  "linkFileOperationFailed": "작업을 완료하지 못했습니다. 자세한 내용은 컴퓨터의 로그를 확인하세요.",
   "trackBpm": "BPM",
   "trackMood": "분위기",
   "subsonicAddToLibrary": "서버를 라이브러리에 추가",
@@ -7587,7 +7587,7 @@
       }
     }
   },
-  "linkDesktopDownloads": "{name}에서 다운로드",
+  "linkDesktopDownloads": "{name}의 다운로드",
   "@linkDesktopDownloads": {
     "description": "Mornye Link: heading of the paired desktop's download queue",
     "placeholders": {
@@ -7605,7 +7605,7 @@
       }
     }
   },
-  "linkHandoffSending": "이 노래를 '{name}'에게 전송 중...",
+  "linkHandoffSending": "{name}에 이 노래 전송 중...",
   "@linkHandoffSending": {
     "description": "Mornye Link: the phone uploads the current song, which the paired desktop lacks, before it plays there",
     "placeholders": {
@@ -7626,7 +7626,7 @@
       }
     }
   },
-  "linkHandoffNotFound": "'{name}'에는 이러한 트랙이 없습니다",
+  "linkHandoffNotFound": "이 노래들은 {name}에 없습니다",
   "@linkHandoffNotFound": {
     "description": "Mornye Link: the paired desktop has none of the tracks in the phone's queue",
     "placeholders": {
@@ -7648,7 +7648,7 @@
       }
     }
   },
-  "linkContinueNotFound": "이 휴대폰에는 이러한 트랙이 없음",
+  "linkContinueNotFound": "이 노래들은 이 휴대폰에 없습니다",
   "@linkContinueNotFound": {
     "description": "Mornye Link: the phone has none of the tracks of the desktop queue"
   },
@@ -7670,7 +7670,7 @@
       }
     }
   },
-  "linkDownloadQueuedOnDesktop": "{count, plural, =1 {{name}에서 1 개의 트랙 대기 중} other{{name}에서 {count} 개의 트랙 대기 중}}",
+  "linkDownloadQueuedOnDesktop": "{name}의 다운로드 목록에 {count}곡 추가됨",
   "@linkDownloadQueuedOnDesktop": {
     "description": "Mornye Link: the paired desktop queued downloads",
     "placeholders": {
@@ -7700,7 +7700,7 @@
       }
     }
   },
-  "linkSendToDesktop": "{name}으로 보내기",
+  "linkSendToDesktop": "{name}(으)로 보내기",
   "@linkSendToDesktop": {
     "description": "Mornye Link: action on a shared link that offers to open or download it on the paired desktop",
     "placeholders": {
@@ -7739,7 +7739,7 @@
   "@linkSaveToPhoneCancelled": {
     "description": "Mornye Link: the listener cancelled saving desktop songs to the phone"
   },
-  "linkTransferPhoneReceiving": "{count, plural, =1{Saving {title} from {name}} other{Saving {count} songs from {name}}}",
+  "linkTransferPhoneReceiving": "{count, plural, =1{{name}에서 '{title}' 저장 중} other{{name}에서 {count}곡 저장 중}}",
   "@linkTransferPhoneReceiving": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying songs from the paired computer into its download folder; title is the song's title when there is one song",
     "placeholders": {
@@ -7754,7 +7754,7 @@
       }
     }
   },
-  "linkTransferPhoneOffered": "{count, plural, =1{{name} is sending {title} to this phone} other{{name} is sending {count} songs to this phone}}",
+  "linkTransferPhoneOffered": "{count, plural, =1{{name}에서 이 휴대폰으로 '{title}' 전송 중} other{{name}에서 이 휴대폰으로 {count}곡 전송 중}}",
   "@linkTransferPhoneOffered": {
     "description": "Mornye Link: snackbar when the paired computer starts sending songs to the phone; title is the song's title when there is one song",
     "placeholders": {
@@ -7773,7 +7773,7 @@
   "@linkTransferPhoneView": {
     "description": "Mornye Link: snackbar action that opens the list of song transfers"
   },
-  "linkTransferPhoneWith": "'{name}'와 전송",
+  "linkTransferPhoneWith": "{name} 기기와 전송",
   "@linkTransferPhoneWith": {
     "description": "Mornye Link: tooltip and sheet title of a playlist's button that sends its songs to the paired computer or saves the computer's songs to the phone",
     "placeholders": {
@@ -7782,7 +7782,7 @@
       }
     }
   },
-  "linkTransferPhoneNothing": "이 노래들은 '{name}'에 없습니다",
+  "linkTransferPhoneNothing": "이 노래들은 {name}에 없습니다",
   "@linkTransferPhoneNothing": {
     "description": "Mornye Link: Save to this phone found none of the chosen songs in the paired computer's library",
     "placeholders": {
@@ -7791,7 +7791,7 @@
       }
     }
   },
-  "linkSendSending": "{count, plural,  =1{'{title}'을 '{name}'에게 전송 중} other{{count} 개의 노래를 '{name}'에게 전송 중}}",
+  "linkSendSending": "{count, plural, =1{{name}에 '{title}' 전송 중} other{{name}에 {count}곡 전송 중}}",
   "@linkSendSending": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying its own songs to the paired computer; title is the song's title when there is one song",
     "placeholders": {
@@ -7806,7 +7806,7 @@
       }
     }
   },
-  "linkSendNothing": "이 노래들은 '{name}'에게 보낼 수 없습니다",
+  "linkSendNothing": "이 노래들은 {name}(으)로 보낼 수 없습니다",
   "@linkSendNothing": {
     "description": "Mornye Link: none of the chosen songs is a file on this phone in a format the paired computer takes",
     "placeholders": {
@@ -7815,7 +7815,7 @@
       }
     }
   },
-  "linkDownloadStatusQueued": "기다리는 중",
+  "linkDownloadStatusQueued": "대기 중",
   "@linkDownloadStatusQueued": {
     "description": "Mornye Link: a download on the paired desktop has not started"
   },
@@ -8415,7 +8415,7 @@
   "profileTitle": "프로필",
   "profileSetUp": "프로필 설정",
   "profileEdit": "이름 및 사진 편집",
-  "backupIncludesProfile": "프로필 이름과 사진 포함",
+  "backupIncludesProfile": "프로필, 테마, 이퀄라이저, 가사 타이밍 포함",
   "profileName": "이름",
   "profileNameHint": "당신의 이름을 입력하세요",
   "profileChangePhoto": "사진 선택",
@@ -9050,7 +9050,7 @@
   "audioInfoLocationLocal": "기기 저장소",
   "audioInfoLocationShared": "공유된 폴더",
   "audioInfoLocationNetwork": "네트워크 저장소",
-  "audioInfoLocationLink": "{device} via Mornye Link",
+  "audioInfoLocationLink": "{device}(Mornye Link 사용)",
   "@audioInfoLocationLink": {
     "description": "Audio info location of a song played from a paired computer or phone over Mornye Link; device is that device's name",
     "placeholders": {
@@ -9324,23 +9324,23 @@
   "@linkDesktopSettingsTitle": {
     "description": "Desktop Settings page that shares this computer's library with the Mornye phone app over the local network"
   },
-  "linkDesktopSettingsSubtitle": "Stream your library and control playback from your phone",
+  "linkDesktopSettingsSubtitle": "휴대폰에서 라이브러리를 스트리밍하고 재생을 제어합니다",
   "@linkDesktopSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your phone entry in desktop Settings"
   },
-  "linkDesktopEnableTitle": "Share with Mornye on your phone",
+  "linkDesktopEnableTitle": "휴대폰과의 공유",
   "@linkDesktopEnableTitle": {
     "description": "Switch that turns on the local server phones connect to"
   },
-  "linkDesktopEnableSubtitle": "Your phone can browse, play and download through this computer on your local network",
+  "linkDesktopEnableSubtitle": "로컬 네트워크에 있는 휴대폰에서 이 컴퓨터를 통해 음악을 둘러보고 재생하고 다운로드할 수 있습니다",
   "@linkDesktopEnableSubtitle": {
     "description": "Subtitle of the switch that shares the library with phones, while it is off"
   },
-  "linkDesktopStatusStarting": "Starting",
+  "linkDesktopStatusStarting": "시작하는 중",
   "@linkDesktopStatusStarting": {
     "description": "Status of the phone link server while it starts"
   },
-  "linkDesktopStatusRunning": "On, {count, plural, =0{no phone connected} =1{1 phone connected} other{{count} phones connected}}",
+  "linkDesktopStatusRunning": "켜짐, {count, plural, =0{연결된 휴대폰 없음} other{휴대폰 {count}대 연결됨}}",
   "@linkDesktopStatusRunning": {
     "description": "Status of the phone link server while it runs, with the number of connected phones",
     "placeholders": {
@@ -9349,7 +9349,7 @@
       }
     }
   },
-  "linkDesktopStatusFailed": "Could not start: {error}",
+  "linkDesktopStatusFailed": "시작할 수 없음: {error}",
   "@linkDesktopStatusFailed": {
     "description": "Status of the phone link server when it failed to start",
     "placeholders": {
@@ -9358,7 +9358,7 @@
       }
     }
   },
-  "linkDesktopFirewallHint": "Your computer may ask whether Mornye can accept incoming network connections. Allow it so your phone can connect.",
+  "linkDesktopFirewallHint": "Mornye로 들어오는 네트워크 연결을 허용할지 컴퓨터에서 물어볼 수 있습니다. 휴대폰이 연결할 수 있도록 허용하세요.",
   "@linkDesktopFirewallHint": {
     "description": "Hint shown while the phone link server is on, about the operating system firewall prompt"
   },
@@ -9370,11 +9370,11 @@
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
   },
-  "linkDesktopDeviceNameHint": "Phones show this name when they find this computer",
+  "linkDesktopDeviceNameHint": "휴대폰에서 이 컴퓨터를 찾으면 이 이름으로 표시됩니다",
   "@linkDesktopDeviceNameHint": {
     "description": "Helper text of the field that renames this computer for phones"
   },
-  "linkDesktopAddress": "Address",
+  "linkDesktopAddress": "주소",
   "@linkDesktopAddress": {
     "description": "Row that shows the network addresses phones and Subsonic apps connect to"
   },
@@ -9382,11 +9382,11 @@
   "@linkDesktopSecurityCode": {
     "description": "Row that shows the short certificate fingerprint phones compare while pairing"
   },
-  "linkDesktopSecurityCodeHint": "Your phone shows the same code when it pairs",
+  "linkDesktopSecurityCodeHint": "페어링할 때 휴대폰에도 같은 코드가 표시됩니다",
   "@linkDesktopSecurityCodeHint": {
     "description": "Subtitle explaining the security code row"
   },
-  "linkDesktopCatalogSongs": "{count, plural, =1{1 song shared} other{{count} songs shared}}",
+  "linkDesktopCatalogSongs": "{count}곡 공유됨",
   "@linkDesktopCatalogSongs": {
     "description": "How many Library songs phones can see",
     "placeholders": {
@@ -9415,7 +9415,7 @@
   "@linkDesktopDeviceConnected": {
     "description": "Status of a paired phone that is connected now"
   },
-  "linkDesktopDeviceLastSeen": "Last seen {date}",
+  "linkDesktopDeviceLastSeen": "마지막 연결: {date}",
   "@linkDesktopDeviceLastSeen": {
     "description": "Status of a paired phone that is not connected",
     "placeholders": {
@@ -9436,7 +9436,7 @@
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
-  "linkDesktopRevokeTitle": "'{name}'을 제거하시겠습니까?",
+  "linkDesktopRevokeTitle": "{name}을(를) 제거하시겠습니까?",
   "@linkDesktopRevokeTitle": {
     "description": "Title of the dialog that confirms removing a paired device",
     "placeholders": {
@@ -9445,11 +9445,11 @@
       }
     }
   },
-  "linkDesktopRevokeMessage": "It has to pair again before it can connect to this computer.",
+  "linkDesktopRevokeMessage": "이 컴퓨터에 다시 연결하려면 다시 페어링해야 합니다.",
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
-  "linkDesktopRevoked": "'{name}' 제거됨",
+  "linkDesktopRevoked": "{name} 제거됨",
   "@linkDesktopRevoked": {
     "description": "Snackbar after removing a paired device",
     "placeholders": {
@@ -9462,11 +9462,11 @@
   "@linkDesktopSectionOtherApps": {
     "description": "Section of the phone link settings for third-party Subsonic apps"
   },
-  "linkDesktopAddSubsonicApp": "Add another Subsonic app",
+  "linkDesktopAddSubsonicApp": "다른 서브소닉 앱 추가",
   "@linkDesktopAddSubsonicApp": {
     "description": "Row and dialog title that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAddSubsonicAppSubtitle": "Create a key for a Subsonic player on another device",
+  "linkDesktopAddSubsonicAppSubtitle": "다른 기기의 서브소닉 플레이어에서 쓸 키를 만듭니다",
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
@@ -9512,11 +9512,11 @@
       }
     }
   },
-  "linkDesktopPairInstructions": "Open Mornye on your phone, choose this computer and enter this code.",
+  "linkDesktopPairInstructions": "휴대폰에서 Mornye를 열고 이 컴퓨터를 선택한 다음 이 코드를 입력하세요.",
   "@linkDesktopPairInstructions": {
     "description": "Instructions in the pairing dialog above the code"
   },
-  "linkDesktopPairCheckCode": "Check that your phone shows security code {code}.",
+  "linkDesktopPairCheckCode": "휴대폰에 표시된 보안 코드가 {code}인지 확인하세요.",
   "@linkDesktopPairCheckCode": {
     "description": "Line in the pairing dialog asking to compare the short certificate fingerprint",
     "placeholders": {
@@ -9534,7 +9534,7 @@
       }
     }
   },
-  "linkDesktopPaired": "'{name}'과 페어링됨",
+  "linkDesktopPaired": "{name} 기기와 페어링됨",
   "@linkDesktopPaired": {
     "description": "Snackbar after a phone paired",
     "placeholders": {
@@ -9543,11 +9543,11 @@
       }
     }
   },
-  "linkDesktopPairExpired": "The code expired. Pair again to get a new one.",
+  "linkDesktopPairExpired": "코드가 만료되었습니다. 새 코드를 받으려면 다시 페어링하세요.",
   "@linkDesktopPairExpired": {
     "description": "Snackbar when the pairing code expired"
   },
-  "linkDesktopPairAttempts": "Too many wrong codes. Pair again to get a new one.",
+  "linkDesktopPairAttempts": "코드를 너무 많이 틀렸습니다. 새 코드를 받으려면 다시 페어링하세요.",
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
@@ -9605,7 +9605,7 @@
   "@linkDesktopNothingToContinue": {
     "description": "Snackbar when Continue on phone is used without a current song"
   },
-  "linkTransferDesktopSendTo": "'{name}'에게 보내기",
+  "linkTransferDesktopSendTo": "{name}(으)로 보내기",
   "@linkTransferDesktopSendTo": {
     "description": "Mornye Link desktop: song menu action that copies this computer's songs to the connected phone {name}",
     "placeholders": {
@@ -9618,7 +9618,7 @@
   "@linkTransferDesktopSaveHere": {
     "description": "Mornye Link desktop: song menu action that copies a connected phone's songs into this computer's download folder"
   },
-  "linkTransferDesktopSendingSong": "Sending \"{title}\" to {name}",
+  "linkTransferDesktopSendingSong": "{name}에 '{title}' 전송 중",
   "@linkTransferDesktopSendingSong": {
     "description": "Mornye Link desktop: snackbar when one song starts copying to the phone {name}",
     "placeholders": {
@@ -9630,7 +9630,7 @@
       }
     }
   },
-  "linkTransferDesktopSendingSongs": "{count, plural, =1{Sending 1 song to {name}} other{Sending {count} songs to {name}}}",
+  "linkTransferDesktopSendingSongs": "{name}에 {count}곡 전송 중",
   "@linkTransferDesktopSendingSongs": {
     "description": "Mornye Link desktop: snackbar when songs start copying to the phone {name}",
     "placeholders": {
@@ -9642,7 +9642,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSong": "Receiving \"{title}\" from {name}",
+  "linkTransferDesktopReceivingSong": "{name}에서 '{title}' 받는 중",
   "@linkTransferDesktopReceivingSong": {
     "description": "Mornye Link desktop: snackbar when one song of the phone {name} starts copying to this computer",
     "placeholders": {
@@ -9654,7 +9654,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSongs": "{count, plural, =1{Receiving 1 song from {name}} other{Receiving {count} songs from {name}}}",
+  "linkTransferDesktopReceivingSongs": "{name}에서 {count}곡 받는 중",
   "@linkTransferDesktopReceivingSongs": {
     "description": "Mornye Link desktop: snackbar when songs of the phone {name} start copying to this computer",
     "placeholders": {
@@ -9666,15 +9666,15 @@
       }
     }
   },
-  "linkTransferDesktopView": "View",
+  "linkTransferDesktopView": "보기",
   "@linkTransferDesktopView": {
     "description": "Mornye Link desktop: snackbar action that opens the list of song transfers"
   },
-  "linkTransferDesktopNothingToSend": "None of these songs can be sent right now",
+  "linkTransferDesktopNothingToSend": "지금 보낼 수 있는 노래가 없습니다",
   "@linkTransferDesktopNothingToSend": {
     "description": "Mornye Link desktop: snackbar when Send to phone finds no song file on this computer to send"
   },
-  "linkTransferDesktopNothingToSave": "None of these songs can be saved right now",
+  "linkTransferDesktopNothingToSave": "지금 저장할 수 있는 노래가 없습니다",
   "@linkTransferDesktopNothingToSave": {
     "description": "Mornye Link desktop: snackbar when Save to this computer finds no song of a connected phone"
   },
@@ -9706,11 +9706,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on other devices",
+  "linkSettingsTitle": "다른 기기에서의 Mornye",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
+  "linkSettingsSubtitle": "컴퓨터나 다른 휴대폰의 라이브러리를 재생하고 제어합니다",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9730,19 +9730,19 @@
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the other device",
+  "linkShareSongsTitle": "다른 기기에 노래 표시",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "연결되어 있는 동안 이 휴대폰의 노래가 다른 기기의 라이브러리에 표시되고 그 기기에서 재생됩니다",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the other device's playback",
+  "linkFollowDesktopTitle": "다른 기기의 재생 따라가기",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
+  "linkFollowDesktopSubtitle": "다른 기기에서 재생을 시작한 음악을 표시하고 제어합니다",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9750,7 +9750,7 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for devices...",
+  "linkSearching": "기기를 찾는 중...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
@@ -9766,7 +9766,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Device address",
+  "linkManualHost": "기기 주소",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9774,11 +9774,11 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
+  "linkManualMessage": "주소와 포트는 다른 기기의 Mornye에서 공유를 켜는 화면에 표시됩니다.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
-  "linkContinue": "Continue",
+  "linkContinue": "계속",
   "@linkContinue": {
     "description": "Dialog action that continues to the PIN step after typing an address"
   },
@@ -9794,11 +9794,11 @@
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
-  "linkForget": "Forget",
+  "linkForget": "페어링 해제",
   "@linkForget": {
     "description": "Action that unpairs a computer from this phone"
   },
-  "linkForgetTitle": "Forget {name}?",
+  "linkForgetTitle": "{name} 페어링을 해제하시겠습니까?",
   "@linkForgetTitle": {
     "description": "Title of the dialog confirming that a paired computer is forgotten",
     "placeholders": {
@@ -9807,11 +9807,11 @@
       }
     }
   },
-  "linkForgetMessage": "This phone stops connecting to it. You can pair again later.",
+  "linkForgetMessage": "이 휴대폰이 더 이상 그 기기에 연결하지 않습니다. 나중에 다시 페어링할 수 있습니다.",
   "@linkForgetMessage": {
     "description": "Explanation in the forget computer dialog"
   },
-  "linkForgetRemoveLibrary": "Also remove its music from Library",
+  "linkForgetRemoveLibrary": "라이브러리에서 그 기기의 음악도 제거",
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
@@ -9832,7 +9832,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "다른 기기의 PIN 옆에 코드 {code}가 표시됩니다. 일치할 때만 페어링하세요.",
+  "linkPinCode": "다른 기기의 PIN 옆에 표시되는 코드는 {code}입니다. 일치할 때만 페어링하세요.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -9849,7 +9849,7 @@
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
-  "linkPaired": "{name} 기기와 페어링되었습니다. 이 기기의 음악을 라이브러리에 추가하고 있습니다.",
+  "linkPaired": "{name} 기기와 페어링되었습니다. 그 기기의 음악을 라이브러리에 추가하고 있습니다.",
   "@linkPaired": {
     "description": "Message after pairing succeeded",
     "placeholders": {
@@ -9858,23 +9858,23 @@
       }
     }
   },
-  "linkPairAgain": "Pair again",
+  "linkPairAgain": "다시 페어링",
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
-  "linkTransfersTitle": "Transfers",
+  "linkTransfersTitle": "전송",
   "@linkTransfersTitle": {
     "description": "Mornye Link: title of the list of songs copied between this device and a linked phone or computer, and of the rows that open it"
   },
-  "linkTransfersInProgress": "In progress",
+  "linkTransfersInProgress": "진행 중",
   "@linkTransfersInProgress": {
     "description": "Section of the Transfers list for transfers that are running or waiting their turn"
   },
-  "linkTransfersFinished": "Finished",
+  "linkTransfersFinished": "종료됨",
   "@linkTransfersFinished": {
     "description": "Section of the Transfers list for transfers that stopped: done, stopped by someone or failed"
   },
-  "linkTransfersClearFinished": "Clear finished",
+  "linkTransfersClearFinished": "종료된 전송 지우기",
   "@linkTransfersClearFinished": {
     "description": "Action that removes the finished transfers from the Transfers list; the copied songs stay"
   },
@@ -9882,11 +9882,11 @@
   "@linkTransfersEmptyTitle": {
     "description": "Title of the empty Transfers list, also the status of the row that opens it while there is none"
   },
-  "linkTransfersEmptyMessage": "Send or save songs from a song's menu, an album or a selection.",
+  "linkTransfersEmptyMessage": "노래 메뉴, 앨범 또는 선택한 노래에서 보내거나 저장할 수 있습니다.",
   "@linkTransfersEmptyMessage": {
     "description": "Hint under the empty Transfers list naming where a transfer starts (the Send to and Save to this device actions)"
   },
-  "linkTransfersSending": "Sending {count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSending": "{name}에 {count}곡 전송 중",
   "@linkTransfersSending": {
     "description": "Title of a running or waiting transfer that copies this device's songs to a linked device",
     "placeholders": {
@@ -9898,7 +9898,7 @@
       }
     }
   },
-  "linkTransfersReceiving": "Receiving {count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersReceiving": "{name}에서 {count}곡 받는 중",
   "@linkTransfersReceiving": {
     "description": "Title of a running or waiting transfer that copies a linked device's songs to this device",
     "placeholders": {
@@ -9910,7 +9910,7 @@
       }
     }
   },
-  "linkTransfersSendingSong": "Sending {title} to {name}",
+  "linkTransfersSendingSong": "{name}에 '{title}' 전송 중",
   "@linkTransfersSendingSong": {
     "description": "Title of a running or waiting transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9922,7 +9922,7 @@
       }
     }
   },
-  "linkTransfersReceivingSong": "Receiving {title} from {name}",
+  "linkTransfersReceivingSong": "{name}에서 '{title}' 받는 중",
   "@linkTransfersReceivingSong": {
     "description": "Title of a running or waiting transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -9934,7 +9934,7 @@
       }
     }
   },
-  "linkTransfersSongsTo": "{count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSongsTo": "{name}에 보낸 {count}곡",
   "@linkTransfersSongsTo": {
     "description": "Title of a finished transfer from this device to a linked one; its outcome shows below",
     "placeholders": {
@@ -9946,7 +9946,7 @@
       }
     }
   },
-  "linkTransfersSongsFrom": "{count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersSongsFrom": "{name}에서 받은 {count}곡",
   "@linkTransfersSongsFrom": {
     "description": "Title of a finished transfer from a linked device to this one; its outcome shows below",
     "placeholders": {
@@ -9958,7 +9958,7 @@
       }
     }
   },
-  "linkTransfersSongTo": "{title} to {name}",
+  "linkTransfersSongTo": "{name}에 보낸 '{title}'",
   "@linkTransfersSongTo": {
     "description": "Title of a finished transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9970,7 +9970,7 @@
       }
     }
   },
-  "linkTransfersSongFrom": "{title} from {name}",
+  "linkTransfersSongFrom": "{name}에서 받은 '{title}'",
   "@linkTransfersSongFrom": {
     "description": "Title of a finished transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -9982,7 +9982,7 @@
       }
     }
   },
-  "linkTransfersPosition": "{position} of {total}",
+  "linkTransfersPosition": "{position}/{total}곡",
   "@linkTransfersPosition": {
     "description": "Which song of a running transfer is being copied, for example '3 of 12'",
     "placeholders": {
@@ -10003,11 +10003,11 @@
       }
     }
   },
-  "linkTransfersWaiting": "Waiting",
+  "linkTransfersWaiting": "대기 중",
   "@linkTransfersWaiting": {
     "description": "Status of a transfer or song that waits for the ones before it"
   },
-  "linkTransfersSavedCount": "{count, plural, other{{count} saved}}",
+  "linkTransfersSavedCount": "{count}곡 저장됨",
   "@linkTransfersSavedCount": {
     "description": "Outcome of a finished transfer: how many songs were copied",
     "placeholders": {
@@ -10016,7 +10016,7 @@
       }
     }
   },
-  "linkTransfersAlreadyThereCount": "{count, plural, other{{count} already there}}",
+  "linkTransfersAlreadyThereCount": "{count}곡 이미 있음",
   "@linkTransfersAlreadyThereCount": {
     "description": "Outcome of a finished transfer: how many songs the receiving device already had, so they were not copied again",
     "placeholders": {
@@ -10025,7 +10025,7 @@
       }
     }
   },
-  "linkTransfersFailedCount": "{count, plural, other{{count} failed}}",
+  "linkTransfersFailedCount": "{count}곡 실패",
   "@linkTransfersFailedCount": {
     "description": "Outcome of a finished transfer: how many songs could not be copied",
     "placeholders": {
@@ -10034,7 +10034,7 @@
       }
     }
   },
-  "linkTransfersStopped": "{done, plural, =0{Stopped} other{Stopped after {done} of {total}}}",
+  "linkTransfersStopped": "{done, plural, =0{중지됨} other{{total}곡 중 {done}곡 완료 후 중지됨}}",
   "@linkTransfersStopped": {
     "description": "Outcome of a transfer someone stopped, with how many of its songs were finished",
     "placeholders": {
@@ -10046,15 +10046,15 @@
       }
     }
   },
-  "linkTransfersReasonDisconnected": "Connection lost",
+  "linkTransfersReasonDisconnected": "연결 끊김",
   "@linkTransfersReasonDisconnected": {
     "description": "Why a transfer failed: the devices lost their connection"
   },
-  "linkTransfersReasonNoFolder": "Choose a download folder first",
+  "linkTransfersReasonNoFolder": "먼저 다운로드 폴더를 선택하세요",
   "@linkTransfersReasonNoFolder": {
     "description": "Why a transfer to this device failed: no download folder is set"
   },
-  "linkTransfersReasonNoFolderPeer": "{name} has no download folder",
+  "linkTransfersReasonNoFolderPeer": "{name}에 다운로드 폴더가 없습니다",
   "@linkTransfersReasonNoFolderPeer": {
     "description": "Why a transfer to the linked device failed: that device has no download folder set",
     "placeholders": {
@@ -10063,11 +10063,11 @@
       }
     }
   },
-  "linkTransfersReasonBusy": "Busy, try again later",
+  "linkTransfersReasonBusy": "지금은 받을 수 없습니다. 나중에 다시 시도하세요",
   "@linkTransfersReasonBusy": {
     "description": "Why a transfer failed: the receiving device could not take it now"
   },
-  "linkTransfersReasonError": "Something went wrong",
+  "linkTransfersReasonError": "문제가 발생했습니다",
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
@@ -10075,27 +10075,27 @@
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
-  "linkTransfersSongAlreadyThere": "Already there",
+  "linkTransfersSongAlreadyThere": "이미 있음",
   "@linkTransfersSongAlreadyThere": {
     "description": "State of one song in a transfer: the receiving device already had it"
   },
-  "linkTransfersSongFailed": "Failed",
+  "linkTransfersSongFailed": "실패",
   "@linkTransfersSongFailed": {
     "description": "State of one song in a transfer: it could not be copied"
   },
-  "linkTransfersSongCopying": "Copying",
+  "linkTransfersSongCopying": "복사 중",
   "@linkTransfersSongCopying": {
     "description": "State of the song a transfer copies right now"
   },
-  "linkTransfersSongNotCopied": "Not copied",
+  "linkTransfersSongNotCopied": "복사 안 됨",
   "@linkTransfersSongNotCopied": {
     "description": "State of a song a stopped or failed transfer did not reach"
   },
-  "linkTransfersStop": "Stop transfer",
+  "linkTransfersStop": "전송 중지",
   "@linkTransfersStop": {
     "description": "Tooltip of the button that stops a running or waiting transfer; songs already copied stay"
   },
-  "linkTransfersActiveCount": "{count, plural, =1{1 transfer} other{{count} transfers}}",
+  "linkTransfersActiveCount": "전송 {count}건",
   "@linkTransfersActiveCount": {
     "description": "Status of the row that opens the Transfers list while several transfers run, followed by their progress",
     "placeholders": {
@@ -10104,7 +10104,7 @@
       }
     }
   },
-  "linkTransfersFinishedCount": "{count, plural, =1{1 transfer finished} other{{count} transfers finished}}",
+  "linkTransfersFinishedCount": "전송 {count}건 종료됨",
   "@linkTransfersFinishedCount": {
     "description": "Status of the row that opens the Transfers list when none runs: how many finished since the app opened",
     "placeholders": {
@@ -10173,7 +10173,7 @@
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
-  "linkIssueUnauthorized": "{name} no longer accepts this phone. Pair again to reconnect.",
+  "linkIssueUnauthorized": "{name}에서 더 이상 이 휴대폰을 허용하지 않습니다. 다시 연결하려면 다시 페어링하세요.",
   "@linkIssueUnauthorized": {
     "description": "Notice when the paired computer refuses the phone's key",
     "placeholders": {
@@ -10182,7 +10182,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
+  "linkIssueCertificate": "{name}의 보안 인증서가 이전과 다릅니다. 그 기기에서 Mornye를 다시 설치했거나 초기화한 경우에만 다시 페어링하세요.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10191,7 +10191,7 @@
       }
     }
   },
-  "linkIssueIncompatible": "Update Mornye on this phone and on {name} to connect.",
+  "linkIssueIncompatible": "연결하려면 이 휴대폰과 {name}의 Mornye를 업데이트하세요.",
   "@linkIssueIncompatible": {
     "description": "Notice when the paired computer speaks another protocol version",
     "placeholders": {
@@ -10719,9 +10719,9 @@
   "linkPairRequestCancelled": "요청이 취소되었습니다.",
   "linkPairRequestDenied": "다른 기기에서 요청을 거절했습니다.",
   "linkPairRequestExpired": "요청 시간이 지났습니다. 다시 시도하세요.",
-  "linkPairUncompared": "{name}에서 확인 없이 이 휴대폰을 허용하여 코드를 비교하지 않았습니다. 그 기기에 \"Trust this network\"가 켜져 있을 때만 페어링하세요.",
+  "linkPairUncompared": "{name}에서 확인 없이 이 휴대폰을 허용하여 코드를 비교하지 않았습니다. 그 기기에서 '이 네트워크 신뢰'가 켜져 있을 때만 페어링하세요.",
   "linkPairUsePin": "PIN 사용",
-  "linkPairedWithoutLibrary": "{name} 기기와 페어링되었습니다. 이 기기의 노래는 라이브러리에 표시되지 않습니다.",
+  "linkPairedWithoutLibrary": "{name} 기기와 페어링되었습니다. 그 기기의 노래는 라이브러리에 표시되지 않습니다.",
   "linkPlayTogether": "함께 재생",
   "linkScanCode": "코드 스캔",
   "linkScanFailed": "스캐너를 열지 못했습니다. 다시 시도하거나 PIN으로 페어링하세요.",
@@ -10746,5 +10746,198 @@
   "upNextSimilarAfterLast": "마지막 곡 다음에 비슷한 곡 재생",
   "upNextSimilarWaits": "대기열을 반복하는 동안 대기합니다",
   "upNextRemoved": "{title} 삭제됨",
-  "upNextMovedNext": "다음 곡: {title}"
+  "upNextMovedNext": "다음 곡: {title}",
+  "linkHideDisconnectedNeedsSongs": "사용하려면 '페어링된 기기의 노래 표시'를 켜세요.",
+  "linkForgotten": "{name} 페어링 해제됨",
+  "linkFileChangesUnavailable": "이 휴대폰에서 {name}의 노래를 변경할 수 없습니다.",
+  "linkFileJobNotAllowed": "허용되지 않음",
+  "dialogClose": "닫기",
+  "selectionButtonLinkSend": "페어링된 기기로 보내기",
+  "linkPartSharing": "공유 및 동기화",
+  "linkPartSharingHint": "표시할 노래, 공유할 노래, 동기화할 항목",
+  "linkPartTheirSongs": "다른 기기의 노래",
+  "linkPartYourSongs": "다른 기기에 표시되는 내 노래",
+  "linkPartKeepInSync": "동기화 유지",
+  "linkShowComputerSongsHint": "꺼도 연결과 저장된 노래는 유지됩니다",
+  "linkDeviceKindBrowser": "웹브라우저",
+  "linkDeviceKindSpeaker": "스피커",
+  "linkDeviceKindCast": "캐스트 기기",
+  "linkDeviceUnnamed": "이름 없는 기기",
+  "linkDeviceCannotPlay": "지금은 재생할 수 없음",
+  "linkDeviceMoveFailed": "{name}에 재생을 옮기지 못했습니다.",
+  "linkDeviceWhyUpdate": "앱 업데이트 필요",
+  "linkDeviceWhyNotAllowed": "제어가 허용되지 않음",
+  "linkDeviceWhyOffHere": "{name}에서 재생을 허용하지 않음",
+  "linkDeviceWhyTogether": "함께 재생하는 중",
+  "linkDeviceMoveWaiting": "재생이 시작되기를 기다리는 중",
+  "linkDeviceMoveNoAnswer": "{name}에서 응답이 없어 재생을 옮기지 않았습니다.",
+  "linkDeviceMoveRefused": "{name}에서 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkDeviceMoveSourceRefused": "{name}에서 음악을 옮기는 것을 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkDeviceMoveLocked": "{name}의 대기열이 잠겨 있어 아무것도 옮기지 않았습니다.",
+  "linkDeviceMoveAway": "{name}에 지금 연결되어 있지 않습니다.",
+  "linkDeviceTakesOver": "{name}의 재생을 이어받습니다",
+  "linkDeviceMoveBusy": "아직 다른 기기로 재생을 옮기는 중입니다. 잠시 후 다시 시도하세요.",
+  "linkDeviceMoveNothing": "옮길 수 있는 재생 중인 음악이 없습니다.",
+  "linkDeviceMoveSkipped": "{name}에서 재생 중입니다. 그 기기에 없는 {count}곡은 제외되었습니다.",
+  "linkPlayTogetherSubtitle": "이 휴대폰 및 {name}",
+  "linkDesktopPlayTogetherSubtitle": "이 컴퓨터 및 {name}",
+  "linkPlayTogetherTiming": "휴대폰 타이밍",
+  "linkPlayTogetherEarlier": "빨리",
+  "linkPlayTogetherLater": "늦게",
+  "linkPlayTogetherTimingHint": "블루투스를 쓸 때처럼 이 휴대폰의 소리가 늦게 들리면 앞당기세요",
+  "linkPlayTogetherFailed": "{name}에서 함께 재생할 수 없습니다",
+  "linkPlayTogetherNeedsUpdate": "함께 재생하려면 {name}의 Mornye를 업데이트하세요",
+  "linkRefusedPlayer": "{name}에서 이 기기의 플레이어 제어를 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkRefusedCatalog": "{name}에서 이 기기의 라이브러리 탐색을 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkRefusedStream": "{name}에서 이 기기의 노래 재생을 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkRefusedTransfers": "{name}에서 이 기기의 노래 복사를 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkRefusedCollections": "{name}에서 이 기기와의 재생목록, 좋아요 표시한 음악, 기록 동기화를 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkRefusedSettings": "{name}에서 이 기기와의 설정 동기화를 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkRefusedFiles": "{name}에서 이 기기의 파일 변경 및 삭제를 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkRefusedOther": "{name}에서 이 기기의 해당 작업을 허용하지 않습니다. {name}의 Mornye Link에서 허용할 수 있습니다.",
+  "linkRefusedHereTransfers": "이 기기는 {name}에서 노래를 복사해 오는 것을 허용하지 않습니다. Mornye Link의 {name} 페이지에서 허용할 수 있습니다.",
+  "linkRefusedHereOther": "이 기기는 {name}의 해당 작업을 허용하지 않습니다. Mornye Link의 {name} 페이지에서 허용할 수 있습니다.",
+  "linkKeepOnPhone": "이 휴대폰에 항상 저장",
+  "linkKeepOnPhoneStop": "이 휴대폰에 저장 그만하기",
+  "linkKeptOnPhone": "이 휴대폰에 저장됨",
+  "homeLinkConnectedTo": "{name}에 연결됨",
+  "homeLinkConnectedDevices": "기기 {count}대에 연결됨",
+  "homeSectionLink": "연결된 기기",
+  "homeSectionAboutLink": "다른 기기가 이 기기에 연결되어 있는 동안 표시됩니다",
+  "linkPermissionsIntro": "{name}에서 여기에 할 수 있는 작업입니다. 변경 사항은 연결된 상태에서도 바로 적용됩니다.",
+  "linkPermissionsLimited": "제한된 접근",
+  "linkPermissionsSubsonicOnly": "서브소닉 앱은 여기에 있는 음악에만 접근할 수 있습니다. 플레이어 제어, 노래 복사, 동기화는 Mornye 앱에서만 할 수 있습니다.",
+  "linkPermissionsSectionPlayback": "재생",
+  "linkPermissionsSectionLibrary": "라이브러리",
+  "linkPermissionsSectionSync": "동기화",
+  "linkPermissionsSectionFiles": "파일",
+  "linkPermissionPlayerTitle": "플레이어 제어",
+  "linkPermissionPlayerSubtitle": "재생 중인 음악 확인, 재생, 일시정지, 건너뛰기, 대기열 변경, 함께 재생",
+  "linkPermissionPlayQueueTitle": "재생 대기열 기억",
+  "linkPermissionPlayQueueSubtitle": "앱에서 멈춘 위치를 저장하고 이어서 재생합니다",
+  "linkPermissionCatalogTitle": "라이브러리 탐색",
+  "linkPermissionCatalogSubtitle": "여기에 있는 노래를 커버, 가사와 함께 탐색하고 검색합니다",
+  "linkPermissionStreamTitle": "노래 재생",
+  "linkPermissionStreamSubtitle": "여기에 있는 노래를 재생하고 다운로드합니다",
+  "linkPermissionCatalogDeviceSubtitle": "여기에 있는 노래를 커버, 가사와 함께 탐색하고 검색합니다. 끄면 다시 켤 때까지 그 기기의 노래도 이 컴퓨터의 라이브러리에서 사라집니다",
+  "linkPermissionStreamDeviceSubtitle": "여기에 있는 노래를 재생하고 다운로드합니다. 끄면 다시 켤 때까지 그 기기의 노래도 이 컴퓨터의 라이브러리에서 사라집니다",
+  "linkPermissionTransfersTitle": "노래 복사",
+  "linkPermissionTransfersSubtitle": "기기 간에 노래를 복사하고, 그 기기의 노래를 여기에 표시하고, 다운로드하거나 열 링크를 여기로 보냅니다",
+  "linkPermissionTransfersPhoneSubtitle": "기기 간에 노래를 복사하고 그 기기의 노래를 여기에 표시합니다",
+  "linkPermissionCollectionsTitle": "재생목록, 좋아요 표시한 음악, 기록",
+  "linkPermissionCollectionsSubtitle": "재생목록, 좋아요 표시한 음악, 좋아하는 아티스트, 청취 기록을 양쪽에서 똑같이 유지합니다",
+  "linkPermissionCollectionsAppSubtitle": "재생목록과 좋아요 표시한 음악을 읽고 변경하며, 재생한 노래를 기록합니다",
+  "linkPermissionSettingsTitle": "프로필 및 설정",
+  "linkPermissionSettingsSubtitle": "이름, 사진, 사운드 및 앱 설정을 양쪽에서 똑같이 유지합니다",
+  "linkPermissionFilesTitle": "파일 변경 및 삭제",
+  "linkPermissionFilesSubtitle": "여기에 있는 노래 파일의 태그를 편집하고, 파일을 변환하거나 이름을 바꾸거나 삭제합니다",
+  "linkPermissionNeeds": "먼저 '{name}' 권한을 켜세요",
+  "linkComputerPermissionsTitle": "{name}에 허용할 작업",
+  "linkComputerPermissionsSubtitle": "이 휴대폰에서 허용할 작업을 선택하세요",
+  "linkComputerPermissionsIntro": "{name}에서 이 휴대폰에 할 수 있는 작업입니다. 변경 사항은 연결된 상태에서도 바로 적용됩니다. Mornye Link 페이지의 설정도 계속 적용됩니다.",
+  "linkComputerPermissionsSectionSongs": "이 휴대폰의 노래",
+  "linkComputerPermissionsUnreadable": "{name}의 권한 설정을 읽을 수 없어 이 휴대폰에서 아무 작업도 허용되지 않습니다. 아래에서 다시 설정하세요.",
+  "linkComputerPermissionsNotSaved": "변경 사항을 저장하지 못했습니다. {name}의 권한은 이전과 같습니다.",
+  "linkComputerPermissionPlayerTitle": "이 휴대폰의 플레이어 제어",
+  "linkComputerPermissionPlayerSubtitle": "{name}에서 이 휴대폰의 음악을 재생, 일시정지하거나 건너뛰고 대기열을 변경합니다",
+  "linkComputerPermissionRelayTitle": "다른 휴대폰에서 음악 옮기기 허용",
+  "linkComputerPermissionRelaySubtitle": "{name}에 연결된 휴대폰에서 이 휴대폰의 플레이어를 제어하고, 재생 중인 음악을 가져가거나 이 휴대폰으로 음악을 옮길 수 있습니다",
+  "linkPermissionRelaySubtitle": "연결된 다른 휴대폰에서 이 휴대폰의 플레이어를 제어하고, 재생 중인 음악을 가져가거나 이 휴대폰으로 음악을 옮길 수 있습니다",
+  "linkComputerPermissionCatalogTitle": "이 휴대폰의 노래 표시",
+  "linkComputerPermissionCatalogSubtitle": "이 휴대폰의 노래를 가사와 함께 {name}의 라이브러리에 표시합니다",
+  "linkComputerPermissionStreamTitle": "이 휴대폰의 노래 재생",
+  "linkComputerPermissionStreamSubtitle": "{name}에서 노래를 재생할 때 그 노래를 보냅니다",
+  "linkComputerPermissionFilesTitle": "이 휴대폰의 노래 삭제",
+  "linkComputerPermissionFilesSubtitle": "{name}에서 이 휴대폰의 노래를 삭제합니다",
+  "linkComputerPermissionTransfersTitle": "여기로 노래와 링크 보내기",
+  "linkComputerPermissionTransfersSubtitle": "{name}의 노래를 이 휴대폰에 저장하고, 보내온 링크를 엽니다",
+  "linkComputerPermissionCollectionsSubtitle": "재생목록, 좋아요 표시한 음악, 좋아하는 아티스트, 청취 기록을 이 휴대폰과 {name}에서 똑같이 유지합니다",
+  "linkComputerPermissionSettingsSubtitle": "이름, 사진, 사운드 및 앱 설정을 이 휴대폰과 {name}에서 똑같이 유지합니다",
+  "linkDesktopPairScan": "또는 페어링할 휴대폰의 Mornye Link에서 '코드 스캔'을 탭하세요.",
+  "linkDesktopPairQrLabel": "스캔할 페어링 코드",
+  "linkPhoneQueueChanged": "{name}의 대기열이 변경되었습니다. 다시 시도하세요.",
+  "linkPhoneNoAnswer": "{name}에서 아직 응답이 없습니다",
+  "linkPhoneRefused": "{name}에서 변경하지 못했습니다",
+  "linkPhoneAway": "{name}에 연결되어 있지 않습니다",
+  "linkPhoneSongsMissing": "{name}에서 찾을 수 없음: {titles}",
+  "linkDesktopPhoneChosen": "여기서 고른 노래를 재생합니다",
+  "linkDesktopPhoneMayNotPlay": "재생하려면 이 휴대폰의 '플레이어 제어' 권한을 켜세요",
+  "linkDesktopPhoneAwayWaiting": "연결 안 됨. 고른 노래가 대기 중입니다",
+  "linkDesktopPhoneNoAnswerWaiting": "아직 응답 없음. 고른 노래가 대기 중입니다",
+  "linkDesktopContinueHere": "여기서 이어서 재생",
+  "linkDesktopTryAgain": "다시 시도",
+  "linkDesktopPlayHere": "여기서 재생",
+  "linkCompressUploadsTitle": "무손실 노래를 작은 용량으로 보내기",
+  "linkCompressUploadsSubtitle": "FLAC, ALAC, WAV, AIFF 노래를 AAC 256 kbps로 변환해 컴퓨터로 보냅니다. 음질은 조금 낮아지지만 파일 크기와 데이터 사용량이 줄어듭니다. 이 휴대폰에서 변환하는 동안 노래가 늦게 시작될 수 있습니다",
+  "linkShowComputerSongsTitle": "페어링된 기기의 노래 표시",
+  "linkShowComputerSongsSubtitle": "끄면 Mornye Link 연결을 끊지 않고 페어링된 기기의 노래를 숨깁니다. 이 휴대폰에 저장된 노래는 라이브러리에 남습니다.",
+  "linkHideDisconnectedTitle": "연결되지 않았을 때 노래 숨기기",
+  "linkHideDisconnectedSubtitle": "페어링된 기기의 노래는 연결되지 않은 동안 라이브러리에서 사라지고, 연결되면 다시 나타납니다",
+  "linkSyncLibraryTitle": "재생목록 및 즐겨찾기 동기화",
+  "linkSyncLibrarySubtitle": "재생목록, 좋아요 표시한 음악, 위시리스트, 좋아하는 아티스트, 청취 기록은 항상 동기화됩니다",
+  "linkSyncSoundTitle": "사운드 설정 동기화",
+  "linkSyncSoundSubtitle": "이퀄라이저 프리셋, 볼륨 정규화 수준, 믹스 전환",
+  "linkSyncProfileTitle": "프로필 동기화",
+  "linkSyncProfileSubtitle": "이름과 사진",
+  "linkSyncSettingsTitle": "설정 동기화",
+  "linkSyncSettingsSubtitle": "언어, 가사 번역, 건너뛰기 버튼, 자동재생(화면, 저장소, 오디오 출력은 제외)",
+  "linkTransfersReasonForbidden": "{name}에서 허용되지 않음",
+  "linkTransfersReasonForbiddenHere": "이 기기에서 허용되지 않음",
+  "linkTransfersWaitingForConnection": "연결을 기다리는 중",
+  "linkTransfersReasonNoSpace": "저장공간 부족",
+  "linkTransfersRetryFailed": "실패한 노래 다시 시도",
+  "linkTransfersRetrySong": "이 노래 다시 시도",
+  "linkTransfersRetryUnavailable": "다시 시도하려면 {name}에 연결하세요",
+  "linkTransfersRetryRefused": "{name}에서 이 노래들을 받지 않았습니다. 나중에 다시 시도하세요.",
+  "linkTransfersRetryGone": "이 전송은 더 이상 다시 시도할 수 없습니다",
+  "linkPlayTogetherNothingPlaying": "먼저 두 기기 중 한 곳에서 노래를 재생하세요",
+  "dlnaLinkSubtitle": "컴퓨터나 휴대폰에 연결하거나 다운로드한 음악을 TV와 공유합니다",
+  "linkPhoneHostSection": "이 휴대폰 공유",
+  "linkPhoneHostTitle": "다른 휴대폰과의 공유",
+  "linkPhoneHostSubtitle": "Mornye가 열려 있거나 재생 중일 때 다른 휴대폰에서 내 노래를 탐색하고 재생할 수 있습니다",
+  "linkPhoneHostNameHint": "다른 휴대폰에서 이 휴대폰을 찾으면 이 이름으로 표시됩니다",
+  "linkPhoneHostSecurityCodeHint": "페어링할 때 다른 휴대폰에도 같은 코드가 표시됩니다",
+  "linkPhoneHostPairSubtitle": "다른 휴대폰에 입력할 코드를 표시합니다",
+  "linkPhoneHostPairInstructions": "다른 휴대폰에서 Mornye를 열고 이 휴대폰을 선택한 다음 이 코드를 입력하세요.",
+  "linkPhoneHostPairCheckCode": "다른 휴대폰에 표시된 보안 코드가 {code}인지 확인하세요.",
+  "linkPhoneHostRevokeMessage": "이 휴대폰에 다시 연결하려면 다시 페어링해야 합니다.",
+  "linkMetadataUpdateTitle": "메타데이터 업데이트",
+  "linkKeepComputerDownloads": "{name}의 다운로드 저장",
+  "linkKeepComputerDownloadsSubtitle": "이 휴대폰에 없는 다운로드를 지금, 그리고 연결할 때마다 모두 복사합니다. 저장공간을 많이 사용할 수 있습니다. 꺼도 저장된 노래는 유지됩니다.",
+  "linkCompareLyrics": "삽입된 가사도 비교",
+  "linkMetadataUpdateSubtitle": "{name}에서 저장한 노래에 태그와 가사 변경 사항을 가져옵니다",
+  "linkMetadataUpdateDescription": "이 휴대폰에 저장한 노래 중 {name}의 노래와 정보가 다른 노래입니다. 가져올 항목을 선택하세요. 업데이트하기 전에는 아무것도 바뀌지 않습니다.",
+  "linkMetadataUpdateComparing": "{name}의 노래와 비교하는 중…",
+  "linkMetadataUpdateFailedTitle": "{name}의 노래와 비교하지 못했습니다",
+  "linkMetadataUpdateFailedMessage": "{name}에 아직 연결되어 있는지 확인한 다음 다시 시도하세요.",
+  "linkMetadataUpdateNoneTitle": "모두 일치합니다",
+  "linkMetadataUpdateNoneMessage": "{name}에서 저장한 노래의 정보가 원본과 같습니다.",
+  "linkMetadataUpdateDiffers": "{count}개 항목 다름",
+  "linkMetadataUpdateChosen": "{count}개 중 {chosen}개 선택됨",
+  "linkMetadataUpdateApply": "{count}곡 업데이트",
+  "linkMetadataUpdateUpdating": "{done}/{total}곡 업데이트하는 중…",
+  "linkMetadataUpdateResult": "{count, plural, =0{업데이트된 노래가 없습니다} other{{count}곡을 업데이트했습니다}}",
+  "linkMetadataUpdateResultFailed": "{count}곡을 업데이트하지 못했습니다",
+  "linkMetadataUpdateSelectAll": "모두 선택",
+  "linkMetadataUpdateSelectNone": "모두 선택 해제",
+  "linkMetadataUpdateOnPhone": "이 휴대폰: {value}",
+  "linkMetadataUpdateOnHost": "{name}: {value}",
+  "linkMetadataUpdateEmpty": "비어 있음",
+  "linkMetadataFieldYear": "연도",
+  "linkPublicUrlTitle": "공개 주소",
+  "linkPublicUrlNotSet": "설정되지 않음",
+  "linkPublicUrlSuggested": "다른 기기에서 제안한 주소: {url}",
+  "linkPublicUrlError": "https://로 시작하고 호스트 이름 뒤에 아무것도 없는 주소를 입력하세요.",
+  "linkStateConnectedInternet": "인터넷을 통해 연결됨",
+  "linkPublicIdentityTitle": "공개 주소가 다른 기기로 연결됨",
+  "linkPublicIdentityMessage": "이제 {name}의 공개 주소에서 다른 기기가 응답하므로 Mornye가 홈 네트워크를 사용합니다. 주소를 변경하거나 제거하세요.",
+  "linkPublicUrlChange": "주소 변경",
+  "linkDesktopTrustNetworkTitle": "이 네트워크 신뢰",
+  "linkDesktopTrustNetworkSubtitle": "이 네트워크의 새 휴대폰은 PIN이나 확인 없이 페어링됩니다. 이 설정을 켤 때 컴퓨터가 연결되어 있던 네트워크만 신뢰하며, 다른 네트워크에서는 확인을 요청합니다. 다른 네트워크를 신뢰하려면 이 설정을 껐다가 다시 켜세요.",
+  "linkDesktopPairRequestTitle": "{name} 기기를 허용하시겠습니까?",
+  "linkDesktopPairCompareMessage": "{name}({address})에서 이 컴퓨터와 페어링하려고 합니다. 휴대폰에 이 코드가 표시될 때만 허용하세요.",
+  "linkDesktopPairRequestReplaces": "이 ID로 이미 {name} 기기가 페어링되어 있습니다. 허용하면 기존 페어링이 대체됩니다. 이 요청이 다른 기기에서 온 것이라면 {name} 기기는 다시 페어링해야 합니다.",
+  "linkDesktopPairRequestAllow": "허용",
+  "linkDesktopPairRequestDeny": "거절",
+  "linkDesktopPairRequestGone": "이 요청은 이미 종료되었습니다."
 }

@@ -307,7 +307,7 @@
   "extensionsStorageKeyringRequired": "Для наявних даних розширень потрібен оригінальний ключ. Розблокуйте системну зв'язку ключів один раз, а потім знову увімкніть незахищене сховище. Ваші дані збережено.",
   "extensionsStorageKeyConflict": "Локальний ключ і ключ системної зв'язки ключів не збігаються. Налаштування сховища не змінилися, обидва ключі збережено.",
   "extensionsStorageKeyringUnavailable": "Системна в’язка ключів недоступна або заблокована. Запустіть або розблокуйте її перед переходом на захищене сховище. Ваш локальний ключ збережено.",
-  "linkFileActionOn": "{action} На {name}",
+  "linkFileActionOn": "{action} на {name}",
   "@linkFileActionOn": {
     "description": "File operation on a named linked computer",
     "placeholders": {
@@ -379,7 +379,7 @@
       }
     }
   },
-  "linkFileJobFailedCount": "{count} Не вдалося",
+  "linkFileJobFailedCount": "{count} не вдалося",
   "@linkFileJobFailedCount": {
     "placeholders": {
       "count": {
@@ -4786,7 +4786,7 @@
       }
     }
   },
-  "collectionAddedToFavoriteArtists": "\"{artistName}\" видалено з улюблених Виконавців",
+  "collectionAddedToFavoriteArtists": "\"{artistName}\" додано до улюблених Виконавців",
   "@collectionAddedToFavoriteArtists": {
     "description": "Snackbar after adding artist to favorite artists",
     "placeholders": {
@@ -5506,7 +5506,7 @@
   "@snackbarSelectedPlaylistsEmpty": {
     "description": "Snackbar when selected playlists contain no tracks"
   },
-  "playlistsCount": "{count, plural, =1{1 список треків} other{{count} списків треків}}",
+  "playlistsCount": "{count, plural, one{{count} список треків} few{{count} списки треків} many{{count} списків треків} other{{count} списку треків}}",
   "@playlistsCount": {
     "description": "Playlist count display",
     "placeholders": {
@@ -5724,7 +5724,7 @@
   "@queueEmptySinglesSubtitle": {
     "description": "Empty state subtitle for single track downloads"
   },
-  "queuePlaylistCount": "{count, plural, =1{1 список треків} other{{count} списки треків}}",
+  "queuePlaylistCount": "{count, plural, one{{count} список треків} few{{count} списки треків} many{{count} списків треків} other{{count} списку треків}}",
   "@queuePlaylistCount": {
     "description": "Playlist count label with plural support",
     "placeholders": {
@@ -7980,7 +7980,7 @@
   "@linkTransferPhoneView": {
     "description": "Mornye Link: snackbar action that opens the list of song transfers"
   },
-  "linkTransferPhoneWith": "Передача з {name}",
+  "linkTransferPhoneWith": "Передавання з {name}",
   "@linkTransferPhoneWith": {
     "description": "Mornye Link: tooltip and sheet title of a playlist's button that sends its songs to the paired computer or saves the computer's songs to the phone",
     "placeholders": {
@@ -8933,7 +8933,7 @@
     }
   },
   "listeningRewindMinutesTitle": "Ви слухали",
-  "listeningRewindMinutesUnit": "{minutes, plural, =1 {хвилина} one {# хвилина} few {# хвилини} many {# хвилин} other {# хвилини}}",
+  "listeningRewindMinutesUnit": "{minutes, plural, one{хвилина} few{хвилини} many{хвилин} other{хвилини}}",
   "@listeningRewindMinutesUnit": {
     "placeholders": {
       "minutes": {
@@ -9257,7 +9257,7 @@
   "audioInfoLocationLocal": "Пам’ять пристрою",
   "audioInfoLocationShared": "Загальна тека",
   "audioInfoLocationNetwork": "Мережеве сховище",
-  "audioInfoLocationLink": "{device} Через Mornye Link",
+  "audioInfoLocationLink": "{device} через Mornye Link",
   "@audioInfoLocationLink": {
     "description": "Audio info location of a song played from a paired computer or phone over Mornye Link; device is that device's name",
     "placeholders": {
@@ -9589,7 +9589,7 @@
   "@linkDesktopSecurityCode": {
     "description": "Row that shows the short certificate fingerprint phones compare while pairing"
   },
-  "linkDesktopSecurityCodeHint": "Під час створення пари на телефоні з’явиться той самий код",
+  "linkDesktopSecurityCodeHint": "Під час сполучення на телефоні з’явиться той самий код",
   "@linkDesktopSecurityCodeHint": {
     "description": "Subtitle explaining the security code row"
   },
@@ -9606,7 +9606,7 @@
   "@linkDesktopSectionPhones": {
     "description": "Section of the phone link settings that lists paired phones"
   },
-  "linkDesktopPairPhone": "Створити пару з телефоном",
+  "linkDesktopPairPhone": "Сполучити телефон",
   "@linkDesktopPairPhone": {
     "description": "Row and dialog title that shows a code to pair a phone with this computer"
   },
@@ -9614,7 +9614,7 @@
   "@linkDesktopPairPhoneSubtitle": {
     "description": "Subtitle of the Pair a phone row"
   },
-  "linkDesktopNoDevices": "Ще немає спарених телефонів",
+  "linkDesktopNoDevices": "Ще немає сполучених телефонів",
   "@linkDesktopNoDevices": {
     "description": "Shown in the paired phones list when it is empty"
   },
@@ -9653,7 +9653,7 @@
       }
     }
   },
-  "linkDesktopRevokeMessage": "Для підключення до цього комп’ютера потрібно буде знову створити пару.",
+  "linkDesktopRevokeMessage": "Щоб знову під’єднатися до цього комп’ютера, потрібно буде виконати нове сполучення.",
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
@@ -9742,7 +9742,7 @@
       }
     }
   },
-  "linkDesktopPaired": "Створено пару з {name}",
+  "linkDesktopPaired": "Сполучено з {name}",
   "@linkDesktopPaired": {
     "description": "Snackbar after a phone paired",
     "placeholders": {
@@ -9751,15 +9751,15 @@
       }
     }
   },
-  "linkDesktopPairExpired": "Термін дії коду минув. Почніть створення пари знову, щоб отримати новий код.",
+  "linkDesktopPairExpired": "Термін дії коду минув. Почніть сполучення знову, щоб отримати новий код.",
   "@linkDesktopPairExpired": {
     "description": "Snackbar when the pairing code expired"
   },
-  "linkDesktopPairAttempts": "Забагато невдалих спроб. Почніть створення пари знову, щоб отримати новий код.",
+  "linkDesktopPairAttempts": "Забагато невдалих спроб. Почніть сполучення знову, щоб отримати новий код.",
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
-  "linkDesktopPairFailed": "Не вдалося почати створення пари",
+  "linkDesktopPairFailed": "Не вдалося почати сполучення",
   "@linkDesktopPairFailed": {
     "description": "Snackbar when the pairing code could not be created"
   },
@@ -9813,7 +9813,7 @@
   "@linkDesktopNothingToContinue": {
     "description": "Snackbar when Continue on phone is used without a current song"
   },
-  "linkTransferDesktopSendTo": "Надіслано на {name}",
+  "linkTransferDesktopSendTo": "Надіслати на {name}",
   "@linkTransferDesktopSendTo": {
     "description": "Mornye Link desktop: song menu action that copies this computer's songs to the connected phone {name}",
     "placeholders": {
@@ -9882,7 +9882,7 @@
   "@linkTransferDesktopNothingToSend": {
     "description": "Mornye Link desktop: snackbar when Send to phone finds no song file on this computer to send"
   },
-  "linkTransferDesktopNothingToSave": "Жодну з цих пісень зараз не можна надіслати",
+  "linkTransferDesktopNothingToSave": "Жодну з цих пісень зараз не можна зберегти",
   "@linkTransferDesktopNothingToSave": {
     "description": "Mornye Link desktop: snackbar when Save to this computer finds no song of a connected phone"
   },
@@ -9914,11 +9914,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on other devices",
+  "linkSettingsTitle": "Mornye на інших пристроях",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
+  "linkSettingsSubtitle": "Слухайте бібліотеку комп’ютера чи іншого телефона й керуйте нею",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9938,19 +9938,19 @@
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the other device",
+  "linkShareSongsTitle": "Показувати пісні на іншому пристрої",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "Пісні з цього телефона видно в бібліотеці іншого пристрою, і вони грають там, поки телефон під’єднано",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the other device's playback",
+  "linkFollowDesktopTitle": "Стежити за іншим пристроєм",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
+  "linkFollowDesktopSubtitle": "Показувати, що ввімкнули на іншому пристрої, і керувати цим",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9958,16 +9958,16 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for devices...",
+  "linkSearching": "Пошук пристроїв...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
   "linkPhoneHostTitle": "Надати доступ іншим телефонам",
   "linkDesktopTrustNetworkTitle": "Довіряти цій мережі",
-  "linkDesktopTrustNetworkSubtitle": "Нові телефони в цій мережі створюватимуть пару без PIN-коду й підтвердження. Довіреною стане лише поточна мережа комп’ютера. В інших мережах потрібне підтвердження. Щоб довіряти іншій мережі, вимкніть і знову ввімкніть цей параметр.",
+  "linkDesktopTrustNetworkSubtitle": "Нові телефони в цій мережі сполучатимуться без PIN-коду й підтвердження. Довіреною стане лише поточна мережа комп’ютера. В інших мережах потрібне підтвердження. Щоб довіряти іншій мережі, вимкніть і знову ввімкніть цей параметр.",
   "linkHideDisconnectedTitle": "Приховувати пісні за відсутності з’єднання",
-  "linkHideDisconnectedSubtitle": "Пісні зі спареного пристрою зникають із бібліотеки, коли пристрій відключено, і повертаються після підключення",
-  "linkHideDisconnectedNeedsSongs": "Спочатку ввімкніть показ пісень зі спарених пристроїв.",
+  "linkHideDisconnectedSubtitle": "Пісні зі сполученого пристрою зникають із бібліотеки, коли його не під’єднано, і повертаються після під’єднання",
+  "linkHideDisconnectedNeedsSongs": "Спочатку ввімкніть «Показувати пісні зі сполучених пристроїв».",
   "linkNoneFoundTitle": "Пристроїв не знайдено",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
@@ -9980,7 +9980,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Device address",
+  "linkManualHost": "Адреса пристрою",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9988,7 +9988,7 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
+  "linkManualMessage": "Адресу й порт показано в Mornye на іншому пристрої, там само, де вмикається доступ.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
@@ -10172,7 +10172,7 @@
       }
     }
   },
-  "linkTransfersSongTo": "{title} На {name}",
+  "linkTransfersSongTo": "{title} на {name}",
   "@linkTransfersSongTo": {
     "description": "Title of a finished transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -10184,7 +10184,7 @@
       }
     }
   },
-  "linkTransfersSongFrom": "{title} З {name}",
+  "linkTransfersSongFrom": "{title} з {name}",
   "@linkTransfersSongFrom": {
     "description": "Title of a finished transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -10196,7 +10196,7 @@
       }
     }
   },
-  "linkTransfersPosition": "{position} З {total}",
+  "linkTransfersPosition": "{position} з {total}",
   "@linkTransfersPosition": {
     "description": "Which song of a running transfer is being copied, for example '3 of 12'",
     "placeholders": {
@@ -10318,7 +10318,7 @@
       }
     }
   },
-  "linkTransfersFinishedCount": "{count, plural, one{{count} завершена передача} few{{count} завершені передачі} many{{count} завершених передач} other{{count} завершені передачі}}",
+  "linkTransfersFinishedCount": "{count, plural, one{{count} передавання завершено} few{{count} передавання завершено} many{{count} передавань завершено} other{{count} передавання завершено}}",
   "@linkTransfersFinishedCount": {
     "description": "Status of the row that opens the Transfers list when none runs: how many finished since the app opened",
     "placeholders": {
@@ -10387,7 +10387,7 @@
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
-  "linkIssueUnauthorized": "{name} Більше не приймає цей телефон. Виконайте сполучення знову, щоб відновити під’єднання.",
+  "linkIssueUnauthorized": "{name} більше не приймає цей телефон. Виконайте сполучення знову, щоб відновити під’єднання.",
   "@linkIssueUnauthorized": {
     "description": "Notice when the paired computer refuses the phone's key",
     "placeholders": {
@@ -10396,7 +10396,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
+  "linkIssueCertificate": "{name} тепер має інший сертифікат безпеки. Виконуйте сполучення знову, лише якщо ви перевстановили або скинули Mornye на тому пристрої.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10405,7 +10405,7 @@
       }
     }
   },
-  "linkIssueIncompatible": "• Оновіть Mornye на цьому телефоні та на {name}, щоб під’єднатися.",
+  "linkIssueIncompatible": "Оновіть Mornye на цьому телефоні та на {name}, щоб під’єднатися.",
   "@linkIssueIncompatible": {
     "description": "Notice when the paired computer speaks another protocol version",
     "placeholders": {
@@ -10960,5 +10960,191 @@
   "upNextSimilarAfterLast": "Схожі пісні після останньої",
   "upNextSimilarWaits": "Чекає, поки черга повторюється",
   "upNextRemoved": "Вилучено: {title}",
-  "upNextMovedNext": "Наступна: {title}"
+  "upNextMovedNext": "Наступна: {title}",
+  "linkForgotten": "Пристрій {name} забуто",
+  "linkFileChangesUnavailable": "Пісні на {name} не можна змінити з цього телефона.",
+  "linkFileJobNotAllowed": "Не дозволено",
+  "dialogClose": "Закрити",
+  "selectionButtonLinkSend": "Надіслати на сполучений пристрій",
+  "linkPartSharing": "Доступ і синхронізація",
+  "linkPartSharingHint": "Які пісні показувати, чим ділитися і що синхронізувати",
+  "linkPartTheirSongs": "Пісні з інших пристроїв",
+  "linkPartYourSongs": "Ваші пісні на інших пристроях",
+  "linkPartKeepInSync": "Синхронізація",
+  "linkShowComputerSongsHint": "Якщо вимкнути, з’єднання та збережені пісні залишаться",
+  "linkDeviceKindBrowser": "Браузер",
+  "linkDeviceKindSpeaker": "Колонка",
+  "linkDeviceKindCast": "Пристрій Cast",
+  "linkDeviceUnnamed": "Пристрій без назви",
+  "linkDeviceCannotPlay": "Зараз не може грати",
+  "linkDeviceMoveFailed": "Не вдалося перенести музику на {name}.",
+  "linkDeviceWhyUpdate": "Потрібна новіша версія застосунку",
+  "linkDeviceWhyNotAllowed": "Керування не дозволено",
+  "linkDeviceWhyOffHere": "{name} не дозволяє йому грати",
+  "linkDeviceWhyTogether": "Зайнято: грає разом з іншим",
+  "linkDeviceMoveWaiting": "Очікування початку відтворення",
+  "linkDeviceMoveNoAnswer": "{name} не відповідає, тому музика залишилася там, де була.",
+  "linkDeviceMoveRefused": "{name} не дозволяє цього. Дозволити можна в Mornye Link на {name}.",
+  "linkDeviceMoveSourceRefused": "{name} не дозволяє переносити свою музику. Дозволити це можна в Mornye Link на {name}.",
+  "linkDeviceMoveLocked": "Чергу на {name} заблоковано, тому нічого не перенесено.",
+  "linkDeviceMoveAway": "Зараз немає з’єднання з {name}.",
+  "linkDeviceTakesOver": "Продовжить замість {name}",
+  "linkDeviceMoveBusy": "Музика ще переноситься на інший пристрій. Спробуйте за мить.",
+  "linkDeviceMoveNothing": "Нічого не грає, переносити нічого.",
+  "linkDeviceMoveSkipped": "{count, plural, one{Відтворюється на {name}. {count} пісню там не знайдено й пропущено.} few{Відтворюється на {name}. {count} пісні там не знайдено й пропущено.} many{Відтворюється на {name}. {count} пісень там не знайдено й пропущено.} other{Відтворюється на {name}. {count} пісні там не знайдено й пропущено.}}",
+  "linkPlayTogetherSubtitle": "Цей телефон і {name}",
+  "linkDesktopPlayTogetherSubtitle": "Цей комп’ютер і {name}",
+  "linkPlayTogetherTiming": "Зсув звуку на телефоні",
+  "linkPlayTogetherEarlier": "Раніше",
+  "linkPlayTogetherLater": "Пізніше",
+  "linkPlayTogetherTimingHint": "Зсуньте раніше, якщо звук на цьому телефоні запізнюється, наприклад через Bluetooth",
+  "linkPlayTogetherFailed": "Не вдалося грати разом із {name}",
+  "linkPlayTogetherNeedsUpdate": "Оновіть Mornye на {name}, щоб грати разом",
+  "linkRefusedPlayer": "{name} не дозволяє цьому пристрою керувати програвачем. Дозволити це можна в Mornye Link на {name}.",
+  "linkRefusedCatalog": "{name} не дозволяє цьому пристрою переглядати бібліотеку. Дозволити це можна в Mornye Link на {name}.",
+  "linkRefusedStream": "{name} не дозволяє цьому пристрою слухати пісні звідти. Дозволити це можна в Mornye Link на {name}.",
+  "linkRefusedTransfers": "{name} не дозволяє цьому пристрою копіювати пісні. Дозволити це можна в Mornye Link на {name}.",
+  "linkRefusedCollections": "{name} не дозволяє цьому пристрою синхронізувати плейлисти, вподобані пісні та історію. Дозволити це можна в Mornye Link на {name}.",
+  "linkRefusedSettings": "{name} не дозволяє цьому пристрою синхронізувати налаштування. Дозволити це можна в Mornye Link на {name}.",
+  "linkRefusedFiles": "{name} не дозволяє цьому пристрою змінювати й видаляти файли. Дозволити це можна в Mornye Link на {name}.",
+  "linkRefusedOther": "{name} не дозволяє цьому пристрою це зробити. Дозволити це можна в Mornye Link на {name}.",
+  "linkRefusedHereTransfers": "Цей пристрій не дозволяє {name} копіювати сюди пісні. Дозволити це можна в Mornye Link, на сторінці {name}.",
+  "linkRefusedHereOther": "Цей пристрій не дозволяє {name} це зробити. Дозволити це можна в Mornye Link, на сторінці {name}.",
+  "linkKeepOnPhone": "Завжди тримати на цьому телефоні",
+  "linkKeepOnPhoneStop": "Більше не тримати на телефоні",
+  "linkKeptOnPhone": "Завжди на цьому телефоні",
+  "homeLinkConnectedTo": "Під’єднано до {name}",
+  "homeLinkConnectedDevices": "{count, plural, one{Під’єднано до {count} пристрою} few{Під’єднано до {count} пристроїв} many{Під’єднано до {count} пристроїв} other{Під’єднано до {count} пристрою}}",
+  "homeSectionLink": "Під’єднаний пристрій",
+  "homeSectionAboutLink": "Видно, поки до цього пристрою під’єднано інший",
+  "linkPermissionsIntro": "Що {name} може робити тут. Зміни діють одразу, навіть під час з’єднання.",
+  "linkPermissionsSubsonicOnly": "Застосунку Subsonic тут доступна лише музика. Керування програвачем, копіювання пісень і синхронізація є тільки в застосунку Mornye.",
+  "linkPermissionsSectionPlayback": "Відтворення",
+  "linkPermissionsSectionLibrary": "Бібліотека",
+  "linkPermissionsSectionSync": "Синхронізація",
+  "linkPermissionsSectionFiles": "Файли",
+  "linkPermissionPlayerTitle": "Керування програвачем",
+  "linkPermissionPlayerSubtitle": "Бачити, що тут грає, вмикати, ставити на паузу, перемикати пісні, змінювати чергу та грати разом",
+  "linkPermissionPlayQueueTitle": "Запам’ятовувати чергу",
+  "linkPermissionPlayQueueSubtitle": "Зберігати місце, де застосунок зупинився, і продовжувати з нього",
+  "linkPermissionCatalogTitle": "Перегляд бібліотеки",
+  "linkPermissionCatalogSubtitle": "Переглядати й шукати пісні на цьому пристрої разом з обкладинками та текстами",
+  "linkPermissionStreamTitle": "Відтворення пісень",
+  "linkPermissionStreamSubtitle": "Слухати й завантажувати пісні з цього пристрою",
+  "linkPermissionCatalogDeviceSubtitle": "Переглядати й шукати пісні на цьому комп’ютері разом з обкладинками та текстами. Якщо вимкнути, пісні того пристрою теж зникнуть із бібліотеки цього комп’ютера, доки ви не ввімкнете це знову",
+  "linkPermissionStreamDeviceSubtitle": "Слухати й завантажувати пісні з цього комп’ютера. Якщо вимкнути, пісні того пристрою теж зникнуть із бібліотеки цього комп’ютера, доки ви не ввімкнете це знову",
+  "linkPermissionTransfersTitle": "Копіювання пісень",
+  "linkPermissionTransfersSubtitle": "Копіювати пісні між пристроями, показувати тут свої пісні та надсилати сюди посилання, щоб завантажити або відкрити їх",
+  "linkPermissionTransfersPhoneSubtitle": "Копіювати пісні між пристроями та показувати тут свої пісні",
+  "linkPermissionCollectionsTitle": "Плейлисти, вподобані пісні та історія",
+  "linkPermissionCollectionsSubtitle": "Однакові плейлисти, вподобані пісні, улюблені виконавці та історія прослуховування на обох пристроях",
+  "linkPermissionCollectionsAppSubtitle": "Читати й змінювати плейлисти та вподобані пісні, записувати прослухане",
+  "linkPermissionSettingsTitle": "Профіль і налаштування",
+  "linkPermissionSettingsSubtitle": "Однакові ім’я, фото, налаштування звуку та застосунку на обох пристроях",
+  "linkPermissionFilesTitle": "Зміна й видалення файлів",
+  "linkPermissionFilesSubtitle": "Редагувати теги, конвертувати, перейменовувати й видаляти файли пісень на цьому пристрої",
+  "linkPermissionNeeds": "Спочатку ввімкніть «{name}»",
+  "linkComputerPermissionsTitle": "Що дозволено {name}",
+  "linkComputerPermissionsSubtitle": "Виберіть, що йому можна робити на цьому телефоні",
+  "linkComputerPermissionsIntro": "Що {name} може робити на цьому телефоні. Зміни діють одразу, навіть під час з’єднання. Перемикачі на сторінці Mornye Link теж враховуються.",
+  "linkComputerPermissionsSectionSongs": "Пісні на цьому телефоні",
+  "linkComputerPermissionsUnreadable": "Не вдалося прочитати дозволи для {name}, тому на цьому телефоні йому нічого не можна. Задайте їх нижче знову.",
+  "linkComputerPermissionsNotSaved": "Зміну не збережено. Для {name} діють попередні дозволи.",
+  "linkComputerPermissionPlayerTitle": "Керування програвачем цього телефона",
+  "linkComputerPermissionPlayerSubtitle": "Вмикати, ставити на паузу, перемикати пісні та змінювати тут чергу з {name}",
+  "linkComputerPermissionRelayTitle": "Перенесення музики з інших телефонів",
+  "linkComputerPermissionRelaySubtitle": "Телефони, під’єднані до {name}, можуть керувати програвачем цього телефона, забирати його музику до себе й переносити на нього свою",
+  "linkPermissionRelaySubtitle": "Інші під’єднані телефони можуть керувати програвачем цього телефона, забирати його музику до себе й переносити на нього свою",
+  "linkComputerPermissionCatalogTitle": "Показ пісень цього телефона",
+  "linkComputerPermissionCatalogSubtitle": "Показувати пісні цього телефона та їхні тексти в бібліотеці на {name}",
+  "linkComputerPermissionStreamTitle": "Відтворення пісень цього телефона",
+  "linkComputerPermissionStreamSubtitle": "Надсилати пісню на {name}, коли її там вмикають",
+  "linkComputerPermissionFilesTitle": "Видалення пісень із цього телефона",
+  "linkComputerPermissionFilesSubtitle": "Видаляти пісні на цьому телефоні з {name}",
+  "linkComputerPermissionTransfersTitle": "Надсилання пісень і посилань сюди",
+  "linkComputerPermissionTransfersSubtitle": "Зберігати пісні з {name} на цей телефон і відкривати надіслані звідти посилання",
+  "linkComputerPermissionCollectionsSubtitle": "Однакові плейлисти, вподобані пісні, улюблені виконавці та історія прослуховування на цьому телефоні та {name}",
+  "linkComputerPermissionSettingsSubtitle": "Однакові ім’я, фото, налаштування звуку та застосунку на цьому телефоні та {name}",
+  "linkDesktopPairScan": "Або торкніться «Сканувати код» у Mornye Link на телефоні, який хочете під’єднати.",
+  "linkDesktopPairQrLabel": "Код сполучення для сканування",
+  "linkPhoneQueueChanged": "Черга на {name} змінилася. Спробуйте ще раз.",
+  "linkPhoneNoAnswer": "{name} поки не відповідає",
+  "linkPhoneRefused": "Не вдалося змінити чергу на {name}",
+  "linkPhoneAway": "Немає з’єднання з {name}",
+  "linkPhoneSongsMissing": "Не знайдено на {name}: {titles}",
+  "linkDesktopPhoneChosen": "Грає те, що ви вибираєте тут",
+  "linkDesktopPhoneMayNotPlay": "Щоб грати на цьому телефоні, увімкніть для нього «Керування програвачем»",
+  "linkDesktopPhoneAwayWaiting": "Не під’єднано. Вибрана пісня чекає",
+  "linkDesktopPhoneNoAnswerWaiting": "Поки не відповідає. Вибрана пісня чекає",
+  "linkDesktopContinueHere": "Продовжити пісню тут",
+  "linkDesktopTryAgain": "Повторити",
+  "linkDesktopPlayHere": "Грати тут",
+  "linkCompressUploadsTitle": "Надсилати стиснуті копії пісень lossless",
+  "linkCompressUploadsSubtitle": "Пісні FLAC, ALAC, WAV і AIFF надсилаються на комп’ютер як копії AAC 256 кбіт/с: файли менші, трафіку менше, якість звуку трохи нижча. Пісня може початися пізніше, поки телефон її конвертує",
+  "linkShowComputerSongsTitle": "Показувати пісні зі сполучених пристроїв",
+  "linkShowComputerSongsSubtitle": "Можна приховати пісні зі сполучених пристроїв, не вимикаючи Mornye Link. Пісні, збережені на цьому телефоні, залишаться в бібліотеці.",
+  "linkSyncLibraryTitle": "Плейлисти та вподобане синхронізуються",
+  "linkSyncLibrarySubtitle": "Завжди ввімкнено для плейлистів, вподобаних пісень, списку бажань, улюблених виконавців та історії прослуховування",
+  "linkSyncSoundTitle": "Синхронізувати налаштування звуку",
+  "linkSyncSoundSubtitle": "Шаблони еквалайзера, рівень нормалізації та переходи між піснями",
+  "linkSyncProfileTitle": "Синхронізувати профіль",
+  "linkSyncProfileSubtitle": "Ваші ім’я та фото",
+  "linkSyncSettingsTitle": "Синхронізувати налаштування",
+  "linkSyncSettingsSubtitle": "Мова, переклад текстів, кнопки перемотування та автовідтворення, але не екран, сховище й вивід звуку",
+  "linkTransfersReasonForbidden": "Не дозволено на {name}",
+  "linkTransfersReasonForbiddenHere": "Не дозволено на цьому пристрої",
+  "linkTransfersWaitingForConnection": "Очікування з’єднання",
+  "linkTransfersReasonNoSpace": "Недостатньо місця",
+  "linkTransfersRetryFailed": "Повторити для пісень із помилкою",
+  "linkTransfersRetrySong": "Повторити для цієї пісні",
+  "linkTransfersRetryUnavailable": "Під’єднайте {name}, щоб повторити",
+  "linkTransfersRetryRefused": "{name} не приймає ці пісні. Спробуйте пізніше.",
+  "linkTransfersRetryGone": "Це передавання вже не можна повторити",
+  "linkPlayTogetherNothingPlaying": "Спочатку ввімкніть пісню на одному з пристроїв",
+  "dlnaLinkSubtitle": "Під’єднання до комп’ютера чи телефона та доступ до завантажень із телевізора",
+  "linkPhoneHostSection": "Доступ до цього телефона",
+  "linkPhoneHostSubtitle": "Інші телефони можуть переглядати й слухати ваші пісні, поки Mornye відкрито або він грає",
+  "linkPhoneHostNameHint": "Інші телефони показуватимуть цю назву, коли знайдуть цей телефон",
+  "linkPhoneHostSecurityCodeHint": "Під час сполучення інший телефон показує той самий код",
+  "linkPhoneHostPairSubtitle": "Показати код для введення на іншому телефоні",
+  "linkPhoneHostPairInstructions": "Відкрийте Mornye на іншому телефоні, виберіть цей телефон і введіть цей код.",
+  "linkPhoneHostPairCheckCode": "Переконайтеся, що на іншому телефоні відображається код безпеки {code}.",
+  "linkPhoneHostRevokeMessage": "Щоб знову під’єднатися до цього телефона, потрібно буде виконати нове сполучення.",
+  "linkMetadataUpdateTitle": "Оновити метадані",
+  "linkKeepComputerDownloads": "Зберігати завантаження з {name}",
+  "linkKeepComputerDownloadsSubtitle": "Копіювати на цей телефон усі відсутні завантаження зараз і під час кожного з’єднання. Це може зайняти багато місця. Якщо вимкнути, збережені пісні залишаться.",
+  "linkCompareLyrics": "Порівнювати й вбудовані тексти",
+  "linkMetadataUpdateSubtitle": "Перенести зміни тегів і текстів із {name} у збережені звідти пісні",
+  "linkMetadataUpdateDescription": "Пісні на цьому телефоні, дані яких відрізняються від даних на {name}. Виберіть, що перенести. До оновлення нічого не зміниться.",
+  "linkMetadataUpdateComparing": "Порівняння з {name}…",
+  "linkMetadataUpdateFailedTitle": "Не вдалося порівняти з {name}",
+  "linkMetadataUpdateFailedMessage": "Перевірте, що {name} досі на зв’язку, і спробуйте ще раз.",
+  "linkMetadataUpdateNoneTitle": "Усе збігається",
+  "linkMetadataUpdateNoneMessage": "Дані пісень, збережених із {name}, такі самі, як на {name}.",
+  "linkMetadataUpdateDiffers": "{count, plural, one{{count} відмінність} few{{count} відмінності} many{{count} відмінностей} other{{count} відмінності}}",
+  "linkMetadataUpdateChosen": "вибрано {chosen} з {count}",
+  "linkMetadataUpdateApply": "{count, plural, one{Оновити {count} пісню} few{Оновити {count} пісні} many{Оновити {count} пісень} other{Оновити {count} пісні}}",
+  "linkMetadataUpdateUpdating": "Оновлення {done} з {total}…",
+  "linkMetadataUpdateResult": "{count, plural, =0{Жодної пісні не оновлено} one{Оновлено {count} пісню} few{Оновлено {count} пісні} many{Оновлено {count} пісень} other{Оновлено {count} пісні}}",
+  "linkMetadataUpdateResultFailed": "{count, plural, one{Не вдалося оновити {count} пісню} few{Не вдалося оновити {count} пісні} many{Не вдалося оновити {count} пісень} other{Не вдалося оновити {count} пісні}}",
+  "linkMetadataUpdateSelectAll": "Вибрати все",
+  "linkMetadataUpdateSelectNone": "Скасувати вибір",
+  "linkMetadataUpdateOnPhone": "На цьому телефоні: {value}",
+  "linkMetadataUpdateOnHost": "На {name}: {value}",
+  "linkMetadataUpdateEmpty": "Порожньо",
+  "linkMetadataFieldYear": "Рік",
+  "linkPublicUrlTitle": "Публічна адреса",
+  "linkPublicUrlNotSet": "Не задано",
+  "linkPublicUrlSuggested": "Запропоновано іншим пристроєм: {url}",
+  "linkPublicUrlError": "Введіть адресу, що починається з https:// і закінчується іменем сайту.",
+  "linkStateConnectedInternet": "Під’єднано через інтернет",
+  "linkPublicIdentityTitle": "Публічна адреса веде не туди",
+  "linkPublicIdentityMessage": "За публічною адресою {name} тепер відповідає інший пристрій, тому Mornye використовує домашню мережу. Змініть або вилучіть адресу.",
+  "linkPublicUrlChange": "Змінити адресу",
+  "linkDesktopPairRequestTitle": "Дозволити {name}?",
+  "linkDesktopPairCompareMessage": "{name} ({address}) запитує сполучення з цим комп’ютером. Дозвольте, лише якщо на вашому телефоні показано цей код.",
+  "linkDesktopPairRequestReplaces": "Із цим ID уже сполучено пристрій {name}. Якщо дозволити, його сполучення буде замінено. Якщо запит надійшов з іншого пристрою, {name} доведеться сполучати знову.",
+  "linkDesktopPairRequestAllow": "Дозволити",
+  "linkDesktopPairRequestDeny": "Відхилити",
+  "linkDesktopPairRequestGone": "Цей запит більше не очікує на відповідь."
 }

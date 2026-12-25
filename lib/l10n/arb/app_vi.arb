@@ -374,7 +374,7 @@
   "@linkFileJobsView": {
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
-  "linkFileJobsUnsupported": "Cập nhật Mornye trên máy tính của bạn để quản lý các tệp nhạc từ điện thoại này.",
+  "linkFileJobsUnsupported": "Cập nhật Mornye trên máy tính để quản lý các tệp nhạc ở đó từ điện thoại này.",
   "linkFileSelectionOneDevice": "Chọn bài hát từ một máy tính được liên kết tại một thời điểm (tối đa 100 bài hát).",
   "linkFileJobProgress": "Đã xong {finished}/{total} {total, plural, =1{bài hát} other{bài hát}}",
   "@linkFileJobProgress": {
@@ -406,7 +406,7 @@
       }
     }
   },
-  "linkFileDeleting": "Đang xoá",
+  "linkFileDeleting": "Đang xóa...",
   "linkFileReading": "Đang đọc thẻ...",
   "linkFileSavingCover": "Đang lưu ảnh bìa...",
   "linkFileCancelHint": "Dừng sau bài hát hiện tại",
@@ -592,13 +592,13 @@
   "extensionAccountInvalidNumber": "Vui lòng nhập một số hợp lệ.",
   "settingsPlaybackSubtitle": "Trình phát, âm lượng, AutoMix và đầu ra âm thanh",
   "sectionPlayer": "Trình phát nhạc",
-  "sectionVolumeAndTransitions": "Trình phát tích hợp SpotiFLAC",
+  "sectionVolumeAndTransitions": "Âm lượng và chuyển bài",
   "sectionAudioOutput": "Đầu ra âm thanh",
   "usbBitPerfect": "Âm thanh độ phân giải cao và chuẩn bit",
   "usbBitPerfectDescription": "Giữ nguyên độ chính xác gốc của nguồn nhạc trên các đầu ra tương thích. Hãy chọn Direct USB hoặc AAudio độc quyền bên dưới; nếu không, đầu ra USB chuẩn của Android yêu cầu Android 14 trở lên. Áp dụng từ bài tiếp theo, không dùng AutoMix hay chuẩn hóa âm lượng. Phím âm lượng hệ thống có thể không điều chỉnh được Direct USB.",
   "usbHardwareVolume": "Âm lượng phần cứng DAC",
   "usbVolumeWarningTitle": "Kiểm tra âm lượng nghe của bạn",
-  "usbVolumeWarning": "Âm thanh truyền trực tiếp qua USB có thể lớn hơn nhiều so với trình phát thông thường, các nút âm lượng trên điện thoại có thể không điều chỉnh được mức âm thanh này. Hãy giảm âm lượng trên DAC hoặc bộ khuếch đại ​​trước khi bắt đầu. Khi tương thíc, SpotiFLAC sẽ tự động thiết lập mức âm lượng của DAC về tối đa là −40 dB ngay khi kết nối; tuy nhiên, điều này không đảm bảo mức âm lượng sẽ an toàn cho mọi loại thiết bị, bộ khuếch đại hoặc tai nghe.",
+  "usbVolumeWarning": "Âm thanh USB trực tiếp có thể to hơn nhiều so với khi phát bình thường và nút âm lượng trên điện thoại có thể không điều chỉnh được. Hãy giảm âm lượng của DAC hoặc bộ khuếch đại trước khi bắt đầu. Khi được hỗ trợ, Mornye đặt DAC ở mức tối đa −40 dB lúc kết nối; điều này không đảm bảo mức nghe an toàn trên mọi bộ khuếch đại hoặc tai nghe.",
   "usbVolumeAccept": "Tôi đã hiểu",
   "usbVolumeUnavailable": "Đã tạm dừng phát vì DAC này không có bộ chỉnh âm lượng phần cứng được xác nhận. Hãy giảm âm lượng trên DAC hoặc ampli trước, sau đó bật đầu ra âm lượng cố định nếu cần rồi chọn phát lại bài hát.",
   "usbFixedVolume": "Cho phép đầu ra USB âm lượng cố định",
@@ -7765,7 +7765,7 @@
   "@linkThisPhone": {
     "description": "Mornye Link: the phone's own row in the Devices sheet; choosing it plays music here again"
   },
-  "linkPlayingOn": "Phát trên {name}",
+  "linkPlayingOn": "Đang phát trên {name}",
   "@linkPlayingOn": {
     "description": "Mornye Link: shown in the player while the paired desktop plays in the phone's place",
     "placeholders": {
@@ -7783,7 +7783,7 @@
       }
     }
   },
-  "linkHandoffStarted": "Phát trên {name}",
+  "linkHandoffStarted": "Đang phát trên {name}",
   "@linkHandoffStarted": {
     "description": "Mornye Link: the paired desktop took over the phone's queue",
     "placeholders": {
@@ -7826,7 +7826,7 @@
   "@linkHandoffNothingPlaying": {
     "description": "Mornye Link: Play on desktop needs a track playing on the phone"
   },
-  "linkContinueSkipped": "Không có trên thiết bị này: {titles}",
+  "linkContinueSkipped": "Không có trên điện thoại này: {titles}",
   "@linkContinueSkipped": {
     "description": "Mornye Link: tracks of the desktop queue the phone could not play, listed by title",
     "placeholders": {
@@ -7835,7 +7835,7 @@
       }
     }
   },
-  "linkContinueNotFound": "Không có bài hát nào trong số này trên thiết bị",
+  "linkContinueNotFound": "Không có bài hát nào trong số này trên điện thoại này",
   "@linkContinueNotFound": {
     "description": "Mornye Link: the phone has none of the tracks of the desktop queue"
   },
@@ -7896,7 +7896,7 @@
       }
     }
   },
-  "linkSaveToPhone": "Lưu về thiết bị",
+  "linkSaveToPhone": "Lưu vào điện thoại này",
   "@linkSaveToPhone": {
     "description": "Mornye Link: downloads songs of the paired desktop's library into the phone's download folder"
   },
@@ -7904,7 +7904,7 @@
   "@linkSavingToPhone": {
     "description": "Mornye Link: title of the progress dialog while desktop songs are saved to the phone"
   },
-  "linkSavedToPhone": "{count, plural, =1{Đã lưu 1 bài hát vào thiết bị này} other{Đã lưu {count} bài hát vào thiết bị này}}",
+  "linkSavedToPhone": "{count, plural, =1{Đã lưu 1 bài hát vào điện thoại này} other{Đã lưu {count} bài hát vào điện thoại này}}",
   "@linkSavedToPhone": {
     "description": "Mornye Link: desktop songs were saved to the phone",
     "placeholders": {
@@ -7941,7 +7941,7 @@
       }
     }
   },
-  "linkTransferPhoneOffered": "{count, plural, =1{{name} đang gửi {title} tới thiết bị} other{{name} đang gửi {count} bài hát tới thiết bị}}",
+  "linkTransferPhoneOffered": "{count, plural, =1{{name} đang gửi {title} tới điện thoại này} other{{name} đang gửi {count} bài hát tới điện thoại này}}",
   "@linkTransferPhoneOffered": {
     "description": "Mornye Link: snackbar when the paired computer starts sending songs to the phone; title is the song's title when there is one song",
     "placeholders": {
@@ -7960,7 +7960,7 @@
   "@linkTransferPhoneView": {
     "description": "Mornye Link: snackbar action that opens the list of song transfers"
   },
-  "linkTransferPhoneWith": "Truyền với {name}",
+  "linkTransferPhoneWith": "Chuyển bài hát với {name}",
   "@linkTransferPhoneWith": {
     "description": "Mornye Link: tooltip and sheet title of a playlist's button that sends its songs to the paired computer or saves the computer's songs to the phone",
     "placeholders": {
@@ -9623,7 +9623,7 @@
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
-  "linkDesktopRevokeTitle": "Xoá {name}",
+  "linkDesktopRevokeTitle": "Xoá {name}?",
   "@linkDesktopRevokeTitle": {
     "description": "Title of the dialog that confirms removing a paired device",
     "placeholders": {
@@ -9653,7 +9653,7 @@
   "@linkDesktopAddSubsonicApp": {
     "description": "Row and dialog title that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAddSubsonicAppSubtitle": "Create a key for a Subsonic player on another device",
+  "linkDesktopAddSubsonicAppSubtitle": "Tạo mã khóa cho trình phát Subsonic trên thiết bị khác",
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
@@ -9661,7 +9661,7 @@
   "@linkDesktopAppName": {
     "description": "Field label for the name of a third-party Subsonic app"
   },
-  "linkDesktopCreateKey": "Tạo",
+  "linkDesktopCreateKey": "Tạo mã khóa",
   "@linkDesktopCreateKey": {
     "description": "Button that creates a key for a third-party Subsonic app"
   },
@@ -9674,7 +9674,7 @@
       }
     }
   },
-  "linkDesktopAppKeyMessage": "Nhập các thông tin này vào ứng dụng. Mã chỉ được hiển thị bây giờ.",
+  "linkDesktopAppKeyMessage": "Nhập các thông tin này vào ứng dụng. Mã khóa chỉ hiển thị lần này.",
   "@linkDesktopAppKeyMessage": {
     "description": "Message of the dialog that shows a new Subsonic app key"
   },
@@ -9699,11 +9699,11 @@
       }
     }
   },
-  "linkDesktopPairInstructions": "Mở ứng dụng Mornye trên điện thoại của bạn, chọn máy tính đó và nhập mã.",
+  "linkDesktopPairInstructions": "Mở ứng dụng Mornye trên điện thoại của bạn, chọn máy tính này và nhập mã này.",
   "@linkDesktopPairInstructions": {
     "description": "Instructions in the pairing dialog above the code"
   },
-  "linkDesktopPairCheckCode": "Hãy kiểm tra xem điện thoại của bạn có hiển thị mã {code} không.",
+  "linkDesktopPairCheckCode": "Hãy kiểm tra xem điện thoại của bạn có hiển thị mã bảo mật {code} không.",
   "@linkDesktopPairCheckCode": {
     "description": "Line in the pairing dialog asking to compare the short certificate fingerprint",
     "placeholders": {
@@ -9712,7 +9712,7 @@
       }
     }
   },
-  "linkDesktopPairExpires": "Mã sẽ hết hạn vào {time}",
+  "linkDesktopPairExpires": "Mã sẽ hết hạn sau {time}",
   "@linkDesktopPairExpires": {
     "description": "Countdown in the pairing dialog, as minutes and seconds",
     "placeholders": {
@@ -9738,7 +9738,7 @@
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
-  "linkDesktopPairFailed": "Không thể sẵn sàng ghép nối",
+  "linkDesktopPairFailed": "Không thể bắt đầu ghép nối",
   "@linkDesktopPairFailed": {
     "description": "Snackbar when the pairing code could not be created"
   },
@@ -9893,11 +9893,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on other devices",
+  "linkSettingsTitle": "Mornye trên thiết bị khác",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
+  "linkSettingsSubtitle": "Phát và điều khiển thư viện của máy tính hoặc điện thoại khác",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9913,23 +9913,23 @@
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
-  "linkPhoneSection": "Thiết bị này",
+  "linkPhoneSection": "Điện thoại này",
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the other device",
+  "linkShareSongsTitle": "Hiện bài hát trên thiết bị kia",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "Bài hát trên điện thoại này xuất hiện trong Thư viện của thiết bị kia và phát được ở đó khi điện thoại này đang kết nối",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the other device's playback",
+  "linkFollowDesktopTitle": "Theo dõi nhạc trên thiết bị kia",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
+  "linkFollowDesktopSubtitle": "Hiện và điều khiển nhạc mà thiết bị kia bắt đầu phát",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9937,7 +9937,7 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for devices...",
+  "linkSearching": "Đang tìm thiết bị...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
@@ -9953,7 +9953,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Device address",
+  "linkManualHost": "Địa chỉ thiết bị",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9961,7 +9961,7 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
+  "linkManualMessage": "Mornye trên thiết bị kia hiện địa chỉ và cổng ở nơi bạn bật chia sẻ.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
@@ -9973,11 +9973,11 @@
   "@linkStateConnected": {
     "description": "Status of the paired computer that is connected"
   },
-  "linkStateConnecting": "Đang kết nối",
+  "linkStateConnecting": "Đang kết nối...",
   "@linkStateConnecting": {
     "description": "Status of the paired computer while the phone connects to it"
   },
-  "linkStateDisconnected": "Không thể kết nối",
+  "linkStateDisconnected": "Không kết nối",
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
@@ -9994,11 +9994,11 @@
       }
     }
   },
-  "linkForgetMessage": "Điện thoại đó đã dừng kết nối tới nó. Bạn có thể ghép nối lại.",
+  "linkForgetMessage": "Điện thoại này sẽ ngừng kết nối với thiết bị đó. Bạn có thể ghép nối lại sau.",
   "@linkForgetMessage": {
     "description": "Explanation in the forget computer dialog"
   },
-  "linkForgetRemoveLibrary": "Cũng hãy xóa nhạc của nó khỏi Thư viện",
+  "linkForgetRemoveLibrary": "Xóa cả nhạc của thiết bị đó khỏi Thư viện",
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
@@ -10036,7 +10036,7 @@
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
-  "linkPaired": "Đã ghép nối với {name}. Bài hát đó sẽ bắt đầu thêm vào Thư viện.",
+  "linkPaired": "Đã ghép nối với {name}. Nhạc từ đó đang được thêm vào Thư viện.",
   "@linkPaired": {
     "description": "Message after pairing succeeded",
     "placeholders": {
@@ -10045,7 +10045,7 @@
       }
     }
   },
-  "linkPairAgain": "Tiếp tục ghép nối",
+  "linkPairAgain": "Ghép nối lại",
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
@@ -10069,7 +10069,7 @@
   "@linkTransfersEmptyTitle": {
     "description": "Title of the empty Transfers list, also the status of the row that opens it while there is none"
   },
-  "linkTransfersEmptyMessage": "Gửi hoặc lưu bài hát từ một bài hát trong Menu, một album hoặc một tùy chọn.",
+  "linkTransfersEmptyMessage": "Gửi hoặc lưu bài hát từ menu của bài hát, album hoặc các bài đã chọn.",
   "@linkTransfersEmptyMessage": {
     "description": "Hint under the empty Transfers list naming where a transfer starts (the Send to and Save to this device actions)"
   },
@@ -10097,7 +10097,7 @@
       }
     }
   },
-  "linkTransfersSendingSong": "Đâng gửi {title} tới {name}",
+  "linkTransfersSendingSong": "Đang gửi {title} tới {name}",
   "@linkTransfersSendingSong": {
     "description": "Title of a running or waiting transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -10336,7 +10336,7 @@
   "@linkErrorInvalidAddress": {
     "description": "Error for an address or port that cannot be used"
   },
-  "linkErrorFailed": "Không thể ghép nối. Thử lại",
+  "linkErrorFailed": "Không thể ghép nối. Hãy thử lại.",
   "@linkErrorFailed": {
     "description": "Generic pairing error"
   },
@@ -10369,7 +10369,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
+  "linkIssueCertificate": "{name} đưa ra một chứng chỉ bảo mật khác. Chỉ ghép nối lại nếu bạn đã cài lại hoặc đặt lại Mornye trên thiết bị đó.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10906,7 +10906,7 @@
   "linkPairRequestCancelled": "Đã hủy yêu cầu.",
   "linkPairRequestDenied": "Thiết bị kia đã từ chối yêu cầu.",
   "linkPairRequestExpired": "Yêu cầu đã hết thời gian. Hãy thử lại.",
-  "linkPairUncompared": "{name} đã chấp nhận điện thoại này mà không hỏi, nên chưa có mã nào được so sánh. Chỉ ghép nối nếu \"Trust this network\" đang bật ở đó.",
+  "linkPairUncompared": "{name} đã chấp nhận điện thoại này mà không hỏi, nên chưa có mã nào được so sánh. Chỉ ghép nối nếu \"Tin cậy mạng này\" đang bật ở đó.",
   "linkPairUsePin": "Dùng mã PIN",
   "linkPairedWithoutLibrary": "Đã ghép nối với {name}. Bài hát từ đó vẫn được ẩn khỏi Thư viện.",
   "linkPlayTogether": "Phát cùng nhau",
@@ -10933,5 +10933,198 @@
   "upNextSimilarAfterLast": "Các bài tương tự sau bài cuối cùng",
   "upNextSimilarWaits": "Chờ trong khi hàng đợi lặp lại",
   "upNextRemoved": "Đã xóa {title}",
-  "upNextMovedNext": "{title} sẽ phát tiếp theo"
+  "upNextMovedNext": "{title} sẽ phát tiếp theo",
+  "linkHideDisconnectedNeedsSongs": "Bật \"Hiện bài hát từ thiết bị đã ghép nối\" để dùng mục này.",
+  "linkForgotten": "Đã quên {name}",
+  "linkFileChangesUnavailable": "Không thể thay đổi bài hát trên {name} từ điện thoại này.",
+  "linkFileJobNotAllowed": "Không được phép",
+  "dialogClose": "Đóng",
+  "selectionButtonLinkSend": "Gửi tới thiết bị đã ghép nối",
+  "linkPartSharing": "Chia sẻ và đồng bộ",
+  "linkPartSharingHint": "Bài hát hiển thị, bài hát chia sẻ và những gì được đồng bộ",
+  "linkPartTheirSongs": "Bài hát từ thiết bị khác",
+  "linkPartYourSongs": "Bài hát của bạn trên thiết bị khác",
+  "linkPartKeepInSync": "Luôn đồng bộ",
+  "linkShowComputerSongsHint": "Khi tắt, kết nối và các bài hát đã lưu vẫn được giữ",
+  "linkDeviceKindBrowser": "Trình duyệt web",
+  "linkDeviceKindSpeaker": "Loa",
+  "linkDeviceKindCast": "Thiết bị Cast",
+  "linkDeviceUnnamed": "Thiết bị chưa có tên",
+  "linkDeviceCannotPlay": "Hiện không thể phát",
+  "linkDeviceMoveFailed": "Không thể chuyển nhạc sang {name}.",
+  "linkDeviceWhyUpdate": "Cần phiên bản ứng dụng mới hơn",
+  "linkDeviceWhyNotAllowed": "Không cho phép điều khiển",
+  "linkDeviceWhyOffHere": "{name} không cho phép phát ở đây",
+  "linkDeviceWhyTogether": "Đang bận phát cùng nhau",
+  "linkDeviceMoveWaiting": "Đang chờ bắt đầu phát",
+  "linkDeviceMoveNoAnswer": "{name} không trả lời nên nhạc vẫn phát ở chỗ cũ.",
+  "linkDeviceMoveRefused": "{name} không cho phép việc này. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkDeviceMoveSourceRefused": "{name} không cho phép chuyển nhạc đi. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkDeviceMoveLocked": "Hàng chờ của {name} đang bị khóa nên không có gì được chuyển.",
+  "linkDeviceMoveAway": "{name} hiện không kết nối.",
+  "linkDeviceTakesOver": "Phát tiếp thay cho {name}",
+  "linkDeviceMoveBusy": "Nhạc vẫn đang được chuyển sang thiết bị khác. Hãy thử lại sau giây lát.",
+  "linkDeviceMoveNothing": "Không có gì đang phát để chuyển.",
+  "linkDeviceMoveSkipped": "Đang phát trên {name}. {count} bài hát không có ở đó nên đã được bỏ qua.",
+  "linkPlayTogetherSubtitle": "Điện thoại này và {name}",
+  "linkDesktopPlayTogetherSubtitle": "Máy tính này và {name}",
+  "linkPlayTogetherTiming": "Căn thời gian điện thoại",
+  "linkPlayTogetherEarlier": "Sớm hơn",
+  "linkPlayTogetherLater": "Muộn hơn",
+  "linkPlayTogetherTimingHint": "Chỉnh sớm hơn nếu điện thoại này phát bị trễ, chẳng hạn khi dùng Bluetooth",
+  "linkPlayTogetherFailed": "Không thể phát cùng {name}",
+  "linkPlayTogetherNeedsUpdate": "Cập nhật Mornye trên {name} để phát cùng nhau",
+  "linkRefusedPlayer": "{name} không cho phép thiết bị này điều khiển trình phát. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedCatalog": "{name} không cho phép thiết bị này duyệt Thư viện. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedStream": "{name} không cho phép thiết bị này phát bài hát ở đó. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedTransfers": "{name} không cho phép thiết bị này sao chép bài hát. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedCollections": "{name} không cho phép thiết bị này đồng bộ playlist, bài hát yêu thích và lịch sử. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedSettings": "{name} không cho phép thiết bị này đồng bộ cài đặt. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedFiles": "{name} không cho phép thiết bị này thay đổi hoặc xóa tệp ở đó. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedOther": "{name} không cho phép thiết bị này làm việc đó. Bạn có thể cho phép trong Mornye Link trên {name}.",
+  "linkRefusedHereTransfers": "Thiết bị này không cho phép {name} sao chép bài hát vào đây. Bạn có thể cho phép trong Mornye Link, ở trang của {name}.",
+  "linkRefusedHereOther": "Thiết bị này không cho phép {name} làm việc đó. Bạn có thể cho phép trong Mornye Link, ở trang của {name}.",
+  "linkKeepOnPhone": "Luôn lưu trên điện thoại này",
+  "linkKeepOnPhoneStop": "Ngừng lưu trên điện thoại này",
+  "linkKeptOnPhone": "Luôn được lưu trên điện thoại này",
+  "homeLinkConnectedTo": "Đã kết nối với {name}",
+  "homeLinkConnectedDevices": "Đã kết nối với {count} thiết bị",
+  "homeSectionLink": "Thiết bị đang kết nối",
+  "homeSectionAboutLink": "Hiện khi có thiết bị khác kết nối với thiết bị này",
+  "linkPermissionsIntro": "Những gì {name} được làm ở đây. Thay đổi có hiệu lực ngay, kể cả khi đang kết nối.",
+  "linkPermissionsLimited": "Quyền truy cập hạn chế",
+  "linkPermissionsSubsonicOnly": "Ứng dụng Subsonic chỉ dùng được nhạc ở đây. Điều khiển trình phát, sao chép bài hát và đồng bộ chỉ có trong ứng dụng Mornye.",
+  "linkPermissionsSectionPlayback": "Phát nhạc",
+  "linkPermissionsSectionLibrary": "Thư viện",
+  "linkPermissionsSectionSync": "Đồng bộ",
+  "linkPermissionsSectionFiles": "Tệp",
+  "linkPermissionPlayerTitle": "Điều khiển trình phát",
+  "linkPermissionPlayerSubtitle": "Xem nhạc đang phát ở đây, phát, tạm dừng, chuyển bài, thay đổi hàng chờ và phát cùng nhau",
+  "linkPermissionPlayQueueTitle": "Nhớ hàng chờ phát",
+  "linkPermissionPlayQueueSubtitle": "Lưu vị trí ứng dụng đã dừng và phát tiếp từ đó",
+  "linkPermissionCatalogTitle": "Duyệt Thư viện",
+  "linkPermissionCatalogSubtitle": "Duyệt và tìm bài hát ở đây, kèm ảnh bìa và lời bài hát",
+  "linkPermissionStreamTitle": "Phát bài hát",
+  "linkPermissionStreamSubtitle": "Phát và tải xuống bài hát ở đây",
+  "linkPermissionCatalogDeviceSubtitle": "Duyệt và tìm bài hát ở đây, kèm ảnh bìa và lời bài hát. Khi tắt, bài hát của thiết bị đó cũng biến mất khỏi Thư viện của máy tính này cho đến khi bật lại",
+  "linkPermissionStreamDeviceSubtitle": "Phát và tải xuống bài hát ở đây. Khi tắt, bài hát của thiết bị đó cũng biến mất khỏi Thư viện của máy tính này cho đến khi bật lại",
+  "linkPermissionTransfersTitle": "Sao chép bài hát",
+  "linkPermissionTransfersSubtitle": "Sao chép bài hát giữa các thiết bị, hiện bài hát của thiết bị đó ở đây và gửi liên kết tới đây để tải xuống hoặc mở",
+  "linkPermissionTransfersPhoneSubtitle": "Sao chép bài hát giữa các thiết bị và hiện bài hát của thiết bị đó ở đây",
+  "linkPermissionCollectionsTitle": "Playlist, bài hát yêu thích và lịch sử",
+  "linkPermissionCollectionsSubtitle": "Giữ playlist, bài hát yêu thích, nghệ sĩ yêu thích và lịch sử nghe giống nhau trên cả hai thiết bị",
+  "linkPermissionCollectionsAppSubtitle": "Đọc và thay đổi playlist, bài hát yêu thích, đồng thời ghi lại những gì đã phát",
+  "linkPermissionSettingsTitle": "Hồ sơ và cài đặt",
+  "linkPermissionSettingsSubtitle": "Giữ tên, ảnh, cài đặt âm thanh và cài đặt ứng dụng giống nhau trên cả hai thiết bị",
+  "linkPermissionFilesTitle": "Thay đổi và xóa tệp",
+  "linkPermissionFilesSubtitle": "Chỉnh sửa thẻ, chuyển đổi, đổi tên và xóa tệp bài hát ở đây",
+  "linkPermissionNeeds": "Bật \"{name}\" trước",
+  "linkComputerPermissionsTitle": "Quyền của {name}",
+  "linkComputerPermissionsSubtitle": "Chọn những gì thiết bị đó được làm trên điện thoại này",
+  "linkComputerPermissionsIntro": "Những gì {name} được làm trên điện thoại này. Thay đổi có hiệu lực ngay, kể cả khi đang kết nối. Các công tắc ở trang Mornye Link vẫn áp dụng.",
+  "linkComputerPermissionsSectionSongs": "Bài hát trên điện thoại này",
+  "linkComputerPermissionsUnreadable": "Không đọc được các lựa chọn cho {name}, nên thiết bị đó không được làm gì trên điện thoại này. Hãy đặt lại ở bên dưới.",
+  "linkComputerPermissionsNotSaved": "Chưa lưu được thay đổi. {name} vẫn có các quyền như trước.",
+  "linkComputerPermissionPlayerTitle": "Điều khiển trình phát của điện thoại này",
+  "linkComputerPermissionPlayerSubtitle": "Phát, tạm dừng, chuyển bài và thay đổi hàng chờ ở đây từ {name}",
+  "linkComputerPermissionRelayTitle": "Cho phép điện thoại khác chuyển nhạc",
+  "linkComputerPermissionRelaySubtitle": "Các điện thoại kết nối với {name} được điều khiển trình phát của điện thoại này, lấy nhạc đang phát và chuyển nhạc tới đây",
+  "linkPermissionRelaySubtitle": "Các điện thoại khác đang kết nối được điều khiển trình phát của điện thoại này, lấy nhạc đang phát và chuyển nhạc tới đây",
+  "linkComputerPermissionCatalogTitle": "Hiện bài hát của điện thoại này",
+  "linkComputerPermissionCatalogSubtitle": "Hiện bài hát trên điện thoại này trong Thư viện của {name}, kèm lời bài hát",
+  "linkComputerPermissionStreamTitle": "Phát bài hát của điện thoại này",
+  "linkComputerPermissionStreamSubtitle": "Gửi bài hát tới {name} khi được phát ở đó",
+  "linkComputerPermissionFilesTitle": "Xóa bài hát của điện thoại này",
+  "linkComputerPermissionFilesSubtitle": "Xóa bài hát trên điện thoại này từ {name}",
+  "linkComputerPermissionTransfersTitle": "Gửi bài hát và liên kết tới đây",
+  "linkComputerPermissionTransfersSubtitle": "Lưu bài hát từ {name} vào điện thoại này và mở các liên kết được gửi tới",
+  "linkComputerPermissionCollectionsSubtitle": "Giữ playlist, bài hát yêu thích, nghệ sĩ yêu thích và lịch sử nghe giống nhau trên điện thoại này và {name}",
+  "linkComputerPermissionSettingsSubtitle": "Giữ tên, ảnh, cài đặt âm thanh và cài đặt ứng dụng giống nhau trên điện thoại này và {name}",
+  "linkDesktopPairScan": "Hoặc chạm vào \"Quét mã\" trong Mornye Link trên điện thoại bạn muốn ghép nối.",
+  "linkDesktopPairQrLabel": "Mã ghép nối để quét",
+  "linkPhoneQueueChanged": "Hàng chờ trên {name} đã thay đổi. Hãy thử lại.",
+  "linkPhoneNoAnswer": "{name} chưa trả lời",
+  "linkPhoneRefused": "{name} không thực hiện được thay đổi đó",
+  "linkPhoneAway": "{name} không kết nối",
+  "linkPhoneSongsMissing": "Không tìm thấy trên {name}: {titles}",
+  "linkDesktopPhoneChosen": "Phát những gì bạn chọn ở đây",
+  "linkDesktopPhoneMayNotPlay": "Bật \"Điều khiển trình phát\" cho điện thoại này để phát trên đó",
+  "linkDesktopPhoneAwayWaiting": "Không kết nối. Bài bạn chọn đang chờ",
+  "linkDesktopPhoneNoAnswerWaiting": "Chưa trả lời. Bài bạn chọn đang chờ",
+  "linkDesktopContinueHere": "Phát tiếp bài hát ở đây",
+  "linkDesktopTryAgain": "Thử lại",
+  "linkDesktopPlayHere": "Phát ở đây",
+  "linkCompressUploadsTitle": "Gửi bản nhẹ hơn của bài hát lossless",
+  "linkCompressUploadsSubtitle": "Bài hát FLAC, ALAC, WAV và AIFF được gửi tới máy tính dưới dạng bản AAC 256 kbps: tệp nhỏ hơn, tốn ít dữ liệu hơn, chất lượng âm thanh giảm nhẹ. Bài hát có thể bắt đầu chậm hơn trong lúc điện thoại này chuyển đổi",
+  "linkShowComputerSongsTitle": "Hiện bài hát từ thiết bị đã ghép nối",
+  "linkShowComputerSongsSubtitle": "Ẩn bài hát từ thiết bị đã ghép nối mà không ngắt Mornye Link. Bài hát đã lưu vào điện thoại này vẫn ở trong Thư viện.",
+  "linkHideDisconnectedTitle": "Ẩn bài hát khi không kết nối",
+  "linkHideDisconnectedSubtitle": "Bài hát từ thiết bị đã ghép nối rời khỏi Thư viện khi thiết bị đó không kết nối và quay lại khi kết nối",
+  "linkSyncLibraryTitle": "Đồng bộ playlist và mục yêu thích",
+  "linkSyncLibrarySubtitle": "Luôn bật cho playlist, bài hát yêu thích, danh sách chờ, nghệ sĩ yêu thích và lịch sử nghe",
+  "linkSyncSoundTitle": "Đồng bộ cài đặt âm thanh",
+  "linkSyncSoundSubtitle": "Cấu hình bộ chỉnh âm, mức chuẩn hóa âm lượng và hiệu ứng chuyển bài",
+  "linkSyncProfileTitle": "Đồng bộ hồ sơ",
+  "linkSyncProfileSubtitle": "Tên và ảnh của bạn",
+  "linkSyncSettingsTitle": "Đồng bộ cài đặt",
+  "linkSyncSettingsSubtitle": "Ngôn ngữ, bản dịch lời bài hát, nút tua và tự động phát, nhưng không gồm màn hình, bộ nhớ hay đầu ra âm thanh",
+  "linkTransfersReasonForbidden": "Không được phép trên {name}",
+  "linkTransfersReasonForbiddenHere": "Không được phép trên thiết bị này",
+  "linkTransfersWaitingForConnection": "Đang chờ kết nối",
+  "linkTransfersReasonNoSpace": "Không đủ bộ nhớ",
+  "linkTransfersRetryFailed": "Thử lại các bài hát thất bại",
+  "linkTransfersRetrySong": "Thử lại bài hát này",
+  "linkTransfersRetryUnavailable": "Kết nối {name} để thử lại",
+  "linkTransfersRetryRefused": "{name} không nhận các bài hát này. Hãy thử lại sau.",
+  "linkTransfersRetryGone": "Không thể thử lại lượt chuyển này nữa",
+  "linkPlayTogetherNothingPlaying": "Hãy phát một bài hát trên một trong hai thiết bị trước",
+  "dlnaLinkSubtitle": "Kết nối với máy tính hoặc điện thoại, hoặc chia sẻ nhạc đã tải với TV",
+  "linkPhoneHostSection": "Chia sẻ điện thoại này",
+  "linkPhoneHostTitle": "Chia sẻ với điện thoại khác",
+  "linkPhoneHostSubtitle": "Các điện thoại khác có thể duyệt và phát bài hát của bạn khi Mornye đang mở hoặc đang phát",
+  "linkPhoneHostNameHint": "Các điện thoại khác sẽ thấy tên này khi tìm thấy điện thoại này",
+  "linkPhoneHostSecurityCodeHint": "Điện thoại kia hiện cùng một mã khi ghép nối",
+  "linkPhoneHostPairSubtitle": "Hiện mã để nhập trên điện thoại kia",
+  "linkPhoneHostPairInstructions": "Mở Mornye trên điện thoại kia, chọn điện thoại này rồi nhập mã này.",
+  "linkPhoneHostPairCheckCode": "Hãy kiểm tra xem điện thoại kia có hiện mã bảo mật {code} không.",
+  "linkPhoneHostRevokeMessage": "Thiết bị đó phải ghép nối lại trước khi có thể kết nối với điện thoại này.",
+  "linkMetadataUpdateTitle": "Cập nhật metadata",
+  "linkKeepComputerDownloads": "Lưu nhạc đã tải từ {name}",
+  "linkKeepComputerDownloadsSubtitle": "Sao chép mọi bản tải xuống còn thiếu vào điện thoại này ngay bây giờ và mỗi lần kết nối. Việc này có thể tốn nhiều bộ nhớ. Khi tắt, các bài hát đã lưu vẫn được giữ.",
+  "linkCompareLyrics": "So sánh cả lời bài hát nhúng",
+  "linkMetadataUpdateSubtitle": "Đưa các thay đổi về thẻ và lời bài hát từ {name} sang những bài hát đã lưu từ đó",
+  "linkMetadataUpdateDescription": "Các bài hát đã lưu trên điện thoại này có thông tin khác với trên {name}. Hãy chọn những gì muốn đưa sang. Không có gì thay đổi cho đến khi bạn cập nhật.",
+  "linkMetadataUpdateComparing": "Đang so sánh với {name}…",
+  "linkMetadataUpdateFailedTitle": "Không thể so sánh với {name}",
+  "linkMetadataUpdateFailedMessage": "Kiểm tra xem {name} có còn kết nối không, rồi thử lại.",
+  "linkMetadataUpdateNoneTitle": "Mọi thứ đều khớp",
+  "linkMetadataUpdateNoneMessage": "Các bài hát đã lưu từ {name} có thông tin giống như trên {name}.",
+  "linkMetadataUpdateDiffers": "{count} thông tin khác nhau",
+  "linkMetadataUpdateChosen": "đã chọn {chosen}/{count}",
+  "linkMetadataUpdateApply": "Cập nhật {count} bài hát",
+  "linkMetadataUpdateUpdating": "Đang cập nhật {done}/{total}…",
+  "linkMetadataUpdateResult": "{count, plural, =0{Không có bài hát nào được cập nhật} other{Đã cập nhật {count} bài hát}}",
+  "linkMetadataUpdateResultFailed": "Không thể cập nhật {count} bài hát",
+  "linkMetadataUpdateSelectAll": "Chọn tất cả",
+  "linkMetadataUpdateSelectNone": "Bỏ chọn tất cả",
+  "linkMetadataUpdateOnPhone": "Trên điện thoại này: {value}",
+  "linkMetadataUpdateOnHost": "Trên {name}: {value}",
+  "linkMetadataUpdateEmpty": "Trống",
+  "linkMetadataFieldYear": "Năm",
+  "linkPublicUrlTitle": "Địa chỉ công khai",
+  "linkPublicUrlNotSet": "Chưa đặt",
+  "linkPublicUrlSuggested": "Thiết bị kia đề xuất: {url}",
+  "linkPublicUrlError": "Nhập địa chỉ bắt đầu bằng https:// và không có gì sau tên miền.",
+  "linkStateConnectedInternet": "Đã kết nối qua internet",
+  "linkPublicIdentityTitle": "Địa chỉ công khai dẫn tới nơi khác",
+  "linkPublicIdentityMessage": "Địa chỉ công khai của {name} giờ dẫn tới một thiết bị khác, nên Mornye dùng mạng gia đình của bạn. Hãy đổi hoặc xóa địa chỉ này.",
+  "linkPublicUrlChange": "Đổi địa chỉ",
+  "linkDesktopTrustNetworkTitle": "Tin cậy mạng này",
+  "linkDesktopTrustNetworkSubtitle": "Điện thoại mới trên mạng này ghép nối mà không cần mã PIN hay xác nhận. Chỉ mạng mà máy tính đang dùng lúc bạn bật mục này được tin cậy; trên mạng khác, bạn vẫn được hỏi. Tắt rồi bật lại để tin cậy một mạng khác.",
+  "linkDesktopPairRequestTitle": "Cho phép {name}?",
+  "linkDesktopPairCompareMessage": "{name} tại {address} muốn ghép nối với máy tính này. Chỉ cho phép nếu điện thoại của bạn hiện mã này.",
+  "linkDesktopPairRequestReplaces": "{name} đã được ghép nối với ID này. Nếu bạn cho phép, ghép nối cũ sẽ bị thay thế; nếu yêu cầu này đến từ thiết bị khác, {name} phải ghép nối lại.",
+  "linkDesktopPairRequestAllow": "Cho phép",
+  "linkDesktopPairRequestDeny": "Từ chối",
+  "linkDesktopPairRequestGone": "Yêu cầu này không còn chờ trả lời nữa."
 }

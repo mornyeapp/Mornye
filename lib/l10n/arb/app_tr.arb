@@ -9884,11 +9884,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Bilgisayarınızdaki Mornye",
+  "linkSettingsTitle": "Diğer cihazlardaki Mornye",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Bilgisayarınızın kitaplığını çalın ve denetleyin",
+  "linkSettingsSubtitle": "Bir bilgisayarın veya başka bir telefonun Kitaplığını çalın ve denetleyin",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9896,11 +9896,11 @@
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Kitaplığını bu telefonda çalmak ve ne çaldığını denetlemek için bilgisayarınızdaki Mornye ile eşleştirin. Her iki cihaz da aynı ağda olmalıdır.",
+  "linkPageDescription": "Kitaplığını bu telefonda çalmak ve ne çaldığını denetlemek için bir bilgisayardaki veya başka bir telefondaki Mornye ile eşleştirin. Her iki cihaz da aynı ağda olmalıdır.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Eşleştirilmiş bilgisayarlar",
+  "linkPairedSection": "Eşleştirilmiş cihazlar",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9908,19 +9908,19 @@
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Şarkıları bilgisayarda göster",
+  "linkShareSongsTitle": "Şarkıları diğer cihazda göster",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Bu telefondaki şarkılar bilgisayarın Kitaplığında görünür ve bu telefon bağlıyken orada çalar",
+  "linkShareSongsSubtitle": "Bu telefondaki şarkılar diğer cihazın Kitaplığında görünür ve bu telefon bağlıyken orada çalar",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Bilgisayarın oynatmasını izle",
+  "linkFollowDesktopTitle": "Diğer cihazın oynatmasını izle",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "Bilgisayar çalmaya başladığında bu telefon onu gösterir ve denetler",
+  "linkFollowDesktopSubtitle": "Diğer cihaz çalmaya başladığında bu telefon onu gösterir ve denetler",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9928,15 +9928,15 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Bilgisayarlar aranıyor...",
+  "linkSearching": "Cihazlar aranıyor...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "Bilgisayar bulunamadı",
+  "linkNoneFoundTitle": "Cihaz bulunamadı",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Bilgisayarınızda Mornye'yi açın ve ayarlarından Telefonunuzdaki Mornye ile paylaş seçeneğini açın.",
+  "linkNoneFound": "Bilgisayarınızda Mornye'yi açın ve ayarlarından \"Telefonunuzdaki Mornye ile paylaş\" seçeneğini açın ya da başka bir telefonda \"Diğer telefonlarla paylaş\" seçeneğini açın.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -9944,7 +9944,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Bilgisayar adresi",
+  "linkManualHost": "Cihaz adresi",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9952,7 +9952,7 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Bilgisayarınızdaki Mornye, paylaşımı açtığınız yerde adresini ve bağlantı noktasını gösterir.",
+  "linkManualMessage": "Diğer cihazdaki Mornye, paylaşımı açtığınız yerde adresini ve bağlantı noktasını gösterir.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
@@ -10002,7 +10002,7 @@
       }
     }
   },
-  "linkPinMessage": "Bilgisayarınızda gösterilen 6 haneli PIN'i girin.",
+  "linkPinMessage": "Diğer cihazda gösterilen 6 haneli PIN'i girin.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -10010,7 +10010,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "Bilgisayarınız PIN'in yanında {code} kodunu gösterir. Yalnızca eşleşiyorsa eşleştirin.",
+  "linkPinCode": "Diğer cihaz PIN'in yanında {code} kodunu gösterir. Yalnızca eşleşiyorsa eşleştirin.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -10019,7 +10019,7 @@
       }
     }
   },
-  "linkPinNotOpen": "Eşleştirme henüz açık değil. PIN göstermek için bilgisayarınızdaki Mornye'de eşleştirmeyi başlatın.",
+  "linkPinNotOpen": "Eşleştirme henüz açık değil. PIN göstermek için diğer cihazdaki Mornye'de eşleştirmeyi başlatın.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
@@ -10291,11 +10291,11 @@
       }
     }
   },
-  "linkErrorBadPin": "Bu PIN doğru değil. Bilgisayarınızdaki PIN'i kontrol edip tekrar deneyin.",
+  "linkErrorBadPin": "Bu PIN doğru değil. Diğer cihazdaki PIN'i kontrol edip tekrar deneyin.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Bilgisayarınızda eşleştirme açık değil. Orada eşleştirmeyi başlatın, sonra tekrar deneyin.",
+  "linkErrorPairingClosed": "Diğer cihazda eşleştirme açık değil. Orada eşleştirmeyi başlatın, sonra tekrar deneyin.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
@@ -10303,23 +10303,23 @@
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Bilgisayar doğrulanmadı",
+  "linkErrorCertificateTitle": "Cihaz doğrulanmadı",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "Bilgisayarın güvenlik sertifikası bildirdiğiyle eşleşmiyor. Bu ağdaki biri bağlantıyı kesiyor olabilir, bu yüzden eşleştirme durduruldu.",
+  "linkErrorCertificate": "Cihazın güvenlik sertifikası bildirdiğiyle eşleşmiyor. Bu ağdaki biri bağlantıda araya giriyor olabilir, bu yüzden eşleştirme durduruldu.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "Bu bilgisayar, bu telefonla eşleşemeyen bir Mornye sürümü çalıştırıyor. Mornye'yi her iki cihazda da güncelleyin.",
+  "linkErrorIncompatible": "O cihaz, bu telefonla eşleşemeyen bir Mornye sürümü çalıştırıyor. Mornye'yi her iki cihazda da güncelleyin.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "Bilgisayara ulaşılamadı. Mornye'nin açık olduğunu ve iki cihazın da aynı ağda olduğunu kontrol edin.",
+  "linkErrorUnreachable": "Cihaza ulaşılamadı. Orada Mornye'nin açık olduğunu ve iki cihazın da aynı ağda olduğunu kontrol edin.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "Bilgisayar zamanında yanıt vermedi. Tekrar deneyin.",
+  "linkErrorTimeout": "Cihaz zamanında yanıt vermedi. Tekrar deneyin.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
@@ -10335,7 +10335,7 @@
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye'nin bilgisayarınızı bulmak ve ona bağlanmak için yerel ağ erişimine ihtiyacı var.",
+  "linkLocalNetworkMessage": "Mornye'nin diğer cihazlarınızı bulmak ve onlara bağlanmak için yerel ağ erişimine ihtiyacı var.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
@@ -10347,7 +10347,7 @@
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Bu telefonu bilgisayarınızla aynı Wi-Fi ağına bağlayın.",
+  "linkWifiOffMessage": "Bu telefonu diğer cihazla aynı Wi-Fi ağına bağlayın.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10360,7 +10360,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} farklı bir güvenlik sertifikası sundu. Yalnızca o bilgisayarda Mornye'yi yeniden yüklediyseniz veya sıfırladıysanız tekrar eşleştirin.",
+  "linkIssueCertificate": "{name} farklı bir güvenlik sertifikası sundu. Yalnızca o cihazda Mornye'yi yeniden yüklediyseniz veya sıfırladıysanız tekrar eşleştirin.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10870,46 +10870,46 @@
   "listeningStatsFirstBar": "Bir şarkı çal, bugün ilk çubuğunu alsın.",
   "listeningStatsTurnOnHint": "Aç, bundan sonra çaldıkların burada görünsün.",
   "listeningStatsTurnOn": "Kaydı aç",
-  "linkPairFindTitle": "Diğer cihazını\nbul",
+  "linkPairFindTitle": "Diğer cihazınızı\nbulun",
   "linkPairFindMessage": "Aynı Wi-Fi, ikisinde de Mornye açık.",
-  "linkPairTapDevice": "Bağlamak için bir cihaza dokun.",
+  "linkPairTapDevice": "Bağlamak için bir cihaza dokunun.",
   "linkPairFailedTitle": "Bu sefer\nolmadı",
   "linkPairAskingTitle": "Bir\nsaniye",
   "linkPairCompareTitle": "Kod ikisinde\nde aynı mı?",
   "linkPairCompareDiffers": "Aynı değil",
   "linkPairWaitingTitle": "Neredeyse\ntamam",
   "linkPairDeniedTitle": "İzin\nverilmedi",
-  "linkPairDiffersTitle": "İyi ki\nbaktın",
+  "linkPairDiffersTitle": "İyi ki\nbaktınız",
   "linkPairDiffersMessage": "Başka kod, başka cihaz demek. Hiçbir şey paylaşılmadı.",
-  "linkPairPinTitle": "Oradaki PIN’i\nyaz",
+  "linkPairPinTitle": "Oradaki PIN’i\nyazın",
   "linkPairPinWrongTitle": "Bu\ndeğil",
   "linkPairConnectedTitle": "Bağlandınız",
-  "linkPairSongs": "{count, plural, other{{count} şarkı Kitaplığına ekleniyor.}}",
+  "linkPairSongs": "{count, plural, other{{count} şarkı Kitaplığınıza ekleniyor.}}",
   "linkConnectDevice": "Cihaz bağla",
   "linkConnectDeviceSubtitle": "Bilgisayar, telefon veya tablet",
   "linkDevicePlaying": "Çalıyor",
   "linkDevicePaused": "Duraklatıldı",
-  "linkDeviceTapToPlay": "Burada çalmak için dokun",
+  "linkDeviceTapToPlay": "Burada çalmak için dokunun",
   "linkDeviceKindComputer": "Bilgisayar",
   "linkDeviceKindPhone": "Telefon",
-  "linkErrorCodeExpired": "Bu kod artık geçerli değil. Diğer cihazda yeni bir kod göster ve onu tara.",
-  "linkErrorHostOutdated": "Eşleştirme için diğer cihazda Mornye’nin güncel sürümü gerekli. Orada güncelle, sonra tekrar dene.",
+  "linkErrorCodeExpired": "Bu kod artık geçerli değil. Diğer cihazda yeni bir kod gösterin ve onu tarayın.",
+  "linkErrorHostOutdated": "Eşleştirme için diğer cihazda Mornye’nin güncel sürümü gerekli. Orada güncelleyin, sonra tekrar deneyin.",
   "linkPairCompareAsking": "{name} cihazına soruluyor...",
   "linkPairCompareMatch": "Kodlar aynı",
-  "linkPairCompareMessage": "{name} cihazında da bu kodun göründüğünü kontrol et, sonra orada bu telefona izin ver.",
-  "linkPairCompareWaiting": "Şimdi {name} cihazında bu telefona izin ver.",
+  "linkPairCompareMessage": "{name} cihazında da bu kodun göründüğünü kontrol edin, sonra orada bu telefona izin verin.",
+  "linkPairCompareWaiting": "Şimdi {name} cihazında bu telefona izin verin.",
   "linkPairRequestCancelled": "İstek iptal edildi.",
   "linkPairRequestDenied": "Diğer cihaz isteği reddetti.",
-  "linkPairRequestExpired": "İsteğin süresi doldu. Tekrar dene.",
-  "linkPairUncompared": "{name} bu telefonu sormadan kabul etti, bu yüzden kod karşılaştırılmadı. Yalnızca orada \"Trust this network\" açıksa eşleştir.",
+  "linkPairRequestExpired": "İsteğin süresi doldu. Tekrar deneyin.",
+  "linkPairUncompared": "{name} bu telefonu sormadan kabul etti, bu yüzden kod karşılaştırılmadı. Yalnızca orada \"Bu ağa güven\" açıksa eşleştirin.",
   "linkPairUsePin": "PIN kullan",
   "linkPairedWithoutLibrary": "{name} ile eşleştirildi. Şarkıları Kitaplıkta gizli kalır.",
   "linkPlayTogether": "Birlikte çal",
   "linkScanCode": "Kodu tara",
-  "linkScanFailed": "Tarayıcı açılmadı. Tekrar dene veya PIN ile eşleştir.",
-  "linkScanPermission": "Mornye kamerayı kullanamıyor. Sistem ayarlarından izin ver veya PIN ile eşleştir.",
+  "linkScanFailed": "Tarayıcı açılmadı. Tekrar deneyin veya PIN ile eşleştirin.",
+  "linkScanPermission": "Mornye kamerayı kullanamıyor. Sistem ayarlarından izin verin veya PIN ile eşleştirin.",
   "linkScanUnknown": "Bu bir eşleştirme kodu değil ya da Mornye’nin başka bir sürümünden geliyor.",
-  "linkScanHint": "Kamerayı Mornye’nin diğer cihazda gösterdiği koda tut",
+  "linkScanHint": "Kamerayı Mornye’nin diğer cihazda gösterdiği koda tutun",
   "upNextSongCount": "{count} şarkı",
   "upNextEndsAt": "{songs}, bitiş {time}",
   "upNextStopsAt": "{songs}, duruş {time}",
@@ -10928,5 +10928,198 @@
   "upNextSimilarAfterLast": "Son şarkıdan sonra benzer şarkılar",
   "upNextSimilarWaits": "Sıra tekrarlanırken bekler",
   "upNextRemoved": "{title} kaldırıldı",
-  "upNextMovedNext": "Sırada {title} var"
+  "upNextMovedNext": "Sırada {title} var",
+  "linkHideDisconnectedNeedsSongs": "Bunu kullanmak için \"Eşleştirilmiş cihazların şarkılarını göster\" seçeneğini açın.",
+  "linkForgotten": "{name} unutuldu",
+  "linkFileChangesUnavailable": "{name} cihazındaki şarkılar bu telefondan değiştirilemez.",
+  "linkFileJobNotAllowed": "İzin verilmiyor",
+  "dialogClose": "Kapat",
+  "selectionButtonLinkSend": "Eşleştirilmiş cihaza gönder",
+  "linkPartSharing": "Paylaşım ve senkronizasyon",
+  "linkPartSharingHint": "Gösterilecek ve paylaşılacak şarkılar ile senkronize kalacaklar",
+  "linkPartTheirSongs": "Diğer cihazlardaki şarkılar",
+  "linkPartYourSongs": "Diğer cihazlarda sizin şarkılarınız",
+  "linkPartKeepInSync": "Senkronize tut",
+  "linkShowComputerSongsHint": "Kapattığınızda bağlantı ve kaydedilen şarkılar kalır",
+  "linkDeviceKindBrowser": "Web tarayıcısı",
+  "linkDeviceKindSpeaker": "Hoparlör",
+  "linkDeviceKindCast": "Cast cihazı",
+  "linkDeviceUnnamed": "Adsız cihaz",
+  "linkDeviceCannotPlay": "Şu anda çalamıyor",
+  "linkDeviceMoveFailed": "Oynatma {name} cihazına taşınamadı.",
+  "linkDeviceWhyUpdate": "Uygulama güncellenmeli",
+  "linkDeviceWhyNotAllowed": "Denetime izin vermiyor",
+  "linkDeviceWhyOffHere": "{name} çalmasına izin vermiyor",
+  "linkDeviceWhyTogether": "Şu anda birlikte çalıyor",
+  "linkDeviceMoveWaiting": "Başlaması bekleniyor",
+  "linkDeviceMoveNoAnswer": "{name} yanıt vermedi, oynatma olduğu yerde kaldı.",
+  "linkDeviceMoveRefused": "{name} buna izin vermiyor. {name} cihazındaki Mornye Link'ten izin verilebilir.",
+  "linkDeviceMoveSourceRefused": "{name}, müziğinin taşınmasına izin vermiyor. {name} cihazındaki Mornye Link'ten izin verilebilir.",
+  "linkDeviceMoveLocked": "{name} cihazının kuyruğu kilitli, bu yüzden hiçbir şey taşınmadı.",
+  "linkDeviceMoveAway": "{name} şu anda bağlı değil.",
+  "linkDeviceTakesOver": "{name} cihazından devralır",
+  "linkDeviceMoveBusy": "Oynatma hâlâ başka bir cihaza taşınıyor. Biraz sonra tekrar deneyin.",
+  "linkDeviceMoveNothing": "Taşınacak bir şey çalmıyor.",
+  "linkDeviceMoveSkipped": "{count, plural, other{{name} üzerinde çalıyor. {count} şarkı orada olmadığı için atlandı.}}",
+  "linkPlayTogetherSubtitle": "Bu telefon ve {name}",
+  "linkDesktopPlayTogetherSubtitle": "Bu bilgisayar ve {name}",
+  "linkPlayTogetherTiming": "Telefonun zamanlaması",
+  "linkPlayTogetherEarlier": "Daha erken",
+  "linkPlayTogetherLater": "Daha geç",
+  "linkPlayTogetherTimingHint": "Bu telefonun sesi, örneğin Bluetooth'ta olduğu gibi geç geliyorsa daha erkene alın",
+  "linkPlayTogetherFailed": "{name} ile birlikte çalınamadı",
+  "linkPlayTogetherNeedsUpdate": "Birlikte çalmak için {name} cihazında Mornye'yi güncelleyin",
+  "linkRefusedPlayer": "{name}, oynatıcısının bu cihazdan denetlenmesine izin vermiyor. {name} cihazındaki Mornye Link'ten izin verebilirsiniz.",
+  "linkRefusedCatalog": "{name}, Kitaplığına bu cihazdan göz atılmasına izin vermiyor. {name} cihazındaki Mornye Link'ten izin verebilirsiniz.",
+  "linkRefusedStream": "{name}, şarkılarının bu cihazda çalınmasına izin vermiyor. {name} cihazındaki Mornye Link'ten izin verebilirsiniz.",
+  "linkRefusedTransfers": "{name}, bu cihazın şarkı kopyalamasına izin vermiyor. {name} cihazındaki Mornye Link'ten izin verebilirsiniz.",
+  "linkRefusedCollections": "{name}, bu cihazın çalma listelerini, sevilen şarkıları ve geçmişi senkronize etmesine izin vermiyor. {name} cihazındaki Mornye Link'ten izin verebilirsiniz.",
+  "linkRefusedSettings": "{name}, bu cihazın ayarları senkronize etmesine izin vermiyor. {name} cihazındaki Mornye Link'ten izin verebilirsiniz.",
+  "linkRefusedFiles": "{name}, dosyalarının bu cihazdan değiştirilmesine veya silinmesine izin vermiyor. {name} cihazındaki Mornye Link'ten izin verebilirsiniz.",
+  "linkRefusedOther": "{name}, bu cihazın bunu yapmasına izin vermiyor. {name} cihazındaki Mornye Link'ten izin verebilirsiniz.",
+  "linkRefusedHereTransfers": "Bu cihaz, {name} cihazının buraya şarkı kopyalamasına izin vermiyor. Mornye Link'te {name} sayfasından izin verebilirsiniz.",
+  "linkRefusedHereOther": "Bu cihaz, {name} cihazının bunu yapmasına izin vermiyor. Mornye Link'te {name} sayfasından izin verebilirsiniz.",
+  "linkKeepOnPhone": "Bu telefonda tut",
+  "linkKeepOnPhoneStop": "Artık bu telefonda tutma",
+  "linkKeptOnPhone": "Bu telefonda tutuluyor",
+  "homeLinkConnectedTo": "{name} cihazına bağlı",
+  "homeLinkConnectedDevices": "{count, plural, other{{count} cihaza bağlı}}",
+  "homeSectionLink": "Bağlı cihaz",
+  "homeSectionAboutLink": "Bu cihaza başka bir cihaz bağlıyken görünür",
+  "linkPermissionsIntro": "{name} cihazının burada yapabilecekleri. Değişiklikler, cihaz bağlıyken bile hemen geçerli olur.",
+  "linkPermissionsLimited": "Sınırlı erişim",
+  "linkPermissionsSubsonicOnly": "Subsonic uygulaması yalnızca buradaki müziğe erişir. Oynatıcıyı denetleme, şarkı kopyalama ve senkronizasyon yalnızca Mornye uygulamasında kullanılabilir.",
+  "linkPermissionsSectionPlayback": "Oynatma",
+  "linkPermissionsSectionLibrary": "Kitaplık",
+  "linkPermissionsSectionSync": "Senkronizasyon",
+  "linkPermissionsSectionFiles": "Dosyalar",
+  "linkPermissionPlayerTitle": "Oynatıcıyı denetle",
+  "linkPermissionPlayerSubtitle": "Burada ne çaldığını görme, çalma, duraklatma, atlama, kuyruğu değiştirme ve birlikte çalma",
+  "linkPermissionPlayQueueTitle": "Çalma kuyruğunu hatırla",
+  "linkPermissionPlayQueueSubtitle": "Uygulamanın kaldığı yeri kaydetme ve oradan devam etme",
+  "linkPermissionCatalogTitle": "Kitaplığa göz at",
+  "linkPermissionCatalogSubtitle": "Buradaki şarkılara kapakları ve sözleriyle birlikte göz atma ve arama yapma",
+  "linkPermissionStreamTitle": "Şarkıları çal",
+  "linkPermissionStreamSubtitle": "Buradaki şarkıları çalma ve indirme",
+  "linkPermissionCatalogDeviceSubtitle": "Buradaki şarkılara kapakları ve sözleriyle birlikte göz atma ve arama yapma. Kapatılırsa, yeniden açılana kadar cihazın kendi şarkıları da bu bilgisayarın Kitaplığından çıkar",
+  "linkPermissionStreamDeviceSubtitle": "Buradaki şarkıları çalma ve indirme. Kapatılırsa, yeniden açılana kadar cihazın kendi şarkıları da bu bilgisayarın Kitaplığından çıkar",
+  "linkPermissionTransfersTitle": "Şarkı kopyala",
+  "linkPermissionTransfersSubtitle": "Cihazlar arasında şarkı kopyalama, kendi şarkılarını burada gösterme ve indirilecek ya da açılacak bağlantıları buraya gönderme",
+  "linkPermissionTransfersPhoneSubtitle": "Cihazlar arasında şarkı kopyalama ve kendi şarkılarını burada gösterme",
+  "linkPermissionCollectionsTitle": "Çalma listeleri, sevilenler ve geçmiş",
+  "linkPermissionCollectionsSubtitle": "Çalma listelerini, sevilen şarkıları, favori sanatçıları ve dinleme geçmişini iki cihazda da aynı tutma",
+  "linkPermissionCollectionsAppSubtitle": "Çalma listelerini ve sevilen şarkıları görme ve değiştirme, çalınanları kaydetme",
+  "linkPermissionSettingsTitle": "Profil ve ayarlar",
+  "linkPermissionSettingsSubtitle": "Ad, fotoğraf, ses ve uygulama ayarlarını iki cihazda da aynı tutma",
+  "linkPermissionFilesTitle": "Dosyaları değiştir ve sil",
+  "linkPermissionFilesSubtitle": "Buradaki şarkı dosyalarının etiketlerini düzenleme, dosyaları dönüştürme, yeniden adlandırma ve silme",
+  "linkPermissionNeeds": "Önce \"{name}\" seçeneğini açın",
+  "linkComputerPermissionsTitle": "{name} neler yapabilir",
+  "linkComputerPermissionsSubtitle": "Bu telefonda neler yapabileceğini seçin",
+  "linkComputerPermissionsIntro": "{name} cihazının bu telefonda yapabilecekleri. Değişiklikler, cihaz bağlıyken bile hemen geçerli olur. Mornye Link sayfasındaki seçenekler geçerliliğini korur.",
+  "linkComputerPermissionsSectionSongs": "Bu telefondaki şarkılar",
+  "linkComputerPermissionsUnreadable": "{name} için yapılan seçimler okunamadı, bu yüzden bu telefonda hiçbir şey yapamaz. Seçimleri aşağıda yeniden yapın.",
+  "linkComputerPermissionsNotSaved": "Değişiklik kaydedilmedi. {name} için önceki izinler geçerli.",
+  "linkComputerPermissionPlayerTitle": "Bu telefonun oynatıcısını denetle",
+  "linkComputerPermissionPlayerSubtitle": "{name} cihazından burada çalma, duraklatma, atlama ve kuyruğu değiştirme",
+  "linkComputerPermissionRelayTitle": "Diğer telefonlar müziği taşıyabilsin",
+  "linkComputerPermissionRelaySubtitle": "{name} cihazına bağlı telefonlar bu telefonun oynatıcısını denetleyebilir, burada çalanı devralabilir ve buraya müzik taşıyabilir",
+  "linkPermissionRelaySubtitle": "Bağlı diğer telefonlar bu telefonun oynatıcısını denetleyebilir, burada çalanı devralabilir ve buraya müzik taşıyabilir",
+  "linkComputerPermissionCatalogTitle": "Bu telefondaki şarkıları göster",
+  "linkComputerPermissionCatalogSubtitle": "Bu telefondaki şarkıları sözleriyle birlikte {name} cihazının Kitaplığında listeleme",
+  "linkComputerPermissionStreamTitle": "Bu telefondaki şarkıları çal",
+  "linkComputerPermissionStreamSubtitle": "Orada çalınan şarkıyı {name} cihazına gönderme",
+  "linkComputerPermissionFilesTitle": "Bu telefondaki şarkıları sil",
+  "linkComputerPermissionFilesSubtitle": "Bu telefondaki şarkıları {name} cihazından silme",
+  "linkComputerPermissionTransfersTitle": "Buraya şarkı ve bağlantı gönder",
+  "linkComputerPermissionTransfersSubtitle": "{name} cihazındaki şarkıları bu telefona kaydetme ve gönderdiği bağlantıları açma",
+  "linkComputerPermissionCollectionsSubtitle": "Çalma listelerini, sevilen şarkıları, favori sanatçıları ve dinleme geçmişini bu telefonda ve {name} cihazında aynı tutma",
+  "linkComputerPermissionSettingsSubtitle": "Ad, fotoğraf, ses ve uygulama ayarlarını bu telefonda ve {name} cihazında aynı tutma",
+  "linkDesktopPairScan": "Ya da eşleştirmek istediğiniz telefonda Mornye Link'teki \"Kodu tara\" seçeneğine dokunun.",
+  "linkDesktopPairQrLabel": "Taranacak eşleştirme kodu",
+  "linkPhoneQueueChanged": "{name} cihazındaki kuyruk değişti. Tekrar deneyin.",
+  "linkPhoneNoAnswer": "{name} henüz yanıt vermedi",
+  "linkPhoneRefused": "{name} bu değişikliği yapamadı",
+  "linkPhoneAway": "{name} bağlı değil",
+  "linkPhoneSongsMissing": "{name} cihazında bulunamadı: {titles}",
+  "linkDesktopPhoneChosen": "Burada seçtiklerinizi çalar",
+  "linkDesktopPhoneMayNotPlay": "Bu telefonda çalmak için \"Oynatıcıyı denetle\" iznini açın",
+  "linkDesktopPhoneAwayWaiting": "Bağlı değil. Seçiminiz bekliyor",
+  "linkDesktopPhoneNoAnswerWaiting": "Henüz yanıt vermedi. Seçiminiz bekliyor",
+  "linkDesktopContinueHere": "Şarkıya burada devam et",
+  "linkDesktopTryAgain": "Tekrar dene",
+  "linkDesktopPlayHere": "Burada çal",
+  "linkCompressUploadsTitle": "Kayıpsız şarkıları küçülterek gönder",
+  "linkCompressUploadsSubtitle": "FLAC, ALAC, WAV ve AIFF şarkılar bilgisayara AAC 256 kbps kopyalar olarak gider: ses kalitesinden biraz ödün vererek daha küçük dosyalar ve daha az veri. Bu telefon şarkıyı dönüştürürken çalmaya başlaması daha uzun sürebilir",
+  "linkShowComputerSongsTitle": "Eşleştirilmiş cihazların şarkılarını göster",
+  "linkShowComputerSongsSubtitle": "Mornye Link bağlantısını kesmeden eşleştirilmiş cihazların şarkılarını gizleyin. Bu telefona kaydedilen şarkılar Kitaplıkta kalır.",
+  "linkHideDisconnectedTitle": "Bağlı değilken şarkıları gizle",
+  "linkHideDisconnectedSubtitle": "Eşleştirilmiş bir cihazın şarkıları, cihaz bağlı değilken Kitaplıktan çıkar ve bağlandığında geri gelir",
+  "linkSyncLibraryTitle": "Çalma listesi ve favori senkronizasyonu",
+  "linkSyncLibrarySubtitle": "Çalma listeleri, sevilen şarkılar, istek listesi, favori sanatçılar ve dinleme geçmişi için her zaman açık",
+  "linkSyncSoundTitle": "Ses ayarlarını senkronize et",
+  "linkSyncSoundSubtitle": "Ekolayzer ön ayarları, normalizasyon düzeyi ve mix geçişleri",
+  "linkSyncProfileTitle": "Profili senkronize et",
+  "linkSyncProfileSubtitle": "Adınız ve fotoğrafınız",
+  "linkSyncSettingsTitle": "Ayarları senkronize et",
+  "linkSyncSettingsSubtitle": "Dil, şarkı sözü çevirisi, atlama düğmeleri ve otomatik oynatma; ekran, depolama ve ses çıkışı hariç",
+  "linkTransfersReasonForbidden": "{name} cihazında izin verilmiyor",
+  "linkTransfersReasonForbiddenHere": "Bu cihazda izin verilmiyor",
+  "linkTransfersWaitingForConnection": "Bağlantı bekleniyor",
+  "linkTransfersReasonNoSpace": "Yeterli depolama alanı yok",
+  "linkTransfersRetryFailed": "Başarısız şarkıları tekrar dene",
+  "linkTransfersRetrySong": "Bu şarkıyı tekrar dene",
+  "linkTransfersRetryUnavailable": "Tekrar denemek için {name} cihazını bağlayın",
+  "linkTransfersRetryRefused": "{name} bu şarkıları kabul etmedi. Daha sonra tekrar deneyin.",
+  "linkTransfersRetryGone": "Bu aktarım artık tekrar denenemez",
+  "linkPlayTogetherNothingPlaying": "Önce iki cihazdan birinde bir şarkı çalın",
+  "dlnaLinkSubtitle": "Bir bilgisayara veya telefona bağlanın ya da indirilenleri TV ile paylaşın",
+  "linkPhoneHostSection": "Bu telefonu paylaş",
+  "linkPhoneHostTitle": "Diğer telefonlarla paylaş",
+  "linkPhoneHostSubtitle": "Mornye açıkken veya müzik çalarken diğer telefonlar şarkılarınıza göz atabilir ve onları çalabilir",
+  "linkPhoneHostNameHint": "Diğer telefonlar bu telefonu bulduklarında bu adı gösterir",
+  "linkPhoneHostSecurityCodeHint": "Eşleştirirken diğer telefon aynı kodu gösterir",
+  "linkPhoneHostPairSubtitle": "Diğer telefonda gireceğiniz bir kod gösterin",
+  "linkPhoneHostPairInstructions": "Diğer telefonda Mornye'yi açın, bu telefonu seçin ve bu kodu girin.",
+  "linkPhoneHostPairCheckCode": "Diğer telefonun {code} güvenlik kodunu gösterdiğini kontrol edin.",
+  "linkPhoneHostRevokeMessage": "Bu telefona bağlanabilmesi için yeniden eşleştirilmesi gerekir.",
+  "linkMetadataUpdateTitle": "Meta verileri güncelle",
+  "linkKeepComputerDownloads": "{name} cihazındaki indirmeleri kaydet",
+  "linkKeepComputerDownloadsSubtitle": "Eksik olan tüm indirmeleri şimdi ve her bağlandığınızda bu telefona kopyalar. Çok fazla depolama alanı kullanabilir. Kapattığınızda kaydedilen şarkılar kalır.",
+  "linkCompareLyrics": "Gömülü şarkı sözlerini de karşılaştır",
+  "linkMetadataUpdateSubtitle": "{name} cihazındaki etiket ve söz değişikliklerini oradan kaydedilen şarkılara aktarın",
+  "linkMetadataUpdateDescription": "Bu telefona kaydedilmiş olup bilgileri {name} cihazında farklı olan şarkılar. Neleri aktaracağınızı seçin. Siz güncelleyene kadar hiçbir şey değişmez.",
+  "linkMetadataUpdateComparing": "{name} ile karşılaştırılıyor…",
+  "linkMetadataUpdateFailedTitle": "{name} ile karşılaştırılamadı",
+  "linkMetadataUpdateFailedMessage": "{name} cihazının hâlâ bağlı olduğunu kontrol edip tekrar deneyin.",
+  "linkMetadataUpdateNoneTitle": "Her şey aynı",
+  "linkMetadataUpdateNoneMessage": "{name} cihazından kaydedilen şarkıların bilgileri oradakilerle aynı.",
+  "linkMetadataUpdateDiffers": "{count, plural, other{{count} bilgi farklı}}",
+  "linkMetadataUpdateChosen": "{chosen} / {count} seçildi",
+  "linkMetadataUpdateApply": "{count, plural, other{{count} şarkıyı güncelle}}",
+  "linkMetadataUpdateUpdating": "Güncelleniyor: {done} / {total}…",
+  "linkMetadataUpdateResult": "{count, plural, =0{Hiçbir şarkı güncellenmedi} other{{count} şarkı güncellendi}}",
+  "linkMetadataUpdateResultFailed": "{count, plural, other{{count} şarkı güncellenemedi}}",
+  "linkMetadataUpdateSelectAll": "Tümünü seç",
+  "linkMetadataUpdateSelectNone": "Seçimi temizle",
+  "linkMetadataUpdateOnPhone": "Bu telefonda: {value}",
+  "linkMetadataUpdateOnHost": "{name} cihazında: {value}",
+  "linkMetadataUpdateEmpty": "Boş",
+  "linkMetadataFieldYear": "Yıl",
+  "linkPublicUrlTitle": "Genel adres",
+  "linkPublicUrlNotSet": "Ayarlanmadı",
+  "linkPublicUrlSuggested": "Diğer cihazın önerdiği: {url}",
+  "linkPublicUrlError": "https:// ile başlayan ve addan sonra başka bir şey içermeyen bir adres girin.",
+  "linkStateConnectedInternet": "İnternet üzerinden bağlı",
+  "linkPublicIdentityTitle": "Genel adres başka bir yere gidiyor",
+  "linkPublicIdentityMessage": "{name} cihazının genel adresi artık başka bir cihaza gidiyor, bu yüzden Mornye ev ağınızı kullanıyor. Adresi değiştirin veya kaldırın.",
+  "linkPublicUrlChange": "Adresi değiştir",
+  "linkDesktopTrustNetworkTitle": "Bu ağa güven",
+  "linkDesktopTrustNetworkSubtitle": "Bu ağdaki yeni telefonlar PIN istenmeden ve size sorulmadan eşleşir. Yalnızca bunu açtığınız anda bu bilgisayarın bağlı olduğu ağa güvenilir; diğer ağlarda size sorulur. Başka bir ağa güvenmek için kapatıp yeniden açın.",
+  "linkDesktopPairRequestTitle": "{name} için izin verilsin mi?",
+  "linkDesktopPairCompareMessage": "{name} ({address}) bu bilgisayarla eşleşmek istiyor. Yalnızca telefonunuz bu kodu gösteriyorsa izin verin.",
+  "linkDesktopPairRequestReplaces": "{name} zaten bu kimlikle eşleştirilmiş. İzin verirseniz eski eşleştirmenin yerini yenisi alır; bu istek başka bir cihazdan geliyorsa {name} cihazının yeniden eşleştirilmesi gerekir.",
+  "linkDesktopPairRequestAllow": "İzin ver",
+  "linkDesktopPairRequestDeny": "Reddet",
+  "linkDesktopPairRequestGone": "Bu istek artık beklemiyor."
 }

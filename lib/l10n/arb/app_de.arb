@@ -62,7 +62,7 @@
       }
     }
   },
-  "linkFileActionsDescription": "Änderungen gelten für Musikdateien auf {name}. Akzeptierte Arbeit wird fortgesetzt, wenn sich dieses Telefon trennt.",
+  "linkFileActionsDescription": "Änderungen gelten für Musikdateien auf {name}. Angenommene Aufträge laufen weiter, auch wenn dieses Handy die Verbindung verliert.",
   "@linkFileActionsDescription": {
     "placeholders": {
       "name": {
@@ -70,7 +70,7 @@
       }
     }
   },
-  "linkFileDeleteConfirm": "Delete {count} {count, plural, =1{music file} other{music files}} from {name}? This removes the files from that computer's storage.",
+  "linkFileDeleteConfirm": "{count} {count, plural, =1{Musikdatei} other{Musikdateien}} von {name} löschen? Die Dateien werden dabei aus dem Speicher dieses Computers entfernt.",
   "@linkFileDeleteConfirm": {
     "placeholders": {
       "count": {
@@ -85,7 +85,7 @@
   "@linkFileJobs": {
     "description": "Title of the list of edits, conversions and deletions the phone started on the linked computer's music files"
   },
-  "linkFileJobsSubtitle": "Bearbeitungen, Konvertierungen und Löschungen von {name}",
+  "linkFileJobsSubtitle": "Bearbeitungen, Konvertierungen und Löschungen auf {name}",
   "@linkFileJobsSubtitle": {
     "placeholders": {
       "name": {
@@ -94,9 +94,9 @@
     }
   },
   "linkFileJobsEmpty": "Bisher keine Dateiänderungen",
-  "linkFileJobsEmptyMessage": "Edits, conversions and deletions you start on the computer's songs from this phone appear here.",
-  "linkDesktopFileJobsSubtitle": "Änderungen, die über Ihre Handys angefordert wurden",
-  "linkDesktopFileJobsEmptyMessage": "Edits, conversions and deletions requested from your phones appear here.",
+  "linkFileJobsEmptyMessage": "Wenn du Titel auf dem Computer von diesem Handy aus bearbeitest, konvertierst oder löschst, erscheint das hier.",
+  "linkDesktopFileJobsSubtitle": "Änderungen, die von deinen Handys angefordert wurden",
+  "linkDesktopFileJobsEmptyMessage": "Bearbeitungen, Konvertierungen und Löschungen, die du auf deinen Handys startest, erscheinen hier.",
   "linkFileJobRequestedBy": "Von {name}",
   "@linkFileJobRequestedBy": {
     "placeholders": {
@@ -105,13 +105,13 @@
       }
     }
   },
-  "linkFileJobsView": "Anschauen",
+  "linkFileJobsView": "Anzeigen",
   "@linkFileJobsView": {
     "description": "Snackbar action that opens the file changes list to see which songs failed"
   },
-  "linkFileJobsUnsupported": "Aktualisieren Sie Mornye auf Ihrem Computer, um die Musikdateien von diesem Telefon aus zu verwalten.",
-  "linkFileSelectionOneDevice": "Select songs from one linked computer at a time (up to 100 songs).",
-  "linkFileJobProgress": "{finished} of {total} {total, plural, =1{song} other{songs}}",
+  "linkFileJobsUnsupported": "Aktualisiere Mornye auf deinem Computer, um seine Musikdateien von diesem Handy aus zu verwalten.",
+  "linkFileSelectionOneDevice": "Wähle immer nur Titel von einem verbundenen Computer aus (höchstens 100).",
+  "linkFileJobProgress": "{finished} von {total} {total, plural, =1{Titel} other{Titeln}}",
   "@linkFileJobProgress": {
     "placeholders": {
       "finished": {
@@ -130,7 +130,7 @@
       }
     }
   },
-  "linkFileJobFinished": "{action} finished on {name}",
+  "linkFileJobFinished": "{action} auf {name} abgeschlossen",
   "@linkFileJobFinished": {
     "placeholders": {
       "action": {
@@ -143,13 +143,13 @@
   },
   "linkFileDeleting": "Löschen...",
   "linkFileReading": "Tags werden gelesen...",
-  "linkFileSavingCover": "Titelbild wird gespeichert...",
+  "linkFileSavingCover": "Cover wird gespeichert...",
   "linkFileCancelHint": "Nach dem aktuellen Titel stoppen",
   "linkFileJobCancelled": "Gestoppt",
   "linkFileJobQueued": "In Warteschlange",
   "linkFileJobCompleted": "Abgeschlossen",
-  "linkFileChanged": "The file changed since the preview. Preview it again before saving.",
-  "linkFileOperationFailed": "The operation could not be completed. Check the computer's logs for details.",
+  "linkFileChanged": "Die Datei hat sich seit der Vorschau geändert. Öffne die Vorschau noch einmal, bevor du speicherst.",
+  "linkFileOperationFailed": "Der Vorgang konnte nicht abgeschlossen werden. Einzelheiten stehen in den Logs auf dem Computer.",
   "trackBpm": "BPM",
   "trackMood": "Stimmung",
   "subsonicAddToLibrary": "Server zur Bibliothek hinzufügen",
@@ -7492,7 +7492,7 @@
   "@linkConnectionConnecting": {
     "description": "Mornye Link: the phone is connecting to the paired desktop"
   },
-  "linkConnectionDisconnected": "Not connected",
+  "linkConnectionDisconnected": "Nicht verbunden",
   "@linkConnectionDisconnected": {
     "description": "Mornye Link: the paired desktop cannot be reached"
   },
@@ -7500,7 +7500,7 @@
   "@linkThisPhone": {
     "description": "Mornye Link: the phone's own row in the Devices sheet; choosing it plays music here again"
   },
-  "linkPlayingOn": "Playing on {name}",
+  "linkPlayingOn": "Läuft auf {name}",
   "@linkPlayingOn": {
     "description": "Mornye Link: shown in the player while the paired desktop plays in the phone's place",
     "placeholders": {
@@ -7509,7 +7509,7 @@
       }
     }
   },
-  "linkDesktopDownloads": "Downloads on {name}",
+  "linkDesktopDownloads": "Downloads auf {name}",
   "@linkDesktopDownloads": {
     "description": "Mornye Link: heading of the paired desktop's download queue",
     "placeholders": {
@@ -7518,7 +7518,7 @@
       }
     }
   },
-  "linkHandoffStarted": "Playing on {name}",
+  "linkHandoffStarted": "Läuft auf {name}",
   "@linkHandoffStarted": {
     "description": "Mornye Link: the paired desktop took over the phone's queue",
     "placeholders": {
@@ -7527,7 +7527,7 @@
       }
     }
   },
-  "linkHandoffSending": "Sending this song to {name}...",
+  "linkHandoffSending": "Titel wird an {name} gesendet...",
   "@linkHandoffSending": {
     "description": "Mornye Link: the phone uploads the current song, which the paired desktop lacks, before it plays there",
     "placeholders": {
@@ -7536,7 +7536,7 @@
       }
     }
   },
-  "linkHandoffMissing": "Playing on {name}. Not found there: {titles}",
+  "linkHandoffMissing": "Läuft auf {name}. Dort nicht gefunden: {titles}",
   "@linkHandoffMissing": {
     "description": "Mornye Link: the paired desktop took over the phone's queue but lacks some tracks, listed by title",
     "placeholders": {
@@ -7548,7 +7548,7 @@
       }
     }
   },
-  "linkHandoffNotFound": "{name} has none of these tracks",
+  "linkHandoffNotFound": "{name} hat keinen dieser Titel",
   "@linkHandoffNotFound": {
     "description": "Mornye Link: the paired desktop has none of the tracks in the phone's queue",
     "placeholders": {
@@ -7557,11 +7557,11 @@
       }
     }
   },
-  "linkHandoffNothingPlaying": "Nothing is playing on this phone",
+  "linkHandoffNothingPlaying": "Auf diesem Handy läuft gerade nichts",
   "@linkHandoffNothingPlaying": {
     "description": "Mornye Link: Play on desktop needs a track playing on the phone"
   },
-  "linkContinueSkipped": "Not on this phone: {titles}",
+  "linkContinueSkipped": "Nicht auf diesem Handy: {titles}",
   "@linkContinueSkipped": {
     "description": "Mornye Link: tracks of the desktop queue the phone could not play, listed by title",
     "placeholders": {
@@ -7570,11 +7570,11 @@
       }
     }
   },
-  "linkContinueNotFound": "None of these tracks are on this phone",
+  "linkContinueNotFound": "Keiner dieser Titel ist auf diesem Handy",
   "@linkContinueNotFound": {
     "description": "Mornye Link: the phone has none of the tracks of the desktop queue"
   },
-  "linkRequestFailed": "Could not reach {name}",
+  "linkRequestFailed": "{name} ist nicht erreichbar",
   "@linkRequestFailed": {
     "description": "Mornye Link: a request to the paired desktop failed",
     "placeholders": {
@@ -7583,7 +7583,7 @@
       }
     }
   },
-  "linkDownloadOnDesktop": "Download on {name}",
+  "linkDownloadOnDesktop": "Auf {name} herunterladen",
   "@linkDownloadOnDesktop": {
     "description": "Mornye Link: queues a track, album or link for download in the paired desktop app",
     "placeholders": {
@@ -7592,7 +7592,7 @@
       }
     }
   },
-  "linkDownloadQueuedOnDesktop": "{count, plural, =1{Queued 1 track on {name}} other{Queued {count} tracks on {name}}}",
+  "linkDownloadQueuedOnDesktop": "{count, plural, =1{{count} Titel auf {name} in der Warteschlange} other{{count} Titel auf {name} in der Warteschlange}}",
   "@linkDownloadQueuedOnDesktop": {
     "description": "Mornye Link: the paired desktop queued downloads",
     "placeholders": {
@@ -7604,7 +7604,7 @@
       }
     }
   },
-  "linkOpenOnDesktop": "Open on {name}",
+  "linkOpenOnDesktop": "Auf {name} öffnen",
   "@linkOpenOnDesktop": {
     "description": "Mornye Link: opens a shared link in the paired desktop app",
     "placeholders": {
@@ -7613,7 +7613,7 @@
       }
     }
   },
-  "linkOpenedOnDesktop": "Opened on {name}",
+  "linkOpenedOnDesktop": "Auf {name} geöffnet",
   "@linkOpenedOnDesktop": {
     "description": "Mornye Link: the paired desktop opened the link",
     "placeholders": {
@@ -7622,7 +7622,7 @@
       }
     }
   },
-  "linkSendToDesktop": "Send to {name}",
+  "linkSendToDesktop": "An {name} senden",
   "@linkSendToDesktop": {
     "description": "Mornye Link: action on a shared link that offers to open or download it on the paired desktop",
     "placeholders": {
@@ -7631,7 +7631,7 @@
       }
     }
   },
-  "linkSaveToPhone": "Save to this phone",
+  "linkSaveToPhone": "Auf diesem Handy speichern",
   "@linkSaveToPhone": {
     "description": "Mornye Link: downloads songs of the paired desktop's library into the phone's download folder"
   },
@@ -7657,11 +7657,11 @@
       }
     }
   },
-  "linkSaveToPhoneCancelled": "Saving stopped",
+  "linkSaveToPhoneCancelled": "Speichern gestoppt",
   "@linkSaveToPhoneCancelled": {
     "description": "Mornye Link: the listener cancelled saving desktop songs to the phone"
   },
-  "linkTransferPhoneReceiving": "{count, plural, =1{Saving {title} from {name}} other{Saving {count} songs from {name}}}",
+  "linkTransferPhoneReceiving": "{count, plural, =1{{title} von {name} wird gespeichert} other{{count} Titel von {name} werden gespeichert}}",
   "@linkTransferPhoneReceiving": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying songs from the paired computer into its download folder; title is the song's title when there is one song",
     "placeholders": {
@@ -7676,7 +7676,7 @@
       }
     }
   },
-  "linkTransferPhoneOffered": "{count, plural, =1{{name} is sending {title} to this phone} other{{name} is sending {count} songs to this phone}}",
+  "linkTransferPhoneOffered": "{count, plural, =1{{name} sendet {title} an dieses Handy} other{{name} sendet {count} Titel an dieses Handy}}",
   "@linkTransferPhoneOffered": {
     "description": "Mornye Link: snackbar when the paired computer starts sending songs to the phone; title is the song's title when there is one song",
     "placeholders": {
@@ -7695,7 +7695,7 @@
   "@linkTransferPhoneView": {
     "description": "Mornye Link: snackbar action that opens the list of song transfers"
   },
-  "linkTransferPhoneWith": "Transfer with {name}",
+  "linkTransferPhoneWith": "Übertragung mit {name}",
   "@linkTransferPhoneWith": {
     "description": "Mornye Link: tooltip and sheet title of a playlist's button that sends its songs to the paired computer or saves the computer's songs to the phone",
     "placeholders": {
@@ -7704,7 +7704,7 @@
       }
     }
   },
-  "linkTransferPhoneNothing": "None of these songs are on {name}",
+  "linkTransferPhoneNothing": "Keiner dieser Titel ist auf {name}",
   "@linkTransferPhoneNothing": {
     "description": "Mornye Link: Save to this phone found none of the chosen songs in the paired computer's library",
     "placeholders": {
@@ -7713,7 +7713,7 @@
       }
     }
   },
-  "linkSendSending": "{count, plural, =1{Sending {title} to {name}} other{Sending {count} songs to {name}}}",
+  "linkSendSending": "{count, plural, =1{{title} wird an {name} gesendet} other{{count} Titel werden an {name} gesendet}}",
   "@linkSendSending": {
     "description": "Mornye Link: snackbar and notification when the phone starts copying its own songs to the paired computer; title is the song's title when there is one song",
     "placeholders": {
@@ -7728,7 +7728,7 @@
       }
     }
   },
-  "linkSendNothing": "None of these songs can be sent to {name}",
+  "linkSendNothing": "Keiner dieser Titel lässt sich an {name} senden",
   "@linkSendNothing": {
     "description": "Mornye Link: none of the chosen songs is a file on this phone in a format the paired computer takes",
     "placeholders": {
@@ -7737,11 +7737,11 @@
       }
     }
   },
-  "linkDownloadStatusQueued": "wartend",
+  "linkDownloadStatusQueued": "Wartet",
   "@linkDownloadStatusQueued": {
     "description": "Mornye Link: a download on the paired desktop has not started"
   },
-  "linkDownloadStatusDownloading": "Downloading",
+  "linkDownloadStatusDownloading": "Wird heruntergeladen",
   "@linkDownloadStatusDownloading": {
     "description": "Mornye Link: a download on the paired desktop is running"
   },
@@ -8972,7 +8972,7 @@
   "audioInfoLocationLocal": "Device storage",
   "audioInfoLocationShared": "Shared folder",
   "audioInfoLocationNetwork": "Network storage",
-  "audioInfoLocationLink": "{device} via Mornye Link",
+  "audioInfoLocationLink": "{device} über Mornye Link",
   "@audioInfoLocationLink": {
     "description": "Audio info location of a song played from a paired computer or phone over Mornye Link; device is that device's name",
     "placeholders": {
@@ -9242,19 +9242,19 @@
   "@desktopDownloadsCancel": {
     "description": "Tooltip of the button that cancels one download in the desktop downloads popover"
   },
-  "linkDesktopSettingsTitle": "Mornye on your phone",
+  "linkDesktopSettingsTitle": "Mornye auf deinem Handy",
   "@linkDesktopSettingsTitle": {
     "description": "Desktop Settings page that shares this computer's library with the Mornye phone app over the local network"
   },
-  "linkDesktopSettingsSubtitle": "Stream your library and control playback from your phone",
+  "linkDesktopSettingsSubtitle": "Höre deine Bibliothek auf dem Handy und steuere die Wiedergabe von dort",
   "@linkDesktopSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your phone entry in desktop Settings"
   },
-  "linkDesktopEnableTitle": "Share with Mornye on your phone",
+  "linkDesktopEnableTitle": "Mit Mornye auf deinem Handy teilen",
   "@linkDesktopEnableTitle": {
     "description": "Switch that turns on the local server phones connect to"
   },
-  "linkDesktopEnableSubtitle": "Your phone can browse, play and download through this computer on your local network",
+  "linkDesktopEnableSubtitle": "Dein Handy kann im lokalen Netzwerk über diesen Computer stöbern, abspielen und herunterladen",
   "@linkDesktopEnableSubtitle": {
     "description": "Subtitle of the switch that shares the library with phones, while it is off"
   },
@@ -9262,7 +9262,7 @@
   "@linkDesktopStatusStarting": {
     "description": "Status of the phone link server while it starts"
   },
-  "linkDesktopStatusRunning": "On, {count, plural, =0{no phone connected} =1{1 phone connected} other{{count} phones connected}}",
+  "linkDesktopStatusRunning": "Aktiv, {count, plural, =0{kein Handy verbunden} =1{{count} Handy verbunden} other{{count} Handys verbunden}}",
   "@linkDesktopStatusRunning": {
     "description": "Status of the phone link server while it runs, with the number of connected phones",
     "placeholders": {
@@ -9271,7 +9271,7 @@
       }
     }
   },
-  "linkDesktopStatusFailed": "Could not start: {error}",
+  "linkDesktopStatusFailed": "Start nicht möglich: {error}",
   "@linkDesktopStatusFailed": {
     "description": "Status of the phone link server when it failed to start",
     "placeholders": {
@@ -9280,11 +9280,11 @@
       }
     }
   },
-  "linkDesktopFirewallHint": "Your computer may ask whether Mornye can accept incoming network connections. Allow it so your phone can connect.",
+  "linkDesktopFirewallHint": "Dein Computer fragt vielleicht, ob Mornye eingehende Netzwerkverbindungen annehmen darf. Erlaube es, damit sich dein Handy verbinden kann.",
   "@linkDesktopFirewallHint": {
     "description": "Hint shown while the phone link server is on, about the operating system firewall prompt"
   },
-  "linkDesktopSectionComputer": "This computer",
+  "linkDesktopSectionComputer": "Dieser Computer",
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
@@ -9292,7 +9292,7 @@
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
   },
-  "linkDesktopDeviceNameHint": "Phones show this name when they find this computer",
+  "linkDesktopDeviceNameHint": "Handys zeigen diesen Namen, wenn sie diesen Computer finden",
   "@linkDesktopDeviceNameHint": {
     "description": "Helper text of the field that renames this computer for phones"
   },
@@ -9300,15 +9300,15 @@
   "@linkDesktopAddress": {
     "description": "Row that shows the network addresses phones and Subsonic apps connect to"
   },
-  "linkDesktopSecurityCode": "Security code",
+  "linkDesktopSecurityCode": "Sicherheitscode",
   "@linkDesktopSecurityCode": {
     "description": "Row that shows the short certificate fingerprint phones compare while pairing"
   },
-  "linkDesktopSecurityCodeHint": "Your phone shows the same code when it pairs",
+  "linkDesktopSecurityCodeHint": "Dein Handy zeigt beim Koppeln denselben Code",
   "@linkDesktopSecurityCodeHint": {
     "description": "Subtitle explaining the security code row"
   },
-  "linkDesktopCatalogSongs": "{count, plural, =1{1 song shared} other{{count} songs shared}}",
+  "linkDesktopCatalogSongs": "{count, plural, =1{{count} Titel geteilt} other{{count} Titel geteilt}}",
   "@linkDesktopCatalogSongs": {
     "description": "How many Library songs phones can see",
     "placeholders": {
@@ -9321,15 +9321,15 @@
   "@linkDesktopSectionPhones": {
     "description": "Section of the phone link settings that lists paired phones"
   },
-  "linkDesktopPairPhone": "Pair a phone",
+  "linkDesktopPairPhone": "Handy koppeln",
   "@linkDesktopPairPhone": {
     "description": "Row and dialog title that shows a code to pair a phone with this computer"
   },
-  "linkDesktopPairPhoneSubtitle": "Show a code to enter on your phone",
+  "linkDesktopPairPhoneSubtitle": "Einen Code anzeigen, den du auf dem Handy eingibst",
   "@linkDesktopPairPhoneSubtitle": {
     "description": "Subtitle of the Pair a phone row"
   },
-  "linkDesktopNoDevices": "No phones paired yet",
+  "linkDesktopNoDevices": "Noch keine Handys gekoppelt",
   "@linkDesktopNoDevices": {
     "description": "Shown in the paired phones list when it is empty"
   },
@@ -9337,7 +9337,7 @@
   "@linkDesktopDeviceConnected": {
     "description": "Status of a paired phone that is connected now"
   },
-  "linkDesktopDeviceLastSeen": "Last seen {date}",
+  "linkDesktopDeviceLastSeen": "Zuletzt gesehen: {date}",
   "@linkDesktopDeviceLastSeen": {
     "description": "Status of a paired phone that is not connected",
     "placeholders": {
@@ -9346,11 +9346,11 @@
       }
     }
   },
-  "linkDesktopDeviceNeverSeen": "Not connected yet",
+  "linkDesktopDeviceNeverSeen": "Noch nie verbunden",
   "@linkDesktopDeviceNeverSeen": {
     "description": "Status of a paired device that never connected"
   },
-  "linkDesktopSubsonicApp": "Subsonic app",
+  "linkDesktopSubsonicApp": "Subsonic-App",
   "@linkDesktopSubsonicApp": {
     "description": "Label of a paired device that is a third-party Subsonic app"
   },
@@ -9358,7 +9358,7 @@
   "@linkDesktopRevoke": {
     "description": "Tooltip and confirm button that removes a paired phone or Subsonic app"
   },
-  "linkDesktopRevokeTitle": "Remove {name}?",
+  "linkDesktopRevokeTitle": "{name} entfernen?",
   "@linkDesktopRevokeTitle": {
     "description": "Title of the dialog that confirms removing a paired device",
     "placeholders": {
@@ -9367,11 +9367,11 @@
       }
     }
   },
-  "linkDesktopRevokeMessage": "It has to pair again before it can connect to this computer.",
+  "linkDesktopRevokeMessage": "Für eine neue Verbindung mit diesem Computer ist erneutes Koppeln nötig.",
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
-  "linkDesktopRevoked": "{name} removed",
+  "linkDesktopRevoked": "{name} entfernt",
   "@linkDesktopRevoked": {
     "description": "Snackbar after removing a paired device",
     "placeholders": {
@@ -9380,15 +9380,15 @@
       }
     }
   },
-  "linkDesktopSectionOtherApps": "Other apps",
+  "linkDesktopSectionOtherApps": "Andere Apps",
   "@linkDesktopSectionOtherApps": {
     "description": "Section of the phone link settings for third-party Subsonic apps"
   },
-  "linkDesktopAddSubsonicApp": "Add another Subsonic app",
+  "linkDesktopAddSubsonicApp": "Weitere Subsonic-App hinzufügen",
   "@linkDesktopAddSubsonicApp": {
     "description": "Row and dialog title that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAddSubsonicAppSubtitle": "Create a key for a Subsonic player on another device",
+  "linkDesktopAddSubsonicAppSubtitle": "Einen Schlüssel für einen Subsonic-Player auf einem anderen Gerät erstellen",
   "@linkDesktopAddSubsonicAppSubtitle": {
     "description": "Subtitle of the Add another Subsonic app row"
   },
@@ -9396,11 +9396,11 @@
   "@linkDesktopAppName": {
     "description": "Field label for the name of a third-party Subsonic app"
   },
-  "linkDesktopCreateKey": "Create key",
+  "linkDesktopCreateKey": "Schlüssel erstellen",
   "@linkDesktopCreateKey": {
     "description": "Button that creates a key for a third-party Subsonic app"
   },
-  "linkDesktopAppKeyTitle": "Connect {name}",
+  "linkDesktopAppKeyTitle": "{name} verbinden",
   "@linkDesktopAppKeyTitle": {
     "description": "Title of the dialog that shows the details for a new Subsonic app key",
     "placeholders": {
@@ -9409,11 +9409,11 @@
       }
     }
   },
-  "linkDesktopAppKeyMessage": "Enter these details in the app. The key is shown only now.",
+  "linkDesktopAppKeyMessage": "Gib diese Daten in der App ein. Der Schlüssel wird nur jetzt angezeigt.",
   "@linkDesktopAppKeyMessage": {
     "description": "Message of the dialog that shows a new Subsonic app key"
   },
-  "linkDesktopServerAddress": "Server address",
+  "linkDesktopServerAddress": "Serveradresse",
   "@linkDesktopServerAddress": {
     "description": "Label of the server address a Subsonic app connects to"
   },
@@ -9421,11 +9421,11 @@
   "@linkDesktopUsername": {
     "description": "Label of the username a Subsonic app uses"
   },
-  "linkDesktopApiKey": "Password or API key",
+  "linkDesktopApiKey": "Passwort oder API-Schlüssel",
   "@linkDesktopApiKey": {
     "description": "Label of the key a Subsonic app uses as its password or API key"
   },
-  "linkDesktopCopy": "Copy {label}",
+  "linkDesktopCopy": "{label} kopieren",
   "@linkDesktopCopy": {
     "description": "Tooltip of a copy button next to a value",
     "placeholders": {
@@ -9434,11 +9434,11 @@
       }
     }
   },
-  "linkDesktopPairInstructions": "Open Mornye on your phone, choose this computer and enter this code.",
+  "linkDesktopPairInstructions": "Öffne Mornye auf deinem Handy, wähle diesen Computer und gib diesen Code ein.",
   "@linkDesktopPairInstructions": {
     "description": "Instructions in the pairing dialog above the code"
   },
-  "linkDesktopPairCheckCode": "Check that your phone shows security code {code}.",
+  "linkDesktopPairCheckCode": "Prüfe, ob dein Handy den Sicherheitscode {code} zeigt.",
   "@linkDesktopPairCheckCode": {
     "description": "Line in the pairing dialog asking to compare the short certificate fingerprint",
     "placeholders": {
@@ -9447,7 +9447,7 @@
       }
     }
   },
-  "linkDesktopPairExpires": "The code expires in {time}",
+  "linkDesktopPairExpires": "Der Code läuft in {time} ab",
   "@linkDesktopPairExpires": {
     "description": "Countdown in the pairing dialog, as minutes and seconds",
     "placeholders": {
@@ -9456,7 +9456,7 @@
       }
     }
   },
-  "linkDesktopPaired": "Paired with {name}",
+  "linkDesktopPaired": "Mit {name} gekoppelt",
   "@linkDesktopPaired": {
     "description": "Snackbar after a phone paired",
     "placeholders": {
@@ -9465,15 +9465,15 @@
       }
     }
   },
-  "linkDesktopPairExpired": "The code expired. Pair again to get a new one.",
+  "linkDesktopPairExpired": "Der Code ist abgelaufen. Kopple noch einmal, um einen neuen zu erhalten.",
   "@linkDesktopPairExpired": {
     "description": "Snackbar when the pairing code expired"
   },
-  "linkDesktopPairAttempts": "Too many wrong codes. Pair again to get a new one.",
+  "linkDesktopPairAttempts": "Zu viele falsche Codes. Kopple noch einmal, um einen neuen zu erhalten.",
   "@linkDesktopPairAttempts": {
     "description": "Snackbar when pairing ended after too many wrong codes"
   },
-  "linkDesktopPairFailed": "Could not start pairing",
+  "linkDesktopPairFailed": "Das Koppeln konnte nicht gestartet werden",
   "@linkDesktopPairFailed": {
     "description": "Snackbar when the pairing code could not be created"
   },
@@ -9519,7 +9519,7 @@
       }
     }
   },
-  "linkDesktopNotDelivered": "The phone did not receive it",
+  "linkDesktopNotDelivered": "Beim Handy ist nichts angekommen",
   "@linkDesktopNotDelivered": {
     "description": "Snackbar when a message could not reach a phone"
   },
@@ -9527,7 +9527,7 @@
   "@linkDesktopNothingToContinue": {
     "description": "Snackbar when Continue on phone is used without a current song"
   },
-  "linkTransferDesktopSendTo": "Send to {name}",
+  "linkTransferDesktopSendTo": "An {name} senden",
   "@linkTransferDesktopSendTo": {
     "description": "Mornye Link desktop: song menu action that copies this computer's songs to the connected phone {name}",
     "placeholders": {
@@ -9536,11 +9536,11 @@
       }
     }
   },
-  "linkTransferDesktopSaveHere": "Save to this computer",
+  "linkTransferDesktopSaveHere": "Auf diesem Computer speichern",
   "@linkTransferDesktopSaveHere": {
     "description": "Mornye Link desktop: song menu action that copies a connected phone's songs into this computer's download folder"
   },
-  "linkTransferDesktopSendingSong": "Sending \"{title}\" to {name}",
+  "linkTransferDesktopSendingSong": "\"{title}\" wird an {name} gesendet",
   "@linkTransferDesktopSendingSong": {
     "description": "Mornye Link desktop: snackbar when one song starts copying to the phone {name}",
     "placeholders": {
@@ -9552,7 +9552,7 @@
       }
     }
   },
-  "linkTransferDesktopSendingSongs": "{count, plural, =1{Sending 1 song to {name}} other{Sending {count} songs to {name}}}",
+  "linkTransferDesktopSendingSongs": "{count, plural, =1{{count} Titel wird an {name} gesendet} other{{count} Titel werden an {name} gesendet}}",
   "@linkTransferDesktopSendingSongs": {
     "description": "Mornye Link desktop: snackbar when songs start copying to the phone {name}",
     "placeholders": {
@@ -9564,7 +9564,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSong": "Receiving \"{title}\" from {name}",
+  "linkTransferDesktopReceivingSong": "\"{title}\" wird von {name} empfangen",
   "@linkTransferDesktopReceivingSong": {
     "description": "Mornye Link desktop: snackbar when one song of the phone {name} starts copying to this computer",
     "placeholders": {
@@ -9576,7 +9576,7 @@
       }
     }
   },
-  "linkTransferDesktopReceivingSongs": "{count, plural, =1{Receiving 1 song from {name}} other{Receiving {count} songs from {name}}}",
+  "linkTransferDesktopReceivingSongs": "{count, plural, =1{{count} Titel wird von {name} empfangen} other{{count} Titel werden von {name} empfangen}}",
   "@linkTransferDesktopReceivingSongs": {
     "description": "Mornye Link desktop: snackbar when songs of the phone {name} start copying to this computer",
     "placeholders": {
@@ -9592,11 +9592,11 @@
   "@linkTransferDesktopView": {
     "description": "Mornye Link desktop: snackbar action that opens the list of song transfers"
   },
-  "linkTransferDesktopNothingToSend": "None of these songs can be sent right now",
+  "linkTransferDesktopNothingToSend": "Keiner dieser Titel lässt sich gerade senden",
   "@linkTransferDesktopNothingToSend": {
     "description": "Mornye Link desktop: snackbar when Send to phone finds no song file on this computer to send"
   },
-  "linkTransferDesktopNothingToSave": "None of these songs can be saved right now",
+  "linkTransferDesktopNothingToSave": "Keiner dieser Titel lässt sich gerade speichern",
   "@linkTransferDesktopNothingToSave": {
     "description": "Mornye Link desktop: snackbar when Save to this computer finds no song of a connected phone"
   },
@@ -9628,11 +9628,11 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on other devices",
+  "linkSettingsTitle": "Mornye auf anderen Geräten",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
-  "linkSettingsSubtitle": "Play and control the library of a computer or another phone",
+  "linkSettingsSubtitle": "Die Bibliothek eines Computers oder anderen Handys abspielen und steuern",
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
@@ -9648,23 +9648,23 @@
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
-  "linkPhoneSection": "This phone",
+  "linkPhoneSection": "Dieses Handy",
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the other device",
+  "linkShareSongsTitle": "Titel auf dem anderen Gerät anzeigen",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
-  "linkShareSongsSubtitle": "Songs on this phone appear in the other device's Library and play there while this phone is connected",
+  "linkShareSongsSubtitle": "Titel auf diesem Handy erscheinen in der Bibliothek des anderen Geräts und lassen sich dort abspielen, solange dieses Handy verbunden ist",
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the other device's playback",
+  "linkFollowDesktopTitle": "Wiedergabe des anderen Geräts folgen",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
-  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
+  "linkFollowDesktopSubtitle": "Anzeigen und steuern, was das andere Gerät abspielt",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
@@ -9672,7 +9672,7 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for devices...",
+  "linkSearching": "Geräte werden gesucht...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
@@ -9688,7 +9688,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Device address",
+  "linkManualHost": "Geräteadresse",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -9696,7 +9696,7 @@
   "@linkManualPort": {
     "description": "Field label for the network port of the Mornye desktop server"
   },
-  "linkManualMessage": "Mornye on the other device shows its address and port where you turn on sharing.",
+  "linkManualMessage": "Mornye zeigt Adresse und Port auf dem anderen Gerät dort, wo du das Teilen einschaltest.",
   "@linkManualMessage": {
     "description": "Explains where to find the address and port to type"
   },
@@ -9720,7 +9720,7 @@
   "@linkForget": {
     "description": "Action that unpairs a computer from this phone"
   },
-  "linkForgetTitle": "Forget {name}?",
+  "linkForgetTitle": "{name} entfernen?",
   "@linkForgetTitle": {
     "description": "Title of the dialog confirming that a paired computer is forgotten",
     "placeholders": {
@@ -9729,11 +9729,11 @@
       }
     }
   },
-  "linkForgetMessage": "This phone stops connecting to it. You can pair again later.",
+  "linkForgetMessage": "Dieses Handy verbindet sich nicht mehr damit. Du kannst es später neu koppeln.",
   "@linkForgetMessage": {
     "description": "Explanation in the forget computer dialog"
   },
-  "linkForgetRemoveLibrary": "Also remove its music from Library",
+  "linkForgetRemoveLibrary": "Auch die Musik von dort aus der Bibliothek entfernen",
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
@@ -9780,7 +9780,7 @@
       }
     }
   },
-  "linkPairAgain": "Pair again",
+  "linkPairAgain": "Neu koppeln",
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
@@ -9788,7 +9788,7 @@
   "@linkTransfersTitle": {
     "description": "Mornye Link: title of the list of songs copied between this device and a linked phone or computer, and of the rows that open it"
   },
-  "linkTransfersInProgress": "In progress",
+  "linkTransfersInProgress": "Läuft",
   "@linkTransfersInProgress": {
     "description": "Section of the Transfers list for transfers that are running or waiting their turn"
   },
@@ -9796,19 +9796,19 @@
   "@linkTransfersFinished": {
     "description": "Section of the Transfers list for transfers that stopped: done, stopped by someone or failed"
   },
-  "linkTransfersClearFinished": "Clear finished",
+  "linkTransfersClearFinished": "Abgeschlossene entfernen",
   "@linkTransfersClearFinished": {
     "description": "Action that removes the finished transfers from the Transfers list; the copied songs stay"
   },
-  "linkTransfersEmptyTitle": "No transfers yet",
+  "linkTransfersEmptyTitle": "Noch keine Übertragungen",
   "@linkTransfersEmptyTitle": {
     "description": "Title of the empty Transfers list, also the status of the row that opens it while there is none"
   },
-  "linkTransfersEmptyMessage": "Send or save songs from a song's menu, an album or a selection.",
+  "linkTransfersEmptyMessage": "Sende oder speichere Titel über das Menü eines Titels, ein Album oder eine Auswahl.",
   "@linkTransfersEmptyMessage": {
     "description": "Hint under the empty Transfers list naming where a transfer starts (the Send to and Save to this device actions)"
   },
-  "linkTransfersSending": "Sending {count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSending": "{count, plural, =1{{count} Titel wird} other{{count} Titel werden}} an {name} gesendet",
   "@linkTransfersSending": {
     "description": "Title of a running or waiting transfer that copies this device's songs to a linked device",
     "placeholders": {
@@ -9820,7 +9820,7 @@
       }
     }
   },
-  "linkTransfersReceiving": "Receiving {count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersReceiving": "{count, plural, =1{{count} Titel wird} other{{count} Titel werden}} von {name} empfangen",
   "@linkTransfersReceiving": {
     "description": "Title of a running or waiting transfer that copies a linked device's songs to this device",
     "placeholders": {
@@ -9832,7 +9832,7 @@
       }
     }
   },
-  "linkTransfersSendingSong": "Sending {title} to {name}",
+  "linkTransfersSendingSong": "{title} wird an {name} gesendet",
   "@linkTransfersSendingSong": {
     "description": "Title of a running or waiting transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9844,7 +9844,7 @@
       }
     }
   },
-  "linkTransfersReceivingSong": "Receiving {title} from {name}",
+  "linkTransfersReceivingSong": "{title} wird von {name} empfangen",
   "@linkTransfersReceivingSong": {
     "description": "Title of a running or waiting transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -9856,7 +9856,7 @@
       }
     }
   },
-  "linkTransfersSongsTo": "{count, plural, =1{1 song} other{{count} songs}} to {name}",
+  "linkTransfersSongsTo": "{count, plural, =1{{count} Titel} other{{count} Titel}} an {name}",
   "@linkTransfersSongsTo": {
     "description": "Title of a finished transfer from this device to a linked one; its outcome shows below",
     "placeholders": {
@@ -9868,7 +9868,7 @@
       }
     }
   },
-  "linkTransfersSongsFrom": "{count, plural, =1{1 song} other{{count} songs}} from {name}",
+  "linkTransfersSongsFrom": "{count, plural, =1{{count} Titel} other{{count} Titel}} von {name}",
   "@linkTransfersSongsFrom": {
     "description": "Title of a finished transfer from a linked device to this one; its outcome shows below",
     "placeholders": {
@@ -9880,7 +9880,7 @@
       }
     }
   },
-  "linkTransfersSongTo": "{title} to {name}",
+  "linkTransfersSongTo": "{title} an {name}",
   "@linkTransfersSongTo": {
     "description": "Title of a finished transfer of one song from this device; the placeholder is the song's title",
     "placeholders": {
@@ -9892,7 +9892,7 @@
       }
     }
   },
-  "linkTransfersSongFrom": "{title} from {name}",
+  "linkTransfersSongFrom": "{title} von {name}",
   "@linkTransfersSongFrom": {
     "description": "Title of a finished transfer of one song to this device; the placeholder is the song's title",
     "placeholders": {
@@ -9904,7 +9904,7 @@
       }
     }
   },
-  "linkTransfersPosition": "{position} of {total}",
+  "linkTransfersPosition": "{position} von {total}",
   "@linkTransfersPosition": {
     "description": "Which song of a running transfer is being copied, for example '3 of 12'",
     "placeholders": {
@@ -9925,11 +9925,11 @@
       }
     }
   },
-  "linkTransfersWaiting": "wartend",
+  "linkTransfersWaiting": "Wartet",
   "@linkTransfersWaiting": {
     "description": "Status of a transfer or song that waits for the ones before it"
   },
-  "linkTransfersSavedCount": "{count, plural, other{{count} saved}}",
+  "linkTransfersSavedCount": "{count, plural, other{{count} gespeichert}}",
   "@linkTransfersSavedCount": {
     "description": "Outcome of a finished transfer: how many songs were copied",
     "placeholders": {
@@ -9938,7 +9938,7 @@
       }
     }
   },
-  "linkTransfersAlreadyThereCount": "{count, plural, other{{count} already there}}",
+  "linkTransfersAlreadyThereCount": "{count, plural, other{{count} schon vorhanden}}",
   "@linkTransfersAlreadyThereCount": {
     "description": "Outcome of a finished transfer: how many songs the receiving device already had, so they were not copied again",
     "placeholders": {
@@ -9947,7 +9947,7 @@
       }
     }
   },
-  "linkTransfersFailedCount": "{count, plural, other{{count} failed}}",
+  "linkTransfersFailedCount": "{count, plural, other{{count} fehlgeschlagen}}",
   "@linkTransfersFailedCount": {
     "description": "Outcome of a finished transfer: how many songs could not be copied",
     "placeholders": {
@@ -9956,7 +9956,7 @@
       }
     }
   },
-  "linkTransfersStopped": "{done, plural, =0{Stopped} other{Stopped after {done} of {total}}}",
+  "linkTransfersStopped": "{done, plural, =0{Gestoppt} other{Nach {done} von {total} gestoppt}}",
   "@linkTransfersStopped": {
     "description": "Outcome of a transfer someone stopped, with how many of its songs were finished",
     "placeholders": {
@@ -9968,15 +9968,15 @@
       }
     }
   },
-  "linkTransfersReasonDisconnected": "Connection lost",
+  "linkTransfersReasonDisconnected": "Verbindung verloren",
   "@linkTransfersReasonDisconnected": {
     "description": "Why a transfer failed: the devices lost their connection"
   },
-  "linkTransfersReasonNoFolder": "Choose a download folder first",
+  "linkTransfersReasonNoFolder": "Wähle zuerst einen Download-Ordner",
   "@linkTransfersReasonNoFolder": {
     "description": "Why a transfer to this device failed: no download folder is set"
   },
-  "linkTransfersReasonNoFolderPeer": "{name} has no download folder",
+  "linkTransfersReasonNoFolderPeer": "{name} hat keinen Download-Ordner",
   "@linkTransfersReasonNoFolderPeer": {
     "description": "Why a transfer to the linked device failed: that device has no download folder set",
     "placeholders": {
@@ -9985,11 +9985,11 @@
       }
     }
   },
-  "linkTransfersReasonBusy": "Busy, try again later",
+  "linkTransfersReasonBusy": "Beschäftigt, versuche es später noch einmal",
   "@linkTransfersReasonBusy": {
     "description": "Why a transfer failed: the receiving device could not take it now"
   },
-  "linkTransfersReasonError": "Something went wrong",
+  "linkTransfersReasonError": "Etwas ist schiefgelaufen",
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
   },
@@ -9997,7 +9997,7 @@
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
   },
-  "linkTransfersSongAlreadyThere": "Already there",
+  "linkTransfersSongAlreadyThere": "Schon vorhanden",
   "@linkTransfersSongAlreadyThere": {
     "description": "State of one song in a transfer: the receiving device already had it"
   },
@@ -10009,15 +10009,15 @@
   "@linkTransfersSongCopying": {
     "description": "State of the song a transfer copies right now"
   },
-  "linkTransfersSongNotCopied": "Not copied",
+  "linkTransfersSongNotCopied": "Nicht kopiert",
   "@linkTransfersSongNotCopied": {
     "description": "State of a song a stopped or failed transfer did not reach"
   },
-  "linkTransfersStop": "Stop transfer",
+  "linkTransfersStop": "Übertragung stoppen",
   "@linkTransfersStop": {
     "description": "Tooltip of the button that stops a running or waiting transfer; songs already copied stay"
   },
-  "linkTransfersActiveCount": "{count, plural, =1{1 transfer} other{{count} transfers}}",
+  "linkTransfersActiveCount": "{count, plural, =1{{count} Übertragung} other{{count} Übertragungen}}",
   "@linkTransfersActiveCount": {
     "description": "Status of the row that opens the Transfers list while several transfers run, followed by their progress",
     "placeholders": {
@@ -10026,7 +10026,7 @@
       }
     }
   },
-  "linkTransfersFinishedCount": "{count, plural, =1{1 transfer finished} other{{count} transfers finished}}",
+  "linkTransfersFinishedCount": "{count, plural, =1{{count} Übertragung abgeschlossen} other{{count} Übertragungen abgeschlossen}}",
   "@linkTransfersFinishedCount": {
     "description": "Status of the row that opens the Transfers list when none runs: how many finished since the app opened",
     "placeholders": {
@@ -10095,7 +10095,7 @@
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
-  "linkIssueUnauthorized": "{name} no longer accepts this phone. Pair again to reconnect.",
+  "linkIssueUnauthorized": "{name} akzeptiert dieses Handy nicht mehr. Kopple es neu, um dich wieder zu verbinden.",
   "@linkIssueUnauthorized": {
     "description": "Notice when the paired computer refuses the phone's key",
     "placeholders": {
@@ -10104,7 +10104,7 @@
       }
     }
   },
-  "linkIssueCertificate": "{name} presented a different security certificate. Pair again only if you reinstalled or reset Mornye on that device.",
+  "linkIssueCertificate": "{name} hat ein anderes Sicherheitszertifikat gezeigt. Kopple nur dann neu, wenn du Mornye auf diesem Gerät neu installiert oder zurückgesetzt hast.",
   "@linkIssueCertificate": {
     "description": "Warning when a paired computer's certificate changed",
     "placeholders": {
@@ -10113,7 +10113,7 @@
       }
     }
   },
-  "linkIssueIncompatible": "Update Mornye on this phone and on {name} to connect.",
+  "linkIssueIncompatible": "Aktualisiere Mornye auf diesem Handy und auf {name}, um sie zu verbinden.",
   "@linkIssueIncompatible": {
     "description": "Notice when the paired computer speaks another protocol version",
     "placeholders": {
@@ -10641,7 +10641,7 @@
   "linkPairRequestCancelled": "Die Anfrage wurde abgebrochen.",
   "linkPairRequestDenied": "Das andere Gerät hat die Anfrage abgelehnt.",
   "linkPairRequestExpired": "Die Anfrage ist abgelaufen. Versuche es noch einmal.",
-  "linkPairUncompared": "{name} hat dieses Handy ohne Nachfrage zugelassen, daher wurde kein Code verglichen. Kopple nur, wenn dort \"Trust this network\" eingeschaltet ist.",
+  "linkPairUncompared": "{name} hat dieses Handy ohne Nachfrage zugelassen, daher wurde kein Code verglichen. Kopple nur, wenn dort \"Diesem Netzwerk vertrauen\" eingeschaltet ist.",
   "linkPairUsePin": "PIN verwenden",
   "linkPairedWithoutLibrary": "Mit {name} gekoppelt. Die Titel von dort bleiben in der Bibliothek ausgeblendet.",
   "linkPlayTogether": "Zusammen abspielen",
@@ -10668,5 +10668,198 @@
   "upNextSimilarAfterLast": "Ähnliche Titel nach dem letzten",
   "upNextSimilarWaits": "Wartet, solange sich die Warteschlange wiederholt",
   "upNextRemoved": "{title} entfernt",
-  "upNextMovedNext": "{title} läuft als Nächstes"
+  "upNextMovedNext": "{title} läuft als Nächstes",
+  "linkHideDisconnectedNeedsSongs": "Schalte dafür \"Titel gekoppelter Geräte anzeigen\" ein.",
+  "linkForgotten": "{name} entfernt",
+  "linkFileChangesUnavailable": "Titel auf {name} lassen sich von diesem Handy aus nicht ändern.",
+  "linkFileJobNotAllowed": "Nicht erlaubt",
+  "dialogClose": "Schließen",
+  "selectionButtonLinkSend": "An gekoppeltes Gerät senden",
+  "linkPartSharing": "Teilen und Synchronisieren",
+  "linkPartSharingHint": "Welche Titel angezeigt und geteilt werden und was synchron bleibt",
+  "linkPartTheirSongs": "Titel von anderen Geräten",
+  "linkPartYourSongs": "Deine Titel auf anderen Geräten",
+  "linkPartKeepInSync": "Synchron halten",
+  "linkShowComputerSongsHint": "Beim Ausschalten bleiben die Verbindung und gespeicherte Titel erhalten",
+  "linkDeviceKindBrowser": "Webbrowser",
+  "linkDeviceKindSpeaker": "Lautsprecher",
+  "linkDeviceKindCast": "Cast-Gerät",
+  "linkDeviceUnnamed": "Unbenanntes Gerät",
+  "linkDeviceCannotPlay": "Kann gerade nicht abspielen",
+  "linkDeviceMoveFailed": "Die Wiedergabe ließ sich nicht auf {name} verschieben.",
+  "linkDeviceWhyUpdate": "Braucht eine neuere App-Version",
+  "linkDeviceWhyNotAllowed": "Erlaubt keine Steuerung",
+  "linkDeviceWhyOffHere": "{name} erlaubt ihm keine Wiedergabe",
+  "linkDeviceWhyTogether": "\"Zusammen abspielen\" läuft",
+  "linkDeviceMoveWaiting": "Wartet auf den Start",
+  "linkDeviceMoveNoAnswer": "{name} hat nicht geantwortet, deshalb bleibt die Wiedergabe, wo sie war.",
+  "linkDeviceMoveRefused": "{name} erlaubt das nicht. Es lässt sich auf {name} in Mornye Link erlauben.",
+  "linkDeviceMoveSourceRefused": "{name} erlaubt nicht, dass die Musik von dort verschoben wird. Es lässt sich auf {name} in Mornye Link erlauben.",
+  "linkDeviceMoveLocked": "Die Warteschlange auf {name} ist gesperrt, deshalb wurde nichts verschoben.",
+  "linkDeviceMoveAway": "{name} ist gerade nicht verbunden.",
+  "linkDeviceTakesOver": "Übernimmt von {name}",
+  "linkDeviceMoveBusy": "Die Wiedergabe wird noch auf ein anderes Gerät verschoben. Versuche es gleich noch einmal.",
+  "linkDeviceMoveNothing": "Es läuft nichts, das sich verschieben lässt.",
+  "linkDeviceMoveSkipped": "{count, plural, =1{Läuft auf {name}. {count} Titel ist dort nicht vorhanden und wurde ausgelassen.} other{Läuft auf {name}. {count} Titel sind dort nicht vorhanden und wurden ausgelassen.}}",
+  "linkPlayTogetherSubtitle": "Dieses Handy und {name}",
+  "linkDesktopPlayTogetherSubtitle": "Dieser Computer und {name}",
+  "linkPlayTogetherTiming": "Timing des Handys",
+  "linkPlayTogetherEarlier": "Früher",
+  "linkPlayTogetherLater": "Später",
+  "linkPlayTogetherTimingHint": "Stelle es früher ein, wenn dieses Handy verspätet klingt, etwa über Bluetooth",
+  "linkPlayTogetherFailed": "Zusammen abspielen mit {name} war nicht möglich",
+  "linkPlayTogetherNeedsUpdate": "Aktualisiere Mornye auf {name}, um zusammen abzuspielen",
+  "linkRefusedPlayer": "{name} erlaubt diesem Gerät nicht, den Player dort zu steuern. Du kannst es auf {name} in Mornye Link erlauben.",
+  "linkRefusedCatalog": "{name} erlaubt diesem Gerät nicht, die Bibliothek dort zu durchstöbern. Du kannst es auf {name} in Mornye Link erlauben.",
+  "linkRefusedStream": "{name} erlaubt diesem Gerät nicht, Titel von dort abzuspielen. Du kannst es auf {name} in Mornye Link erlauben.",
+  "linkRefusedTransfers": "{name} erlaubt diesem Gerät nicht, Titel zu kopieren. Du kannst es auf {name} in Mornye Link erlauben.",
+  "linkRefusedCollections": "{name} erlaubt diesem Gerät nicht, Playlists, Lieblingssongs und Verlauf zu synchronisieren. Du kannst es auf {name} in Mornye Link erlauben.",
+  "linkRefusedSettings": "{name} erlaubt diesem Gerät nicht, Einstellungen zu synchronisieren. Du kannst es auf {name} in Mornye Link erlauben.",
+  "linkRefusedFiles": "{name} erlaubt diesem Gerät nicht, Dateien dort zu ändern oder zu löschen. Du kannst es auf {name} in Mornye Link erlauben.",
+  "linkRefusedOther": "{name} erlaubt diesem Gerät das nicht. Du kannst es auf {name} in Mornye Link erlauben.",
+  "linkRefusedHereTransfers": "Dieses Gerät erlaubt {name} nicht, Titel hierher zu kopieren. Du kannst es in Mornye Link auf der Seite von {name} erlauben.",
+  "linkRefusedHereOther": "Dieses Gerät erlaubt {name} das nicht. Du kannst es in Mornye Link auf der Seite von {name} erlauben.",
+  "linkKeepOnPhone": "Auf diesem Handy behalten",
+  "linkKeepOnPhoneStop": "Nicht mehr auf diesem Handy behalten",
+  "linkKeptOnPhone": "Bleibt auf diesem Handy",
+  "homeLinkConnectedTo": "Mit {name} verbunden",
+  "homeLinkConnectedDevices": "{count, plural, =1{Mit {count} Gerät verbunden} other{Mit {count} Geräten verbunden}}",
+  "homeSectionLink": "Verbundenes Gerät",
+  "homeSectionAboutLink": "Erscheint, solange ein anderes Gerät mit diesem verbunden ist",
+  "linkPermissionsIntro": "Was {name} hier darf. Änderungen gelten sofort, auch bei bestehender Verbindung.",
+  "linkPermissionsLimited": "Eingeschränkter Zugriff",
+  "linkPermissionsSubsonicOnly": "Eine Subsonic-App erreicht nur die Musik hier. Den Player steuern, Titel kopieren und synchronisieren kann nur die Mornye-App.",
+  "linkPermissionsSectionPlayback": "Wiedergabe",
+  "linkPermissionsSectionLibrary": "Bibliothek",
+  "linkPermissionsSectionSync": "Synchronisierung",
+  "linkPermissionsSectionFiles": "Dateien",
+  "linkPermissionPlayerTitle": "Player steuern",
+  "linkPermissionPlayerSubtitle": "Sehen, was hier läuft, abspielen, pausieren, überspringen, die Warteschlange ändern und zusammen abspielen",
+  "linkPermissionPlayQueueTitle": "Warteschlange merken",
+  "linkPermissionPlayQueueSubtitle": "Speichern, wo die App aufgehört hat, und dort weitermachen",
+  "linkPermissionCatalogTitle": "Bibliothek durchstöbern",
+  "linkPermissionCatalogSubtitle": "Titel hier durchstöbern und suchen, mit Covern und Songtexten",
+  "linkPermissionStreamTitle": "Titel abspielen",
+  "linkPermissionStreamSubtitle": "Titel von hier abspielen und herunterladen",
+  "linkPermissionCatalogDeviceSubtitle": "Titel hier durchstöbern und suchen, mit Covern und Songtexten. Ist das aus, verschwinden auch die Titel des Geräts aus der Bibliothek dieses Computers, bis du es wieder einschaltest",
+  "linkPermissionStreamDeviceSubtitle": "Titel von hier abspielen und herunterladen. Ist das aus, verschwinden auch die Titel des Geräts aus der Bibliothek dieses Computers, bis du es wieder einschaltest",
+  "linkPermissionTransfersTitle": "Titel kopieren",
+  "linkPermissionTransfersSubtitle": "Titel zwischen den Geräten kopieren, eigene Titel hier anzeigen und Links zum Herunterladen oder Öffnen hierher senden",
+  "linkPermissionTransfersPhoneSubtitle": "Titel zwischen den Geräten kopieren und eigene Titel hier anzeigen",
+  "linkPermissionCollectionsTitle": "Playlists, Lieblingssongs und Verlauf",
+  "linkPermissionCollectionsSubtitle": "Playlists, Lieblingssongs, Lieblingskünstler und Hörverlauf auf beiden Geräten gleich halten",
+  "linkPermissionCollectionsAppSubtitle": "Playlists und Lieblingssongs lesen und ändern und festhalten, was gespielt wurde",
+  "linkPermissionSettingsTitle": "Profil und Einstellungen",
+  "linkPermissionSettingsSubtitle": "Name, Bild, Klang- und App-Einstellungen auf beiden Geräten gleich halten",
+  "linkPermissionFilesTitle": "Dateien ändern und löschen",
+  "linkPermissionFilesSubtitle": "Tags der Musikdateien hier bearbeiten, Dateien konvertieren, umbenennen und löschen",
+  "linkPermissionNeeds": "Schalte zuerst \"{name}\" ein",
+  "linkComputerPermissionsTitle": "Was {name} darf",
+  "linkComputerPermissionsSubtitle": "Wähle, was auf diesem Handy erlaubt ist",
+  "linkComputerPermissionsIntro": "Was {name} auf diesem Handy darf. Änderungen gelten sofort, auch bei bestehender Verbindung. Die Schalter auf der Seite von Mornye Link gelten weiterhin.",
+  "linkComputerPermissionsSectionSongs": "Titel auf diesem Handy",
+  "linkComputerPermissionsUnreadable": "Die Auswahl für {name} ließ sich nicht lesen, deshalb ist {name} auf diesem Handy nichts erlaubt. Lege sie unten neu fest.",
+  "linkComputerPermissionsNotSaved": "Die Änderung wurde nicht gespeichert. {name} darf weiterhin dasselbe wie vorher.",
+  "linkComputerPermissionPlayerTitle": "Player dieses Handys steuern",
+  "linkComputerPermissionPlayerSubtitle": "Von {name} aus hier abspielen, pausieren, überspringen und die Warteschlange ändern",
+  "linkComputerPermissionRelayTitle": "Andere Handys dürfen Musik verschieben",
+  "linkComputerPermissionRelaySubtitle": "Mit {name} verbundene Handys dürfen den Player dieses Handys steuern, seine Wiedergabe übernehmen und Musik hierher verschieben",
+  "linkPermissionRelaySubtitle": "Andere verbundene Handys dürfen den Player dieses Handys steuern, seine Wiedergabe übernehmen und Musik hierher verschieben",
+  "linkComputerPermissionCatalogTitle": "Titel dieses Handys anzeigen",
+  "linkComputerPermissionCatalogSubtitle": "Titel auf diesem Handy mit ihren Songtexten in der Bibliothek von {name} auflisten",
+  "linkComputerPermissionStreamTitle": "Titel dieses Handys abspielen",
+  "linkComputerPermissionStreamSubtitle": "Einen Titel an {name} senden, wenn er dort abgespielt wird",
+  "linkComputerPermissionFilesTitle": "Titel dieses Handys löschen",
+  "linkComputerPermissionFilesSubtitle": "Titel auf diesem Handy von {name} aus löschen",
+  "linkComputerPermissionTransfersTitle": "Titel und Links hierher senden",
+  "linkComputerPermissionTransfersSubtitle": "Titel von {name} auf diesem Handy speichern und von dort gesendete Links öffnen",
+  "linkComputerPermissionCollectionsSubtitle": "Playlists, Lieblingssongs, Lieblingskünstler und Hörverlauf auf diesem Handy und {name} gleich halten",
+  "linkComputerPermissionSettingsSubtitle": "Name, Bild, Klang- und App-Einstellungen auf diesem Handy und {name} gleich halten",
+  "linkDesktopPairScan": "Oder tippe auf dem Handy, das du koppeln willst, in Mornye Link auf \"Code scannen\".",
+  "linkDesktopPairQrLabel": "Kopplungscode zum Scannen",
+  "linkPhoneQueueChanged": "Die Warteschlange auf {name} hat sich geändert. Versuche es noch einmal.",
+  "linkPhoneNoAnswer": "{name} hat noch nicht geantwortet",
+  "linkPhoneRefused": "{name} konnte das nicht ändern",
+  "linkPhoneAway": "{name} ist nicht verbunden",
+  "linkPhoneSongsMissing": "Auf {name} nicht gefunden: {titles}",
+  "linkDesktopPhoneChosen": "Spielt, was du hier auswählst",
+  "linkDesktopPhoneMayNotPlay": "Schalte \"Player steuern\" für dieses Handy ein, um darauf abzuspielen",
+  "linkDesktopPhoneAwayWaiting": "Nicht verbunden. Deine Auswahl wartet",
+  "linkDesktopPhoneNoAnswerWaiting": "Noch keine Antwort. Deine Auswahl wartet",
+  "linkDesktopContinueHere": "Titel hier fortsetzen",
+  "linkDesktopTryAgain": "Nochmals versuchen",
+  "linkDesktopPlayHere": "Hier abspielen",
+  "linkCompressUploadsTitle": "Verlustfreie Titel als kleinere Kopien senden",
+  "linkCompressUploadsSubtitle": "Titel in FLAC, ALAC, WAV und AIFF gehen als AAC-Kopien mit 256 kbps an den Computer: kleinere Dateien und weniger Daten bei etwas geringerer Klangqualität. Während dieses Handy einen Titel konvertiert, kann er später starten",
+  "linkShowComputerSongsTitle": "Titel gekoppelter Geräte anzeigen",
+  "linkShowComputerSongsSubtitle": "Blende Titel gekoppelter Geräte aus, ohne Mornye Link zu trennen. Auf diesem Handy gespeicherte Titel bleiben in der Bibliothek.",
+  "linkHideDisconnectedTitle": "Titel ohne Verbindung ausblenden",
+  "linkHideDisconnectedSubtitle": "Titel eines gekoppelten Geräts verschwinden aus der Bibliothek, solange es nicht verbunden ist, und kommen zurück, sobald es sich verbindet",
+  "linkSyncLibraryTitle": "Playlists und Favoriten bleiben synchron",
+  "linkSyncLibrarySubtitle": "Immer aktiv für Playlists, Lieblingssongs, Wunschliste, Lieblingskünstler und Hörverlauf",
+  "linkSyncSoundTitle": "Klangeinstellungen synchronisieren",
+  "linkSyncSoundSubtitle": "Equalizer-Presets, Normalisierungspegel und Mix-Übergänge",
+  "linkSyncProfileTitle": "Profil synchronisieren",
+  "linkSyncProfileSubtitle": "Dein Name und Bild",
+  "linkSyncSettingsTitle": "Einstellungen synchronisieren",
+  "linkSyncSettingsSubtitle": "Sprache, Übersetzung der Songtexte, Sprungtasten und Autoplay, aber nicht Bildschirm, Speicher oder Audioausgabe",
+  "linkTransfersReasonForbidden": "Auf {name} nicht erlaubt",
+  "linkTransfersReasonForbiddenHere": "Auf diesem Gerät nicht erlaubt",
+  "linkTransfersWaitingForConnection": "Wartet auf Verbindung",
+  "linkTransfersReasonNoSpace": "Nicht genug Speicherplatz",
+  "linkTransfersRetryFailed": "Fehlgeschlagene Titel erneut kopieren",
+  "linkTransfersRetrySong": "Diesen Titel erneut kopieren",
+  "linkTransfersRetryUnavailable": "Verbinde {name}, um es noch einmal zu versuchen",
+  "linkTransfersRetryRefused": "{name} hat diese Titel nicht angenommen. Versuche es später noch einmal.",
+  "linkTransfersRetryGone": "Diese Übertragung lässt sich nicht mehr wiederholen",
+  "linkPlayTogetherNothingPlaying": "Spiele zuerst auf einem der beiden Geräte einen Titel ab",
+  "dlnaLinkSubtitle": "Mit einem Computer oder Handy verbinden oder Downloads mit einem Fernseher teilen",
+  "linkPhoneHostSection": "Dieses Handy teilen",
+  "linkPhoneHostTitle": "Mit anderen Handys teilen",
+  "linkPhoneHostSubtitle": "Andere Handys können deine Titel durchstöbern und abspielen, solange Mornye geöffnet ist oder Musik spielt",
+  "linkPhoneHostNameHint": "Andere Handys zeigen diesen Namen, wenn sie dieses Handy finden",
+  "linkPhoneHostSecurityCodeHint": "Das andere Handy zeigt beim Koppeln denselben Code",
+  "linkPhoneHostPairSubtitle": "Einen Code anzeigen, den du auf dem anderen Handy eingibst",
+  "linkPhoneHostPairInstructions": "Öffne Mornye auf dem anderen Handy, wähle dieses Handy und gib diesen Code ein.",
+  "linkPhoneHostPairCheckCode": "Prüfe, ob das andere Handy den Sicherheitscode {code} zeigt.",
+  "linkPhoneHostRevokeMessage": "Es muss neu gekoppelt werden, bevor es sich wieder mit diesem Handy verbinden kann.",
+  "linkMetadataUpdateTitle": "Metadaten aktualisieren",
+  "linkKeepComputerDownloads": "Downloads von {name} speichern",
+  "linkKeepComputerDownloadsSubtitle": "Kopiere alle fehlenden Downloads jetzt und bei jeder Verbindung auf dieses Handy. Das kann viel Speicherplatz brauchen. Beim Ausschalten bleiben gespeicherte Titel erhalten.",
+  "linkCompareLyrics": "Auch eingebettete Songtexte vergleichen",
+  "linkMetadataUpdateSubtitle": "Änderungen an Tags und Songtexten von {name} in die von dort gespeicherten Titel übernehmen",
+  "linkMetadataUpdateDescription": "Auf diesem Handy gespeicherte Titel, deren Angaben auf {name} anders sind. Wähle, was du übernehmen willst. Bis zum Aktualisieren ändert sich nichts.",
+  "linkMetadataUpdateComparing": "Vergleich mit {name}…",
+  "linkMetadataUpdateFailedTitle": "Vergleich mit {name} nicht möglich",
+  "linkMetadataUpdateFailedMessage": "Prüfe, ob {name} noch verbunden ist, und versuche es noch einmal.",
+  "linkMetadataUpdateNoneTitle": "Alles stimmt überein",
+  "linkMetadataUpdateNoneMessage": "Die von {name} gespeicherten Titel haben hier dieselben Angaben wie dort.",
+  "linkMetadataUpdateDiffers": "{count, plural, =1{{count} Angabe ist anders} other{{count} Angaben sind anders}}",
+  "linkMetadataUpdateChosen": "{chosen} von {count} ausgewählt",
+  "linkMetadataUpdateApply": "{count, plural, =1{{count} Titel aktualisieren} other{{count} Titel aktualisieren}}",
+  "linkMetadataUpdateUpdating": "Aktualisiere {done} von {total}…",
+  "linkMetadataUpdateResult": "{count, plural, =0{Keine Titel aktualisiert} =1{{count} Titel aktualisiert} other{{count} Titel aktualisiert}}",
+  "linkMetadataUpdateResultFailed": "{count, plural, =1{{count} Titel konnte nicht aktualisiert werden} other{{count} Titel konnten nicht aktualisiert werden}}",
+  "linkMetadataUpdateSelectAll": "Alle auswählen",
+  "linkMetadataUpdateSelectNone": "Alle abwählen",
+  "linkMetadataUpdateOnPhone": "Auf diesem Handy: {value}",
+  "linkMetadataUpdateOnHost": "Auf {name}: {value}",
+  "linkMetadataUpdateEmpty": "Leer",
+  "linkMetadataFieldYear": "Jahr",
+  "linkPublicUrlTitle": "Öffentliche Adresse",
+  "linkPublicUrlNotSet": "Nicht festgelegt",
+  "linkPublicUrlSuggested": "Vom anderen Gerät vorgeschlagen: {url}",
+  "linkPublicUrlError": "Gib eine Adresse ein, die mit https:// beginnt und nach dem Namen nichts mehr enthält.",
+  "linkStateConnectedInternet": "Über das Internet verbunden",
+  "linkPublicIdentityTitle": "Öffentliche Adresse führt woandershin",
+  "linkPublicIdentityMessage": "Unter der öffentlichen Adresse von {name} meldet sich jetzt ein anderes Gerät, deshalb nutzt Mornye dein Heimnetzwerk. Ändere oder entferne die Adresse.",
+  "linkPublicUrlChange": "Adresse ändern",
+  "linkDesktopTrustNetworkTitle": "Diesem Netzwerk vertrauen",
+  "linkDesktopTrustNetworkSubtitle": "Neue Handys in diesem Netzwerk werden ohne PIN und ohne Nachfrage gekoppelt. Vertraut wird nur dem Netzwerk, in dem dieser Computer beim Einschalten ist. In jedem anderen Netzwerk wirst du gefragt. Schalte es aus und wieder ein, um einem anderen Netzwerk zu vertrauen.",
+  "linkDesktopPairRequestTitle": "{name} erlauben?",
+  "linkDesktopPairCompareMessage": "{name} mit der Adresse {address} möchte sich mit diesem Computer koppeln. Erlaube es nur, wenn dein Handy diesen Code zeigt.",
+  "linkDesktopPairRequestReplaces": "Mit dieser ID ist bereits {name} gekoppelt. Wenn du die Anfrage erlaubst, ersetzt sie diese Kopplung. Kommt sie von einem anderen Gerät, muss {name} neu gekoppelt werden.",
+  "linkDesktopPairRequestAllow": "Erlauben",
+  "linkDesktopPairRequestDeny": "Ablehnen",
+  "linkDesktopPairRequestGone": "Die Anfrage ist nicht mehr offen."
 }

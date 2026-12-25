@@ -9851,7 +9851,7 @@
   "@desktopShortcutToggleSidebar": {
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
-  "linkSettingsTitle": "Mornye on other devices",
+  "linkSettingsTitle": "其他设备上的 Mornye",
   "@linkSettingsTitle": {
     "description": "Phone Settings entry that pairs the phone with the Mornye desktop app on the local network"
   },
@@ -9875,7 +9875,7 @@
   "@linkPhoneSection": {
     "description": "Section header for what this phone shares with and how it follows its paired computer"
   },
-  "linkShareSongsTitle": "Show songs on the other device",
+  "linkShareSongsTitle": "在另一台设备上显示歌曲",
   "@linkShareSongsTitle": {
     "description": "Switch title: this phone's songs appear in the paired computer's Library"
   },
@@ -9883,7 +9883,7 @@
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the computer"
   },
-  "linkFollowDesktopTitle": "Follow the other device's playback",
+  "linkFollowDesktopTitle": "跟随另一台设备的播放",
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the computer when the computer starts playing"
   },
@@ -9895,7 +9895,7 @@
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
-  "linkSearching": "Looking for devices...",
+  "linkSearching": "正在查找设备...",
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
@@ -9911,7 +9911,7 @@
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
-  "linkManualHost": "Device address",
+  "linkManualHost": "设备地址",
   "@linkManualHost": {
     "description": "Field label for the computer's IP address or host name"
   },
@@ -11132,11 +11132,11 @@
   "extensionsStorageStartOver": "重新开始",
   "extensionsStorageRecoveredTitle": "扩展登录信息已重置",
   "extensionsStorageRecoveredMessage": "此设备丢失了保护扩展设置和登录信息的密钥，因此无法读取它们。扩展仍已安装，请重新设置并登录。",
-  "linkHideDisconnectedNeedsSongs": "请先开启“显示来自已配对设备的歌曲”才能使用此功能。",
+  "linkHideDisconnectedNeedsSongs": "请先开启“显示配对设备上的歌曲”才能使用此功能。",
   "@linkHideDisconnectedNeedsSongs": {
     "description": "Link page: why Hide songs while disconnected is greyed out while songs from paired devices are hidden"
   },
-  "linkForgotten": "已忘记 {name}",
+  "linkForgotten": "已取消与 {name} 的配对",
   "@linkForgotten": {
     "description": "Link page: message after a paired device is forgotten",
     "placeholders": {
@@ -16336,7 +16336,7 @@
   "@linkPhoneHostPairInstructions": {
     "description": "Instruction in the pairing dialog of a phone shared with other phones"
   },
-  "linkPhoneHostPairCheckCode": "请确认另一台手机显示的安全代码为 {code}。",
+  "linkPhoneHostPairCheckCode": "请确认另一台手机显示的安全码为 {code}。",
   "@linkPhoneHostPairCheckCode": {
     "description": "Security check in the pairing dialog of a phone shared with other phones; the placeholder is 8 hexadecimal characters grouped as 'ab12 cd34'",
     "placeholders": {
@@ -16707,7 +16707,7 @@
   "@linkCompareLyrics": {
     "description": "Include lyrics when reviewing tag changes for saved songs"
   },
-  "linkMetadataUpdateSubtitle": "将 {name} 上的标签更改应用到从中保存的歌曲",
+  "linkMetadataUpdateSubtitle": "将 {name} 上的标签和歌词更改应用到从中保存的歌曲",
   "@linkMetadataUpdateSubtitle": {
     "description": "Subtitle of the Update metadata row on the Mornye Link page; name is the connected device",
     "placeholders": {
@@ -17446,5 +17446,111 @@
   "upNextSimilarAfterLast": "最后一首之后播放相似歌曲",
   "upNextSimilarWaits": "队列循环时暂不添加",
   "upNextRemoved": "已移除 {title}",
-  "upNextMovedNext": "接下来播放 {title}"
+  "upNextMovedNext": "接下来播放 {title}",
+  "linkFileJobNotAllowed": "不允许",
+  "selectionButtonLinkSend": "发送到已配对设备",
+  "linkPartSharing": "共享与同步",
+  "linkPartSharingHint": "显示哪些歌曲、共享哪些歌曲以及同步哪些内容",
+  "linkPartTheirSongs": "其他设备上的歌曲",
+  "linkPartYourSongs": "与其他设备共享你的歌曲",
+  "linkPartKeepInSync": "保持同步",
+  "linkShowComputerSongsHint": "关闭后，连接和已保存的歌曲仍会保留",
+  "linkDeviceWhyUpdate": "需要较新的应用版本",
+  "linkDeviceWhyNotAllowed": "不允许控制",
+  "linkDeviceWhyOffHere": "{name} 不允许在此播放",
+  "linkDeviceWhyTogether": "正在一起播放",
+  "linkDeviceMoveWaiting": "正在等待开始播放",
+  "linkDeviceMoveNoAnswer": "{name} 没有响应，因此仍在原设备上播放。",
+  "linkDeviceMoveRefused": "{name} 不允许此操作。可在 {name} 的 Mornye Link 中允许。",
+  "linkDeviceMoveSourceRefused": "{name} 不允许转移它的音乐。可在 {name} 的 Mornye Link 中允许。",
+  "linkDeviceMoveLocked": "{name} 的队列已锁定，因此未切换播放。",
+  "linkDeviceMoveAway": "{name} 当前未连接。",
+  "linkDeviceTakesOver": "接替 {name} 播放",
+  "linkDeviceMoveBusy": "仍在将播放切换到另一台设备。请稍后重试。",
+  "linkDeviceMoveNothing": "没有可切换的播放内容。",
+  "linkDeviceMoveSkipped": "正在 {name} 上播放。那里没有的 {count} 首歌曲已跳过。",
+  "linkRefusedPlayer": "{name} 不允许此设备控制其播放器。你可以在 {name} 的 Mornye Link 中允许。",
+  "linkRefusedCatalog": "{name} 不允许此设备浏览其乐库。你可以在 {name} 的 Mornye Link 中允许。",
+  "linkRefusedStream": "{name} 不允许此设备播放其歌曲。你可以在 {name} 的 Mornye Link 中允许。",
+  "linkRefusedTransfers": "{name} 不允许此设备复制歌曲。你可以在 {name} 的 Mornye Link 中允许。",
+  "linkRefusedCollections": "{name} 不允许此设备同步播放列表、喜欢的歌曲和历史记录。你可以在 {name} 的 Mornye Link 中允许。",
+  "linkRefusedSettings": "{name} 不允许此设备同步设置。你可以在 {name} 的 Mornye Link 中允许。",
+  "linkRefusedFiles": "{name} 不允许此设备更改或删除其文件。你可以在 {name} 的 Mornye Link 中允许。",
+  "linkRefusedOther": "{name} 不允许此设备执行该操作。你可以在 {name} 的 Mornye Link 中允许。",
+  "linkRefusedHereTransfers": "此设备不允许 {name} 将歌曲复制到这里。你可以在 Mornye Link 的 {name} 页面中允许。",
+  "linkRefusedHereOther": "此设备不允许 {name} 执行该操作。你可以在 Mornye Link 的 {name} 页面中允许。",
+  "linkPermissionsIntro": "{name} 可以在这里做什么。更改会立即生效，即使它正处于连接状态。",
+  "linkPermissionsLimited": "访问受限",
+  "linkPermissionsSubsonicOnly": "Subsonic 应用只能访问这里的音乐。控制播放器、复制歌曲和同步仅限 Mornye 应用使用。",
+  "linkPermissionsSectionPlayback": "播放",
+  "linkPermissionsSectionLibrary": "乐库",
+  "linkPermissionsSectionSync": "同步",
+  "linkPermissionsSectionFiles": "文件",
+  "linkPermissionPlayerTitle": "控制播放器",
+  "linkPermissionPlayerSubtitle": "查看这里正在播放的内容，播放、暂停、切歌、更改队列以及一起播放",
+  "linkPermissionPlayQueueTitle": "记住播放队列",
+  "linkPermissionPlayQueueSubtitle": "保存应用停止的位置，下次从那里继续",
+  "linkPermissionCatalogTitle": "浏览乐库",
+  "linkPermissionCatalogSubtitle": "浏览和搜索这里的歌曲，包括封面和歌词",
+  "linkPermissionStreamTitle": "播放歌曲",
+  "linkPermissionStreamSubtitle": "播放和下载这里的歌曲",
+  "linkPermissionCatalogDeviceSubtitle": "浏览和搜索这里的歌曲，包括封面和歌词。关闭后，该设备自己的歌曲也会从这台电脑的乐库中消失，直到重新开启",
+  "linkPermissionStreamDeviceSubtitle": "播放和下载这里的歌曲。关闭后，该设备自己的歌曲也会从这台电脑的乐库中消失，直到重新开启",
+  "linkPermissionTransfersTitle": "复制歌曲",
+  "linkPermissionTransfersSubtitle": "在设备之间复制歌曲，在这里显示该设备自己的歌曲，并将链接发送到这里下载或打开",
+  "linkPermissionTransfersPhoneSubtitle": "在设备之间复制歌曲，并在这里显示该设备自己的歌曲",
+  "linkPermissionCollectionsTitle": "播放列表、喜欢的歌曲和历史记录",
+  "linkPermissionCollectionsSubtitle": "让两台设备上的播放列表、喜欢的歌曲、收藏的艺人和收听历史保持一致",
+  "linkPermissionCollectionsAppSubtitle": "读取和更改播放列表与喜欢的歌曲，并记录播放过的内容",
+  "linkPermissionSettingsTitle": "个人资料和设置",
+  "linkPermissionSettingsSubtitle": "让两台设备上的名称、头像、声音设置和应用设置保持一致",
+  "linkPermissionFilesTitle": "更改和删除文件",
+  "linkPermissionFilesSubtitle": "编辑标签，以及转换、重命名和删除这里的歌曲文件",
+  "linkPermissionNeeds": "请先开启“{name}”",
+  "linkComputerPermissionsTitle": "{name} 的权限",
+  "linkComputerPermissionsSubtitle": "选择它可以在此手机上做什么",
+  "linkComputerPermissionsIntro": "{name} 可以在此手机上做什么。更改会立即生效，即使它正处于连接状态。Mornye Link 页面上的开关仍然有效。",
+  "linkComputerPermissionsSectionSongs": "此手机上的歌曲",
+  "linkComputerPermissionsUnreadable": "无法读取 {name} 的权限选择，因此它不能在此手机上执行任何操作。请在下方重新设置。",
+  "linkComputerPermissionsNotSaved": "更改未保存。{name} 的权限与之前相同。",
+  "linkComputerPermissionPlayerTitle": "控制此手机的播放器",
+  "linkComputerPermissionPlayerSubtitle": "从 {name} 播放、暂停、切歌和更改这里的队列",
+  "linkComputerPermissionRelayTitle": "允许其他手机转移音乐",
+  "linkComputerPermissionRelaySubtitle": "连接到 {name} 的手机可以控制此手机的播放器、接走正在播放的内容，并将音乐转移到此手机",
+  "linkPermissionRelaySubtitle": "其他已连接的手机可以控制此手机的播放器、接走正在播放的内容，并将音乐转移到此手机",
+  "linkComputerPermissionCatalogTitle": "显示此手机的歌曲",
+  "linkComputerPermissionCatalogSubtitle": "在 {name} 的乐库中列出此手机上的歌曲及其歌词",
+  "linkComputerPermissionStreamTitle": "播放此手机的歌曲",
+  "linkComputerPermissionStreamSubtitle": "在 {name} 上播放歌曲时，将该歌曲发送过去",
+  "linkComputerPermissionFilesTitle": "删除此手机的歌曲",
+  "linkComputerPermissionFilesSubtitle": "从 {name} 删除此手机上的歌曲",
+  "linkComputerPermissionTransfersTitle": "将歌曲和链接发送到这里",
+  "linkComputerPermissionTransfersSubtitle": "将 {name} 的歌曲保存到此手机，并打开它发送的链接",
+  "linkComputerPermissionCollectionsSubtitle": "让此手机和 {name} 上的播放列表、喜欢的歌曲、收藏的艺人和收听历史保持一致",
+  "linkComputerPermissionSettingsSubtitle": "让此手机和 {name} 上的名称、头像、声音设置和应用设置保持一致",
+  "linkDesktopPairScan": "或在要配对的手机上，点按 Mornye Link 中的“扫描代码”。",
+  "linkDesktopPairQrLabel": "供扫描的配对代码",
+  "linkPhoneQueueChanged": "{name} 上的队列已更改。请重试。",
+  "linkPhoneNoAnswer": "{name} 尚未响应",
+  "linkPhoneRefused": "{name} 无法进行该更改",
+  "linkPhoneAway": "{name} 未连接",
+  "linkPhoneSongsMissing": "{name} 上未找到：{titles}",
+  "linkDesktopPhoneChosen": "播放你在这里选择的内容",
+  "linkDesktopPhoneMayNotPlay": "为此手机开启“控制播放器”后才能在上面播放",
+  "linkDesktopPhoneAwayWaiting": "未连接。你选择的歌曲正在等待",
+  "linkDesktopPhoneNoAnswerWaiting": "尚未响应。你选择的歌曲正在等待",
+  "linkDesktopContinueHere": "在这里继续播放",
+  "linkDesktopTryAgain": "重试",
+  "linkDesktopPlayHere": "在此播放",
+  "linkTransfersReasonForbidden": "{name} 不允许",
+  "linkTransfersReasonForbiddenHere": "此设备不允许",
+  "linkTransfersWaitingForConnection": "正在等待连接",
+  "linkTransfersReasonNoSpace": "存储空间不足",
+  "linkTransfersRetryFailed": "重试失败的歌曲",
+  "linkTransfersRetrySong": "重试此歌曲",
+  "linkTransfersRetryUnavailable": "连接 {name} 后重试",
+  "linkTransfersRetryRefused": "{name} 未接收这些歌曲。请稍后再试。",
+  "linkTransfersRetryGone": "此传输已无法重试",
+  "dlnaLinkSubtitle": "连接电脑或手机，或与电视共享下载内容",
+  "linkDesktopPairCompareMessage": "位于 {address} 的 {name} 想与这台电脑配对。仅当你的手机显示此代码时才允许。"
 }
