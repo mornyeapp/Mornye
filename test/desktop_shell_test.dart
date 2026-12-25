@@ -2709,7 +2709,6 @@ void main() {
 
         await rightClick('Road trip');
         for (final row in [
-          'Play',
           'Shuffle',
           'Open',
           'Rename playlist',
@@ -2718,6 +2717,11 @@ void main() {
         ]) {
           expect(find.text(row), findsOneWidget);
         }
+        // Material plays from the corner of the menu's cover.
+        expect(
+          mornye ? find.text('Play') : findByTooltip('Play'),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
         expect(opened, ['playlist:mix']);
