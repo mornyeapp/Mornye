@@ -11202,5 +11202,20 @@
   "linkDesktopPairRequestReplaces": "С этим ID уже сопряжено устройство {name}. Если разрешить, его сопряжение будет заменено. Если запрос пришёл с другого устройства, {name} придётся подключать заново.",
   "linkDesktopPairRequestAllow": "Разрешить",
   "linkDesktopPairRequestDeny": "Отклонить",
-  "linkDesktopPairRequestGone": "Этот запрос больше не ожидает ответа."
+  "linkDesktopPairRequestGone": "Этот запрос больше не ожидает ответа.",
+  "audiobookTimeLong": "Длится {time}",
+  "audiobookTimeInAll": "Всего {time}",
+  "audiobookChapterOf": "Глава {number} из {count}",
+  "audiobookChapterCount": "{count, plural, one{{count} глава} few{{count} главы} many{{count} глав} other{{count} главы}}",
+  "audiobookChaptersTo": "Главы 1–{number}",
+  "audiobookBackTo": "Назад к {time}",
+  "audiobookAuthorReads": "{author}, читает автор",
+  "audiobookAuthorReadBy": "{author}, читает {name}",
+  "audiobookAlreadyMarked": "Здесь уже есть закладка",
+  "audiobookBookmarksHint": "Нажмите кнопку закладки, чтобы сохранить место в этой книге.",
+  "podcastNewEpisodesCount": "{count, plural, one{{count} новый выпуск} few{{count} новых выпуска} many{{count} новых выпусков} other{{count} нового выпуска}}",
+  "podcastGoOnWith": "Продолжить {title}",
+  "podcastNextEpisode": "Далее: {title}",
+  "podcastNothingNew": "Ничего нового. Вы всё прослушали.",
+  "podcastDownloadsHere": "Скачанные выпуски появятся здесь."
 }

@@ -758,7 +758,7 @@ class AppChoice<T> {
   const AppChoice(this.value, this.icon, this.title, {this.subtitle});
 
   final T value;
-  final IconData icon;
+  final IconData? icon;
   final String title;
   final String? subtitle;
 }
@@ -837,7 +837,7 @@ class _AppChoiceSheetBodyState<T> extends State<_AppChoiceSheetBody<T>>
           children: [
             for (final choice in widget.choices)
               AppSheetOption.choice(
-                leading: AppIcon(choice.icon),
+                leading: choice.icon == null ? null : AppIcon(choice.icon),
                 title: Text(choice.title),
                 subtitle: choice.subtitle == null
                     ? null

@@ -93,6 +93,7 @@ Future<bool> showHeaderMenu(
 }) async {
   if (choiceTitle != null && materialPhoneLayout(button)) {
     final choices = [for (final group in groups) ...group];
+    final icons = menuIconsDiffer(choices);
     ContextMenuAction? picked;
     await showAppChoiceSheet<ContextMenuAction?>(
       context: button,
@@ -100,7 +101,7 @@ Future<bool> showHeaderMenu(
       selected: choices.where((choice) => choice.checked).firstOrNull,
       choices: [
         for (final choice in choices)
-          AppChoice(choice, choice.icon, choice.label),
+          AppChoice(choice, icons ? choice.icon : null, choice.label),
       ],
       onSelected: (choice) => picked = choice,
     );

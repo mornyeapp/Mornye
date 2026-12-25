@@ -16,6 +16,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/spoken/spoken_parts.dart' show MinutesDisc;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/counting_list.dart';
@@ -395,8 +396,8 @@ void main() {
 
     for (final mornye in [false, true]) {
       testWidgets(
-        '${mornye ? 'Mornye' : 'Material'}: a click plays, modifier clicks '
-        'select',
+        '${mornye ? 'Mornye: a click plays' : 'Material: a click opens notes'}, '
+        'modifier clicks select',
         (tester) async {
           final world = _followedWorld();
           await _pump(
@@ -409,6 +410,12 @@ void main() {
 
           await tester.tap(_row('Episode 2'));
           await tester.pumpAndSettle();
+          if (!mornye) {
+            expect(find.text('Show notes'), findsOneWidget);
+            expect(world.player?.plays ?? const [], isEmpty);
+            await tester.tap(find.byType(MinutesDisc).at(2));
+            await tester.pumpAndSettle();
+          }
           expect(world.player!.plays.single.$2, 2);
           expect(find.byType(SelectionBottomBar), findsNothing);
 

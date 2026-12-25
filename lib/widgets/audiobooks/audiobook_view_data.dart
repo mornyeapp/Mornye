@@ -58,6 +58,31 @@ class AudiobookOutlineRow {
   bool get isChapter => chapterIndex != null;
 }
 
+/// The row of [rows] at [position] in file [partIndex]: the last chapter
+/// started by then, or the file's first row.
+int? audiobookRowAt(
+  List<AudiobookOutlineRow> rows,
+  int partIndex,
+  Duration position,
+) {
+  // The outline follows file order, then chapter start time within a file.
+  // Find the first row after the playhead on each position update.
+  var low = 0;
+  var high = rows.length;
+  while (low < high) {
+    final middle = low + (high - low) ~/ 2;
+    final row = rows[middle];
+    if (row.partIndex < partIndex ||
+        (row.partIndex == partIndex && row.start <= position)) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  if (low > 0 && rows[low - 1].partIndex == partIndex) return low - 1;
+  return low < rows.length && rows[low].partIndex == partIndex ? low : null;
+}
+
 /// The rows of [book]: each file, or the chapters of a file that has them.
 List<AudiobookOutlineRow> audiobookOutline(
   Audiobook book,

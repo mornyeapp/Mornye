@@ -17674,5 +17674,20 @@
   "linkTransfersRetryRefused": "{name} 未接收这些歌曲。请稍后再试。",
   "linkTransfersRetryGone": "此传输已无法重试",
   "dlnaLinkSubtitle": "连接电脑或手机，或与电视共享下载内容",
-  "linkDesktopPairCompareMessage": "位于 {address} 的 {name} 想与这台电脑配对。仅当你的手机显示此代码时才允许。"
+  "linkDesktopPairCompareMessage": "位于 {address} 的 {name} 想与这台电脑配对。仅当你的手机显示此代码时才允许。",
+  "audiobookTimeLong": "全长 {time}",
+  "audiobookTimeInAll": "共 {time}",
+  "audiobookChapterOf": "第 {number} 章，共 {count} 章",
+  "audiobookChapterCount": "{count, plural, other{{count} 章}}",
+  "audiobookChaptersTo": "第 1 至 {number} 章",
+  "audiobookBackTo": "返回 {time}",
+  "audiobookAuthorReads": "{author}，作者朗读",
+  "audiobookAuthorReadBy": "{author}，{name} 朗读",
+  "audiobookAlreadyMarked": "此处已有书签",
+  "audiobookBookmarksHint": "点按书签按钮即可在本书中标记位置。",
+  "podcastNewEpisodesCount": "{count, plural, other{{count} 集更新}}",
+  "podcastGoOnWith": "继续收听 {title}",
+  "podcastNextEpisode": "接下来：{title}",
+  "podcastNothingNew": "没有更新，你已全部听完。",
+  "podcastDownloadsHere": "你下载的单集会显示在这里。"
 }

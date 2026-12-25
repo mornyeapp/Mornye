@@ -11268,5 +11268,20 @@
   "linkDesktopPairRequestReplaces": "Із цим ID уже сполучено пристрій {name}. Якщо дозволити, його сполучення буде замінено. Якщо запит надійшов з іншого пристрою, {name} доведеться сполучати знову.",
   "linkDesktopPairRequestAllow": "Дозволити",
   "linkDesktopPairRequestDeny": "Відхилити",
-  "linkDesktopPairRequestGone": "Цей запит більше не очікує на відповідь."
+  "linkDesktopPairRequestGone": "Цей запит більше не очікує на відповідь.",
+  "audiobookTimeLong": "Триває {time}",
+  "audiobookTimeInAll": "Усього {time}",
+  "audiobookChapterOf": "Розділ {number} з {count}",
+  "audiobookChapterCount": "{count, plural, one{{count} розділ} few{{count} розділи} many{{count} розділів} other{{count} розділу}}",
+  "audiobookChaptersTo": "Розділи 1–{number}",
+  "audiobookBackTo": "Назад до {time}",
+  "audiobookAuthorReads": "{author}, читає автор",
+  "audiobookAuthorReadBy": "{author}, читає {name}",
+  "audiobookAlreadyMarked": "Тут уже є закладка",
+  "audiobookBookmarksHint": "Торкніться кнопки закладки, щоб зберегти місце в цій книзі.",
+  "podcastNewEpisodesCount": "{count, plural, one{{count} новий випуск} few{{count} нові випуски} many{{count} нових випусків} other{{count} нового випуску}}",
+  "podcastGoOnWith": "Продовжити {title}",
+  "podcastNextEpisode": "Далі: {title}",
+  "podcastNothingNew": "Нічого нового. Ви все прослухали.",
+  "podcastDownloadsHere": "Завантажені випуски з’являться тут."
 }

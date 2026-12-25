@@ -24,10 +24,18 @@ import 'package:mornye/widgets/collection_hero/hero_scope.dart'
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart'
+    show audiobookLength;
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart'
+    show playerChapterTitle;
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart'
+    show SkipSecondsIcon, watchSkipSeconds;
+import 'package:mornye/widgets/spoken/spoken_now.dart';
 
 /// Corner of the player in a song row.
 const double rowPlayerRadius = 28;
@@ -47,6 +55,15 @@ const double _textEnd = _buttonEnd + _buttonSide + 14;
 const double _waveHeight = 20;
 const double _lineGap = 3;
 
+/// The player of an episode or a book: its lines beside the cover, and under
+/// them the wave with a skip on either side of pause.
+const double _spokenCover = 56;
+const double _spokenCoverStart = 18;
+const double _spokenTextStart = 86;
+const double _spokenTop = 14;
+const double _spokenFoot = 13;
+const double _spokenPauseWidth = 56;
+
 TextStyle rowPlayerTitleStyle(TextTheme theme) =>
     theme.titleMedium!.copyWith(fontSize: 18, fontWeight: FontWeight.w700);
 
@@ -57,10 +74,31 @@ TextStyle _timeStyle(TextTheme theme) => theme.labelLarge!.copyWith(
 double _lineHeight(TextStyle style, TextScaler scaler) =>
     scaler.scale(style.fontSize!) * (style.height ?? 1.3);
 
-/// How tall the player is in a song row.
-double rowPlayerHeight(BuildContext context) {
+TextStyle _leftStyle(TextTheme theme) => theme.bodyMedium!.copyWith(
+  fontWeight: FontWeight.w500,
+  fontFeatures: const [FontFeature.tabularFigures()],
+);
+
+double _spokenHead(TextTheme theme, TextScaler scaler) => math.max(
+  _spokenCover,
+  _lineHeight(rowPlayerTitleStyle(theme), scaler) +
+      _lineHeight(_leftStyle(theme), scaler) +
+      2,
+);
+
+/// How tall the player is in a song row, or in one of an episode or a
+/// chapter while [spoken].
+double rowPlayerHeight(BuildContext context, {bool spoken = false}) {
   final theme = Theme.of(context).textTheme;
   final scaler = MediaQuery.textScalerOf(context);
+  if (spoken) {
+    return _spokenTop +
+        _spokenHead(theme, scaler) +
+        // On a wide page the buttons stand clear of the lines.
+        (wideCollection(context) ? -4 : 8) +
+        _buttonSide +
+        _spokenFoot;
+  }
   return math.max(
     _height,
     _lineHeight(rowPlayerTitleStyle(theme), scaler) +
@@ -133,6 +171,9 @@ class RowPlayerFace extends ConsumerStatefulWidget {
 class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
   bool _turns = false;
 
+  /// Where a finger drags an episode or a chapter to, in seconds.
+  final _scrub = ValueNotifier<int?>(null);
+
   void _setTurns(bool turns) {
     if (_turns == turns) return;
     _turns = turns;
@@ -142,6 +183,7 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
   @override
   void dispose() {
     _setTurns(false);
+    _scrub.dispose();
     super.dispose();
   }
 
@@ -149,6 +191,8 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final look = widget.look;
+    final spoken = mediaKindOf(item).isSpoken;
+    final window = spoken ? ref.watch(spokenWindowProvider) : null;
     final playing = ref.watch(playbackPlayingProvider);
     final loading = ref.watch(playbackLoadingProvider);
     _setTurns(
@@ -168,8 +212,17 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
       color: scheme.onSurface,
     );
     final rowTitle = rowPlayerTitleStyle(textTheme).copyWith(color: ink);
+    // A row names the chapter, the floating card the file it is in.
+    final chapter = window == null || window.chapter < 0
+        ? null
+        : playerChapterTitle(
+            context.l10n,
+            ref.watch(playerChaptersProvider)[window.chapter],
+            window.chapter,
+          );
+    final renamed = chapter != null && chapter != item.title;
     Widget title = ExplicitTrackTitle(
-      title: item.title,
+      title: renamed && look < .5 ? chapter : item.title,
       explicit: parseExplicitFlag(item.extras?['explicit']) == true,
       style: look == 0 ? rowTitle : TextStyle.lerp(rowTitle, dockTitle, look),
       maxLines: 1,
@@ -177,7 +230,7 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
     );
     if (widget.live) {
       title = OverflowMarquee(
-        resetKey: (item.id, item.title),
+        resetKey: (item.id, chapter ?? item.title),
         playing: playing,
         child: title,
       );
@@ -210,6 +263,9 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
     return CustomMultiChildLayout(
       delegate: _FaceLayout(
         wide: wide,
+        head: spoken
+            ? _spokenHead(textTheme, MediaQuery.textScalerOf(context))
+            : null,
         look: look,
         coverMini: context.tokens.coverMini,
         dockTitles: widget.dockTitles,
@@ -223,7 +279,10 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
         ),
         LayoutId(
           id: _Part.title,
-          child: seen(held, KeyedSubtree(key: widget.titleKey, child: title)),
+          child: seen(
+            renamed && look > 0 ? held * (look * 2 - 1).abs() : held,
+            KeyedSubtree(key: widget.titleKey, child: title),
+          ),
         ),
         if (look > 0)
           LayoutId(
@@ -251,6 +310,8 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
                 playing: playing && !loading,
                 color: ink,
                 timeStyle: _timeStyle(textTheme).copyWith(color: ink),
+                window: window,
+                scrub: spoken ? _scrub : null,
               ),
             ),
           ),
@@ -262,10 +323,32 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
                 live: widget.live,
                 playing: playing,
                 loading: loading,
+                width: spoken ? _spokenPauseWidth : _buttonSide,
               ),
             ),
           ),
-          if (wide)
+          if (spoken) ...[
+            LayoutId(
+              id: _Part.left,
+              child: seen(
+                own,
+                _SpokenLeft(
+                  scrub: _scrub,
+                  style: _leftStyle(
+                    textTheme,
+                  ).copyWith(color: ink.withValues(alpha: 0.86)),
+                ),
+              ),
+            ),
+            for (final forward in [false, true])
+              LayoutId(
+                id: forward ? _Part.next : _Part.back,
+                child: seen(
+                  own,
+                  _SkipButton(live: widget.live, forward: forward, color: ink),
+                ),
+              ),
+          ] else if (wide)
             LayoutId(
               id: _Part.next,
               child: seen(own, _NextButton(live: widget.live)),
@@ -281,11 +364,12 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
   );
 }
 
-enum _Part { cover, title, artist, progress, button, next }
+enum _Part { cover, title, artist, left, progress, back, button, next }
 
 class _FaceLayout extends MultiChildLayoutDelegate {
   _FaceLayout({
     required this.wide,
+    required this.head,
     required this.look,
     required this.coverMini,
     required this.dockTitles,
@@ -294,6 +378,10 @@ class _FaceLayout extends MultiChildLayoutDelegate {
   });
 
   final bool wide;
+
+  /// How tall the cover and the lines are over the wave of an episode or a
+  /// book; null for a song, whose parts share one row.
+  final double? head;
   final double look;
   final double coverMini;
   final Rect? dockTitles;
@@ -301,7 +389,7 @@ class _FaceLayout extends MultiChildLayoutDelegate {
   final TextDirection textDirection;
 
   /// How much further from the end pause is where next follows it.
-  double get _nextRoom => wide ? _buttonSide + _buttonGap : 0;
+  double get _nextRoom => wide && head == null ? _buttonSide + _buttonGap : 0;
 
   @override
   void performLayout(Size size) {
@@ -313,11 +401,14 @@ class _FaceLayout extends MultiChildLayoutDelegate {
     );
 
     final middle = size.height / 2;
-    final side = mix(_coverSide, coverMini, look);
+    final head = this.head;
+    final spoken = head != null;
+    final side = mix(spoken ? _spokenCover : _coverSide, coverMini, look);
+    final headMiddle = spoken ? _spokenTop + head / 2 : middle;
     put(
       _Part.cover,
-      mix(_coverStart, 10, look),
-      middle - side / 2,
+      mix(spoken ? _spokenCoverStart : _coverStart, 10, look),
+      mix(headMiddle, middle, look) - side / 2,
       layoutChild(_Part.cover, BoxConstraints.tight(Size.square(side))),
     );
 
@@ -334,10 +425,26 @@ class _FaceLayout extends MultiChildLayoutDelegate {
         : rtl
         ? lines.left
         : width - lines.right;
-    final start = mix(_textStart, dockStart, look);
-    final end = mix(textEnd, dockEnd, look);
+    final start = mix(spoken ? _spokenTextStart : _textStart, dockStart, look);
+    final end = mix(spoken ? 20 : textEnd, dockEnd, look);
     final room = math.max(0.0, size.width - start - end);
     final title = layoutChild(_Part.title, BoxConstraints(maxWidth: room));
+    if (spoken) {
+      _layoutSpoken(size, title, start, headMiddle, put);
+      if (hasChild(_Part.artist)) {
+        final artist = layoutChild(
+          _Part.artist,
+          BoxConstraints(maxWidth: room),
+        );
+        put(
+          _Part.artist,
+          start,
+          lines == null ? middle : lines.bottom - artist.height,
+          artist,
+        );
+      }
+      return;
+    }
     final progress = hasChild(_Part.progress)
         ? layoutChild(
             _Part.progress,
@@ -381,9 +488,52 @@ class _FaceLayout extends MultiChildLayoutDelegate {
     }
   }
 
+  void _layoutSpoken(
+    Size size,
+    Size title,
+    double start,
+    double headMiddle,
+    void Function(_Part part, double start, double top, Size child) put,
+  ) {
+    final left = hasChild(_Part.left)
+        ? layoutChild(
+            _Part.left,
+            BoxConstraints(
+              maxWidth: math.max(0, size.width - _spokenTextStart - 20),
+            ),
+          )
+        : Size.zero;
+    final top = headMiddle - (title.height + 2 + left.height) / 2;
+    final dockTop = dockTitles?.top ?? size.height / 2 - title.height;
+    put(_Part.title, start, mix(top, dockTop, look), title);
+    if (hasChild(_Part.left)) {
+      put(_Part.left, _spokenTextStart, top + title.height + 2, left);
+    }
+    if (!hasChild(_Part.progress)) return;
+    final middle = size.height - _spokenFoot - _buttonSide / 2;
+    var end = 14.0;
+    for (final part in const [_Part.next, _Part.button, _Part.back]) {
+      final button = layoutChild(part, const BoxConstraints());
+      put(
+        part,
+        size.width - end - button.width,
+        middle - button.height / 2,
+        button,
+      );
+      end += button.width + 2;
+    }
+    const from = 24.0;
+    final wave = layoutChild(
+      _Part.progress,
+      BoxConstraints.tightFor(width: math.max(0, size.width - from - end - 8)),
+    );
+    put(_Part.progress, from, middle - wave.height / 2, wave);
+  }
+
   @override
   bool shouldRelayout(_FaceLayout oldDelegate) =>
       wide != oldDelegate.wide ||
+      head != oldDelegate.head ||
       look != oldDelegate.look ||
       coverMini != oldDelegate.coverMini ||
       dockTitles != oldDelegate.dockTitles ||
@@ -432,11 +582,13 @@ class _PauseButton extends ConsumerWidget {
     required this.live,
     required this.playing,
     required this.loading,
+    this.width = _buttonSide,
   });
 
   final bool live;
   final bool playing;
   final bool loading;
+  final double width;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -467,8 +619,9 @@ class _PauseButton extends ConsumerWidget {
             : () => ref
                   .read(musicPlayerControllerProvider)
                   .togglePlayPause(playing),
-        child: SizedBox.square(
-          dimension: _buttonSide,
+        child: SizedBox(
+          width: width,
+          height: _buttonSide,
           child: Center(
             child: loading
                 ? AppLoadingIndicator(
@@ -496,6 +649,98 @@ class _PauseButton extends ConsumerWidget {
         button: true,
         label: label,
         child: ExpressivePressable.tracking(enabled: !loading, child: button),
+      ),
+    );
+  }
+}
+
+/// How long the episode or chapter still takes, or the place a finger drags
+/// it to.
+class _SpokenLeft extends ConsumerWidget {
+  const _SpokenLeft({this.scrub, required this.style});
+
+  final ValueNotifier<int?>? scrub;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final left = ref.watch(spokenLeftProvider);
+    Widget line(int? seconds) => RollingCountText(
+      seconds != null
+          ? formatPlayerClock(seconds)
+          : left == null
+          ? ''
+          : context.l10n.audiobookTimeLeft(audiobookLength(context, left)),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    final scrub = this.scrub;
+    return scrub == null
+        ? line(null)
+        : ValueListenableBuilder(
+            valueListenable: scrub,
+            builder: (context, seconds, _) => line(seconds),
+          );
+  }
+}
+
+/// Jumps back or ahead by the seconds of the settings.
+class _SkipButton extends ConsumerWidget {
+  const _SkipButton({
+    required this.live,
+    required this.forward,
+    required this.color,
+  });
+
+  final bool live;
+  final bool forward;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final skip = watchSkipSeconds(ref);
+    final seconds = forward ? skip.forward : skip.back;
+    final button = Material(
+      type: MaterialType.transparency,
+      child: InkResponse(
+        key: live ? ValueKey('row-player-skip-$forward') : null,
+        radius: _buttonSide / 2,
+        onTap: !live
+            ? null
+            : () {
+                final controller = ref.read(musicPlayerControllerProvider);
+                forward ? controller.skipForward() : controller.skipBack();
+              },
+        child: SizedBox.square(
+          dimension: _buttonSide,
+          child: Center(
+            child: SkipSecondsIcon(
+              seconds: seconds,
+              forward: forward,
+              size: 29,
+              color: color,
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!live) return button;
+    final label = forward
+        ? context.l10n.playerSkipForward(seconds)
+        : context.l10n.playerSkipBack(seconds);
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        onTap: () {
+          final controller = ref.read(musicPlayerControllerProvider);
+          forward ? controller.skipForward() : controller.skipBack();
+        },
+        child: ExpressivePressable.tracking(child: button),
       ),
     );
   }
@@ -584,6 +829,8 @@ class TableRowPlayer extends ConsumerStatefulWidget {
 }
 
 class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
+  static const _hour = Duration(hours: 1);
+
   bool _turns = false;
   MediaItem? _item;
   bool _live = true;
@@ -618,6 +865,13 @@ class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
     final color = widget.color;
     final textTheme = Theme.of(context).textTheme;
     final artist = widget.artist;
+    final spoken = live && mediaKindOf(item).isSpoken;
+    final window = spoken ? ref.watch(spokenWindowProvider) : null;
+    final long = window != null && window.to - window.from >= _hour;
+    final second = textTheme.bodyMedium?.copyWith(
+      fontSize: TableRowPlayer._artistSize,
+      color: color,
+    );
     return Padding(
       padding: EdgeInsetsDirectional.only(
         start: TableRowPlayer._coverStart,
@@ -652,15 +906,14 @@ class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
                             color: color,
                           ),
                         ),
-                        if (artist != null && artist.isNotEmpty)
+                        if (spoken)
+                          _SpokenLeft(style: second!)
+                        else if (artist != null && artist.isNotEmpty)
                           Text(
                             artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodyMedium?.copyWith(
-                              fontSize: TableRowPlayer._artistSize,
-                              color: color,
-                            ),
+                            style: second,
                           ),
                       ],
                     ),
@@ -674,7 +927,8 @@ class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
                       playing: playing && !loading,
                       color: color,
                       timeStyle: _timeStyle(textTheme).copyWith(color: color),
-                      timeWidth: TableRowPlayer._timeWidth,
+                      timeWidth: TableRowPlayer._timeWidth + (long ? 14 : 0),
+                      window: window,
                     ),
                   ),
                 ],
@@ -773,9 +1027,20 @@ class _RowProgress extends ConsumerStatefulWidget {
     required this.timeStyle,
     this.pointer = false,
     this.timeWidth,
+    this.window,
+    this.scrub,
   });
 
   final MediaItem item;
+
+  /// The stretch of the item the wave shows, as a chapter; all of it when
+  /// null.
+  final SpokenWindow? window;
+
+  /// Takes the place a finger drags to, in seconds, in place of the time
+  /// after the wave.
+  final ValueNotifier<int?>? scrub;
+
   final bool live;
   final bool playing;
   final Color color;
@@ -803,12 +1068,20 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
   set _dragging(bool value) => _drags.value = value;
   Timer? _wait;
 
+  Duration get _from => widget.window?.from ?? Duration.zero;
+
+  /// An episode or a book can take hours, which a song's clock leaves out.
+  String _clock(num seconds) =>
+      widget.window == null ? formatClock(seconds) : formatPlayerClock(seconds);
+
   double get _length =>
-      (widget.item.duration ?? Duration.zero).inMilliseconds / 1000;
+      ((widget.window?.to ?? widget.item.duration ?? Duration.zero) - _from)
+          .inMilliseconds /
+      1000;
 
   void _show(Duration position) {
     final length = _length;
-    final at = position.inMilliseconds / 1000;
+    final at = math.max(0, (position - _from).inMilliseconds) / 1000;
     if (_dragged case final dragged?) {
       final there = length > 0 && (at - dragged * length).abs() < 1.5;
       if (_dragging || !there) {
@@ -836,10 +1109,12 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
     _dragging = true;
     _dragged = along.clamp(0.0, 1.0);
     _publish(_dragged!, _dragged! * _length);
+    widget.scrub?.value = _seconds.value;
   }
 
   void _drop({required bool seeks}) {
     _dragging = false;
+    widget.scrub?.value = null;
     final to = _dragged;
     if (!seeks || to == null) {
       _dragged = null;
@@ -848,7 +1123,7 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
     }
     ref
         .read(musicPlayerControllerProvider)
-        .seek(Duration(milliseconds: (to * _length * 1000).round()));
+        .seek(_from + Duration(milliseconds: (to * _length * 1000).round()));
     // A seek the player turns down does not hold the wave.
     _wait?.cancel();
     _wait = Timer(const Duration(seconds: 2), () {
@@ -861,7 +1136,10 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
   @override
   void didUpdateWidget(_RowProgress oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.item.id != widget.item.id) _dragged = null;
+    if (oldWidget.item.id != widget.item.id ||
+        oldWidget.window?.from != widget.window?.from) {
+      _dragged = null;
+    }
   }
 
   @override
@@ -928,7 +1206,7 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
                             vertical: 3,
                           ),
                           child: Text(
-                            formatClock(_seconds.value),
+                            _clock(_seconds.value),
                             style: widget.timeStyle.copyWith(
                               fontSize: 12,
                               color: scheme.onInverseSurface,
@@ -971,7 +1249,16 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
         ),
       ),
     );
-    final wave = RepaintBoundary(key: _waveKey, child: painted);
+    final Widget wave = RepaintBoundary(key: _waveKey, child: painted);
+    // A finger gets the height of a button to drag it by.
+    if (widget.scrub != null) {
+      return _spoken(
+        SizedBox(
+          height: _buttonSide,
+          child: Center(child: wave),
+        ),
+      );
+    }
     final line = Row(
       children: [
         Expanded(
@@ -985,7 +1272,7 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
           child: ValueListenableBuilder(
             valueListenable: _seconds,
             builder: (context, seconds, _) => Text(
-              formatClock(seconds),
+              _clock(seconds),
               style: widget.timeStyle,
               maxLines: 1,
               textAlign: TextAlign.end,
@@ -994,6 +1281,11 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
         ),
       ],
     );
+    return _spoken(line);
+  }
+
+  /// [line] with its gestures and what a screen reader says of it.
+  Widget _spoken(Widget line) {
     if (!widget.live) return line;
     final spoken = ValueListenableBuilder(
       valueListenable: _seconds,

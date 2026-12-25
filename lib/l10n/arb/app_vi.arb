@@ -11248,5 +11248,20 @@
   "linkDesktopPairRequestReplaces": "{name} đã được ghép nối với ID này. Nếu bạn cho phép, ghép nối cũ sẽ bị thay thế; nếu yêu cầu này đến từ thiết bị khác, {name} phải ghép nối lại.",
   "linkDesktopPairRequestAllow": "Cho phép",
   "linkDesktopPairRequestDeny": "Từ chối",
-  "linkDesktopPairRequestGone": "Yêu cầu này không còn chờ trả lời nữa."
+  "linkDesktopPairRequestGone": "Yêu cầu này không còn chờ trả lời nữa.",
+  "audiobookTimeLong": "Dài {time}",
+  "audiobookTimeInAll": "Tổng cộng {time}",
+  "audiobookChapterOf": "Chương {number} trên {count}",
+  "audiobookChapterCount": "{count, plural, other{{count} chương}}",
+  "audiobookChaptersTo": "Chương 1 đến {number}",
+  "audiobookBackTo": "Quay lại {time}",
+  "audiobookAuthorReads": "{author}, do chính tác giả đọc",
+  "audiobookAuthorReadBy": "{author}, {name} đọc",
+  "audiobookAlreadyMarked": "Chỗ này đã có dấu trang",
+  "audiobookBookmarksHint": "Chạm nút dấu trang để giữ lại một chỗ trong cuốn sách này.",
+  "podcastNewEpisodesCount": "{count, plural, other{{count} tập mới}}",
+  "podcastGoOnWith": "Nghe tiếp {title}",
+  "podcastNextEpisode": "Tiếp theo: {title}",
+  "podcastNothingNew": "Không có gì mới. Bạn đã nghe hết.",
+  "podcastDownloadsHere": "Các tập bạn tải xuống sẽ hiện ở đây."
 }

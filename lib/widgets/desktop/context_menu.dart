@@ -266,6 +266,12 @@ Future<bool> showContextMenu(
   return chosen;
 }
 
+/// Whether the rows' icons say anything: the values of one setting, such as
+/// speeds, share one icon and go without it.
+bool menuIconsDiffer(List<ContextMenuAction> actions) =>
+    !actions.any((action) => action.checked) ||
+    actions.any((action) => action.icon != actions.first.icon);
+
 /// The expressive Material context menu: the M3E menu popup that More
 /// buttons open (`AppMenuButton`), anchored at [position], so right-click
 /// and More menus share one skin and one spring. It grows from the pointer
@@ -287,6 +293,7 @@ Future<bool> _showExpressiveContextMenu(
   final themes = InheritedTheme.capture(from: context, to: overlay.context);
   final route = ModalRoute.of(context);
   final actions = groups.expand((group) => group).toList(growable: false);
+  final icons = menuIconsDiffer(actions);
   final result = Completer<bool>();
   void finish(bool chosen) {
     if (!result.isCompleted) result.complete(chosen);
@@ -303,7 +310,7 @@ Future<bool> _showExpressiveContextMenu(
           M3EMenuSelectable(
             label: action.label,
             value: index++,
-            leading: AppIcon(action.icon, size: 20),
+            leading: icons ? AppIcon(action.icon, size: 20) : null,
             // A wide menu also marks the choice at the row's end, as a
             // phone picker does.
             trailing: wide ? const AppIcon(Icons.check, size: 20) : null,
@@ -314,7 +321,7 @@ Future<bool> _showExpressiveContextMenu(
           M3EMenuEntry(
             label: action.label,
             value: index++,
-            leading: AppIcon(action.icon, size: 20),
+            leading: icons ? AppIcon(action.icon, size: 20) : null,
             isDestructive: action.destructive,
             enabled: action.onSelected != null,
           ),
@@ -323,7 +330,7 @@ Future<bool> _showExpressiveContextMenu(
   final anchor = Rect.fromLTWH(point.dx, point.dy, 0, 0);
   // A point anchor gives the narrowest menu, which cuts longer labels.
   final fit = menuFittingLabels(context, [
-    for (final action in actions) (label: action.label, leading: true),
+    for (final action in actions) (label: action.label, leading: icons),
   ], anchor);
   var width = fit.width;
   var fitted = fit.theme;

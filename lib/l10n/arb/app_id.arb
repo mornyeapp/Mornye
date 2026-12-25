@@ -13530,5 +13530,20 @@
   "songFileGone": "Filenya sudah tidak ada",
   "songFileGoneHint": "Filenya dipindah atau dihapus. Tombol di cover akan mendownloadnya lagi.",
   "songDownloadingAgain": "Sedang didownload ulang",
-  "songDownloadingAgainHint": "Lagu ini kembali ke tempatnya di Koleksi setelah selesai."
+  "songDownloadingAgainHint": "Lagu ini kembali ke tempatnya di Koleksi setelah selesai.",
+  "audiobookTimeLong": "Durasi {time}",
+  "audiobookTimeInAll": "Total {time}",
+  "audiobookChapterOf": "Bab {number} dari {count}",
+  "audiobookChapterCount": "{count, plural, other{{count} bab}}",
+  "audiobookChaptersTo": "Bab 1 sampai {number}",
+  "audiobookBackTo": "Kembali ke {time}",
+  "audiobookAuthorReads": "{author}, dibacakan penulisnya",
+  "audiobookAuthorReadBy": "{author}, dibacakan {name}",
+  "audiobookAlreadyMarked": "Sudah ada penanda di sini",
+  "audiobookBookmarksHint": "Ketuk tombol penanda untuk menyimpan bagian buku ini.",
+  "podcastNewEpisodesCount": "{count, plural, other{{count} episode baru}}",
+  "podcastGoOnWith": "Lanjutkan {title}",
+  "podcastNextEpisode": "Berikutnya: {title}",
+  "podcastNothingNew": "Tidak ada yang baru. Semuanya sudah didengar.",
+  "podcastDownloadsHere": "Episode yang diunduh muncul di sini."
 }

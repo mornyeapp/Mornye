@@ -11078,5 +11078,20 @@
   "linkDesktopPairRequestReplaces": "{name} est déjà associé avec cet identifiant. Si vous autorisez, son association sera remplacée ; si cette demande vient d’un autre appareil, {name} devra être associé à nouveau.",
   "linkDesktopPairRequestAllow": "Autoriser",
   "linkDesktopPairRequestDeny": "Refuser",
-  "linkDesktopPairRequestGone": "La demande n’est plus en attente."
+  "linkDesktopPairRequestGone": "La demande n’est plus en attente.",
+  "audiobookTimeLong": "Dure {time}",
+  "audiobookTimeInAll": "{time} en tout",
+  "audiobookChapterOf": "Chapitre {number} sur {count}",
+  "audiobookChapterCount": "{count, plural, =1{1 chapitre} other{{count} chapitres}}",
+  "audiobookChaptersTo": "Chapitres 1 à {number}",
+  "audiobookBackTo": "Revenir à {time}",
+  "audiobookAuthorReads": "{author}, lu par l’auteur",
+  "audiobookAuthorReadBy": "{author}, lu par {name}",
+  "audiobookAlreadyMarked": "Il y a déjà un signet ici",
+  "audiobookBookmarksHint": "Touchez le bouton signet pour garder un passage de ce livre.",
+  "podcastNewEpisodesCount": "{count, plural, =1{1 nouvel épisode} other{{count} nouveaux épisodes}}",
+  "podcastGoOnWith": "Reprendre {title}",
+  "podcastNextEpisode": "À suivre : {title}",
+  "podcastNothingNew": "Rien de nouveau. Vous avez tout écouté.",
+  "podcastDownloadsHere": "Les épisodes que vous téléchargez apparaissent ici."
 }

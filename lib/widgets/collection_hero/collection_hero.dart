@@ -54,7 +54,13 @@ class CollectionHero extends StatefulWidget {
     this.barField,
     this.barActions,
     this.columnNames = false,
+    this.figure,
   });
+
+  /// What the page counts, as the time a book has left. It makes the cover
+  /// smaller and stands beside it, over the buttons. In a column beside the
+  /// songs the page sets it over them itself.
+  final Widget? figure;
 
   final HeroPictureKind kind;
   final String title;
@@ -253,6 +259,28 @@ class _CollectionHeroState extends State<CollectionHero>
     final statusBar = MediaQuery.paddingOf(context).top;
     final edge = detailHeaderEdgeInset(context);
     final backSlot = BarBackButton.slotWidth(context);
+    final figured = widget.figure != null;
+    if (form == CollectionForm.over && figured) {
+      const margin = 16.0;
+      final side = math.min(
+        width * 232 / 412,
+        MediaQuery.sizeOf(context).height * 0.32,
+      );
+      final aside = margin + side + side * 0.12;
+      return HeroMetrics(
+        side: side,
+        left: margin,
+        textStart: margin,
+        textWidth: width - margin * 2,
+        statusBar: statusBar,
+        edgeInset: edge,
+        backSlot: backSlot,
+        pictureTop: statusBar + HeroMetrics.barHeight + 4,
+        figured: true,
+        asideStart: aside,
+        asideWidth: width - aside - margin,
+      );
+    }
     if (form == CollectionForm.over) {
       final side = CollectionHero.sideFor(context, widget.kind, width);
       return HeroMetrics(
@@ -302,6 +330,7 @@ class _CollectionHeroState extends State<CollectionHero>
       songs: columns.songs,
       under: CollectionColumns.playerRoom(context),
       fades: !widget.columnNames,
+      figured: figured,
     );
   }
 
@@ -397,6 +426,8 @@ class _CollectionHeroState extends State<CollectionHero>
             HeroSlot.barTitle: words(barStyle, 1, widget.title),
           if (widget.subtitle != null || widget.meta != null)
             HeroSlot.details: scope(HeroPlace.details, _details(theme)),
+          if (widget.figure case final figure? when !stays)
+            HeroSlot.figure: scope(HeroPlace.details, figure),
           if (actions != null) ...{
             HeroSlot.row: scope(HeroPlace.row, actions),
             HeroSlot.main: scope(

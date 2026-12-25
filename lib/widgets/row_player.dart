@@ -13,6 +13,7 @@ import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/routes/player_morph.dart'
     show MiniPlayerTitle, PlayerMorphCopy, playerMorphsParts;
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
@@ -507,7 +508,10 @@ class _FlightCard extends ConsumerWidget {
         : app.surfaceContainerHigh;
     final card = dock.restingCard;
     final titles = dock.restingTitles;
-    final rowHeight = rowPlayerHeight(context);
+    final rowHeight = rowPlayerHeight(
+      context,
+      spoken: mediaKindOf(item).isSpoken,
+    );
     final height = math.min(
       flight.rect.height,
       mix(rowHeight, card?.height ?? rowHeight, look),
@@ -727,10 +731,14 @@ class RowPlayerSlot extends StatefulWidget {
     required this.restColor,
     required this.restRadius,
     this.onLongPress,
+    this.spoken = false,
     required this.child,
   });
 
   final bool active;
+
+  /// The row is an episode's or a chapter's, whose player is taller.
+  final bool spoken;
   final EdgeInsets margin;
 
   /// The fill and corners of [child], which the player grows out of.
@@ -820,7 +828,9 @@ class _RowPlayerSlotState extends State<RowPlayerSlot>
   Widget _slot(BuildContext context, double open) {
     final plays = widget.active || _lingers;
     if (!plays && open == 0) return widget.child;
-    final full = rowPlayerHeight(context) + widget.margin.vertical;
+    final full =
+        rowPlayerHeight(context, spoken: widget.spoken) +
+        widget.margin.vertical;
     return SizedBox(
       height: math.max(0, mix(_rest ?? full, full, open)),
       child: plays

@@ -11227,5 +11227,20 @@
   "linkDesktopPairRequestReplaces": "{name} 已使用此 ID 配對。允許後會取代其配對；如果此要求來自其他裝置，{name} 就必須重新配對。",
   "linkDesktopPairRequestAllow": "允許",
   "linkDesktopPairRequestDeny": "拒絕",
-  "linkDesktopPairRequestGone": "此要求已不在等待中。"
+  "linkDesktopPairRequestGone": "此要求已不在等待中。",
+  "audiobookTimeLong": "全長 {time}",
+  "audiobookTimeInAll": "共 {time}",
+  "audiobookChapterOf": "第 {number} 章，共 {count} 章",
+  "audiobookChapterCount": "{count, plural, other{{count} 章}}",
+  "audiobookChaptersTo": "第 1 至 {number} 章",
+  "audiobookBackTo": "返回 {time}",
+  "audiobookAuthorReads": "{author}，作者朗讀",
+  "audiobookAuthorReadBy": "{author}，{name} 朗讀",
+  "audiobookAlreadyMarked": "這裡已有書籤",
+  "audiobookBookmarksHint": "點一下書籤按鈕即可在本書中標記位置。",
+  "podcastNewEpisodesCount": "{count, plural, other{{count} 集更新}}",
+  "podcastGoOnWith": "繼續收聽 {title}",
+  "podcastNextEpisode": "接下來：{title}",
+  "podcastNothingNew": "沒有更新，你已全部聽完。",
+  "podcastDownloadsHere": "你下載的單集會顯示在這裡。"
 }

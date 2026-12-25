@@ -23,6 +23,7 @@ enum HeroPictureKind {
 enum HeroSlot {
   details,
   row,
+  figure,
   title,
   picture,
   barTitle,
@@ -49,6 +50,9 @@ class HeroMetrics {
     this.songs = 0,
     this.under = 0,
     this.fades = true,
+    this.figured = false,
+    this.asideStart = 0,
+    this.asideWidth = 0,
   });
 
   final CollectionForm form;
@@ -87,6 +91,14 @@ class HeroMetrics {
   /// columns, pinned under it, do that themselves.
   final bool fades;
 
+  /// Whether a figure, as the time a book has left, stands beside the whole
+  /// cover, over the buttons.
+  final bool figured;
+
+  /// The room of that figure and the buttons on a phone.
+  final double asideStart;
+  final double asideWidth;
+
   static const barHeight = kToolbarHeight;
 
   /// The cover's side and the button's radius once they are in the bar.
@@ -102,8 +114,15 @@ class HeroMetrics {
   double get barCenter => statusBar + barHeight / 2;
   bool get over => form == CollectionForm.over;
 
+  /// Whether the picture runs across the screen.
+  bool get spans => over && !figured;
+
   /// The button's radius at rest.
-  double buttonRadius(HeroPictureKind kind) => over
+  double buttonRadius(HeroPictureKind kind) => figured
+      ? over
+            ? side * 42 / 232
+            : math.max(40, side * 0.145)
+      : over
       ? kind == HeroPictureKind.collage
             ? side * 62 / 412
             : math.min(52, side * 52 / 364)
@@ -114,11 +133,13 @@ class HeroMetrics {
         };
 
   /// The button's middle on the picture, as shares of its side.
-  static Offset buttonPlace(HeroPictureKind kind) => switch (kind) {
-    HeroPictureKind.cover => const Offset(0.84, 0.932),
-    HeroPictureKind.collage => const Offset(0.84, 0.84),
-    HeroPictureKind.portrait => const Offset(0.835, 0.857),
-  };
+  Offset buttonPlace(HeroPictureKind kind) => figured
+      ? const Offset(0.9, 0.9)
+      : switch (kind) {
+          HeroPictureKind.cover => const Offset(0.84, 0.932),
+          HeroPictureKind.collage => const Offset(0.84, 0.84),
+          HeroPictureKind.portrait => const Offset(0.835, 0.857),
+        };
 
   List<Object> get _all => [
     form,
@@ -135,6 +156,9 @@ class HeroMetrics {
     songs,
     under,
     fades,
+    figured,
+    asideStart,
+    asideWidth,
   ];
 
   @override
@@ -314,6 +338,7 @@ class RenderHeroSliver extends RenderSliver
   static const _besideMin = 170.0;
   double _detailsTop = 0;
   double _buttonsTop = 0;
+  double _figureTop = 0;
   double _titleTop = 0;
   double _bar = 0;
   double _along = 0;
@@ -413,9 +438,29 @@ class RenderHeroSliver extends RenderSliver
   /// page's column would break their line.
   void _layoutTexts() {
     final m = _metrics;
+    final aside = BoxConstraints(
+      maxWidth: math.max(0, m.over ? m.asideWidth : m.textWidth),
+    );
     final row = _part(HeroSlot.row)
-      ?..layout(BoxConstraints(maxWidth: _width), parentUsesSize: true);
+      ?..layout(
+        m.figured ? aside : BoxConstraints(maxWidth: _width),
+        parentUsesSize: true,
+      );
     final buttons = row?.size ?? Size.zero;
+    if (m.figured) {
+      _part(HeroSlot.figure)?.layout(aside, parentUsesSize: true);
+      final details = _part(HeroSlot.details)
+        ?..layout(
+          BoxConstraints(maxWidth: math.max(0, m.textWidth)),
+          parentUsesSize: true,
+        );
+      final text = details?.size.height ?? 0;
+      _stacked = true;
+      _rowHeight = m.form == CollectionForm.pane
+          ? text + 12 + buttons.height
+          : text;
+      return;
+    }
     final beside = buttons.isEmpty ? 0.0 : buttons.width + (m.over ? 24 : 16);
     final details = _part(HeroSlot.details);
     _stacked = false;
@@ -445,6 +490,9 @@ class RenderHeroSliver extends RenderSliver
   double _restTexts(Size title) {
     final m = _metrics;
     _side = m.side;
+    if (m.figured && m.form != CollectionForm.pane) {
+      return _restBesideFigure(title);
+    }
     final double extent;
     switch (m.form) {
       case CollectionForm.over:
@@ -485,6 +533,38 @@ class RenderHeroSliver extends RenderSliver
     return extent;
   }
 
+  /// The same for a page with a figure: it and the buttons stand beside the
+  /// cover, and on a phone the title and the details under it.
+  double _restBesideFigure(Size title) {
+    final m = _metrics;
+    final figure = _part(HeroSlot.figure)?.size.height ?? 0;
+    final buttons = _part(HeroSlot.row)?.size.height ?? 0;
+    final text = _part(HeroSlot.details)?.size.height ?? 0;
+    if (m.over) {
+      _figureTop = m.pictureTop + 6;
+      _buttonsTop = math.max(_foot - buttons, _figureTop + figure + 8);
+      _titleTop = math.max(_foot + 20, _buttonsTop + buttons + 8);
+      _rowTop = _detailsTop = _titleTop + title.height + 2;
+      return _detailsTop + text + 4;
+    }
+    _titleTop = m.pictureTop + 4;
+    _rowTop = _detailsTop = _titleTop + title.height + 4;
+    _figureTop = math.max(
+      _foot - buttons - 8 - figure,
+      _detailsTop + text + 12,
+    );
+    _buttonsTop = _figureTop + figure + 8;
+    return math.max(_foot, _buttonsTop + buttons) + 28;
+  }
+
+  /// How much of a part shows as it nears the bar, under which nothing but
+  /// the songs passes.
+  double _clearOfBar(double top) => segment(
+    top + _pull - _offset,
+    _metrics.barBottom - 30,
+    _metrics.barBottom,
+  );
+
   double _offset = 0;
   double _pull = 0;
 
@@ -502,22 +582,31 @@ class RenderHeroSliver extends RenderSliver
 
     final scrolled = _pull - _offset;
     // Beside the cover the texts leave before the button crosses them.
-    final shown = m.form == CollectionForm.side
-        ? 1 - segment(_ride, 0.4, 0.58)
-        : 1.0;
+    final shown = still || m.spans ? 1.0 : 1 - segment(_ride, 0.4, 0.58);
+    // Beside a figure the title waits at the bar while the rest passes it.
+    final beside = m.figured && !still;
+    double clear(double top) =>
+        beside ? math.min(shown, _clearOfBar(top)) : shown;
+    final aside = m.figured && m.over ? m.asideStart : m.textStart;
     if (_part(HeroSlot.details) case final details?) {
       _put(details, m.textStart, _detailsTop + scrolled);
-      _dataOf(details).opacity = shown;
+      _dataOf(details).opacity = m.over && beside
+          ? _clearOfBar(_detailsTop)
+          : clear(_detailsTop);
+    }
+    if (_part(HeroSlot.figure) case final figure?) {
+      _put(figure, aside, _figureTop + scrolled);
+      _dataOf(figure).opacity = clear(_figureTop);
     }
     if (_part(HeroSlot.row) case final row?) {
       _put(
         row,
         _stacked
-            ? m.textStart
+            ? aside
             : m.textStart + m.textWidth + (m.over ? 4 : 0) - row.size.width,
         _buttonsTop + scrolled,
       );
-      _dataOf(row).opacity = shown;
+      _dataOf(row).opacity = clear(_buttonsTop);
     }
     if (_part(HeroSlot.leading) case final leading?) {
       _put(leading, m.barStart, m.barCenter - leading.size.height / 2);
@@ -553,13 +642,18 @@ class RenderHeroSliver extends RenderSliver
     final room = math.max(0.0, end - start);
     var docked = 0.0;
     if (_part(HeroSlot.title) case final title?) {
+      _dataOf(title).opacity = m.figured && !still && !_titleTravels
+          ? _clearOfBar(_titleTop)
+          : 1;
       if (still) {
         _put(title, m.textStart, _titleTop);
         docked = 1;
       } else if (_titleTravels) {
         final rest = _titleTop + title.size.height / 2;
         final run = rest - m.barCenter;
-        docked = smooth((_offset - run + _titleRun) / _titleRun);
+        // A title right under the bar has less of a way to go.
+        final runway = math.max(1.0, math.min(_titleRun, run));
+        docked = smooth((_offset - run + runway) / runway);
         final scale = mix(
           1,
           math.min(1, HeroMetrics.dockedTitleSize / _titleSize),
@@ -620,8 +714,8 @@ class RenderHeroSliver extends RenderSliver
   Offset get _mainRest {
     final m = _metrics;
     final left = m.left;
-    if (!m.over) {
-      final place = HeroMetrics.buttonPlace(_kind);
+    if (!m.spans) {
+      final place = m.buttonPlace(_kind);
       return Offset(left + _side * place.dx, m.pictureTop + _side * place.dy);
     }
     final radius = m.buttonRadius(_kind);
@@ -654,13 +748,13 @@ class RenderHeroSliver extends RenderSliver
     final dockFoot = m.barCenter + small / 2;
     final along = _along = (offset / (_foot - dockFoot)).clamp(0.0, 1.0);
     // Pulled down, a cover across the screen grows; the others move.
-    final grown = m.over ? pull : 0.0;
+    final grown = m.spans ? pull : 0.0;
     final top =
         mix(m.pictureTop, m.barCenter - small / 2, along) + pull - grown;
     final foot = math.max(dockFoot, _foot - offset + pull);
     final side = foot - top;
     // Beside its title it clears the back button before it reaches the bar.
-    final across = m.over ? along : 1 - math.pow(1 - along, 4).toDouble();
+    final across = m.spans ? along : 1 - math.pow(1 - along, 4).toDouble();
     final x = mix(m.left, m.barStart + m.backSlot + 4, across) - grown / 2;
     _pictureEnd = x + side;
 
@@ -671,14 +765,14 @@ class RenderHeroSliver extends RenderSliver
     final dock = _mainDock;
     final ride = _ride = (offset / (rest.dy - dock.dy)).clamp(0.0, 1.0);
     final Offset center;
-    if (m.over) {
+    if (m.spans) {
       center = Offset(
         mix(rest.dx, dock.dx, smooth(ride)) + pull * 0.3,
         math.max(dock.dy, rest.dy - offset + pull),
       );
     } else {
       // It stays on the shrinking cover, then crosses to the bar's end.
-      final place = HeroMetrics.buttonPlace(kind);
+      final place = m.buttonPlace(kind);
       final cross = smooth(segment(ride, 0.6, 1));
       center = Offset(
         mix(x + side * place.dx, dock.dx, cross),
@@ -762,9 +856,11 @@ class RenderHeroSliver extends RenderSliver
   bool _shows(HeroSlot slot, RenderBox child) {
     if (_dataOf(child).opacity <= 0) return false;
     final hidden = _metrics.barBottom;
+    double foot(double top) => top + child.size.height - _offset + _pull;
     return switch (slot) {
-      HeroSlot.details ||
-      HeroSlot.row => _rowTop + _rowHeight - _offset + _pull > hidden,
+      HeroSlot.details => foot(_detailsTop) > hidden,
+      HeroSlot.row => foot(_buttonsTop) > hidden,
+      HeroSlot.figure => foot(_figureTop) > hidden,
       HeroSlot.title =>
         _titleTravels || _titleTop + child.size.height - _offset > hidden,
       _ => true,
@@ -776,10 +872,11 @@ class RenderHeroSliver extends RenderSliver
     if (geometry?.visible != true) return;
     _paintPart(context, offset, HeroSlot.details);
     _paintPart(context, offset, HeroSlot.row);
+    _paintPart(context, offset, HeroSlot.figure);
     if (!_titleTravels) _paintPart(context, offset, HeroSlot.title);
     if (_bar > 0) _paintBar(context.canvas, offset);
     _paintPicture(context, offset);
-    if (_metrics.over && _bar < 1) {
+    if (_metrics.spans && _bar < 1) {
       // The clock and the icons beside it stay readable on any cover.
       final shade = offset & Size(_width, _metrics.statusBar + 28);
       context.canvas.drawRect(

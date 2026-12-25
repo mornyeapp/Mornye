@@ -27,6 +27,7 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_details.dart';
+import 'package:mornye/widgets/podcasts/show_episodes.dart' show ShowEpisodeRow;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -314,7 +315,7 @@ void main() {
     expect(find.byType(DesktopMediaRow), findsNothing);
   });
 
-  testWidgets('Material on a computer keeps its cards', (tester) async {
+  testWidgets('Material on a computer has rows of its own', (tester) async {
     debugDesktopPlatformOverride = true;
     addTearDown(() => debugDesktopPlatformOverride = null);
     await _pump(
@@ -322,7 +323,8 @@ void main() {
       const PodcastShowScreen(feedUrl: _feedUrl),
       mornye: false,
     );
-    expect(find.byType(TrackCard), findsNWidgets(3));
+    expect(find.byType(ShowEpisodeRow), findsNWidgets(3));
+    expect(find.byType(TrackCard), findsNothing);
     expect(find.byType(DesktopMediaRow), findsNothing);
   });
 }

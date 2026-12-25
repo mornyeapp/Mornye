@@ -11243,5 +11243,20 @@
   "linkDesktopPairRequestReplaces": "{name} zaten bu kimlikle eşleştirilmiş. İzin verirseniz eski eşleştirmenin yerini yenisi alır; bu istek başka bir cihazdan geliyorsa {name} cihazının yeniden eşleştirilmesi gerekir.",
   "linkDesktopPairRequestAllow": "İzin ver",
   "linkDesktopPairRequestDeny": "Reddet",
-  "linkDesktopPairRequestGone": "Bu istek artık beklemiyor."
+  "linkDesktopPairRequestGone": "Bu istek artık beklemiyor.",
+  "audiobookTimeLong": "{time} sürüyor",
+  "audiobookTimeInAll": "Toplam {time}",
+  "audiobookChapterOf": "Bölüm {number} / {count}",
+  "audiobookChapterCount": "{count, plural, =1{1 bölüm} other{{count} bölüm}}",
+  "audiobookChaptersTo": "1 ile {number} arası bölümler",
+  "audiobookBackTo": "Geri dön: {time}",
+  "audiobookAuthorReads": "{author}, yazarın kendi sesinden",
+  "audiobookAuthorReadBy": "{author}, okuyan {name}",
+  "audiobookAlreadyMarked": "Burada zaten yer imi var",
+  "audiobookBookmarksHint": "Bu kitapta bir yeri saklamak için yer imi düğmesine dokunun.",
+  "podcastNewEpisodesCount": "{count, plural, =1{1 yeni bölüm} other{{count} yeni bölüm}}",
+  "podcastGoOnWith": "Devam et: {title}",
+  "podcastNextEpisode": "Sıradaki: {title}",
+  "podcastNothingNew": "Yeni bir şey yok. Hepsini dinlediniz.",
+  "podcastDownloadsHere": "İndirdiğiniz bölümler burada görünür."
 }

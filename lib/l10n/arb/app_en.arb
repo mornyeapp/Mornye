@@ -9066,6 +9066,37 @@
       }
     }
   },
+  "podcastNewEpisodesCount": "{count, plural, =1{1 new episode} other{{count} new episodes}}",
+  "@podcastNewEpisodesCount": {
+    "description": "Large beside a show's cover: how many new episodes it has. The number stands in larger type than the words",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastGoOnWith": "Go on with {title}",
+  "@podcastGoOnWith": {
+    "description": "Under a show's title: plays the episode the listener has started",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastNextEpisode": "Next: {title}",
+  "@podcastNextEpisode": {
+    "description": "Under a show's title: plays the episode that comes next",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastNothingNew": "Nothing new. You have heard it all.",
+  "@podcastNothingNew": {"description": "Shown in place of a show's new episodes when there are none"},
+  "podcastDownloadsHere": "Episodes you download show up here.",
+  "@podcastDownloadsHere": {"description": "Shown in place of a show's downloaded episodes when there are none"},
   "podcastShowNewLabel": "{title}, {count, plural, =1{1 new episode} other{{count} new episodes}}",
   "@podcastShowNewLabel": {
     "description": "Screen reader label of a show cover that has new episodes",
@@ -18677,6 +18708,88 @@
   "@audiobookBookGone": {"description": "Shown when an audiobook page opens for a book that was removed"},
   "audiobookOpenBook": "Open book",
   "@audiobookOpenBook": {"description": "Menu action: open an audiobook's page"},
+  "audiobookTimeLong": "{time} long",
+  "@audiobookTimeLong": {
+    "description": "Large beside a book's cover before it is started: how long the book takes, such as 9 h 38 min long. The time stands in larger type than the words around it",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "audiobookTimeInAll": "{time} in all",
+  "@audiobookTimeInAll": {
+    "description": "Small line under a book's chapters: the length of the whole book, such as 6 h 49 min in all",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "audiobookChapterOf": "Chapter {number} of {count}",
+  "@audiobookChapterOf": {
+    "description": "Which chapter of a book the listener is in",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "audiobookChapterCount": "{count, plural, =1{1 chapter} other{{count} chapters}}",
+  "@audiobookChapterCount": {
+    "description": "How many chapters a book has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "audiobookChaptersTo": "Chapters 1 to {number}",
+  "@audiobookChaptersTo": {
+    "description": "Row that stands for the chapters already heard, from the first to this one",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "audiobookBackTo": "Back to {time}",
+  "@audiobookBackTo": {
+    "description": "Button shown for a few seconds after a jump in a book: returns to the place before it, given as a clock such as 3:25:42",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "audiobookAuthorReads": "{author}, read by the author",
+  "@audiobookAuthorReads": {
+    "description": "Line under a book's title when its author also reads it",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "audiobookAuthorReadBy": "{author}, read by {name}",
+  "@audiobookAuthorReadBy": {
+    "description": "Line under a book's title: its author and its narrator",
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "audiobookAlreadyMarked": "Already marked here",
+  "@audiobookAlreadyMarked": {"description": "Message when a bookmark is added where the book has one already"},
+  "audiobookBookmarksHint": "Tap the bookmark button to keep a place in this book.",
+  "@audiobookBookmarksHint": {"description": "Shown in place of a book's bookmarks while it has none"},
   "audiobookHoursMinutes": "{hours} h {minutes} min",
   "@audiobookHoursMinutes": {
     "description": "A length of hours and minutes, such as 3 h 12 min",

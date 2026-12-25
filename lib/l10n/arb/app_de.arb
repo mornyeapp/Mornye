@@ -10983,5 +10983,20 @@
   "linkDesktopPairRequestReplaces": "Mit dieser ID ist bereits {name} gekoppelt. Wenn du die Anfrage erlaubst, ersetzt sie diese Kopplung. Kommt sie von einem anderen Gerät, muss {name} neu gekoppelt werden.",
   "linkDesktopPairRequestAllow": "Erlauben",
   "linkDesktopPairRequestDeny": "Ablehnen",
-  "linkDesktopPairRequestGone": "Die Anfrage ist nicht mehr offen."
+  "linkDesktopPairRequestGone": "Die Anfrage ist nicht mehr offen.",
+  "audiobookTimeLong": "{time} lang",
+  "audiobookTimeInAll": "{time} insgesamt",
+  "audiobookChapterOf": "Kapitel {number} von {count}",
+  "audiobookChapterCount": "{count, plural, =1{1 Kapitel} other{{count} Kapitel}}",
+  "audiobookChaptersTo": "Kapitel 1 bis {number}",
+  "audiobookBackTo": "Zurück zu {time}",
+  "audiobookAuthorReads": "{author}, vom Autor gelesen",
+  "audiobookAuthorReadBy": "{author}, gelesen von {name}",
+  "audiobookAlreadyMarked": "Hier ist schon ein Lesezeichen",
+  "audiobookBookmarksHint": "Tippe auf die Lesezeichen-Taste, um dir eine Stelle in diesem Buch zu merken.",
+  "podcastNewEpisodesCount": "{count, plural, =1{1 neue Folge} other{{count} neue Folgen}}",
+  "podcastGoOnWith": "Weiter mit {title}",
+  "podcastNextEpisode": "Als Nächstes: {title}",
+  "podcastNothingNew": "Nichts Neues. Du hast alles gehört.",
+  "podcastDownloadsHere": "Geladene Folgen erscheinen hier."
 }

@@ -23,6 +23,7 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/radio/media_wall.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/spoken/spoken_rows.dart' show SpokenRow;
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' show Database;
@@ -338,11 +339,12 @@ void main() {
     expect(find.byType(DesktopMediaRow), findsNothing);
   });
 
-  testWidgets('Material on a computer keeps its cards', (tester) async {
+  testWidgets('Material on a computer has rows of its own', (tester) async {
     debugDesktopPlatformOverride = true;
     addTearDown(() => debugDesktopPlatformOverride = null);
     await _pump(tester, AudiobookScreen(bookId: _book.id), mornye: false);
-    expect(find.byType(TrackCard), findsNWidgets(3));
+    expect(find.byType(SpokenRow), findsNWidgets(3));
+    expect(find.byType(TrackCard), findsNothing);
     expect(find.byType(DesktopMediaRow), findsNothing);
   });
 }

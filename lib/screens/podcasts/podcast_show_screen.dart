@@ -5,8 +5,10 @@ import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/podcast_episode_sort_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -19,6 +21,10 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart'
+    show collectionListMargin;
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -28,6 +34,7 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
@@ -36,6 +43,10 @@ import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
 import 'package:mornye/widgets/podcasts/podcast_selection_bar.dart';
+import 'package:mornye/widgets/podcasts/show_episodes.dart';
+import 'package:mornye/widgets/podcasts/show_placeholder.dart';
+import 'package:mornye/widgets/spoken/spoken_now.dart';
+import 'package:mornye/widgets/spoken/spoken_parts.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 import 'package:url_launcher/url_launcher.dart';
@@ -109,6 +120,11 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         SelectionModeMixin<PodcastShowScreen>,
         CollapsingHeaderScrollMixin<PodcastShowScreen> {
   PodcastEpisodeFilter _filter = PodcastEpisodeFilter.all;
+
+  /// Only the episodes the page opened with as new, which the page with the
+  /// large cover offers beside the filters.
+  bool _onlyNew = false;
+  bool _switched = false;
   final _backdrop = CollectionBackdrop();
   final _rows = CatalogTrackSelection<PodcastEpisodeView>((view, _) => view.id);
   ({
@@ -117,10 +133,12 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     PodcastEpisodesQuery query,
     String? linkedId,
     bool subscribed,
+    bool onlyNew,
   })?
   _inputs;
   List<PodcastEpisodeView> _visible = const [];
   PodcastEpisodeView? _target;
+  int _downloaded = 0;
 
   /// The episodes new when the page opened or found by a refresh here, kept
   /// after it clears them.
@@ -218,17 +236,25 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       query: query,
       linkedId: linkedId,
       subscribed: subscribed,
+      onlyNew: _onlyNew && collectionHeroLayout(context),
     );
     // Selections change much more often than the feed or its order.
     if (_inputs != inputs) {
       if (_inputs?.query.showId != show.id) _newIds = null;
       _inputs = inputs;
       if (subscribed && episodes.hasValue) _noteNew(show.id, all);
+      _downloaded = all.where((view) => view.isDownloaded).length;
       _target = linkedId == null
           ? podcastPlayTarget(all, sort: query.sort)
           : all.where((view) => view.id == linkedId).firstOrNull;
       _visible = subscribed ? listed.value ?? const [] : query.arrange(all);
-      if (linkedId != null &&
+      if (inputs.onlyNew) {
+        final newIds = _newIds ?? const <String>{};
+        _visible = [
+          for (final view in _visible)
+            if (newIds.contains(view.id)) view,
+        ];
+      } else if (linkedId != null &&
           _filter == PodcastEpisodeFilter.all &&
           query.sort == PodcastEpisodeSort.newest) {
         final index = _visible.indexWhere((view) => view.id == linkedId);
@@ -279,18 +305,20 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
 
   /// While the followed shows or the feed load: the page header and rows
   /// shaped like the episodes to come.
-  Widget _placeholderPage(BuildContext context) => Scaffold(
-    key: const ValueKey('show-placeholder'),
-    body: CustomScrollView(
-      physics: const NeverScrollableScrollPhysics(),
-      slivers: [
-        AppSliverHeader.page(title: ''),
-        const SliverToBoxAdapter(
-          child: TrackListSkeleton(itemCount: 8, showCoverHeader: true),
-        ),
-      ],
-    ),
-  );
+  Widget _placeholderPage(BuildContext context) => collectionHeroLayout(context)
+      ? const ShowPlaceholder(key: ValueKey('show-placeholder'))
+      : Scaffold(
+          key: const ValueKey('show-placeholder'),
+          body: CustomScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            slivers: [
+              AppSliverHeader.page(title: ''),
+              const SliverToBoxAdapter(
+                child: TrackListSkeleton(itemCount: 8, showCoverHeader: true),
+              ),
+            ],
+          ),
+        );
 
   Widget _errorPage(
     BuildContext context,
@@ -319,6 +347,20 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final ids = _rows.ids;
+    if (collectionHeroLayout(context)) {
+      return DesktopListScope(
+        onSelectAll: ids.isEmpty ? null : () => selectAll(ids),
+        onClearSelection: isSelectionMode ? exitSelectionMode : null,
+        child: _heroPage(
+          context,
+          show: show,
+          followed: followed,
+          episodeCount: episodeCount,
+          listed: listed,
+          feed: feed,
+        ),
+      );
+    }
     return DesktopListScope(
       onSelectAll: ids.isEmpty ? null : () => selectAll(ids),
       onClearSelection: isSelectionMode ? exitSelectionMode : null,
@@ -363,6 +405,352 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           const NavBarSliverSpacer(),
         ],
       ),
+    );
+  }
+
+  /// The page in the Material style: how many episodes are new beside the
+  /// cover, then the episodes under the months they came out in.
+  Widget _heroPage(
+    BuildContext context, {
+    required PodcastShow show,
+    required bool followed,
+    required int episodeCount,
+    required AsyncValue<List<PodcastEpisodeView>> listed,
+    PodcastFeed? feed,
+  }) {
+    final pane = collectionFormOf(context) == CollectionForm.pane;
+    final margin = EdgeInsets.symmetric(horizontal: collectionListMargin);
+    final chips = _chips(context, followed: followed);
+    return CollectionScaffold(
+      scrollController: scrollController,
+      isSelectionMode: isSelectionMode,
+      onExitSelectionMode: exitSelectionMode,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      rowsHoldPlayer: true,
+      selectionBarBuilder: isSelectionMode
+          ? _selectionBarBuilder(_visible, followed: followed)
+          : null,
+      appBar: _heroHeader(
+        context,
+        show: show,
+        followed: followed,
+        episodeCount: episodeCount,
+        feed: feed,
+        pane: pane,
+      ),
+      slivers: [
+        if (pane)
+          SpokenPaneHead(
+            key: const ValueKey('podcast-head'),
+            child: Padding(
+              padding: margin,
+              child: SizedBox(
+                height: SpokenChips.height,
+                child: Row(
+                  spacing: 16,
+                  children: [
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => _figure(
+                          context,
+                          episodeCount,
+                          size: 32,
+                          short: constraints.maxWidth < 280,
+                        ),
+                      ),
+                    ),
+                    ?chips,
+                  ],
+                ),
+              ),
+            ),
+          )
+        else if (chips != null)
+          SliverToBoxAdapter(
+            key: const ValueKey('podcast-head'),
+            child: Padding(
+              padding: margin.copyWith(top: 6),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: chips,
+              ),
+            ),
+          ),
+        ...fadeLoadedState(
+          context,
+          _heroEpisodes(context, show, followed, listed),
+          loading: !listed.hasValue && !listed.hasError,
+          key: const ValueKey('podcast-episodes-state'),
+        ),
+      ],
+    );
+  }
+
+  void _choose(PodcastEpisodeFilter filter, {bool onlyNew = false}) =>
+      setState(() {
+        _filter = filter;
+        _onlyNew = onlyNew;
+        _switched = true;
+      });
+
+  /// All, New and Downloaded, and Not played once the menu chose it. Null
+  /// where there is nothing to choose from, as for a show not followed.
+  Widget? _chips(BuildContext context, {required bool followed}) {
+    final l10n = context.l10n;
+    final chips = <SpokenChip<(PodcastEpisodeFilter, bool)>>[
+      (
+        value: (PodcastEpisodeFilter.all, false),
+        label: l10n.libraryFilterAll,
+        count: null,
+      ),
+      if (followed)
+        (
+          value: (PodcastEpisodeFilter.all, true),
+          label: l10n.podcastNew,
+          count: _newIds?.length ?? 0,
+        ),
+      if (_filter == PodcastEpisodeFilter.unplayed)
+        (
+          value: (PodcastEpisodeFilter.unplayed, false),
+          label: l10n.podcastFilterUnplayed,
+          count: null,
+        ),
+      if (followed)
+        (
+          value: (PodcastEpisodeFilter.downloaded, false),
+          label: l10n.podcastFilterDownloaded,
+          count: _downloaded,
+        ),
+    ];
+    if (chips.length < 2) return null;
+    return SpokenChips(
+      chips: chips,
+      selected: (_filter, _onlyNew),
+      onSelected: (choice) => _choose(choice.$1, onlyNew: choice.$2),
+    );
+  }
+
+  /// How many episodes are new, or how many there are.
+  Widget _figure(
+    BuildContext context,
+    int episodeCount, {
+    double size = 34,
+    bool short = false,
+  }) {
+    final l10n = context.l10n;
+    final fresh = _newIds?.length ?? 0;
+    final count = splitCount(
+      fresh == 0
+          ? l10n.podcastEpisodeCount(episodeCount)
+          : short
+          ? l10n.podcastNewCount(fresh)
+          : l10n.podcastNewEpisodesCount(fresh),
+    );
+    return SpokenFigure(
+      before: count.before,
+      value: [count.number],
+      after: count.after,
+      size: size,
+      phoneSize: 60,
+    );
+  }
+
+  List<Widget> _heroEpisodes(
+    BuildContext context,
+    PodcastShow show,
+    bool followed,
+    AsyncValue<List<PodcastEpisodeView>> listed,
+  ) {
+    final l10n = context.l10n;
+    final all = _filter == PodcastEpisodeFilter.all && !_onlyNew;
+    if (!listed.hasValue || _visible.isEmpty && all) {
+      return _episodes(context, show, followed, listed);
+    }
+    if (_visible.isEmpty) {
+      final (icon, text) = _onlyNew
+          ? (Icons.done_all, l10n.podcastNothingNew)
+          : _filter == PodcastEpisodeFilter.downloaded
+          ? (Icons.download_outlined, l10n.podcastDownloadsHere)
+          : (Icons.done_all, l10n.podcastFilterUnplayedEmpty);
+      return [
+        SpokenFade(
+          key: ValueKey((_filter, _onlyNew)),
+          fades: _switched,
+          sliver: SliverToBoxAdapter(
+            child: SpokenEmpty(icon: icon, text: text),
+          ),
+        ),
+      ];
+    }
+    final ids = _rows.ids;
+    return [
+      SpokenFade(
+        key: ValueKey((_filter, _onlyNew)),
+        fades: _switched,
+        sliver: ShowEpisodeRows(
+          views: _visible,
+          newIds: followed ? _newIds ?? const {} : const {},
+          canDownload: followed,
+          speed: ref.watch(spokenSpeedProvider(show.id)),
+          linkedId: _inputs?.linkedId,
+          wrap: slideSelectRow,
+          selectionOf: (id) => PodcastEpisodeSelection(
+            active: isSelectionMode,
+            selected: selectedIds.contains(id),
+            onStart: () => enterSelectionMode(id),
+            onTap: () => isDesktopPlatform
+                ? _desktopSelectionClick(id, ids)
+                : toggleSelection(id),
+            onHold: () => holdToSelect(id),
+            onModifierClick: (kind) => applyDesktopClick(id, kind, ids),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  AlbumDetailHeader _heroHeader(
+    BuildContext context, {
+    required PodcastShow show,
+    required bool followed,
+    required int episodeCount,
+    required bool pane,
+    PodcastFeed? feed,
+  }) {
+    final l10n = context.l10n;
+    final image = show.imageUrl;
+    final hasImage = image != null && image.startsWith('http');
+    final author = show.author.trim();
+    final target = _target;
+    // One of the show's episodes is in the player.
+    final current = ref.watch(
+      currentMediaItemProvider.select((item) {
+        final now = item.value;
+        return now != null &&
+            mediaKindOf(now) == MediaKind.episode &&
+            mediaCollectionOf(now) == show.id;
+      }),
+    );
+    final playing = current && ref.watch(playbackPlayingProvider);
+    final about = show.description.trim();
+    final started = target?.isInProgress ?? false;
+    void play() {
+      if (current) {
+        ignorePodcastFuture(
+          ref.read(musicPlayerControllerProvider).togglePlayPause(playing),
+        );
+      } else if (target != null) {
+        _play(target, _visible);
+      }
+    }
+
+    final onFollow = _busy
+        ? null
+        : followed
+        ? () => ignorePodcastFuture(_confirmUnfollow(show))
+        : feed == null
+        ? null
+        : () => ignorePodcastFuture(_follow(feed));
+    return AlbumDetailHeader(
+      title: show.title,
+      hero: HeroPictureKind.cover,
+      heroFigure: _figure(context, episodeCount),
+      columnNames: pane,
+      expandedHeight: 0,
+      showTitleInAppBar: false,
+      showTitleListenable: showTitleNotifier,
+      background: _background(context, image),
+      paletteSource: hasImage ? image : null,
+      blurAndScrimBackground: hasImage,
+      coverBuilder: (context, size) => PodcastArtwork(
+        key: const ValueKey('show-cover'),
+        url: image,
+        size: size,
+        borderRadius: BorderRadius.zero,
+      ),
+      subtitle: author.isEmpty
+          ? null
+          : Builder(
+              builder: (header) => Text(
+                author,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: materialHeaderSubtitleStyle(header),
+              ),
+            ),
+      meta: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (about.isNotEmpty) SpokenAbout(title: show.title, text: about),
+          if (target != null && !current)
+            _GoOn(
+              title: target.episode.title,
+              started: started,
+              onPressed: play,
+            ),
+        ],
+      ),
+      actions: Builder(
+        builder: (context) {
+          if (HeroScope.placeOf(context) == HeroPlace.corner) {
+            return HeroMainButton(
+              icon: playing ? Icons.pause : Icons.play_arrow,
+              label: playing
+                  ? l10n.actionPause
+                  : current || started
+                  ? l10n.actionResume
+                  : l10n.tooltipPlay,
+              playing: playing,
+              onPressed: current || target != null ? play : null,
+            );
+          }
+          final scheme = Theme.of(context).colorScheme;
+          final label = followed ? l10n.podcastFollowing : l10n.podcastFollow;
+          return SpokenTools(
+            width: 120,
+            children: [
+              SpokenPill(
+                key: const ValueKey('podcast-follow'),
+                label: label,
+                selected: followed,
+                fill: followed ? scheme.primaryContainer : scheme.primary,
+                ink: followed ? scheme.onPrimaryContainer : scheme.onPrimary,
+                onPressed: onFollow,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: 12,
+                      end: 16,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 6,
+                      children: [
+                        GlyphSwap(
+                          value: followed,
+                          child: AppIcon(
+                            followed ? Icons.check : Icons.add,
+                            size: 20,
+                          ),
+                        ),
+                        Text(label),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+      appBarActions: [
+        HeaderShareMore(
+          onShare: () => _share(show),
+          onMore: (button) => _showMenu(button, show, followed),
+        ),
+      ],
     );
   }
 
@@ -556,6 +944,23 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     ];
   }
 
+  Widget _background(BuildContext context, String? image) {
+    final hasImage = image != null && image.startsWith('http');
+    final width = hasImage ? metadataBackdropCacheExtent(context) : null;
+    final empty = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return _backdrop.resolve(
+      context,
+      (image, width, empty),
+      () => hasImage
+          ? CachedCoverImage(
+              imageUrl: image,
+              fit: BoxFit.cover,
+              memCacheWidth: width,
+            )
+          : ColoredBox(color: empty),
+    );
+  }
+
   Widget _header(
     BuildContext context, {
     required PodcastShow show,
@@ -569,18 +974,6 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     final colorScheme = Theme.of(context).colorScheme;
     final image = show.imageUrl;
     final hasImage = image != null && image.startsWith('http');
-    final width = hasImage ? metadataBackdropCacheExtent(context) : null;
-    final background = _backdrop.resolve(
-      context,
-      (image, width, colorScheme.surfaceContainerHighest),
-      () => hasImage
-          ? CachedCoverImage(
-              imageUrl: image,
-              fit: BoxFit.cover,
-              memCacheWidth: width,
-            )
-          : ColoredBox(color: colorScheme.surfaceContainerHighest),
-    );
     final category = show.categories.firstOrNull;
     return AlbumDetailHeader(
       title: show.title,
@@ -589,7 +982,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       showTitleInAppBar: false,
       showTitleListenable: showTitleNotifier,
       backgroundColor: colorScheme.surface,
-      background: background,
+      background: _background(context, image),
       paletteSource: hasImage ? image : null,
       blurAndScrimBackground: hasImage,
       coverBuilder: (context, size) => PodcastArtwork(
@@ -690,7 +1083,9 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     setState(() => _busy = true);
     try {
       await ref.read(podcastsProvider.notifier).unfollow(show.id);
-      // Without the show there are no downloads, and the menu drops the choice.
+      // Without the show there are no downloads and nothing is new, and the
+      // page drops both choices.
+      _onlyNew = false;
       if (_filter == PodcastEpisodeFilter.downloaded) {
         _filter = PodcastEpisodeFilter.all;
       }
@@ -737,6 +1132,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
             label: l10n.podcastFilter,
             kind: MenuKind.hostedValue,
             value: switch (_filter) {
+              PodcastEpisodeFilter.all when _onlyNew => l10n.podcastNew,
               PodcastEpisodeFilter.all => l10n.podcastFilterAll,
               PodcastEpisodeFilter.unplayed => l10n.podcastFilterUnplayed,
               PodcastEpisodeFilter.downloaded => l10n.podcastFilterDownloaded,
@@ -840,7 +1236,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   Future<void> _showFilterMenu(BuildContext button, bool followed) async {
     if (!button.mounted) return;
     final l10n = context.l10n;
-    void pick(PodcastEpisodeFilter filter) => setState(() => _filter = filter);
+    void pick(PodcastEpisodeFilter filter) => _choose(filter);
     await showHeaderMenu(
       button,
       choiceTitle: l10n.podcastFilter,
@@ -849,7 +1245,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           ContextMenuAction(
             icon: Icons.list,
             label: l10n.podcastFilterAll,
-            checked: _filter == PodcastEpisodeFilter.all,
+            checked: _filter == PodcastEpisodeFilter.all && !_onlyNew,
             onSelected: () => pick(PodcastEpisodeFilter.all),
           ),
           ContextMenuAction(
@@ -868,6 +1264,63 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
             ),
         ],
       ],
+    );
+  }
+}
+
+/// Which episode Play goes on with, and another way to it.
+class _GoOn extends StatelessWidget {
+  const _GoOn({
+    required this.title,
+    required this.started,
+    required this.onPressed,
+  });
+
+  final String title;
+  final bool started;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ExpressivePressable.tracking(
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              AppIcon(
+                Icons.play_arrow_rounded,
+                size: 20,
+                color: scheme.primary,
+              ),
+              Flexible(
+                child: Text.rich(
+                  emphasized(
+                    started ? l10n.podcastGoOnWith : l10n.podcastNextEpisode,
+                    title,
+                    TextStyle(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

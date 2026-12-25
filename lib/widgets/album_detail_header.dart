@@ -113,6 +113,7 @@ class AlbumDetailHeader extends StatelessWidget {
     this.hero,
     this.heroPicture,
     this.heroPortrait,
+    this.heroFigure,
     this.columnNames = false,
   });
 
@@ -126,6 +127,9 @@ class AlbumDetailHeader extends StatelessWidget {
 
   /// A small picture before the wide cover's subtitle, as its artist.
   final Widget? heroPortrait;
+
+  /// See [CollectionHero.figure].
+  final Widget? heroFigure;
 
   /// Whether a computer's table with the names of its columns follows a
   /// large cover.
@@ -282,6 +286,7 @@ class AlbumDetailHeader extends StatelessWidget {
           barTitle: appBarTitle == title ? null : appBarTitle,
           picture: heroPicture ?? coverBuilder ?? (_, _) => background,
           portrait: heroPortrait,
+          figure: heroFigure,
           subtitle: subtitle,
           meta: meta,
           actions: actions,

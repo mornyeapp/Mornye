@@ -10937,5 +10937,20 @@
   "linkDesktopPairRequestReplaces": "このIDでは{name}がすでにペアリング済みです。許可すると、そのペアリングは置き換えられます。このリクエストが別のデバイスからのものだった場合、{name}はもう一度ペアリングする必要があります。",
   "linkDesktopPairRequestAllow": "許可",
   "linkDesktopPairRequestDeny": "拒否",
-  "linkDesktopPairRequestGone": "このリクエストはすでに終了しています。"
+  "linkDesktopPairRequestGone": "このリクエストはすでに終了しています。",
+  "audiobookTimeLong": "長さ {time}",
+  "audiobookTimeInAll": "全 {time}",
+  "audiobookChapterOf": "第{number}章 / 全{count}章",
+  "audiobookChapterCount": "{count, plural, other{全{count}章}}",
+  "audiobookChaptersTo": "第1章から第{number}章",
+  "audiobookBackTo": "{time} に戻る",
+  "audiobookAuthorReads": "{author}、著者による朗読",
+  "audiobookAuthorReadBy": "{author}、朗読：{name}",
+  "audiobookAlreadyMarked": "ここにはすでにブックマークがあります",
+  "audiobookBookmarksHint": "ブックマークボタンをタップすると、この本の好きな場所を残せます。",
+  "podcastNewEpisodesCount": "{count, plural, other{{count}件の新着エピソード}}",
+  "podcastGoOnWith": "続きから：{title}",
+  "podcastNextEpisode": "次：{title}",
+  "podcastNothingNew": "新着はありません。すべて聴き終えました。",
+  "podcastDownloadsHere": "ダウンロードしたエピソードがここに表示されます。"
 }
