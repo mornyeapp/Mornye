@@ -10532,6 +10532,16 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Подойдите ближе",
+  "recognizeCloserMessage": "Отсюда музыку плохо слышно.",
+  "recognizeCloserThanks": "Так намного лучше. Оставайтесь здесь.",
+  "recognizeStillListening": "Всё ещё слушаю…",
+  "recognizeStillListeningMessage": "Этот трек требует чуть больше времени.",
+  "recognizeKeptMessage": "Звук хранится, пока открыта эта страница. Отправьте его снова, когда появится подключение.",
+  "recognizeSendAgain": "Отправить снова",
+  "recognizeInLibrary": "В вашей медиатеке",
+  "recognizeNotInLibrary": "Ещё нет в вашей медиатеке",
+  "recognizeSaved": "Сохранено в «Недавно распознанные»",
   "collectionSuggestionsTitle": "Рекомендованные песни",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

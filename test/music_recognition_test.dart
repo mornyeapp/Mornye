@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/recognized_song.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/music_recognition_provider.dart';
 import 'package:mornye/screens/music_recognition_screen.dart';
+import 'package:mornye/screens/recognition/recognition_route.dart';
 import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -482,6 +484,59 @@ void main() {
       expect(mic.stops, 1);
     });
 
+    test('what was heard can be sent again after a failed request', () async {
+      await listen();
+      await feed(5);
+      await reply(const RecognitionFailed(RecognitionFailure.network));
+      expect(state().canSendAgain, isTrue);
+      expect(state().shape!.petals, isNotEmpty);
+
+      controller().sendAgain();
+      await flush();
+      expect(state().phase, RecognitionPhase.processing);
+      expect(recognizer.sentSeconds, [4, 5]);
+      expect(mic.stops, 1);
+      controller().sendAgain();
+      await flush();
+      expect(recognizer.requests, hasLength(2));
+
+      // No match for the whole of it: there is nothing left to try.
+      await reply(miss);
+      expect(state().phase, RecognitionPhase.noMatch);
+      expect(state().canSendAgain, isFalse);
+    });
+
+    test('there is nothing to send again without a sound', () async {
+      await listen();
+      await feed(4);
+      await reply(const RecognitionFailed(RecognitionFailure.network));
+      await controller().cancel();
+      controller().sendAgain();
+      await flush();
+      expect(state().phase, RecognitionPhase.idle);
+      expect(recognizer.requests, hasLength(1));
+
+      mic.failStart = true;
+      await listen();
+      expect(state().canSendAgain, isFalse);
+    });
+
+    test('the history keeps the shape a song drew', () async {
+      await listen();
+      await feed(4);
+      final shape = state().shape!;
+      expect(shape.petals.length, greaterThan(1));
+      await reply(RecognitionMatched(song(key: 'found')));
+      expect(state().song!.shape!.toJson(), shape.toJson());
+      expect(
+        container.read(recognitionHistoryProvider).single.shape!.toJson(),
+        shape.toJson(),
+      );
+      // The next song starts with a new drawing.
+      await listen();
+      expect(state().shape, isNull);
+    });
+
     test('cancel stops the microphone and the request', () async {
       await listen();
       await feed(5);
@@ -587,6 +642,7 @@ void main() {
                 library ?? FakeLibrary(),
               ),
               playbackPlayingProvider.overrideWith((ref) => false),
+              extensionProvider.overrideWith(_SearchExtension.new),
               if (!builtInPlayer)
                 playerUiEnabledProvider.overrideWithValue(false),
             ],
@@ -650,10 +706,22 @@ void main() {
           ),
         );
         await settle(tester);
-        expect(find.text('Found Song'), findsWidgets);
+        if (style == 'material') {
+          // The cover comes first, then the title word by word.
+          await settle(tester);
+          await settle(tester);
+          expect(
+            find.bySemanticsLabel('Found Song by Found Artist'),
+            findsOneWidget,
+          );
+          expect(find.byTooltip('Recently Identified'), findsOneWidget);
+          expect(find.text('Not in your Library yet'), findsOneWidget);
+        } else {
+          expect(find.text('Found Song'), findsWidgets);
+          expect(find.text('Recently Identified'), findsOneWidget);
+        }
         expect(find.text('Found Album'), findsOneWidget);
         expect(find.text('Open in Shazam'), findsOneWidget);
-        expect(find.text('Recently Identified'), findsOneWidget);
         expect(mic.stops, 1);
 
         await tester.tap(find.text('Search in Mornye'));
@@ -689,10 +757,8 @@ void main() {
           findsNothing,
         );
         // A phone keeps the message's room; Mornye closes it as before.
-        expect(
-          tester.getRect(find.text('Cancel')) == cancel,
-          style == 'material',
-        );
+        final now = tester.getRect(find.text('Cancel'));
+        expect((now.center - cancel.center).distance < .1, style == 'material');
         semantics.dispose();
       });
 
@@ -881,6 +947,315 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('moving page', () {
+    for (final still in [false, true]) {
+      final name = still ? ', reduced motion' : '';
+
+      testWidgets('back goes from a song to the list, the start and out$name', (
+        tester,
+      ) async {
+        final page = _MovingPage(tester);
+        await page.open(history: _heard(9), still: still);
+        expect(find.text("What's playing?"), findsOneWidget);
+        // The row holds what fits; the list holds them all, by day.
+        expect(find.text('Heard 2'), findsOneWidget);
+        expect(find.text('Heard 3'), findsNothing);
+
+        await page.tap(find.text('Show all'));
+        expect(find.text('Today'), findsOneWidget);
+        expect(find.text('Yesterday'), findsOneWidget);
+        expect(find.text("What's playing?"), findsNothing);
+        await tester.scrollUntilVisible(
+          find.text('Heard 7'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await page.wait();
+        final place = tester.getCenter(find.text('Heard 7'));
+
+        await page.tap(find.text('Heard 7'));
+        expect(find.bySemanticsLabel('Heard 7 by Artist 7'), findsOneWidget);
+        expect(find.text('Today'), findsNothing);
+
+        await page.back();
+        expect(tester.getCenter(find.text('Heard 7')), place);
+        await page.back();
+        expect(find.text("What's playing?"), findsOneWidget);
+        expect(page.popped, isEmpty);
+        await page.back();
+        expect(page.popped, [null]);
+        expect(find.byType(MusicRecognitionScreen), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a lost connection keeps the sound to send again$name', (
+        tester,
+      ) async {
+        final page = _MovingPage(tester);
+        await page.open(listens: true, still: still);
+        await page.hear(4);
+        await page.reply(const RecognitionFailed(RecognitionFailure.network));
+        expect(find.text('No connection'), findsOneWidget);
+        expect(find.text('Listen Again'), findsOneWidget);
+
+        await page.tap(find.text('Send Again'));
+        expect(find.text('Searching…'), findsOneWidget);
+        expect(page.mic.stops, 1);
+        await page.reply(RecognitionMatched(song()));
+        expect(find.bySemanticsLabel('Song by Artist'), findsOneWidget);
+        expect(find.text('Search in Mornye'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('music that is hard to hear asks to move closer', (
+      tester,
+    ) async {
+      final page = _MovingPage(tester);
+      await page.open(listens: true);
+      expect(find.text('Listening…'), findsOneWidget);
+      page.mic.audio!.add(Uint8List(recognitionBytesPerSecond * 3));
+      await page.wait();
+      expect(find.text('Move closer'), findsOneWidget);
+      page.mic.feed(1);
+      await page.wait();
+      expect(find.text('Listening…'), findsOneWidget);
+      expect(find.text('Much better. Stay here.'), findsOneWidget);
+      await page.back();
+      expect(page.mic.stops, 1);
+      expect(page.phase, RecognitionPhase.idle);
+    });
+
+    testWidgets('without an extension that searches, Shazam comes first', (
+      tester,
+    ) async {
+      final page = _MovingPage(tester);
+      await page.open(listens: true, searches: false);
+      await page.hear(4);
+      await page.reply(RecognitionMatched(song()));
+      expect(find.text('Saved in Recently Identified'), findsOneWidget);
+      expect(find.text('Search in Mornye'), findsNothing);
+      expect(find.text('Get extensions'), findsOneWidget);
+      expect(
+        tester.getSize(find.text('Open in Shazam')).height,
+        greaterThan(0),
+      );
+      expect(
+        tester.getCenter(find.text('Open in Shazam')).dy,
+        lessThan(tester.getCenter(find.text('Get extensions')).dy),
+      );
+    });
+
+    testWidgets('the song can be listened for again', (tester) async {
+      final page = _MovingPage(tester);
+      await page.open(listens: true);
+      await page.hear(4);
+      await page.reply(RecognitionMatched(song()));
+      await page.tap(find.text('Listen Again'));
+      expect(find.text('Listening…'), findsOneWidget);
+      expect(find.bySemanticsLabel('Song by Artist'), findsNothing);
+      expect(page.phase, RecognitionPhase.listening);
+      await page.tap(find.text('Cancel'));
+      expect(find.text("What's playing?"), findsOneWidget);
+    });
+
+    testWidgets('an emptied list leads back to the start', (tester) async {
+      final page = _MovingPage(tester);
+      await page.open(history: _heard(5));
+      await page.tap(find.text('Show all'));
+      await page.tap(findByTooltip('Clear identified songs'));
+      await page.tap(find.text('Clear').last);
+      expect(find.text("What's playing?"), findsOneWidget);
+      expect(find.text('Recently Identified'), findsNothing);
+      expect(page.container.read(recognitionHistoryProvider), isEmpty);
+    });
+
+    testWidgets('a second request keeps the page that is open', (tester) async {
+      final page = _MovingPage(tester);
+      await page.open();
+      final context = tester.element(find.byType(MusicRecognitionScreen));
+      expect(await openMusicRecognition(context), isNull);
+      await page.wait();
+      expect(find.byType(MusicRecognitionScreen), findsOneWidget);
+    });
+
+    for (final (name, size, scale) in [
+      ('a small phone with large type', const Size(320, 568), 2.0),
+      ('a phone on its side', const Size(740, 340), 1.0),
+      ('a tablet', const Size(1180, 820), 1.0),
+    ]) {
+      testWidgets('every page fits $name', (tester) async {
+        final page = _MovingPage(tester);
+        await page.open(history: _heard(9), size: size, textScale: scale);
+        expect(tester.takeException(), isNull);
+        await page.tap(find.text('Show all'));
+        expect(tester.takeException(), isNull);
+        await page.back();
+        await page.tap(find.bySemanticsLabel('Start listening'));
+        expect(tester.takeException(), isNull);
+        await page.hear(4);
+        await page.reply(const RecognitionFailed(RecognitionFailure.network));
+        expect(tester.takeException(), isNull);
+        await page.tap(find.text('Send Again'));
+        await page.reply(
+          RecognitionMatched(
+            song(
+              title: 'A long title that needs more than a single line',
+              artist: 'One Artist, Another Artist and a Third Artist',
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        await page.tap(find.text('Search in Mornye'));
+        expect(page.popped.single, startsWith('A long title'));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+}
+
+/// Identify Song on a phone in the Material style, opened from a button.
+class _MovingPage {
+  _MovingPage(this.tester);
+
+  final WidgetTester tester;
+  final mic = FakeMicrophone();
+  final recognizer = FakeRecognizer();
+  final popped = <String?>[];
+  late final ProviderContainer container;
+
+  Future<void> open({
+    List<RecognizedSong> history = const [],
+    RecognitionLibrary? library,
+    bool searches = true,
+    bool listens = false,
+    bool still = false,
+    double textScale = 1,
+    Size size = const Size(393, 852),
+  }) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    container = ProviderContainer(
+      overrides: [
+        recognitionMicrophoneProvider.overrideWithValue(mic),
+        musicRecognizerProvider.overrideWithValue(recognizer),
+        recognitionLibraryProvider.overrideWithValue(library ?? FakeLibrary()),
+        playbackPlayingProvider.overrideWith((ref) => false),
+        extensionProvider.overrideWith(
+          () => _SearchExtension(searches: searches),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    for (final song in history.reversed) {
+      unawaited(container.read(recognitionHistoryProvider.notifier).add(song));
+    }
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: still,
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topRight,
+              child: Builder(
+                builder: (context) => IconButton(
+                  icon: const Icon(Icons.mic),
+                  onPressed: () async => popped.add(
+                    await openMusicRecognition(
+                      context,
+                      listenOnOpen: listens,
+                      from: context,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tap(find.byIcon(Icons.mic));
+  }
+
+  Future<void> tap(Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pump();
+    await tester.tap(finder);
+    await wait();
+  }
+
+  /// Longer than any move of the page.
+  Future<void> wait() async {
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> hear(int seconds) async {
+    mic.feed(seconds);
+    await wait();
+  }
+
+  Future<void> reply(RecognitionResponse response) async {
+    recognizer.reply(response);
+    await wait();
+  }
+
+  Future<void> back() async {
+    await tester.binding.handlePopRoute();
+    await wait();
+  }
+
+  RecognitionPhase get phase => container.read(musicRecognitionProvider).phase;
+}
+
+/// [count] songs, a day between each two.
+List<RecognizedSong> _heard(int count) => [
+  for (var i = 0; i < count; i++)
+    RecognizedSong(
+      key: 'k$i',
+      title: 'Heard $i',
+      artist: 'Artist $i',
+      recognizedAt: DateTime.now().subtract(Duration(days: i)),
+    ),
+];
+
+class _SearchExtension extends ExtensionNotifier {
+  _SearchExtension({this.searches = true});
+
+  final bool searches;
+
+  @override
+  ExtensionState build() => ExtensionState(
+    isInitialized: true,
+    extensions: searches ? _extensions : const [],
+  );
+
+  static const _extensions = [
+    Extension(
+      id: 'example',
+      name: 'example',
+      displayName: 'Example',
+      version: '1.0.0',
+      description: '',
+      enabled: true,
+      status: 'loaded',
+      searchBehavior: SearchBehavior(enabled: true),
+    ),
+  ];
 }
 
 /// Pumps a fixed time; listening indicators animate without end.

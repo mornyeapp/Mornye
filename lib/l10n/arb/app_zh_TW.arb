@@ -10557,6 +10557,16 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "請靠近一點",
+  "recognizeCloserMessage": "從這裡很難聽清楚音樂。",
+  "recognizeCloserThanks": "好多了，請留在這裡。",
+  "recognizeStillListening": "仍在聆聽…",
+  "recognizeStillListeningMessage": "這首歌需要多一點時間。",
+  "recognizeKeptMessage": "此頁面開啟期間會保留錄音。恢復連線後請重新傳送。",
+  "recognizeSendAgain": "重新傳送",
+  "recognizeInLibrary": "已在音樂庫中",
+  "recognizeNotInLibrary": "尚未加入音樂庫",
+  "recognizeSaved": "已儲存到「最近辨識的歌曲」",
   "collectionSuggestionsTitle": "推薦歌曲",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

@@ -1345,6 +1345,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
           ],
           if (!hasText)
             AppIconButton(
+              key: _microphoneKey,
               icon: const AppIcon.adaptive(Icons.mic),
               onPressed: _openMusicRecognition,
               tooltip: context.l10n.recognizeSearchTooltip,
@@ -1358,9 +1359,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   /// Identifies a song nearby; searches for it when it is not in Mornye.
   Future<void> _openMusicRecognition() async {
     _searchFocusNode.unfocus();
-    final query = await pushPage<String>(
+    final query = await openMusicRecognition(
       context,
-      (_) => const MusicRecognitionScreen(),
+      from: _microphoneKey.currentContext,
     );
     if (!mounted || query == null || query.trim().isEmpty) return;
     _urlController.text = query;

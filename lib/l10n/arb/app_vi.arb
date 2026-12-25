@@ -10578,6 +10578,16 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Lại gần hơn",
+  "recognizeCloserMessage": "Ở đây khó nghe rõ nhạc.",
+  "recognizeCloserThanks": "Tốt hơn nhiều. Cứ ở đây nhé.",
+  "recognizeStillListening": "Vẫn đang nghe…",
+  "recognizeStillListeningMessage": "Bài này cần thêm chút thời gian.",
+  "recognizeKeptMessage": "Âm thanh được giữ lại khi trang này còn mở. Hãy gửi lại khi bạn có mạng trở lại.",
+  "recognizeSendAgain": "Gửi lại",
+  "recognizeInLibrary": "Có trong Thư viện của bạn",
+  "recognizeNotInLibrary": "Chưa có trong Thư viện của bạn",
+  "recognizeSaved": "Đã lưu trong Mới nhận diện",
   "collectionSuggestionsTitle": "Bài hát được đề xuất",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

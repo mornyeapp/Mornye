@@ -10206,134 +10206,144 @@
   "@playlistImportFailed": {
     "description": "Snackbar when reading or parsing an imported playlist file fails"
   },
-  "recognizeTitle": "Identify Song",
+  "recognizeTitle": "Identificar música",
   "@recognizeTitle": {
     "description": "Title of the screen that identifies a song playing nearby through the microphone (keep short)"
   },
-  "recognizeSearchTooltip": "Identify a song playing nearby",
+  "recognizeSearchTooltip": "Identificar uma música tocando por perto",
   "@recognizeSearchTooltip": {
     "description": "Tooltip of the microphone button in the search field that opens song identification"
   },
-  "recognizeIdleTitle": "What's playing?",
+  "recognizeIdleTitle": "O que está tocando?",
   "@recognizeIdleTitle": {
     "description": "Headline of the song identification screen before listening starts"
   },
-  "recognizeIdleMessage": "Hold your device near the music, then tap to listen.",
+  "recognizeIdleMessage": "Aproxime o dispositivo da música e toque para ouvir.",
   "@recognizeIdleMessage": {
     "description": "Hint under the headline before listening starts"
   },
-  "recognizeStartListening": "Start listening",
+  "recognizeStartListening": "Começar a ouvir",
   "@recognizeStartListening": {
     "description": "Accessible name of the large microphone button that starts listening"
   },
-  "recognizeServiceNote": "A sound fingerprint is sent to Shazam to find the song. The recording stays on your device.",
+  "recognizeServiceNote": "Uma impressão digital do som é enviada ao Shazam para encontrar a música. A gravação fica no seu dispositivo.",
   "@recognizeServiceNote": {
     "description": "Privacy note on the identification screen; Shazam is the recognition service and must not be translated"
   },
-  "recognizeListening": "Listening…",
+  "recognizeListening": "Ouvindo…",
   "@recognizeListening": {
     "description": "Status while the microphone listens for a song"
   },
-  "recognizeListeningMessage": "Keep the music playing near your device.",
+  "recognizeListeningMessage": "Deixe a música tocando perto do dispositivo.",
   "@recognizeListeningMessage": {
     "description": "Hint while the microphone listens"
   },
-  "recognizeSearching": "Searching…",
+  "recognizeSearching": "Pesquisando…",
   "@recognizeSearching": {
     "description": "Status after listening stops while the last answer is on its way"
   },
-  "recognizeNoMatchTitle": "No match found",
+  "recognizeNoMatchTitle": "Nenhum resultado",
   "@recognizeNoMatchTitle": {
     "description": "Title when the recognition service did not know the song"
   },
-  "recognizeNoMatchMessage": "Try again closer to the music, or when it's louder.",
+  "recognizeNoMatchMessage": "Tente de novo mais perto da música ou com o som mais alto.",
   "@recognizeNoMatchMessage": {
     "description": "Hint when no song was found"
   },
-  "recognizeTryAgain": "Try Again",
+  "recognizeTryAgain": "Tentar de novo",
   "@recognizeTryAgain": {
     "description": "Button that starts listening again after no match or an error"
   },
-  "recognizeQuietTitle": "Couldn't hear the music",
+  "recognizeQuietTitle": "Não deu para ouvir a música",
   "@recognizeQuietTitle": {
     "description": "Title when the microphone captured too little or too quiet audio to identify"
   },
-  "recognizeQuietMessage": "Move closer to the music and try again.",
+  "recognizeQuietMessage": "Chegue mais perto da música e tente de novo.",
   "@recognizeQuietMessage": {
     "description": "Hint when the captured audio was too quiet or short"
   },
-  "recognizeNetworkTitle": "No connection",
+  "recognizeNetworkTitle": "Sem conexão",
   "@recognizeNetworkTitle": {
     "description": "Title when identification failed because the network is unreachable"
   },
-  "recognizeNetworkMessage": "Check your internet connection and try again.",
+  "recognizeNetworkMessage": "Verifique sua conexão com a internet e tente de novo.",
   "@recognizeNetworkMessage": {
     "description": "Hint when identification failed because of the network"
   },
-  "recognizeRateLimitedTitle": "Too many tries",
+  "recognizeRateLimitedTitle": "Muitas tentativas",
   "@recognizeRateLimitedTitle": {
     "description": "Title when the recognition service asked to slow down"
   },
-  "recognizeRateLimitedMessage": "Wait a minute, then try again.",
+  "recognizeRateLimitedMessage": "Espere um minuto e tente de novo.",
   "@recognizeRateLimitedMessage": {
     "description": "Hint when the recognition service rate limited the app"
   },
-  "recognizeUnavailableTitle": "Identification unavailable",
+  "recognizeUnavailableTitle": "Identificação indisponível",
   "@recognizeUnavailableTitle": {
     "description": "Title when the recognition service failed or answered unexpectedly"
   },
-  "recognizeUnavailableMessage": "The recognition service didn't answer. Try again later.",
+  "recognizeUnavailableMessage": "O serviço de identificação não respondeu. Tente mais tarde.",
   "@recognizeUnavailableMessage": {
     "description": "Hint when the recognition service failed"
   },
-  "recognizeMicrophoneTitle": "Microphone unavailable",
+  "recognizeMicrophoneTitle": "Microfone indisponível",
   "@recognizeMicrophoneTitle": {
     "description": "Title when the microphone could not record"
   },
-  "recognizeMicrophoneMessage": "No microphone is available, or another app is using it.",
+  "recognizeMicrophoneMessage": "Nenhum microfone está disponível ou outro app está usando.",
   "@recognizeMicrophoneMessage": {
     "description": "Hint when the microphone could not record"
   },
-  "recognizePermissionTitle": "Microphone access is off",
+  "recognizePermissionTitle": "O acesso ao microfone está desativado",
   "@recognizePermissionTitle": {
     "description": "Title when microphone permission was denied"
   },
-  "recognizePermissionMessage": "Mornye uses the microphone only while you identify a song.",
+  "recognizePermissionMessage": "O Mornye usa o microfone só enquanto você identifica uma música.",
   "@recognizePermissionMessage": {
     "description": "Explanation when microphone permission was denied"
   },
-  "recognizePermissionAllow": "Allow Microphone",
+  "recognizePermissionAllow": "Permitir microfone",
   "@recognizePermissionAllow": {
     "description": "Button that asks for microphone permission again"
   },
-  "recognizePlay": "Play in Mornye",
+  "recognizePlay": "Tocar no Mornye",
   "@recognizePlay": {
     "description": "Button that plays the identified song from the downloads or library"
   },
-  "recognizeSearch": "Search in Mornye",
+  "recognizeSearch": "Pesquisar no Mornye",
   "@recognizeSearch": {
     "description": "Button that searches for the identified song when it is not in the library"
   },
-  "recognizeOpenInShazam": "Open in Shazam",
+  "recognizeOpenInShazam": "Abrir no Shazam",
   "@recognizeOpenInShazam": {
     "description": "Button that opens the identified song on the Shazam website; Shazam must not be translated"
   },
-  "recognizeListenAgain": "Listen Again",
+  "recognizeListenAgain": "Ouvir de novo",
   "@recognizeListenAgain": {
     "description": "Button that starts a new identification from a result"
   },
-  "recognizeHistory": "Recently Identified",
+  "recognizeHistory": "Identificadas recentemente",
   "@recognizeHistory": {
     "description": "Section header for the list of songs identified before"
   },
-  "recognizeClearHistory": "Clear identified songs",
+  "recognizeClearHistory": "Limpar músicas identificadas",
   "@recognizeClearHistory": {
     "description": "Tooltip of the header button that clears the identification history"
   },
-  "recognizeClearHistoryMessage": "Remove every song from this list?",
+  "recognizeClearHistoryMessage": "Remover todas as músicas desta lista?",
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Chegue mais perto",
+  "recognizeCloserMessage": "Daqui é difícil ouvir a música.",
+  "recognizeCloserThanks": "Bem melhor. Fique aí.",
+  "recognizeStillListening": "Ainda ouvindo…",
+  "recognizeStillListeningMessage": "Esta demora um pouco mais.",
+  "recognizeKeptMessage": "O som fica guardado enquanto esta página estiver aberta. Envie de novo quando voltar a ficar online.",
+  "recognizeSendAgain": "Enviar de novo",
+  "recognizeInLibrary": "Na sua Biblioteca",
+  "recognizeNotInLibrary": "Ainda não está na sua Biblioteca",
+  "recognizeSaved": "Salva em Identificadas recentemente",
   "collectionSuggestionsTitle": "Suggested songs",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

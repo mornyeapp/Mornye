@@ -9,6 +9,8 @@ import 'package:mornye/models/recognized_song.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/music_recognition_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/screens/recognition/recognition_route.dart';
+import 'package:mornye/screens/recognition/recognition_view.dart';
 import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -110,6 +112,17 @@ class _MusicRecognitionScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (recognitionMoves(context)) {
+      return RecognitionView(
+        listens: widget.listenOnOpen,
+        onListen: _listen,
+        onOpenSettings: _openSettings,
+        onClearHistory: _clearHistory,
+        onFind: (song) => _findSong(ref, song),
+        onPlay: (song, match) => _playSong(ref, song, match),
+        onOpenInShazam: (url) => _openSongPage(context, url),
+      );
+    }
     final state = ref.watch(musicRecognitionProvider);
     final history = ref.watch(recognitionHistoryProvider);
     final controller = ref.read(musicRecognitionProvider.notifier);
@@ -308,6 +321,56 @@ class _MusicRecognitionScreenState
       actionIcon: Icons.mic,
       actionLabel: l10n.recognizeTryAgain,
       onAction: _listen,
+    );
+  }
+}
+
+Future<RecognitionLibraryMatch?> _findSong(
+  WidgetRef ref,
+  RecognizedSong song,
+) async {
+  try {
+    return await findRecognizedSong(song, ref.read(recognitionLibraryProvider));
+  } on Object {
+    return null;
+  }
+}
+
+Future<void> _playSong(
+  WidgetRef ref,
+  RecognizedSong song,
+  RecognitionLibraryMatch match,
+) async {
+  final context = ref.context;
+  try {
+    await ref
+        .read(playbackProvider.notifier)
+        .playLocalPath(
+          path: match.path,
+          title: match.title,
+          artist: match.artist,
+          album: match.album,
+          coverUrl: match.coverUrl.isNotEmpty
+              ? match.coverUrl
+              : song.coverUrl ?? '',
+        );
+  } catch (error) {
+    if (context.mounted) showCannotOpenFileSnackBar(context, error);
+  }
+}
+
+Future<void> _openSongPage(BuildContext context, String url) async {
+  try {
+    if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) {
+      return;
+    }
+  } on Object {
+    // Reported below; the result stays on screen.
+  }
+  if (context.mounted) {
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.announcementUnableToOpenLink),
     );
   }
 }
@@ -753,53 +816,12 @@ class _ResultStageState extends ConsumerState<_ResultStage> {
     if (oldWidget.song.historyKey != widget.song.historyKey) _match = _find();
   }
 
-  Future<RecognitionLibraryMatch?> _find() async {
-    try {
-      return await findRecognizedSong(
-        widget.song,
-        ref.read(recognitionLibraryProvider),
-      );
-    } on Object {
-      return null;
-    }
-  }
+  Future<RecognitionLibraryMatch?> _find() => _findSong(ref, widget.song);
 
-  Future<void> _play(RecognitionLibraryMatch match) async {
-    try {
-      await ref
-          .read(playbackProvider.notifier)
-          .playLocalPath(
-            path: match.path,
-            title: match.title,
-            artist: match.artist,
-            album: match.album,
-            coverUrl: match.coverUrl.isNotEmpty
-                ? match.coverUrl
-                : widget.song.coverUrl ?? '',
-          );
-    } catch (error) {
-      if (mounted) showCannotOpenFileSnackBar(context, error);
-    }
-  }
+  Future<void> _play(RecognitionLibraryMatch match) =>
+      _playSong(ref, widget.song, match);
 
-  Future<void> _openInShazam(String url) async {
-    try {
-      if (await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      )) {
-        return;
-      }
-    } on Object {
-      // Reported below; the result stays on screen.
-    }
-    if (mounted) {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.announcementUnableToOpenLink),
-      );
-    }
-  }
+  Future<void> _openInShazam(String url) => _openSongPage(context, url);
 
   @override
   Widget build(BuildContext context) {

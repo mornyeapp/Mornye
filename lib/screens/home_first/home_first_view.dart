@@ -10,24 +10,11 @@ import 'package:mornye/screens/home_first/home_places.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
-import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_actions.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 
 /// Reduced motion.
 const _still = AppMotionSpec(Duration.zero, Curves.linear);
-
-/// Something to listen to, and the page or sheet that offers it.
-class HomeFirstAction {
-  const HomeFirstAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-}
 
 enum HomeFirstKind {
   song(Icons.music_note),
@@ -131,12 +118,12 @@ class HomeFirstView extends StatefulWidget {
   final IconData Function(IconData icon) glyphOf;
 
   /// What the places offer, in turn.
-  final List<HomeFirstAction> ways;
+  final List<ExpressiveAction> ways;
 
   /// Said under the heading where the offers do not take turns.
   final String hint;
-  final HomeFirstAction lead;
-  final List<HomeFirstAction> others;
+  final ExpressiveAction lead;
+  final List<ExpressiveAction> others;
 
   /// What the shelf cover of each slot shows, null for one without.
   final List<HomeFirstItem?> shelves;
@@ -331,7 +318,7 @@ class _HomeFirstViewState extends State<HomeFirstView>
   Iterable<HomePlace> get _offering =>
       HomePlaces.order.map((index) => _places.places[index]);
 
-  HomeFirstAction? _wayOf(HomePlace place) {
+  ExpressiveAction? _wayOf(HomePlace place) {
     if (_mode != _Mode.start || widget.ways.isEmpty) return null;
     final at = HomePlaces.order.indexOf(place.index);
     return _calm && at >= widget.ways.length
@@ -379,7 +366,7 @@ class _HomeFirstViewState extends State<HomeFirstView>
     final lit = place.lit.target == 1;
     _places.ripple(place);
     if (place.art == null && (lit || _calm)) {
-      _wayOf(place)?.onTap();
+      _wayOf(place)?.onTap?.call();
     } else if (place.art == null) {
       _light(place);
     } else {
@@ -392,7 +379,7 @@ class _HomeFirstViewState extends State<HomeFirstView>
     if (_items[place] case final item?) {
       item.onTap?.call();
     } else {
-      _wayOf(place)?.onTap();
+      _wayOf(place)?.onTap?.call();
     }
   }
 
@@ -776,9 +763,9 @@ class _HomeFirstViewState extends State<HomeFirstView>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _lead(context, widget.lead),
+                            _lead(widget.lead),
                             const SizedBox(height: 8),
-                            _HomeFirstPair(actions: widget.others),
+                            ExpressiveButtonPair(actions: widget.others),
                           ],
                         ),
                       ),
@@ -789,8 +776,7 @@ class _HomeFirstViewState extends State<HomeFirstView>
                       child: SizedBox(
                         width: double.infinity,
                         child: _lead(
-                          context,
-                          HomeFirstAction(
+                          ExpressiveAction(
                             icon: Icons.play_arrow,
                             label: context.l10n.homeFirstStartListening,
                             onTap: widget.onListen!,
@@ -806,85 +792,10 @@ class _HomeFirstViewState extends State<HomeFirstView>
     );
   }
 
-  Widget _lead(BuildContext context, HomeFirstAction action) =>
-      ExpressiveButton(
-        key: ValueKey('home-first-${action.icon.codePoint}'),
-        onPressed: () {
-          HapticFeedback.mediumImpact();
-          action.onTap();
-        },
-        style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size.fromHeight(64)),
-          shape: const WidgetStatePropertyAll(StadiumBorder()),
-          textStyle: WidgetStatePropertyAll(
-            Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-          ),
-        ),
-        icon: Icon(action.icon, size: 24),
-        child: Text(action.label, textAlign: TextAlign.center),
-      );
-}
-
-/// Two connected buttons with round ends, or one round button.
-class _HomeFirstPair extends StatelessWidget {
-  const _HomeFirstPair({required this.actions});
-
-  final List<HomeFirstAction> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    const round = Radius.circular(28);
-    const inner = Radius.circular(8);
-    // Large text needs the whole width for one label.
-    final stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
-    final buttons = [
-      for (final (index, action) in actions.indexed)
-        ExpressiveButton(
-          key: ValueKey('home-first-${action.icon.codePoint}'),
-          tonal: true,
-          onPressed: action.onTap,
-          style: ButtonStyle(
-            minimumSize: const WidgetStatePropertyAll(Size.fromHeight(56)),
-            padding: const WidgetStatePropertyAll(
-              EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-            shape: WidgetStatePropertyAll(
-              RoundedRectangleBorder(
-                borderRadius: stacked
-                    ? const BorderRadius.all(round)
-                    : BorderRadiusDirectional.horizontal(
-                        start: index == 0 ? round : inner,
-                        end: index == actions.length - 1 ? round : inner,
-                      ),
-              ),
-            ),
-          ),
-          icon: Icon(action.icon, size: 20),
-          child: Text(
-            action.label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-          ),
-        ),
-    ];
-    if (stacked) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: buttons,
-      );
-    }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 3,
-        children: [for (final button in buttons) Expanded(child: button)],
-      ),
-    );
-  }
+  Widget _lead(ExpressiveAction action) => ExpressiveLeadButton(
+    key: ValueKey('home-first-${action.icon.codePoint}'),
+    action: action,
+  );
 }
 
 /// Rises into place with the first picture.

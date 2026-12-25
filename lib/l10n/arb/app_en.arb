@@ -17632,6 +17632,46 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Move closer",
+  "@recognizeCloserTitle": {
+    "description": "Status while the microphone listens but the music is too quiet"
+  },
+  "recognizeCloserMessage": "The music is hard to hear from here.",
+  "@recognizeCloserMessage": {
+    "description": "Hint while the microphone listens but the music is too quiet"
+  },
+  "recognizeCloserThanks": "Much better. Stay here.",
+  "@recognizeCloserThanks": {
+    "description": "Hint after the person moved closer to the music and it is loud enough"
+  },
+  "recognizeStillListening": "Still listening…",
+  "@recognizeStillListening": {
+    "description": "Status when the first try found nothing and the microphone goes on listening"
+  },
+  "recognizeStillListeningMessage": "This one takes a little longer.",
+  "@recognizeStillListeningMessage": {
+    "description": "Hint when the first try found nothing and the microphone goes on listening"
+  },
+  "recognizeKeptMessage": "The sound is kept while this page is open. Send it again when you're back online.",
+  "@recognizeKeptMessage": {
+    "description": "Hint when identification failed because there is no connection; what was heard can be sent again"
+  },
+  "recognizeSendAgain": "Send Again",
+  "@recognizeSendAgain": {
+    "description": "Button that sends what the microphone heard once more, without listening again"
+  },
+  "recognizeInLibrary": "In your Library",
+  "@recognizeInLibrary": {
+    "description": "Label on an identified song that Mornye already has"
+  },
+  "recognizeNotInLibrary": "Not in your Library yet",
+  "@recognizeNotInLibrary": {
+    "description": "Label on an identified song that Mornye does not have"
+  },
+  "recognizeSaved": "Saved in Recently Identified",
+  "@recognizeSaved": {
+    "description": "Label on an identified song when nothing in Mornye can search for it; Recently Identified is the name of the list"
+  },
   "collectionSuggestionsTitle": "Suggested songs",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

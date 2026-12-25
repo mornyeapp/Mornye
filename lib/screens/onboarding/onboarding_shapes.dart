@@ -182,20 +182,21 @@ enum SoftShape implements SoftOutline {
   }
 }
 
-final List<double> _sines = [
-  for (var i = 0; i < _points; i++) math.sin(i / _points * _turn),
-];
-final List<double> _cosines = [
-  for (var i = 0; i < _points; i++) math.cos(i / _points * _turn),
-];
+/// The directions of an outline's points, by how many it has.
+final _rings = <int, List<Offset>>{};
 
 /// The outline through the middles of its points, so it has no corners.
 Path softPath(List<double> radii) {
+  final count = radii.length;
+  final ring = _rings[count] ??= [
+    for (var i = 0; i < count; i++)
+      Offset(math.sin(i / count * _turn), -math.cos(i / count * _turn)),
+  ];
   final path = Path();
-  double x(int i) => _sines[i % _points] * radii[i % _points];
-  double y(int i) => -_cosines[i % _points] * radii[i % _points];
-  path.moveTo((x(_points - 1) + x(0)) / 2, (y(_points - 1) + y(0)) / 2);
-  for (var i = 0; i < _points; i++) {
+  double x(int i) => ring[i % count].dx * radii[i % count];
+  double y(int i) => ring[i % count].dy * radii[i % count];
+  path.moveTo((x(count - 1) + x(0)) / 2, (y(count - 1) + y(0)) / 2);
+  for (var i = 0; i < count; i++) {
     path.quadraticBezierTo(
       x(i),
       y(i),

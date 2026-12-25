@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
+import 'package:mornye/screens/onboarding/stage_glyphs.dart';
 
 /// What fills a place: a song's cover, or a mark for something without one.
 class HomePlaceArt {
@@ -356,32 +357,9 @@ class HomePlaces {
       ? null
       : math.max(0, _events.map((event) => event.$1).reduce(math.min) - clock);
 
-  // ---- glyphs
+  final _glyphs = StageGlyphs();
 
-  static const _glyphSize = 48.0;
-  final _glyphs = <IconData, TextPainter>{};
-
-  TextPainter _glyphOf(IconData icon) => _glyphs[icon] ??= TextPainter(
-    text: TextSpan(
-      text: String.fromCharCode(icon.codePoint),
-      style: TextStyle(
-        fontFamily: icon.fontFamily,
-        package: icon.fontPackage,
-        fontSize: _glyphSize,
-        fontVariations: const [ui.FontVariation('FILL', 1)],
-        color: const Color(0xFFFFFFFF),
-        height: 1,
-      ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
-
-  void dispose() {
-    for (final glyph in _glyphs.values) {
-      glyph.dispose();
-    }
-    _glyphs.clear();
-  }
+  void dispose() => _glyphs.dispose();
 }
 
 /// The colours of the places.
@@ -607,25 +585,13 @@ class HomePlacesPainter extends CustomPainter {
     Offset middle,
     double radius,
     double shown,
-  ) {
-    final painter = places._glyphOf(glyph);
-    canvas
-      ..save()
-      ..translate(middle.dx, middle.dy)
-      ..scale(radius * .86 / HomePlaces._glyphSize * mix(.5, 1, shown))
-      ..saveLayer(
-        Rect.fromCircle(center: Offset.zero, radius: HomePlaces._glyphSize),
-        Paint()
-          ..colorFilter = ColorFilter.mode(
-            color.withValues(alpha: color.a * shown.clamp(0.0, 1.0)),
-            BlendMode.srcIn,
-          ),
-      );
-    painter.paint(canvas, Offset(-painter.width / 2, -painter.height / 2));
-    canvas
-      ..restore()
-      ..restore();
-  }
+  ) => places._glyphs.paint(
+    canvas,
+    glyph,
+    color.withValues(alpha: color.a * shown.clamp(0.0, 1.0)),
+    middle,
+    radius * .86 * mix(.5, 1, shown),
+  );
 
   static List<double> _mixed(List<double> a, List<double> b, double t) => [
     for (var i = 0; i < a.length; i++) mix(a[i], b[i], t),

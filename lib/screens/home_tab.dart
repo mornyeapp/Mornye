@@ -21,6 +21,7 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/expressive_actions.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
@@ -130,7 +131,7 @@ import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
-import 'package:mornye/screens/music_recognition_screen.dart';
+import 'package:mornye/screens/recognition/recognition_route.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
@@ -301,6 +302,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
   var _historySnapshot = TrackHistorySnapshot();
   final _urlController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+
+  /// The search field's microphone, which Identify Song grows out of.
+  final _microphoneKey = GlobalKey();
   final _homeScrollController = ScrollController();
   final _first = HomeFirstController();
   bool _firstHolds = false;

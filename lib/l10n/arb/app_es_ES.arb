@@ -10610,6 +10610,16 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Acércate más",
+  "recognizeCloserMessage": "Desde aquí la música se oye mal.",
+  "recognizeCloserThanks": "Mucho mejor. Quédate ahí.",
+  "recognizeStillListening": "Escuchando todavía…",
+  "recognizeStillListeningMessage": "Esta tarda un poco más.",
+  "recognizeKeptMessage": "El sonido se guarda mientras esta página esté abierta. Envíalo de nuevo cuando vuelvas a tener conexión.",
+  "recognizeSendAgain": "Enviar de nuevo",
+  "recognizeInLibrary": "En tu Biblioteca",
+  "recognizeNotInLibrary": "Aún no está en tu Biblioteca",
+  "recognizeSaved": "Guardada en Identificadas recientemente",
   "collectionSuggestionsTitle": "Canciones sugeridas",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

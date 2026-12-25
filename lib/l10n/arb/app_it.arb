@@ -10560,6 +10560,16 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Avvicinati",
+  "recognizeCloserMessage": "Da qui la musica si sente male.",
+  "recognizeCloserThanks": "Molto meglio. Resta qui.",
+  "recognizeStillListening": "Ascolto ancora in corso...",
+  "recognizeStillListeningMessage": "Questo richiede un po' più di tempo.",
+  "recognizeKeptMessage": "L'audio resta salvato finché questa pagina è aperta. Invialo di nuovo quando torni online.",
+  "recognizeSendAgain": "Invia di nuovo",
+  "recognizeInLibrary": "Nella tua Libreria",
+  "recognizeNotInLibrary": "Non ancora nella tua Libreria",
+  "recognizeSaved": "Salvato in Identificati di recente",
   "collectionSuggestionsTitle": "Brani suggeriti",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

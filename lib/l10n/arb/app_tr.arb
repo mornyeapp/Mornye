@@ -10573,6 +10573,16 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Yaklaşın",
+  "recognizeCloserMessage": "Müzik buradan zor duyuluyor.",
+  "recognizeCloserThanks": "Çok daha iyi. Burada kalın.",
+  "recognizeStillListening": "Hâlâ dinleniyor…",
+  "recognizeStillListeningMessage": "Bu biraz daha uzun sürüyor.",
+  "recognizeKeptMessage": "Bu sayfa açık olduğu sürece ses saklanır. Yeniden çevrimiçi olduğunuzda tekrar gönderin.",
+  "recognizeSendAgain": "Tekrar Gönder",
+  "recognizeInLibrary": "Kitaplığınızda",
+  "recognizeNotInLibrary": "Henüz kitaplığınızda değil",
+  "recognizeSaved": "Son Tanımlananlar'a kaydedildi",
   "collectionSuggestionsTitle": "Önerilen şarkılar",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

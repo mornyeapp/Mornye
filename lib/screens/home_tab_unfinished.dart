@@ -216,10 +216,7 @@ class _HomeUnfinishedSection extends ConsumerWidget {
 
   /// The history lists the songs; a result's Search returns its query.
   Future<void> _openRecognition(BuildContext context) async {
-    final query = await pushPage<String>(
-      context,
-      (_) => const MusicRecognitionScreen(listenOnOpen: false),
-    );
+    final query = await openMusicRecognition(context, listenOnOpen: false);
     if (query != null && query.trim().isNotEmpty) {
       ShellNavigationService.requestSearch(query: query);
     }

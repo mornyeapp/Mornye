@@ -224,12 +224,12 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
     final radio =
         player && ref.watch(settingsProvider.select((s) => s.showsRadioTab));
     final searches = ref.watch(_searchExtensionProvider) != null;
-    final addFolder = HomeFirstAction(
+    final addFolder = ExpressiveAction(
       icon: Icons.create_new_folder,
       label: l10n.homeFirstAddFolder,
       onTap: _addFolder,
     );
-    final playRadio = HomeFirstAction(
+    final playRadio = ExpressiveAction(
       icon: Icons.radio,
       label: l10n.homeFirstPlayRadio,
       onTap: () => ShellNavigationService.requestTab(ShellTab.radio),
@@ -243,47 +243,47 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
         covered: run == HomeFirstRun.covered,
         yields: widget.controller.hasCards,
         ways: [
-          HomeFirstAction(
+          ExpressiveAction(
             icon: phone ? Icons.phone_android : Icons.folder,
             label: phone ? l10n.homeFirstWayPhone : l10n.homeFirstWayTablet,
             onTap: _addFolder,
           ),
           if (radio) ...[
-            HomeFirstAction(
+            ExpressiveAction(
               icon: Icons.radio,
               label: l10n.radioTitle,
               onTap: playRadio.onTap,
             ),
-            HomeFirstAction(
+            ExpressiveAction(
               icon: Icons.podcasts,
               label: l10n.podcastTitle,
               onTap: () => open(const PodcastsScreen()),
             ),
           ],
           if (searches)
-            HomeFirstAction(
+            ExpressiveAction(
               icon: Icons.search,
               label: l10n.homeFirstWaySearch,
               onTap: () => ShellNavigationService.requestTab(ShellTab.search),
             )
           else
-            HomeFirstAction(
+            ExpressiveAction(
               icon: Icons.extension,
               label: l10n.homeFirstWayExtensions,
               onTap: () => open(const ExtensionsPage()),
             ),
-          HomeFirstAction(
+          ExpressiveAction(
             icon: Icons.computer,
             label: l10n.homeFirstWayComputer,
             onTap: () => open(const LinkSettingsPage()),
           ),
-          HomeFirstAction(
+          ExpressiveAction(
             icon: Icons.storage,
             label: l10n.homeFirstWayServer,
             onTap: () => open(const NetworkStorageScreen()),
           ),
           if (radio)
-            HomeFirstAction(
+            ExpressiveAction(
               icon: Icons.menu_book,
               label: l10n.audiobookTitle,
               onTap: () => open(const AudiobooksScreen()),
@@ -293,7 +293,7 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
             ? l10n.homeNothingYetMessage
             : l10n.homeNothingYetMessageNoPlayer,
         lead: searches
-            ? HomeFirstAction(
+            ? ExpressiveAction(
                 icon: Icons.search,
                 label: l10n.homeFirstFindSong,
                 onTap: () => ShellNavigationService.requestTab(ShellTab.search),
@@ -303,7 +303,7 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
           if (searches) addFolder,
           if (radio) playRadio,
           if (!searches)
-            HomeFirstAction(
+            ExpressiveAction(
               icon: Icons.extension,
               label: l10n.searchGetExtensions,
               onTap: () => open(const ExtensionsPage()),

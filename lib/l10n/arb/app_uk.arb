@@ -10605,6 +10605,16 @@
   "@recognizeClearHistoryMessage": {
     "description": "Confirmation message before clearing the identification history"
   },
+  "recognizeCloserTitle": "Підійдіть ближче",
+  "recognizeCloserMessage": "Звідси музику погано чути.",
+  "recognizeCloserThanks": "Набагато краще. Залишайтеся тут.",
+  "recognizeStillListening": "Досі слухаю…",
+  "recognizeStillListeningMessage": "Ця пісня потребує трохи більше часу.",
+  "recognizeKeptMessage": "Звук зберігається, поки ця сторінка відкрита. Надішліть його ще раз, коли з’явиться з’єднання.",
+  "recognizeSendAgain": "Надіслати ще раз",
+  "recognizeInLibrary": "У вашій бібліотеці",
+  "recognizeNotInLibrary": "Ще немає у вашій бібліотеці",
+  "recognizeSaved": "Збережено в «Нещодавно розпізнані»",
   "collectionSuggestionsTitle": "Рекомендовані пісні",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"
