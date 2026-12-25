@@ -96,18 +96,21 @@ String _paintFingerprint(WidgetTester tester) {
 /// animated layer; without the old full-opacity lines they are the same.
 /// The Material values were re-recorded when the section headings moved to
 /// the page title's edge; the Mornye values did not change.
+/// The Material values were re-recorded when the provider and Sort buttons
+/// took the sizes of Flutter's Expressive buttons, and with them all but the
+/// Mornye desktop value when the Tracks filter was named Songs.
 
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': 'd7787fc270a83cec2d715d0a4284c6ed78162966',
-  'phone Mornye': '059dfc1b88202475ca1baf0d98c02c194bad7ba8',
-  'landscape phone Material': '2ecc0be715f17fafb20fd58f6065780c4d2366f6',
-  'landscape phone Mornye': 'ff442c40551f21d319aab76a5bb314ad2f6627dd',
-  'portrait tablet Material': '16f75c8be8f02e9512b00be8e4ee860803df5281',
-  'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',
-  'narrow desktop window Material': '7b806748b55348df1908dcae983193f9954b5e36',
+  'phone Material': '8a582747aee226c9b8e6974f9c94c5819c5f4015',
+  'phone Mornye': 'be9583d2edb6278275ae1c1c59f817eccb297926',
+  'landscape phone Material': 'f42b43a80f984a00b9c54751ed8937831bf17d3e',
+  'landscape phone Mornye': '3c02aed48366a31a3d008a1aeb4f4e85d02d9ecd',
+  'portrait tablet Material': 'f4298591ed011745f44494533c85f37137bfe320',
+  'portrait tablet Mornye': 'f17543567aee71b5e957e55a4aeca3aa802c6779',
+  'narrow desktop window Material': 'ab5b4f112ba4c33ad3329c871ff102b993d63cca',
   'narrow desktop window Mornye': 'b0438fd3669f6db9f9cffd9a264c5c58285e5789',
 };
 
