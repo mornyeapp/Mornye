@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -121,6 +122,23 @@ void main() {
       expect(tester.getRect(find.byKey(_cover)), cover);
       expect(tester.getRect(find.text('Album')), title);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('gives the clock back its color after a page that changed it', (
+      tester,
+    ) async {
+      _phone(tester);
+      SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
+      await tester.pumpWidget(_app(page()));
+      await tester.pumpAndSettle();
+      Brightness? icons() => SystemChrome.latestStyle?.statusBarIconBrightness;
+      expect(icons(), Brightness.light);
+
+      // The same with the cover in the bar.
+      scroll.jumpTo(700);
+      SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
+      await tester.pumpAndSettle();
+      expect(icons(), Brightness.light);
     });
 
     testWidgets('leaves a title of several lines on the page and shows it in '

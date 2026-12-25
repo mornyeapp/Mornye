@@ -7,10 +7,10 @@ import 'package:flutter/rendering.dart'
         OverflowBoxFit,
         RenderProxyBox,
         SemanticsConfiguration;
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -597,7 +597,7 @@ class AppSliverHeader extends StatelessWidget {
         scrolledUnderElevation: seeThrough ? 0 : null,
         // A clear bar would read as dark: the icons follow the page instead.
         systemOverlayStyle: seeThrough
-            ? _statusIconsOver(colorScheme.surface)
+            ? statusIconsOver(colorScheme.surface)
             : null,
         automaticallyImplyLeading: false,
         flexibleSpace: toolbar != null
@@ -1524,19 +1524,6 @@ class MornyeToolbarDisc extends StatelessWidget {
       icon: AppIcon.adaptive(icon),
       onPressed: onPressed,
     ),
-  );
-}
-
-/// Status bar icons legible over [page], as an app bar of that color sets.
-SystemUiOverlayStyle _statusIconsOver(Color page) {
-  final style = ThemeData.estimateBrightnessForColor(page) == Brightness.dark
-      ? SystemUiOverlayStyle.light
-      : SystemUiOverlayStyle.dark;
-  return SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarBrightness: style.statusBarBrightness,
-    statusBarIconBrightness: style.statusBarIconBrightness,
-    systemStatusBarContrastEnforced: style.systemStatusBarContrastEnforced,
   );
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
@@ -401,6 +402,10 @@ class _CollectionHeroState extends State<CollectionHero>
         titleSize: title.style.fontSize!,
         titleTravels: travels,
         children: {
+          HeroSlot.clock: AnnotatedRegion(
+            value: statusIconsOver(scheme.surface),
+            child: const SizedBox.expand(),
+          ),
           HeroSlot.picture: scope(
             HeroPlace.details,
             RepaintBoundary(

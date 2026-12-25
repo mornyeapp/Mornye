@@ -21,6 +21,8 @@ enum HeroPictureKind {
 }
 
 enum HeroSlot {
+  /// Lies unseen under the status bar and tells its icons their color.
+  clock,
   details,
   row,
   figure,
@@ -387,6 +389,9 @@ class RenderHeroSliver extends RenderSliver
     final m = _metrics;
     final width = _width = constraints.crossAxisExtent;
     final loose = BoxConstraints(maxWidth: width);
+    _part(
+      HeroSlot.clock,
+    )?.layout(BoxConstraints.tight(Size(width, m.statusBar)));
     _part(HeroSlot.picture)?.layout(BoxConstraints.tight(Size.square(m.side)));
     _part(
       HeroSlot.main,
@@ -870,6 +875,7 @@ class RenderHeroSliver extends RenderSliver
   @override
   void paint(PaintingContext context, Offset offset) {
     if (geometry?.visible != true) return;
+    _paintPart(context, offset, HeroSlot.clock);
     _paintPart(context, offset, HeroSlot.details);
     _paintPart(context, offset, HeroSlot.row);
     _paintPart(context, offset, HeroSlot.figure);
