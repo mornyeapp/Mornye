@@ -4634,6 +4634,15 @@
       }
     }
   },
+  "libraryGenreCount": "{count, plural, =1{1 種曲風} other{{count} 種曲風}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1 位演唱者} other{{count} 位演唱者}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

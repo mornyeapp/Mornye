@@ -1,0 +1,146 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/widgets/cover_restack.dart';
+
+void main() {
+  late ui.Image picture;
+  late ValueNotifier<bool> albums;
+
+  setUp(() async {
+    albums = ValueNotifier(false);
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawPaint(Paint()..color = const Color(0xFF3060C0));
+    picture = await recorder.endRecording().toImage(8, 8);
+  });
+  tearDown(() {
+    albums.dispose();
+    picture.dispose();
+  });
+
+  final pile = GlobalKey<CoverRestackState>();
+
+  // Songs, or the albums they are from: two pages of one pile.
+  Widget pages({bool reduceMotion = false, VoidCallback? onTap}) {
+    Widget cover(String id, double side, List<String> names, int index) =>
+        SizedBox.square(
+          key: ValueKey(id),
+          dimension: side,
+          child: GestureDetector(
+            onTap: onTap,
+            child: RestackCover(
+              names: () => [id, ...names],
+              radius: side / 8,
+              index: index,
+              child: RawImage(image: picture),
+            ),
+          ),
+        );
+    return MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(
+          size: const Size(400, 600),
+          disableAnimations: reduceMotion,
+        ),
+        child: CoverRestack(
+          key: pile,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: ValueListenableBuilder(
+              valueListenable: albums,
+              builder: (context, albums, _) => Wrap(
+                children: albums
+                    ? [
+                        cover('album-a', 180, const [], 0),
+                        cover('album-b', 180, const [], 1),
+                      ]
+                    : [
+                        cover('song-1', 90, const ['album-a'], 0),
+                        cover('song-2', 90, const ['album-b'], 1),
+                        cover('song-3', 90, const ['album-a'], 2),
+                      ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool away(WidgetTester tester, String id) => tester
+      .renderObject<RenderRestackCover>(
+        find.descendant(
+          of: find.byKey(ValueKey(id)),
+          matching: find.byType(RestackCover),
+        ),
+      )
+      .away;
+
+  Future<void> frames(WidgetTester tester, int count) async {
+    for (var i = 0; i < count; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+
+  testWidgets('covers leave their places free until they arrive', (
+    tester,
+  ) async {
+    await tester.pumpWidget(pages());
+    pile.currentState!.run(() => albums.value = true);
+    await frames(tester, 1);
+    expect(albums.value, isFalse, reason: 'the words fade out first');
+    for (var i = 0; i < 30 && !albums.value; i++) {
+      await frames(tester, 1);
+    }
+    expect(albums.value, isTrue);
+    await frames(tester, 4);
+    expect(pile.currentState!.isRunning, isTrue);
+    expect(away(tester, 'album-a'), isTrue);
+    expect(away(tester, 'album-b'), isTrue);
+
+    await tester.pumpAndSettle();
+    expect(pile.currentState!.isRunning, isFalse);
+    expect(away(tester, 'album-a'), isFalse);
+    expect(away(tester, 'album-b'), isFalse);
+  });
+
+  testWidgets('a cover can be tapped while it is on its way', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(pages(onTap: () => taps++));
+    pile.currentState!.run(() => albums.value = true, leave: false);
+    await frames(tester, 5);
+    expect(pile.currentState!.isRunning, isTrue);
+    await tester.tap(find.byKey(const ValueKey('album-a')));
+    expect(taps, 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a second change replaces one that is still leaving', (
+    tester,
+  ) async {
+    await tester.pumpWidget(pages());
+    final made = <int>[];
+    pile.currentState!.run(() => made.add(1));
+    await frames(tester, 1);
+    pile.currentState!.run(() => made.add(2));
+    await tester.pumpAndSettle();
+    expect(made, [2]);
+    expect(pile.currentState!.isRunning, isFalse);
+  });
+
+  testWidgets('reduced motion changes the page at once', (tester) async {
+    await tester.pumpWidget(pages(reduceMotion: true));
+    pile.currentState!.run(() => albums.value = true);
+    expect(albums.value, isTrue);
+    expect(pile.currentState!.isRunning, isFalse);
+  });
+
+  testWidgets('the cover nearest a point is found by its place in the grid', (
+    tester,
+  ) async {
+    await tester.pumpWidget(pages());
+    expect(pile.currentState!.nearestIndex(const Offset(130, 40)), 1);
+    expect(pile.currentState!.nearestIndex(const Offset(10, 500)), 0);
+  });
+}

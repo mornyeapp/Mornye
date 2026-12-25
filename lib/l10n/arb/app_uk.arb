@@ -4669,6 +4669,15 @@
       }
     }
   },
+  "libraryGenreCount": "{count, plural, one{{count} жанр} few{{count} жанри} many{{count} жанрів} other{{count} жанру}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, one{{count} виконавець} few{{count} виконавці} many{{count} виконавців} other{{count} виконавців}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

@@ -225,9 +225,11 @@ extension _QueueTabSections on _QueueTabState {
 
   void _setSortMode(String mode) {
     if (mode == _sortMode || !mounted) return;
-    ref.read(settingsProvider.notifier).setHistorySortMode(mode);
-    _setState(() {
-      _resetLibraryPaging();
+    _restackCovers(expectsChange: true, () {
+      ref.read(settingsProvider.notifier).setHistorySortMode(mode);
+      _setState(() {
+        _resetLibraryPaging();
+      });
     });
   }
 
@@ -278,29 +280,6 @@ extension _QueueTabSections on _QueueTabState {
     String? viewMode,
     VoidCallback? onShuffle,
   }) {
-    if (materialPhoneLayout(context)) {
-      // Icons alone, so the four fit beside the count.
-      return [
-        _phoneTools(context, [
-          if (onShuffle != null)
-            ToolButton(
-              icon: const AppIcon(Icons.shuffle),
-              tooltip: context.l10n.actionShuffle,
-              onPressed: (_) => onShuffle(),
-            ),
-          ToolButton(
-            icon: Semantics(
-              value: _sortLabel(context, _sortMode),
-              child: const AppIcon(Icons.sort),
-            ),
-            tooltip: context.l10n.libraryFilterSort,
-            onPressed: (_) => _showSortSheet(context),
-          ),
-          _filterTool(context),
-          if (viewMode != null) _viewTool(context, viewMode),
-        ]),
-      ];
-    }
     if (!materialExpressiveEnabled(context)) {
       return [
         if (onShuffle != null)
@@ -356,9 +335,11 @@ extension _QueueTabSections on _QueueTabState {
       tooltip: grid
           ? context.l10n.appearanceHistoryViewList
           : context.l10n.appearanceHistoryViewGrid,
-      onPressed: (_) => ref
-          .read(settingsProvider.notifier)
-          .setHistoryViewMode(grid ? 'list' : 'grid'),
+      onPressed: (_) => _restackCovers(
+        () => ref
+            .read(settingsProvider.notifier)
+            .setHistoryViewMode(grid ? 'list' : 'grid'),
+      ),
     );
   }
 
@@ -388,11 +369,34 @@ extension _QueueTabSections on _QueueTabState {
 
   /// The playlists' own sort and, in the custom order, the page that edits it.
   List<ToolButton> _playlistOrderTools(BuildContext context) {
+    final order = _playlistOrder(context);
+    if (order == null) return const [];
+    return [
+      ToolButton(
+        icon: Semantics(
+          value: order.label,
+          child: const AppIcon.adaptive(Icons.sort),
+        ),
+        tooltip: context.l10n.playlistsSort,
+        onPressed: order.open,
+      ),
+      ?order.edit,
+    ];
+  }
+
+  /// The name of the playlists' order, its choices below a given button and
+  /// the custom order's own tool. Null while there is nothing to order.
+  ({
+    String label,
+    Future<void> Function(BuildContext button) open,
+    ToolButton? edit,
+  })?
+  _playlistOrder(BuildContext context) {
     final l10n = context.l10n;
     final playlists = ref.watch(
       libraryCollectionsProvider.select((state) => state.playlists),
     );
-    if (playlists.length < 2) return const [];
+    if (playlists.length < 2) return null;
     final current = ref.watch(playlistSortProvider);
     String label(PlaylistSort sort) => switch (sort) {
       PlaylistSort.custom => l10n.albumSortCustom,
@@ -427,34 +431,29 @@ extension _QueueTabSections on _QueueTabState {
           checked: sort == current,
           onSelected: () => choose(sort),
         );
-    return [
-      ToolButton(
-        icon: Semantics(
-          value: label(current),
-          child: const AppIcon.adaptive(Icons.sort),
-        ),
-        tooltip: l10n.playlistsSort,
-        onPressed: (button) => showHeaderMenu(
-          button,
-          choiceTitle: l10n.playlistsSort,
-          groups: [
-            [action(PlaylistSort.custom, Icons.swap_vert)],
-            [
-              action(PlaylistSort.latest, Icons.schedule),
-              action(PlaylistSort.oldest, Icons.schedule),
-              action(PlaylistSort.nameAsc, Icons.sort_by_alpha),
-              action(PlaylistSort.nameDesc, Icons.sort_by_alpha),
-            ],
+    return (
+      label: label(current),
+      open: (button) => showHeaderMenu(
+        button,
+        choiceTitle: l10n.playlistsSort,
+        groups: [
+          [action(PlaylistSort.custom, Icons.swap_vert)],
+          [
+            action(PlaylistSort.latest, Icons.schedule),
+            action(PlaylistSort.oldest, Icons.schedule),
+            action(PlaylistSort.nameAsc, Icons.sort_by_alpha),
+            action(PlaylistSort.nameDesc, Icons.sort_by_alpha),
           ],
-        ),
+        ],
       ),
-      if (current == PlaylistSort.custom)
-        ToolButton(
-          icon: const AppIcon.adaptive(Icons.swap_vert),
-          tooltip: l10n.playlistEditOrder,
-          onPressed: (_) => editOrder(),
-        ),
-    ];
+      edit: current != PlaylistSort.custom
+          ? null
+          : ToolButton(
+              icon: const AppIcon.adaptive(Icons.swap_vert),
+              tooltip: l10n.playlistEditOrder,
+              onPressed: (_) => editOrder(),
+            ),
+    );
   }
 
   /// Shuffle on the Songs page. Material shows it as one of the page's
@@ -573,41 +572,27 @@ extension _QueueTabSections on _QueueTabState {
   Widget _buildAlbumsModeToggle(BuildContext context) {
     final inset = 16 + wideListInset(context);
     return Padding(
-      // A wide page's pills carry 4dp of their gap at the start; a phone's
-      // connected group spans the row.
-      padding: materialWideLayout(context)
-          ? EdgeInsetsDirectional.fromSTEB(inset - 4, 4, inset, 0)
-          : EdgeInsetsDirectional.fromSTEB(inset, 8, inset, 0),
+      padding: EdgeInsetsDirectional.fromSTEB(inset, 8, inset, 0),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
-        child: _albumsModeToggle(context),
+        child: LibraryViewToggle(
+          labels: [
+            context.l10n.historyFilterAlbums,
+            context.l10n.historyFilterSingles,
+          ],
+          selected: _albumsShowSingles ? 1 : 0,
+          onChanged: (index) => _setAlbumsShowSingles(index == 1),
+        ),
       ),
     );
   }
-
-  Widget _albumsModeToggle(BuildContext context) => LibraryViewToggle(
-    labels: [
-      context.l10n.historyFilterAlbums,
-      context.l10n.historyFilterSingles,
-    ],
-    selected: _albumsShowSingles ? 1 : 0,
-    onChanged: (index) => _setAlbumsShowSingles(index == 1),
-  );
 
   /// Artists across downloaded and scanned music, alphabetically under
   /// pinned letter headers. Tapping one opens that artist's albums.
   Widget _buildArtistsPage(BuildContext context, ColorScheme colorScheme) {
     return Consumer(
       builder: (context, ref, _) {
-        final request = (
-          artists: true,
-          artist: null,
-          search: '',
-          sort: 'a-z',
-          limit: 80,
-          completeness: null,
-          source: ref.watch(librarySourceProvider),
-        );
+        final request = _artistsRequest(ref);
         final state = ref.watch(libraryBrowseProvider(request));
         return NotificationListener<ScrollNotification>(
           onNotification: (notification) {
@@ -713,39 +698,32 @@ extension _QueueTabSections on _QueueTabState {
       );
     }
 
+    final covers = _coverLibrary(context);
     Widget rows() {
-      final list = _browseColumns(
-        context,
-        builder: (context, columns) => _LibrarySectionList(
-          sections: artists
-              ? sections
-              : _sparseSectionsAsOneRun(
-                  sections,
-                  columns: columns,
-                  count: entries.length,
-                ),
-          columns: columns,
-          rowBuilder: (_, index, section) {
-            final entry = entries[index];
-            return _BrowseRow(
-              key: ValueKey(
-                artists ? 'artist_${entry.key}' : 'genre_${entry.key}',
-              ),
-              entry: entry,
-              artist: artists,
-              index: index,
-              section: section,
-              columns: columns,
-              onTap: () => pushPage<void>(
-                context,
-                (_) => artists
-                    ? LibraryArtistScreen(artist: entry.artist)
-                    : LibraryMixScreen.genre(genre: entry),
-              ),
+      if (covers && !artists) return _genreCards(context, entries);
+      final list = covers
+          ? _artistCovers(context, entries)
+          : _LibrarySectionList(
+              sections: sections,
+              rowBuilder: (_, index, section) {
+                final entry = entries[index];
+                return _BrowseRow(
+                  key: ValueKey(
+                    artists ? 'artist_${entry.key}' : 'genre_${entry.key}',
+                  ),
+                  entry: entry,
+                  artist: artists,
+                  first: index == section.start,
+                  last: index == section.end - 1,
+                  onTap: () => pushPage<void>(
+                    context,
+                    (_) => artists
+                        ? LibraryArtistScreen(artist: entry.artist)
+                        : LibraryMixScreen.genre(genre: entry),
+                  ),
+                );
+              },
             );
-          },
-        ),
-      );
       if (!artists) return list;
       return SliverMainAxisGroup(
         slivers: [
@@ -761,7 +739,7 @@ extension _QueueTabSections on _QueueTabState {
       );
     }
 
-    return _libraryPageScroller(
+    final page = _libraryPageScroller(
       // The thumb spans the loaded rows, even when the total is unknown.
       labelAt: (fraction) {
         if (entries.isEmpty) return null;
@@ -788,7 +766,9 @@ extension _QueueTabSections on _QueueTabState {
                 SliverFillRemaining(hasScrollBody: false, child: empty())
               else
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(inset, 8, inset, 0),
+                  padding: covers
+                      ? EdgeInsets.zero
+                      : EdgeInsets.fromLTRB(inset, 8, inset, 0),
                   sliver: rows(),
                 ),
             ],
@@ -797,6 +777,9 @@ extension _QueueTabSections on _QueueTabState {
         ],
       ),
     );
+    return covers && artists && entries.isNotEmpty
+        ? _pinchCovers('artists', child: page)
+        : page;
   }
 
   /// A browse page that could not load, as the Folders page shows it.
@@ -841,19 +824,6 @@ List<_LibrarySection> _initialSections(List<LibraryBrowseEntry> entries) {
   return sections;
 }
 
-/// Rows set side by side, when most letters hold one or two of them, as one
-/// run without letters: short letter runs would leave ragged lines.
-List<_LibrarySection> _sparseSectionsAsOneRun(
-  List<_LibrarySection> sections, {
-  required int columns,
-  required int count,
-}) {
-  if (columns == 1 || sections.length < 2) return sections;
-  final sparse = sections.where((section) => section.length <= 2).length;
-  if (sparse * 2 <= sections.length) return sections;
-  return [_LibrarySection('', 0, count)];
-}
-
 class _LibrarySectionList extends StatelessWidget {
   const _LibrarySectionList({
     required this.sections,
@@ -861,7 +831,6 @@ class _LibrarySectionList extends StatelessWidget {
     this.rowLayout,
     this.leadCount = 0,
     this.leadBuilder,
-    this.columns = 1,
   });
 
   final List<_LibrarySection> sections;
@@ -875,10 +844,6 @@ class _LibrarySectionList extends StatelessWidget {
   final int leadCount;
   final Widget Function(int index)? leadBuilder;
 
-  /// Rows side by side under each label, read across: a line of this many
-  /// rows in place of each row.
-  final int columns;
-
   @override
   Widget build(BuildContext context) {
     final starts = <int>[];
@@ -887,7 +852,7 @@ class _LibrarySectionList extends StatelessWidget {
     for (final section in sections) {
       starts.add(count);
       if (section.label.isNotEmpty) headers.add(count++);
-      count += (section.length + columns - 1) ~/ columns;
+      count += section.length;
     }
     return PinnedSectionSliverList(
       headerIndexes: headers,
@@ -911,25 +876,7 @@ class _LibrarySectionList extends StatelessWidget {
           return _LibrarySectionHeader(label: section.label);
         }
         final row = offset - (hasHeader ? 1 : 0);
-        if (columns == 1) {
-          return rowBuilder(context, section.start + row, section);
-        }
-        final first = section.start + row * columns;
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 16,
-            children: [
-              for (var index = first; index < first + columns; index++)
-                Expanded(
-                  child: index < section.end
-                      ? rowBuilder(context, index, section)
-                      : const SizedBox.shrink(),
-                ),
-            ],
-          ),
-        );
+        return rowBuilder(context, section.start + row, section);
       }, childCount: count),
     );
   }
@@ -977,37 +924,70 @@ class _LibrarySectionHeader extends StatelessWidget {
   }
 }
 
+/// The menu of an artist or a genre, for a long press or a right click.
+class _BrowseMenu extends ConsumerWidget {
+  const _BrowseMenu({
+    super.key,
+    required this.entry,
+    required this.artist,
+    required this.onOpen,
+    required this.child,
+  });
+
+  final LibraryBrowseEntry entry;
+  final bool artist;
+  final VoidCallback onOpen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => DesktopContextMenuRegion(
+    touch: true,
+    onContextMenu: (position) => showContextMenu(
+      context,
+      position: position,
+      title: entry.name,
+      groups: [
+        [
+          ContextMenuAction(
+            icon: Icons.open_in_new,
+            label: context.l10n.desktopMenuOpen,
+            onSelected: onOpen,
+          ),
+          homePinMenuAction(
+            context,
+            ref,
+            homePinOfBrowseEntry(
+              entry,
+              artist ? HomePinKind.artist : HomePinKind.genre,
+            ),
+          ),
+        ],
+        if (artist) artistPictureMenuActions(context, ref, entry.artist),
+      ],
+    ),
+    child: child,
+  );
+}
+
 /// A row of the Artists or Genres page: the artist's shaped avatar or the
 /// genre's square cover, its name and its song count.
 class _BrowseRow extends StatelessWidget {
   const _BrowseRow({
     super.key,
     required this.entry,
-    required this.index,
-    required this.section,
+    required this.first,
+    required this.last,
     required this.onTap,
     required this.artist,
-    required this.columns,
   });
 
   final LibraryBrowseEntry entry;
-  final int index;
-  final _LibrarySection section;
+
+  /// Whether the row starts or ends its letter's run.
+  final bool first;
+  final bool last;
   final VoidCallback onTap;
   final bool artist;
-
-  /// The rows side by side in [section], read across; see
-  /// [_LibrarySectionList.columns].
-  final int columns;
-
-  int get _at => index - section.start;
-
-  /// Whether the row starts or ends its column's run.
-  bool get first => _at < columns;
-  bool get last => _at + columns >= section.length;
-
-  /// Whether the row is on its section's last line.
-  bool get _lastLine => _at ~/ columns == (section.length - 1) ~/ columns;
 
   @override
   Widget build(BuildContext context) {
@@ -1040,76 +1020,18 @@ class _BrowseRow extends StatelessWidget {
             )
           : ownCover(context),
     );
-    final row = _touchLibrary(context)
-        ? _phoneRow(context, artwork)
-        : _filledRow(context, artwork);
-    return Consumer(
-      builder: (context, ref, child) => DesktopContextMenuRegion(
-        touch: true,
-        onContextMenu: (position) => showContextMenu(
-          context,
-          position: position,
-          title: entry.name,
-          groups: [
-            [
-              ContextMenuAction(
-                icon: Icons.open_in_new,
-                label: context.l10n.desktopMenuOpen,
-                onSelected: onTap,
-              ),
-              homePinMenuAction(
-                context,
-                ref,
-                homePinOfBrowseEntry(
-                  entry,
-                  artist ? HomePinKind.artist : HomePinKind.genre,
-                ),
-              ),
-            ],
-            if (artist) artistPictureMenuActions(context, ref, entry.artist),
-          ],
-        ),
-        child: child!,
-      ),
-      child: row,
+    return _BrowseMenu(
+      entry: entry,
+      artist: artist,
+      onOpen: onTap,
+      child: _filledRow(context, artwork),
     );
   }
 
-  /// A Material phone's row: a box of its letter's run, laid out as a
-  /// Library song row, with the page arrow.
-  Widget _phoneRow(BuildContext context, Widget artwork) => TrackCardSegment(
-    first: first,
-    last: last,
-    child: TrackCard(
-      dense: true,
-      leading: artist
-          ? AppShapeClip(kind: AppShapes.artist, child: artwork)
-          : ClipRRect(
-              borderRadius: BorderRadius.circular(materialRowCoverRadius),
-              child: artwork,
-            ),
-      title: entry.name,
-      subtitle: Text(
-        context.l10n.tracksCount(entry.trackCount),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: const RowChevron(),
-      onTap: onTap,
-    ),
-  );
-
   Widget _filledRow(BuildContext context, Widget artwork) {
     final colors = Theme.of(context).colorScheme;
-    // A line of rows side by side keeps the line's margin, so it stays even.
-    final side = columns == 1 ? 16.0 : 0.0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        side,
-        first ? 0 : 1,
-        side,
-        _lastLine ? 4 : 1,
-      ),
+      padding: EdgeInsets.fromLTRB(16, first ? 0 : 1, 16, last ? 4 : 1),
       child: Material(
         color: settingsGroupColor(context),
         borderRadius: connectedRowRadius(context, first: first, last: last),

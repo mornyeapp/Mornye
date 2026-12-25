@@ -4650,6 +4650,15 @@
       }
     }
   },
+  "libraryGenreCount": "{count, plural, =1{1 thể loại} other{{count} thể loại}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1 nghệ sĩ} other{{count} artists}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

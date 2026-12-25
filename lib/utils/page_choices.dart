@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// pages use their defaults and keep nothing.
 abstract final class PageChoices {
   static const _gridExtentKey = 'library_grid_extent';
+  static const _columnsKey = 'library_columns_';
   static const _radioCountryKey = 'radio_popular_country';
   static const _audiobookSortKey = 'audiobook_sort';
   static const _miniPlayerLyricsKey = 'desktop_mini_player_lyrics';
@@ -26,6 +27,12 @@ abstract final class PageChoices {
         ? prefs.remove(_gridExtentKey)
         : prefs.setDouble(_gridExtentKey, extent),
   );
+
+  /// How many covers a phone's Library sets side by side on [page].
+  static int? libraryColumns(String page) =>
+      _prefs?.getInt('$_columnsKey$page');
+  static void setLibraryColumns(String page, int columns) =>
+      _save((prefs) => prefs.setInt('$_columnsKey$page', columns));
 
   /// The country of Radio's popular stations: null follows the listener's,
   /// empty is worldwide.

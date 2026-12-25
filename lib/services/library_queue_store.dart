@@ -867,9 +867,10 @@ class LibraryQueueStore {
   }
 
   /// Genre tags across downloaded and scanned music, one row for each
-  /// spelling of a tag with its song count and a cover, without loading
-  /// songs into Dart. Tags compare trimmed and case-folded, as the genre
-  /// sort does, and a tag listing several genres is still one tag here.
+  /// spelling of a tag with its song count and up to two covers of each
+  /// source, without loading songs into Dart. Tags compare trimmed and
+  /// case-folded, as the genre sort does, and a tag listing several genres
+  /// is still one tag here.
   /// Songs without a genre and scanned paths already represented by
   /// downloads are left out. Within a tag the most common spelling comes
   /// first.
@@ -895,6 +896,8 @@ class LibraryQueueStore {
       SELECT genre_key, genre_name, COUNT(*) AS track_count,
         MAX(NULLIF(cover_url, '')) AS cover_url,
         MAX(NULLIF(cover_path, '')) AS cover_path,
+        MIN(NULLIF(cover_url, '')) AS other_cover_url,
+        MIN(NULLIF(cover_path, '')) AS other_cover_path,
         MAX(sample_file_path) AS sample_file_path
       FROM (${parts.join(' UNION ALL ')})
       GROUP BY genre_key, genre_name

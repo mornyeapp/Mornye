@@ -4463,6 +4463,15 @@
       }
     }
   },
+  "libraryGenreCount": "{count, plural, =1{장르 1개} other{장르 {count}개}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1 명의 아티스트} other{{count} 명의 아티스트}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

@@ -136,7 +136,7 @@ class _LibraryPageTabs extends StatefulWidget {
   });
 
   /// Label and item count per page; a null count is hidden. Pills show no
-  /// counts: the count line under them names the number.
+  /// counts: the open page's number stands beside the Library's title.
   final List<(String, int?)> tabs;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -290,13 +290,11 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
   Widget _buildPills(BuildContext context) {
     final animation = _controller.animation!;
     Widget pill(int index, double selection) {
-      final (label, count) = widget.tabs[index];
       final child = KeyedSubtree(
         key: _pillKeys[index],
         child: LibraryPill(
           key: ValueKey('library-page-pill-$index'),
-          label: label,
-          count: count,
+          label: widget.tabs[index].$1,
           selection: selection,
           selected: _controller.index == index,
           onTap: () => widget.onSelected(index),
@@ -307,7 +305,7 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
     }
 
     // A swipe only changes the two pills it crosses. Reuse the others
-    // until the parent rebuilds, e.g. with new labels or counts.
+    // until the parent rebuilds, e.g. with new labels.
     final idle = List<Widget?>.filled(widget.tabs.length, null);
     Widget pillAt(int index, double page) {
       final selection = (1 - (page - index).abs()).clamp(0.0, 1.0);

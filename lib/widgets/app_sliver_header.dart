@@ -53,6 +53,7 @@ class AppSliverHeader extends StatelessWidget {
     this.markTitle,
     this.headingEnd,
     this.headingEndFills = false,
+    this.headingNote,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -75,6 +76,7 @@ class AppSliverHeader extends StatelessWidget {
        markTitle = null,
        headingEnd = null,
        headingEndFills = false,
+       headingNote = null,
        _showLeading = true;
 
   final String title;
@@ -125,6 +127,11 @@ class AppSliverHeader extends StatelessWidget {
 
   /// Gives [headingEnd] the whole line after the title, not just its end.
   final bool headingEndFills;
+
+  /// A few quiet words right after a refreshed Material tab root's large
+  /// title, on its baseline, such as how much the page holds. They leave
+  /// with it. Not used together with [headingEnd].
+  final Widget? headingNote;
 
   final bool _showLeading;
 
@@ -993,6 +1000,24 @@ class AppSliverHeader extends StatelessWidget {
       );
     }
 
+    final note = headingNote;
+    final notedHeading = note == null
+        ? fadingHeading
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(child: fadingHeading),
+              SizedBox(width: tokens.gapMd),
+              _FadesUnderRow(
+                row: bar,
+                line: lineHeight,
+                below: tokens.gapLg,
+                child: note,
+              ),
+            ],
+          );
+
     final flexibleSpace = FrostedBarSpace(
       lead: tokens.gapLg + lineHeight,
       child: Stack(
@@ -1017,7 +1042,7 @@ class AppSliverHeader extends StatelessWidget {
                   Expanded(
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: fadingHeading,
+                      child: notedHeading,
                     ),
                   ),
                 if (headingEnd != null) ...[

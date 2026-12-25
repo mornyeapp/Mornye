@@ -4344,6 +4344,15 @@
       }
     }
   },
+  "libraryGenreCount": "{count, plural, =1{1 genre} other{{count} genres}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1 artist} other{{count} artists}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

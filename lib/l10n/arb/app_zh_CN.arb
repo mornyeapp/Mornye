@@ -4512,6 +4512,15 @@
       }
     }
   },
+  "libraryGenreCount": "{count, plural, =1{1 个流派} other{{count} 个流派}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1位艺术家} other{{count} 位艺术家}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

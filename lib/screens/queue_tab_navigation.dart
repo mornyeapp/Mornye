@@ -349,7 +349,7 @@ extension _QueueTabNavigation on _QueueTabState {
     final cacheExtent = size != null
         ? (size * dpr).round().clamp(64, 1024)
         : 420;
-    final placeholder = _touchLibrary(context)
+    final placeholder = materialRefreshedLayout(context)
         ? _quietCollectionTile(
             context,
             Icons.queue_music,

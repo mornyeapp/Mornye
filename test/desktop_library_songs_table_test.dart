@@ -25,15 +25,19 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/page_choices.dart';
+import 'package:mornye/widgets/animation_utils.dart'
+    show AnimatedSelectionCheckbox;
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/cover_restack.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/sliver_wheel_zoom.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
@@ -876,7 +880,12 @@ void main() {
     ) async {
       await pumpLibrary(tester, desktop: true);
       final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
-      await tester.tap(find.text(l10n.libraryFilterTitle).hitTestable());
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is M3EButton && widget.tooltip == l10n.libraryFilterTitle,
+        ),
+      );
       await _settle(tester);
       expect(find.byType(AppChoiceChip), findsWidgets);
       expect(find.byType(SettingsFormPopUp), findsNothing);
@@ -1175,12 +1184,16 @@ void main() {
         tester.view.physicalSize = const Size(1280, 900);
         await _settle(tester);
       }
-      final cover = find.text('Alpha');
-      // The two songs sit side by side, a cell's width apart.
+      // The two songs sit side by side, a cell's width apart. The smallest
+      // covers have no name under them.
+      final cover = mornye
+          ? find.text('Alpha')
+          : find.byType(RestackCover).first;
+      final other = mornye
+          ? find.text('Bravo')
+          : find.byType(RestackCover).last;
       double width() =>
-          (tester.getTopLeft(cover).dx -
-                  tester.getTopLeft(find.text('Bravo')).dx)
-              .abs();
+          (tester.getTopLeft(cover).dx - tester.getTopLeft(other).dx).abs();
       final before = width();
       // Mornye's computer Songs page is a list here.
       if (!mornye) expect(before, greaterThan(100));
@@ -1209,6 +1222,13 @@ void main() {
         }
         final smallest = width();
         expect(smallest, lessThan(before));
+        // A pointer still reads which song it is.
+        expect(find.text('Alpha'), findsNothing);
+        final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
+        expect(
+          findByTooltip(l10n.a11yTrackByArtist('Alpha', 'Artist')),
+          findsOneWidget,
+        );
         await wheel(100);
         expect(width(), smallest);
 
@@ -1275,9 +1295,8 @@ void main() {
     }
   }
 
-  testWidgets('a wide tablet still folds the tools once a hold selects', (
-    tester,
-  ) async {
+  testWidgets('a hold on a tablet keeps the songs in place while the tools '
+      'go away', (tester) async {
     await pumpLibrary(tester, desktop: false);
     tester.view.physicalSize = const Size(1280, 900);
     await _settle(tester);
@@ -1285,7 +1304,8 @@ void main() {
     await tester.longPress(find.text('Bravo'));
     await _settle(tester);
     expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
-    expect(tester.getRect(find.text('Alpha')).top, lessThan(before.top));
+    expect(tester.getRect(find.text('Alpha')).top, before.top);
+    expect(findByTooltip('Shuffle').hitTestable(), findsNothing);
   });
 
   testWidgets('phones keep the sectioned song cards', (tester) async {
@@ -1301,7 +1321,8 @@ void main() {
     (true, 'list'),
   ]) {
     final grid = view == 'grid';
-    final card = grid ? TrackGridCard : TrackCard;
+    // A song's cell: its cover and the name under it, or its row.
+    final card = grid ? ExpressivePressable : TrackCard;
     for (final tapPlays in [true, false]) {
       testWidgets('a phone Songs row ${tapPlays ? 'plays' : 'opens details'} '
           'on a tap (mornye: $mornye, $view)', (tester) async {
@@ -1370,8 +1391,19 @@ void main() {
       await _settle(tester);
       final selected = find.widgetWithText(card, 'Bravo');
       if (grid) {
-        expect(tester.widget<TrackGridCard>(selected).isSelected, isTrue);
-        expect(find.byType(TrackGridPlayButton), findsNothing);
+        final check = find.descendant(
+          of: selected,
+          matching: find.byType(AnimatedSelectionCheckbox),
+        );
+        expect(
+          tester.widget<AnimatedSelectionCheckbox>(check).selected,
+          isTrue,
+        );
+        // While songs are picked no cover offers its own action.
+        expect(
+          find.descendant(of: selected, matching: find.byType(AppIconButton)),
+          findsNothing,
+        );
       } else {
         expect(tester.widget<TrackCard>(selected).isSelected, isTrue);
       }

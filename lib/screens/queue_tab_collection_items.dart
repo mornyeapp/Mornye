@@ -6,7 +6,10 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     DownloadItem item,
     ColorScheme colorScheme,
   ) {
-    final radius = context.tokens.borderRadiusThumb;
+    final look = _songCellLook(context);
+    final radius = look == null
+        ? context.tokens.borderRadiusThumb
+        : BorderRadius.circular(look.radius);
 
     final cover = LocalOrNetworkCoverImage(
       url: item.track.coverUrl ?? '',
@@ -35,6 +38,8 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       ),
       cover: cover,
       overlays: _downloadOverlays(context, item, radius, 34, grid: true),
+      coverRadius: look?.radius,
+      named: look?.named ?? true,
       title: item.track.name,
       subtitle: Text(item.track.artistName),
     );
@@ -71,12 +76,16 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
           child: switcher(
             running ? item.status : 'idle',
             running
-                ? _DownloadCoverProgress(
-                    size: size,
-                    grid: grid,
-                    determinate:
-                        item.status == DownloadStatus.downloading &&
-                        item.progress.clamp(0.0, 1.0) > 0,
+                // The smallest covers are lower than the ring and its number.
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _DownloadCoverProgress(
+                      size: size,
+                      grid: grid,
+                      determinate:
+                          item.status == DownloadStatus.downloading &&
+                          item.progress.clamp(0.0, 1.0) > 0,
+                    ),
                   )
                 : SizedBox.square(dimension: size),
           ),
@@ -298,7 +307,10 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         trailing: playback,
       );
     }
+    final look = _songCellLook(context);
     return TrackGridCard(
+      coverRadius: look?.radius,
+      named: look?.named ?? true,
       semanticLabel: context.l10n.a11yTrackByArtist(trackName, artistName),
       onTap: onTap,
       onContextMenu: openMenu,
@@ -307,36 +319,46 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         transitionOnUserGestures: heroFollowsBackSwipe(context),
         child: cover,
       ),
-      overlays: [
-        PositionedDirectional(
-          end: 4,
-          top: 4,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: context.tokens.borderRadiusBadge,
-            ),
-            child: AppIcon(
-              Icons.download_done,
-              size: 12,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        if (quality != null && quality.isNotEmpty)
-          PositionedDirectional(
-            start: 4,
-            end: 28,
-            top: 4,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _buildLibraryQualityBadge(context, colorScheme, quality),
-            ),
-          ),
-        if (playback != null)
-          PositionedDirectional(end: 4, bottom: 4, child: playback),
-      ],
+      // A phone's covers carry no badges, here as in the cells after it.
+      overlays: look != null
+          ? const []
+          : [
+              PositionedDirectional(
+                end: 4,
+                top: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: context.tokens.borderRadiusBadge,
+                  ),
+                  child: AppIcon(
+                    Icons.download_done,
+                    size: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              if (quality != null && quality.isNotEmpty)
+                PositionedDirectional(
+                  start: 4,
+                  end: 28,
+                  top: 4,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _buildLibraryQualityBadge(
+                      context,
+                      colorScheme,
+                      quality,
+                    ),
+                  ),
+                ),
+              if (playback != null)
+                PositionedDirectional(end: 4, bottom: 4, child: playback),
+            ],
       title: trackName,
       subtitle: Text(artistName),
     );
@@ -567,7 +589,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
   }) {
     final cover =
         coverWidget ??
-        (_touchLibrary(context)
+        (materialRefreshedLayout(context)
             ? _quietCollectionTile(
                 context,
                 icon ?? Icons.folder,
@@ -642,8 +664,8 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     // A computer captions the tile as the album grid: two 13 pt lines.
     final desktop = context.isMornye && isDesktopPlatform;
     final dark = colorScheme.brightness == Brightness.dark;
-    if (_touchLibrary(context)) {
-      return _phoneCollectionCell(
+    if (materialRefreshedLayout(context)) {
+      return _materialCollectionCell(
         context,
         cover: cover,
         title: title,
@@ -714,9 +736,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
   }
 
-  /// A playlist tile on a Material phone, captioned as the album cells: a
+  /// A playlist tile in the Material style, captioned as the album cells: a
   /// square cover, the name and its count.
-  Widget _phoneCollectionCell(
+  Widget _materialCollectionCell(
     BuildContext context, {
     required Widget cover,
     required String title,
@@ -725,6 +747,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     VoidCallback? onLongPress,
   }) {
     final theme = Theme.of(context);
+    final radius = _collectionRadius(context);
     return Semantics(
       button: true,
       label: context.l10n.a11yOpenTitleDetails(title, countLabel),
@@ -734,18 +757,22 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       // It gives under a press, as Home's shelf tiles do, and its page grows
       // out of it.
       child: MornyeZoomSource(
-        radius: materialTileCoverRadius,
-        child: ExpressivePressable.builder(
-          builder: (context, pressed) => ShelfTileInk(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            onHighlightChanged: pressed,
-            borderRadius: BorderRadius.circular(materialTileCoverRadius),
-            child: _phoneCollectionCaption(
-              theme,
-              cover: cover,
-              title: title,
-              countLabel: countLabel,
+        radius: radius,
+        child: RowActionHost(
+          child: ExpressivePressable.builder(
+            builder: (context, pressed) => ShelfTileInk(
+              onTap: onTap,
+              onLongPress: onLongPress,
+              onHighlightChanged: pressed,
+              borderRadius: BorderRadius.circular(radius),
+              hoverColor: isDesktopPlatform ? Colors.transparent : null,
+              child: _collectionCaption(
+                theme,
+                radius: radius,
+                cover: _HoverShade(child: cover),
+                title: title,
+                countLabel: countLabel,
+              ),
             ),
           ),
         ),
@@ -753,8 +780,14 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
   }
 
-  Widget _phoneCollectionCaption(
+  /// The corners of a Material collection tile.
+  double _collectionRadius(BuildContext context) => _coverLibrary(context)
+      ? _coverLook(context, _playlistColumns(context)).radius
+      : materialTileCoverRadius;
+
+  Widget _collectionCaption(
     ThemeData theme, {
+    required double radius,
     required Widget cover,
     required String title,
     required String countLabel,
@@ -765,7 +798,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         AspectRatio(
           aspectRatio: 1,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(materialTileCoverRadius),
+            borderRadius: BorderRadius.circular(radius),
             child: cover,
           ),
         ),
@@ -929,7 +962,13 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
           _buildCollectionGridItem(
             context: context,
             colorScheme: colorScheme,
-            coverWidget: _buildPlaylistCover(context, playlist, colorScheme),
+            coverWidget: _coverLibrary(context)
+                ? RestackCover(
+                    names: () => ['playlist:${playlist.id}'],
+                    radius: _collectionRadius(context),
+                    child: _buildPlaylistCover(context, playlist, colorScheme),
+                  )
+                : _buildPlaylistCover(context, playlist, colorScheme),
             title: playlist.name,
             countLabel: context.l10n.collectionPlaylistTracks(
               playlist.trackCount,
@@ -953,7 +992,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                           ? colorScheme.primary.withValues(alpha: 0.3)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(
-                        _touchLibrary(context) ? materialTileCoverRadius : 8,
+                        materialRefreshedLayout(context)
+                            ? _collectionRadius(context)
+                            : 8,
                       ),
                     ),
                   ),

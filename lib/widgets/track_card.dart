@@ -818,7 +818,15 @@ class TrackGridCard extends StatelessWidget {
     this.onContextMenu,
     this.isSelected = false,
     this.semanticLabel,
+    this.coverRadius,
+    this.named = true,
   });
+
+  /// The cover's corners, in place of the thumbnails' own.
+  final double? coverRadius;
+
+  /// Whether [title] and [subtitle] show under the cover.
+  final bool named;
 
   /// Artwork, already sized to fill the square. Clipping is handled here.
   final Widget cover;
@@ -845,7 +853,10 @@ class TrackGridCard extends StatelessWidget {
     final tokens = context.tokens;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final borderRadius = tokens.borderRadiusThumb;
+    final radius = coverRadius;
+    final borderRadius = radius == null
+        ? tokens.borderRadiusThumb
+        : BorderRadius.circular(radius);
 
     return DesktopContextMenuRegion(
       onContextMenu: onContextMenu,
@@ -894,18 +905,20 @@ class TrackGridCard extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(height: tokens.gapXs + 2),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                // Mornye's small body text is the secondary colour.
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: colorScheme.onSurface,
+              if (named) ...[
+                SizedBox(height: tokens.gapXs + 2),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  // Mornye's small body text is the secondary colour.
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
-              ),
-              if (subtitle != null)
+              ],
+              if (named && subtitle != null)
                 DefaultTextStyle.merge(
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

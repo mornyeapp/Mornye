@@ -4323,6 +4323,15 @@
       }
     }
   },
+  "libraryGenreCount": "{count, plural, =1{نوع موسيقي واحد} two{نوعان موسيقيان} few{{count} أنواع موسيقية} many{{count} نوعًا موسيقيًا} other{{count} نوع موسيقي}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1 artist} other{{count} artists}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

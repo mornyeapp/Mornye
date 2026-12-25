@@ -38,14 +38,12 @@ extension _QueueTabFilterWidgets on _QueueTabState {
   ValueChanged<double>? _libraryGridWheel(BuildContext context) =>
       isDesktopPlatform && !context.isMornye ? _handleLibraryGridWheel : null;
 
-  /// [leading] (a wide page's view pills) and the count, if given, at the
-  /// start, action buttons at the end, always on one line; on narrow widths
-  /// the buttons scale down instead of truncating the count.
+  /// The count at the start, action buttons at the end, always on one line;
+  /// on narrow widths the buttons scale down instead of truncating the count.
   Widget _countHeaderRow(
     BuildContext context,
-    String? countText,
+    String countText,
     List<Widget> actions, {
-    Widget? leading,
     bool? toolsShown,
   }) {
     final edge = 16 + wideListInset(context);
@@ -53,25 +51,16 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     // A phone's tools end on the edge of the boxes under them.
     final phone = materialPhoneLayout(context);
     return Padding(
-      // Pills carry 4dp of their gap at the start.
-      padding: EdgeInsets.fromLTRB(
-        leading == null ? edge : edge - 4,
-        8,
-        edge,
-        phone ? 4 : 8,
-      ),
+      padding: EdgeInsets.fromLTRB(edge, 8, edge, phone ? 4 : 8),
       child: Row(
         children: [
-          ?leading,
-          if (leading != null && countText != null) const SizedBox(width: 8),
           // A phone's count rolls its changed digits.
-          if (countText != null)
-            RollingCountText(
-              countText,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+          RollingCountText(
+            countText,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: FittedBox(
@@ -110,20 +99,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     return gap + line(title) + line(subtitle) + 4;
   }
 
-  /// [_gridCaption] on a Material computer, null elsewhere.
-  double? _computerGridCaption(
-    BuildContext context,
-    double gap,
-    TextStyle? title,
-    TextStyle? subtitle,
-  ) => _computerLibrary(context)
-      ? _gridCaption(context, gap, title, subtitle)
-      : null;
-
-  /// Room under a phone grid cell's square cover: the 8dp gap, a
+  /// Room under a Material playlist tile's square cover: the 8dp gap, a
   /// `bodyMedium` title, a `bodySmall` line and 4dp to spare.
-  double? _phoneGridCaption(BuildContext context) {
-    if (!_touchLibrary(context)) return null;
+  double? _playlistGridCaption(BuildContext context) {
+    if (!materialRefreshedLayout(context)) return null;
     final text = Theme.of(context).textTheme;
     return _gridCaption(context, 8, text.bodyMedium, text.bodySmall);
   }
@@ -154,6 +133,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     };
     // Controls and grids share the centered column of the track list.
     final edge = 16 + wideListInset(context);
+    // A phone counts the page in the header and keeps its tools there.
+    final covers = _coverLibrary(context);
 
     final showDownloads = hasQueueItems && filterMode != 'albums';
     final activeDownloadIds = showDownloads
@@ -233,11 +214,11 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           try {
-            // Decode at the same 200px extent the grid cell renders with
+            // Decode at the same extent the grid cell renders with
             // (queue_tab_item_widgets cacheSize) so the precache shares the
             // cell's cache entry; embedded covers can be 3000x3000 and a
             // full-res decode evicts the whole low-RAM image cache.
-            const targetSize = 200;
+            final targetSize = _songCoverCacheWidth(context);
             if (embeddedPath != null) {
               precacheCoverImage(context, embeddedPath, cacheWidth: targetSize);
             }
@@ -471,7 +452,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       );
     }
 
-    Widget trackTile(UnifiedLibraryItem item, {required bool grid}) {
+    Widget trackTile(UnifiedLibraryItem item, {required bool grid, int? at}) {
       // The first hold, and a hold on a selected song, drags to a playlist;
       // any other hold selects and follows the finger over more songs. On a
       // computer the mouse drags without a hold, and a hold only selects.
@@ -484,6 +465,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         item,
         colorScheme,
         grid: grid,
+        gridIndex: at,
         open: openAction(item),
         libraryItems: filteredUnifiedItems,
         onLongPress: dragsToPlaylist
@@ -553,11 +535,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       complete: allFilteredUnifiedItems.length >= totalTrackCount,
     );
 
-    // A wide page leads its row of tools with the Albums | Singles pills,
-    // or gives them a row of their own while no tools show.
     final albumsCountRow = filterMode == 'albums' && orderedAlbums.isNotEmpty;
     final albumsFilterRow =
         filterMode == 'albums' &&
+        !covers &&
         !albumsCountRow &&
         (_activeFilterCount > 0 ||
             ref.read(downloadHistoryProvider).totalCount > 0 ||
@@ -565,19 +546,12 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 ref.read(localLibraryProvider).totalCount > 0));
     final tracksFilterRow =
         (filterMode == 'all' || filterMode == 'singles') &&
+        !covers &&
         !songsTable &&
         totalTrackCount == 0 &&
         (_activeFilterCount > 0 || allFilteredUnifiedItems.isNotEmpty);
-    final modeInRow =
-        rootLibrary &&
-        materialWideLayout(context) &&
-        (albumsCountRow ||
-            albumsFilterRow ||
-            filterMode == 'singles' &&
-                (tracksFilterRow || totalTrackCount > 0 && !songsTable));
-    final modeLeading = modeInRow ? _albumsModeToggle(context) : null;
 
-    Widget trackCountHeader({Widget? leading}) => SliverToBoxAdapter(
+    Widget trackCountHeader() => SliverToBoxAdapter(
       child: _countHeaderRow(
         context,
         context.l10n.queueTrackCount(totalTrackCount),
@@ -606,7 +580,6 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               child: Text(context.l10n.collectionCreatePlaylist),
             ),
         ],
-        leading: leading,
         toolsShown: toolsUp,
       ),
     );
@@ -627,11 +600,55 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       );
     }
 
+    // Collections, then downloads under way, then the songs.
+    SliverChildDelegate songCells() => SliverChildBuilderDelegate((
+      context,
+      index,
+    ) {
+      if (index < collectionCount) {
+        return _buildAllTabGridCollectionItem(
+          context: context,
+          colorScheme: colorScheme,
+          entry: collectionEntries[index],
+          collectionState: collectionState,
+          filteredUnifiedItems: filteredUnifiedItems,
+        );
+      }
+      final afterCollections = index - collectionCount;
+      if (afterCollections < leadCount) {
+        return leadCell(afterCollections, grid: true);
+      }
+      final trackIndex = afterCollections - leadCount;
+      if (trackIndex < filteredUnifiedItems.length) {
+        final item = filteredUnifiedItems[trackIndex];
+        return KeyedSubtree(
+          key: ValueKey(item.id),
+          child: DesktopGridCell(
+            id: item.id,
+            child: trackTile(item, grid: true, at: index),
+          ),
+        );
+      }
+      return const SizedBox.shrink();
+    }, childCount: leadCount + collectionCount + filteredUnifiedItems.length);
+
+    Widget albumCell(BuildContext context, int index) =>
+        switch (orderedAlbums[index]) {
+          final _GroupedAlbum album => KeyedSubtree(
+            key: ValueKey(album.key),
+            child: _buildAlbumGridItem(context, album, colorScheme, index),
+          ),
+          final _GroupedLocalAlbum album => KeyedSubtree(
+            key: ValueKey('local_${album.key}'),
+            child: _buildLocalAlbumGridItem(context, album, colorScheme, index),
+          ),
+        };
+
     final content = scrollView(
       slivers: [
         if (rootLibrary &&
-            (filterMode == 'albums' || filterMode == 'singles') &&
-            !modeInRow)
+            !covers &&
+            (filterMode == 'albums' || filterMode == 'singles'))
           SliverToBoxAdapter(child: _buildAlbumsModeToggle(context)),
 
         // Rewind lives with the listening history it replays. Material folds
@@ -660,10 +677,13 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             child: _buildLibraryShuffleButton(context, onPressed: shuffleSongs),
           ),
 
-        if (totalTrackCount > 0 && filterMode == 'all' && !songsTable)
+        if (totalTrackCount > 0 &&
+            filterMode == 'all' &&
+            !songsTable &&
+            !covers)
           trackCountHeader(),
 
-        if (albumsCountRow)
+        if (albumsCountRow && !covers)
           SliverToBoxAdapter(
             child: _countHeaderRow(
               context,
@@ -674,7 +694,6 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 else
                   _buildFilterButton(context),
               ],
-              leading: modeLeading,
             ),
           ),
 
@@ -690,13 +709,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
           ),
 
-        if (albumsFilterRow && modeLeading != null)
-          SliverToBoxAdapter(
-            child: _countHeaderRow(context, null, [
-              _buildFilterButton(context),
-            ], leading: modeLeading),
-          )
-        else if (albumsFilterRow)
+        if (albumsFilterRow)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
@@ -706,13 +719,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
           ),
 
-        if (tracksFilterRow && modeLeading != null)
-          SliverToBoxAdapter(
-            child: _countHeaderRow(context, null, [
-              if (!_isSelectionMode) _buildFilterButton(context),
-            ], leading: modeLeading),
-          )
-        else if (tracksFilterRow)
+        if (tracksFilterRow)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
@@ -728,45 +735,32 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         if (filterMode == 'all' && hasQueueItems)
           _buildQueueHeaderSliver(context, colorScheme),
 
-        if (albumsCountRow)
+        if (albumsCountRow && covers)
+          _coverGrid(
+            context,
+            mode: 'albums',
+            columns: _columnsOf('albums'),
+            delegate: SliverChildBuilderDelegate(
+              albumCell,
+              childCount: orderedAlbums.length,
+            ),
+          )
+        else if (albumsCountRow)
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: edge),
             sliver: AnimatedLibrarySliverGrid(
               maxCrossAxisExtent: _QueueTabState._libraryGridDefaultExtent,
               extentListenable: _libraryGridExtent,
-              onWheelZoom: _libraryGridWheel(context),
               extentScale: 1.45,
               minExtent: 150,
               maxExtent: 300,
-              // A phone's square covers leave the air between rows to the
-              // spacing.
-              mainAxisSpacing: _touchLibrary(context) ? 20 : 12,
+              mainAxisSpacing: 12,
               crossAxisSpacing: 12,
               childAspectRatio: 0.72,
-              captionExtent:
-                  _phoneGridCaption(context) ??
-                  _computerGridCaption(
-                    context,
-                    8,
-                    Theme.of(context).textTheme.bodyMedium,
-                    Theme.of(context).textTheme.bodySmall,
-                  ),
-              delegate: SliverChildBuilderDelegate((context, index) {
-                return switch (orderedAlbums[index]) {
-                  final _GroupedAlbum album => KeyedSubtree(
-                    key: ValueKey(album.key),
-                    child: _buildAlbumGridItem(context, album, colorScheme),
-                  ),
-                  final _GroupedLocalAlbum album => KeyedSubtree(
-                    key: ValueKey('local_${album.key}'),
-                    child: _buildLocalAlbumGridItem(
-                      context,
-                      album,
-                      colorScheme,
-                    ),
-                  ),
-                };
-              }, childCount: orderedAlbums.length),
+              delegate: SliverChildBuilderDelegate(
+                albumCell,
+                childCount: orderedAlbums.length,
+              ),
             ),
           ),
 
@@ -782,6 +776,15 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             sliver: SliverDesktopAlbumGrid(
               itemCount: gridCount,
               itemBuilder: playlistGridCell,
+            ),
+          )
+        else if (filterMode == 'playlists' && gridCount > 0 && covers)
+          _coverGrid(
+            context,
+            columns: _playlistColumns(context),
+            delegate: SliverChildBuilderDelegate(
+              playlistGridCell,
+              childCount: gridCount,
             ),
           )
         else if (filterMode == 'playlists' && gridCount > 0) ...[
@@ -842,17 +845,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               extentScale: 1.45,
               minExtent: 150,
               maxExtent: 300,
-              mainAxisSpacing: _touchLibrary(context) ? 20 : 12,
+              mainAxisSpacing: materialRefreshedLayout(context) ? 20 : 12,
               crossAxisSpacing: 12,
               childAspectRatio: 0.72,
-              captionExtent:
-                  _phoneGridCaption(context) ??
-                  _computerGridCaption(
-                    context,
-                    6,
-                    Theme.of(context).textTheme.bodySmall,
-                    Theme.of(context).textTheme.labelSmall,
-                  ),
+              captionExtent: _playlistGridCaption(context),
               delegate: SliverChildBuilderDelegate(
                 playlistGridCell,
                 childCount: gridCount,
@@ -862,8 +858,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         ],
 
         if (filterMode == 'singles') ...[
-          if (totalTrackCount > 0 && !songsTable)
-            trackCountHeader(leading: modeLeading),
+          if (totalTrackCount > 0 && !songsTable && !covers) trackCountHeader(),
           _buildQueueHeaderSliver(context, colorScheme),
         ],
 
@@ -880,56 +875,25 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 final key = libraryPlaybackKey(filteredUnifiedItems[index]);
                 return ref.read(mediaItemPlaybackUiProvider(key)).isCurrent;
               },
-              sliver: SliverPadding(
-                padding: EdgeInsets.symmetric(horizontal: edge),
-                sliver: AnimatedLibrarySliverGrid(
-                  maxCrossAxisExtent: _QueueTabState._libraryGridDefaultExtent,
-                  extentListenable: _libraryGridExtent,
-                  onWheelZoom: _libraryGridWheel(context),
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 0.66,
-                  captionExtent: _computerGridCaption(
-                    context,
-                    context.tokens.gapXs + 2,
-                    Theme.of(context).textTheme.bodySmall,
-                    Theme.of(context).textTheme.labelSmall,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      if (index < collectionCount) {
-                        return _buildAllTabGridCollectionItem(
-                          context: context,
-                          colorScheme: colorScheme,
-                          entry: collectionEntries[index],
-                          collectionState: collectionState,
-                          filteredUnifiedItems: filteredUnifiedItems,
-                        );
-                      }
-                      final afterCollections = index - collectionCount;
-                      if (afterCollections < leadCount) {
-                        return leadCell(afterCollections, grid: true);
-                      }
-                      final trackIndex = afterCollections - leadCount;
-                      if (trackIndex < filteredUnifiedItems.length) {
-                        final item = filteredUnifiedItems[trackIndex];
-                        return KeyedSubtree(
-                          key: ValueKey(item.id),
-                          child: DesktopGridCell(
-                            id: item.id,
-                            child: trackTile(item, grid: true),
-                          ),
-                        );
-                      }
-                      return const SizedBox.shrink();
-                    },
-                    childCount:
-                        leadCount +
-                        collectionCount +
-                        filteredUnifiedItems.length,
-                  ),
-                ),
-              ),
+              sliver: covers
+                  ? _coverGrid(
+                      context,
+                      mode: 'songs',
+                      columns: _columnsOf('songs'),
+                      delegate: songCells(),
+                    )
+                  : SliverPadding(
+                      padding: EdgeInsets.symmetric(horizontal: edge),
+                      sliver: AnimatedLibrarySliverGrid(
+                        maxCrossAxisExtent:
+                            _QueueTabState._libraryGridDefaultExtent,
+                        extentListenable: _libraryGridExtent,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 0.66,
+                        delegate: songCells(),
+                      ),
+                    ),
             )
           else if (isDesktopPlatform &&
               (filteredUnifiedItems.isNotEmpty ||
@@ -1100,6 +1064,16 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       child: _libraryPageScroller(labelAt: labelAt, child: content),
     );
 
+    if (covers) {
+      final pinches = switch (filterMode) {
+        'albums' => albumsCountRow,
+        'playlists' => false,
+        _ => historyViewMode == 'grid',
+      };
+      return pinches
+          ? _pinchCovers(filterMode, child: scrollAwareContent)
+          : scrollAwareContent;
+    }
     if (historyViewMode != 'grid') return scrollAwareContent;
     return TwoFingerPinchListener(
       onStart: _handleLibraryGridPinchStart,
@@ -1331,7 +1305,9 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     BuildContext context,
     _GroupedAlbum album,
     ColorScheme colorScheme,
+    int index,
   ) {
+    final cacheWidth = _albumCoverCacheWidth(context);
     return ValueListenableBuilder<int>(
       valueListenable: _embeddedCoverListenable(album.sampleFilePath),
       builder: (context, _, child) {
@@ -1340,6 +1316,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         );
         return _buildAlbumGridItemCore(
           context: context,
+          index: index,
+          pictures: [album.coverUrl],
           albumKey:
               album.mixedAlbumKey ??
               LibraryDatabase.albumKeyFor(
@@ -1358,8 +1336,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   fit: BoxFit.cover,
                   width: double.infinity,
                   height: double.infinity,
-                  cacheWidth: 300,
-                  cacheHeight: 300,
+                  cacheWidth: cacheWidth,
+                  cacheHeight: cacheWidth,
                   frameBuilder: _touchLibrary(context)
                       ? _fadeInTileCover
                       : null,
@@ -1372,8 +1350,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   fit: BoxFit.cover,
                   width: double.infinity,
                   height: double.infinity,
-                  memCacheWidth: 300,
-                  memCacheHeight: 300,
+                  memCacheWidth: cacheWidth,
+                  memCacheHeight: cacheWidth,
                   placeholder: (_, _) => _albumPlaceholder(colorScheme),
                   errorWidget: (_, _, _) => _albumPlaceholder(colorScheme),
                 )
@@ -1399,12 +1377,16 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     BuildContext context,
     _GroupedLocalAlbum album,
     ColorScheme colorScheme,
+    int index,
   ) {
+    final cacheWidth = _albumCoverCacheWidth(context);
     return LocalLibraryArtworkBuilder(
       coverPath: album.coverPath,
       filePath: album.sampleFilePath,
       builder: (context, coverPath) => _buildAlbumGridItemCore(
         context: context,
+        index: index,
+        pictures: [album.coverPath],
         albumKey: album.albumKey,
         albumName: album.albumName,
         artistName: album.artistName,
@@ -1417,8 +1399,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 fit: BoxFit.cover,
                 width: double.infinity,
                 height: double.infinity,
-                cacheWidth: 300,
-                cacheHeight: 300,
+                cacheWidth: cacheWidth,
+                cacheHeight: cacheWidth,
                 frameBuilder: _touchLibrary(context) ? _fadeInTileCover : null,
                 errorBuilder: (context, error, stackTrace) =>
                     _albumPlaceholder(colorScheme),
@@ -1456,6 +1438,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
 
   Widget _buildAlbumGridItemCore({
     required BuildContext context,
+    required int index,
+    required List<String?> pictures,
     required String albumKey,
     required String albumName,
     required String artistName,
@@ -1524,22 +1508,25 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           );
         },
         child: TvTapTarget(
-          // A phone's or tablet's cell takes the tap in its own ink.
-          onTap: _touchLibrary(context) ? null : onTap,
-          child: _touchLibrary(context)
-              ? _phoneAlbumCell(
+          // A cell of the pile takes the tap in its own ink.
+          onTap: _coverLibrary(context) ? null : onTap,
+          child: _coverLibrary(context)
+              ? _albumCoverCell(
                   context,
+                  index: index,
                   albumName: albumName,
                   artistName: artistName,
+                  pictures: pictures,
                   coverUrl: coverUrl,
                   completeness: completeness,
                   cover: coverWidget ?? _albumPlaceholder(colorScheme),
                   onTap: onTap,
+                  onPlay: onPlay,
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _AlbumCoverSlot(
+                    Expanded(
                       child: Stack(
                         children: [
                           ClipRRect(
@@ -1615,98 +1602,6 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     );
   }
 
-  /// An album cell on a Material phone: a square cover with no overlay, the
-  /// title and the artist under it. An album checked for missing songs adds
-  /// its count after the artist.
-  Widget _phoneAlbumCell(
-    BuildContext context, {
-    required String albumName,
-    required String artistName,
-    required String? coverUrl,
-    required AlbumCompleteness? completeness,
-    required Widget cover,
-    required VoidCallback onTap,
-  }) {
-    final theme = Theme.of(context);
-    final supporting = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    // It gives under a press, as Home's shelf tiles do, and its page grows
-    // out of it.
-    return MornyeZoomSource(
-      radius: materialTileCoverRadius,
-      child: ExpressivePressable.builder(
-        // Once the page grows out of the tile, do not press it in again.
-        tapBounce:
-            !materialPhoneLayout(context) ||
-            theme.platform != TargetPlatform.android,
-        builder: (context, pressed) => ShelfTileInk(
-          onTap: onTap,
-          onHighlightChanged: pressed,
-          borderRadius: BorderRadius.circular(materialTileCoverRadius),
-          child: _phoneAlbumCaption(
-            theme,
-            supporting,
-            albumName: albumName,
-            artistName: artistName,
-            coverUrl: coverUrl,
-            completeness: completeness,
-            cover: cover,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _phoneAlbumCaption(
-    ThemeData theme,
-    TextStyle? supporting, {
-    required String albumName,
-    required String artistName,
-    required String? coverUrl,
-    required AlbumCompleteness? completeness,
-    required Widget cover,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AspectRatio(
-          aspectRatio: 1,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(materialTileCoverRadius),
-            // The tile is there at once; its cover fades in over it.
-            child: ColoredBox(
-              color: theme.colorScheme.surfaceContainerHighest,
-              child: SizedBox.expand(child: cover),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          albumName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        Row(
-          children: [
-            Flexible(
-              child: ClickableArtistName(
-                artistName: artistName,
-                coverUrl: coverUrl,
-                style: supporting,
-              ),
-            ),
-            if (completeness != null)
-              Text(' · ${completeness.badge}', style: supporting),
-          ],
-        ),
-      ],
-    );
-  }
-
   _LoadedSongs _loadedSongs(String filterMode, List<UnifiedLibraryItem> items) {
     final cached = _loadedSongsByMode[filterMode];
     if (cached != null && identical(cached.items, items)) return cached;
@@ -1728,19 +1623,6 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     final itemsById = _songsFor(allItems).byId;
     return [for (final id in _selectedIds) ?itemsById[id]];
   }
-}
-
-/// A pointer album cell's cover: square over its caption on a Material
-/// computer, the room over the caption elsewhere.
-class _AlbumCoverSlot extends StatelessWidget {
-  const _AlbumCoverSlot({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => _computerLibrary(context)
-      ? AspectRatio(aspectRatio: 1, child: child)
-      : Expanded(child: child);
 }
 
 /// What a Library page derives from one list of loaded songs.

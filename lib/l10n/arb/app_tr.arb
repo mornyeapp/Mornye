@@ -4641,6 +4641,15 @@
       }
     }
   },
+  "libraryGenreCount": "{count, plural, =1{1 tür} other{{count} tür}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1 sanatçı} other{{count} sanatçı}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

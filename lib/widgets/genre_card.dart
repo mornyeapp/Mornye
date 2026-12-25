@@ -1,0 +1,125 @@
+import 'dart:math' as math;
+
+import 'package:material_color_utilities/hct/hct.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
+
+/// A genre in the colour of its first cover, with a few of its covers laid
+/// over each other at the foot.
+class GenreCard extends StatelessWidget {
+  const GenreCard({
+    super.key,
+    required this.name,
+    required this.songs,
+    required this.colorSource,
+    required this.covers,
+    required this.onTap,
+  });
+
+  final String name;
+  final String songs;
+
+  /// The cover the card takes its colour from.
+  final String? colorSource;
+
+  /// Square, [coverSize] wide and already cut to [coverRadius].
+  final List<Widget> covers;
+  final VoidCallback onTap;
+
+  static const radius = 26.0;
+  static const coverSize = 58.0;
+  static const coverRadius = 16.0;
+  static const _coverStep = 40.0;
+  static const _inset = 18.0;
+
+  /// The card's height with its two lines at the reader's text size.
+  static double heightOf(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle? style) =>
+        scaler.scale(style?.fontSize ?? 14) * (style?.height ?? 1.4);
+    return 14 + line(text.titleMedium) + line(text.bodySmall) + 8 + 72;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return CoverSourceColorBuilder(
+      imageSource: colorSource,
+      builder: (context, source) {
+        final (box, words, quiet) = _colors(theme.colorScheme, source);
+        return ExpressivePressable.builder(
+          builder: (context, pressed) => Material(
+            color: box,
+            borderRadius: BorderRadius.circular(radius),
+            clipBehavior: Clip.antiAlias,
+            child: ShelfTileInk(
+              onTap: onTap,
+              onHighlightChanged: pressed,
+              borderRadius: BorderRadius.circular(radius),
+              child: Stack(
+                children: [
+                  PositionedDirectional(
+                    start: _inset,
+                    end: _inset,
+                    top: 14,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: words,
+                          ),
+                        ),
+                        Text(
+                          songs,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: quiet,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  for (final (index, cover) in covers.indexed)
+                    PositionedDirectional(
+                      end: 14 + (covers.length - 1 - index) * _coverStep,
+                      bottom: 14,
+                      width: coverSize,
+                      height: coverSize,
+                      child: cover,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  static (Color, Color, Color) _colors(ColorScheme scheme, Color? source) {
+    if (source == null) {
+      return (
+        scheme.surfaceContainerHigh,
+        scheme.onSurface,
+        scheme.onSurfaceVariant,
+      );
+    }
+    final hct = Hct.fromInt(source.toARGB32());
+    final dark = scheme.brightness == Brightness.dark;
+    Color tone(double tone, double chroma) =>
+        Color(Hct.from(hct.hue, math.min(hct.chroma, chroma), tone).toInt());
+    return dark
+        ? (tone(28, 40), tone(92, 20), tone(80, 24))
+        : (tone(88, 36), tone(14, 30), tone(34, 32));
+  }
+}

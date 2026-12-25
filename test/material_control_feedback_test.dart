@@ -1168,25 +1168,23 @@ void main() {
     ) async {
       _view(tester, _phone);
       var picked = -1;
-      Future<void> show(int step, {String last = 'C', int? count}) =>
-          tester.pumpWidget(
-            _host(
-              AppChoiceChipGroup(
-                child: Row(
-                  children: [
-                    for (final (i, label) in ['A', 'B', last].indexed)
-                      LibraryPill(
-                        label: label,
-                        count: count,
-                        selection: (1 - (i - step / 10).abs()).clamp(0.0, 1.0),
-                        selected: i == (step / 10).round(),
-                        onTap: () => picked = step,
-                      ),
-                  ],
-                ),
-              ),
+      Future<void> show(int step, {String last = 'C'}) => tester.pumpWidget(
+        _host(
+          AppChoiceChipGroup(
+            child: Row(
+              children: [
+                for (final (i, label) in ['A', 'B', last].indexed)
+                  LibraryPill(
+                    label: label,
+                    selection: (1 - (i - step / 10).abs()).clamp(0.0, 1.0),
+                    selected: i == (step / 10).round(),
+                    onTap: () => picked = step,
+                  ),
+              ],
             ),
-          );
+          ),
+        ),
+      );
 
       await show(0);
       final untouched = tester.widget<Text>(find.text('C'));
@@ -1199,8 +1197,6 @@ void main() {
       expect(picked, 10);
       await show(10, last: 'D');
       expect(find.text('D'), findsOneWidget);
-      await show(10, last: 'D', count: 9);
-      expect(find.text('D  9', findRichText: true), findsOneWidget);
     });
 
     testWidgets('reducing motion stops a travelling choice on its target', (
@@ -1224,8 +1220,7 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
 
-    testWidgets('pills that follow a swipe keep following it, and a count '
-        'keeps its lighter weight', (tester) async {
+    testWidgets('pills that follow a swipe keep following it', (tester) async {
       _view(tester, _phone);
       Future<void> pumpAt(double page) => tester.pumpWidget(
         _host(
@@ -1237,7 +1232,6 @@ void main() {
                   for (final (index, label) in ['One', 'Two'].indexed)
                     LibraryPill(
                       label: label,
-                      count: 12,
                       selection: (1 - (page - index).abs()).clamp(0.0, 1.0),
                       selected: page.round() == index,
                       onTap: () {},
@@ -1260,22 +1254,6 @@ void main() {
         expect(fillsOf(tester, pill('Two')).travelling, isEmpty);
       }
       expect(fillsOf(tester, pill('Two')).own, [chosen]);
-      final count =
-          tester
-                  .widget<RichText>(
-                    find.descendant(
-                      of: pill('Two'),
-                      matching: find.byType(RichText),
-                    ),
-                  )
-                  .text
-              as TextSpan;
-      final label = count.children!.single as TextSpan;
-      expect(label.text, 'Two');
-      final countSpan = label.children!.single as TextSpan;
-      expect(countSpan.text, '  12');
-      expect(countSpan.style!.fontWeight, FontWeight.w400);
-      expect(countSpan.style!.color!.a, closeTo(0.86, 0.01));
     });
   });
 

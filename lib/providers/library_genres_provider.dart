@@ -12,7 +12,13 @@ class _Genre {
   int trackCount = 0;
   String? cover;
   String? samplePath;
+
+  /// Different covers of its songs, [_cardCovers] at most.
+  final covers = <String>{};
 }
+
+/// How many covers a genre's card shows.
+const _cardCovers = 3;
 
 /// The genres of [rows] from [LibraryDatabase.getGenreSpellings], by key.
 /// A tag that lists several genres ([splitGenreTag], with the user's genre
@@ -27,12 +33,24 @@ List<LibraryBrowseEntry> libraryGenresFromRows(
     final cover = row['cover_path'] as String? ?? row['cover_url'] as String?;
     final samplePath = row['sample_file_path'] as String? ?? '';
     final count = (row['track_count'] as num?)?.toInt() ?? 0;
+    final covers = [
+      for (final column in const [
+        'cover_path',
+        'other_cover_path',
+        'cover_url',
+        'other_cover_url',
+      ])
+        if (row[column] case final String cover) cover,
+    ];
     final names = splitGenreTag(
       row['genre_name'] as String?,
       separator: separator,
     );
     for (final name in names) {
       final genre = genres.putIfAbsent(normalizeLookupText(name), _Genre.new);
+      for (final cover in covers) {
+        if (genre.covers.length < _cardCovers) genre.covers.add(cover);
+      }
       genre.spellings.update(name, (n) => n + count, ifAbsent: () => count);
       genre.trackCount += count;
       if (genre.cover == null && cover != null) {
@@ -56,6 +74,7 @@ List<LibraryBrowseEntry> libraryGenresFromRows(
         name: name(genres[key]!),
         artist: '',
         cover: genres[key]!.cover,
+        covers: genres[key]!.covers.toList(growable: false),
         samplePath: genres[key]!.samplePath ?? '',
         trackCount: genres[key]!.trackCount,
       ),

@@ -15,28 +15,6 @@ final _nextDownloadIdProvider = Provider.autoDispose<String?>(
 bool _touchLibrary(BuildContext context) =>
     materialRefreshedLayout(context) && !isDesktopPlatform;
 
-/// A Material computer: pointer layouts, sized for a wide pane.
-bool _computerLibrary(BuildContext context) =>
-    materialRefreshedLayout(context) && isDesktopPlatform;
-
-/// Artists and Genres on a Material computer: two columns from 840, three
-/// from 1400. Keep the same section list until a breakpoint changes.
-Widget _browseColumns(
-  BuildContext context, {
-  required Widget Function(BuildContext context, int columns) builder,
-}) {
-  if (!_computerLibrary(context)) return builder(context, 1);
-  return SliverLayoutInfoBuilder<int>(
-    select: (constraints) {
-      final width = constraints.crossAxisExtent;
-      if (width >= 1400) return 3;
-      if (width >= 840) return 2;
-      return 1;
-    },
-    builder: builder,
-  );
-}
-
 /// The striped desktop Songs table's columns, before any are hidden.
 const _stripedSongColumns = [
   TrackTableColumn.title,
@@ -972,21 +950,29 @@ extension _QueueTabItemWidgets on _QueueTabState {
   }
 
   /// A phone's Filter tool: the badge counts the active filters, and a long
-  /// press clears them.
-  ToolButton _filterTool(BuildContext context) => ToolButton(
-    // A filter added bumps the badge as a new download bumps the bar's.
-    icon: AnimatedBadge(
-      count: _activeFilterCount,
-      child: Badge(
-        isLabelVisible: _activeFilterCount > 0,
-        label: RollingCountText('$_activeFilterCount'),
-        child: const AppIcon(Icons.filter_list),
+  /// press clears them. [singles] counts the Albums page narrowed to them.
+  ToolButton _filterTool(BuildContext context, {bool singles = false}) {
+    final count = _activeFilterCount + (singles ? 1 : 0);
+    return ToolButton(
+      // A filter added bumps the badge as a new download bumps the bar's.
+      icon: AnimatedBadge(
+        count: count,
+        child: Badge(
+          isLabelVisible: count > 0,
+          label: RollingCountText('$count'),
+          child: const AppIcon(Icons.filter_list),
+        ),
       ),
-    ),
-    tooltip: context.l10n.libraryFilterTitle,
-    onPressed: (_) => _showFilterSheet(context),
-    onLongPress: _activeFilterCount > 0 ? _resetFilters : null,
-  );
+      tooltip: context.l10n.libraryFilterTitle,
+      onPressed: (_) => _showFilterSheet(context),
+      onLongPress: count == 0
+          ? null
+          : () => _restackCovers(expectsChange: true, () {
+              _resetFilters();
+              if (singles) _showAlbumsAs(singles: false);
+            }),
+    );
+  }
 
   Widget _buildFilterButton(BuildContext context) {
     if (materialPhoneLayout(context)) {
@@ -1015,6 +1001,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     ColorScheme colorScheme, [
     double? size,
     double radius = 8,
+    int gridCacheWidth = 200,
   ]) {
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     // Grid badges line up with the card's other corner overlays.
@@ -1043,6 +1030,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
               isDownloaded,
               size,
               radius,
+              gridCacheWidth,
             ),
           ),
         ),
@@ -1059,6 +1047,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
           isDownloaded,
           size,
           radius,
+          gridCacheWidth,
         ),
       ),
     );
@@ -1070,9 +1059,10 @@ extension _QueueTabItemWidgets on _QueueTabState {
     bool isDownloaded, [
     double? size,
     double radius = 8,
+    int gridCacheWidth = 200,
   ]) {
     final corners = BorderRadius.circular(radius);
-    final cacheSize = size != null ? (size * 2).toInt() : 200;
+    final cacheSize = size != null ? (size * 2).toInt() : gridCacheWidth;
     final iconSize = size != null ? size * 0.4 : 32.0;
 
     Widget buildPlaceholder({
@@ -1437,7 +1427,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
     item,
     table.style.quality,
     id: item.id,
-    leading: _buildUnifiedCoverImage(item, table.style.colors, 32),
+    leading: widget.librarySection == null
+        ? RestackCover(
+            names: () => _songCoverNames(item),
+            radius: 8,
+            child: _buildUnifiedCoverImage(item, table.style.colors, 32),
+          )
+        : _buildUnifiedCoverImage(item, table.style.colors, 32),
     titleTrailing: Builder(
       builder: (context) => RowActionReveal(
         child: SongRowButton(
@@ -1631,6 +1627,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     required List<UnifiedLibraryItem> libraryItems,
     // Null where the playlist drag around the song takes the long press.
     required VoidCallback? onLongPress,
+    int? gridIndex,
   }) {
     // A phone grid in selection mode has no playback button or file probe.
     late final fileExistsListenable = _fileExistsCache.listenable(
@@ -1718,6 +1715,24 @@ extension _QueueTabItemWidgets on _QueueTabState {
         );
       },
     );
+    if (grid && _coverLibrary(context)) {
+      return _songCoverCell(
+        context,
+        item,
+        colorScheme,
+        index: gridIndex,
+        isSelected: isSelected,
+        onTap: onTap,
+        onContextMenu: menu,
+        onLongPress: onLongPress,
+        onPlay: play,
+        onOpenDetails: open,
+        fileExists: isDesktopPlatform || _isSelectionMode
+            ? null
+            : fileExistsListenable,
+        pointerAction: isDesktopPlatform ? trailing : null,
+      );
+    }
     if (grid) {
       return _buildUnifiedGridItem(
         context,
@@ -1732,7 +1747,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     }
 
     final columns = _songRowColumns(context);
-    final leading = Hero(
+    final cover = Hero(
       tag: 'cover_lib_${item.id}',
       transitionOnUserGestures: heroFollowsBackSwipe(context),
       child: phone
@@ -1748,6 +1763,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
               context.tokens.coverList,
             ),
     );
+    final leading = _coverLibrary(context)
+        ? RestackCover(
+            names: () => _songCoverNames(item),
+            radius: materialRowCoverRadius,
+            child: cover,
+          )
+        : cover;
     final subtitle = _librarySongSubtitle(context, item, colorScheme);
     Widget card({
       bool current = false,
@@ -1975,6 +1997,7 @@ class _LibraryPlaybackButton extends ConsumerWidget {
     required this.onPlay,
     this.grid = false,
     this.inline = false,
+    this.caption = false,
   });
 
   final PlaybackRowKey playbackKey;
@@ -1982,6 +2005,12 @@ class _LibraryPlaybackButton extends ConsumerWidget {
   final VoidCallback onPlay;
   final bool grid;
   final bool inline;
+
+  /// A bare glyph beside the two lines under a cover, which the cell around
+  /// it leaves little room.
+  final bool caption;
+
+  static const captionSize = Size(28, 32);
 
   /// What the button does for [playback]: nothing while its song loads,
   /// pause or resume for the current song, and [onPlay] for any other.
@@ -2029,6 +2058,36 @@ class _LibraryPlaybackButton extends ConsumerWidget {
     }
 
     final colorScheme = Theme.of(context).colorScheme;
+    if (caption) {
+      return AppIconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        iconSize: 20,
+        padding: EdgeInsets.zero,
+        constraints: BoxConstraints.tight(captionSize),
+        style: IconButton.styleFrom(
+          minimumSize: captionSize,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: playback.isLoading
+            ? AppLoadingIndicator(
+                size: 16,
+                strokeWidth: 2,
+                color: colorScheme.primary,
+              )
+            : GlyphSwap(
+                value: playback.isPlaying,
+                child: symbolIconWidget(
+                  Icon(
+                    icon,
+                    color: playback.isCurrent
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+      );
+    }
     if (inline) {
       return AppIconButton(
         tooltip: tooltip,

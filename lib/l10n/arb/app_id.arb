@@ -5237,6 +5237,15 @@
   "@collectionNothingPlayable": {
     "description": "Snackbar when Play or Shuffle finds no song in the list whose file can play"
   },
+  "libraryGenreCount": "{count, plural, =1{1 genre} other{{count} genre}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural,=1{1 artis}other{{count} artis}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

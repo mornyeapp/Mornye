@@ -17,6 +17,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EButton;
 import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/tool_button_group.dart';
@@ -133,15 +134,16 @@ void main() {
   AppLocalizations l10nOf(WidgetTester tester) =>
       AppLocalizations.of(tester.element(find.byType(QueueTab)));
 
+  /// A segment of Material's tool group.
+  Finder toolButton(String tooltip) => find.byWidgetPredicate(
+    (widget) => widget is M3EButton && widget.tooltip == tooltip,
+  );
+
   Finder shuffleButton(WidgetTester tester, {required bool mornye}) {
     final l10n = l10nOf(tester);
-    // Material's Shuffle is a segment of the tool group.
     return (mornye
             ? find.text(l10n.actionShuffle)
-            : find.byWidgetPredicate(
-                (widget) =>
-                    widget is M3EButton && widget.tooltip == l10n.actionShuffle,
-              ))
+            : toolButton(l10n.actionShuffle))
         .hitTestable();
   }
 
@@ -176,8 +178,8 @@ void main() {
   }
 
   for (final desktop in [false, true]) {
-    testWidgets('the Songs grid watches playback for a details button only '
-        'on a computer (desktop: $desktop)', (tester) async {
+    testWidgets('a cover of the Songs grid pauses and plays its song '
+        '(desktop: $desktop)', (tester) async {
       final playback = mediaItemPlaybackUiProvider((
         id: 'song-0',
         path: '/music/song-0.flac',
@@ -194,22 +196,31 @@ void main() {
           ),
         ],
       );
-      final button = find.byType(TrackGridPlayButton).hitTestable();
-      final container = ProviderScope.containerOf(tester.element(button));
-      expect(tester.widget<TrackGridPlayButton>(button).icon, Icons.pause);
-      expect(container.read(playback.exists), isTrue);
+      // On the cover under a pointer, beside the name for a finger.
+      final l10n = l10nOf(tester);
+      Finder button(String tooltip) => find
+          .descendant(
+            of: desktop
+                ? find.byType(TrackGridPlayButton)
+                : find.byType(AppIconButton),
+            matching: findByTooltip(tooltip),
+          )
+          .hitTestable();
+      final pause = button(l10n.actionPause);
+      final play = button(l10n.a11yPlayTrackByArtist('Song 0', 'Artist'));
+      final container = ProviderScope.containerOf(tester.element(pause));
+      expect(play, findsNothing);
       playing = false;
       container.invalidate(playback);
       await settle(tester, 5);
-      expect(tester.widget<TrackGridPlayButton>(button).icon, Icons.play_arrow);
+      expect(pause, findsNothing);
+      expect(play, findsOneWidget);
 
       container
           .read(settingsProvider.notifier)
           .setLibrarySongTap(AppSettings.librarySongTapPlay);
       await settle(tester, 5);
-      expect(tester.widget<TrackGridPlayButton>(button).compact, isTrue);
-      // Only a computer needs to keep the current song's button pinned.
-      expect(container.read(playback.exists), desktop);
+      expect(play, findsNothing, reason: 'a tap on the cover plays now');
     });
 
     for (final mornye in [false, true]) {
@@ -230,8 +241,8 @@ void main() {
           );
           expect(shuffle, findsOneWidget);
           if (!mornye) {
-            // The first of the page's tools, in their group and its colours,
-            // with the group's 48dp target.
+            // One of the page's tools before Filter, in their group and its
+            // colours, with the group's 48dp target.
             final group = find.ancestor(
               of: shuffle,
               matching: find.byType(ToolButtonGroup),
@@ -240,7 +251,7 @@ void main() {
             expect(tester.getSize(group).height, greaterThanOrEqualTo(48));
             final filter = find.descendant(
               of: group,
-              matching: find.text(l10nOf(tester).libraryFilterTitle),
+              matching: toolButton(l10nOf(tester).libraryFilterTitle),
             );
             expect(
               tester.getTopLeft(shuffle).dx,
@@ -354,7 +365,12 @@ void main() {
         ],
       );
       final l10n = l10nOf(tester);
-      await tester.tap(find.text(l10n.libraryFilterTitle).hitTestable());
+      await tester.tap(
+        (mornye
+                ? find.text(l10n.libraryFilterTitle)
+                : toolButton(l10n.libraryFilterTitle))
+            .hitTestable(),
+      );
       await settle(tester, 20);
       await tester.tap(find.text(l10n.libraryFilterDownloaded).last);
       await tester.ensureVisible(find.text(l10n.libraryFilterApply));
@@ -517,11 +533,13 @@ void main() {
             reduceMotion: reduceMotion,
           );
           final l10n = l10nOf(tester);
-          final action = findByTooltip(l10n.mornyeSearch).hitTestable();
+          final action = find
+              .byKey(const ValueKey('library-search-action'))
+              .hitTestable();
           final outer = tester
               .widget<NestedScrollView>(find.byType(NestedScrollView))
               .controller!;
-          final focus = tester
+          FocusNode focusOf() => tester
               .widget<EditableText>(
                 find.descendant(
                   of: find.byType(AppSearchField),
@@ -530,7 +548,18 @@ void main() {
               )
               .focusNode;
 
-          // The field shows at the top, so the header repeats nothing.
+          // On a Material phone or tablet it opens out of a tool.
+          final tool = !desktop && !mornye;
+          expect(
+            // Reduced motion keeps the tools as separate buttons.
+            (reduceMotion
+                    ? findByTooltip(l10n.mornyeSearch)
+                    : toolButton(l10n.mornyeSearch))
+                .hitTestable(),
+            tool ? findsOneWidget : findsNothing,
+          );
+          final focus = tool ? null : focusOf();
+          // It shows at the top, so the header repeats nothing.
           expect(action, findsNothing);
 
           // A computer keeps the field in the toolbar.
@@ -539,19 +568,19 @@ void main() {
             await settle(tester, 10);
             expect(action, findsNothing);
             expect(find.byType(AppSearchField).hitTestable(), findsOneWidget);
-            expect(focus.hasFocus, isFalse);
+            expect(focus!.hasFocus, isFalse);
             return;
           }
 
           outer.jumpTo(outer.position.maxScrollExtent);
           await settle(tester, 10);
           expect(action, findsOneWidget);
-          expect(focus.hasFocus, isFalse);
+          expect(focus?.hasFocus ?? false, isFalse);
 
           await tester.tap(action);
           await settle(tester, 30);
           expect(outer.offset, 0);
-          expect(focus.hasFocus, isTrue);
+          expect(focusOf().hasFocus, isTrue);
           expect(action, findsNothing);
           expect(tester.takeException(), isNull);
         });

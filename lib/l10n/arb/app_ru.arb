@@ -4604,6 +4604,15 @@
       }
     }
   },
+  "libraryGenreCount": "{count, plural, =1{1 жанр} one{{count} жанр} few{{count} жанра} other{{count} жанров}}",
+  "@libraryGenreCount": {
+    "description": "How many genres the Library has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1 исполнитель} one{{count} исполнитель} few{{count} исполнителя} other{{count} исполнителей}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",
