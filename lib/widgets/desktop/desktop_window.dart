@@ -36,6 +36,18 @@ bool get desktopOwnTitleBarPlatform =>
 /// title bar.
 final desktopOwnTitleBar = ValueNotifier<bool>(false);
 
+final _softwareRendering = ValueNotifier<bool>(false);
+
+/// The Linux runner reports CPU rendering once the Flutter view is ready.
+/// On other platforms and older runners keep the usual motion.
+bool desktopSoftwareRenderingFor(BuildContext context) {
+  if (!isDesktopPlatform || defaultTargetPlatform != TargetPlatform.linux) {
+    return false;
+  }
+  context.dependOnInheritedWidgetOfExactType<DesktopWindowModeScope>();
+  return _softwareRendering.value;
+}
+
 /// Whether the page reaches the top edge of the window and the app draws
 /// the window buttons in the page's top row.
 bool get desktopHasOwnTitleBar =>
@@ -57,6 +69,7 @@ class DesktopWindowModeScope extends InheritedNotifier<Listenable> {
     desktopWindowMode,
     desktopOwnTitleBar,
     desktopWindowButtonsShown,
+    _softwareRendering,
   ]);
 
   @override
@@ -234,6 +247,7 @@ bool desktopWindowSnapLayouts = false;
 
 void _receiveWindowFrame(Object? value) {
   if (value is! Map) return;
+  _softwareRendering.value = value['softwareRendering'] == true;
   desktopWindowMaximized.value = value['maximized'] == true;
   desktopWindowContrast.value = DesktopWindowContrast._parse(value['contrast']);
   desktopWindowSnapLayouts = value['snapLayouts'] == true;

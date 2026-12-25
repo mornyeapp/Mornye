@@ -58,6 +58,7 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
+import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
@@ -2944,6 +2945,52 @@ void main() {
         expect(find.byKey(const ValueKey('desktop-sidebar-search')), findsOne);
       });
     }
+
+    testWidgets(
+      'Linux CPU playback keeps long capsule lines readable and still',
+      (tester) async {
+        const item = MediaItem(
+          id: 'long-track',
+          title: 'A long track name that cannot fit inside the player capsule',
+          artist: 'A long artist name with a second artist and an ensemble',
+          album: 'Live',
+        );
+        const channel = MethodChannel('com.zarz.mornye/window');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        var software = true;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getWindowFrame') {
+            return {'softwareRendering': software};
+          }
+          return null;
+        });
+        Future<void> showTrack() => pumpShell(
+          tester,
+          mornye: true,
+          width: 1100,
+          item: item,
+          playing: true,
+        );
+        try {
+          await loadDesktopWindowFrame();
+          await showTrack();
+          await tester.pump(const Duration(seconds: 4));
+          expect(find.byType(OverflowMarquee), findsNothing);
+          expect(findByTooltip(item.title), findsOneWidget);
+          expect(findByTooltip('${item.artist} · Live'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        } finally {
+          software = false;
+          await loadDesktopWindowFrame();
+          messenger.setMockMethodCallHandler(channel, null);
+        }
+        // A second launch with GPU rendering gets a fresh player capsule.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await showTrack();
+        expect(find.byType(OverflowMarquee), findsNWidgets(2));
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.linux}),
+    );
 
     testWidgets('player capsule floats centered over the content pane', (
       tester,

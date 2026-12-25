@@ -1057,6 +1057,7 @@ class _MornyeLcdArtworkState extends State<_MornyeLcdArtwork> {
 
 /// The display's title and "artist · album" line, both left-aligned.
 /// A line too long for the capsule scrolls twice, then rests at its start.
+/// When Linux renders on the CPU, reveal the full text on hover instead.
 class _MornyeLcdLines extends ConsumerWidget {
   const _MornyeLcdLines({required this.mediaItem, required this.hovered});
 
@@ -1074,7 +1075,17 @@ class _MornyeLcdLines extends ConsumerWidget {
             mediaItem.album,
           ].where((part) => part != null && part.trim().isNotEmpty).join(' · ')
         : playerSubtitle(context, ref, mediaItem);
-    final playing = ref.watch(playbackPlayingProvider);
+    final software = desktopSoftwareRenderingFor(context);
+    final playing = !software && ref.watch(playbackPlayingProvider);
+    Widget line(String text, {required Widget child}) => software
+        ? Tooltip(message: text, excludeFromSemantics: true, child: child)
+        : OverflowMarquee(
+            resetKey: (mediaItem.id, text),
+            playing: playing,
+            maxCycles: 2,
+            child: child,
+          );
+
     final style = textTheme.bodyMedium?.copyWith(fontSize: 13, height: 1.25);
     return PlayerTrackCrossfade(
       trackKey: mediaItem.id,
@@ -1086,10 +1097,8 @@ class _MornyeLcdLines extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
-                child: OverflowMarquee(
-                  resetKey: (mediaItem.id, mediaItem.title),
-                  playing: playing,
-                  maxCycles: 2,
+                child: line(
+                  mediaItem.title,
                   child: ExplicitTrackTitle(
                     title: mediaItem.title,
                     explicit:
@@ -1125,10 +1134,8 @@ class _MornyeLcdLines extends ConsumerWidget {
               glyphSize: 12,
             )
           else if (subtitle.isNotEmpty)
-            OverflowMarquee(
-              resetKey: (mediaItem.id, subtitle),
-              playing: playing,
-              maxCycles: 2,
+            line(
+              subtitle,
               child: Text(
                 subtitle,
                 // As white as the title, as the reference app's measures.

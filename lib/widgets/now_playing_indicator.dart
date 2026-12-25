@@ -5,15 +5,17 @@ import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopSoftwareRenderingFor;
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
 /// Three equalizer bars that mark the current track in a list.
 ///
 /// The bars move while [playing] and freeze where they are once playback
-/// pauses. Reduced motion keeps them still, and the motion stops while a
-/// disabled [TickerMode] hides the glyph, such as on a covered route, or
-/// while the app's window is not active.
+/// pauses. Reduced motion and Linux software rendering keep them still.
+/// A disabled [TickerMode], such as on a covered route, or an inactive
+/// window also stops the motion.
 ///
 /// The glyph is decorative: the row it sits in carries the label, so it
 /// adds nothing to the semantics tree.
@@ -71,7 +73,8 @@ class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
     super.didChangeDependencies();
     _motionEnabled =
         !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
+        TickerMode.valuesOf(context).enabled &&
+        !desktopSoftwareRenderingFor(context);
     _settles =
         !MediaQuery.disableAnimationsOf(context) &&
         materialRefreshedLayout(context);

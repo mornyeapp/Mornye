@@ -25,10 +25,22 @@ struct WindowGraphics {
   bool system_title_bar;
 };
 
+// Mesa can run OpenGL on the CPU. Keep the normal animation policy for
+// unrecognized drivers, including when EGL cannot report a driver at all.
+inline bool is_software_driver(const char* driver) {
+  return driver && (std::strcmp(driver, "swrast") == 0 ||
+                    std::strcmp(driver, "kms_swrast") == 0 ||
+                    std::strcmp(driver, "llvmpipe") == 0 ||
+                    std::strcmp(driver, "softpipe") == 0);
+}
+
 inline WindowGraphics window_graphics(bool zorin, bool nvidia,
                                       const char* impeller,
-                                      const char* title_bar) {
-  bool use_impeller = !zorin && !nvidia;
+                                      const char* title_bar,
+                                      bool software_rendering = false) {
+  // Multisampling a full window on the CPU is expensive even when just a
+  // progress line changes. Keep explicit choices on every driver.
+  bool use_impeller = !zorin && !nvidia && !software_rendering;
   if (impeller && std::strcmp(impeller, "1") == 0) use_impeller = true;
   if (impeller && std::strcmp(impeller, "0") == 0) use_impeller = false;
   const bool system = title_bar && std::strcmp(title_bar, "system") == 0;
