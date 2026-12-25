@@ -19,6 +19,7 @@ import 'package:mornye/services/library_mixes.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart' show HeaderMoreButton;
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
@@ -358,6 +359,32 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('More on a mix names it over its actions on a tablet', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = false;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pumpMix(tester, mornye: false);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byType(HeaderMoreButton));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final menu = find.byKey(const ValueKey('song-menu'));
+    expect(
+      find.descendant(of: menu, matching: find.text('Hip-Hop Mix')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: menu, matching: find.text('Queue')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a station card keeps its circles clear of the caption at any '
       'width and text size', (tester) async {

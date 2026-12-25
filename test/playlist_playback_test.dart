@@ -28,6 +28,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/preview_button.dart';
@@ -745,8 +746,8 @@ void main() {
       );
       await gesture.up();
       await tester.pumpAndSettle();
-      // The header's Play, then the menu's, on its cover in Material.
-      expect(find.text('Play'), findsNWidgets(mornye ? 2 : 1));
+      // The header's Play and the menu's; Material has both on a cover.
+      expect(find.text('Play'), mornye ? findsNWidgets(2) : findsNothing);
       final play = mornye
           ? find.text('Play').last
           : find.byKey(const ValueKey('song-menu-play'));
@@ -770,7 +771,7 @@ void main() {
       );
       await unavailable.up();
       await tester.pumpAndSettle();
-      expect(find.text('Play'), findsOneWidget);
+      expect(find.text('Play'), mornye ? findsOneWidget : findsNothing);
       expect(find.byKey(const ValueKey('song-menu-play')), findsNothing);
       expect(find.text('Show details'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -1210,7 +1211,9 @@ void main() {
                   matching: findAppIcon(Icons.play_arrow),
                 ),
         );
-        await tester.pumpAndSettle();
+        // The Material row that plays keeps moving, so nothing settles.
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
 
         expect(player.queue.map((item) => item.title), [
           'First',
@@ -1384,17 +1387,23 @@ void main() {
         tester.getCenter(findByTooltip('رجوع').first).dx,
         greaterThan(width / 2),
       );
-      // Download All, Play and Shuffle run from the right, and only Play
-      // carries a label.
       final download = tester.getCenter(
         find.byKey(const ValueKey('collection-download-all')),
       );
-      final play = tester.getCenter(find.byType(HeaderFilledButton));
       final shuffle = tester.getCenter(
         find.byKey(const ValueKey('collection-shuffle')),
       );
-      expect(download.dx, greaterThan(play.dx));
-      expect(play.dx, greaterThan(shuffle.dx));
+      expect(download.dx, greaterThan(shuffle.dx));
+      if (mornye) {
+        // Play stands between them, the only one with a label.
+        final play = tester.getCenter(find.byType(HeaderFilledButton));
+        expect(download.dx, greaterThan(play.dx));
+        expect(play.dx, greaterThan(shuffle.dx));
+      } else {
+        // Play sits in the cover's far corner, the left one in Arabic.
+        final play = tester.getCenter(find.byType(HeroMainButton));
+        expect(play.dx, lessThan(width / 2));
+      }
       expect(tester.takeException(), isNull);
     });
   }

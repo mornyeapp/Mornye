@@ -21,6 +21,7 @@ import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/row_player.dart';
+import 'package:mornye/widgets/row_player_face.dart' show TableRowPlayer;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
@@ -325,11 +326,24 @@ void main() {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(_app(folder()));
+      await tester.pumpWidget(
+        _app(
+          folder(),
+          current: const MediaItem(
+            id: '/music/current.flac',
+            title: 'Current song',
+          ),
+        ),
+      );
       await _pumpFor(tester);
-      expect(find.byType(NowPlayingIndicator), findsOneWidget);
-      expect(_hasGlyph(Consumer, 'Current song'), isTrue);
-      expect(_hasGlyph(Consumer, 'Same id song'), isFalse);
+      // The row of the song that plays is its player.
+      final player = find.byType(TableRowPlayer);
+      expect(player, findsOneWidget);
+      expect(
+        find.descendant(of: player, matching: find.text('Current song')),
+        findsWidgets,
+      );
+      expect(find.byType(NowPlayingIndicator), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

@@ -69,15 +69,13 @@ Future<void> _rowsFollowPlayback(
   SharedPreferences.setMockInitialValues({});
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
-  // On a Material phone the current row is the player: row_player_test.dart.
-  tester.view.physicalSize = Size(
-    desktop
-        ? 1200
-        : mornye
-        ? 430
-        : 800,
-    1200,
-  );
+  // Upright Material phones and tablets turn the current row into the player:
+  // row_player_test.dart. A phone on its side does not.
+  tester.view.physicalSize = desktop
+      ? const Size(1200, 1200)
+      : mornye
+      ? const Size(430, 1200)
+      : const Size(900, 430);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final cache = Directory.systemTemp.createTempSync('album_now_playing_');
@@ -125,8 +123,10 @@ Future<void> _rowsFollowPlayback(
           ],
         ),
         currentMediaItemProvider.overrideWithBuild(
-          (ref, notifier) =>
-              Stream.value(const MediaItem(id: 'second', title: 'Second')),
+          // A computer's current row is the player too, without these columns.
+          (ref, notifier) => Stream.value(
+            desktop ? null : const MediaItem(id: 'second', title: 'Second'),
+          ),
         ),
         playbackPlayingProvider.overrideWith((ref) => true),
         playbackLoadingProvider.overrideWith((ref) => false),

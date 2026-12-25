@@ -28,6 +28,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/provider_resource_ids.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_snack_bar.dart'
+    show showCannotOpenFileSnackBar;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
@@ -271,6 +273,7 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
                   title: playlist.name,
                   subtitle: l10n.tracksCount(playlist.trackCount),
                   semanticLabel: playlist.name,
+                  onPlay: (_, ref) => playSavedPlaylist(ref, playlist.id),
                   cover: (context, size) =>
                       PlaylistCover(playlist: playlist, size: size),
                   onTap: () => pushCardPage<void>(
@@ -310,9 +313,39 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
       entry: album,
       cacheWidth: _decodeWidth(context, size),
     ),
+    onPlay: (context, ref) => playLibraryAlbum(context, ref, album),
     onTap: () => openLibraryAlbum(context, album),
   );
 }
+
+/// Plays a Library album from its first song.
+Future<void> playLibraryAlbum(
+  BuildContext context,
+  WidgetRef ref,
+  LibraryBrowseEntry album,
+) async {
+  try {
+    await switch (album.source) {
+      'mixed' => playMixedAlbum(ref, album.key),
+      'local' => playLocalAlbum(ref, await _localTracks(album)),
+      _ => playDownloadedAlbum(
+        ref,
+        albumName: album.name,
+        artistName: album.artist,
+      ),
+    };
+  } catch (error) {
+    if (context.mounted) showCannotOpenFileSnackBar(context, error);
+  }
+}
+
+Future<List<LocalLibraryItem>> _localTracks(LibraryBrowseEntry album) async => [
+  for (final row
+      in await LibraryDatabase.instance.getQueueLocalAlbumTracksByKey(
+        album.key,
+      ))
+    LocalLibraryItem.fromJson(row),
+];
 
 /// Opens a Library album as the Library's album grid does.
 Future<void> openLibraryAlbum(
@@ -328,12 +361,7 @@ Future<void> openLibraryAlbum(
             albumName: album.name,
             artistName: album.artist,
             coverPath: album.cover,
-            loadTracks: () async => [
-              for (final row
-                  in await LibraryDatabase.instance
-                      .getQueueLocalAlbumTracksByKey(album.key))
-                LocalLibraryItem.fromJson(row),
-            ],
+            loadTracks: () => _localTracks(album),
           )
         : DownloadedAlbumScreen(
             albumName: album.name,
@@ -364,7 +392,11 @@ class _ShelfItem {
     required this.semanticLabel,
     required this.cover,
     required this.onTap,
+    this.onPlay,
   });
+
+  /// Plays it from the button on a computer's cover, null without one.
+  final Future<void> Function(BuildContext context, WidgetRef ref)? onPlay;
 
   final String id;
   final String title;
@@ -444,8 +476,9 @@ class _AlbumShelf extends StatelessWidget {
     final mornye = context.isMornye;
     // Headings line up with the footer and the suggestions heading; Mornye
     // covers with the heading, Material covers with the song cards' edge.
-    final titleStart = inset + connectedRunTitleInset;
-    final edge = mornye ? titleStart : inset + context.tokens.gapLg;
+    final edge =
+        inset +
+        (mornye ? connectedRunTitleInset : PageColumn.marginOf(context));
     final geometry = _geometry(context);
     final styles = _CaptionStyles.of(context);
     final hasSubtitle = items.any((item) => item.subtitle != null);
@@ -461,11 +494,11 @@ class _AlbumShelf extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          // A Material phone sets the heading over the first cover.
+          // The heading stands over the first cover.
           padding: EdgeInsetsDirectional.fromSTEB(
-            !mornye && !isDesktopPlatform ? edge : titleStart,
+            edge,
             24,
-            mornye ? titleStart : inset + 8,
+            mornye ? edge : edge - 8,
             mornye ? 8 : 4,
           ),
           child: _ShelfHeading(
@@ -668,7 +701,16 @@ class _ShelfCard extends StatelessWidget {
                   borderRadius: radius,
                   child: item.cover(context, size),
                 ),
-                DesktopCoverHover(borderRadius: radius),
+                if (item.onPlay case final play? when isDesktopPlatform)
+                  Consumer(
+                    builder: (context, ref, _) => DesktopCoverHover(
+                      borderRadius: radius,
+                      playTooltip: context.l10n.tooltipPlay,
+                      onPlay: () => play(context, ref),
+                    ),
+                  )
+                else
+                  DesktopCoverHover(borderRadius: radius),
               ],
             ),
           ),

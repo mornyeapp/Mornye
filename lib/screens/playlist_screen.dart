@@ -28,6 +28,7 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
+import 'package:mornye/widgets/row_player.dart' show RowPlayerHeroes;
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -351,9 +352,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
             LoadedSliverFadeIn(
               loading: _isLoading,
               enabled: isDesktopPlatform,
-              // Playlist rows have no flying covers for the route to find.
-              sliver: HeroMode(
-                enabled: false,
+              sliver: RowPlayerHeroes(
                 child: _buildTrackList(context, colorScheme),
               ),
             ),
@@ -463,6 +462,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
           : coverImage,
       paletteSource: _coverUrl,
       blurAndScrimBackground: !hasMotion && _coverUrl != null,
+      columnNames: isDesktopPlatform && _error == null,
       hero: HeroPictureKind.cover,
       coverBuilder: hasMotion
           ? null
@@ -652,8 +652,11 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     }
     return SliverPadding(
       padding: EdgeInsets.symmetric(
-        horizontal: wideListInset(context),
-      ).copyWith(top: _find.isOpen ? 0 : collectionRunTopGap(context)),
+        // Under the find bar the rows have the page to themselves.
+        horizontal: _find.isOpen
+            ? wideListInset(context)
+            : collectionListInset(context),
+      ).copyWith(top: _find.isOpen ? 0 : collectionSongsTopGap(context)),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, row) {
           final index = whole(row);

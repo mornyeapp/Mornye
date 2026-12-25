@@ -122,13 +122,13 @@ class _DesktopGridKeysState extends State<DesktopGridKeys>
   }
 
   @override
-  (double, double?)? cursorGeometry(RenderBox box, int delta) {
+  (double, double?)? cursorGeometry(RenderBox box, int at, int to) {
     final found = _gridOf(box);
     if (found == null) return null;
     final (grid, child, gridIndex) = found;
     final layout = grid.gridDelegate.getLayout(grid.constraints);
     final here = layout.getGeometryForChildIndex(gridIndex);
-    final there = layout.getGeometryForChildIndex(gridIndex + delta);
+    final there = layout.getGeometryForChildIndex(gridIndex + to - at);
     final inset = box.localToGlobal(Offset.zero, ancestor: child).dy;
     return (
       there.scrollOffset - here.scrollOffset - inset,

@@ -133,9 +133,9 @@ mixin DesktopListCursor<T extends StatefulWidget> on State<T> {
 
   double get cursorHeaderHeight => 0;
 
-  /// Offset and height of the target relative to a mounted item.
-  (double, double?)? cursorGeometry(RenderBox box, int delta) =>
-      (delta * box.size.height, null);
+  /// Offset and height of the item [to] relative to the mounted one [at].
+  (double, double?)? cursorGeometry(RenderBox box, int at, int to) =>
+      ((to - at) * box.size.height, null);
 
   void _reveal(int pass) {
     final id = _revealId;
@@ -158,7 +158,7 @@ mixin DesktopListCursor<T extends StatefulWidget> on State<T> {
         sliver = sliver.parent;
       }
       if (sliver is! RenderSliver) return;
-      final geometry = cursorGeometry(box, to - at);
+      final geometry = cursorGeometry(box, at, to);
       if (geometry == null) return;
       final shown = scrollClearOfBars(
         item,

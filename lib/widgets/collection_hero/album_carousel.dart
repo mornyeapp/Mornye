@@ -29,8 +29,8 @@ class CarouselAlbum {
   final Widget Function(BuildContext context, double size) cover;
   final VoidCallback onOpen;
 
-  /// Opens the album's menu on a long press.
-  final VoidCallback? onMenu;
+  /// Opens the album's menu, at a pointer's position where there is one.
+  final ValueChanged<Offset?>? onMenu;
 }
 
 /// An artist's albums, one in front as its square cover and the others in
@@ -78,7 +78,8 @@ const _height = AlbumCarousel.height;
 /// How many covers are built on each side of the one in front.
 const _reach = 3;
 
-const _shapes = [
+/// The soft shapes of the albums that wait, in turn.
+const albumShapes = [
   SoftShape.cookie9,
   SoftShape.clover,
   SoftShape.cookie6,
@@ -211,7 +212,9 @@ class _AlbumCarouselState extends State<AlbumCarousel>
       label: front.title,
       value: front.details,
       onTap: widget.enabled ? front.onOpen : null,
-      onLongPress: widget.enabled ? front.onMenu : null,
+      onLongPress: widget.enabled && front.onMenu != null
+          ? () => front.onMenu!(null)
+          : null,
       increasedValue: _front < _end ? albums[_front + 1].title : null,
       decreasedValue: _front > 0 ? albums[_front - 1].title : null,
       onIncrease: _front < _end ? () => _goTo(_front + 1) : null,
@@ -296,7 +299,7 @@ class _CarouselCover extends StatelessWidget {
     child: PhonePressGive(
       child: GestureDetector(
         onTap: onTap,
-        onLongPress: album.onMenu,
+        onLongPress: album.onMenu == null ? null : () => album.onMenu!(null),
         child: ClipPath(
           clipper: _CoverClipper(index: index, place: place),
           child: SizedBox.square(
@@ -327,7 +330,7 @@ class _CoverClipper extends CustomClipper<Path> {
       top: corner,
       bottom: corner,
       melt: smooth(1.25 * far),
-      shape: _shapes[index % _shapes.length].radii,
+      shape: albumShapes[index % albumShapes.length].radii,
       turn: away * 0.9,
     );
   }

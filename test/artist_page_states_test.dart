@@ -20,6 +20,8 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart'
+    show HeroMainButton;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,8 +61,10 @@ Future<void> _pumpArtist(
   double textScale = 1,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  await tester.binding.setSurfaceSize(size);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  // The view size, which the page takes its form from.
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   const channel = MethodChannel('com.zarz.mornye/backend');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -174,8 +178,8 @@ void main() {
       },
     );
 
-    // A Material phone labels the header's one filled button.
-    await tester.tap(find.text('Download Discography'));
+    // The one large button, in the corner of the portrait.
+    await tester.tap(find.byType(HeroMainButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download All'));
     await tester.pumpAndSettle();
@@ -221,8 +225,7 @@ void main() {
       },
     );
 
-    // A Material phone labels the header's one filled button.
-    await tester.tap(find.text('Download Discography'));
+    await tester.tap(find.byType(HeroMainButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download All'));
     await tester.pumpAndSettle();
@@ -278,7 +281,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.text('Download Discography'));
+    await tester.tap(find.byType(HeroMainButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Select Albums...'));
     await tester.pumpAndSettle();
@@ -311,7 +314,7 @@ void main() {
       ],
       topTracks: _topTracks,
     );
-    await tester.tap(find.text('Download Discography'));
+    await tester.tap(find.byType(HeroMainButton));
     await tester.pumpAndSettle();
     expect(find.text('Albums Only'), findsOneWidget);
     expect(find.textContaining('0 tracks'), findsNothing);
@@ -396,14 +399,16 @@ void main() {
       tester,
       mornye: false,
       artistId: 'captions',
+      size: const Size(430, 1800),
       albums: const [
         _album,
+        // Only the album in turn names itself above; this one has a shelf.
         ArtistAlbum(
           id: 'undated-album',
           name: 'Undated Album',
           releaseDate: '',
           totalTracks: 3,
-          albumType: 'album',
+          albumType: 'compilation',
           artists: 'Example Artist',
           providerId: 'example-provider',
         ),
@@ -448,7 +453,7 @@ void main() {
       // new width lays the section out again.
       debugDesktopPlatformOverride = desktop;
       addTearDown(() => debugDesktopPlatformOverride = null);
-      await tester.binding.setSurfaceSize(const Size(1300, 900));
+      tester.view.physicalSize = Size(desktop ? 1900 : 1300, 900);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Song 5'));
       await tester.pumpAndSettle();
@@ -509,7 +514,7 @@ void main() {
         );
         debugDesktopPlatformOverride = true;
         addTearDown(() => debugDesktopPlatformOverride = null);
-        await tester.binding.setSurfaceSize(const Size(1300, 900));
+        tester.view.physicalSize = const Size(1300, 900);
         await tester.pumpAndSettle();
         final gesture = await tester.startGesture(
           tester.getCenter(find.text('Song 1').hitTestable().first),
@@ -518,13 +523,16 @@ void main() {
         );
         await gesture.up();
         await tester.pumpAndSettle();
-        expect(find.text('Copy artist'), findsOneWidget);
+        // The Material menu keeps it on its Copy page.
+        expect(find.text(mornye ? 'Copy artist' : 'Copy'), findsOneWidget);
         expect(
           find.text('Save Cover Art'),
           mornye ? findsNothing : findsOneWidget,
         );
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
+        // The menu waits this long for the colours of its cover.
+        await tester.pump(const Duration(seconds: 5));
         debugDesktopPlatformOverride = null;
         await _disposeArtist(tester);
       },

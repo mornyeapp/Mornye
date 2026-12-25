@@ -38,6 +38,11 @@ class _Player extends MusicPlayerController {
 
   @override
   Future<void> seek(Duration position) async => seeks.add(position);
+
+  int nexts = 0;
+
+  @override
+  Future<void> next() async => nexts++;
 }
 
 /// The song that plays, by its number; null for none.
@@ -491,11 +496,56 @@ void main() {
     });
   }
 
-  testWidgets('a tablet keeps the player in its own place', (tester) async {
-    final phone = await _open(tester, size: const Size(800, 1280));
-    expect(find.byType(RowPlayerRow), findsNothing);
-    expect(phone.rows.dockShown.value, 1);
-    await phone.close();
+  for (final (name, size, playing) in [
+    ('upright', const Size(800, 1280), 2),
+    ('lying', const Size(1280, 800), 2),
+  ]) {
+    testWidgets('a tablet held $name plays in the song\'s row, with next '
+        'beside pause', (tester) async {
+      final tablet = await _open(tester, size: size, playing: playing);
+      expect(tablet.held, 'S2');
+      expect(tablet.rows.dockShown.value, 0);
+      final row = tester.getRect(find.byType(RowPlayerRow));
+      final pause = tester.getRect(find.byKey(_playPause));
+      final next = tester.getRect(
+        find.byKey(const ValueKey('row-player-next')),
+      );
+      expect(next.left, greaterThan(pause.right));
+      expect(next.right, lessThan(row.right));
+      await tester.tap(find.byKey(const ValueKey('row-player-next')));
+      expect(tablet.player.nexts, 1);
+
+      // Its cover, not the card's, flies to the full player and back.
+      final cover = find.descendant(
+        of: find.byType(RowPlayerRow),
+        matching: find.byType(Hero),
+      );
+      expect(cover, findsOneWidget);
+      await tester.tapAt(row.topLeft + const Offset(150, 26));
+      await tablet.rest();
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tablet.rest();
+      expect(find.byType(NowPlayingScreen), findsNothing);
+      expect(tablet.held, 'S2');
+      expect(tablet.rows.holder.value!.shown.value, isTrue);
+      await tablet.close();
+    });
+  }
+
+  testWidgets('a tablet\'s row gives the player to its card, even when a jump '
+      'takes the row off the list', (tester) async {
+    final tablet = await _open(tester, size: const Size(800, 1280));
+    tablet.position.jumpTo(1400);
+    await tablet.rest();
+    expect(tablet.held, isNull);
+    expect(tablet.rows.dockShown.value, 1);
+    tablet.position.jumpTo(0);
+    await tablet.rest();
+    expect(tablet.held, 'S2');
+    expect(tablet.rows.dockShown.value, 0);
+    await tablet.close();
   });
 
   testWidgets('the chrome fades into the colour of the page in view', (
@@ -531,7 +581,11 @@ void main() {
     expect(painted, Colors.black);
     navigator.currentState!.push(
       MaterialPageRoute<void>(
-        builder: (_) => const PageGround(color: page, child: SizedBox()),
+        builder: (_) => const PageGround(
+          color: page,
+          container: Color(0xff445566),
+          child: SizedBox(),
+        ),
       ),
     );
     await tester.pumpAndSettle();

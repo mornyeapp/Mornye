@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
@@ -30,19 +31,35 @@ enum HeroSlot {
   main,
 }
 
-/// The sizes the wide cover is laid out with.
+/// The sizes the wide cover is laid out with, from the leading edge.
 @immutable
 class HeroMetrics {
   const HeroMetrics({
+    this.form = CollectionForm.over,
     required this.side,
+    required this.left,
+    required this.textStart,
+    required this.textWidth,
     required this.statusBar,
     required this.edgeInset,
     required this.backSlot,
     this.pictureTop = 0,
+    this.barStart = 0,
+    this.barEnd = 0,
+    this.songs = 0,
+    this.under = 0,
+    this.fades = true,
   });
 
-  /// The picture's side at rest.
+  final CollectionForm form;
+
+  /// The picture's side at rest, and where it starts.
   final double side;
+  final double left;
+
+  /// The room of the title, the details and the row of buttons.
+  final double textStart;
+  final double textWidth;
 
   /// The status bar's height, over which the picture runs.
   final double statusBar;
@@ -55,6 +72,20 @@ class HeroMetrics {
 
   /// Where a picture narrower than the screen starts.
   final double pictureTop;
+
+  /// The room before the bar's first button and after its last.
+  final double barStart;
+  final double barEnd;
+
+  /// Where the songs start, in a column beside the cover.
+  final double songs;
+
+  /// What stays free under the texts of such a cover, as for the player.
+  final double under;
+
+  /// Whether the songs fade out under the bar. The names of a table's
+  /// columns, pinned under it, do that themselves.
+  final bool fades;
 
   static const barHeight = kToolbarHeight;
 
@@ -69,25 +100,49 @@ class HeroMetrics {
 
   double get barBottom => statusBar + barHeight;
   double get barCenter => statusBar + barHeight / 2;
-  double get foot => pictureTop + side;
+  bool get over => form == CollectionForm.over;
 
   /// The button's radius at rest.
-  double buttonRadius(HeroPictureKind kind) => kind == HeroPictureKind.collage
-      ? side * 62 / 412
-      : math.min(52, side * 52 / 364);
+  double buttonRadius(HeroPictureKind kind) => over
+      ? kind == HeroPictureKind.collage
+            ? side * 62 / 412
+            : math.min(52, side * 52 / 364)
+      : switch (kind) {
+          HeroPictureKind.collage => side * 0.156,
+          HeroPictureKind.cover => math.max(40, side * 0.128),
+          HeroPictureKind.portrait => math.max(40, side * 0.13),
+        };
+
+  /// The button's middle on the picture, as shares of its side.
+  static Offset buttonPlace(HeroPictureKind kind) => switch (kind) {
+    HeroPictureKind.cover => const Offset(0.84, 0.932),
+    HeroPictureKind.collage => const Offset(0.84, 0.84),
+    HeroPictureKind.portrait => const Offset(0.835, 0.857),
+  };
+
+  List<Object> get _all => [
+    form,
+    side,
+    left,
+    textStart,
+    textWidth,
+    statusBar,
+    edgeInset,
+    backSlot,
+    pictureTop,
+    barStart,
+    barEnd,
+    songs,
+    under,
+    fades,
+  ];
 
   @override
   bool operator ==(Object other) =>
-      other is HeroMetrics &&
-      side == other.side &&
-      statusBar == other.statusBar &&
-      edgeInset == other.edgeInset &&
-      backSlot == other.backSlot &&
-      pictureTop == other.pictureTop;
+      other is HeroMetrics && listEquals(_all, other._all);
 
   @override
-  int get hashCode =>
-      Object.hash(side, statusBar, edgeInset, backSlot, pictureTop);
+  int get hashCode => Object.hashAll(_all);
 }
 
 /// The wide cover, its title and its buttons as one pinned sliver. A scroll
@@ -241,11 +296,24 @@ class RenderHeroSliver extends RenderSliver
 
   final _pictureClip = LayerHandle<ClipPathLayer>();
   final _transforms = <HeroSlot, LayerHandle<TransformLayer>>{};
-  final _barTitleFade = LayerHandle<OpacityLayer>();
+  final _fades = <HeroSlot, LayerHandle<OpacityLayer>>{};
 
   double _width = 0;
+
+  /// The picture's side at rest here, which a long title may make smaller.
+  double _side = 0;
+  double get _foot => _metrics.pictureTop + _side;
+
+  /// Where the details and the buttons start; one line, or the buttons under
+  /// the details.
   double _rowTop = 0;
   double _rowHeight = 0;
+  bool _stacked = false;
+
+  /// The least room for the details beside the buttons once they break.
+  static const _besideMin = 170.0;
+  double _detailsTop = 0;
+  double _buttonsTop = 0;
   double _titleTop = 0;
   double _bar = 0;
   double _along = 0;
@@ -276,8 +344,7 @@ class RenderHeroSliver extends RenderSliver
   @override
   void dispose() {
     _pictureClip.layer = null;
-    _barTitleFade.layer = null;
-    for (final handle in _transforms.values) {
+    for (final handle in [..._transforms.values, ..._fades.values]) {
       handle.layer = null;
     }
     super.dispose();
@@ -305,34 +372,14 @@ class RenderHeroSliver extends RenderSliver
         parentUsesSize: true,
       );
     }
-    final row = _part(HeroSlot.row)?..layout(loose, parentUsesSize: true);
-    final rowWidth = row == null || row.size.isEmpty
-        ? 0.0
-        : row.size.width + HeroMetrics.margin - 4 + 12;
-    final details = _part(HeroSlot.details)
-      ?..layout(
-        BoxConstraints(
-          maxWidth: math.max(0, width - HeroMetrics.margin * 2 - rowWidth + 4),
-        ),
-        parentUsesSize: true,
-      );
     final title = _part(HeroSlot.title)
       ?..layout(
-        BoxConstraints(maxWidth: math.max(0, width - HeroMetrics.margin * 2)),
+        BoxConstraints(maxWidth: math.max(0, m.textWidth)),
         parentUsesSize: true,
       );
-    // The button hangs below a cover: a title that reaches it starts under it.
-    final reaches =
-        _kind == HeroPictureKind.cover &&
-        _part(HeroSlot.main) != null &&
-        title != null &&
-        HeroMetrics.margin + title.size.width >
-            _mainRest.dx - m.buttonRadius(_kind) - 8;
-    _titleTop = m.foot + (reaches ? _buttonDrop + 2 : 12);
-    _rowTop = _titleTop + (title?.size.height ?? 0) + 6;
-    _rowHeight = math.max(details?.size.height ?? 0, row?.size.height ?? 0);
-    final maxExtent = _rowTop + _rowHeight + 16;
-    final minExtent = m.barBottom;
+    _layoutTexts();
+    final maxExtent = _restTexts(title?.size ?? Size.zero);
+    final minExtent = m.form == CollectionForm.pane ? maxExtent : m.barBottom;
 
     final offset = constraints.scrollOffset;
     final pull = offset > 0 ? 0.0 : math.max(0.0, -constraints.overlap);
@@ -351,6 +398,10 @@ class RenderHeroSliver extends RenderSliver
       layoutExtent: layoutExtent,
       maxPaintExtent: maxExtent + pull,
       maxScrollObstructionExtent: minExtent,
+      // A column beside the songs takes touches over its whole height.
+      hitTestExtent: m.form == CollectionForm.pane
+          ? constraints.viewportMainAxisExtent
+          : null,
       cacheExtent: layoutExtent > 0
           ? -constraints.cacheOrigin + layoutExtent
           : layoutExtent,
@@ -358,57 +409,154 @@ class RenderHeroSliver extends RenderSliver
     );
   }
 
+  /// Lays the details out beside the buttons, or over them where a wide
+  /// page's column would break their line.
+  void _layoutTexts() {
+    final m = _metrics;
+    final row = _part(HeroSlot.row)
+      ?..layout(BoxConstraints(maxWidth: _width), parentUsesSize: true);
+    final buttons = row?.size ?? Size.zero;
+    final beside = buttons.isEmpty ? 0.0 : buttons.width + (m.over ? 24 : 16);
+    final details = _part(HeroSlot.details);
+    _stacked = false;
+    if (details != null) {
+      final narrow = math.max(0.0, m.textWidth - beside);
+      // Asked, not laid out twice: a size that eases in there would start
+      // over in every frame.
+      if (!m.over && details.getMaxIntrinsicWidth(double.infinity) > narrow) {
+        // One more line beside the buttons reads better than a row for them.
+        // Without one the line would be cut.
+        final text = details.getMaxIntrinsicHeight(narrow);
+        final breaks = text > details.getMaxIntrinsicHeight(m.textWidth) + 1;
+        _stacked = !breaks || narrow < _besideMin || text > buttons.height + 22;
+      }
+      details.layout(
+        BoxConstraints(maxWidth: _stacked ? m.textWidth : narrow),
+        parentUsesSize: true,
+      );
+    }
+    final text = details?.size.height ?? 0;
+    _rowHeight = _stacked
+        ? text + 12 + buttons.height
+        : math.max(text, buttons.height);
+  }
+
+  /// Sets where the texts rest, and returns the header's whole extent.
+  double _restTexts(Size title) {
+    final m = _metrics;
+    _side = m.side;
+    final double extent;
+    switch (m.form) {
+      case CollectionForm.over:
+        // The button hangs below a cover: a title that reaches it starts
+        // under it.
+        final reaches =
+            _kind == HeroPictureKind.cover &&
+            _part(HeroSlot.main) != null &&
+            m.textStart + title.width >
+                _mainRest.dx - m.buttonRadius(_kind) - 8;
+        _titleTop = _foot + (reaches ? _buttonDrop + 2 : 12);
+        _rowTop = _titleTop + title.height + 6;
+        extent = _rowTop + _rowHeight + 16;
+      case CollectionForm.side:
+        _rowTop = _foot - 13 - _rowHeight;
+        _titleTop = _rowTop - 12 - title.height;
+        // Large texts grow downward, out of the bar.
+        final shift = math.max(0.0, m.barBottom - _titleTop);
+        _titleTop += shift;
+        _rowTop += shift;
+        extent = math.max(_foot + 40, _rowTop + _rowHeight + 28);
+      case CollectionForm.pane:
+        final portrait = _kind == HeroPictureKind.portrait;
+        final before = portrait ? 14.0 : 26.0;
+        final between = portrait ? 4.0 : 12.0;
+        final texts = before + title.height + between + _rowHeight;
+        final room =
+            constraints.viewportMainAxisExtent - m.pictureTop - m.under - texts;
+        _side = math.min(m.side, math.max(120, room));
+        _titleTop = _foot + before;
+        _rowTop = _titleTop + title.height + between;
+        extent = m.pictureTop;
+    }
+    final text = _part(HeroSlot.details)?.size.height ?? 0;
+    final buttons = _part(HeroSlot.row)?.size.height ?? 0;
+    _detailsTop = _rowTop + (_stacked ? 0 : (_rowHeight - text) / 2);
+    _buttonsTop = _rowTop + (_stacked ? text + 12 : (_rowHeight - buttons) / 2);
+    return extent;
+  }
+
   double _offset = 0;
   double _pull = 0;
 
   void _place(double offset, double pull) {
     final m = _metrics;
-    _offset = offset;
-    _pull = pull;
-    final undocked = m.foot - m.barBottom;
-    _bar = segment(offset, undocked - 20, undocked + 6);
+    // A cover in a column of its own stays while the songs scroll.
+    final still = m.form == CollectionForm.pane;
+    _offset = still ? 0 : offset;
+    _pull = still ? 0 : pull;
+    final undocked = _foot - m.barBottom;
+    _bar = still
+        ? segment(offset, 0, 14)
+        : segment(offset, undocked - 20, undocked + 6);
     _placePicture();
 
-    final scrolled = pull - offset;
+    final scrolled = _pull - _offset;
+    // Beside the cover the texts leave before the button crosses them.
+    final shown = m.form == CollectionForm.side
+        ? 1 - segment(_ride, 0.4, 0.58)
+        : 1.0;
     if (_part(HeroSlot.details) case final details?) {
-      _put(
-        details,
-        HeroMetrics.margin,
-        _rowTop + (_rowHeight - details.size.height) / 2 + scrolled,
-      );
+      _put(details, m.textStart, _detailsTop + scrolled);
+      _dataOf(details).opacity = shown;
     }
     if (_part(HeroSlot.row) case final row?) {
       _put(
         row,
-        _width - HeroMetrics.margin + 4 - row.size.width,
-        _rowTop + (_rowHeight - row.size.height) / 2 + scrolled,
+        _stacked
+            ? m.textStart
+            : m.textStart + m.textWidth + (m.over ? 4 : 0) - row.size.width,
+        _buttonsTop + scrolled,
       );
+      _dataOf(row).opacity = shown;
     }
     if (_part(HeroSlot.leading) case final leading?) {
-      _put(leading, 0, m.barCenter - leading.size.height / 2);
+      _put(leading, m.barStart, m.barCenter - leading.size.height / 2);
     }
     final trailing = _part(HeroSlot.trailing);
     if (trailing != null) {
       _put(
         trailing,
-        _width - trailing.size.width,
+        _width - m.barEnd - trailing.size.width,
         m.barCenter - trailing.size.height / 2,
       );
     }
-    _placeTitle(trailing?.size.width ?? m.edgeInset);
+    _placeTitle();
+    scroll.update(
+      along: _along,
+      ride: _part(HeroSlot.main) == null ? 0 : _ride,
+      roll: offset * 0.004,
+    );
   }
 
-  void _placeTitle(double trailingWidth) {
+  double get _trailingWidth =>
+      _part(HeroSlot.trailing)?.size.width ?? _metrics.edgeInset;
+
+  void _placeTitle() {
     final m = _metrics;
     final scrolled = _pull - _offset;
-    final start = m.backSlot + 4 + HeroMetrics.dockedPicture + 10;
-    final end = _part(HeroSlot.main) == null
-        ? _width - trailingWidth - 8
+    final still = m.form == CollectionForm.pane;
+    final back = m.barStart + m.backSlot + 4;
+    final start = still ? back + 4 : back + HeroMetrics.dockedPicture + 10;
+    final end = still || _part(HeroSlot.main) == null
+        ? _width - m.barEnd - _trailingWidth - 8
         : _mainDock.dx - HeroMetrics.dockedButton - 10;
     final room = math.max(0.0, end - start);
     var docked = 0.0;
     if (_part(HeroSlot.title) case final title?) {
-      if (_titleTravels) {
+      if (still) {
+        _put(title, m.textStart, _titleTop);
+        docked = 1;
+      } else if (_titleTravels) {
         final rest = _titleTop + title.size.height / 2;
         final run = rest - m.barCenter;
         docked = smooth((_offset - run + _titleRun) / _titleRun);
@@ -419,46 +567,51 @@ class RenderHeroSliver extends RenderSliver
         );
         title.layout(
           BoxConstraints(
-            maxWidth: mix(
-              math.max(0, _width - HeroMetrics.margin * 2),
-              room / scale,
-              docked,
-            ),
+            maxWidth: mix(math.max(0, m.textWidth), room / scale, docked),
           ),
           parentUsesSize: true,
         );
+        final along = mix(m.textStart, start, docked);
         _put(
           title,
-          mix(HeroMetrics.margin, start, docked),
+          m.over ? along : math.max(along, _pictureEnd + 10),
           math.max(m.barCenter, rest + scrolled) -
               title.size.height * scale / 2,
           scale: scale,
         );
       } else {
-        _put(title, HeroMetrics.margin, _titleTop + scrolled);
+        _put(title, m.textStart, _titleTop + scrolled);
         final foot = _titleTop + title.size.height - _offset - m.barBottom;
         docked = smooth(1 - segment(foot, -10, 26));
       }
     }
     if (_part(HeroSlot.barTitle) case final barTitle?) {
-      barTitle.layout(BoxConstraints(maxWidth: room), parentUsesSize: true);
+      // Beside its title the picture is still on its way as the word comes in.
+      final clear = m.over || still ? start : math.max(start, _pictureEnd + 10);
+      barTitle.layout(
+        BoxConstraints(maxWidth: math.max(0, room - (clear - start))),
+        parentUsesSize: true,
+      );
       _put(
         barTitle,
-        start,
+        clear,
         m.barCenter - barTitle.size.height / 2 + (1 - docked) * 10,
       );
       _dataOf(barTitle).opacity = docked;
     }
-    scroll.update(
-      along: _along,
-      ride: _part(HeroSlot.main) == null ? 0 : _ride,
-      roll: _offset * 0.004,
-    );
   }
 
-  /// Where the button waits in the bar: the place before the last action.
-  Offset get _mainDock =>
-      Offset(_width - _metrics.edgeInset - 48 - 8 - 24, _metrics.barCenter);
+  /// Where the button waits in the bar: on a phone in the place of the
+  /// second last action, which gives way, else before them all.
+  Offset get _mainDock => Offset(
+    _width -
+        (_metrics.over
+            ? _metrics.edgeInset + 48
+            : _metrics.barEnd + _trailingWidth) -
+        8 -
+        24,
+    _metrics.barCenter,
+  );
 
   /// How far the button hangs below a cover.
   static const _buttonDrop = 24.0;
@@ -466,12 +619,16 @@ class RenderHeroSliver extends RenderSliver
   /// The button's middle at the top of the page.
   Offset get _mainRest {
     final m = _metrics;
-    final left = (_width - m.side) / 2;
+    final left = m.left;
+    if (!m.over) {
+      final place = HeroMetrics.buttonPlace(_kind);
+      return Offset(left + _side * place.dx, m.pictureTop + _side * place.dy);
+    }
     final radius = m.buttonRadius(_kind);
     return switch (_kind) {
       HeroPictureKind.cover => Offset(
         left + m.side - radius - 14,
-        m.foot - radius + _buttonDrop,
+        _foot - radius + _buttonDrop,
       ),
       HeroPictureKind.portrait => Offset(
         left + m.side * 0.835,
@@ -484,31 +641,58 @@ class RenderHeroSliver extends RenderSliver
     };
   }
 
+  /// Where the picture ends now, from the leading edge.
+  double _pictureEnd = 0;
+
   void _placePicture() {
     final m = _metrics;
     final offset = _offset;
     final pull = _pull;
     final kind = _kind;
     const small = HeroMetrics.dockedPicture;
-    final left = (_width - m.side) / 2;
 
-    // The button first: the picture is cut around it.
-    final radius = m.buttonRadius(kind);
+    final dockFoot = m.barCenter + small / 2;
+    final along = _along = (offset / (_foot - dockFoot)).clamp(0.0, 1.0);
+    // Pulled down, a cover across the screen grows; the others move.
+    final grown = m.over ? pull : 0.0;
+    final top =
+        mix(m.pictureTop, m.barCenter - small / 2, along) + pull - grown;
+    final foot = math.max(dockFoot, _foot - offset + pull);
+    final side = foot - top;
+    // Beside its title it clears the back button before it reaches the bar.
+    final across = m.over ? along : 1 - math.pow(1 - along, 4).toDouble();
+    final x = mix(m.left, m.barStart + m.backSlot + 4, across) - grown / 2;
+    _pictureEnd = x + side;
+
+    // The picture is cut around the button.
+    final whole = m.buttonRadius(kind);
+    final radius = whole * _side / m.side;
     final rest = _mainRest;
     final dock = _mainDock;
     final ride = _ride = (offset / (rest.dy - dock.dy)).clamp(0.0, 1.0);
-    final center = Offset(
-      mix(rest.dx, dock.dx, smooth(ride)) + pull * 0.3,
-      math.max(dock.dy, rest.dy - offset + pull),
-    );
+    final Offset center;
+    if (m.over) {
+      center = Offset(
+        mix(rest.dx, dock.dx, smooth(ride)) + pull * 0.3,
+        math.max(dock.dy, rest.dy - offset + pull),
+      );
+    } else {
+      // It stays on the shrinking cover, then crosses to the bar's end.
+      final place = HeroMetrics.buttonPlace(kind);
+      final cross = smooth(segment(ride, 0.6, 1));
+      center = Offset(
+        mix(x + side * place.dx, dock.dx, cross),
+        mix(top + side * place.dy, dock.dy, cross),
+      );
+    }
     final presence = _mainPresence.value;
     final size =
         (mix(radius, HeroMetrics.dockedButton, smooth(segment(ride, 0.3, 1))) +
-            pull * 0.05) *
+            grown * 0.05) *
         presence;
     final main = _part(HeroSlot.main);
     if (main != null) {
-      final scale = size / radius;
+      final scale = size / whole;
       _put(
         main,
         center.dx - size,
@@ -519,12 +703,6 @@ class RenderHeroSliver extends RenderSliver
       _dataOf(main).opacity = presence < 0.02 ? 0 : 1;
     }
 
-    final dockFoot = m.barCenter + small / 2;
-    final along = _along = (offset / (m.foot - dockFoot)).clamp(0.0, 1.0);
-    final top = mix(m.pictureTop, m.barCenter - small / 2, along);
-    final foot = math.max(dockFoot, m.foot - offset + pull);
-    final side = foot - top;
-    final x = mix(left, m.backSlot + 4, along) - pull / 2;
     final picture = _part(HeroSlot.picture);
     if (picture == null) {
       _picturePath = null;
@@ -596,32 +774,12 @@ class RenderHeroSliver extends RenderSliver
   @override
   void paint(PaintingContext context, Offset offset) {
     if (geometry?.visible != true) return;
-    final canvasRect = offset & Size(_width, _metrics.barBottom);
     _paintPart(context, offset, HeroSlot.details);
     _paintPart(context, offset, HeroSlot.row);
     if (!_titleTravels) _paintPart(context, offset, HeroSlot.title);
-    if (_bar > 0) {
-      final color = _surface.withValues(alpha: _surface.a * _bar);
-      final fade = Rect.fromLTWH(
-        canvasRect.left,
-        canvasRect.bottom,
-        canvasRect.width,
-        HeroMetrics.barFade,
-      );
-      context.canvas
-        ..drawRect(canvasRect, Paint()..color = color)
-        ..drawRect(
-          fade,
-          Paint()
-            ..shader = LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [color, _surface.withValues(alpha: 0)],
-            ).createShader(fade),
-        );
-    }
+    if (_bar > 0) _paintBar(context.canvas, offset);
     _paintPicture(context, offset);
-    if (_bar < 1) {
+    if (_metrics.over && _bar < 1) {
       // The clock and the icons beside it stay readable on any cover.
       final shade = offset & Size(_width, _metrics.statusBar + 28);
       context.canvas.drawRect(
@@ -638,24 +796,43 @@ class RenderHeroSliver extends RenderSliver
       );
     }
     if (_titleTravels) _paintPart(context, offset, HeroSlot.title);
-    final barTitle = _part(HeroSlot.barTitle);
-    if (barTitle != null && _shows(HeroSlot.barTitle, barTitle)) {
-      final opacity = _dataOf(barTitle).opacity;
-      if (opacity >= 1) {
-        _barTitleFade.layer = null;
-        _paintPart(context, offset, HeroSlot.barTitle);
-      } else {
-        _barTitleFade.layer = context.pushOpacity(
-          offset,
-          (opacity * 255).round(),
-          (context, offset) => _paintPart(context, offset, HeroSlot.barTitle),
-          oldLayer: _barTitleFade.layer,
-        );
-      }
-    }
+    _paintPart(context, offset, HeroSlot.barTitle);
     _paintPart(context, offset, HeroSlot.leading);
     _paintPart(context, offset, HeroSlot.trailing);
     _paintPart(context, offset, HeroSlot.main);
+  }
+
+  /// The part of the bar the songs pass under, on the page's own colour.
+  Rect get _barRect {
+    final m = _metrics;
+    if (m.form != CollectionForm.pane) {
+      return Rect.fromLTWH(0, 0, _width, m.barBottom);
+    }
+    final start = m.songs - 12;
+    final width = math.max(0.0, _width - start);
+    return Rect.fromLTWH(
+      _mirror(start, width),
+      0,
+      width,
+      m.fades ? m.barBottom : m.pictureTop,
+    );
+  }
+
+  void _paintBar(Canvas canvas, Offset offset) {
+    final bar = _barRect.shift(offset);
+    final color = _surface.withValues(alpha: _surface.a * _bar);
+    canvas.drawRect(bar, Paint()..color = color);
+    if (!_metrics.fades) return;
+    final fade = bar.bottomLeft & Size(bar.width, HeroMetrics.barFade);
+    canvas.drawRect(
+      fade,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color, _surface.withValues(alpha: 0)],
+        ).createShader(fade),
+    );
   }
 
   void _paintPicture(PaintingContext context, Offset offset) {
@@ -677,8 +854,30 @@ class RenderHeroSliver extends RenderSliver
 
   void _paintPart(PaintingContext context, Offset offset, HeroSlot slot) {
     final child = _part(slot);
+    final shows = child != null && _shows(slot, child);
+    final opacity = shows ? _dataOf(child).opacity : 0.0;
+    if (opacity > 0 && opacity < 1) {
+      final fade = _fades[slot] ??= LayerHandle<OpacityLayer>();
+      fade.layer = context.pushOpacity(
+        offset,
+        (opacity * 255).round(),
+        (context, offset) => _paintChild(context, offset, slot, child),
+        oldLayer: fade.layer,
+      );
+      return;
+    }
+    _fades[slot]?.layer = null;
+    _paintChild(context, offset, slot, shows ? child : null);
+  }
+
+  void _paintChild(
+    PaintingContext context,
+    Offset offset,
+    HeroSlot slot,
+    RenderBox? child,
+  ) {
     final handle = _transforms[slot] ??= LayerHandle<TransformLayer>();
-    if (child == null || !_shows(slot, child)) {
+    if (child == null) {
       handle.layer = null;
       return;
     }
@@ -695,7 +894,17 @@ class RenderHeroSliver extends RenderSliver
   bool hitTestSelf({
     required double mainAxisPosition,
     required double crossAxisPosition,
-  }) => _bar > 0.5 && mainAxisPosition < _metrics.barBottom;
+  }) =>
+      _bar > 0.5 &&
+      _barRect.contains(Offset(crossAxisPosition, mainAxisPosition));
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    if (_metrics.form == CollectionForm.pane) {
+      config.addTagForChildren(RenderViewport.excludeFromScrolling);
+    }
+  }
 
   @override
   bool hitTestChildren(

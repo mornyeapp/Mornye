@@ -61,6 +61,7 @@ class TrackCollage extends StatelessWidget {
     required this.size,
     required this.placeholder,
     this.lead,
+    this.onPlay,
   });
 
   final List<Track> picks;
@@ -68,9 +69,13 @@ class TrackCollage extends StatelessWidget {
   final WidgetBuilder placeholder;
   final Track? lead;
 
+  /// Plays from the song a clicked cover belongs to, on a computer.
+  final ValueChanged<Track>? onPlay;
+
   @override
   Widget build(BuildContext context) {
     final lead = this.lead;
+    final onPlay = this.onPlay;
     final leadKey = lead == null ? null : collageTrackKey(lead);
     final keys = {for (final track in picks) collageTrackKey(track)};
     return CoverCollage(
@@ -85,6 +90,7 @@ class TrackCollage extends StatelessWidget {
             collageTrackKey(track),
             (context, size) =>
                 _TrackCover(track: track, size: size, placeholder: placeholder),
+            onTap: onPlay == null ? null : () => onPlay(track),
           ),
       ],
     );
@@ -137,15 +143,20 @@ class LibraryItemCollage extends StatelessWidget {
     required this.picks,
     required this.size,
     this.lead,
+    this.onPlay,
   });
 
   final List<UnifiedLibraryItem> picks;
   final double size;
   final UnifiedLibraryItem? lead;
 
+  /// Plays from the song a clicked cover belongs to, on a computer.
+  final ValueChanged<UnifiedLibraryItem>? onPlay;
+
   @override
   Widget build(BuildContext context) {
     final lead = this.lead;
+    final onPlay = this.onPlay;
     final leadKey = lead == null ? null : collageItemKey(lead);
     final keys = {for (final item in picks) collageItemKey(item)};
     return CoverCollage(
@@ -160,6 +171,7 @@ class LibraryItemCollage extends StatelessWidget {
             collageItemKey(item),
             (context, size) =>
                 LibraryItemArtwork(item: item, size: size, iconSize: size / 4),
+            onTap: onPlay == null ? null : () => onPlay(item),
           ),
       ],
     );

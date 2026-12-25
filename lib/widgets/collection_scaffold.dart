@@ -8,10 +8,13 @@ import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show PageColumn;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_hero/collection_link.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/page_ground.dart';
 import 'package:mornye/widgets/row_player.dart';
@@ -166,8 +169,9 @@ class CollectionSectionTitle extends StatelessWidget {
               ),
             ),
           );
+    final margin = PageColumn.marginOf(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: EdgeInsets.fromLTRB(margin, 12, margin, 0),
       child: Align(alignment: AlignmentDirectional.centerStart, child: row),
     );
   }
@@ -197,9 +201,11 @@ class CollectionTint extends StatelessWidget {
     fadesSurfaceOnly: true,
     child: Builder(
       builder: (context) {
-        final surface = Theme.of(context).colorScheme.surface;
+        final scheme = Theme.of(context).colorScheme;
+        final surface = scheme.surface;
         return PageGround(
           color: surface,
+          container: scheme.surfaceContainer,
           child: PlayerArtworkSurface(surface: surface, child: child),
         );
       },
@@ -301,6 +307,8 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
 
     final header = widget.appBar;
     final tinted = header is AlbumDetailHeader && header.tintsPage(context);
+    // A large cover gives the songs their column.
+    final columns = header is AlbumDetailHeader && header.hero != null;
     Widget page = PopScope(
       canPop: !widget.isSelectionMode,
       onPopInvokedWithResult: (didPop, result) {
@@ -318,7 +326,11 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
                 ...header.buildSlivers(context)
               else
                 widget.appBar,
-              ...widget.slivers,
+              if (columns)
+                for (final sliver in widget.slivers)
+                  CollectionSliver(key: sliver.key, sliver: sliver)
+              else
+                ...widget.slivers,
               SliverToBoxAdapter(
                 child: widget.isSelectionMode
                     ? ValueListenableBuilder<double>(
@@ -338,6 +350,7 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
         }(),
       ),
     );
+    if (columns) page = CollectionLink(child: page);
     if (widget.rowsHoldPlayer) {
       page = RowPlayerScope(enabled: !widget.isSelectionMode, child: page);
     }

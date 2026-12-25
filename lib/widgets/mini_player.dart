@@ -1420,7 +1420,15 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     );
     // Songs put in the queue by hand lift the whole cover, clip and all;
     // at rest the scale is 1, so the Hero's rect is as without it.
-    final nudged = QueueAddedNudge(child: cover);
+    final nudged = QueueAddedNudge(
+      // While a song's row holds the player, the row's cover flies.
+      child: ValueListenableBuilder(
+        valueListenable: RowPlayer.instance.holder,
+        builder: (context, holder, child) =>
+            HeroMode(enabled: holder == null, child: child!),
+        child: cover,
+      ),
+    );
     // The lines follow a sideways swipe; the cover stays.
     final titles = QueuedTrackCrossfade(
       key: _titlesKey,

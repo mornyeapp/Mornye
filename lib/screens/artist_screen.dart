@@ -18,7 +18,9 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
-import 'package:mornye/widgets/collection_hero/album_carousel.dart';
+import 'package:mornye/widgets/collection_hero/album_carousel.dart'
+    show CarouselAlbum;
+import 'package:mornye/widgets/collection_hero/album_row.dart';
 import 'package:mornye/widgets/collection_hero/collection_hero.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
@@ -73,7 +75,6 @@ import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaRowColumns, mediaRowColumnsWidth;
-import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -831,7 +832,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
         child: Builder(builder: _buildPage),
       );
     }
-    if (materialPhoneLayout(context)) {
+    if (materialRefreshedLayout(context)) {
       final image = _headerImageUrl ?? widget.headerImageUrl ?? widget.coverUrl;
       return CollectionTint(
         source: image == null || image.isEmpty ? null : image,
@@ -852,7 +853,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
 
     final hasDiscography =
         !_isLoadingDiscography && _error == null && albums.isNotEmpty;
-    // An upright phone leads with the albums, as the Library's artist page.
+    // A large portrait leads with the albums, as the Library's artist page.
     final albumsFirst = collectionHeroLayout(context);
     Widget albumShelf() => _ArtistShelfSliver(
       key: const ValueKey('artist-albums'),
@@ -885,8 +886,8 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
         }
       },
       child: Scaffold(
-        // [CollectionTint] paints a phone's page.
-        backgroundColor: materialPhoneLayout(context)
+        // [CollectionTint] paints a Material page.
+        backgroundColor: materialRefreshedLayout(context)
             ? Colors.transparent
             : null,
         body: Stack(
@@ -904,13 +905,8 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                     albums: albums,
                     hasDiscography: hasDiscography,
                   ),
-                  // Desktop keeps the sections in the header's column.
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isDesktopPlatform
-                          ? wideListInset(context)
-                          : 0,
-                    ),
+                  // The sections keep to their column beside the portrait.
+                  _ArtistSections(
                     sliver: _fadeDiscography(
                       SliverMainAxisGroup(
                         slivers: [

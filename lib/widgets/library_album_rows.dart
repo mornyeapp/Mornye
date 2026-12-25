@@ -23,7 +23,6 @@ import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -277,6 +276,8 @@ class _AlbumSongRow extends LibraryTrackTableRow {
   @override
   Widget get trailing => _button;
   @override
+  bool get trailingPlays => true;
+  @override
   ProviderListenable<bool> get favorite => _favorite;
   @override
   VoidCallback get onToggleFavorite =>
@@ -405,6 +406,7 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
           : MotionHeaderBanner(videoUrl: motion, fallback: background),
       paletteSource: cover,
       blurAndScrimBackground: cover != null,
+      columnNames: isDesktopPlatform,
       hero: HeroPictureKind.cover,
       heroPortrait: HeroArtistPortrait(artist: key.artist),
       coverBuilder: (_, size) => KeptBuilder(
@@ -492,7 +494,7 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
       _tableInputs = inputs;
     }
     return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+      padding: EdgeInsets.symmetric(horizontal: collectionListInset(context)),
       sliver: SliverTrackTable(
         rows: _tableRows,
         columns: [
@@ -590,6 +592,7 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
             filePath: key.path,
             fileName: fileName,
             format: format,
+            quality: (mode) => albumItem(track).qualityForMode(mode),
             durationSeconds: duration,
             isSelectionMode: isSelectionMode,
             isSelected: selectedIds.contains(key.id),

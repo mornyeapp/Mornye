@@ -41,7 +41,7 @@ import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialPhoneLayout, materialRefreshedLayout;
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
@@ -113,10 +113,12 @@ class AlbumDetailHeader extends StatelessWidget {
     this.hero,
     this.heroPicture,
     this.heroPortrait,
+    this.columnNames = false,
   });
 
-  /// Opens a page of songs with its cover across an upright Material phone
-  /// (see [CollectionHero]); every other screen keeps the smaller cover.
+  /// Opens a page of songs with a large cover in the Material style (see
+  /// [CollectionHero]); a phone on its side and a television keep the smaller
+  /// one.
   final HeroPictureKind? hero;
 
   /// The wide cover's own picture, instead of [coverBuilder]'s.
@@ -125,9 +127,13 @@ class AlbumDetailHeader extends StatelessWidget {
   /// A small picture before the wide cover's subtitle, as its artist.
   final Widget? heroPortrait;
 
+  /// Whether a computer's table with the names of its columns follows a
+  /// large cover.
+  final bool columnNames;
+
   /// Whether this page takes its colours from [paletteSource] all over.
   bool tintsPage(BuildContext context) =>
-      hero != null && materialPhoneLayout(context);
+      hero != null && materialRefreshedLayout(context);
 
   /// Desktop only: a compact field set in the toolbar before its buttons.
   final Widget? toolbarSearch;
@@ -263,19 +269,9 @@ class AlbumDetailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isDesktopPlatform ||
-        (context.isMornye && (coverBuilder != null || immersive))) {
-      final scheme = Theme.of(context).colorScheme;
-      return HeaderPalette(
-        scheme: scheme,
-        child: Builder(
-          builder: (context) =>
-              SliverMainAxisGroup(slivers: buildSlivers(context)),
-        ),
-      );
-    }
     final hero = this.hero;
     if (hero != null && collectionHeroLayout(context)) {
+      final more = moreMenu;
       return _CoverEntranceHold(
         source: awaitArtwork ? paletteSource : null,
         backdrop: false,
@@ -290,7 +286,25 @@ class AlbumDetailHeader extends StatelessWidget {
           meta: meta,
           actions: actions,
           leading: leading,
-          barActions: appBarActions,
+          barField: toolbarSearch,
+          barActions: isDesktopPlatform
+              ? [
+                  ...?appBarActions,
+                  if (more != null) HeaderMoreButton(groups: more),
+                ]
+              : appBarActions,
+          columnNames: columnNames,
+        ),
+      );
+    }
+    if (isDesktopPlatform ||
+        (context.isMornye && (coverBuilder != null || immersive))) {
+      final scheme = Theme.of(context).colorScheme;
+      return HeaderPalette(
+        scheme: scheme,
+        child: Builder(
+          builder: (context) =>
+              SliverMainAxisGroup(slivers: buildSlivers(context)),
         ),
       );
     }
@@ -314,6 +328,7 @@ class AlbumDetailHeader extends StatelessWidget {
   /// Keep the toolbar at the collection scroll-view level so it stays pinned
   /// after the dynamically sized artwork and metadata have scrolled away.
   List<Widget> buildSlivers(BuildContext context) {
+    if (hero != null && collectionHeroLayout(context)) return [this];
     if (isDesktopPlatform) return _buildDesktopSlivers(context);
     if (!context.isMornye || (coverBuilder == null && !immersive)) {
       return [this];
@@ -1337,7 +1352,10 @@ class AlbumPlayActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final scheme = HeaderPalette.of(context);
-    if (isDesktopPlatform) return _buildDesktop(context, scheme);
+    final heroScope = HeroScope.maybeOf(context);
+    if (isDesktopPlatform && heroScope == null) {
+      return _buildDesktop(context, scheme);
+    }
     if (context.isMornye) {
       // The reference phone's row: round buttons either side of a 160 pt
       // Play capsule.
@@ -1383,7 +1401,7 @@ class AlbumPlayActions extends StatelessWidget {
         ],
       );
     }
-    switch (HeroScope.placeOf(context)) {
+    switch (heroScope?.place) {
       case HeroPlace.corner:
         return HeroMainButton(
           icon: isPlaying ? Icons.pause : Icons.play_arrow,
@@ -1401,6 +1419,14 @@ class AlbumPlayActions extends StatelessWidget {
                 onPressed: onDownload,
               ),
             ?heroAction,
+            // A phone has it in the menu.
+            if (onAddToPlaylist != null &&
+                heroScope!.form != CollectionForm.over)
+              HeroRowButton(
+                icon: Icons.playlist_add,
+                label: context.l10n.collectionAddToPlaylist,
+                onPressed: onAddToPlaylist,
+              ),
             if (showShuffle)
               HeroRowButton(
                 icon: Icons.shuffle,
@@ -1993,13 +2019,14 @@ class HeaderMetaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = HeaderPalette.of(context);
-    // Mornye desktop joins its details with a middle dot, and so does a
-    // Material phone, in its supporting text.
-    final material = !context.isMornye && !isDesktopPlatform;
+    // Mornye desktop joins its details with a middle dot, and so do a
+    // Material phone and a large cover's page, in their supporting text.
+    final large = HeroScope.placeOf(context) != null;
+    final material = !context.isMornye && (!isDesktopPlatform || large);
     final dot = (isDesktopPlatform && context.isMornye) || material;
     // No dot is left hanging where the details break onto a second line.
     return SeparatedWrap(
-      center: !isDesktopPlatform && HeroScope.placeOf(context) == null,
+      center: !isDesktopPlatform && !large,
       runSpacing: material ? 0 : 4,
       separator: Padding(
         padding: EdgeInsets.symmetric(horizontal: dot ? 4 : 6),
@@ -2023,11 +2050,13 @@ class HeaderMetaRow extends StatelessWidget {
 
 /// Read the desktop artwork palette inside the header.
 Widget libraryAlbumSubtitle(BuildContext context, String artist) => Builder(
-  builder: (header) => !context.isMornye && !isDesktopPlatform
+  builder: (header) =>
+      !context.isMornye &&
+          (!isDesktopPlatform || HeroScope.placeOf(header) != null)
       ? ClickableArtistName(
           artistName: artist,
           style: materialHeaderSubtitleStyle(header),
-          textAlign: TextAlign.center,
+          textAlign: HeroScope.textAlignOf(header),
         )
       : Text(
           artist,
@@ -2127,8 +2156,10 @@ class HeaderMetaItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = HeaderPalette.of(context);
     final desktop = isDesktopPlatform;
-    // A Material phone shows its details as plain supporting text.
-    if (!context.isMornye && !desktop && label.isNotEmpty) {
+    final plain = !desktop || HeroScope.placeOf(context) != null;
+    // A Material phone shows its details as plain supporting text, and so
+    // does a large cover's page.
+    if (!context.isMornye && plain && label.isNotEmpty) {
       // A count that changes, as songs leave a playlist, rolls.
       return RollingCountText(
         label,

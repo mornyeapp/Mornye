@@ -4,15 +4,24 @@ import 'package:mornye/theme/app_motion.dart';
 /// Tells the shell the background of a page that has its own colour, as a
 /// page tinted by its cover, so the floating chrome fades into that colour.
 class PageGround extends StatefulWidget {
-  const PageGround({super.key, required this.color, required this.child});
+  const PageGround({
+    super.key,
+    required this.color,
+    required this.container,
+    required this.child,
+  });
 
   final Color color;
+
+  /// The tone of a panel beside the page, as a tablet's rail.
+  final Color container;
   final Widget child;
 
   static final _pages = <_PageGroundState>[];
 
-  /// The background of the page in view, null for the app's own surface.
-  static final ValueNotifier<Color?> shown = ValueNotifier(null);
+  /// The colours of the page in view, null for the app's own.
+  static final ValueNotifier<({Color color, Color container})?> shown =
+      ValueNotifier(null);
 
   static bool _scheduled = false;
 
@@ -22,11 +31,13 @@ class PageGround extends StatefulWidget {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         _scheduled = false;
-        Color? color;
+        PageGround? top;
         for (final page in _pages) {
-          if (page._inView) color = page.widget.color;
+          if (page._inView) top = page.widget;
         }
-        shown.value = color;
+        shown.value = top == null
+            ? null
+            : (color: top.color, container: top.container);
       })
       ..ensureVisualUpdate();
   }
@@ -41,14 +52,18 @@ class PageGroundBuilder extends StatefulWidget {
   const PageGroundBuilder({
     super.key,
     required this.surface,
+    this.container = false,
     required this.builder,
-    required this.child,
+    this.child,
   });
 
-  /// The background of a page without a colour of its own.
+  /// The colour beside a page without one of its own.
   final Color surface;
+
+  /// Takes the page's panel tone instead of its background.
+  final bool container;
   final ValueWidgetBuilder<Color> builder;
-  final Widget child;
+  final Widget? child;
 
   @override
   State<PageGroundBuilder> createState() => _PageGroundBuilderState();
@@ -69,7 +84,9 @@ class _PageGroundBuilderState extends State<PageGroundBuilder> {
       valueListenable: PageGround.shown,
       child: widget.child,
       builder: (context, ground, child) {
-        if (!covered) _ground = ground;
+        if (!covered) {
+          _ground = widget.container ? ground?.container : ground?.color;
+        }
         final motion = AppMotion.effects(context, _fade);
         return TweenAnimationBuilder<Color?>(
           tween: ColorTween(end: _ground ?? widget.surface),
@@ -132,7 +149,10 @@ class _PageGroundState extends State<PageGround> {
   @override
   void didUpdateWidget(PageGround oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.color != widget.color) PageGround._update();
+    if (oldWidget.color != widget.color ||
+        oldWidget.container != widget.container) {
+      PageGround._update();
+    }
   }
 
   @override

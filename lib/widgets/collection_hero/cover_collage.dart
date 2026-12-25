@@ -3,15 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/collection_hero/collection_link.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
 
 /// One cover of a [CoverCollage]: what tells it apart, and how it is drawn.
 class CollageCover {
-  const CollageCover(this.key, this.builder);
+  const CollageCover(this.key, this.builder, {this.onTap});
 
   final Object key;
   final Widget Function(BuildContext context, double size) builder;
+
+  /// Plays this cover's songs, on a computer.
+  final VoidCallback? onTap;
 }
 
 /// A playlist's cover made of its songs' covers: one large, the others in
@@ -50,6 +54,15 @@ const _places = [
   (8.0, 281.3, 126.7),
 ];
 
+/// The same with room around it on every side, where they reach its edges.
+const _flushPlaces = [
+  (0.0, 0.0, 268.0),
+  (280.0, 0.0, 132.0),
+  (280.0, 140.0, 132.0),
+  (140.0, 280.0, 132.0),
+  (0.0, 280.0, 132.0),
+];
+
 const _shapes = [
   SoftShape.cookie9,
   SoftShape.cookie9,
@@ -59,13 +72,18 @@ const _shapes = [
 ];
 
 class _Piece {
-  _Piece(this.cover, this.shape, this.place, {bool enters = false})
-    : x = _spring(enters ? 78 : _places[place].$1),
-      y = _spring(enters ? 82 : _places[place].$2),
-      side = _spring(enters ? 120 : _places[place].$3, damping: 0.74),
-      melt = StageSpring(place == 0 ? 0 : 1, stiffness: 130),
-      presence = StageSpring(enters ? 0 : 1, stiffness: 200, damping: 1) {
-    aim();
+  _Piece(
+    this.cover,
+    this.shape,
+    this.place,
+    List<(double, double, double)> places, {
+    bool enters = false,
+  }) : x = _spring(enters ? 78 : places[place].$1),
+       y = _spring(enters ? 82 : places[place].$2),
+       side = _spring(enters ? 120 : places[place].$3, damping: 0.74),
+       melt = StageSpring(place == 0 ? 0 : 1, stiffness: 130),
+       presence = StageSpring(enters ? 0 : 1, stiffness: 200, damping: 1) {
+    aim(places);
   }
 
   static StageSpring _spring(double value, {double damping = 0.8}) =>
@@ -79,20 +97,25 @@ class _Piece {
 
   final StageSpring x, y, side, melt, presence;
 
-  void aim() {
+  /// How much it stands out while the pointer is on it, and steps back while
+  /// it is on another.
+  final lit = StageSpring(0, stiffness: 320, damping: 0.6);
+  final dim = StageSpring(0, stiffness: 260, damping: 1);
+
+  void aim(List<(double, double, double)> places) {
     if (leaving) {
       presence.target = 0;
       side.target = 10;
       return;
     }
-    x.target = _places[place].$1;
-    y.target = _places[place].$2;
-    side.target = _places[place].$3;
+    x.target = places[place].$1;
+    y.target = places[place].$2;
+    side.target = places[place].$3;
     melt.target = place == 0 ? 0 : 1;
     presence.target = 1;
   }
 
-  Iterable<StageSpring> get springs => [x, y, side, melt, presence];
+  Iterable<StageSpring> get springs => [x, y, side, melt, presence, lit, dim];
   bool get resting => springs.every((spring) => spring.isResting);
 }
 
@@ -110,19 +133,66 @@ class _CoverCollageState extends State<CoverCollage>
   /// The covers in their places, the large one first.
   List<Object> _order = const [];
 
+  List<(double, double, double)> _spots = _places;
+  ValueNotifier<PointedCover?>? _link;
+
   @override
-  void initState() {
-    super.initState();
-    _order = _wanted(const []);
-    for (var place = 0; place < CoverCollage.most; place++) {
-      _pieces.add(
-        _Piece(
-          place < _order.length ? _coverOf(_order[place]) : null,
-          _shapes[place],
-          place,
-        ),
-      );
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final link = CollectionLink.maybeOf(context);
+    if (link != _link) {
+      _link?.removeListener(_point);
+      _link = link?..addListener(_point);
     }
+    final form = HeroScope.maybeOf(context)?.form ?? CollectionForm.over;
+    final spots = form == CollectionForm.over ? _places : _flushPlaces;
+    final moved = spots != _spots;
+    _spots = spots;
+    if (_pieces.isEmpty) {
+      _order = _wanted(const []);
+      for (var place = 0; place < CoverCollage.most; place++) {
+        _pieces.add(
+          _Piece(
+            place < _order.length ? _coverOf(_order[place]) : null,
+            _shapes[place],
+            place,
+            _spots,
+          ),
+        );
+      }
+    } else if (moved) {
+      _aim();
+    }
+  }
+
+  /// Sends every piece to its place, at once with reduced motion.
+  void _aim() {
+    for (final piece in _pieces) {
+      piece.aim(_spots);
+    }
+    _run();
+  }
+
+  void _run() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _step(double.infinity);
+    } else if (!_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  /// Lights the cover the pointer is on, or whose song it is on.
+  void _point() {
+    final cover = _link?.value?.cover;
+    final known = _pieces.any((piece) => piece.cover?.key == cover);
+    for (final piece in _pieces) {
+      final lit = known && cover != null && piece.cover?.key == cover;
+      piece.lit.target = lit ? 1 : 0;
+      piece.dim.target = known && cover != null && !lit ? 1 : 0;
+    }
+    if (_pieces.every((piece) => piece.resting)) return;
+    _run();
   }
 
   CollageCover? _coverOf(Object key) {
@@ -170,12 +240,14 @@ class _CoverCollageState extends State<CoverCollage>
           ..cover = _coverOf(key)
           ..place = place;
       } else {
-        _pieces.add(_Piece(_coverOf(key), _shapes[place], place, enters: true));
+        _pieces.add(
+          _Piece(_coverOf(key), _shapes[place], place, _spots, enters: true),
+        );
       }
     }
     for (var place = wanted.length; place < CoverCollage.most; place++) {
       if (empty.isEmpty) {
-        _pieces.add(_Piece(null, _shapes[place], place, enters: true));
+        _pieces.add(_Piece(null, _shapes[place], place, _spots, enters: true));
       } else {
         empty.removeAt(0).place = place;
       }
@@ -183,15 +255,7 @@ class _CoverCollageState extends State<CoverCollage>
     for (final piece in empty) {
       piece.leaving = true;
     }
-    for (final piece in _pieces) {
-      piece.aim();
-    }
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _step(double.infinity);
-    } else if (!_ticker.isActive) {
-      _last = Duration.zero;
-      _ticker.start();
-    }
+    _aim();
   }
 
   static bool _same(List<Object> a, List<Object> b) {
@@ -230,9 +294,31 @@ class _CoverCollageState extends State<CoverCollage>
 
   @override
   void dispose() {
+    _link?.removeListener(_point);
     _ticker.dispose();
     _pulse.dispose();
     super.dispose();
+  }
+
+  /// A cover answers the pointer on a computer, and plays its songs.
+  Widget _answering(CollageCover cover, Widget child) {
+    final link = _link;
+    if (link == null) return child;
+    void point(bool on) =>
+        CollectionLink.point(link, cover.key, on: on, onCover: true);
+    return MouseRegion(
+      cursor: cover.onTap == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
+      onEnter: (_) => point(true),
+      onExit: (_) => point(false),
+      child: GestureDetector(
+        // Every song has a row that plays it.
+        excludeFromSemantics: true,
+        onTap: cover.onTap,
+        child: child,
+      ),
+    );
   }
 
   @override
@@ -263,9 +349,12 @@ class _CoverCollageState extends State<CoverCollage>
                     ? ColoredBox(color: empty)
                     : KeyedSubtree(
                         key: ValueKey(piece.cover!.key),
-                        child: Builder(
-                          builder: (context) =>
-                              piece.cover!.builder(context, whole),
+                        child: _answering(
+                          piece.cover!,
+                          Builder(
+                            builder: (context) =>
+                                piece.cover!.builder(context, whole),
+                          ),
                         ),
                       ),
               ),
@@ -312,14 +401,19 @@ class _CollageFlow extends FlowDelegate {
       final piece = pieces[i];
       final large = piece.place == 0 && !piece.leaving;
       final rest = piece.side.value * unit;
-      final side = large ? mix(rest, size, fold) : rest * (1 - fold);
+      final side =
+          (large ? mix(rest, size, fold) : rest * (1 - fold)) *
+          (1 + piece.lit.value * (large ? 0.03 : 0.07));
       if (side < 1) continue;
       final start = piece.x.value * unit + rest / 2;
       final x = mix(mirrored ? size - start : start, size / 2, fold);
       final y = mix(piece.y.value * unit + rest / 2, size / 2, fold);
       context.paintChild(
         i,
-        opacity: piece.presence.value.clamp(0.0, 1.0),
+        opacity: (piece.presence.value * (1 - piece.dim.value * 0.55)).clamp(
+          0.0,
+          1.0,
+        ),
         transform: Matrix4.identity()
           ..translateByDouble(x - side / 2, y - side / 2, 0, 1)
           ..scaleByDouble(side / whole, side / whole, 1, 1),

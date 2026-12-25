@@ -19,7 +19,7 @@ import 'package:mornye/widgets/tv_navigation.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, materialRefreshedLayout, settingsGroupColor;
 import 'package:mornye/utils/adaptive_layout.dart'
-    show desktopReadingMaxWidth, wideListInset;
+    show PageColumn, desktopReadingMaxWidth, wideListInset;
 
 /// A short editorial preview below the album controls, with a full reading sheet.
 class AlbumDescription extends StatefulWidget {
@@ -426,7 +426,7 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     final style = theme.textTheme.bodyMedium?.copyWith(
       color: colors.onSurfaceVariant,
     );
-    final edge = tokens.gapLg + wideListInset(context);
+    final edge = PageColumn.marginOf(context) + wideListInset(context);
     final box = LayoutBuilder(
       builder: (context, constraints) {
         final hasMore = _measureHasMore(

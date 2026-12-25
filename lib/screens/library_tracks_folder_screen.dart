@@ -60,6 +60,7 @@ import 'package:mornye/providers/wishlist_owned_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
+import 'package:mornye/utils/string_utils.dart' show formatClock;
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/confirm_and_delete_tracks.dart';
 import 'package:mornye/controllers/library_tracks_folder_data.dart';
@@ -70,6 +71,7 @@ import 'package:mornye/widgets/collection_hero/collection_collage.dart';
 import 'package:mornye/widgets/collection_hero/collection_hero.dart';
 import 'package:mornye/widgets/collection_hero/cover_collage.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/collection_hero/song_columns.dart';
 import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/motion/leaving_rows.dart';
@@ -541,6 +543,10 @@ class _LibraryTracksFolderScreenState
           );
     // A found song's place in the whole list, which it plays from.
     int whole(int index) => findRows?[index] ?? index;
+    // Under the find bar the rows have the page to themselves.
+    final inset = _find.isOpen && !isDesktopPlatform
+        ? wideListInset(context)
+        : collectionListInset(context);
     final needsSongFiles =
         TrackArtworkFolder.instance.enabled ||
         (isDesktopPlatform && _folderData.needsDesktopCoverLookup);
@@ -573,10 +579,9 @@ class _LibraryTracksFolderScreenState
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                TrackTableLayout.titleStartFor(context) +
-                    wideListInset(context),
+                TrackTableLayout.titleStartFor(context) + inset,
                 4,
-                TrackTableLayout.libraryGutter + wideListInset(context),
+                TrackTableLayout.libraryGutter + inset,
                 10,
               ),
               child: Text(
@@ -594,9 +599,9 @@ class _LibraryTracksFolderScreenState
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                connectedRunTitleInset + wideListInset(context),
+                connectedRunTitleInset + inset,
                 16,
-                connectedRunTitleInset + wideListInset(context),
+                connectedRunTitleInset + inset,
                 12,
               ),
               child: Text(context.l10n.playlistEditOrderDescription),
@@ -680,8 +685,8 @@ class _LibraryTracksFolderScreenState
         else if (rowHistory != null)
           SliverPadding(
             padding: EdgeInsets.symmetric(
-              horizontal: wideListInset(context),
-            ).copyWith(top: _find.isOpen ? 0 : collectionRunTopGap(context)),
+              horizontal: inset,
+            ).copyWith(top: _find.isOpen ? 0 : collectionSongsTopGap(context)),
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate(
                 (context, slot) {
@@ -1433,6 +1438,10 @@ class _LibraryTracksFolderScreenState
               picks: collage.picks,
               lead: collage.lead,
               size: side,
+              onPlay: (track) => _playFrom(
+                _folderData.tracks,
+                max(0, _folderData.tracks.indexOf(track)),
+              ),
               // A song without a cover, among covers that tint the page.
               placeholder: (context) =>
                   squarePlaceholder(Theme.of(context).colorScheme),
@@ -1558,6 +1567,7 @@ class _LibraryTracksFolderScreenState
       toolbarSearch: findable && isDesktopPlatform
           ? CollectionFindField(find: _find, title: title)
           : null,
+      columnNames: isDesktopPlatform && entries.isNotEmpty && !_editingOrder,
       moreMenu: moreMenu,
       // Centered so the tight leading slot cannot stretch it; the computer
       // header of Mornye places its 36 pt button itself.
@@ -2010,6 +2020,11 @@ class _CollectionTrackTile extends ConsumerWidget {
             const InLibraryBadge(),
           ],
         ],
+      ),
+      columns: SongColumns.of(
+        context,
+        album: track.albumName,
+        time: track.duration > 0 ? formatClock(track.duration) : null,
       ),
       // The button reads its colours inside the row, which follow the fill
       // of the current track.

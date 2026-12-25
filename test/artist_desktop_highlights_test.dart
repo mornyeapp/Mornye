@@ -60,11 +60,18 @@ void main() {
     bool mornye = true,
     int songCount = 7,
     List<Override> overrides = const [],
+    Size? size,
   }) async {
     debugDesktopPlatformOverride = desktop;
     SharedPreferences.setMockInitialValues({});
-    await tester.binding.setSurfaceSize(Size(desktop ? 1000 : 430, 1200));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    if (size == null) {
+      await tester.binding.setSurfaceSize(Size(desktop ? 1000 : 430, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+    } else {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
     const channel = MethodChannel('com.zarz.mornye/backend');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -306,8 +313,12 @@ void main() {
   testWidgets('a Material tablet joins popular songs without a rank', (
     tester,
   ) async {
-    // The test view is 800 x 600, a tablet's shortest side.
-    await pumpArtist(tester, desktop: false, mornye: false);
+    await pumpArtist(
+      tester,
+      desktop: false,
+      mornye: false,
+      size: const Size(800, 1280),
+    );
     final fill = settingsGroupColor(tester.element(find.text('Popular')));
     final filled = find.ancestor(
       of: find.text('Song 0'),
@@ -318,7 +329,7 @@ void main() {
     expect(filled, findsOneWidget);
     // No rank column: the cover starts inside the box on the page margin.
     expect(find.text('1'), findsNothing);
-    expect(tester.getRect(find.text('Song 0')).left, 16 + 12 + 48 + 12);
+    expect(tester.getRect(find.text('Song 0')).left, 28 + 12 + 48 + 12);
     expect(tester.takeException(), isNull);
     await dispose(tester);
   });

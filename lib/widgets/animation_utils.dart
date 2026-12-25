@@ -17,6 +17,7 @@ import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/collection_hero/album_carousel.dart';
+import 'package:mornye/widgets/collection_hero/album_row.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
@@ -613,9 +614,12 @@ class _MaterialTrackSkeletonRun extends StatelessWidget {
     final vertical = tokens.gapXs + tokens.gapMd;
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.symmetric(
-        horizontal: wideListInset(context),
-      ).copyWith(top: underHeader ? collectionRunTopGap(context) : 0),
+      padding: EdgeInsets.symmetric(horizontal: wideListInset(context))
+          .copyWith(
+            top: underHeader && !PageColumn.placed(context)
+                ? collectionRunTopGap(context)
+                : 0,
+          ),
       child: !share
           ? rows
           : Stack(
@@ -1209,7 +1213,7 @@ class CollectionHeaderSkeletonRows {
       : actions(context);
 
   static Widget actions(BuildContext context) {
-    if (isDesktopPlatform) {
+    if (isDesktopPlatform && HeroScope.placeOf(context) == null) {
       final target = context.isMornye ? 36.0 : 40.0;
       return ShimmerLoading(
         child: Row(
@@ -1433,16 +1437,26 @@ class ArtistScreenSkeleton extends StatelessWidget {
         ),
       ),
     );
-    // An upright phone leads with the albums, one large between two others.
+    // The large cover leads to the albums: turned by hand on a phone, side
+    // by side on a wide page.
     final albumsFirst = collectionHeroLayout(context);
+    final wide = wideCollection(context);
+    final margin = PageColumn.marginOf(context);
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (albumsFirst) ...[
-            title(110, const EdgeInsets.fromLTRB(16, 25, 16, 21)),
-            const ShimmerLoading(child: _AlbumCarouselSkeleton()),
+            title(110, EdgeInsets.fromLTRB(margin, 25, margin, 21)),
+            ShimmerLoading(
+              child: wide
+                  ? Padding(
+                      padding: EdgeInsets.symmetric(horizontal: margin),
+                      child: const _AlbumRowSkeleton(),
+                    )
+                  : const _AlbumCarouselSkeleton(),
+            ),
           ],
           if (showCoverHeader && !isDesktopPlatform && !albumsFirst)
             ShimmerLoading(
@@ -1461,8 +1475,9 @@ class ArtistScreenSkeleton extends StatelessWidget {
               // shelves'.
               EdgeInsetsDirectional.fromSTEB(
                 materialPhoneLayout(context) ||
+                        wide ||
                         (materialWideLayout(context) && !isDesktopPlatform)
-                    ? 16
+                    ? margin
                     : connectedRunTitleInset,
                 24,
                 16,
@@ -1542,6 +1557,53 @@ class _AlbumCarouselSkeleton extends StatelessWidget {
   );
 }
 
+/// The first albums of a wide artist page: the one in turn, then the shapes
+/// that wait.
+class _AlbumRowSkeleton extends StatelessWidget {
+  const _AlbumRowSkeleton();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final big = AlbumRow.sideFor(constraints.maxWidth);
+      final small = math.min(big, 104.0);
+      return SizedBox(
+        height: big + AlbumRow.captionHeight(context),
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: AlignmentDirectional.topStart,
+            maxWidth: double.infinity,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Column(
+                  children: [
+                    SkeletonBox(width: big, height: big, borderRadius: 28),
+                    const SizedBox(height: 14),
+                    SkeletonBox(width: big * 0.6, height: 16, borderRadius: 4),
+                  ],
+                ),
+                for (var index = 0; index < 5; index++)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: 14,
+                      top: (big - small) / 2,
+                    ),
+                    child: SkeletonBox(
+                      width: small,
+                      height: small,
+                      borderRadius: small / 2,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 /// One Material Popular row of the artist page: rank (not on a phone),
 /// cover, two text lines and the options button on the fill of the loaded
 /// connected list.
@@ -1558,8 +1620,9 @@ class _MaterialPopularSkeleton extends StatelessWidget {
     // A tablet's loaded rows are a phone's, without the rank.
     final tablet = materialWideLayout(context) && !isDesktopPlatform;
     final ranked = !materialPhoneLayout(context) && !tablet;
+    final side = PageColumn.marginOf(context);
     return Container(
-      margin: EdgeInsets.fromLTRB(16, 0, 16, last ? 0 : 2),
+      margin: EdgeInsets.fromLTRB(side, 0, side, last ? 0 : 2),
       padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
       decoration: BoxDecoration(
         color: fill,

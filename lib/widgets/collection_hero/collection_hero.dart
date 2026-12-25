@@ -9,16 +9,28 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/collection_hero/hero_sliver.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 export 'package:mornye/widgets/collection_hero/hero_scope.dart'
-    show HeroPlace, HeroScope, HeroScroll, collectionHeroLayout;
+    show
+        CollectionForm,
+        CollectionSliver,
+        HeroPlace,
+        HeroScope,
+        HeroScroll,
+        collectionFormOf,
+        collectionHeroLayout,
+        collectionListInset,
+        collectionSongsTopGap,
+        wideCollection;
 export 'package:mornye/widgets/collection_hero/hero_sliver.dart'
     show HeroPictureKind;
 
-/// The header of a collection on a Material phone held upright: its cover
-/// runs across the screen with the page's main action in its corner, and a
-/// scroll folds it into a small shape beside the title in the bar.
+/// The header of a Material collection page: a large cover with the page's
+/// main action in its corner. Over the songs a scroll folds it into a small
+/// shape beside the title in the bar; in a column beside them it stays (see
+/// [CollectionForm]).
 ///
 /// [actions] is built twice, once for the corner and once for the row under
 /// the cover: the widgets in it read [HeroScope.placeOf] and draw the part
@@ -36,7 +48,9 @@ class CollectionHero extends StatefulWidget {
     this.portrait,
     this.actions,
     this.leading,
+    this.barField,
     this.barActions,
+    this.columnNames = false,
   });
 
   final HeroPictureKind kind;
@@ -57,9 +71,16 @@ class CollectionHero extends StatefulWidget {
 
   /// Replaces the back button.
   final Widget? leading;
+
+  /// A search field before [barActions], on a computer.
+  final Widget? barField;
   final List<Widget>? barActions;
 
-  /// The picture's side at rest, for a page [width] wide.
+  /// Whether a table with the names of its columns follows, which stay under
+  /// the bar and fade the songs out themselves.
+  final bool columnNames;
+
+  /// The picture's side at rest across a phone [width] wide.
   static double sideFor(
     BuildContext context,
     HeroPictureKind kind,
@@ -152,10 +173,11 @@ class _CollectionHeroState extends State<CollectionHero>
     super.dispose();
   }
 
-  /// The title at the largest size that keeps it to one line, else a step
-  /// smaller on two lines or three.
+  /// The title at the largest size that keeps it to one line in [width],
+  /// else a step smaller on two lines or three.
   ({TextStyle style, bool oneLine, int lines}) _titleStyle(
     BuildContext context,
+    CollectionForm form,
     double width,
   ) {
     final theme = Theme.of(context);
@@ -175,17 +197,27 @@ class _CollectionHeroState extends State<CollectionHero>
           text: widget.title,
           style: base.copyWith(fontSize: size, letterSpacing: size * -0.02),
         )
-        ..layout(maxWidth: math.max(0, width - HeroMetrics.margin * 2));
+        ..layout(maxWidth: math.max(0, width));
       return !painter.didExceedMaxLines;
     }
 
-    final (size, lines) = fits(31, 1)
-        ? (31.0, 1)
-        : fits(27, 1)
-        ? (27.0, 1)
-        : fits(26, 2)
-        ? (26.0, 2)
-        : (22.0, 3);
+    final (size, lines) = switch (form) {
+      CollectionForm.over => const [(31.0, 1), (27.0, 1), (26.0, 2)],
+      CollectionForm.side => const [
+        (44.0, 1),
+        (38.0, 1),
+        (32.0, 1),
+        (30.0, 2),
+        (26.0, 2),
+      ],
+      CollectionForm.pane => const [
+        (36.0, 1),
+        (32.0, 1),
+        (29.0, 1),
+        (26.0, 1),
+        (26.0, 2),
+      ],
+    }.firstWhere((step) => fits(step.$1, step.$2), orElse: () => (22.0, 3));
     painter.dispose();
     return (
       style: base.copyWith(fontSize: size, letterSpacing: size * -0.02),
@@ -194,37 +226,88 @@ class _CollectionHeroState extends State<CollectionHero>
     );
   }
 
-  Widget _scope(HeroPlace place, Widget child) =>
-      HeroScope(place: place, scroll: _scroll, child: child);
-
   @override
   Widget build(BuildContext context) => SliverLayoutInfoBuilder<double>(
     select: (constraints) => constraints.crossAxisExtent,
     builder: _buildSliver,
   );
 
+  HeroMetrics _metrics(
+    BuildContext context,
+    CollectionForm form,
+    double width,
+  ) {
+    final statusBar = MediaQuery.paddingOf(context).top;
+    final edge = detailHeaderEdgeInset(context);
+    final backSlot = BarBackButton.slotWidth(context);
+    if (form == CollectionForm.over) {
+      final side = CollectionHero.sideFor(context, widget.kind, width);
+      return HeroMetrics(
+        side: side,
+        left: (width - side) / 2,
+        textStart: HeroMetrics.margin,
+        textWidth: width - HeroMetrics.margin * 2,
+        statusBar: statusBar,
+        edgeInset: edge,
+        backSlot: backSlot,
+        pictureTop: switch (widget.kind) {
+          HeroPictureKind.portrait => 6,
+          HeroPictureKind.cover => side < width - 1 ? statusBar + 4 : 0,
+          // Its pieces keep clear of the clock.
+          HeroPictureKind.collage => side < width - 1 ? statusBar : 0,
+        },
+      );
+    }
+    final columns = CollectionColumns.of(context);
+    final pane = form == CollectionForm.pane;
+    final left = pane ? columns.start : CollectionColumns.marginOf(context);
+    final end = pane ? columns.end : left;
+    final side = pane
+        ? columns.side
+        : math.min(width * 0.46, MediaQuery.sizeOf(context).height * 0.36);
+    final textStart = pane ? left : left + side + 36;
+    // A bar button's circle stands 4 inside its touch target.
+    final inset = edge + 4;
+    return HeroMetrics(
+      form: form,
+      side: side,
+      left: left,
+      textStart: textStart,
+      textWidth: pane ? side : width - textStart - end,
+      statusBar: statusBar,
+      edgeInset: edge,
+      backSlot: backSlot,
+      pictureTop: statusBar + HeroMetrics.barHeight + CollectionColumns.barGap,
+      barStart: math.max(
+        DesktopWindowButtonRoom.leadingOf(context) - edge,
+        left - inset,
+      ),
+      barEnd: math.max(
+        DesktopWindowButtonRoom.trailingOf(context) - edge,
+        end - inset,
+      ),
+      songs: columns.songs,
+      under: CollectionColumns.playerRoom(context),
+      fades: !widget.columnNames,
+    );
+  }
+
   Widget _buildSliver(BuildContext context, double width) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final statusBar = MediaQuery.paddingOf(context).top;
     final edge = detailHeaderEdgeInset(context);
-    final side = CollectionHero.sideFor(context, widget.kind, width);
-    final metrics = HeroMetrics(
-      side: side,
-      statusBar: statusBar,
-      edgeInset: edge,
-      backSlot: BarBackButton.slotWidth(context),
-      pictureTop: switch (widget.kind) {
-        HeroPictureKind.portrait => 6,
-        HeroPictureKind.cover => side < width - 1 ? statusBar + 4 : 0,
-        // Its pieces keep clear of the clock.
-        HeroPictureKind.collage => side < width - 1 ? statusBar : 0,
-      },
-    );
-    final title = _titleStyle(context, width);
+    final form = collectionFormOf(context) ?? CollectionForm.over;
+    final metrics = _metrics(context, form, width);
+    final side = metrics.side;
+    final title = _titleStyle(context, form, metrics.textWidth);
     final placeholder = widget.titlePlaceholder;
     final barTitle = widget.barTitle;
-    final travels = placeholder == null && title.oneLine && barTitle == null;
+    // Beside its songs the title stays, and the bar names only a selection.
+    final stays = form == CollectionForm.pane;
+    final travels =
+        !stays && placeholder == null && title.oneLine && barTitle == null;
+    Widget scope(HeroPlace place, Widget child) =>
+        HeroScope(place: place, scroll: _scroll, form: form, child: child);
     final barStyle = title.style.copyWith(
       fontSize: HeroMetrics.dockedTitleSize,
       letterSpacing: -0.2,
@@ -232,6 +315,7 @@ class _CollectionHeroState extends State<CollectionHero>
     final actions = widget.actions;
     final leading = widget.leading;
     final bar = barActions(context, widget.barActions, scheme: scheme);
+    final field = widget.barField;
     return HeaderPalette(
       scheme: scheme,
       child: HeroSliver(
@@ -243,7 +327,7 @@ class _CollectionHeroState extends State<CollectionHero>
         titleSize: title.style.fontSize!,
         titleTravels: travels,
         children: {
-          HeroSlot.picture: _scope(
+          HeroSlot.picture: scope(
             HeroPlace.details,
             RepaintBoundary(
               child: Builder(
@@ -262,7 +346,7 @@ class _CollectionHeroState extends State<CollectionHero>
                   style: title.style,
                 ),
               ),
-          if (!travels && placeholder == null)
+          if (barTitle != null || !stays && !travels && placeholder == null)
             HeroSlot.barTitle: Text(
               barTitle ?? widget.title,
               maxLines: 1,
@@ -270,10 +354,10 @@ class _CollectionHeroState extends State<CollectionHero>
               style: barStyle,
             ),
           if (widget.subtitle != null || widget.meta != null)
-            HeroSlot.details: _scope(HeroPlace.details, _details(theme)),
+            HeroSlot.details: scope(HeroPlace.details, _details(theme)),
           if (actions != null) ...{
-            HeroSlot.row: _scope(HeroPlace.row, actions),
-            HeroSlot.main: _scope(
+            HeroSlot.row: scope(HeroPlace.row, actions),
+            HeroSlot.main: scope(
               HeroPlace.corner,
               RepaintBoundary(child: actions),
             ),
@@ -302,14 +386,21 @@ class _CollectionHeroState extends State<CollectionHero>
                     ),
             ),
           ),
-          if (bar != null)
-            HeroSlot.trailing: _scope(
+          if (bar != null || field != null)
+            HeroSlot.trailing: scope(
               HeroPlace.bar,
               Padding(
                 padding: EdgeInsetsDirectional.only(end: edge),
                 child: SizedBox(
                   height: HeroMetrics.barHeight,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: bar),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // The field keeps its own fill, out of the circles.
+                      if (field != null) ...[field, const SizedBox(width: 8)],
+                      ...?bar,
+                    ],
+                  ),
                 ),
               ),
             ),

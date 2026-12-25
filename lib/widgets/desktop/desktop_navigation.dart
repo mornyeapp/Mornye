@@ -40,6 +40,7 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
+import 'package:mornye/widgets/page_ground.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/scroll_edge_fade.dart';
@@ -323,15 +324,19 @@ class DesktopShellLayout extends ConsumerWidget {
         valueListenable: ShellNavigationService.chromeSurface,
         builder: (context, tint, shell) {
           final surface = Theme.of(context).colorScheme.surface;
-          return DesktopTitleBarColor(
-            layer: 1,
-            color: !context.isMornye
-                ? surface
-                : desktopOwnTitleBarFor(context) &&
-                      !_underWindowButtons(context)
-                ? tint ?? surface
-                : DesktopSidebar.panelColor(context, tint),
-            child: shell!,
+          return PageGroundBuilder(
+            surface: surface,
+            builder: (context, ground, shell) => DesktopTitleBarColor(
+              layer: 1,
+              color: !context.isMornye
+                  ? ground
+                  : desktopOwnTitleBarFor(context) &&
+                        !_underWindowButtons(context)
+                  ? tint ?? surface
+                  : DesktopSidebar.panelColor(context, tint),
+              child: shell!,
+            ),
+            child: shell,
           );
         },
         child: shell,
@@ -376,8 +381,9 @@ class DesktopShellLayout extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // The page's own color, so the rail's panel floats on the window.
-        ColoredBox(
-          color: Theme.of(context).colorScheme.surface,
+        PageGroundBuilder(
+          surface: Theme.of(context).colorScheme.surface,
+          builder: (_, color, child) => ColoredBox(color: color, child: child),
           child: Column(
             children: [
               // The traffic lights sit above the rail, in at least the

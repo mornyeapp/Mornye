@@ -1,3 +1,4 @@
+import 'dart:async' show scheduleMicrotask;
 import 'dart:collection';
 import 'dart:math' as math;
 
@@ -21,6 +22,8 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/collection_hero/collection_link.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_list_cursor.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
@@ -29,8 +32,10 @@ import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/list_tab_stop.dart';
 import 'package:mornye/widgets/desktop/row_action_reveal.dart';
 import 'package:mornye/widgets/desktop/song_drag.dart';
+import 'package:mornye/widgets/desktop/track_table_stage.dart';
 import 'package:mornye/widgets/kept_builder.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/row_player_face.dart' show TableRowPlayer;
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, settingsGroupColor;
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -87,6 +92,7 @@ class TrackTableRow {
     this.favorite,
     this.onToggleFavorite,
     this.explicit = false,
+    this.cover,
   }) : number = number != null && number > 0 ? number : null;
 
   /// Selection id, unique within the table.
@@ -125,6 +131,10 @@ class TrackTableRow {
   /// on hover, selection, keyboard focus or while the row is current.
   final Widget? trailing;
 
+  /// Whether [trailing] only plays the song, which beside a page's cover
+  /// the row's number does.
+  bool get trailingPlays => false;
+
   /// A button after [trailing] that every row shows, such as the add
   /// button of suggested songs.
   final Widget? pinned;
@@ -146,6 +156,10 @@ class TrackTableRow {
   /// Marks the song explicit with a small square before the library
   /// layout's More button.
   final bool explicit;
+
+  /// The cover at the head of its page this song belongs to, as
+  /// [CollectionLink] ties them.
+  final Object? cover;
 }
 
 /// The source already knows its row IDs and whether it has actions.
@@ -366,8 +380,53 @@ class SliverTrackTable extends StatefulWidget {
 }
 
 class _SliverTrackTableState extends State<SliverTrackTable>
-    with DesktopListCursor<SliverTrackTable> {
+    with DesktopListCursor<SliverTrackTable>, TickerProviderStateMixin {
   TrackTableSort? _localSort;
+
+  /// Beside the cover of a Material page the row that plays holds the
+  /// player, and songs and covers light each other.
+  TrackTableStage? _stage;
+  ValueNotifier<PointedCover?>? _link;
+  ProviderSubscription<String?>? _song;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _link = CollectionLink.maybeOf(context);
+    final onStage = _link != null && _keyboardRows;
+    if (onStage == (_stage != null)) return;
+    if (!onStage) return _leaveStage();
+    final stage = _stage = TrackTableStage(this);
+    _song = ProviderScope.containerOf(context, listen: false).listen(
+      currentMediaItemProvider.select((item) => item.value?.id),
+      (_, _) => stage.songChanged(),
+    );
+  }
+
+  void _leaveStage() {
+    _song?.close();
+    _song = null;
+    _stage?.dispose();
+    _stage = null;
+  }
+
+  @override
+  (double, double?)? cursorGeometry(RenderBox box, int at, int to) =>
+      switch (_stage) {
+        null => super.cursorGeometry(box, at, to),
+        final stage => (
+          stage.offsetOf(to) - stage.offsetOf(at),
+          stage.extentOf(to),
+        ),
+      };
+
+  void _activate(String id) {
+    if (!(_stage?.holds(id) ?? false)) return widget.onActivate(id);
+    final container = ProviderScope.containerOf(context, listen: false);
+    container
+        .read(musicPlayerControllerProvider)
+        .togglePlayPause(container.read(playbackPlayingProvider));
+  }
 
   // The shown rows, kept while the rows and the applied sort stay the same,
   // so a selection change does not sort again.
@@ -415,7 +474,7 @@ class _SliverTrackTableState extends State<SliverTrackTable>
         }
         widget.onSelect(id, kind, orderedIds);
       },
-      activate: () => widget.onActivate(id),
+      activate: () => _activate(id),
     );
     if (keyboardRows) cursorId = id;
   }
@@ -477,6 +536,7 @@ class _SliverTrackTableState extends State<SliverTrackTable>
   @override
   void dispose() {
     widget.markedRow?.removeListener(_sharedMarkChanged);
+    _leaveStage();
     super.dispose();
   }
 
@@ -519,7 +579,10 @@ class _SliverTrackTableState extends State<SliverTrackTable>
         ? rows.hasTrailing
         : rows.any((row) => row.trailing != null || row.pinned != null);
     _albumEntries = null;
+    _oneArtist = null;
   }
+
+  bool? _oneArtist;
 
   static List<({int row, int? disc})> _discEntries(List<TrackTableRow> rows) {
     final discAt = rows is TrackTableRows ? rows.discAt : null;
@@ -799,9 +862,23 @@ class _SliverTrackTableState extends State<SliverTrackTable>
   /// room for about 120dp of text.
   double _titleMinimum(BuildContext context) {
     final row = _rows.firstOrNull;
-    return 120 +
+    return (_stage == null ? 120 : 96) +
         (row?.leading == null ? 0 : 32 + 10) +
         (row?.titleTrailing == null ? 0 : context.tokens.minTouchTarget + 6);
+  }
+
+  /// Whether every song is by the album's artist, whom the page beside the
+  /// table names already.
+  bool _namesOneArtist() {
+    final artist = widget.albumArtist?.trim().toLowerCase();
+    return _stage != null &&
+        artist != null &&
+        artist.isNotEmpty &&
+        !widget.columns.contains(TrackTableColumn.album) &&
+        _rows.every((row) {
+          final credit = row.displayArtist?.trim().toLowerCase() ?? '';
+          return credit.isEmpty || credit == artist;
+        });
   }
 
   /// The columns a Material table of [extent] shows: it drops Genre, Quality,
@@ -814,6 +891,9 @@ class _SliverTrackTableState extends State<SliverTrackTable>
   ) {
     final titleMinimum = _titleMinimum(context);
     final columns = [...widget.columns];
+    if (_oneArtist ??= _namesOneArtist()) {
+      columns.remove(TrackTableColumn.artist);
+    }
     bool fits() {
       var flexible =
           extent -
@@ -861,7 +941,34 @@ class _SliverTrackTableState extends State<SliverTrackTable>
     final sort = _sort;
     final hasTrailing = _hasTrailing;
     final keyboardRows = _keyboardRows;
+    final stage = _stage;
+    final link = _link;
     Widget rowList(IndexedWidgetBuilder builder) {
+      if (stage != null) {
+        final tokens = context.tokens;
+        stage
+          ..still = MediaQuery.disableAnimationsOf(context)
+          ..resize(
+            row: TrackTableLayout.stagedRowHeightFor(context) + 2,
+            tall: TableRowPlayer.heightFor(context) + 2,
+          )
+          ..reorder(_order.positions);
+        return SliverStagedRows(
+          stage: stage,
+          look: (
+            radius: tokens.radiusCard,
+            inset: tokens.gapXs,
+            // The M3 hover state layer.
+            pointed: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
+          delegate: SliverChildBuilderDelegate(
+            builder,
+            childCount: rows.length,
+          ),
+        );
+      }
       if (widget.uniformRowHeight &&
           rows.isNotEmpty &&
           MediaQuery.textScalerOf(context).scale(14) <= 28) {
@@ -907,6 +1014,7 @@ class _SliverTrackTableState extends State<SliverTrackTable>
               trailingWidth: widget.trailingWidth,
               crossAxisExtent: layout?.available ?? 0,
               widths: layout?.widths,
+              fades: stage != null,
               child: _header(
                 _TrackTableHeader(
                   columns: columns,
@@ -940,6 +1048,9 @@ class _SliverTrackTableState extends State<SliverTrackTable>
                     selected: widget.selectedIds.contains(row.id),
                     current: current,
                     playing: playing,
+                    stage: stage,
+                    link: link,
+                    onPlay: stage == null ? null : () => _activate(row.id),
                     onTap: () => _clickRow(row.id, _order),
                     onContextMenu: widget.onContextMenu == null
                         ? null
@@ -963,6 +1074,8 @@ class _SliverTrackTableState extends State<SliverTrackTable>
                   selected: widget.selectedIds.contains(row.id),
                   menu: widget.onContextMenu != null,
                   follows: follows,
+                  stage: stage,
+                  link: link,
                 ),
                 // Each row follows only its own track, so a track change
                 // rebuilds the two rows involved rather than the whole table.
@@ -1184,6 +1297,12 @@ class TrackTableLayout {
   static double rowMinHeightFor(BuildContext context) =>
       context.isMornye ? 40 : 44;
 
+  /// A row beside a page's cover, which keeps its height whatever it holds.
+  static double stagedRowHeightFor(BuildContext context) => math.max(
+    rowMinHeightFor(context),
+    MediaQuery.textScalerOf(context).scale(20) + 24,
+  );
+
   static double headerHeightFor(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(20) + 16;
 
@@ -1297,7 +1416,11 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
     this.widths,
     this.crossAxisExtent = 0,
     this.trailingWidth = TrackTableLayout.trailing,
+    this.fades = false,
   });
+
+  /// Rows that pass under the names fade out below them.
+  final bool fades;
 
   final double height;
   final List<TrackTableColumn> columns;
@@ -1323,11 +1446,48 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
     BuildContext context,
     double shrinkOffset,
     bool overlapsContent,
-  ) => child;
+  ) {
+    if (!fades) return child;
+    final motion = AppMotion.effectsFast(
+      context,
+      AppMotionSpec(context.tokens.motionFast, Curves.linear),
+    );
+    final ground = Theme.of(context).scaffoldBackgroundColor;
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.expand,
+      children: [
+        child,
+        Positioned(
+          left: 0,
+          right: 0,
+          top: height,
+          height: 16,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: overlapsContent || shrinkOffset > 0 ? 1 : 0,
+              duration: motion.duration,
+              curve: motion.curve,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [ground, ground.withValues(alpha: 0)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   bool shouldRebuild(_HeaderDelegate oldDelegate) =>
       height != oldDelegate.height ||
+      fades != oldDelegate.fades ||
       sortColumn != oldDelegate.sortColumn ||
       ascending != oldDelegate.ascending ||
       hasTrailing != oldDelegate.hasTrailing ||
@@ -1538,7 +1698,15 @@ class _TrackTableRowView extends StatefulWidget {
     this.first = false,
     this.last = false,
     this.trailingWidth = TrackTableLayout.trailing,
+    this.stage,
+    this.link,
+    this.onPlay,
   });
+
+  /// All set beside the cover of a page.
+  final TrackTableStage? stage;
+  final ValueNotifier<PointedCover?>? link;
+  final VoidCallback? onPlay;
 
   /// The row starts or ends the table's run, for boxed Material rows.
   final bool first;
@@ -1568,10 +1736,168 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
   final _hovered = ValueNotifier(false);
   bool _trailingFocused = false;
 
+  /// Whether the stage knows this row, and whether it shows the player.
+  bool _entered = false;
+  bool _holds = false;
+
+  /// The pointer is on this song's cover at the head of the page.
+  bool _marked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.stage?.holder.addListener(_holderMoved);
+    widget.link?.addListener(_linkMoved);
+    _marked = _isMarked;
+  }
+
+  @override
+  void didUpdateWidget(_TrackTableRowView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.stage != widget.stage) {
+      oldWidget.stage
+        ?..holder.removeListener(_holderMoved)
+        ..leave(oldWidget.row.id);
+      widget.stage?.holder.addListener(_holderMoved);
+      _entered = false;
+    }
+    if (oldWidget.link != widget.link) {
+      oldWidget.link?.removeListener(_linkMoved);
+      widget.link?.addListener(_linkMoved);
+    }
+    _marked = _isMarked;
+  }
+
   @override
   void dispose() {
+    widget.stage
+      ?..holder.removeListener(_holderMoved)
+      ..leave(widget.row.id);
+    if (widget.link case final link?) {
+      link.removeListener(_linkMoved);
+      final cover = widget.row.cover;
+      // The covers cannot build again while the row leaves the tree.
+      if (_hovered.value) {
+        scheduleMicrotask(() => CollectionLink.point(link, cover, on: false));
+      }
+    }
     _hovered.dispose();
     super.dispose();
+  }
+
+  void _holderMoved() {
+    if (widget.current && widget.stage!.holds(widget.row.id) != _holds) {
+      setState(() {});
+    }
+  }
+
+  bool get _isMarked => switch (widget.link?.value) {
+    (:final cover, onCover: true) => cover == widget.row.cover,
+    _ => false,
+  };
+
+  void _linkMoved() {
+    if (_isMarked != _marked) setState(() => _marked = !_marked);
+  }
+
+  void _hover(bool on) {
+    _hovered.value = on;
+    widget.stage?.point(widget.row.id, on: on);
+    CollectionLink.point(widget.link, widget.row.cover, on: on);
+  }
+
+  /// Swaps [child] for a Play button while the pointer is on the row.
+  Widget _playOnHover(Widget child, {required Color? color}) =>
+      ValueListenableBuilder(
+        valueListenable: _hovered,
+        child: child,
+        builder: (context, hovered, child) => hovered
+            ? GestureDetector(
+                key: const ValueKey('row-number-play'),
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onPlay,
+                child: SizedBox.expand(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: AppIcon(
+                      Icons.play_arrow_rounded,
+                      size: 22,
+                      color: color,
+                      semanticLabel: context.l10n.tooltipPlay,
+                    ),
+                  ),
+                ),
+              )
+            : Align(alignment: AlignmentDirectional.centerEnd, child: child),
+      );
+
+  /// The end of a row whose own button only plays: its number does that
+  /// here, so it opens the menu instead.
+  Widget _more(BuildContext context, ValueChanged<Offset> onContextMenu) =>
+      Builder(
+        builder: (buttonContext) => AppIconButton(
+          tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+          padding: EdgeInsets.zero,
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(32),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: const AppIcon(Icons.more_horiz, size: 20),
+          onPressed: () => onContextMenu(
+            contextMenuPositionBelow(buttonContext) ?? Offset.zero,
+          ),
+        ),
+      );
+
+  /// The row beside a page's cover: the player while it holds it, and its
+  /// own cells otherwise, under the same actions.
+  Widget _onStage(
+    BuildContext context, {
+    required Widget cells,
+    required Widget? trailing,
+    required Color color,
+  }) {
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 200), Curves.linear),
+    );
+    final edge = context.tokens.gapXs;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedSwitcher(
+          duration: fade.duration,
+          switchInCurve: fade.curve,
+          switchOutCurve: fade.curve,
+          layoutBuilder: (child, leaving) =>
+              Stack(fit: StackFit.expand, children: [...leaving, ?child]),
+          child: _holds
+              ? TableRowPlayer(
+                  key: const ValueKey(true),
+                  title: widget.row.title,
+                  artist: widget.row.displayArtist,
+                  color: color,
+                  hovered: _hovered,
+                  isLive: () => mounted && widget.current,
+                  trailing:
+                      edge +
+                      TrackTableLayout.gap +
+                      (widget.hasTrailing
+                          ? widget.trailingWidth
+                          : TrackTableLayout.gap),
+                )
+              : KeyedSubtree(key: const ValueKey(false), child: cells),
+        ),
+        if (trailing != null)
+          PositionedDirectional(
+            end: edge,
+            top: 0,
+            bottom: 0,
+            width: widget.trailingWidth,
+            child: Center(child: trailing),
+          ),
+      ],
+    );
   }
 
   @override
@@ -1597,6 +1923,17 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
     final colorScheme = theme.colorScheme;
     final tokens = context.tokens;
     final material = !context.isMornye;
+    final stage = widget.stage;
+    if (stage != null) {
+      final fill = !current
+          ? null
+          : selected
+          ? colorScheme.secondaryContainer
+          : colorScheme.primaryContainer;
+      _entered ? stage.report(row.id, fill) : stage.enter(row.id, fill);
+      _entered = true;
+      _holds = current && stage.holds(row.id);
+    }
     // Material text takes the content color of the row's fill. A selected
     // row keeps the selection fill; being current then shows only through
     // the glyph and the title weight.
@@ -1604,13 +1941,18 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
         ? null
         : selected
         ? colorScheme.onSecondaryContainer
+        : current && stage != null && !_holds
+        ? colorScheme.primary
         : current
         ? colorScheme.onPrimaryContainer
         : null;
     // Row actions appear for the row under the pointer, the selection, the
     // current track, or keyboard focus, so a long list does not repeat them
     // on every row.
-    final actions = row.trailing == null
+    final own = stage != null && row.trailingPlays && onContextMenu != null
+        ? _more(context, onContextMenu)
+        : row.trailing;
+    final actions = own == null
         ? null
         : Focus(
             canRequestFocus: false,
@@ -1627,7 +1969,7 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
                 curve: _rowActionFade(context).curve,
                 child: child,
               ),
-              child: row.trailing,
+              child: own,
             ),
           );
     final pinned = row.pinned;
@@ -1649,7 +1991,7 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
     final markNumber = current && columns.contains(TrackTableColumn.number);
     final markTitle = current && !markNumber;
     var leading = row.leading;
-    if (markTitle && leading != null) {
+    if (markTitle && leading != null && !_holds) {
       leading = Stack(
         alignment: Alignment.center,
         children: [
@@ -1702,6 +2044,11 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
       TrackTableColumn.number =>
         markNumber
             ? Align(alignment: AlignmentDirectional.centerEnd, child: indicator)
+            : stage != null
+            ? _playOnHover(
+                plain(row.number?.toString(), end: true),
+                color: content ?? colorScheme.onSurface,
+              )
             : plain(row.number?.toString(), end: true),
       TrackTableColumn.title => Row(
         children: [
@@ -1732,11 +2079,28 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
         ? colorScheme.primary.withValues(alpha: 0.16)
         : colorScheme.secondaryContainer;
     final press = desktopRowInk(context, content: content);
+    final cells = Padding(
+      padding: EdgeInsets.symmetric(horizontal: tokens.gapXs),
+      child: _plainLine(
+        fixed: widget.widths != null,
+        children: TrackTableLayout.layout(
+          columns: columns,
+          widths: widget.widths,
+          cell: cell,
+          hasTrailing: hasTrailing,
+          trailing: stage == null ? trailing : null,
+          trailingWidth: widget.trailingWidth,
+        ),
+      ),
+    );
     final ink = InkWell(
       onTap: onTap,
-      onHover: (hovered) => _hovered.value = hovered,
-      // The M3 hover state layer: 8% of the row's content color.
-      hoverColor: material
+      onHover: _hover,
+      // The M3 hover state layer: 8% of the row's content color. The stage
+      // slides its own from row to row.
+      hoverColor: stage != null
+          ? Colors.transparent
+          : material
           ? (content ?? colorScheme.onSurface).withValues(alpha: 0.08)
           : null,
       splashFactory: press.splashFactory,
@@ -1745,20 +2109,14 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
         constraints: BoxConstraints(
           minHeight: TrackTableLayout.rowMinHeightFor(context),
         ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: tokens.gapXs),
-          child: _plainLine(
-            fixed: widget.widths != null,
-            children: TrackTableLayout.layout(
-              columns: columns,
-              widths: widget.widths,
-              cell: cell,
-              hasTrailing: hasTrailing,
-              trailing: trailing,
-              trailingWidth: widget.trailingWidth,
-            ),
-          ),
-        ),
+        child: stage == null
+            ? cells
+            : _onStage(
+                context,
+                cells: cells,
+                trailing: trailing,
+                color: content ?? colorScheme.onSurface,
+              ),
       ),
     );
     final Widget body;
@@ -1773,9 +2131,11 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
       final boxed =
           TrackTableLayout.materialRowSurface == TrackTableRowSurface.boxed;
       body = _LazyFillMaterial(
-        color: selected
+        color: selected && !_holds
             ? selectedFill
-            : current
+            : _marked && !_holds
+            ? colorScheme.onSurface.withValues(alpha: 0.08)
+            : current && stage == null
             ? colorScheme.primaryContainer
             : boxed
             ? settingsGroupColor(context)

@@ -10,7 +10,9 @@ import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/local_playback.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/string_utils.dart' show formatClock;
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/collection_hero/song_columns.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/preview_button.dart';
@@ -145,6 +147,12 @@ class TrackListTile extends ConsumerWidget {
                     ),
               badges: badges,
             ),
+      columns: SongColumns.of(
+        context,
+        // An album's own rows leave its name out.
+        album: albumArtist == null ? track.albumName : null,
+        time: track.duration > 0 ? formatClock(track.duration) : null,
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

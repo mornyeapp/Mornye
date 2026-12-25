@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 int coverCacheWidthForViewport(
@@ -35,6 +36,9 @@ void growDesktopImageCache(ImageCache cache, Size window) {
 /// The largest side of the artwork in a desktop detail page's header.
 const double desktopDetailArtworkMaxSize = 300;
 
+/// The largest side of the cover beside a wide Material page's songs.
+const double collectionPictureMaxSize = 412;
+
 /// A landscape header cover, such as a 16:9 video thumbnail, decoded this
 /// much wider still fills the square header's height.
 const double _widestHeaderCoverAspect = 16 / 9;
@@ -43,7 +47,9 @@ const double _widestHeaderCoverAspect = 16 / 9;
 /// the screen; desktop decodes it once at its largest header size instead of
 /// again for every pane width.
 int detailHeaderCoverCacheWidth(BuildContext context) => isDesktopPlatform
-    ? (desktopDetailArtworkMaxSize *
+    ? ((context.isMornye
+                  ? desktopDetailArtworkMaxSize
+                  : collectionPictureMaxSize) *
               _widestHeaderCoverAspect *
               MediaQuery.devicePixelRatioOf(context))
           .ceil()

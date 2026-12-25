@@ -76,8 +76,8 @@ bool albumRowOmitsArtist(
     albumArtist != null &&
     artist.trim().toLowerCase() == albumArtist.trim().toLowerCase();
 
-/// Space between a Material collection header's sheet edge and the rows
-/// under it. Mornye's plain header needs none.
+/// Space between a Material collection header and the rows under it. Mornye's
+/// plain header needs none.
 double collectionRunTopGap(BuildContext context) =>
     context.isMornye ? 0 : context.tokens.gapMd;
 

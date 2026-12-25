@@ -15,6 +15,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -118,10 +119,8 @@ void main() {
     PlayerArtworkTheme.debugPalette = null;
   });
 
-  testWidgets('the Material album header takes a cached cover scheme from '
-      'its first frame while the toolbar and rows keep the app scheme', (
-    tester,
-  ) async {
+  testWidgets('a Material album page takes a cached cover scheme from its '
+      'first frame, with its toolbar and rows', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -158,46 +157,34 @@ void main() {
       ),
     );
 
-    void expectScoped() {
-      final play = find
-          .ancestor(
-            of: find.text('Play'),
-            matching: find.byWidgetPredicate((w) => w is FilledButton),
-          )
-          .first;
-      expect(_schemeAt(tester, play), cover);
-      final subtitle = tester.widget<Text>(find.text('Artist').first);
-      expect(subtitle.style?.color, cover.primary);
-      // The header title, not the toolbar's.
-      final title = tester.widget<Text>(
-        find.byWidgetPredicate(
-          (w) => w is Text && w.data == 'Album' && w.maxLines == 3,
-        ),
-      );
-      expect(title.style?.color, cover.onSurface);
-
-      // The tooltip also names the Back shortcut.
-      final back = findByTooltip(RegExp(r'^Back \(.+\)$'));
-      expect(_schemeAt(tester, back), theme.colorScheme);
-      final row = find.text('Alpha');
-      expect(_schemeAt(tester, row), theme.colorScheme);
+    void expectTinted() {
+      for (final part in [
+        find.byType(HeroMainButton),
+        find.text('Artist').first,
+        // The tooltip also names the Back shortcut.
+        findByTooltip(RegExp(r'^Back \(.+\)$')),
+        find.text('Alpha'),
+      ]) {
+        expect(_schemeAt(tester, part).primary, cover.primary);
+      }
     }
 
     // The page's first visible frame already shows the cached scheme. A
     // pushed route sits offstage for one frame while heroes measure it.
     await tester.pump();
     await tester.pump();
-    expectScoped();
+    expectTinted();
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expectScoped();
+    expectTinted();
     expect(palette.requests, contains(_cover));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the Material Play button matches its icon buttons at desktop '
-      'density', (tester) async {
+  testWidgets('the Material buttons keep their size at desktop density', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -235,25 +222,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final play = find
-        .ancestor(
-          of: find.text('Play'),
-          matching: find.byWidgetPredicate((w) => w is FilledButton),
-        )
-        .first;
-    // Shuffle, beside Play in the same row.
-    final icon = find
-        .descendant(
-          of: find.ancestor(of: play, matching: find.byType(Row)).first,
-          matching: find.byType(IconButton),
-        )
-        .first;
     // The painted surfaces, inside their touch targets.
-    Size surface(Finder button) => tester.getSize(
-      find.descendant(of: button, matching: find.byType(Material)).first,
-    );
-    expect(surface(play).height, 40);
-    expect(surface(play).height, surface(icon).height);
+    final buttons = find.byType(HeroRowButton);
+    expect(buttons, findsAtLeastNWidgets(2));
+    for (final button in buttons.evaluate()) {
+      final surface = find.descendant(
+        of: find.byElementPredicate((element) => element == button),
+        matching: find.byType(Material),
+      );
+      expect(
+        tester.getSize(surface.first),
+        const Size(HeroRowButton.width, HeroRowButton.height),
+      );
+    }
+    final play = tester.getSize(find.byType(HeroMainButton));
+    expect(play.width, play.height);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('an uncached cover keeps the app scheme, then moves to its own', (

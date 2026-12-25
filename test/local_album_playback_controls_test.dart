@@ -159,8 +159,9 @@ void main() {
     final scope = tester.widget<DesktopListScope>(
       find.byType(DesktopListScope),
     );
+    // One is the button on the cover, the other the row beside the details.
     final header = tester.widget<AlbumPlayActions>(
-      find.byType(AlbumPlayActions),
+      find.byType(AlbumPlayActions).first,
     );
     header.onShuffle();
     await tester.pump();
@@ -406,23 +407,13 @@ void main() {
           tester,
           mornye: mornye,
           tapPlays: tapPlays,
-          // A Material phone's playing row is the player: row_player_test.dart.
-          size: Size(mornye ? 430 : 800, 1200),
+          // Upright Material phones and tablets turn the playing row into the
+          // player: row_player_test.dart. A phone on its side does not.
+          size: mornye ? const Size(430, 1200) : const Size(900, 430),
         ),
       );
     }
   }
-
-  // A Material tablet boxes the rows and keeps the tonal circle, as a phone.
-  testWidgets(
-    'local album controls on a Material tablet',
-    (tester) => _pauseAndResume(
-      tester,
-      mornye: false,
-      tapPlays: false,
-      size: const Size(1280, 800),
-    ),
-  );
 }
 
 /// With [tapPlays] the row tap does what the row's Play button does

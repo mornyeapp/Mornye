@@ -55,6 +55,7 @@ import 'package:mornye/widgets/update_dialog.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/mini_player.dart';
+import 'package:mornye/widgets/page_ground.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/tv_shell.dart';
@@ -1713,13 +1714,19 @@ class _MainShellState extends ConsumerState<MainShell>
                       right: rtl,
                       bottom: false,
                       child: _withSelection((index) {
-                        final rail = ExpressiveNavigationRail(
-                          selectedIndex: index.clamp(0, maxIndex),
-                          onDestinationSelected: _onNavTap,
-                          backgroundColor: Theme.of(
+                        // Beside a page tinted by its cover the rail takes
+                        // that page's tone.
+                        final rail = PageGroundBuilder(
+                          surface: Theme.of(
                             context,
                           ).colorScheme.surfaceContainer,
-                          destinations: destinations,
+                          container: true,
+                          builder: (_, color, _) => ExpressiveNavigationRail(
+                            selectedIndex: index.clamp(0, maxIndex),
+                            onDestinationSelected: _onNavTap,
+                            backgroundColor: color,
+                            destinations: destinations,
+                          ),
                         );
                         // A fixed width, so the floating chrome knows where
                         // the pane beside it starts.

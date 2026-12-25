@@ -37,6 +37,7 @@ import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
+import 'package:mornye/widgets/row_player.dart' show RowPlayerHeroes;
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -533,9 +534,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             key: const ValueKey('album-tracks'),
             loading: _isLoading,
             enabled: isDesktopPlatform,
-            // Numbered rows never fly. Keep the header outside this boundary.
-            sliver: HeroMode(
-              enabled: false,
+            // Keep the header outside this boundary.
+            sliver: RowPlayerHeroes(
               child: _isLoading
                   // The skeleton rows carry the list's own inset.
                   ? const SliverToBoxAdapter(
@@ -718,6 +718,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       paletteSource: coverThumbUrl,
       previewSource: widget.coverPreview?.url,
       blurAndScrimBackground: showSquareCover,
+      columnNames: isDesktopPlatform && _error == null,
       hero: HeroPictureKind.cover,
       heroPortrait: artistName == null || artistName.isEmpty
           ? null
@@ -905,8 +906,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     return SliverPadding(
       // A disc label brings its own space above the first run.
       padding: EdgeInsets.symmetric(
-        horizontal: wideListInset(context),
-      ).copyWith(top: hasMultipleDiscs ? 0 : collectionRunTopGap(context)),
+        horizontal: collectionListInset(context),
+      ).copyWith(top: hasMultipleDiscs ? 0 : collectionSongsTopGap(context)),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
           final track = tracks[index];

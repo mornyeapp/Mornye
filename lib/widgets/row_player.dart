@@ -16,6 +16,9 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart'
+    show wideCollection;
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show FloatingChromeSurface;
 import 'package:mornye/widgets/expressive_pressable.dart';
@@ -55,7 +58,7 @@ typedef RowPlayerCard = ({
   MiniPlayerCard look,
 });
 
-/// Decides who shows the player on a collection page of a Material phone:
+/// Decides who shows the player on a collection page of the Material style:
 /// the row of the song that plays, or the floating mini player once that row
 /// has left the page. The card moves between them, never two of them.
 class RowPlayer {
@@ -621,7 +624,27 @@ class _UnderBar extends CustomClipper<Rect> {
   bool shouldReclip(_UnderBar oldClipper) => top != oldClipper.top;
 }
 
-/// Lets the song rows under it hold the player, on a phone held upright.
+/// Song rows without flying covers of their own. A route skips them when it
+/// looks for Heroes, except while one holds the player of a tablet.
+class RowPlayerHeroes extends StatelessWidget {
+  const RowPlayerHeroes({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final flies = !playerMorphsParts(context);
+    return ValueListenableBuilder(
+      valueListenable: RowPlayer.instance.holder,
+      builder: (_, holder, child) =>
+          HeroMode(enabled: flies && holder != null, child: child!),
+      child: child,
+    );
+  }
+}
+
+/// Lets the song rows under it hold the player, on a phone held upright and
+/// on a tablet.
 class RowPlayerScope extends ConsumerStatefulWidget {
   const RowPlayerScope({super.key, this.enabled = true, required this.child});
 
@@ -646,11 +669,14 @@ class _RowPlayerScopeState extends ConsumerState<RowPlayerScope> {
 
   @override
   Widget build(BuildContext context) {
-    final phone = !context.isMornye && playerMorphsParts(context);
+    final holds =
+        !context.isMornye &&
+        !isDesktopPlatform &&
+        (playerMorphsParts(context) || wideCollection(context));
     // The floating card names the device a song plays on; a row cannot.
     final on =
         widget.enabled &&
-        phone &&
+        holds &&
         ref.watch(playerUiEnabledProvider) &&
         ref.watch(
           activeRemotePlaybackProvider.select((remote) => remote == null),
@@ -925,7 +951,8 @@ class RowPlayerRowState extends ConsumerState<RowPlayerRow> {
 
   bool _wasSettled = false;
 
-  Rect? bounds(RenderObject root) => _boundsOf(context, root);
+  /// Null once a jump has taken the row off the list.
+  Rect? bounds(RenderObject root) => mounted ? _boundsOf(context, root) : null;
 
   Rect? _boundsOf(BuildContext? context, RenderObject root) {
     if (!mounted || context == null) return null;
@@ -1010,11 +1037,18 @@ class RowPlayerRowState extends ConsumerState<RowPlayerRow> {
           onHighlightChanged: onHighlightChanged,
           child: Opacity(
             opacity: segment(arrived, .2, .8),
-            child: RowPlayerFace(
-              item: item,
-              live: !widget.leaving,
-              coverKey: _coverKey,
-              titleKey: _titleKey,
+            child: ValueListenableBuilder(
+              valueListenable: RowPlayer.instance.holder,
+              builder: (context, holder, child) =>
+                  HeroMode(enabled: holder == this, child: child!),
+              child: RowPlayerFace(
+                item: item,
+                live: !widget.leaving,
+                coverKey: _coverKey,
+                titleKey: _titleKey,
+                // A phone's player grows part by part instead.
+                coverFlies: !playerMorphsParts(context),
+              ),
             ),
           ),
         ),
@@ -1067,7 +1101,10 @@ class RowPlayerHandover extends ConsumerWidget {
         item,
         Material(
           type: MaterialType.transparency,
-          child: RowPlayerFace(item: item),
+          child: RowPlayerFace(
+            item: item,
+            showsCover: playerMorphsParts(context),
+          ),
         ),
       );
     },

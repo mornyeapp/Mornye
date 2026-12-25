@@ -10,6 +10,8 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/collection_collage.dart'
+    show collageTrackKey;
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
@@ -157,6 +159,7 @@ class _TrackListRow extends TrackTableRow {
         album: track.albumName,
         quality: track.audioQuality,
         duration: track.duration > 0 ? Duration(seconds: track.duration) : null,
+        cover: _source.showArtwork ? collageTrackKey(track) : null,
       );
 
   final _TrackListTableState _table;

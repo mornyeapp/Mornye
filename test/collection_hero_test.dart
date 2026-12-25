@@ -43,6 +43,7 @@ void main() {
       String title = 'Album',
       bool playing = false,
       HeroPictureKind kind = HeroPictureKind.cover,
+      Widget meta = const Text('Details'),
     }) => CustomScrollView(
       controller: scroll,
       slivers: [
@@ -55,7 +56,7 @@ void main() {
           heroPicture: (_, _) =>
               const ColoredBox(key: _cover, color: Colors.red),
           subtitle: const Text('Artist'),
-          meta: const Text('Details'),
+          meta: meta,
           actions: AlbumPlayActions(
             playLabel: playing ? 'Pause' : 'Play',
             shuffleTooltip: 'Shuffle',
@@ -67,10 +68,13 @@ void main() {
             IconButton(icon: Icon(Icons.more_horiz), onPressed: null),
           ],
         ),
-        SliverList.builder(
-          itemCount: 60,
-          itemBuilder: (_, index) =>
-              SizedBox(height: 60, child: Text('Row $index')),
+        CollectionSliver(
+          listMargin: 0,
+          sliver: SliverList.builder(
+            itemCount: 60,
+            itemBuilder: (_, index) =>
+                SizedBox(height: 60, child: Text('Row $index')),
+          ),
         ),
       ],
     );
@@ -166,7 +170,6 @@ void main() {
     for (final (name, size) in [
       ('lying', const Size(892, 412)),
       ('short', const Size(360, 500)),
-      ('large', const Size(800, 1280)),
     ]) {
       testWidgets('keeps the smaller cover on a $name screen', (tester) async {
         _phone(tester, size);
@@ -178,6 +181,130 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    for (final text in TextDirection.values) {
+      testWidgets('a wide page keeps the cover and its buttons still beside '
+          'the songs (${text.name})', (tester) async {
+        _phone(tester, const Size(1280, 800));
+        await tester.pumpWidget(_app(page(), text: text));
+        await tester.pumpAndSettle();
+        Rect at(Finder finder) {
+          final rect = tester.getRect(finder);
+          return text == TextDirection.ltr
+              ? rect
+              : Rect.fromLTRB(
+                  1280 - rect.right,
+                  rect.top,
+                  1280 - rect.left,
+                  rect.bottom,
+                );
+        }
+
+        final cover = at(find.byKey(_cover));
+        expect(cover.left, 24);
+        expect(cover.top, 40 + kToolbarHeight + 8);
+        expect(cover.width, 412);
+        final play = at(find.byType(HeroMainButton));
+        expect(cover.contains(play.center), isTrue);
+        final title = at(find.text('Album').first);
+        expect(title.left, closeTo(24, 1));
+        expect(title.top, greaterThan(cover.bottom - 10));
+        final songs = at(find.text('Row 0'));
+        expect(songs.left, 24 + 412 + 48);
+        expect(songs.top, lessThan(cover.top + 40));
+
+        scroll.jumpTo(700);
+        await tester.pump();
+        expect(at(find.byKey(_cover)), cover);
+        expect(at(find.byType(HeroMainButton)), play);
+        expect(at(find.text('Album').first), title);
+        await tester.tap(find.byType(HeroMainButton));
+        expect(plays, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('an upright tablet stands the cover beside its title, over '
+        'the songs', (tester) async {
+      _phone(tester, const Size(800, 1280));
+      await tester.pumpWidget(_app(page()));
+      await tester.pumpAndSettle();
+      final cover = tester.getRect(find.byKey(_cover));
+      expect(cover.left, 28);
+      expect(cover.width, closeTo(368, 1));
+      final title = tester.getRect(find.text('Album').first);
+      expect(title.left, greaterThan(cover.right));
+      expect(title.bottom, lessThan(cover.bottom));
+      expect(tester.getRect(find.text('Row 0')).top, greaterThan(cover.bottom));
+
+      scroll.jumpTo(900);
+      await tester.pump();
+      final docked = tester.getRect(find.byKey(_cover));
+      expect(docked.width, lessThan(60));
+      expect(docked.center.dy, closeTo(40 + kToolbarHeight / 2, 2));
+      await tester.tap(find.byType(HeroMainButton));
+      expect(plays, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('details that ease to their size come to rest beside and over '
+        'the buttons', (tester) async {
+      for (final width in [700.0, 800.0, 900.0, 1100.0, 1280.0]) {
+        _phone(tester, Size(width, 700));
+        await tester.pumpWidget(
+          _app(
+            page(
+              meta: const AnimatedSize(
+                duration: Duration(milliseconds: 200),
+                child: Text('24 songs of an album, 1 hour 32 minutes'),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+        expect(tester.binding.hasScheduledFrame, isFalse, reason: '$width');
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'a line that would be cut beside the buttons stands over them',
+      (tester) async {
+        _phone(tester, const Size(800, 700));
+        for (final (name, over) in [
+          ('Mia', false),
+          ('An Artist With a Name', true),
+        ]) {
+          await tester.pumpWidget(
+            _app(
+              page(
+                meta: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final line = tester.getRect(find.text(name));
+          final buttons = tester.getRect(find.byType(HeroRowButton).first);
+          expect(line.bottom <= buttons.top, over, reason: name);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('turning a tablet keeps the page and where it was', (
+      tester,
+    ) async {
+      _phone(tester, const Size(800, 1280));
+      await tester.pumpWidget(_app(page()));
+      await tester.pumpAndSettle();
+      final row = tester.element(find.text('Row 0'));
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+      expect(tester.element(find.text('Row 0')), same(row));
+      expect(tester.getRect(find.byKey(_cover)).width, 412);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('says Play and Pause to a screen reader', (tester) async {
       _phone(tester);

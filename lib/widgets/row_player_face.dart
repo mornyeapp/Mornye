@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/routes/now_playing_route.dart'
+    show NowPlayingRoute, kNowPlayingArtworkHeroTag;
 import 'package:mornye/routes/player_morph.dart' show PlayerMorphCopy;
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
@@ -16,6 +19,8 @@ import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart'
+    show wideCollection;
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
@@ -37,6 +42,7 @@ const double _coverStart = 17;
 const double _textStart = 90;
 const double _buttonSide = 48;
 const double _buttonEnd = 14;
+const double _buttonGap = 8;
 const double _textEnd = _buttonEnd + _buttonSide + 14;
 const double _waveHeight = 20;
 const double _lineGap = 3;
@@ -97,7 +103,15 @@ class RowPlayerFace extends ConsumerStatefulWidget {
     this.dockWidth,
     this.coverKey,
     this.titleKey,
+    this.coverFlies = false,
+    this.showsCover = true,
   });
+
+  /// The cover is the end of its flight to a tablet's full player.
+  final bool coverFlies;
+
+  /// False where that flight draws the cover.
+  final bool showsCover;
 
   final MediaItem item;
 
@@ -170,9 +184,32 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
     }
     Widget seen(double opacity, Widget child) =>
         Opacity(opacity: opacity, child: child);
+    Widget cover = ClipPath(
+      key: widget.coverKey,
+      clipper: _CoverClipper(look, _Turning.turn),
+      child: PlayerArtwork(
+        artUri: item.artUri?.toString(),
+        colorScheme: scheme,
+        cacheWidth: PlayerArtwork.miniCacheWidth,
+        iconSize: 24,
+        crossfade: widget.live ? _coverFade(context) : null,
+      ),
+    );
+    if (widget.coverFlies) {
+      cover = Hero(
+        tag: kNowPlayingArtworkHeroTag,
+        createRectTween: NowPlayingRoute.landingFlight,
+        flightShuttleBuilder: NowPlayingRoute.coverShuttle,
+        transitionOnUserGestures: true,
+        child: cover,
+      );
+    }
+    // A tablet's row has the room for both buttons of the floating card.
+    final wide = wideCollection(context);
 
     return CustomMultiChildLayout(
       delegate: _FaceLayout(
+        wide: wide,
         look: look,
         coverMini: context.tokens.coverMini,
         dockTitles: widget.dockTitles,
@@ -182,20 +219,7 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
       children: [
         LayoutId(
           id: _Part.cover,
-          child: seen(
-            held,
-            ClipPath(
-              key: widget.coverKey,
-              clipper: _CoverClipper(look, _Turning.turn),
-              child: PlayerArtwork(
-                artUri: item.artUri?.toString(),
-                colorScheme: scheme,
-                cacheWidth: PlayerArtwork.miniCacheWidth,
-                iconSize: 24,
-                crossfade: widget.live ? _coverFade(context) : null,
-              ),
-            ),
-          ),
+          child: seen(widget.showsCover ? held : 0, cover),
         ),
         LayoutId(
           id: _Part.title,
@@ -241,6 +265,11 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
               ),
             ),
           ),
+          if (wide)
+            LayoutId(
+              id: _Part.next,
+              child: seen(own, _NextButton(live: widget.live)),
+            ),
         ],
       ],
     );
@@ -252,10 +281,11 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
   );
 }
 
-enum _Part { cover, title, artist, progress, button }
+enum _Part { cover, title, artist, progress, button, next }
 
 class _FaceLayout extends MultiChildLayoutDelegate {
   _FaceLayout({
+    required this.wide,
     required this.look,
     required this.coverMini,
     required this.dockTitles,
@@ -263,14 +293,19 @@ class _FaceLayout extends MultiChildLayoutDelegate {
     required this.textDirection,
   });
 
+  final bool wide;
   final double look;
   final double coverMini;
   final Rect? dockTitles;
   final double? dockWidth;
   final TextDirection textDirection;
 
+  /// How much further from the end pause is where next follows it.
+  double get _nextRoom => wide ? _buttonSide + _buttonGap : 0;
+
   @override
   void performLayout(Size size) {
+    final textEnd = _textEnd + _nextRoom;
     final rtl = textDirection == TextDirection.rtl;
     void put(_Part part, double start, double top, Size child) => positionChild(
       part,
@@ -295,19 +330,19 @@ class _FaceLayout extends MultiChildLayoutDelegate {
         ? width - lines.right
         : lines.left;
     final dockEnd = lines == null
-        ? _textEnd
+        ? textEnd
         : rtl
         ? lines.left
         : width - lines.right;
     final start = mix(_textStart, dockStart, look);
-    final end = mix(_textEnd, dockEnd, look);
+    final end = mix(textEnd, dockEnd, look);
     final room = math.max(0.0, size.width - start - end);
     final title = layoutChild(_Part.title, BoxConstraints(maxWidth: room));
     final progress = hasChild(_Part.progress)
         ? layoutChild(
             _Part.progress,
             BoxConstraints.tightFor(
-              width: math.max(0, size.width - _textStart - _textEnd),
+              width: math.max(0, size.width - _textStart - textEnd),
             ),
           )
         : const Size(0, _waveHeight);
@@ -331,11 +366,15 @@ class _FaceLayout extends MultiChildLayoutDelegate {
         artist,
       );
     }
-    if (hasChild(_Part.button)) {
-      final button = layoutChild(_Part.button, const BoxConstraints());
+    for (final (part, end) in [
+      (_Part.button, _buttonEnd + _nextRoom),
+      (_Part.next, _buttonEnd),
+    ]) {
+      if (!hasChild(part)) continue;
+      final button = layoutChild(part, const BoxConstraints());
       put(
-        _Part.button,
-        size.width - _buttonEnd - button.width,
+        part,
+        size.width - end - button.width,
         middle - button.height / 2,
         button,
       );
@@ -344,6 +383,7 @@ class _FaceLayout extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_FaceLayout oldDelegate) =>
+      wide != oldDelegate.wide ||
       look != oldDelegate.look ||
       coverMini != oldDelegate.coverMini ||
       dockTitles != oldDelegate.dockTitles ||
@@ -461,6 +501,267 @@ class _PauseButton extends ConsumerWidget {
   }
 }
 
+class _NextButton extends ConsumerWidget {
+  const _NextButton({required this.live});
+
+  final bool live;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ink = Theme.of(context).colorScheme.onPrimaryContainer;
+    final button = Material(
+      color: ink.withValues(alpha: 0.14),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      child: InkWell(
+        key: live ? const ValueKey('row-player-next') : null,
+        onTap: live ? ref.read(musicPlayerControllerProvider).next : null,
+        child: SizedBox.square(
+          dimension: _buttonSide,
+          child: Center(
+            child: AppIcon(Icons.skip_next_rounded, size: 24, color: ink),
+          ),
+        ),
+      ),
+    );
+    if (!live) return button;
+    final label = context.l10n.nowPlayingNextTrack;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: ExpressivePressable.tracking(child: button),
+      ),
+    );
+  }
+}
+
+/// The player in a row of a computer's song table: the turning cover with
+/// play or pause under the pointer, the song, and its wave up to the time,
+/// which stands where the other rows have their length.
+class TableRowPlayer extends ConsumerStatefulWidget {
+  const TableRowPlayer({
+    super.key,
+    required this.title,
+    required this.artist,
+    required this.color,
+    required this.hovered,
+    required this.isLive,
+    required this.trailing,
+  });
+
+  /// How tall the row is at the usual text size.
+  static double heightFor(BuildContext context) => math.max(
+    68,
+    MediaQuery.textScalerOf(context).scale(_titleSize + _artistSize) * 1.4 + 20,
+  );
+
+  static const _titleSize = 15.5;
+  static const _artistSize = 13.5;
+  static const _side = 50.0;
+  static const _coverStart = 9.0;
+  static const _titleStart = 74.0;
+  static const _timeWidth = 52.0;
+
+  final String title;
+  final String? artist;
+
+  /// The color of what stands on the row's fill.
+  final Color color;
+  final ValueListenable<bool> hovered;
+
+  /// Whether the row still has the song. While it fades out after a change
+  /// it keeps showing the one it had.
+  final ValueGetter<bool> isLive;
+
+  /// The room after the time.
+  final double trailing;
+
+  @override
+  ConsumerState<TableRowPlayer> createState() => _TableRowPlayerState();
+}
+
+class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
+  bool _turns = false;
+  MediaItem? _item;
+  bool _live = true;
+
+  void _setTurns(bool turns) {
+    if (_turns == turns) return;
+    _turns = turns;
+    turns ? _Turning.retain() : _Turning.release();
+  }
+
+  @override
+  void dispose() {
+    _setTurns(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = ref.watch(currentMediaItemProvider).value;
+    final live = _live = widget.isLive() && now != null;
+    final item = live ? _item = now : _item;
+    final playing = ref.watch(playbackPlayingProvider);
+    final loading = live && ref.watch(playbackLoadingProvider);
+    _setTurns(
+      item != null &&
+          playing &&
+          !loading &&
+          !MediaQuery.disableAnimationsOf(context) &&
+          TickerMode.valuesOf(context).enabled,
+    );
+    if (item == null) return const SizedBox.shrink();
+    final color = widget.color;
+    final textTheme = Theme.of(context).textTheme;
+    final artist = widget.artist;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: TableRowPlayer._coverStart,
+        end: widget.trailing,
+      ),
+      child: Row(
+        children: [
+          _cover(context, item, playing: playing, loading: loading),
+          const SizedBox(
+            width:
+                TableRowPlayer._titleStart -
+                TableRowPlayer._coverStart -
+                TableRowPlayer._side,
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  SizedBox(
+                    width: math.min(230, constraints.maxWidth * 0.4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontSize: TableRowPlayer._titleSize,
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                          ),
+                        ),
+                        if (artist != null && artist.isNotEmpty)
+                          Text(
+                            artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyMedium?.copyWith(
+                              fontSize: TableRowPlayer._artistSize,
+                              color: color,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: _RowProgress(
+                      item: item,
+                      live: live,
+                      pointer: true,
+                      playing: playing && !loading,
+                      color: color,
+                      timeStyle: _timeStyle(textTheme).copyWith(color: color),
+                      timeWidth: TableRowPlayer._timeWidth,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cover(
+    BuildContext context,
+    MediaItem item, {
+    required bool playing,
+    required bool loading,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final fade = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 120), Curves.linear),
+    );
+    final toggle = loading || !_live
+        ? null
+        : () =>
+              ref.read(musicPlayerControllerProvider).togglePlayPause(playing);
+    return Semantics(
+      button: true,
+      label: playing ? context.l10n.actionPause : context.l10n.tooltipPlay,
+      onTap: toggle,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: const ValueKey('table-player-play-pause'),
+        onTap: toggle,
+        child: SizedBox.square(
+          dimension: TableRowPlayer._side,
+          child: ClipPath(
+            clipper: _CoverClipper(0, _Turning.turn),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                PlayerArtwork(
+                  artUri: item.artUri?.toString(),
+                  colorScheme: scheme,
+                  cacheWidth: PlayerArtwork.miniCacheWidth,
+                  iconSize: 22,
+                  crossfade: _RowPlayerFaceState._coverFade(context),
+                ),
+                ValueListenableBuilder(
+                  valueListenable: widget.hovered,
+                  builder: (context, hovered, child) => AnimatedOpacity(
+                    opacity: hovered || loading ? 1 : 0,
+                    duration: fade.duration,
+                    curve: fade.curve,
+                    child: child,
+                  ),
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    child: Center(
+                      child: loading
+                          ? const AppLoadingIndicator(
+                              size: 20,
+                              strokeWidth: 2.5,
+                              color: Colors.white,
+                            )
+                          : GlyphSwap(
+                              value: playing,
+                              child: AppIcon(
+                                playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                size: 26,
+                                color: Colors.white,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// How far the song is, as a wave that moves while it plays, and the time.
 /// A sideways drag along the wave moves through the song.
 class _RowProgress extends ConsumerStatefulWidget {
@@ -470,6 +771,8 @@ class _RowProgress extends ConsumerStatefulWidget {
     required this.playing,
     required this.color,
     required this.timeStyle,
+    this.pointer = false,
+    this.timeWidth,
   });
 
   final MediaItem item;
@@ -477,6 +780,12 @@ class _RowProgress extends ConsumerStatefulWidget {
   final bool playing;
   final Color color;
   final TextStyle timeStyle;
+
+  /// A mouse also clicks the wave, and sees the time it drags to over it.
+  final bool pointer;
+
+  /// The time ends its own column of this width.
+  final double? timeWidth;
 
   @override
   ConsumerState<_RowProgress> createState() => _RowProgressState();
@@ -489,7 +798,9 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
 
   /// Where a finger has dragged the song to, kept until playback is there.
   double? _dragged;
-  bool _dragging = false;
+  final _drags = ValueNotifier(false);
+  bool get _dragging => _drags.value;
+  set _dragging(bool value) => _drags.value = value;
   Timer? _wait;
 
   double get _length =>
@@ -514,9 +825,11 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
     _seconds.value = seconds.floor();
   }
 
-  void _drag(double x) {
-    final width = _waveKey.currentContext?.size?.width ?? 0;
+  void _drag(Offset at) {
+    final wave = _waveKey.currentContext?.findRenderObject() as RenderBox?;
+    final width = wave?.size.width ?? 0;
     if (width <= 0 || _length <= 0) return;
+    final x = wave!.globalToLocal(at).dx;
     final along = Directionality.of(context) == TextDirection.rtl
         ? 1 - x / width
         : x / width;
@@ -554,9 +867,84 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
   @override
   void dispose() {
     _wait?.cancel();
+    _drags.dispose();
     _shown.dispose();
     _seconds.dispose();
     super.dispose();
+  }
+
+  Widget _gestures({required Widget child}) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    excludeFromSemantics: true,
+    onTapUp: widget.pointer
+        ? (details) {
+            _drag(details.globalPosition);
+            _drop(seeks: true);
+          }
+        : null,
+    onHorizontalDragStart: (details) => _drag(details.globalPosition),
+    onHorizontalDragUpdate: (details) => _drag(details.globalPosition),
+    onHorizontalDragEnd: (_) => _drop(seeks: true),
+    onHorizontalDragCancel: () => _drop(seeks: false),
+    child: child,
+  );
+
+  /// The wave with room around it for the pointer.
+  Widget _pointerWave(BuildContext context, Widget wave) {
+    final scheme = Theme.of(context).colorScheme;
+    final fade = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 100), Curves.linear),
+    );
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: _gestures(
+        child: SizedBox(
+          height: 44,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Center(child: wave),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: -11,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([_shown, _seconds, _drags]),
+                  builder: (context, _) => AnimatedOpacity(
+                    opacity: _dragging ? 1 : 0,
+                    duration: fade.duration,
+                    curve: fade.curve,
+                    child: Align(
+                      alignment: AlignmentDirectional(_shown.value * 2 - 1, 0),
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: scheme.inverseSurface,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          child: Text(
+                            formatClock(_seconds.value),
+                            style: widget.timeStyle.copyWith(
+                              fontSize: 12,
+                              color: scheme.onInverseSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -566,7 +954,7 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
       ref.listen(playbackPositionProvider, (_, next) => _show(next));
     }
     final still = MediaQuery.disableAnimationsOf(context);
-    final wave = TweenAnimationBuilder<double>(
+    final painted = TweenAnimationBuilder<double>(
       tween: Tween(end: widget.playing && !still ? 1 : 0),
       duration: still
           ? Duration.zero
@@ -583,39 +971,42 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
         ),
       ),
     );
+    final wave = RepaintBoundary(key: _waveKey, child: painted);
     final line = Row(
       children: [
         Expanded(
-          child: RepaintBoundary(key: _waveKey, child: wave),
+          child: widget.pointer && widget.live
+              ? _pointerWave(context, wave)
+              : wave,
         ),
         const SizedBox(width: 10),
-        ValueListenableBuilder(
-          valueListenable: _seconds,
-          builder: (context, seconds, _) =>
-              Text(formatClock(seconds), style: widget.timeStyle, maxLines: 1),
+        ConstrainedBox(
+          constraints: BoxConstraints(minWidth: widget.timeWidth ?? 0),
+          child: ValueListenableBuilder(
+            valueListenable: _seconds,
+            builder: (context, seconds, _) => Text(
+              formatClock(seconds),
+              style: widget.timeStyle,
+              maxLines: 1,
+              textAlign: TextAlign.end,
+            ),
+          ),
         ),
       ],
     );
     if (!widget.live) return line;
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      excludeFromSemantics: true,
-      onHorizontalDragStart: (details) => _drag(details.localPosition.dx),
-      onHorizontalDragUpdate: (details) => _drag(details.localPosition.dx),
-      onHorizontalDragEnd: (_) => _drop(seeks: true),
-      onHorizontalDragCancel: () => _drop(seeks: false),
-      child: ValueListenableBuilder(
-        valueListenable: _seconds,
-        child: line,
-        builder: (context, _, line) => Semantics(
-          role: SemanticsRole.progressBar,
-          minValue: '0',
-          maxValue: '100',
-          value: '${(_shown.value * 100).round()}%',
-          child: ExcludeSemantics(child: line),
-        ),
+    final spoken = ValueListenableBuilder(
+      valueListenable: _seconds,
+      child: line,
+      builder: (context, _, line) => Semantics(
+        role: SemanticsRole.progressBar,
+        minValue: '0',
+        maxValue: '100',
+        value: '${(_shown.value * 100).round()}%',
+        child: ExcludeSemantics(child: line),
       ),
     );
+    return widget.pointer ? spoken : _gestures(child: spoken);
   }
 }
 

@@ -33,7 +33,6 @@ import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
-import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/screens/playlist_screen.dart';
@@ -124,8 +123,8 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
         final colors = Theme.of(context).colorScheme;
         Widget subtitle = CollectionHeaderSkeletonRows.subtitle(context);
         Widget meta = CollectionHeaderSkeletonRows.meta();
-        // Phones open with the wide cover of the loaded page.
-        final tinted = materialPhoneLayout(context);
+        // Material opens with the large cover of the loaded page.
+        final tinted = materialRefreshedLayout(context);
         final wide = collectionHeroLayout(context);
         if (albumPreview != null && !isDesktopPlatform && !wide) {
           // The Material cover sits above a bottom-aligned column. Reserve
@@ -166,6 +165,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
                         : ColoredBox(color: colors.surfaceContainerHighest)),
                 // The cover's shadow comes with the loaded page.
                 coverShadow: false,
+                columnNames: isDesktopPlatform,
                 hero: HeroPictureKind.cover,
                 coverBuilder: (context, size) {
                   if (albumPreview != null) {
@@ -196,7 +196,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
                   builder: CollectionHeaderSkeletonRows.actions,
                 ),
               ),
-              SliverToBoxAdapter(child: loadingBody),
+              CollectionSliver(sliver: SliverToBoxAdapter(child: loadingBody)),
             ],
           ),
         );
@@ -402,36 +402,6 @@ class _ArtistLoadingScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Mornye keeps its full-pane hero on desktop too.
-    if (isDesktopPlatform && !context.isMornye) {
-      final url = coverUrl;
-      return Scaffold(
-        body: CustomScrollView(
-          physics: const NeverScrollableScrollPhysics(),
-          slivers: [
-            ...desktopDetailHeaderSlivers(
-              context,
-              title: artistName,
-              circularArtwork: true,
-              artwork: (context, size) => url != null && url.isNotEmpty
-                  ? CachedCoverImage(imageUrl: url, fit: BoxFit.cover)
-                  : ShimmerLoading(
-                      child: SkeletonBox(
-                        width: size,
-                        height: size,
-                        borderRadius: 0,
-                      ),
-                    ),
-            ),
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-              sliver: const SliverToBoxAdapter(
-                child: ArtistScreenSkeleton(showCoverHeader: false),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
     if (context.isMornye) {
       return MornyeArtistSurface(
         imageSource: coverUrl,
@@ -474,7 +444,7 @@ class _ArtistLoadingScaffold extends StatelessWidget {
         url != null &&
         url.isNotEmpty &&
         Uri.tryParse(url)?.hasAuthority == true;
-    if (!materialPhoneLayout(context)) return _buildPage(context, hasImage);
+    if (!materialRefreshedLayout(context)) return _buildPage(context, hasImage);
     return CollectionTint(
       source: hasImage ? url : null,
       child: Builder(
@@ -485,7 +455,7 @@ class _ArtistLoadingScaffold extends StatelessWidget {
     );
   }
 
-  /// An upright phone: the portrait of the page it stands in for.
+  /// The large portrait of the page it stands in for.
   Widget _buildPortraitPage(BuildContext context, bool hasImage) {
     final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
@@ -516,8 +486,10 @@ class _ArtistLoadingScaffold extends StatelessWidget {
               builder: CollectionHeaderSkeletonRows.artistActions,
             ),
           ),
-          const SliverToBoxAdapter(
-            child: ArtistScreenSkeleton(showCoverHeader: false),
+          const CollectionSliver(
+            sliver: SliverToBoxAdapter(
+              child: ArtistScreenSkeleton(showCoverHeader: false),
+            ),
           ),
         ],
       ),

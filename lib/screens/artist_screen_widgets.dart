@@ -72,6 +72,24 @@ class _ArtistShelfSliverState extends State<_ArtistShelfSliver> {
   );
 }
 
+/// The sections under the artist's header, in the songs' column of a wide
+/// Material page and centered on a Mornye computer.
+class _ArtistSections extends StatelessWidget {
+  const _ArtistSections({required this.sliver});
+
+  final Widget sliver;
+
+  @override
+  Widget build(BuildContext context) => collectionHeroLayout(context)
+      ? CollectionSliver(listMargin: 16, sliver: sliver)
+      : SliverPadding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isDesktopPlatform ? wideListInset(context) : 0,
+          ),
+          sliver: sliver,
+        );
+}
+
 extension _ArtistScreenSections on _ArtistScreenState {
   Widget _concertsButton() => ArtistConcertsButton(
     artistName: widget.artistName,
@@ -129,18 +147,6 @@ extension _ArtistScreenSections on _ArtistScreenState {
     );
 
     // Mornye keeps the full-pane hero on desktop.
-    if (isDesktopPlatform && !context.isMornye) {
-      return _buildDesktopHeader(
-        context,
-        colorScheme,
-        albums: albums,
-        hasDiscography: hasDiscography,
-        imageUrl: hasValidImage ? imageUrl : null,
-        listenersText: listenersText,
-        isFavoriteArtist: isFavoriteArtist,
-      );
-    }
-
     if (context.isMornye) {
       final showPlayer = ref.watch(playerUiEnabledProvider);
       final artwork = hasValidImage
@@ -296,118 +302,8 @@ extension _ArtistScreenSections on _ArtistScreenState {
     ];
   }
 
-  /// Desktop: the round photo beside the name and actions, under a pinned
-  /// toolbar, in the same column as the discography.
-  List<Widget> _buildDesktopHeader(
-    BuildContext context,
-    ColorScheme colorScheme, {
-    required List<ArtistAlbum> albums,
-    required bool hasDiscography,
-    required String? imageUrl,
-    required String? listenersText,
-    required bool isFavoriteArtist,
-  }) {
-    final mornye = context.isMornye;
-    final placeholder = ColoredBox(
-      color: colorScheme.surfaceContainerHighest,
-      child: Center(
-        child: Icon(
-          mornye ? CupertinoIcons.person : Icons.person,
-          size: 64,
-          color: colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-    return desktopDetailHeaderSlivers(
-      context,
-      title: widget.artistName,
-      circularArtwork: true,
-      paletteSource: imageUrl,
-      artwork: (context, size) => imageUrl == null
-          ? placeholder
-          : DownloadableCover(
-              coverUrl: imageUrl,
-              baseName: widget.artistName,
-              child: CachedCoverImage(
-                imageUrl: imageUrl,
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
-                memCacheWidth: detailHeaderCoverCacheWidth(context),
-                errorWidget: (_, _, _) => placeholder,
-              ),
-            ),
-      // Subtitle and actions are built inside the header, so they read the
-      // artist image's scheme.
-      subtitle: listenersText == null
-          ? null
-          : Builder(
-              builder: (header) => Text(
-                listenersText,
-                style: Theme.of(header).textTheme.bodyMedium?.copyWith(
-                  color: HeaderPalette.of(header).onSurfaceVariant,
-                ),
-              ),
-            ),
-      meta: _concerts.isEmpty || isSelectionMode ? null : _concertsButton(),
-      actions: isSelectionMode
-          ? null
-          : Builder(
-              builder: (header) {
-                final headerScheme = HeaderPalette.of(header);
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 10,
-                  children: [
-                    HeaderCircleButton(
-                      tonal: true,
-                      icon: isFavoriteArtist
-                          ? (mornye ? CupertinoIcons.star_fill : Icons.favorite)
-                          : (mornye
-                                ? CupertinoIcons.star
-                                : Icons.favorite_border),
-                      selected: isFavoriteArtist,
-                      iconColor: isFavoriteArtist && !mornye
-                          ? headerScheme.error
-                          : headerScheme.primary,
-                      tooltip: isFavoriteArtist
-                          ? context.l10n.artistOptionRemoveFromFavorites
-                          : context.l10n.artistOptionAddToFavorites,
-                      onPressed: () => _toggleFavoriteArtist(context),
-                    ),
-                    if (hasDiscography && !_isLoadingDiscography)
-                      HeaderCircleButton(
-                        tonal: true,
-                        icon: mornye
-                            ? CupertinoIcons.arrow_down
-                            : Icons.download_rounded,
-                        iconColor: headerScheme.primary,
-                        tooltip: context.l10n.discographyDownload,
-                        onPressed: () => _showDiscographyOptions(
-                          context,
-                          colorScheme,
-                          albums,
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-      appBarActions: isSelectionMode
-          ? const []
-          : [
-              HeaderCircleButton(
-                icon: mornye
-                    ? CupertinoIcons.square_arrow_up
-                    : Icons.open_in_new_rounded,
-                tooltip: context.l10n.openInOtherServices,
-                onPressed: () => _showShareSheet(context),
-              ),
-            ],
-    );
-  }
-
-  /// An upright Material phone: the artist's portrait in a soft shape with
-  /// Download Discography in its corner, as the Library's artist page.
+  /// The artist's portrait in a soft shape with Download Discography in its
+  /// corner, as the Library's artist page.
   Widget _buildPortraitHeader(
     BuildContext context,
     ColorScheme colorScheme, {
@@ -544,7 +440,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     );
   }
 
-  /// An upright Material phone turns the albums by hand, newest first.
+  /// The albums above the songs, newest first.
   Widget _buildAlbumCarousel(BuildContext context, List<ArtistAlbum> albums) {
     final l10n = context.l10n;
     return Column(
@@ -567,7 +463,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
               : null,
         ),
         SizedBox(height: context.tokens.gapSm),
-        AlbumCarousel(
+        ArtistAlbumStrip(
           onFront: (index) {
             if (index > _albumsOnlyBucket.length - 5) _requestMoreAlbums();
           },
@@ -579,8 +475,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 details: _albumDetails(context, album),
                 cover: (context, size) =>
                     _ArtistAlbumCover(album: album, size: size, enabled: false),
-                onOpen: () => _navigateToAlbum(album),
-                onMenu: () => _showAlbumMenu(context, album, Offset.zero),
+                onOpen: () => _openOrSelectAlbum(album, albums),
+                onMenu: (position) =>
+                    _showAlbumMenu(context, album, position ?? Offset.zero),
               ),
           ],
         ),
@@ -1079,14 +976,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              // A touch screen's heading sits on the page margin, as its
-              // shelves'.
-              padding: EdgeInsetsDirectional.fromSTEB(
-                joined && isDesktopPlatform ? connectedRunTitleInset : 16,
-                24,
-                16,
-                12,
-              ),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 24, 16, 12),
               child: joined && isDesktopPlatform && pageCount > 1
                   ? Row(
                       children: [
@@ -1724,27 +1614,37 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 onSelectAll: () =>
                     selectAll(_selectableAlbums.map((album) => album.id)),
                 onClearSelection: showsSelectionBar ? exitSelectionMode : null,
-                child: DesktopScrollArrows(
-                  builder: (context, controller) => ListView.builder(
-                    controller: controller,
-                    scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.symmetric(horizontal: listPadding),
-                    itemCount: albums.length,
-                    itemBuilder: (context, index) {
-                      final album = albums[index];
-                      return KeyedSubtree(
-                        key: ValueKey(album.id),
-                        child: _buildAlbumCard(
-                          context,
-                          album,
-                          colorScheme,
-                          sectionAlbums: albums,
-                          tileSize: tileSize,
-                          sectionHeight: sectionHeight,
-                          showTypeBadge: showTypeBadge,
-                        ),
-                      );
-                    },
+                child: LayoutBuilder(
+                  builder: (context, constraints) => DesktopScrollArrows(
+                    // The shelf takes the place of the albums' row when one
+                    // of them is picked, and opens where that one stands.
+                    initialOffset: _shelfOffsetOf(
+                      selectionAnchorId,
+                      albums,
+                      step: tileSize + gap,
+                      room: constraints.maxWidth - listPadding * 2,
+                    ),
+                    builder: (context, controller) => ListView.builder(
+                      controller: controller,
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.symmetric(horizontal: listPadding),
+                      itemCount: albums.length,
+                      itemBuilder: (context, index) {
+                        final album = albums[index];
+                        return KeyedSubtree(
+                          key: ValueKey(album.id),
+                          child: _buildAlbumCard(
+                            context,
+                            album,
+                            colorScheme,
+                            sectionAlbums: albums,
+                            tileSize: tileSize,
+                            sectionHeight: sectionHeight,
+                            showTypeBadge: showTypeBadge,
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -1852,6 +1752,38 @@ extension _ArtistScreenSections on _ArtistScreenState {
     );
   }
 
+  /// The scroll offset that shows album [id] after the one before it.
+  double _shelfOffsetOf(
+    String? id,
+    List<ArtistAlbum> albums, {
+    required double step,
+    required double room,
+  }) {
+    final index = albums.indexWhere((album) => album.id == id);
+    final most = math.max(0.0, albums.length * step - room);
+    return ((index - 1) * step).clamp(0.0, most);
+  }
+
+  /// Opens [album], or picks it while albums are being selected or a computer's
+  /// click holds a modifier. [section] is the shelf a range runs along.
+  void _openOrSelectAlbum(ArtistAlbum album, List<ArtistAlbum> section) {
+    final kind = isDesktopPlatform ? desktopClickKind() : DesktopClick.replace;
+    if (isDesktopPlatform &&
+        (isSelectionMode || kind != DesktopClick.replace)) {
+      applyDesktopClick(
+        album.id,
+        kind == DesktopClick.replace ? DesktopClick.toggle : kind,
+        kind == DesktopClick.extend
+            ? section.map((album) => album.id).toList()
+            : const [],
+      );
+    } else if (isSelectionMode) {
+      toggleSelection(album.id);
+    } else {
+      _navigateToAlbum(album);
+    }
+  }
+
   Widget _buildAlbumCardBody(
     BuildContext context,
     ArtistAlbum album,
@@ -1866,25 +1798,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
       context,
       const AppMotionSpec(Duration(milliseconds: 200), Curves.linear),
     );
-    void onTap() {
-      final kind = isDesktopPlatform
-          ? desktopClickKind()
-          : DesktopClick.replace;
-      if (isDesktopPlatform &&
-          (isSelectionMode || kind != DesktopClick.replace)) {
-        applyDesktopClick(
-          album.id,
-          kind == DesktopClick.replace ? DesktopClick.toggle : kind,
-          kind == DesktopClick.extend
-              ? sectionAlbums.map((album) => album.id).toList()
-              : const [],
-        );
-      } else if (isSelectionMode) {
-        toggleSelection(album.id);
-      } else {
-        _navigateToAlbum(album);
-      }
-    }
+    void onTap() => _openOrSelectAlbum(album, sectionAlbums);
 
     void onLongPress() {
       if (!isSelectionMode) {
