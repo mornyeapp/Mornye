@@ -254,7 +254,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     let flutterViewController = MornyeFlutterViewController()
     self.contentViewController = flutterViewController
     self.setContentSize(NSSize(width: 1280, height: 800))
-    self.contentMinSize = NSSize(width: 800, height: 600)
+    // A phone's width, and the height of the player alone.
+    self.contentMinSize = NSSize(width: 360, height: 180)
     self.center()
 
     // Extend the sidebar under the traffic lights and align content controls

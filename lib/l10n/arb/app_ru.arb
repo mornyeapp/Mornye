@@ -9531,6 +9531,8 @@
   "desktopTitleBarAlways": "Всегда",
   "desktopPlayerExpanded": "Всегда держать плеер развёрнутым",
   "desktopPlayerExpandedHint": "Плеер внизу всегда показывает кнопки управления, даже при прокрутке",
+  "librarySongsShowCovers": "Показать обложки",
+  "librarySongsShowTable": "Показать таблицей",
   "searchPasteLink": "Вставить ссылку",
   "searchImportList": "Импортировать список",
   "searchTryProvider": "Искать через {name}",

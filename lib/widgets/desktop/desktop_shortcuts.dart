@@ -172,8 +172,6 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
         _editingText ||
             _canCloseTopLayer ||
             desktopWindowMode.value != DesktopWindowMode.windowed,
-      // The Mornye sidebar always shows.
-      DesktopCommand.toggleSidebar => !context.isMornye,
       _ => true,
     };
   }
@@ -247,7 +245,9 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
       case DesktopCommand.upNext:
         toggleDesktopPanel(DesktopInspectorPanel.upNext);
       case DesktopCommand.toggleSidebar:
-        toggleDesktopSidebar();
+        context.isMornye
+            ? toggleMornyeSidebar(_windowWidth)
+            : toggleDesktopSidebar();
       case DesktopCommand.refresh:
         AppRefreshIndicator.refreshVisible();
       case DesktopCommand.miniPlayer:
@@ -286,6 +286,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
   /// Closes pages above the shell (Now Playing, Settings) before switching
   /// destinations, stopping at a dialog or sheet.
   void _closePages() {
+    desktopSidebarDrawerOpen.value = false;
     _rootNavigator?.popUntil(
       (route) => route.isFirst || route is! PageRoute<dynamic>,
     );
@@ -298,6 +299,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
 
   bool get _canCloseTopLayer =>
       _rootNavigator?.canPop() == true ||
+      desktopSidebarDrawerOpen.value ||
       canDismissDesktopPlayerLayer(_windowWidth) ||
       ShellNavigationService.activeBackNavigator()?.canPop() == true;
 
@@ -308,6 +310,10 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     final root = _rootNavigator;
     if (root != null && root.canPop()) {
       unawaited(root.maybePop());
+      return;
+    }
+    if (desktopSidebarDrawerOpen.value) {
+      desktopSidebarDrawerOpen.value = false;
       return;
     }
     if (dismissDesktopPlayerLayer(_windowWidth)) {

@@ -12,6 +12,8 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart'
+    show DesktopWindowButtonRoom;
 import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -279,7 +281,7 @@ class CollectionFindField extends StatelessWidget {
     child: IconButtonTheme(
       data: Theme.of(context).iconButtonTheme,
       child: SizedBox(
-        width: width,
+        width: DesktopWindowButtonRoom.searchWidth(context, width: width),
         child: AppSearchField(
           key: const ValueKey('collection-find-field'),
           controller: find.controller,

@@ -9559,6 +9559,8 @@
   "desktopWindowBorderless": "Senza bordi",
   "desktopPlayerExpanded": "Mantieni il player espanso",
   "desktopPlayerExpandedHint": "Il player in basso mostra sempre i suoi controlli, anche durante lo scorrimento",
+  "librarySongsShowCovers": "Mostra copertine",
+  "librarySongsShowTable": "Mostra come tabella",
   "searchPasteLink": "Incolla un link",
   "searchImportList": "Importa una lista",
   "searchTryProvider": "Prova {name}",

@@ -4436,6 +4436,14 @@
   "@appearanceDesktopSongsTableSubtitle": {
     "description": "Subtitle for the full Songs table toggle; turning it off brings back the earlier, narrower song list"
   },
+  "librarySongsShowCovers": "Show covers",
+  "@librarySongsShowCovers": {
+    "description": "Tooltip of a toolbar button on a computer's Library Songs page: shows the songs as a roomier list with their covers"
+  },
+  "librarySongsShowTable": "Show as a table",
+  "@librarySongsShowTable": {
+    "description": "Tooltip of a toolbar button on a computer's Library Songs page: shows the songs as a full striped table"
+  },
   "appearanceContinueListeningSubtitle": "Show the last song on Home",
   "@appearanceContinueListeningSubtitle": {
     "description": "Subtitle of the switch that shows or hides Home's Continue listening card"

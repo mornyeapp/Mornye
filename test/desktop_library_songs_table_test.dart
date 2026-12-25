@@ -1,6 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -721,6 +722,73 @@ void main() {
       await gesture.up();
       await _settle(tester);
     }
+
+    testWidgets('a button switches Songs between covers and the table', (
+      tester,
+    ) async {
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      SliverTrackTable table() =>
+          tester.widget<SliverTrackTable>(find.byType(SliverTrackTable));
+      final toggle = find.byKey(const ValueKey('songs-view-switch'));
+      final settings = ProviderScope.containerOf(tester.element(toggle));
+      expect(table().libraryLayout, isTrue);
+
+      await tester.tap(toggle);
+      await _settle(tester);
+      expect(settings.read(settingsProvider).desktopSongsTable, isFalse);
+      expect(table().libraryLayout, isFalse);
+
+      await tester.tap(toggle);
+      await _settle(tester);
+      expect(settings.read(settingsProvider).desktopSongsTable, isTrue);
+      expect(table().libraryLayout, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a narrow pane lists covers and keeps the titles whole', (
+      tester,
+    ) async {
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      for (final width in [460.0, 400.0, 360.0]) {
+        tester.view.physicalSize = Size(width, 640);
+        await _settle(tester);
+        final table = tester.widget<SliverTrackTable>(
+          find.byType(SliverTrackTable),
+        );
+        expect(table.libraryLayout, isFalse);
+        expect(find.byKey(const ValueKey('songs-view-switch')), findsNothing);
+        final title = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text('Alpha'),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(title.didExceedMaxLines, isFalse);
+        expect(find.text('Quality'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('the row under the pointer lights up on either stripe', (
+      tester,
+    ) async {
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      final hover = schemeOf(tester).onSurface.withValues(alpha: 0.13);
+      final before = {
+        for (final title in ['Bravo', 'Alpha']) title: fillColor(tester, title),
+      };
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      for (final title in ['Bravo', 'Alpha']) {
+        await mouse.moveTo(tester.getCenter(row(title)));
+        await tester.pump();
+        expect(fillColor(tester, title), hover);
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        expect(fillColor(tester, title), before[title]);
+      }
+    });
 
     testWidgets('a 23 pt header and 22 pt striped rows in the reference '
         'column order', (tester) async {

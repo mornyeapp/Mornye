@@ -235,7 +235,11 @@ class _UprightBar extends StatelessWidget {
           ),
         ),
         SettingsSearchButton(key: page._searchFrom, onPressed: page._search),
-        SizedBox(width: detailHeaderEdgeInset(context)),
+        SizedBox(
+          width:
+              detailHeaderEdgeInset(context) +
+              DesktopWindowButtonRoom.trailingOf(context),
+        ),
       ],
     ),
   );

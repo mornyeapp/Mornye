@@ -9577,6 +9577,8 @@
   "desktopTitleBarAlways": "Luôn luôn",
   "desktopPlayerExpanded": "Luôn mở rộng trình phát",
   "desktopPlayerExpandedHint": "Trình phát ở phía dưới luôn hiện các nút điều khiển, kể cả khi bạn cuộn trang",
+  "librarySongsShowCovers": "Hiện ảnh bìa",
+  "librarySongsShowTable": "Hiện dạng bảng",
   "searchPasteLink": "Dán liên kết",
   "searchImportList": "Nhập danh sách",
   "searchTryProvider": "Thử {name}",

@@ -9556,6 +9556,8 @@
   "desktopWindowBorderless": "無邊框",
   "desktopPlayerExpanded": "播放器一律保持展開",
   "desktopPlayerExpandedHint": "底部的播放器一律顯示控制按鈕，捲動頁面時也不會收合",
+  "librarySongsShowCovers": "顯示封面",
+  "librarySongsShowTable": "以表格顯示",
   "searchPasteLink": "貼上連結",
   "searchImportList": "匯入清單",
   "searchTryProvider": "試試 {name}",

@@ -41,10 +41,7 @@ Future<void> openSettingsSearch(
   GlobalKey? from,
   required SettingsPlaceOpener onOpen,
 }) async {
-  final navigator = Navigator.of(
-    context,
-    rootNavigator: !settingsPlaceBeside(context),
-  );
+  final navigator = settingsPlaceNavigator(context);
   final within = navigator.context.findRenderObject();
   final button = from?.currentContext?.findRenderObject();
   final rect = button is RenderBox && button.hasSize && within != null
@@ -81,6 +78,10 @@ class SettingsSearchField extends StatelessWidget {
   static const double width = 264;
   static const double height = 40;
 
+  /// What a narrow window leaves of [width] beside the profile's button.
+  static double widthIn(BuildContext context) =>
+      DesktopWindowButtonRoom.searchWidth(context, width: width);
+
   final VoidCallback onPressed;
 
   @override
@@ -88,13 +89,15 @@ class SettingsSearchField extends StatelessWidget {
     final theme = Theme.of(context);
     final quiet = theme.colorScheme.onSurfaceVariant;
     final keys = desktopCommandShortcuts(DesktopCommand.search).firstOrNull;
+    // A narrow window keeps the hint and leaves out the shortcut.
+    final room = widthIn(context);
     return Semantics(
       button: true,
       label: context.l10n.settingsSearchHint,
       excludeSemantics: true,
       onTap: onPressed,
       child: SizedBox(
-        width: width,
+        width: room,
         height: height,
         child: Material(
           color: _fieldColor(context),
@@ -121,7 +124,7 @@ class SettingsSearchField extends StatelessWidget {
                       style: theme.textTheme.bodyMedium?.copyWith(color: quiet),
                     ),
                   ),
-                  if (keys != null)
+                  if (keys != null && room >= width)
                     Text(
                       desktopShortcutLabel(keys, theme.platform),
                       style: theme.textTheme.labelMedium?.copyWith(

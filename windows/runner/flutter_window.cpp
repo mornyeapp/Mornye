@@ -23,9 +23,10 @@
 
 namespace {
 
-// Smallest client area, in logical pixels, that the desktop layouts support.
-constexpr int kMinimumClientWidth = 800;
-constexpr int kMinimumClientHeight = 600;
+// Smallest client area, in logical pixels, that the desktop layouts support:
+// a phone's width, and the height of the player alone.
+constexpr int kMinimumClientWidth = 360;
+constexpr int kMinimumClientHeight = 180;
 
 // Gap, in logical pixels, between a new mini player and the screen corner.
 constexpr int kMiniPlayerScreenInset = 16;
@@ -1011,8 +1012,8 @@ void FlutterWindow::RestorePlacement() {
                    RRF_RT_REG_BINARY, nullptr, &saved,
                    &size) != ERROR_SUCCESS ||
       size != sizeof(saved) ||
-      saved.bounds.right - saved.bounds.left < kMinimumClientWidth / 2 ||
-      saved.bounds.bottom - saved.bounds.top < kMinimumClientHeight / 2 ||
+      saved.bounds.right - saved.bounds.left < kMinimumClientWidth ||
+      saved.bounds.bottom - saved.bounds.top < kMinimumClientHeight ||
       !TitleBarReachable(saved.bounds)) {
     return;
   }

@@ -50,6 +50,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart'
+    show DesktopWindowButtonRoom;
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopTitleBarHeightFor;
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
@@ -127,8 +129,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   Timer? _debounce;
   bool _showSearch = false;
 
-  /// The desktop toolbar's search field, as wide as a Mac toolbar's.
-  static const _toolbarSearchWidth = 220.0;
   String? _completeness;
   String _query = '';
   late String _sort;
@@ -140,11 +140,21 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   String? _selectedAlbum;
 
   /// Desktop shows Artists as a list beside the chosen artist's page, as
-  /// the reference app does.
+  /// the reference app does, in a pane with room for the two.
   bool get _artistSplit =>
-      _artists && isDesktopPlatform && widget.artist == null;
+      _artists && isDesktopPlatform && widget.artist == null && !_narrowPane;
 
   static const _artistListWidth = 300.0;
+
+  /// The narrowest pane that holds the split list and a page beside it.
+  static const _splitMinWidth = 520.0;
+  bool _narrowPane = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _narrowPane = MediaQuery.sizeOf(context).width < _splitMinWidth;
+  }
 
   /// The artist a click chose in the split list.
   String? _selectedArtist;
@@ -1036,9 +1046,13 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       },
     );
     if (!compact) return field;
+    // As wide as a Mac toolbar's, less in a narrow window.
     return SizedBox(
       key: _artistSplit ? _splitSearchKey : null,
-      width: _toolbarSearchWidth,
+      width: DesktopWindowButtonRoom.searchWidth(
+        context,
+        buttons: _overview ? 1 : 2,
+      ),
       child: field,
     );
   }

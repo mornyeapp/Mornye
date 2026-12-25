@@ -9333,6 +9333,8 @@
   "desktopTitleBarAlways": "Sempre",
   "desktopPlayerExpanded": "Manter o player sempre expandido",
   "desktopPlayerExpandedHint": "O player na parte inferior mostra sempre os controles, mesmo ao rolar a página",
+  "librarySongsShowCovers": "Mostrar capas",
+  "librarySongsShowTable": "Mostrar como tabela",
   "searchPasteLink": "Colar um link",
   "searchImportList": "Importar uma lista",
   "searchTryProvider": "Tentar com {name}",

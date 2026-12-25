@@ -188,6 +188,8 @@ import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart'
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
+import 'package:mornye/widgets/desktop/desktop_top_row.dart'
+    show DesktopWindowButtonRoom;
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/row_action_reveal.dart';
@@ -737,16 +739,39 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
   /// Mornye on a computer lists Songs in a desktop music library app's
   /// striped table, with the page's tools in the toolbar, unless the
-  /// earlier list was chosen in Appearance.
+  /// list with covers was chosen. A pane too narrow for the columns shows
+  /// that list too.
   bool _songsTableLayout(BuildContext context, String filterMode) =>
+      _songsTableOffered(context, filterMode) && _desktopSongsTable;
+
+  /// The narrowest pane whose columns still show a title.
+  static const _songsTableMinWidth = 480.0;
+
+  bool _songsTableOffered(BuildContext context, String filterMode) =>
       context.isMornye &&
       isDesktopPlatform &&
       widget.librarySection != null &&
       (filterMode == 'all' || filterMode == 'singles') &&
-      _desktopSongsTable;
+      MediaQuery.sizeOf(context).width >= _songsTableMinWidth;
+
+  /// Switches Songs between the table and the list with covers, the choice
+  /// Appearance has too.
+  Widget _songsViewSwitch(BuildContext context) => IconButton(
+    key: const ValueKey('songs-view-switch'),
+    tooltip: _desktopSongsTable
+        ? context.l10n.librarySongsShowCovers
+        : context.l10n.librarySongsShowTable,
+    icon: AppIcon(
+      _desktopSongsTable ? CupertinoIcons.square_list : CupertinoIcons.table,
+    ),
+    onPressed: () => ref
+        .read(settingsProvider.notifier)
+        .setDesktopSongsTable(!_desktopSongsTable),
+  );
 
   /// The Songs table's toolbar: More with Shuffle and Create playlist, then
-  /// Filters and the library search field.
+  /// the switch to the list with covers, Filters and the library search
+  /// field.
   List<Widget> _buildSongsTableToolbar(
     BuildContext context, {
     required List<UnifiedLibraryItem> songs,
@@ -792,6 +817,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           ),
         ),
       ),
+      _songsViewSwitch(context),
       IconButton(
         tooltip: l10n.libraryFilterTitle,
         icon: Badge(
@@ -806,26 +832,30 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         _toolbarSearchField(
           const ValueKey('songs-toolbar-search'),
           l10n.searchSongs,
+          buttons: 3,
         ),
     ];
   }
 
   /// A computer's short toolbar search, named after its page as the
-  /// reference's toolbar fields.
-  Widget _toolbarSearchField(Key key, String section) => SizedBox(
-    width: 220,
-    child: AppSearchField(
-      key: key,
-      controller: _searchController,
-      focusNode: _searchFocusNode,
-      compact: true,
-      hintText: context.l10n.libraryFindIn(section),
-      clearTooltip: context.l10n.dialogClear,
-      samplesBackdrop: false,
-      onChanged: _onSearchChanged,
-      onClear: _clearSearch,
-    ),
-  );
+  /// reference's toolbar fields, among [buttons] of the page's own.
+  Widget _toolbarSearchField(Key key, String section, {int buttons = 1}) =>
+      Builder(
+        builder: (context) => SizedBox(
+          width: DesktopWindowButtonRoom.searchWidth(context, buttons: buttons),
+          child: AppSearchField(
+            key: key,
+            controller: _searchController,
+            focusNode: _searchFocusNode,
+            compact: true,
+            hintText: context.l10n.libraryFindIn(section),
+            clearTooltip: context.l10n.dialogClear,
+            samplesBackdrop: false,
+            onChanged: _onSearchChanged,
+            onClear: _clearSearch,
+          ),
+        ),
+      );
 
   void _resetLibraryPaging() {
     _pageRefresh++;
@@ -1631,12 +1661,16 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           onPressed: () => _showCreatePlaylistDialog(context),
                         ),
                       ],
+                      if (showSearchField &&
+                          _songsTableOffered(context, historyFilterMode))
+                        _songsViewSwitch(context),
                       if (showSearchField && toolbarSearch)
                         _toolbarSearchField(
                           const ValueKey('library-toolbar-search'),
                           widget.librarySection == 'playlists'
                               ? context.l10n.searchPlaylists
                               : context.l10n.searchSongs,
+                          buttons: 2,
                         )
                       else if (showSearchField)
                         _buildSearchAction(),

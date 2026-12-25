@@ -203,6 +203,9 @@ void main() {
     debugDesktopPlatformOverride = true;
     debugDesktopTitleBarInContentOverride = false;
     desktopSidebarCollapsed.value = false;
+    desktopSidebarIcons.value = false;
+    desktopSidebarWidthChoice.value = null;
+    desktopSidebarDrawerOpen.value = false;
     desktopSidebarLink.value = null;
     desktopPlayerDismissed.value = false;
     desktopPlayerTucked.value = false;
@@ -215,6 +218,9 @@ void main() {
     debugDesktopPlatformOverride = null;
     debugDesktopTitleBarInContentOverride = null;
     desktopSidebarCollapsed.value = false;
+    desktopSidebarIcons.value = false;
+    desktopSidebarWidthChoice.value = null;
+    desktopSidebarDrawerOpen.value = false;
     desktopSidebarLink.value = null;
     desktopPlayerDismissed.value = false;
   });
@@ -3608,19 +3614,12 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('sidebar stays in narrow windows and ignores the shortcut', (
-      tester,
-    ) async {
+    testWidgets('the sidebar stays whole at 820 px, whatever the Material '
+        'rail does', (tester) async {
       await pumpShell(tester, mornye: true, width: 820);
       desktopSidebarCollapsed.value = true;
       await tester.pumpAndSettle();
 
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is AppIcon && w.icon == CupertinoIcons.sidebar_left,
-        ),
-        findsNothing,
-      );
       expect(
         tester.getSize(find.byType(DesktopSidebar)).width,
         DesktopSidebar.width,
@@ -3631,6 +3630,183 @@ void main() {
       );
     });
 
+    testWidgets('its button folds the sidebar to icons and back', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1200,
+        libraryLinks: _libraryLinks,
+      );
+      final toggle = find.byKey(const ValueKey('desktop-sidebar-toggle'));
+      final content = find.byKey(const ValueKey('desktop-content'));
+      final home = find.descendant(
+        of: find.byType(DesktopSidebar),
+        matching: find.text('home'),
+      );
+      expect(home, findsOneWidget);
+
+      await tester.tap(toggle);
+      // No row may be squeezed on the way.
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpAndSettle();
+      final icons = DesktopSidebar.iconsWidth(tester.element(toggle));
+      expect(desktopSidebarIcons.value, isTrue);
+      expect(tester.getRect(content).left, icons);
+      expect(home, findsNothing);
+      expect(findByTooltip('Ada Lovelace'), findsOneWidget);
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(content).left, DesktopSidebar.width);
+      expect(home, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final direction in TextDirection.values) {
+      testWidgets('its edge drags it wider and down to icons '
+          '(${direction.name})', (tester) async {
+        await pumpShell(
+          tester,
+          mornye: true,
+          width: 1200,
+          direction: direction,
+        );
+        final edge = find.byKey(const ValueKey('desktop-sidebar-edge'));
+        final forward = direction == TextDirection.ltr ? 1.0 : -1.0;
+        double width() => tester
+            .getSize(
+              find.ancestor(of: edge, matching: find.byType(SizedBox)).first,
+            )
+            .width;
+        Future<void> drag(double by) async {
+          final pointer = await tester.startGesture(
+            tester.getCenter(edge),
+            kind: PointerDeviceKind.mouse,
+          );
+          for (var step = 0; step < 10; step++) {
+            await pointer.moveBy(Offset(by * forward / 10, 0));
+            await tester.pump();
+            expect(tester.takeException(), isNull);
+          }
+          await pointer.up();
+          await tester.pumpAndSettle();
+        }
+
+        await drag(60);
+        expect(width(), greaterThan(DesktopSidebar.width + 30));
+        await drag(400);
+        expect(width(), DesktopSidebar.widestWidth);
+        final chosen = await SharedPreferences.getInstance();
+        expect(
+          chosen.getDouble('desktop_sidebar_width'),
+          DesktopSidebar.widestWidth,
+        );
+        await drag(-400);
+        expect(desktopSidebarIcons.value, isTrue);
+        expect(width(), DesktopSidebar.iconsWidth(tester.element(edge)));
+      });
+    }
+
+    testWidgets('a narrow window opens the sidebar over the page, and a '
+        'choice closes it', (tester) async {
+      final opened = <String>[];
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 420,
+        libraryLinks: _libraryLinks,
+        onOpenLibraryLink: opened.add,
+      );
+      final content = find.byKey(const ValueKey('desktop-content'));
+      final open = find.byKey(const ValueKey('desktop-sidebar-open'));
+      final scrim = find.byKey(const ValueKey('desktop-sidebar-scrim'));
+      expect(tester.getRect(content).left, 0);
+      expect(tester.getRect(content).width, 420);
+
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(find.byType(DesktopSidebar), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DesktopSidebar),
+          matching: find.text(_libraryLinks.first.label),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(opened, [_libraryLinks.first.id]);
+      expect(desktopSidebarDrawerOpen.value, isFalse);
+      expect(scrim.hitTestable(), findsNothing);
+
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(410, 300));
+      await tester.pumpAndSettle();
+      expect(desktopSidebarDrawerOpen.value, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('small windows', () {
+    for (final mornye in [false, true]) {
+      final style = mornye ? 'Mornye' : 'Material';
+
+      testWidgets('$style keeps the pages of a narrow window in reach', (
+        tester,
+      ) async {
+        await pumpShell(tester, mornye: mornye, width: 420);
+        final bar = find.byKey(const ValueKey('desktop-narrow-navigation'));
+        expect(bar, findsOneWidget);
+        expect(find.byType(DesktopNavigationRail), findsNothing);
+        await tester.tap(
+          mornye
+              ? find.descendant(of: bar, matching: find.text('library'))
+              : findByTooltip('library'),
+        );
+        await tester.pump();
+        expect(selections, [ShellTab.library]);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('$style shows the player alone in a low window', (
+        tester,
+      ) async {
+        await pumpShell(tester, mornye: mornye, width: 1000);
+        final low = find.byKey(const ValueKey('desktop-low-window-player'));
+        final page = tester.state(find.byType(Navigator).first);
+        expect(low, findsNothing);
+
+        tester.view.physicalSize = const Size(1000, 330);
+        await tester.pumpAndSettle();
+        expect(low, findsOneWidget);
+        expect(find.text('content').hitTestable(), findsNothing);
+        expect(find.text(_track.title).hitTestable(), findsOneWidget);
+
+        tester.view.physicalSize = const Size(1000, 640);
+        await tester.pumpAndSettle();
+        expect(low, findsNothing);
+        expect(find.text('content').hitTestable(), findsOneWidget);
+        expect(tester.state(find.byType(Navigator).first), same(page));
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('$style keeps the page in a low window with no song', (
+        tester,
+      ) async {
+        await pumpShell(tester, mornye: mornye, width: 1000, item: null);
+        tester.view.physicalSize = const Size(1000, 330);
+        await tester.pumpAndSettle();
+        expect(find.text('content').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('Mornye shell at the smallest window of before', () {
     // The smallest window, 800 px wide, at three Interface sizes: 800,
     // 667 and 615 dp.
     for (final (size, sidebar) in [(1.0, 208.0), (1.2, 174.67), (1.3, 160.0)]) {
@@ -3793,8 +3969,8 @@ void main() {
 
     for (final mornye in [false, true]) {
       testWidgets(
-        'the sidebar command ${mornye ? 'rests in Mornye' : 'folds '
-                  'the Material rail'}',
+        'the sidebar command folds the ${mornye ? 'Mornye sidebar' : 'rail'} '
+        'alone',
         (tester) async {
           SharedPreferences.setMockInitialValues({});
           desktopSidebarCollapsed.value = false;
@@ -3805,8 +3981,9 @@ void main() {
             const DesktopCommandIntent(DesktopCommand.toggleSidebar),
           );
           await tester.pump();
-          // Mornye's sidebar always shows; the rail's own choice stays.
+          // Each style remembers its own choice.
           expect(desktopSidebarCollapsed.value, !mornye);
+          expect(desktopSidebarIcons.value, mornye);
           await tester.pumpWidget(const SizedBox());
         },
       );

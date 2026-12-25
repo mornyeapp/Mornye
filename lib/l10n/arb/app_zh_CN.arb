@@ -9519,6 +9519,8 @@
   "desktopTitleBarAlways": "始终",
   "desktopPlayerExpanded": "播放器始终保持展开",
   "desktopPlayerExpandedHint": "底部的播放器始终显示控制按钮，滚动页面时也不会收起",
+  "librarySongsShowCovers": "显示封面",
+  "librarySongsShowTable": "以表格显示",
   "searchPasteLink": "粘贴链接",
   "searchImportList": "导入列表",
   "searchTryProvider": "试试 {name}",

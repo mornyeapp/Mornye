@@ -9407,6 +9407,8 @@
   "desktopTitleBarAlways": "Toujours",
   "desktopPlayerExpanded": "Garder le lecteur déployé",
   "desktopPlayerExpandedHint": "Le lecteur en bas de la fenêtre affiche toujours ses commandes, même pendant le défilement",
+  "librarySongsShowCovers": "Afficher les pochettes",
+  "librarySongsShowTable": "Afficher en tableau",
   "searchPasteLink": "Coller un lien",
   "searchImportList": "Importer une liste",
   "searchTryProvider": "Essayer {name}",

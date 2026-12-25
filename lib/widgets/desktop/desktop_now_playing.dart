@@ -312,6 +312,30 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   static double _besideWindowButtons(double room, double edge) =>
       room > 0 ? room + 8 : edge;
 
+  static double _volumeEnd(BuildContext context) => _besideWindowButtons(
+    DesktopWindowButtonRoom.trailingOf(context),
+    DesktopNowPlaying._volumeEnd(context.isMornye),
+  );
+
+  /// The volume's width: what a narrow window leaves of it beside the close
+  /// button, or 0 where the slider would be too short to set.
+  static double _volumeWidth(BuildContext context) {
+    final mornye = context.isMornye;
+    final start =
+        (desktopTitleBarInContentFor(context)
+            ? desktopWindowControlsWidthFor(context) + 23
+            : _besideWindowButtons(
+                DesktopWindowButtonRoom.leadingOf(context),
+                DesktopNowPlaying._controlsStart,
+              )) +
+        (mornye ? 75 : 48);
+    final room =
+        MediaQuery.sizeOf(context).width - start - 12 - _volumeEnd(context);
+    return room < (mornye ? 120 : 190)
+        ? 0
+        : math.min(room, DesktopNowPlaying._volumeWidth(mornye));
+  }
+
   static Widget _closeButton(BuildContext context, bool mornye) => _RoundButton(
     key: const ValueKey('desktop-now-playing-close'),
     tooltip: desktopTooltip(
@@ -472,21 +496,29 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                     )
                   : _closeButton(context, mornye),
             ),
-            PositionedDirectional(
-              top: _controlsTop(context),
-              end: _besideWindowButtons(
-                DesktopWindowButtonRoom.trailingOf(context),
-                DesktopNowPlaying._volumeEnd(mornye),
-              ),
-              width: DesktopNowPlaying._volumeWidth(mornye),
-              child: _Capsule(
-                child: PlayerVolumeControl(
-                  foreground: mornye ? Colors.white : colorScheme.onSurface,
-                  compact: mornye,
-                  // No room above the title bar row for the level.
-                  levelBelow: true,
-                ),
-              ),
+            // Reads the window's width on its own, so a resize leaves the
+            // rest of the page built.
+            Builder(
+              builder: (context) {
+                final width = _volumeWidth(context);
+                return PositionedDirectional(
+                  top: _controlsTop(context),
+                  end: _volumeEnd(context),
+                  width: width,
+                  child: width == 0
+                      ? const SizedBox.shrink()
+                      : _Capsule(
+                          child: PlayerVolumeControl(
+                            foreground: mornye
+                                ? Colors.white
+                                : colorScheme.onSurface,
+                            compact: mornye,
+                            // No room above the title bar row for the level.
+                            levelBelow: true,
+                          ),
+                        ),
+                );
+              },
             ),
             PositionedDirectional(
               bottom: mornye ? 11 : 20,
@@ -600,8 +632,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        // A Material window too small for both panes shows one at a time.
-        final single = !mornye && !_holdsBothPanes(constraints.biggest);
+        // A window too small for both panes shows one at a time.
+        final single = mornye
+            ? constraints.maxWidth < desktopNarrowBreakpoint
+            : !_holdsBothPanes(constraints.biggest);
         final panel = chosen ?? (single ? null : resting);
         _publishShown(panel);
         // Opening follows the inspector's motion; closing matches its exit
@@ -663,6 +697,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   /// The height the page keeps under and around a Material cover.
   static const _detailsHeight = 340.0;
 
+  /// The Material panel buttons' card with its margins.
+  static const _panelButtonsWidth = 184.0;
+
   /// Whether a Material window holds the player and a panel side by side; a
   /// smaller one shows one at a time and rests on the player.
   static bool _holdsBothPanes(Size window) =>
@@ -709,7 +746,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     final mornye = context.isMornye;
     // Mornye keeps the reference app's column: 28% of the window, at least
     // 360, and beside the trailing half 20 in from each side of its own.
-    final mornyeColumn = math.max(360.0, width * 0.28);
+    final mornyeColumn = math.min(
+      math.max(360.0, width * 0.28),
+      math.max(0.0, width - 40),
+    );
     final restingColumnWidth = _columnWidthFor(
       constraints,
       _largestColumnWidth,
@@ -720,19 +760,23 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     final columnWidth = mornye
         ? lerpDouble(
             mornyeColumn,
-            math.min(mornyeColumn, width / 2 - 40),
+            single ? mornyeColumn : math.min(mornyeColumn, width / 2 - 40),
             size,
           )!
         : lerpDouble(restingColumnWidth, openColumnWidth, size)!;
     // A narrow window gives the panel less, never the column's margins.
-    final leading = mornye
+    final leading = single
+        ? (mornye ? 0.0 : 48.0)
+        : mornye
         ? width / 2
-        : single
-        ? 48.0
         : math.max(width * 5 / 11, openColumnWidth + 48);
     final centerX = single
         ? width / 2
         : lerpDouble(width / 2, leading / 2, progress)!;
+    // Without room at its side the panel buttons stand under the transport,
+    // which moves up a little for them.
+    final overButtons =
+        !mornye && single && (width - columnWidth) / 2 < _panelButtonsWidth;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     // Whole device pixels, so the fading lyrics never land between pixels
     // and shimmer as they slide.
@@ -743,8 +787,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
         Positioned.directional(
           textDirection: Directionality.of(context),
           start: centerX - columnWidth / 2,
-          top: 0,
-          bottom: 0,
+          top: overButtons ? 40 : 0,
+          bottom: overButtons ? 32 : 0,
           width: columnWidth,
           child: IgnorePointer(
             ignoring: single && size >= 0.5,

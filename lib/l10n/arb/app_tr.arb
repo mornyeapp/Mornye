@@ -9568,6 +9568,8 @@
   "desktopTitleBarAlways": "Her zaman",
   "desktopPlayerExpanded": "Oynatıcıyı her zaman geniş tut",
   "desktopPlayerExpandedHint": "Alttaki oynatıcı, sayfayı kaydırırken de denetimlerini her zaman gösterir",
+  "librarySongsShowCovers": "Kapakları göster",
+  "librarySongsShowTable": "Tablo olarak göster",
   "searchPasteLink": "Bağlantı yapıştır",
   "searchImportList": "Liste içe aktar",
   "searchTryProvider": "{name} ile dene",

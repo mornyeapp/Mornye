@@ -9609,6 +9609,8 @@
   "desktopTitleBarAlways": "Siempre",
   "desktopPlayerExpanded": "Mantener el reproductor desplegado",
   "desktopPlayerExpandedHint": "El reproductor de la parte inferior muestra siempre sus controles, también al desplazarte",
+  "librarySongsShowCovers": "Mostrar portadas",
+  "librarySongsShowTable": "Mostrar como tabla",
   "searchPasteLink": "Pegar un enlace",
   "searchImportList": "Importar una lista",
   "searchTryProvider": "Probar con {name}",

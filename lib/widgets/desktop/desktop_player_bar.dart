@@ -21,6 +21,7 @@ import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/cover_palette.dart' show CoverSourceColorBuilder;
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
@@ -188,11 +189,16 @@ void _toggleNowPlaying() =>
 /// The Mornye capsule: shuffle, transport and repeat, the center display,
 /// then downloads, lyrics, Up Next and a volume button whose slider opens in
 /// a popover. Its buttons take macOS
-/// toolbar sizes rather than touch sizes.
+/// toolbar sizes rather than touch sizes. A narrow window keeps the track
+/// and the transport, as on a phone; the cover opens the rest.
 class _MornyePlayerBar extends StatelessWidget {
   const _MornyePlayerBar({required this.mediaItem});
 
   final MediaItem? mediaItem;
+
+  /// The capsule's width below which its display would have no room beside
+  /// every control.
+  static const double _compactWidth = 440;
 
   @override
   Widget build(BuildContext context) {
@@ -217,31 +223,42 @@ class _MornyePlayerBar extends StatelessWidget {
           child: Padding(
             // Shuffle starts 17 pt from the capsule's edge.
             padding: const EdgeInsetsDirectional.fromSTEB(11, 4, 8, 4),
-            child: Row(
-              children: [
-                _KindStepButton(
-                  next: false,
-                  enabled: loaded,
-                  song: _MornyeModeButton(
-                    mode: PlayerPlaybackMode.shuffle,
-                    enabled: loaded,
-                  ),
-                ),
-                _Transport(enabled: loaded),
-                _KindStepButton(
-                  next: true,
-                  enabled: loaded,
-                  song: _MornyeModeButton(
-                    mode: PlayerPlaybackMode.repeat,
-                    enabled: loaded,
-                  ),
-                ),
-                // The artwork starts 17.5 pt after repeat.
-                const SizedBox(width: 11),
-                Expanded(child: _MornyeLcd(mediaItem: mediaItem)),
-                const SizedBox(width: 8),
-                _TrailingControls(enabled: loaded),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) =>
+                  constraints.maxWidth < _compactWidth - 19
+                  ? Row(
+                      children: [
+                        Expanded(child: _MornyeLcd(mediaItem: mediaItem)),
+                        const SizedBox(width: 8),
+                        _Transport(enabled: loaded),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        _KindStepButton(
+                          next: false,
+                          enabled: loaded,
+                          song: _MornyeModeButton(
+                            mode: PlayerPlaybackMode.shuffle,
+                            enabled: loaded,
+                          ),
+                        ),
+                        _Transport(enabled: loaded),
+                        _KindStepButton(
+                          next: true,
+                          enabled: loaded,
+                          song: _MornyeModeButton(
+                            mode: PlayerPlaybackMode.repeat,
+                            enabled: loaded,
+                          ),
+                        ),
+                        // The artwork starts 17.5 pt after repeat.
+                        const SizedBox(width: 11),
+                        Expanded(child: _MornyeLcd(mediaItem: mediaItem)),
+                        const SizedBox(width: 8),
+                        _TrailingControls(enabled: loaded),
+                      ],
+                    ),
             ),
           ),
         ),

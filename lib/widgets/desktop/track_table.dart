@@ -823,7 +823,6 @@ class _SliverTrackTableState extends State<SliverTrackTable>
     final trailing = _hasTrailing ? widget.trailingWidth : TrackTableLayout.gap;
     if (preferences == null) {
       if (widget.libraryLayout) return _buildLibraryTable(const {});
-      if (context.isMornye) return _buildPlainTable(widget.columns);
       return SliverLayoutInfoBuilder<double>(
         select: (constraints) => constraints.crossAxisExtent,
         builder: (context, extent) =>
@@ -837,10 +836,7 @@ class _SliverTrackTableState extends State<SliverTrackTable>
         return SliverLayoutInfoBuilder<double>(
           select: (constraints) => constraints.crossAxisExtent,
           builder: (context, extent) {
-            final mornye = context.isMornye;
-            final columns = mornye
-                ? widget.columns
-                : _shownColumns(context, extent, trailing);
+            final columns = _shownColumns(context, extent, trailing);
             return _buildPlainTable(
               columns,
               _TableWidths.plain(
@@ -849,7 +845,7 @@ class _SliverTrackTableState extends State<SliverTrackTable>
                 extent,
                 preferred,
                 trailing: trailing,
-                titleMinimum: mornye ? 112 : _titleMinimum(context),
+                titleMinimum: context.isMornye ? 112 : _titleMinimum(context),
               ),
             );
           },
@@ -881,7 +877,11 @@ class _SliverTrackTableState extends State<SliverTrackTable>
         });
   }
 
-  /// The columns a Material table of [extent] shows: it drops Genre, Quality,
+  /// A Mornye table keeps every column, but in a pane narrower than this
+  /// they would leave the title no room.
+  static const double _mornyeNarrowExtent = 520;
+
+  /// The columns a table of [extent] shows: it drops Genre, Quality,
   /// Album and then Artist until each text column's share reaches its
   /// narrowest width, so the title is never the one cut short.
   List<TrackTableColumn> _shownColumns(
@@ -889,9 +889,11 @@ class _SliverTrackTableState extends State<SliverTrackTable>
     double extent,
     double trailing,
   ) {
-    final titleMinimum = _titleMinimum(context);
+    final mornye = context.isMornye;
+    if (mornye && extent >= _mornyeNarrowExtent) return widget.columns;
+    final titleMinimum = mornye ? 160.0 : _titleMinimum(context);
     final columns = [...widget.columns];
-    if (_oneArtist ??= _namesOneArtist()) {
+    if (!mornye && (_oneArtist ??= _namesOneArtist())) {
       columns.remove(TrackTableColumn.artist);
     }
     bool fits() {
@@ -3107,13 +3109,20 @@ class _LibraryRowViewState extends State<_LibraryRowView> {
       label: [row.title, ?row.artist].join(', '),
       child: DesktopContextMenuRegion(
         onContextMenu: onContextMenu,
-        child: ColoredBox(
-          color: selected
-              ? desktopRowSelectionColor(scheme, focused: focused)
-              : widget.index.isOdd
-              ? _libraryStripeColor(scheme)
-              : Colors.transparent,
-          // No hover or press fill: a click marks the row instead.
+        // The row under the pointer lights up at once, on either stripe; a
+        // press has no fill, a click marks the row instead.
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _hovered,
+          builder: (context, hovered, line) => ColoredBox(
+            color: selected
+                ? desktopRowSelectionColor(scheme, focused: focused)
+                : hovered
+                ? scheme.onSurface.withValues(alpha: 0.13)
+                : widget.index.isOdd
+                ? _libraryStripeColor(scheme)
+                : Colors.transparent,
+            child: line,
+          ),
           child: InkWell(
             onTap: widget.onTap,
             onHover: (hovered) => _hovered.value = hovered,

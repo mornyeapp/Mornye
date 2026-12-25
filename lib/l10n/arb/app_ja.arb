@@ -9266,6 +9266,8 @@
   "desktopTitleBarAlways": "常に隠す",
   "desktopPlayerExpanded": "プレーヤーを常に広げておく",
   "desktopPlayerExpandedHint": "下部のプレーヤーに、スクロール中も常に操作ボタンを表示します",
+  "librarySongsShowCovers": "ジャケットを表示",
+  "librarySongsShowTable": "表で表示",
   "searchPasteLink": "リンクを貼り付け",
   "searchImportList": "リストを読み込む",
   "searchTryProvider": "{name}で試す",

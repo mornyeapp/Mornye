@@ -9597,6 +9597,8 @@
   "desktopTitleBarAlways": "Завжди",
   "desktopPlayerExpanded": "Завжди тримати програвач розгорнутим",
   "desktopPlayerExpandedHint": "Програвач унизу завжди показує елементи керування, навіть під час прокручування",
+  "librarySongsShowCovers": "Показати обкладинки",
+  "librarySongsShowTable": "Показати таблицею",
   "searchPasteLink": "Вставити посилання",
   "searchImportList": "Імпортувати список",
   "searchTryProvider": "Шукати через {name}",

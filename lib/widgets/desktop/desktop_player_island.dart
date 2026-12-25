@@ -226,8 +226,14 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
   /// place, or by the choice in Appearance.
   bool get _stays => _assistive || _kept;
 
+  /// Below this pane the title would have no room beside three buttons, so
+  /// the island rests tucked in, as a phone's player is.
+  static const double _narrowPane = 460;
+
   bool get _tucks =>
-      desktopPlayerTucked.value && widget.mediaItem != null && !_stays;
+      (desktopPlayerTucked.value || (_pane ?? double.infinity) < _narrowPane) &&
+      widget.mediaItem != null &&
+      !_stays;
 
   @override
   void initState() {
@@ -427,7 +433,13 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
             final metrics = _IslandMetrics(pane);
             final fit = metrics.fit(kind, live: live);
             final last = _pane;
+            final tucked = _tucks;
             _pane = pane;
+            if (_tucks != tucked) {
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _followTuck(),
+              );
+            }
             final motion = last != null && (pane - last).abs() >= _paneJump
                 ? AppMotion.surface(context)
                 : const AppMotionSpec(Duration.zero, Curves.linear);

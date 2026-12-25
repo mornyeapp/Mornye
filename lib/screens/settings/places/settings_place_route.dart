@@ -17,10 +17,24 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Whether an open place stands beside the navigation, with its picture at
-/// the side of its options: a computer, and a tablet on its side.
-bool settingsPlaceBeside(BuildContext context) =>
-    isDesktopPlatform ||
-    useMaterialNavigationRailForWidth(MediaQuery.widthOf(context));
+/// the side of its options: a computer with room for both, and a tablet on
+/// its side.
+bool settingsPlaceBeside(BuildContext context) {
+  final width = MediaQuery.widthOf(context);
+  return isDesktopPlatform
+      ? width >= _computerBesideWidth
+      : useMaterialNavigationRailForWidth(width);
+}
+
+/// The narrowest pane of a computer that holds a picture beside its options.
+const _computerBesideWidth = 480.0;
+
+/// Where a place opens: over the bar at the bottom of a phone or an upright
+/// tablet, and in the pane beside a rail or on a computer.
+NavigatorState settingsPlaceNavigator(BuildContext context) => Navigator.of(
+  context,
+  rootNavigator: !isDesktopPlatform && !settingsPlaceBeside(context),
+);
 
 /// The tiles, which a place grows out of and goes back to.
 abstract interface class PlaceTiles {
@@ -51,11 +65,7 @@ Future<void> openSettingsPlace(
     target: target,
     tiles: tiles,
   );
-  // A place covers the bar at the bottom; beside a rail it stays in the pane.
-  final navigator = Navigator.of(
-    context,
-    rootNavigator: !settingsPlaceBeside(context),
-  );
+  final navigator = settingsPlaceNavigator(context);
   final closed = instead
       ? navigator.pushReplacement(route)
       : navigator.push(route);

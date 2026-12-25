@@ -11912,6 +11912,8 @@
   "desktopTitleBarAlways": "Selalu",
   "desktopPlayerExpanded": "Pemutar selalu terbuka lebar",
   "desktopPlayerExpandedHint": "Pemutar di bagian bawah selalu menampilkan kontrolnya, juga saat halaman digulir",
+  "librarySongsShowCovers": "Tampilkan sampul",
+  "librarySongsShowTable": "Tampilkan sebagai tabel",
   "searchPasteLink": "Tempel tautan",
   "searchImportList": "Impor daftar",
   "searchTryProvider": "Coba {name}",

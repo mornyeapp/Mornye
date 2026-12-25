@@ -296,15 +296,35 @@ List<ShellTab> desktopDestinationTabs({
 );
 
 const _sidebarCollapsedKey = 'desktop_sidebar_collapsed';
+const _sidebarIconsKey = 'desktop_sidebar_icons';
+const _sidebarWidthKey = 'desktop_sidebar_width';
 
 /// Whether the Material desktop rail is collapsed. Wide windows start with
 /// it expanded; the sidebar shortcut toggles it and the choice is kept.
 final desktopSidebarCollapsed = ValueNotifier<bool>(false);
 
-/// Restores the rail state [toggleDesktopSidebar] last saved.
-void restoreDesktopSidebar(SharedPreferences prefs) =>
-    desktopSidebarCollapsed.value =
-        prefs.getBool(_sidebarCollapsedKey) ?? false;
+/// Whether the Mornye sidebar shows its icons alone. The two styles keep
+/// their own choice, so changing the style never hides a list that showed.
+final desktopSidebarIcons = ValueNotifier<bool>(false);
+
+/// The width the Mornye sidebar was dragged to, or null for its own.
+final desktopSidebarWidthChoice = ValueNotifier<double?>(null);
+
+/// Whether the Mornye sidebar is open over the page of a window too narrow
+/// to show it beside the page.
+final desktopSidebarDrawerOpen = ValueNotifier<bool>(false);
+
+/// Windows narrower than this have no navigation at the side: a bar at the
+/// bottom takes its place, as on a phone.
+const double desktopNarrowBreakpoint = 560;
+
+/// Restores what [toggleDesktopSidebar], [setDesktopSidebarIcons] and
+/// [saveDesktopSidebarWidth] last saved.
+void restoreDesktopSidebar(SharedPreferences prefs) {
+  desktopSidebarCollapsed.value = prefs.getBool(_sidebarCollapsedKey) ?? false;
+  desktopSidebarIcons.value = prefs.getBool(_sidebarIconsKey) ?? false;
+  desktopSidebarWidthChoice.value = prefs.getDouble(_sidebarWidthKey);
+}
 
 /// Collapses or expands the Material rail and remembers the choice.
 void toggleDesktopSidebar() {
@@ -313,6 +333,40 @@ void toggleDesktopSidebar() {
   unawaited(
     SharedPreferences.getInstance().then(
       (prefs) => prefs.setBool(_sidebarCollapsedKey, collapsed),
+    ),
+  );
+}
+
+/// Shows the Mornye sidebar's icons alone or the whole list, and remembers
+/// the choice.
+void setDesktopSidebarIcons(bool icons) {
+  if (desktopSidebarIcons.value == icons) return;
+  desktopSidebarIcons.value = icons;
+  unawaited(
+    SharedPreferences.getInstance().then(
+      (prefs) => prefs.setBool(_sidebarIconsKey, icons),
+    ),
+  );
+}
+
+/// What the sidebar button and shortcut do in the Mornye style in a window
+/// [windowWidth] wide: a narrow one opens the sidebar over the page.
+void toggleMornyeSidebar(double windowWidth) {
+  if (windowWidth < desktopNarrowBreakpoint) {
+    desktopSidebarDrawerOpen.value = !desktopSidebarDrawerOpen.value;
+  } else {
+    setDesktopSidebarIcons(!desktopSidebarIcons.value);
+  }
+}
+
+/// Remembers the width the Mornye sidebar was dragged to.
+void saveDesktopSidebarWidth() {
+  final width = desktopSidebarWidthChoice.value;
+  unawaited(
+    SharedPreferences.getInstance().then(
+      (prefs) => width == null
+          ? prefs.remove(_sidebarWidthKey)
+          : prefs.setDouble(_sidebarWidthKey, width),
     ),
   );
 }

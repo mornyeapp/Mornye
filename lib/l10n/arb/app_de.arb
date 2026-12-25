@@ -9312,6 +9312,8 @@
   "desktopTitleBarAlways": "Immer",
   "desktopPlayerExpanded": "Player immer ausgeklappt lassen",
   "desktopPlayerExpandedHint": "Der Player am unteren Rand zeigt seine Steuerelemente immer, auch beim Scrollen",
+  "librarySongsShowCovers": "Cover anzeigen",
+  "librarySongsShowTable": "Als Tabelle anzeigen",
   "searchPasteLink": "Link einfügen",
   "searchImportList": "Liste importieren",
   "searchTryProvider": "{name} versuchen",

@@ -223,7 +223,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
               title: title,
               titleTrailing: trailing,
               titleTrailingWidth: isDesktopPlatform
-                  ? SettingsSearchField.width + 8 + 56
+                  ? SettingsSearchField.widthIn(context) + 8 + 56
                   : 110,
             ),
           SliverLayoutBuilder(

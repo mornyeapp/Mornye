@@ -19,9 +19,10 @@
 #include "graphics_environment.h"
 #include "url_scheme.h"
 
-// Smallest window, in logical pixels, that the desktop layouts support.
-static constexpr gint kMinimumWidth = 800;
-static constexpr gint kMinimumHeight = 600;
+// Smallest window, in logical pixels, that the desktop layouts support: a
+// phone's width, and the height of the player alone.
+static constexpr gint kMinimumWidth = 360;
+static constexpr gint kMinimumHeight = 180;
 
 // Gap, in logical pixels, between a new mini player and the screen corner.
 static constexpr gint kMiniPlayerScreenInset = 16;

@@ -9390,6 +9390,8 @@
   "desktopTitleBarAlways": "항상",
   "desktopPlayerExpanded": "플레이어를 항상 펼쳐 두기",
   "desktopPlayerExpandedHint": "아래쪽 플레이어가 스크롤하는 동안에도 항상 제어 버튼을 표시합니다",
+  "librarySongsShowCovers": "커버 표시",
+  "librarySongsShowTable": "표로 보기",
   "searchPasteLink": "링크 붙여넣기",
   "searchImportList": "목록 가져오기",
   "searchTryProvider": "{name}에서 찾기",
