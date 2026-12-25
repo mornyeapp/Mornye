@@ -105,6 +105,7 @@ mixin LibraryTrackSelectionMixin<T extends ConsumerStatefulWidget>
     return showContextMenu(
       context,
       position: position,
+      subject: libraryTrackMenuSubject(context, items),
       groups: libraryTrackMenuGroups(
         context,
         ref,
@@ -139,6 +140,7 @@ mixin LibraryTrackSelectionMixin<T extends ConsumerStatefulWidget>
         onClose: exitSelectionMode,
       ),
       selectedCount: items.length,
+      covers: menuCoversOf(items),
       allSelected: allSelected,
       onClose: exitSelectionMode,
       onToggleSelectAll: allSelected ? exitSelectionMode : selectVisibleTracks,
@@ -193,6 +195,7 @@ class LibraryTrackSelectionBar extends StatelessWidget {
     this.flacEligibleCount = 0,
     this.onQueueFlac,
     this.playbackActions,
+    this.covers = const [],
     this.albumDelete = false,
   });
 
@@ -212,6 +215,9 @@ class LibraryTrackSelectionBar extends StatelessWidget {
   final int flacEligibleCount;
   final VoidCallback? onQueueFlac;
   final Widget? playbackActions;
+
+  /// Covers of the selected songs, for the menu under More.
+  final List<String> covers;
 
   /// Album pages keep delete the full-width button on desktop too, with the
   /// downloaded album labels.
@@ -323,6 +329,7 @@ class LibraryTrackSelectionBar extends StatelessWidget {
       onClose: onClose,
       onToggleSelectAll: onToggleSelectAll,
       bottomPadding: bottomPadding,
+      covers: covers,
       children: [
         ?playbackActions,
         if (!phone && playbackActions != null)

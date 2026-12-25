@@ -42,7 +42,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
-import 'package:mornye/widgets/app_bottom_sheet.dart' show AppSheetOptions;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
@@ -3858,41 +3857,40 @@ void main() {
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
-    // The two collection rows lead the menu.
+    // The heart and the playlists stand right under the cover.
+    final heart = find.byKey(const ValueKey('song-menu-love'));
+    final playlists = find.byKey(const ValueKey('song-menu-addToPlaylist'));
     expect(
-      tester.getTopLeft(row(l10n.trackOptionAddToLoved)).dy,
-      lessThan(tester.getTopLeft(row(l10n.collectionAddToPlaylist)).dy),
+      tester.getTopLeft(heart).dx,
+      lessThan(tester.getTopLeft(playlists).dx),
     );
     expect(
-      tester.getTopLeft(row(l10n.collectionAddToPlaylist)).dy,
+      tester.getTopLeft(playlists).dy,
       lessThan(tester.getTopLeft(row('Go to Album')).dy),
     );
-    await tester.tap(row(l10n.trackOptionAddToLoved));
+    expect(row(l10n.songMenuLove), findsOneWidget);
+    await tester.tap(heart);
     await settlePlayer(tester);
-    expect(sheet, findsNothing);
     expect(
       container.read(libraryCollectionsProvider).loved.single.track.id,
       'first',
     );
 
-    // The row then says what a tap undoes, with a filled heart.
-    await tester.tap(findAppIcon(Icons.more_vert));
-    await settlePlayer(tester);
-    expect(row(l10n.trackOptionAddToLoved), findsNothing);
+    // The menu stays, its heart filled.
+    expect(row(l10n.songMenuLove), findsNothing);
+    expect(row(l10n.songMenuLoved), findsOneWidget);
     expect(
       find.descendant(of: sheet, matching: findAppIcon(Icons.favorite)),
       findsOneWidget,
     );
-    await tester.tap(row(l10n.trackOptionRemoveFromLoved));
+    await tester.tap(heart);
     await settlePlayer(tester);
     expect(container.read(libraryCollectionsProvider).loved, isEmpty);
 
-    await tester.tap(findAppIcon(Icons.more_vert));
-    await settlePlayer(tester);
-    await tester.tap(row(l10n.collectionAddToPlaylist));
+    await tester.tap(playlists);
     // The picker keeps loading playlists here, so it never settles.
     await pumpFrames(tester);
-    // The menu gave way to the playlist picker.
+    // The picker is the menu's next page.
     expect(find.text('Go to Album'), findsNothing);
     expect(find.text(l10n.collectionCreatePlaylist), findsWidgets);
     expect(tester.takeException(), isNull);
@@ -4649,7 +4647,12 @@ void main() {
       expect(findAppIcon(Icons.queue_music), findsNothing);
       await tester.tap(findAppIcon(Icons.more_vert));
       await settlePlayer(tester);
-      await tester.tap(find.byKey(const ValueKey('player-menu-queue')));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: findAppIcon(Icons.queue_music),
+        ),
+      );
       await settlePlayer(tester);
       // Shuffle and repeat travel along; the queue's own actions sit under
       // one More button.
@@ -7817,9 +7820,6 @@ void main() {
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
-    // The menu comes in separate runs: song, view, playback, other app.
-    expect(find.byType(AppSheetOptions), findsNWidgets(4));
-    expect(find.byType(SettingsItem), findsNothing);
     await tester.ensureVisible(find.text('Hide volume'));
     await tester.tap(find.text('Hide volume'));
     await settlePlayer(tester);

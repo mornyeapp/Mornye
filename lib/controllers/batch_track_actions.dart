@@ -14,6 +14,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/replaygain_service.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
+import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/lyrics_metadata_helper.dart';
@@ -161,6 +162,7 @@ Future<void> showBatchConvertSheet(
       confirmLabel: sheetConfirmLabel,
       sourceBitDepth: conversionSourceMaximum(sourceBitDepths),
       sourceSampleRate: conversionSourceMaximum(sourceSampleRates),
+      sources: ConversionSource.allOf(selectedItems),
       onConvert:
           (format, bitrate, losslessQuality, losslessProcessing, keepOriginal) {
             didStartConversion = true;

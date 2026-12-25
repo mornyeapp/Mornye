@@ -124,10 +124,14 @@ class SongActionSheet extends StatelessWidget {
     super.key,
     required this.header,
     required this.groups,
+    this.lead = const [],
     this.scrollController,
   });
 
   final Widget header;
+
+  /// What stands over the groups and scrolls with them, such as buttons.
+  final List<Widget> lead;
   final List<List<Widget>> groups;
   final ScrollController? scrollController;
 
@@ -148,6 +152,7 @@ class SongActionSheet extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  ...lead,
                   for (final (index, rows) in groups.indexed) ...[
                     if (index > 0) SizedBox(height: tokens.gapSm),
                     SettingsGroup(connected: true, children: rows),

@@ -32,6 +32,7 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
 /// What the transcript of [media] is stored and found under.
 TranscriptItem transcriptItemOf(MediaItem media) => (
@@ -547,6 +548,12 @@ class _TranscriptOptionsButtonState
           context: buttonContext,
           preferAbove: true,
           fallbackAnchor: anchor,
+          subject: MenuSubject(
+            title: media.title,
+            subtitle: media.artist,
+            art: media.artUri?.toString(),
+            icon: Icons.podcasts,
+          ),
           items: [
             for (final group in groups)
               for (final (value, label, icon, destructive) in group)

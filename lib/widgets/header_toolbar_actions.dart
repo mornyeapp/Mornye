@@ -83,11 +83,13 @@ class HeaderShareMore extends StatelessWidget {
 ///
 /// [choiceTitle] says the rows are one choice of several, such as a sort
 /// order: a Material phone asks it with the choice sheet under that title.
+/// [subject] is what the menu is about, over the rows on a Material phone.
 Future<bool> showHeaderMenu(
   BuildContext button, {
   required List<List<ContextMenuAction>> groups,
   List<ContextMenuAction> quickActions = const [],
   String? choiceTitle,
+  MenuSubject? subject,
 }) async {
   if (choiceTitle != null && materialPhoneLayout(button)) {
     final choices = [for (final group in groups) ...group];
@@ -117,6 +119,7 @@ Future<bool> showHeaderMenu(
     roundControl: true,
     quickActions: quickActions,
     groups: groups,
+    subject: subject,
   );
 }
 

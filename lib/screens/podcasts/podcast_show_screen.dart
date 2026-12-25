@@ -714,16 +714,33 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     final website = show.link;
     await showHeaderMenu(
       button,
+      subject: MenuSubject(
+        title: show.title,
+        subtitle: show.author,
+        art: show.imageUrl,
+        icon: Icons.podcasts,
+      ),
       groups: [
         [
           ContextMenuAction(
             icon: Icons.sort,
             label: l10n.podcastSort,
+            kind: MenuKind.hostedValue,
+            value: switch (_sortOf(show)) {
+              PodcastEpisodeSort.newest => l10n.podcastSortNewest,
+              PodcastEpisodeSort.oldest => l10n.podcastSortOldest,
+            },
             onSelected: () => _showSortMenu(button, show),
           ),
           ContextMenuAction(
             icon: Icons.filter_list,
             label: l10n.podcastFilter,
+            kind: MenuKind.hostedValue,
+            value: switch (_filter) {
+              PodcastEpisodeFilter.all => l10n.podcastFilterAll,
+              PodcastEpisodeFilter.unplayed => l10n.podcastFilterUnplayed,
+              PodcastEpisodeFilter.downloaded => l10n.podcastFilterDownloaded,
+            },
             onSelected: () => _showFilterMenu(button, followed),
           ),
           ContextMenuAction(
@@ -747,6 +764,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
             ContextMenuAction(
               icon: Icons.done_all,
               label: l10n.podcastMarkAllPlayed,
+              kind: MenuKind.markPlayed,
               onSelected: () => ignorePodcastFuture(
                 ref.read(podcastActionsProvider).markAllPlayed(show.id),
               ),
@@ -757,6 +775,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
             ContextMenuAction(
               icon: Icons.open_in_new_rounded,
               label: l10n.podcastOpenWebsite,
+              kind: MenuKind.website,
               onSelected: () => ignorePodcastFuture(
                 launchUrl(
                   Uri.parse(website),
@@ -778,6 +797,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
             ContextMenuAction(
               icon: Icons.remove_circle_outline,
               label: l10n.podcastUnfollow,
+              kind: MenuKind.asks,
               destructive: true,
               onSelected: () => _confirmUnfollow(show),
             ),
@@ -786,11 +806,13 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     );
   }
 
+  PodcastEpisodeSort _sortOf(PodcastShow show) =>
+      ref.read(podcastEpisodeSortsProvider)[show.id] ?? podcastOwnSort(show);
+
   Future<void> _showSortMenu(BuildContext button, PodcastShow show) async {
     if (!button.mounted) return;
     final l10n = context.l10n;
-    final sort =
-        ref.read(podcastEpisodeSortsProvider)[show.id] ?? podcastOwnSort(show);
+    final sort = _sortOf(show);
     void pick(PodcastEpisodeSort sort) =>
         ref.read(podcastEpisodeSortsProvider.notifier).setSort(show, sort);
     await showHeaderMenu(

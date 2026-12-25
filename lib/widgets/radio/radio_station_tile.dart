@@ -283,7 +283,28 @@ Future<void> showRadioStationMenu(
   bool inRecents = false,
 }) {
   final l10n = context.l10n;
-  final favorite = ref.read(radioProvider).isFavorite(station.id);
+  // The phone's sheet stays open for the heart, whose own ref outlives a
+  // tile that leaves the favorites.
+  final phone = materialPhoneLayout(context);
+  ContextMenuAction favoriteAction(bool favorite, [WidgetRef? sheet]) =>
+      ContextMenuAction(
+        icon: favorite ? Icons.favorite : Icons.favorite_border,
+        label: favorite ? l10n.radioRemoveFavorite : l10n.radioAddFavorite,
+        checked: favorite,
+        kind: MenuKind.love,
+        stays: phone,
+        live: !phone
+            ? null
+            : (sheet) => favoriteAction(
+                sheet.watch(
+                  radioProvider.select((radio) => radio.isFavorite(station.id)),
+                ),
+                sheet,
+              ),
+        onSelected: () => sheet == null
+            ? toggleRadioFavorite(context, ref, station)
+            : sheet.read(radioProvider.notifier).toggleFavorite(station),
+      );
   final website = Uri.tryParse(station.homepage.trim());
   final hasWebsite =
       website != null &&
@@ -294,18 +315,22 @@ Future<void> showRadioStationMenu(
     position: position,
     origin: position,
     title: station.name,
+    subject: MenuSubject(
+      title: station.name,
+      picture: RadioStationArtwork(
+        station: station,
+        size: 84,
+        borderRadius: BorderRadius.zero,
+      ),
+    ),
     groups: [
       [
-        ContextMenuAction(
-          icon: favorite ? Icons.favorite : Icons.favorite_border,
-          label: favorite ? l10n.radioRemoveFavorite : l10n.radioAddFavorite,
-          checked: favorite,
-          onSelected: () => toggleRadioFavorite(context, ref, station),
-        ),
+        favoriteAction(ref.read(radioProvider).isFavorite(station.id)),
         if (ref.read(radioProvider).stationById(station.id) != null)
           ContextMenuAction(
             icon: Icons.edit_outlined,
             label: l10n.radioRenameStation,
+            kind: MenuKind.rename,
             onSelected: () => _renameStation(context, ref, station),
           ),
       ],
@@ -313,6 +338,7 @@ Future<void> showRadioStationMenu(
         ContextMenuAction(
           icon: Icons.ios_share,
           label: l10n.radioShareStation,
+          kind: MenuKind.share,
           onSelected: () => SharePlus.instance.share(
             ShareParams(
               text: '${station.name}\n${station.streamUrl}',
@@ -329,6 +355,7 @@ Future<void> showRadioStationMenu(
           ContextMenuAction(
             icon: Icons.open_in_new,
             label: l10n.radioOpenWebsite,
+            kind: MenuKind.website,
             onSelected: () => _openWebsite(context, website),
           ),
         ContextMenuAction(

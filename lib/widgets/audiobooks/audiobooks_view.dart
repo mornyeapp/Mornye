@@ -150,6 +150,12 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
       ContextMenuAction(
         icon: Icons.sort,
         label: l10n.audiobookSort,
+        kind: MenuKind.hostedValue,
+        value: switch (ref.read(audiobookSortProvider)) {
+          AudiobookSort.recent => l10n.audiobookSortRecent,
+          AudiobookSort.title => l10n.audiobookSortTitle,
+          AudiobookSort.author => l10n.audiobookSortAuthor,
+        },
         onSelected: () => _showSort(button),
       ),
       if (withAdd)
@@ -177,6 +183,10 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
       tooltip: MaterialLocalizations.of(context).showMenuTooltip,
       onPressed: () => showHeaderMenu(
         button,
+        subject: MenuSubject(
+          title: context.l10n.audiobookTitle,
+          icon: Icons.menu_book_outlined,
+        ),
         groups: [_moreActions(button, withAdd: withAdd)],
       ),
     ),
@@ -542,10 +552,20 @@ Future<void> showAudiobookMenu(
     position: position,
     title: book.title,
     subtitle: book.author,
+    subject: MenuSubject(
+      title: book.title,
+      subtitle: book.author,
+      art: book.coverPath,
+      picture: book.coverPath == null
+          ? AudiobookCover(book: book, size: 84, radius: 0)
+          : null,
+      icon: Icons.menu_book_outlined,
+    ),
     groups: [
       [
         ContextMenuAction(
           icon: Icons.play_arrow,
+          kind: MenuKind.play,
           label: progress?.inProgress == true
               ? l10n.audiobookResume
               : finished
@@ -562,6 +582,7 @@ Future<void> showAudiobookMenu(
       [
         ContextMenuAction(
           icon: finished ? Icons.cancel_outlined : Icons.check_circle_outline,
+          kind: MenuKind.markPlayed,
           label: finished
               ? l10n.audiobookMarkNotFinished
               : l10n.audiobookMarkFinished,

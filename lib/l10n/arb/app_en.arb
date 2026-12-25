@@ -6638,6 +6638,36 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "Love",
+  "@songMenuLove": {
+    "description": "Button of a phone's song menu that adds the song to Loved. A verb; keep it to one or two short words"
+  },
+  "songMenuLoved": "Loved",
+  "@songMenuLoved": {
+    "description": "The same button once the song, album or station is loved"
+  },
+  "songMenuTools": "Edit and convert",
+  "@songMenuTools": {
+    "description": "Row of a phone's song menu that opens the page with the tools for its file: edit details, convert, find details, ReplayGain"
+  },
+  "songMenuSend": "Send and share",
+  "@songMenuSend": {
+    "description": "Row of a phone's song menu that opens the page with the ways to send it: share, to another device, to a server"
+  },
+  "convertSizeNow": "Now",
+  "@convertSizeNow": {
+    "description": "Convert page: label of the bar that shows how large the files are now, over the bar of the size after converting"
+  },
+  "convertSizeAbout": "About {size}",
+  "@convertSizeAbout": {
+    "description": "Convert page: the estimated size of the files after converting",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "48 MB"
+      }
+    }
+  },
   "collectionLoved": "Loved",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

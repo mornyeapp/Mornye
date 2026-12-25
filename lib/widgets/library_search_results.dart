@@ -219,6 +219,13 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
       await showContextMenu(
         context,
         position: position,
+        subject: MenuSubject(
+          title: hit.title,
+          subtitle: hit.artist,
+          art: hit.cover,
+          round: hit.kind == LibrarySearchKind.artists,
+          icon: Icons.album_outlined,
+        ),
         groups: [
           [
             ContextMenuAction(

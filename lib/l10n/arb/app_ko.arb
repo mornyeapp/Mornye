@@ -4424,6 +4424,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "좋아요",
+  "songMenuLoved": "좋아요 표시됨",
+  "songMenuTools": "편집 및 변환",
+  "songMenuSend": "보내기 및 공유",
+  "convertSizeNow": "현재",
+  "convertSizeAbout": "약 {size}",
   "collectionLoved": "좋아요 표시한 음악",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

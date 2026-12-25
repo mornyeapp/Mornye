@@ -4595,6 +4595,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "喜愛",
+  "songMenuLoved": "已喜愛",
+  "songMenuTools": "編輯與轉換",
+  "songMenuSend": "傳送與分享",
+  "convertSizeNow": "目前",
+  "convertSizeAbout": "約 {size}",
   "collectionLoved": "喜愛項目",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

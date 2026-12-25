@@ -32,8 +32,12 @@ import 'package:mornye/widgets/selection_quick_actions.dart'
     show splitSelectionActions;
 import 'package:mornye/widgets/sheet_drag.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
+    show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart'
+    show ContextMenuAction;
+import 'package:mornye/widgets/song_menu/menu_kind.dart';
+import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
 /// Hosts selection bars above the shell navigation while keeping modal routes
 /// above the bar. A raw entry in the root [Overlay] stays above routes pushed
@@ -565,6 +569,7 @@ class SelectionBottomBar extends StatelessWidget {
     required this.children,
     this.allSelectedLabel,
     this.tapToSelectLabel,
+    this.covers = const [],
   });
 
   final int selectedCount;
@@ -579,6 +584,9 @@ class SelectionBottomBar extends StatelessWidget {
 
   /// Overrides the default "Tap tracks to select" subtitle.
   final String? tapToSelectLabel;
+
+  /// Covers of the selected songs, for the header of the phone's menu.
+  final List<String> covers;
 
   @override
   Widget build(BuildContext context) {
@@ -600,6 +608,7 @@ class SelectionBottomBar extends StatelessWidget {
           onClose: onClose,
           onToggleSelectAll: onToggleSelectAll,
           entries: entries,
+          covers: covers,
         );
       }
     }
@@ -921,6 +930,7 @@ class _MaterialPhoneSelectionBar extends StatefulWidget {
     required this.onClose,
     required this.onToggleSelectAll,
     required this.entries,
+    required this.covers,
   });
 
   final int selectedCount;
@@ -928,6 +938,7 @@ class _MaterialPhoneSelectionBar extends StatefulWidget {
   final VoidCallback onClose;
   final VoidCallback onToggleSelectAll;
   final List<Object> entries;
+  final List<String> covers;
 
   @override
   State<_MaterialPhoneSelectionBar> createState() =>
@@ -1163,6 +1174,42 @@ class _MaterialPhoneSelectionBarState
   ) async {
     final scheme = Theme.of(context).colorScheme;
     setState(() => _sheetOpen = true);
+    if (materialPhoneLayout(context)) {
+      await showSongMenu(
+        context,
+        lifts: false,
+        menu: (sheet, _) => SongMenu(
+          flat: true,
+          subject: MenuSubject(
+            title: sheet.l10n.selectionSelected(widget.selectedCount),
+            arts: widget.covers,
+          ),
+          groups: [
+            for (final group in groups)
+              [
+                for (final action in group)
+                  ContextMenuAction(
+                    icon: action.icon,
+                    label: _plain(action.label),
+                    kind: _kindOf(action),
+                    destructive: action.destructive,
+                    onSelected: action.onPressed,
+                  ),
+              ],
+            // The bar's buttons are the person's to choose.
+            [
+              ContextMenuAction(
+                icon: Icons.tune,
+                label: sheet.l10n.selectionButtonsCustomize,
+                onSelected: () => _customize(actions),
+              ),
+            ],
+          ],
+        ),
+      );
+      if (mounted) setState(() => _sheetOpen = false);
+      return;
+    }
     final picked = await showAppBottomSheet<VoidCallback>(
       context: context,
       useRootNavigator: true,
@@ -1219,6 +1266,23 @@ class _MaterialPhoneSelectionBarState
     setState(() => _sheetOpen = false);
     picked?.call();
   }
+
+  /// Where [action] stands on the phone's menu.
+  static MenuKind? _kindOf(SelectionActionButton action) => switch (action.id) {
+    SelectionActionId.playNext => MenuKind.playNext,
+    SelectionActionId.addToQueue => MenuKind.addToQueue,
+    SelectionActionId.addToPlaylist => MenuKind.addToPlaylist,
+    SelectionActionId.download => MenuKind.download,
+    SelectionActionId.editDetails => MenuKind.editDetails,
+    SelectionActionId.findLyrics => MenuKind.findLyrics,
+    SelectionActionId.reEnrich => MenuKind.findDetails,
+    SelectionActionId.convert => MenuKind.convert,
+    SelectionActionId.removeReplayGain ||
+    SelectionActionId.removeFromList ||
+    SelectionActionId.delete ||
+    SelectionActionId.removeDownload => MenuKind.asks,
+    _ => null,
+  };
 
   /// The page that chooses the bar's buttons, over the whole app; it draws
   /// this bar with [actions], what it offers now.

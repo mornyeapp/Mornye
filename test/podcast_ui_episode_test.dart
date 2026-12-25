@@ -297,11 +297,13 @@ void main() {
       testWidgets('the row menu queues, marks and downloads', (tester) async {
         final world = _World(latest: [_view(1), _view(2, finished: true)]);
         await _pump(tester, world, mornye: mornye);
+        // A Material phone's menu gives its buttons short names.
+        final queue = mornye ? 'Add to queue' : 'Queue';
 
         await _menuOf(tester, 'Episode 1');
         for (final label in [
           'Play next',
-          'Add to queue',
+          queue,
           'Mark as played',
           'Download',
           'Share episode link',
@@ -325,7 +327,7 @@ void main() {
         expect(find.text('Playing next'), findsOneWidget);
 
         await _menuOf(tester, 'Episode 1');
-        await tester.tap(find.text('Add to queue'));
+        await tester.tap(find.text(queue));
         await _settle(tester);
         expect(world.controller.queued, [_episode(1).id]);
 

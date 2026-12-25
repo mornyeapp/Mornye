@@ -523,6 +523,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                 onMore: (button) => actions.showMore(
                   button,
                   this.ref,
+                  subject: MenuSubject(
+                    title: _playlistName,
+                    note: context.l10n.tracksCount(_tracks.length),
+                    art: widget.coverUrl ?? _tracks.firstOrNull?.coverUrl,
+                    icon: Icons.queue_music,
+                  ),
                   onShare: tracks.isEmpty ? null : () => _sharePlaylist(button),
                   find: _findable
                       ? collectionFindAction(context, _openFind)

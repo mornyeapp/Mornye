@@ -44,6 +44,7 @@ ContextMenuAction? deviceTransferAction(
   return ContextMenuAction(
     icon: Icons.usb_rounded,
     label: context.l10n.deviceTransfer,
+    kind: MenuKind.send,
     onSelected: () {
       onDone?.call();
       unawaited(
@@ -67,6 +68,7 @@ ContextMenuAction? collectionDeviceTransferAction(
   return ContextMenuAction(
     icon: Icons.usb_rounded,
     label: context.l10n.deviceTransfer,
+    kind: MenuKind.send,
     onSelected: () async {
       if (!context.mounted) return;
       try {

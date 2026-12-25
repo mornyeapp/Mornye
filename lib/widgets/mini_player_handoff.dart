@@ -76,6 +76,16 @@ class MiniPlayerHandoff extends ChangeNotifier {
     _active?._end();
   }
 
+  /// The floating card's cover as it lies on the screen, null while there is
+  /// none to land on.
+  static ({Rect rect, double radius})? slotOnScreen() {
+    final slot = _slot;
+    final rect = slot?.bounds();
+    return slot == null || rect == null
+        ? null
+        : (rect: rect, radius: slot.radius);
+  }
+
   /// Lifts the cover under [source], with corner [radius], to carry [cover]
   /// down once the mini player shows. Null where nothing moves: off a
   /// Material phone, with reduced motion, without a floating card, or with

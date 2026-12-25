@@ -163,7 +163,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Song 0'), findsOneWidget);
 
-      await openMore();
+      // A Material phone asked inside the menu, which is there again.
+      if (mornye) await openMore();
       await tester.tap(remove);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove'));

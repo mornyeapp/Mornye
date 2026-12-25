@@ -4602,6 +4602,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "Sev",
+  "songMenuLoved": "Sevildi",
+  "songMenuTools": "Düzenle ve dönüştür",
+  "songMenuSend": "Gönder ve paylaş",
+  "convertSizeNow": "Şimdi",
+  "convertSizeAbout": "Yaklaşık {size}",
   "collectionLoved": "Sevilen",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

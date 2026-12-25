@@ -28,6 +28,7 @@ import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsDimmed;
 
 import 'support/tooltip_finder.dart';
 
@@ -243,6 +244,9 @@ void main() {
     await tester.tap(find.text('Convert Format'));
     await tester.pumpAndSettle();
     expect(converted, 1);
+    // It opened nothing of its own, so the menu leaves by itself.
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pumpAndSettle();
     expect(find.text('Convert Format'), findsNothing);
     expect(_inBar('3 selected'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -280,8 +284,9 @@ void main() {
     await tester.pumpAndSettle();
     final order = [
       'Play next',
-      'Add to queue',
-      'Add to playlist',
+      // The menu's buttons say it in one word.
+      'Queue',
+      'Playlist',
       'Rescan ReplayGain',
       'Remove ReplayGain',
     ];
@@ -298,12 +303,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(findByTooltip('More'));
     await tester.pumpAndSettle();
-    final customize = find.byKey(const ValueKey('selection-buttons-customize'));
-    expect(find.text('Customize buttons'), findsOneWidget);
-    // Its own group, after the actions and Delete.
+    final customize = find.text('Customize buttons');
+    expect(customize, findsOneWidget);
+    // After the actions; only Delete comes later.
     expect(
       tester.getTopLeft(customize).dy,
-      greaterThan(tester.getTopLeft(find.text('Delete')).dy),
+      lessThan(tester.getTopLeft(find.text('Delete')).dy),
     );
     await tester.tap(customize);
     await tester.pumpAndSettle();
@@ -337,9 +342,9 @@ void main() {
     await tester.pumpAndSettle();
     final row = find.ancestor(
       of: find.text('Delete'),
-      matching: find.byType(ListTile),
+      matching: find.byType(SettingsDimmed),
     );
-    expect(tester.widget<ListTile>(row).enabled, isFalse);
+    expect(tester.widget<SettingsDimmed>(row).enabled, isFalse);
     await tester.tap(find.text('Delete'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(deleted, 0);

@@ -213,6 +213,13 @@ Future<void> _showHomePinMenu(
     context,
     position: position,
     title: pin.title,
+    subject: MenuSubject(
+      title: pin.title,
+      art: pin.cover,
+      songFile: pin.coverFile,
+      round: pin.kind == HomePinKind.artist,
+      icon: Icons.push_pin_outlined,
+    ),
     groups: [
       [
         ContextMenuAction(

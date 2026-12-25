@@ -668,12 +668,14 @@ List<ContextMenuAction> linkTransferActions(
       ContextMenuAction(
         icon: linkSendToHostIcon(client),
         label: context.l10n.linkSendToDesktop(linkDesktopName(client)),
+        kind: MenuKind.send,
         onSelected: () => linkSendSongsToDesktop(context, ref, phoneSongs),
       ),
     if (desktopSongs.isNotEmpty)
       ContextMenuAction(
         icon: Icons.phone_android,
         label: context.l10n.linkSaveToPhone,
+        kind: MenuKind.send,
         onSelected: () => linkSaveSongsToPhone(context, ref, desktopSongs),
       ),
   ];
@@ -695,6 +697,7 @@ ContextMenuAction? linkTrackTransferAction(
   return ContextMenuAction(
     icon: Icons.devices,
     label: context.l10n.linkTransferPhoneWith(linkDesktopName(client)),
+    kind: MenuKind.send,
     onSelected: () =>
         unawaited(_showTrackTransferSheet(context, ref, client, tracks)),
   );

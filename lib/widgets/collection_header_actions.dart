@@ -59,6 +59,7 @@ class CollectionHeaderActions extends StatelessWidget {
     required VoidCallback? onShare,
     required List<ContextMenuAction> Function() otherActions,
     ContextMenuAction? find,
+    MenuSubject? subject,
   }) async {
     final page = ref.context;
     final enabled = tracks.isNotEmpty;
@@ -73,21 +74,25 @@ class CollectionHeaderActions extends StatelessWidget {
     final allLoved = ref.read(_allLoved(tracks));
     await showHeaderMenu(
       button,
+      subject: subject,
       quickActions: [
         ContextMenuAction(
           icon: downloadIcon,
           label: l10n.dialogDownload,
+          kind: MenuKind.download,
           onSelected: enabled ? onDownloadAll : null,
         ),
         ContextMenuAction(
           icon: allLoved ? Icons.favorite : Icons.favorite_border,
           label: allLoved ? l10n.mornyeFavorited : l10n.mornyeFavorite,
+          kind: MenuKind.love,
           checked: allLoved,
           onSelected: enabled ? onLoveAll : null,
         ),
         ContextMenuAction(
           icon: Icons.ios_share,
           label: l10n.trackMetadataShare,
+          kind: MenuKind.share,
           onSelected: onShare,
         ),
       ],
@@ -97,6 +102,7 @@ class CollectionHeaderActions extends StatelessWidget {
           ContextMenuAction(
             icon: Icons.playlist_add,
             label: l10n.collectionAddToPlaylist,
+            kind: MenuKind.addToPlaylist,
             onSelected: enabled ? onAddToPlaylist : null,
           ),
         ],

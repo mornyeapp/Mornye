@@ -685,6 +685,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     ContextMenuAction openInOtherServices() => ContextMenuAction(
       icon: Icons.open_in_new_rounded,
       label: context.l10n.openInOtherServices,
+      kind: MenuKind.asks,
       onSelected: () => _showShareSheet(context, tracks, artistName),
     );
     final actions = isSelectionMode
@@ -819,6 +820,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                       onMore: (button) => actions.showMore(
                         button,
                         this.ref,
+                        subject: MenuSubject(
+                          title: _albumName,
+                          subtitle: artistName,
+                          note: context.l10n.tracksCount(tracks.length),
+                          art: widget.coverUrl ?? tracks.firstOrNull?.coverUrl,
+                          icon: Icons.album_outlined,
+                        ),
                         onShare: share,
                         otherActions: () => [
                           ?onDesktop,

@@ -30,6 +30,15 @@ ContextMenuAction collectionTrackSortAction(
 ) => ContextMenuAction(
   icon: Icons.sort,
   label: button.l10n.albumSortSongs,
+  kind: MenuKind.hostedValue,
+  value: switch (ref.read(collectionTrackSortsProvider)[sortKey]) {
+    null || CollectionTrackSort.custom => button.l10n.albumSortCustom,
+    CollectionTrackSort.title => button.l10n.searchSortTitleAZ,
+    CollectionTrackSort.artist => button.l10n.searchSortArtistAZ,
+    CollectionTrackSort.album => button.l10n.libraryFilterSortAlbumAsc,
+    CollectionTrackSort.latest => button.l10n.libraryFilterSortLatest,
+    CollectionTrackSort.release => button.l10n.searchSortDateNewest,
+  },
   onSelected: () => showCollectionTrackSortMenu(button, ref, sortKey),
 );
 

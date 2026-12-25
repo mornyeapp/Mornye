@@ -4620,6 +4620,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "Me gusta",
+  "songMenuLoved": "Te gusta",
+  "songMenuTools": "Editar y convertir",
+  "songMenuSend": "Enviar y compartir",
+  "convertSizeNow": "Ahora",
+  "convertSizeAbout": "Unos {size}",
   "collectionLoved": "Me gusta",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

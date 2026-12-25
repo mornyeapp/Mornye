@@ -150,6 +150,7 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
       [
         ContextMenuAction(
           icon: finished ? Icons.cancel_outlined : Icons.check_circle_outline,
+          kind: MenuKind.markPlayed,
           label: finished
               ? l10n.audiobookMarkNotFinished
               : l10n.audiobookMarkFinished,
@@ -491,7 +492,20 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
             ),
       appBarActions: isDesktopPlatform
           ? null
-          : [HeaderMoreButton(groups: menu)],
+          : [
+              HeaderMoreButton(
+                groups: menu,
+                subject: MenuSubject(
+                  title: book.title,
+                  subtitle: book.author,
+                  art: cover,
+                  picture: book.coverPath == null
+                      ? AudiobookCover(book: book, size: 84, radius: 0)
+                      : null,
+                  icon: Icons.menu_book_outlined,
+                ),
+              ),
+            ],
       moreMenu: isDesktopPlatform ? menu : null,
     );
   }

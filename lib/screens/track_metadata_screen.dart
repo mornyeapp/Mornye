@@ -94,6 +94,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
         HeaderFilledButton,
         mornyeCenteredTitleOffset;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
@@ -931,11 +932,15 @@ class _MetadataOption {
   /// The connected group of a Material phone's menu that holds this item.
   final _MenuGroup group;
 
+  /// Its place on a Material phone's menu.
+  final MenuKind? kind;
+
   const _MetadataOption({
     required this.icon,
     required this.label,
     required this.onTap,
     required this.group,
+    this.kind,
     this.destructive = false,
     this.dividerAbove = false,
   });

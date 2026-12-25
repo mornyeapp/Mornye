@@ -36,6 +36,7 @@ import 'package:mornye/widgets/player_underlay.dart'
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/sheet_drag.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 
 /// The drag handle shown at the top of every modal sheet.
@@ -291,13 +292,17 @@ class AppBottomSheet extends StatelessWidget {
     final closes =
         titleTrailing == null && isDesktopPlatform && !context.isMornye;
     final trailing = closes ? const _SheetDialogCloseButton() : titleTrailing;
+    // A page of a menu's sheet has the way back beside its title.
+    final inner = title != null && SheetPageScope.innerOf(context) != null;
 
     Widget content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (showHandle) const AppSheetHandle(),
-        if (title != null)
+        if (inner)
+          SheetPageHeader(title: title!, subtitle: subtitle, trailing: trailing)
+        else if (title != null)
           Padding(
             // The close button's touch target is taller than the title, so
             // its row starts higher to keep the title where it sat before.
@@ -333,7 +338,7 @@ class AppBottomSheet extends StatelessWidget {
               ],
             ),
           ),
-        if (subtitle != null)
+        if (subtitle != null && !inner)
           Padding(
             padding: EdgeInsets.fromLTRB(
               tokens.gapXl,
@@ -777,6 +782,10 @@ class _AppChoiceSheetBodyState<T> extends State<_AppChoiceSheetBody<T>>
 /// A Material phone ignores [backgroundColor] and takes the theme's sheet
 /// colour, which its groups sit one step off; [keepBackgroundColor] keeps
 /// the caller's colour for a sheet that has no groups and needs its own.
+///
+/// While a phone's menu waits for the sheet one of its rows opens, [builder]
+/// becomes the next page of that menu's sheet ([SheetPagesController]).
+/// [sizesItself] is for a sheet that eases its own height.
 Future<T?> showAppModalBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -790,8 +799,17 @@ Future<T?> showAppModalBottomSheet<T>({
   BoxConstraints? constraints,
   Color? backgroundColor,
   bool keepBackgroundColor = false,
+  bool sizesItself = false,
   AppDialogSize dialogSize = AppDialogSize.medium,
 }) {
+  if (SheetPagesController.takeOver<T>(
+        showDragHandle == true
+            ? (_) => _SheetHandleBand(child: Builder(builder: builder))
+            : builder,
+      )
+      case final page?) {
+    return page;
+  }
   if (isDesktopPlatform) {
     return showAppSheetDialog<T>(
       context: context,
@@ -827,16 +845,15 @@ Future<T?> showAppModalBottomSheet<T>({
     route = _AppSheetRoute<T>(
       recedes: recedes,
       builder: (context) {
+        final content = sharedHandle
+            ? _SheetHandleBand(child: Builder(builder: builder))
+            : Builder(builder: builder);
         final sheet = _sheetSurface(
           context,
           sheetColor,
           ModalSheetDragSource(
             sheetOpen: route.sheetOpen,
-            child: _SheetResize(
-              child: sharedHandle
-                  ? _SheetHandleBand(child: Builder(builder: builder))
-                  : Builder(builder: builder),
-            ),
+            child: sizesItself ? content : _SheetResize(child: content),
           ),
         );
         if (!recedes) return sheet;
@@ -1331,7 +1348,7 @@ class _SheetResizeState extends State<_SheetResize>
     _resize.duration = motion.duration;
     return NotificationListener<DraggableScrollableNotification>(
       onNotification: _onSheetDrag,
-      child: _SheetResizeBox(
+      child: SheetResizeBox(
         animation: _resize,
         curve: motion.curve,
         eases:
@@ -1345,8 +1362,11 @@ class _SheetResizeState extends State<_SheetResize>
   }
 }
 
-class _SheetResizeBox extends SingleChildRenderObjectWidget {
-  const _SheetResizeBox({
+/// A sheet's own height: its child's, eased from the last one on [animation]
+/// while [eases].
+class SheetResizeBox extends SingleChildRenderObjectWidget {
+  const SheetResizeBox({
+    super.key,
     required this.animation,
     required this.curve,
     required this.eases,
@@ -1358,15 +1378,12 @@ class _SheetResizeBox extends SingleChildRenderObjectWidget {
   final bool eases;
 
   @override
-  _RenderSheetResize createRenderObject(BuildContext context) =>
+  RenderObject createRenderObject(BuildContext context) =>
       _RenderSheetResize(animation, curve: curve, eases: eases);
 
   @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderSheetResize renderObject,
-  ) {
-    renderObject
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderSheetResize)
       ..curve = curve
       ..eases = eases;
   }

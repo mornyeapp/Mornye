@@ -216,7 +216,10 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     final refreshing = ref.watch(
       podcastsProvider.select((state) => state.isRefreshing),
     );
-    final more = HeaderMoreButton(groups: _menu);
+    final more = HeaderMoreButton(
+      groups: _menu,
+      subject: MenuSubject(title: l10n.podcastTitle, icon: Icons.podcasts),
+    );
     final searching = _query.isNotEmpty;
     // The search row stands over the rows, in a wide pane's column too.
     final searchInset =

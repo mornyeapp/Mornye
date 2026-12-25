@@ -46,6 +46,15 @@ ContextMenuAction albumTrackSortAction(
 }) => ContextMenuAction(
   icon: Icons.sort,
   label: button.l10n.albumSortSongs,
+  kind: MenuKind.hostedValue,
+  value: switch (albumTrackChoiceIn(
+    ref.read(albumTrackChoicesProvider),
+    albumKey,
+  ).sort) {
+    AlbumTrackSort.album => button.l10n.albumSortAlbumOrder,
+    AlbumTrackSort.mostPlayed => button.l10n.albumSortMostPlayed,
+    AlbumTrackSort.custom => button.l10n.albumSortCustom,
+  },
   onSelected: () =>
       showAlbumTrackSortMenu(button, ref, albumKey: albumKey, songs: songs),
 );

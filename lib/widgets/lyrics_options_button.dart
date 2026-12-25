@@ -33,6 +33,8 @@ import 'package:mornye/widgets/lyrics_size_setting.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
+import 'package:mornye/widgets/song_menu/menu_kind.dart';
+import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
 final _log = AppLogger('LyricsOptions');
 
@@ -583,12 +585,28 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           context: buttonContext,
           preferAbove: true,
           fallbackAnchor: anchor,
+          subject: switch (widget.metadata.item) {
+            final item? => MenuSubject(
+              title: item.title,
+              subtitle: item.artist,
+              art: item.artUri?.toString(),
+              icon: Icons.lyrics_outlined,
+            ),
+            null => null,
+          },
           items: [
             for (final (value, label, icon) in actions)
               AppMenuItem(
                 value: value,
                 label: label,
                 leading: AppIcon(icon, size: 20),
+                kind: switch (value) {
+                  'pronunciation' ||
+                  'translation' ||
+                  'timing' ||
+                  'choose' => MenuKind.value,
+                  _ => null,
+                },
               ),
           ],
         );

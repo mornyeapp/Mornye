@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show WidgetRef;
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -15,7 +16,6 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
-import 'package:mornye/widgets/action_menu_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
@@ -25,6 +25,11 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialWideLayout;
+import 'package:mornye/widgets/song_menu/menu_kind.dart';
+import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
+
+export 'package:mornye/widgets/song_menu/menu_kind.dart' show MenuKind;
+export 'package:mornye/widgets/song_menu/song_menu_sheet.dart' show MenuSubject;
 
 /// One row of a desktop context menu. Use `Icons.*`; Mornye swaps in the
 /// Cupertino glyph.
@@ -35,6 +40,13 @@ class ContextMenuAction {
     required this.onSelected,
     this.destructive = false,
     this.checked = false,
+    this.kind,
+    this.short,
+    this.value,
+    this.art,
+    this.progress,
+    this.stays = false,
+    this.live,
   });
 
   final IconData icon;
@@ -43,12 +55,58 @@ class ContextMenuAction {
   /// Runs after the menu has closed. Null shows the row disabled.
   final VoidCallback? onSelected;
 
+  /// What the row does, which places it on a phone's sheet. The fields under
+  /// it are for that sheet too; other menus leave them out.
+  final MenuKind? kind;
+
+  /// The label where the row is a button, when [label] is a sentence.
+  final String? short;
+
+  /// What it is set to or leads to, under the label: "1.25x", "FLAC".
+  final String? value;
+
+  /// The cover shown in place of the icon, as `PlayerArtwork` takes it.
+  final String? art;
+
+  /// How far the work it started is, which fills its button.
+  final double? progress;
+
+  /// Whether the menu stays open and shows the change in place, as a heart
+  /// that fills. Its new state comes from [live].
+  final bool stays;
+
+  /// The action as it is now, built again when what it watches changes.
+  final ContextMenuAction Function(WidgetRef ref)? live;
+
   /// Draws the row in the error color. Put destructive rows in the last
   /// group, where the divider sets them apart.
   final bool destructive;
 
   /// Marks the active choice of a toggle, such as Favorite.
   final bool checked;
+
+  /// The same row, which only runs while [allowed].
+  ContextMenuAction when(bool Function() allowed) {
+    final (run, live) = (onSelected, this.live);
+    return ContextMenuAction(
+      icon: icon,
+      label: label,
+      kind: kind,
+      short: short,
+      value: value,
+      art: art,
+      progress: progress,
+      stays: stays,
+      live: live == null ? null : (ref) => live(ref).when(allowed),
+      destructive: destructive,
+      checked: checked,
+      onSelected: run == null
+          ? null
+          : () {
+              if (allowed()) run();
+            },
+    );
+  }
 }
 
 /// Mornye menus are as wide as the iOS popover, minus its touch padding.
@@ -56,8 +114,8 @@ const double _mornyeMenuWidth = 280;
 
 /// Shows [groups] as a context menu at [position], in global coordinates.
 ///
-/// A Material phone opens the rows as a bottom sheet
-/// ([showActionMenuSheet]), where [position] plays no part. A Material
+/// A Material phone opens the rows as a bottom sheet ([showSongMenu]), each
+/// in the place its kind asks for, where [position] plays no part. A Material
 /// tablet or computer opens the M3E menu popup of More buttons, or under
 /// reduced motion a [MenuAnchor] with the M3 Expressive menu container;
 /// Mornye opens the dense [MornyeContextMenu]. Empty groups are dropped and a
@@ -78,6 +136,9 @@ const double _mornyeMenuWidth = 280;
 ///
 /// [title] and [subtitle] name the item a held finger chose, one of many on
 /// its page; only the phone's sheet shows them, as it covers the item.
+/// [subject] says more about it for that sheet: its cover, which comes out of
+/// the row [context] or [coverFrom] is in, and a third line. [flat] is as in
+/// [MenuLayout.of].
 /// [keepAnchored] keeps the menu at [position] on a phone too, for a row of
 /// an editor whose keyboard a sheet would close.
 Future<bool> showContextMenu(
@@ -91,6 +152,9 @@ Future<bool> showContextMenu(
   String? title,
   String? subtitle,
   bool keepAnchored = false,
+  MenuSubject? subject,
+  BuildContext? coverFrom,
+  bool flat = false,
 }) async {
   final mornye = context.isMornye;
   final visible = [
@@ -151,11 +215,23 @@ Future<bool> showContextMenu(
   }
   // A phone has no pointer to anchor a menu to: its rows come up as a sheet.
   if (!keepAnchored && materialPhoneLayout(context)) {
-    return showActionMenuSheet(
+    final named =
+        subject ??
+        (title == null || title.isEmpty
+            ? null
+            : MenuSubject(title: title, subtitle: subtitle));
+    return showSongMenu(
       context,
-      groups: visible,
-      title: title,
-      subtitle: subtitle,
+      from: coverFrom,
+      lifts: named != null && named.arts.length < 2,
+      menu: (_, ref) => SongMenu(
+        subject: named,
+        flat: flat,
+        groups: [
+          for (final group in visible)
+            [for (final action in group) action.live?.call(ref) ?? action],
+        ],
+      ),
     );
   }
   if (materialExpressiveEnabled(context)) {

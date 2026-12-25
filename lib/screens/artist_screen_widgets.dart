@@ -513,6 +513,12 @@ extension _ArtistScreenSections on _ArtistScreenState {
                     onPressed: () => _showShareSheet(context),
                   ),
                   HeaderMoreButton(
+                    subject: MenuSubject(
+                      title: widget.artistName,
+                      art: widget.coverUrl,
+                      icon: Icons.person_outline,
+                      round: true,
+                    ),
                     groups: () => [
                       [
                         ContextMenuAction(
@@ -1794,6 +1800,14 @@ extension _ArtistScreenSections on _ArtistScreenState {
       context,
       position: position,
       title: selected.length == 1 ? selected.first.name : null,
+      subject: MenuSubject(
+        title: selected.length == 1
+            ? selected.first.name
+            : l10n.selectionSelected(selected.length),
+        subtitle: selected.length == 1 ? selected.first.artists : null,
+        arts: [for (final one in selected.take(3)) ?one.coverUrl],
+        icon: Icons.album_outlined,
+      ),
       groups: [
         [
           if (selected.length == 1)
@@ -1814,6 +1828,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
           ContextMenuAction(
             icon: Icons.playlist_add,
             label: l10n.collectionAddToPlaylist,
+            kind: MenuKind.addToPlaylist,
             onSelected: _isFetchingDiscography
                 ? null
                 : () {
@@ -1829,6 +1844,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
           ContextMenuAction(
             icon: Icons.download,
             label: l10n.discographyDownloadSelected,
+            kind: MenuKind.download,
             onSelected: () => _downloadSelectedAlbums(this.context, selected),
           ),
         ],

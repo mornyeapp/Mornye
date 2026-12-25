@@ -936,6 +936,7 @@ class _LibraryTracksFolderScreenState
           ContextMenuAction(
             icon: Icons.play_arrow,
             label: l10n.tooltipPlay,
+            kind: MenuKind.play,
             onSelected: () {
               exitSelectionMode();
               _playFrom(tracks, index);
@@ -956,6 +957,7 @@ class _LibraryTracksFolderScreenState
           ContextMenuAction(
             icon: Icons.download_for_offline_outlined,
             label: '${l10n.queueFlacAction} (${flacEligible.length})',
+            kind: MenuKind.tool,
             onSelected: () => _queueSelectedAsFlac(flacEligible),
           ),
         if (showPlayer && media.isNotEmpty)
@@ -963,23 +965,27 @@ class _LibraryTracksFolderScreenState
             ContextMenuAction(
               icon: next ? Icons.playlist_play : Icons.queue_music,
               label: next ? l10n.trackPlayNext : l10n.trackAddToQueue,
+              kind: next ? MenuKind.playNext : MenuKind.addToQueue,
               onSelected: () => _playSelectedFiles(media, playNext: next),
             ),
         if (widget.mode == LibraryTracksFolderMode.wishlist)
           ContextMenuAction(
             icon: Icons.download,
             label: '${l10n.settingsDownload} ($count)',
+            kind: MenuKind.download,
             onSelected: () => _downloadSelected(request.tracks),
           ),
         if (deviceTransferSupported && paths.isNotEmpty)
           ContextMenuAction(
             icon: Icons.usb_rounded,
             label: l10n.deviceTransfer,
+            kind: MenuKind.send,
             onSelected: () => _transferSelected(media, count),
           ),
         ContextMenuAction(
           icon: Icons.playlist_add,
           label: '${l10n.collectionAddToPlaylist} ($count)',
+          kind: MenuKind.addToPlaylist,
           onSelected: () => _addSelectedToPlaylist(request.tracks),
         ),
       ],
@@ -1001,6 +1007,7 @@ class _LibraryTracksFolderScreenState
           ContextMenuAction(
             icon: Icons.delete_outline,
             label: l10n.selectionDeleteTracksCount(paths.length),
+            kind: MenuKind.asks,
             destructive: true,
             onSelected: () => _deleteSelectedFiles(paths),
           ),
@@ -1015,19 +1022,7 @@ class _LibraryTracksFolderScreenState
         for (final group in groups)
           [
             for (final action in group)
-              ContextMenuAction(
-                icon: action.icon,
-                label: action.label,
-                destructive: action.destructive,
-                checked: action.checked,
-                onSelected: action.onSelected == null
-                    ? null
-                    : () {
-                        if (mounted && request == _selectedTrackFiles) {
-                          action.onSelected!();
-                        }
-                      },
-              ),
+              action.when(() => mounted && request == _selectedTrackFiles),
           ],
       ],
     );
@@ -1349,6 +1344,17 @@ class _LibraryTracksFolderScreenState
                   ),
             onMore: (button) => showHeaderMenu(
               button,
+              subject: MenuSubject(
+                title: title,
+                subtitle: context.l10n.tracksCount(entries.length),
+                art: hasCustomCover ? customCoverPath : coverUrl,
+                icon: switch (widget.mode) {
+                  LibraryTracksFolderMode.loved => Icons.favorite,
+                  LibraryTracksFolderMode.wishlist =>
+                    Icons.bookmark_add_outlined,
+                  LibraryTracksFolderMode.playlist => Icons.queue_music,
+                },
+              ),
               groups: [
                 [
                   if (sortable)
@@ -1714,6 +1720,7 @@ class _LibraryTracksFolderScreenState
           ContextMenuAction(
             icon: Icons.ios_share,
             label: context.l10n.collectionExportM3u,
+            kind: MenuKind.send,
             onSelected: () => _exportAsM3u8(context, title, _savedEntries),
           ),
         ],
@@ -1728,12 +1735,14 @@ class _LibraryTracksFolderScreenState
           ContextMenuAction(
             icon: Icons.swap_vert,
             label: context.l10n.playlistEditOrder,
+            kind: MenuKind.reorder,
             onSelected: () => _editOrder(_savedEntries),
           ),
         if (isPlaylistMode) ...[
           ContextMenuAction(
             icon: Icons.edit_outlined,
             label: context.l10n.collectionRenamePlaylist,
+            kind: MenuKind.rename,
             onSelected: () {
               final id = widget.playlistId ?? playlist?.id;
               if (id == null || id.isEmpty) return;
@@ -1754,6 +1763,7 @@ class _LibraryTracksFolderScreenState
           ContextMenuAction(
             icon: Icons.playlist_remove,
             label: context.l10n.wishlistRemoveOwned(owned.length),
+            kind: MenuKind.asks,
             destructive: true,
             onSelected: () => _removeOwned(owned),
           ),

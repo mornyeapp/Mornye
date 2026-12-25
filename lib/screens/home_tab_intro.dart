@@ -3950,11 +3950,16 @@ class _HomeShortcuts extends ConsumerWidget {
       context,
       position: position,
       title: _entry(context, ref, shortcuts[slot]).label,
+      subject: MenuSubject(
+        title: _entry(context, ref, shortcuts[slot]).label,
+        icon: _entry(context, ref, shortcuts[slot]).icon,
+      ),
       groups: [
         [
           ContextMenuAction(
             icon: Icons.swap_horiz,
             label: l10n.homeShortcutChange,
+            kind: MenuKind.asks,
             onSelected: () {
               if (!context.mounted) return;
               showAppChoiceSheet<HomeShortcut>(
@@ -4010,6 +4015,7 @@ class _HomeShortcuts extends ConsumerWidget {
     return ContextMenuAction(
       icon: Icons.add,
       label: l10n.homeShortcutAdd,
+      kind: MenuKind.asks,
       onSelected: () {
         if (!context.mounted) return;
         showAppChoiceSheet<HomeShortcut?>(

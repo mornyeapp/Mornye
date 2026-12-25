@@ -556,6 +556,71 @@ extension _HomeTabExploreUI on _HomeTabState {
     void openAlbum() =>
         _navigateToTrackAlbum(item, previewCacheWidth: previewCacheWidth);
 
+    if (materialPhoneLayout(context)) {
+      final l10n = context.l10n;
+      showContextMenu(
+        itemContext,
+        position: Offset.zero,
+        subject: MenuSubject(
+          title: item.name,
+          subtitle: item.artists,
+          art: item.coverUrl,
+          explicit: item.explicit == true,
+        ),
+        groups: [
+          [
+            ContextMenuAction(
+              icon: Icons.download_outlined,
+              label: l10n.downloadTitle,
+              onSelected: () => _handleExploreTrackPrimaryAction(item),
+            ),
+          ],
+          [
+            ContextMenuAction(
+              icon: Icons.album_outlined,
+              label: l10n.homeGoToAlbum,
+              kind: MenuKind.album,
+              short: item.albumName?.trim().isNotEmpty == true
+                  ? item.albumName
+                  : null,
+              value: item.albumName?.trim().isNotEmpty == true
+                  ? l10n.trackAlbum
+                  : null,
+              art: item.coverUrl,
+              onSelected: openAlbum,
+            ),
+            if (item.artists.trim().isNotEmpty)
+              ContextMenuAction(
+                icon: Icons.person_outline_rounded,
+                label: l10n.mornyeGoToArtist,
+                kind: MenuKind.artist,
+                short: item.artists,
+                value: l10n.trackArtist,
+                onSelected: () => navigateToArtistCredits(
+                  context,
+                  artistNames: item.artists,
+                  extensionId: item.providerId,
+                ),
+              ),
+          ],
+          if (item.coverUrl?.isNotEmpty == true)
+            [
+              ContextMenuAction(
+                icon: Icons.image_outlined,
+                label: l10n.trackSaveCoverArt,
+                onSelected: () => saveCoverArt(
+                  context,
+                  ref,
+                  coverUrl: item.coverUrl,
+                  baseName: '${item.artists} - ${item.name}',
+                ),
+              ),
+            ],
+        ],
+      );
+      return;
+    }
+
     if (isDesktopPlatform) {
       final origin =
           position ??
@@ -570,11 +635,13 @@ extension _HomeTabExploreUI on _HomeTabState {
             ContextMenuAction(
               icon: Icons.download,
               label: context.l10n.downloadTitle,
+              kind: MenuKind.download,
               onSelected: () => _handleExploreTrackPrimaryAction(item),
             ),
             ContextMenuAction(
               icon: Icons.album,
               label: context.l10n.homeGoToAlbum,
+              kind: MenuKind.album,
               onSelected: openAlbum,
             ),
           ],

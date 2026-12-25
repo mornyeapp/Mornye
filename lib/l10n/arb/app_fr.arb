@@ -4441,6 +4441,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "J'aime",
+  "songMenuLoved": "Favori",
+  "songMenuTools": "Modifier et convertir",
+  "songMenuSend": "Envoyer et partager",
+  "convertSizeNow": "Maintenant",
+  "convertSizeAbout": "Environ {size}",
   "collectionLoved": "Favoris",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

@@ -33,6 +33,7 @@ import 'package:mornye/widgets/radio/radio_station_logo.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_tuner.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
+import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -820,9 +821,21 @@ void main() {
         );
         await tester.longPress(_logo(_a));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Remove from your stations'));
+        // The menu shows the station as its tile does, name mark included.
+        expect(
+          find.descendant(
+            of: find.byType(CoverFlight),
+            matching: find.byType(RadioStationArtwork),
+          ),
+          mornye ? findsNothing : findsWidgets,
+        );
+        await tester.tap(
+          find.text(mornye ? 'Remove from your stations' : 'Loved'),
+        );
         await tester.pumpAndSettle();
         expect(radio.state.favorites, isEmpty);
+        // A Material phone says so in place; the menu stays.
+        if (!mornye) expect(find.text('Love'), findsOneWidget);
       });
 
       testWidgets('a saved station takes another name from its menu', (

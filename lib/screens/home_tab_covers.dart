@@ -1959,26 +1959,37 @@ _HomeCover _homeMixCover(
         position: position,
         title: title,
         subtitle: subtitle,
+        subject: MenuSubject(
+          title: title,
+          subtitle: subtitle,
+          note: l10n.tracksCount(view.items.length),
+          arts: menuCoversOf(view.items),
+          icon: Icons.auto_awesome,
+        ),
         groups: [
           [
             ContextMenuAction(
               icon: Icons.play_arrow_rounded,
               label: l10n.tooltipPlay,
+              kind: MenuKind.play,
               onSelected: () => _homePlayMix(context, ref, view),
             ),
             ContextMenuAction(
               icon: Icons.shuffle,
               label: l10n.actionShuffle,
+              kind: MenuKind.shuffle,
               onSelected: () => _homePlayMix(context, ref, view, shuffle: true),
             ),
             ContextMenuAction(
               icon: Icons.playlist_play,
               label: l10n.trackPlayNext,
+              kind: MenuKind.playNext,
               onSelected: () => enqueue(playNext: true),
             ),
             ContextMenuAction(
               icon: Icons.queue_music,
               label: l10n.trackAddToQueue,
+              kind: MenuKind.addToQueue,
               onSelected: () => enqueue(playNext: false),
             ),
           ],
@@ -1991,6 +2002,7 @@ _HomeCover _homeMixCover(
             ContextMenuAction(
               icon: Icons.playlist_add,
               label: l10n.homeMixSaveAsPlaylist,
+              kind: MenuKind.asks,
               onSelected: () => showAddTracksToPlaylistSheet(root, ref, [
                 for (final item in view.items) item.toTrack(),
               ], playlistNamePrefill: title),
@@ -2025,6 +2037,11 @@ _HomeCover _homeLovedCover(BuildContext context, WidgetRef ref, int count) {
       position: position,
       title: title,
       subtitle: subtitle,
+      subject: MenuSubject(
+        title: title,
+        subtitle: subtitle,
+        icon: Icons.favorite,
+      ),
       groups: [
         _homeListActions(l10n, play: play, open: open),
         [homePinMenuAction(context, ref, HomePin.loved)],
@@ -2043,12 +2060,14 @@ List<ContextMenuAction> _homeListActions(
   ContextMenuAction(
     icon: Icons.play_arrow_rounded,
     label: l10n.tooltipPlay,
+    kind: MenuKind.play,
     onSelected: play,
   ),
   if (shuffles)
     ContextMenuAction(
       icon: Icons.shuffle,
       label: l10n.actionShuffle,
+      kind: MenuKind.shuffle,
       onSelected: () => play(shuffle: true),
     ),
   ContextMenuAction(

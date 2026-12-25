@@ -5,10 +5,16 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart'
+    show ContextMenuAction;
 import 'package:mornye/widgets/queue_actions.dart';
 import 'package:mornye/widgets/queue_save_playlist.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/song_menu/menu_kind.dart';
+import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
 enum QueueAction {
   savePlaylist,
@@ -114,34 +120,104 @@ class QueueMenuButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      AppMenuButton<QueueAction>(
-        tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-        icon: AppIcon(Icons.more_vert, color: color),
-        items: items,
-        onSelected: (action) {
-          final controller = ref.read(musicPlayerControllerProvider);
-          final settings = ref.read(settingsProvider);
-          final notifier = ref.read(settingsProvider.notifier);
-          switch (action) {
-            case QueueAction.savePlaylist:
-              saveQueueAsPlaylist(context, ref);
-            case QueueAction.clear:
-              clearUpNext(context, controller, upcoming);
-            case QueueAction.previous:
-              goToPreviousQueue(context, controller);
-            case QueueAction.lock:
-              notifier.setQueueLocked(!settings.queueLocked);
-            case QueueAction.autoplay:
-              notifier.setAutoplay(!settings.autoplay);
-            case QueueAction.shuffleLibrary:
-              shuffleLibraryQueue(
-                context,
-                controller,
-                onShuffled: onLibraryShuffled,
-              );
-          }
-        },
+      materialPhoneLayout(context)
+      ? Builder(
+          builder: (button) => AppIconButton(
+            tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+            icon: AppIcon(Icons.more_vert, color: color),
+            onPressed: () => _showSheet(button, ref),
+          ),
+        )
+      : AppMenuButton<QueueAction>(
+          tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+          icon: AppIcon(Icons.more_vert, color: color),
+          items: items,
+          onSelected: (action) => _run(context, ref, action),
+        );
+
+  void _run(BuildContext context, WidgetRef ref, QueueAction action) {
+    final controller = ref.read(musicPlayerControllerProvider);
+    final settings = ref.read(settingsProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+    switch (action) {
+      case QueueAction.savePlaylist:
+        saveQueueAsPlaylist(context, ref);
+      case QueueAction.clear:
+        clearUpNext(context, controller, upcoming);
+      case QueueAction.previous:
+        goToPreviousQueue(context, controller);
+      case QueueAction.lock:
+        notifier.setQueueLocked(!settings.queueLocked);
+      case QueueAction.autoplay:
+        notifier.setAutoplay(!settings.autoplay);
+      case QueueAction.shuffleLibrary:
+        shuffleLibraryQueue(context, controller, onShuffled: onLibraryShuffled);
+    }
+  }
+
+  /// The phone's sheet: Lock and Autoplay change in place and show how they
+  /// stand.
+  Future<void> _showSheet(BuildContext context, WidgetRef ref) => showSongMenu(
+    context,
+    lifts: false,
+    menu: (sheet, sheetRef) {
+      final l10n = sheet.l10n;
+      final (:locked, :autoplay) = sheetRef.watch(
+        settingsProvider.select(
+          (s) => (locked: s.queueLocked, autoplay: s.autoplay),
+        ),
       );
+      return SongMenu(
+        subject: MenuSubject(
+          title: l10n.nowPlayingUpNext,
+          subtitle: l10n.tracksCount(upcoming.length),
+          arts: {
+            for (final item in upcoming) ?item.artUri?.toString(),
+          }.take(3).toList(),
+          icon: Icons.queue_music,
+        ),
+        groups: [
+          for (final item in items)
+            [
+              () {
+                final on = switch (item.value) {
+                  QueueAction.lock => locked,
+                  QueueAction.autoplay => autoplay,
+                  _ => null,
+                };
+                return ContextMenuAction(
+                  icon: switch (item.value) {
+                    QueueAction.savePlaylist => Icons.playlist_add,
+                    QueueAction.clear => Icons.playlist_remove,
+                    QueueAction.previous => Icons.history,
+                    QueueAction.lock => locked ? Icons.lock : Icons.lock_open,
+                    QueueAction.autoplay => Icons.all_inclusive,
+                    QueueAction.shuffleLibrary => Icons.shuffle,
+                  },
+                  label: item.label,
+                  kind: switch (item.value) {
+                    QueueAction.savePlaylist => MenuKind.keep,
+                    QueueAction.previous => MenuKind.previousQueue,
+                    QueueAction.shuffleLibrary => MenuKind.shuffle,
+                    QueueAction.lock || QueueAction.autoplay => MenuKind.value,
+                    QueueAction.clear => null,
+                  },
+                  value: on == null
+                      ? null
+                      : on
+                      ? l10n.audioInfoOn
+                      : l10n.audioInfoOff,
+                  checked: on ?? false,
+                  stays: on != null,
+                  destructive: item.value == QueueAction.clear,
+                  onSelected: () => _run(context, ref, item.value),
+                );
+              }(),
+            ],
+        ],
+      );
+    },
+  );
 }
 
 /// Plays the whole Library in a random order, and says why when it cannot.

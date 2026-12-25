@@ -14,6 +14,8 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialWideLayout;
+import 'package:mornye/widgets/song_menu/menu_kind.dart';
+import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
 /// One row of an [AppMenuButton].
 class AppMenuItem<T extends Object> {
@@ -23,6 +25,7 @@ class AppMenuItem<T extends Object> {
     this.leading,
     this.selected,
     this.destructive = false,
+    this.kind,
   });
 
   final T value;
@@ -32,6 +35,9 @@ class AppMenuItem<T extends Object> {
   /// Non-null for single-select menus: the row shows a check when true.
   final bool? selected;
   final bool destructive;
+
+  /// Its place on a phone's menu that has a subject.
+  final MenuKind? kind;
 }
 
 /// Overflow and picker menus. A Material phone opens the rows as a bottom
@@ -437,17 +443,18 @@ Widget menuScrollbar(
 
 /// Opens a Material 3 Expressive menu popup anchored to [context]'s render
 /// box, falling back to [showMenu] when expressive motion is off. A Material
-/// phone opens [items] as a bottom sheet instead.
+/// phone opens [items] as a bottom sheet instead, as the menu of [subject].
 Future<T?> showAppMenuPopup<T extends Object>({
   required BuildContext context,
   required List<AppMenuItem<T>> items,
   bool preferAbove = false,
   bool alignStart = false,
   Rect? fallbackAnchor,
+  MenuSubject? subject,
 }) {
   if (items.isEmpty) return Future<T?>.value();
   if (materialPhoneLayout(context)) {
-    return showAppMenuSheet<T>(context, items: items);
+    return showAppMenuSheet<T>(context, items: items, subject: subject);
   }
   if (!materialExpressiveEnabled(context)) {
     final colorScheme = Theme.of(context).colorScheme;

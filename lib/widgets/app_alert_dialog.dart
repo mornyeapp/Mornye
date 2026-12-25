@@ -23,6 +23,7 @@ import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/prompt_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialWideLayout;
+import 'package:mornye/widgets/sheet_pages.dart';
 
 // Every dialog caller can reach the prompt sheet and its progress block.
 export 'package:mornye/widgets/prompt_sheet.dart';
@@ -95,6 +96,19 @@ Future<bool> showAppConfirmDialog(
 }) async {
   assert(message == null || content == null, 'Pass message or content.');
   assert(!errorConfirm || confirmStyle == null, 'Pass one confirm style.');
+  // Asked by a row of a phone's menu, it is a page of the menu's sheet.
+  if (SheetPagesController.takeOver<bool>(
+        (context) => SheetQuestionPage(
+          title: title,
+          content: content ?? (message == null ? null : Text(message)),
+          confirmLabel: confirmLabel,
+          cancelLabel: cancelLabel ?? context.l10n.dialogCancel,
+          removes: destructive || errorConfirm,
+        ),
+      )
+      case final page?) {
+    return await page ?? false;
+  }
   final result = await showAppDialog<bool>(
     context: context,
     barrierDismissible: barrierDismissible,

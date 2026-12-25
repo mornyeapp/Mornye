@@ -35,11 +35,14 @@ void downloadSingleTrack(
 
   /// Saves beside an existing file of the same name instead of skipping.
   bool keepBoth = false,
+
+  /// Off where the caller shows the download itself.
+  bool announce = true,
 }) {
   final settings = ref.read(settingsProvider);
 
   void notifyQueued() {
-    showAddedToQueueSnackBar(context, track.name);
+    if (announce) showAddedToQueueSnackBar(context, track.name);
   }
 
   if (settings.askQualityBeforeDownload || forceQualityPicker) {

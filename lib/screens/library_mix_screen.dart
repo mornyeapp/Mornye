@@ -553,6 +553,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       onClose: exitSelectionMode,
       onToggleSelectAll: allSelected ? exitSelectionMode : () => selectAll(ids),
       bottomPadding: bottomPadding,
+      covers: menuCoversOf(items),
       playbackActions: LibrarySelectionPlaybackActions(
         items: items,
         onClose: exitSelectionMode,
@@ -753,6 +754,11 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                   ),
                   if (artist != null)
                     HeaderMoreButton(
+                      subject: libraryTrackMenuSubject(
+                        context,
+                        _items,
+                        title: artist,
+                      ),
                       groups: () => [
                         [_artistPageAction(context, artist)],
                         ..._moreMenuGroups(context),
@@ -916,6 +922,12 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       context,
       position: Offset.zero,
       title: album.name,
+      subject: libraryTrackMenuSubject(
+        context,
+        section.items,
+        title: album.name,
+        subtitle: album.artist,
+      ),
       groups: [
         [
           ContextMenuAction(

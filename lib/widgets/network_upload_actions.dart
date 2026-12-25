@@ -254,6 +254,7 @@ ContextMenuAction? networkUploadAction(
   return ContextMenuAction(
     icon: Icons.cloud_upload_outlined,
     label: context.l10n.networkUpload,
+    kind: MenuKind.send,
     onSelected: () => uploadToNetworkStorage(context, ref, items),
   );
 }

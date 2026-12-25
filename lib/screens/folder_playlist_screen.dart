@@ -25,9 +25,9 @@ import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart'
-    show ContextMenuAction, DesktopContextMenuRegion;
+    show ContextMenuAction, DesktopContextMenuRegion, MenuKind;
 import 'package:mornye/widgets/desktop/library_track_menu.dart'
-    show showLibrarySongMenu;
+    show libraryTrackMenuSubject, showLibrarySongMenu;
 import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -179,6 +179,9 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
     final canShuffle = tracks.isNotEmpty && ref.watch(playerUiEnabledProvider);
     // A phone keeps two controls: Play, and More with the rest. A computer
     // has room for all but the queue and saving.
+    final subject = tracks.isEmpty
+        ? null
+        : libraryTrackMenuSubject(context, tracks, title: file.name);
     List<List<ContextMenuAction>> more() => [
       if (!isDesktopPlatform && findable)
         [collectionFindAction(context, _openFind)],
@@ -188,6 +191,7 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
             ContextMenuAction(
               icon: Icons.shuffle,
               label: context.l10n.actionShuffle,
+              kind: MenuKind.shuffle,
               onSelected: shuffleAll,
             ),
           ...listQueueActions(
@@ -206,6 +210,7 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
             ContextMenuAction(
               icon: Icons.usb_rounded,
               label: context.l10n.deviceTransfer,
+              kind: MenuKind.send,
               onSelected: transfer,
             ),
         ],
@@ -246,7 +251,11 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                             ).showMenuTooltip,
                             onPressed: onPressed,
                           ),
-                          onOpen: () => showHeaderMenu(button, groups: more()),
+                          onOpen: () => showHeaderMenu(
+                            button,
+                            groups: more(),
+                            subject: subject,
+                          ),
                         ),
                       ),
                   ]
@@ -258,7 +267,8 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                           tooltip: context.l10n.tooltipPlay,
                           onPressed: tracks.isEmpty ? null : playAll,
                         ),
-                        if (tracks.isNotEmpty) HeaderMoreButton(groups: more),
+                        if (tracks.isNotEmpty)
+                          HeaderMoreButton(groups: more, subject: subject),
                       ],
                     ),
                   ],

@@ -247,6 +247,18 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
         sourceIsLossless: isLosslessSource,
         sourceBitDepth: bitDepth,
         sourceSampleRate: sampleRate,
+        sources: switch ((_fileSize, duration)) {
+          (final size?, final seconds?) when size > 0 && seconds > 0 => [
+            ConversionSource(
+              format: currentFormat,
+              bytes: size,
+              seconds: seconds,
+              bitDepth: bitDepth,
+              sampleRate: sampleRate,
+            ),
+          ],
+          _ => null,
+        },
         confirmLabelBuilder:
             (format, bitrate, isLosslessTarget, losslessQuality) {
               return isLosslessTarget

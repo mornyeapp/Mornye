@@ -210,18 +210,21 @@ void showAlbumRowMenu(
   required bool isPlaying,
   required VoidCallback onPlay,
   required List<List<ContextMenuAction>> groups,
+  MenuSubject? subject,
 }) {
   final position = contextMenuPositionBelow(button);
   if (position == null) return;
   final play = ContextMenuAction(
     icon: isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
     label: isPlaying ? button.l10n.actionPause : button.l10n.trackMetadataPlay,
+    kind: MenuKind.play,
     onSelected: onPlay,
   );
   showContextMenu(
     button,
     position: position,
     origin: contextMenuOriginOf(button),
+    subject: subject,
     groups: [
       [play, if (groups.isNotEmpty) ...groups.first],
       ...groups.skip(1),

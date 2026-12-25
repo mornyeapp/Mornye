@@ -830,7 +830,13 @@ void main() {
         expect(library.removedFiles, isEmpty);
         expect(history.removedFiles, isEmpty);
 
-        await tapDelete();
+        // A Material phone asked inside the menu, which is there again.
+        if (mornye) {
+          await tapDelete();
+        } else {
+          await tester.tap(find.text('Delete 2 tracks'));
+          await tester.pumpAndSettle();
+        }
         await tester.tap(find.text('Delete'));
         await tester.pumpAndSettle();
         for (

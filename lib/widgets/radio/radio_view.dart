@@ -207,6 +207,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
               onPressed: _toggleSearch,
             ),
             HeaderMoreButton(
+              subject: MenuSubject(title: l10n.radioTitle, icon: Icons.radio),
               groups: () => [_moreActions(context, withAdd: true)],
             ),
           ];

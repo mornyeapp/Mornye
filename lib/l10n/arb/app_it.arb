@@ -4598,6 +4598,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "Mi piace",
+  "songMenuLoved": "Ti piace",
+  "songMenuTools": "Modifica e converti",
+  "songMenuSend": "Invia e condividi",
+  "convertSizeNow": "Ora",
+  "convertSizeAbout": "Circa {size}",
   "collectionLoved": "Preferiti",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

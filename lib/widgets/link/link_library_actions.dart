@@ -20,6 +20,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
+import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -192,6 +193,7 @@ Future<void> runLinkLibraryAction(
             name,
           ),
           confirmLabel: context.l10n.selectionConvertCount(items.length),
+          sources: ConversionSource.allOf(items),
           sourceBitDepth: conversionSourceMaximum(
             items.map(
               (item) => item.localItem?.bitDepth ?? item.historyItem?.bitDepth,

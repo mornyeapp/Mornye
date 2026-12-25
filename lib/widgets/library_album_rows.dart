@@ -155,6 +155,12 @@ class LibraryAlbumActions {
           ),
           onMore: (button) => showHeaderMenu(
             button,
+            subject: libraryTrackMenuSubject(
+              context,
+              items,
+              title: key.album,
+              subtitle: key.artist,
+            ),
             groups: [
               [
                 albumTrackSortAction(
@@ -520,6 +526,7 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
             return showContextMenu(
               context,
               position: position,
+              subject: libraryTrackMenuSubject(context, items),
               groups: libraryTrackMenuGroups(
                 context,
                 ref,
@@ -625,6 +632,7 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
 
     showAlbumRowMenu(
       button,
+      subject: libraryTrackMenuSubject(context, items),
       isPlaying: isPlaying,
       onPlay: onPlay,
       groups: libraryTrackMenuGroups(
@@ -682,6 +690,7 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
           : () => selectAll(slideSelectIds),
       bottomPadding: bottomPadding,
       albumDelete: true,
+      covers: menuCoversOf(items),
       playbackActions: LibrarySelectionPlaybackActions(
         items: items,
         onClose: exitSelectionMode,

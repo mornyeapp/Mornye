@@ -340,7 +340,8 @@ void main() {
       await tester.tap(more);
       await tester.pumpAndSettle();
       for (final label in [
-        'Export as M3U8',
+        // A Material phone keeps it on the page of ways to send.
+        if (desktop || mornye) 'Export as M3U8' else 'Send and share',
         'Edit order',
         'Rename playlist',
         'Change cover image',
@@ -357,6 +358,11 @@ void main() {
       }
       // Nothing to remove without a cover of the listener's own.
       expect(find.text('Remove cover image'), findsNothing);
+      if (!desktop && !mornye) {
+        await tester.tap(find.text('Send and share'));
+        await tester.pumpAndSettle();
+        expect(find.text('Export as M3U8').hitTestable(), findsOneWidget);
+      }
     });
   }
 

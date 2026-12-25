@@ -4300,6 +4300,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "お気に入り",
+  "songMenuLoved": "登録済み",
+  "songMenuTools": "編集と変換",
+  "songMenuSend": "送信と共有",
+  "convertSizeNow": "現在",
+  "convertSizeAbout": "約 {size}",
   "collectionLoved": "お気に入りの曲",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

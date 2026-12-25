@@ -4630,6 +4630,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "Вподобати",
+  "songMenuLoved": "Вподобано",
+  "songMenuTools": "Редагувати й конвертувати",
+  "songMenuSend": "Надіслати й поділитися",
+  "convertSizeNow": "Зараз",
+  "convertSizeAbout": "Близько {size}",
   "collectionLoved": "Вподобані",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

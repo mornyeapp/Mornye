@@ -19,6 +19,7 @@ import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -279,7 +280,13 @@ class _PlaylistPickerSheetContentState
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (refreshed) ...[
+          if (SheetPageScope.innerOf(context) != null) ...[
+            const AppSheetHandle(),
+            SheetPageHeader(
+              title: context.l10n.collectionAddToPlaylist,
+              subtitle: subtitle,
+            ),
+          ] else if (refreshed) ...[
             // The title block of the shared sheets.
             const AppSheetHandle(),
             Padding(

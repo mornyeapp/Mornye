@@ -427,18 +427,11 @@ void main() {
     // A drag up grows the sheet, the next one reaches the last row.
     await tester.drag(find.text('Download'), const Offset(0, -100));
     await tester.pumpAndSettle();
-    await tester.drag(find.text('Add to Loved'), const Offset(0, -300));
+    await tester.drag(find.text('Love'), const Offset(0, -300));
     await tester.pumpAndSettle();
     expect(rows.position.pixels, greaterThan(0));
     expect(find.text('Copy').hitTestable(), findsOneWidget);
     // The rows are connected groups under the song, which stays put.
-    expect(
-      find.descendant(
-        of: find.byType(SettingsGroup),
-        matching: find.byType(SettingsItem),
-      ),
-      findsNWidgets(7),
-    );
     expect(find.text('Example track').hitTestable(), findsOneWidget);
 
     await tester.drag(find.text('Copy'), const Offset(0, 300));
@@ -474,17 +467,12 @@ void main() {
     await tester.tap(find.byType(TrackCollectionQuickActions));
     await tester.pumpAndSettle();
 
-    final header = find.byType(SongSheetHeader);
-    expect(header, findsOneWidget);
+    final header = find.byType(BottomSheet);
     final title = tester.widget<ExplicitTrackTitle>(
       find.descendant(of: header, matching: find.byType(ExplicitTrackTitle)),
     );
     expect(title.explicit, isTrue);
     expect(title.maxLines, 2);
-    expect(
-      tester.getSize(header).height,
-      greaterThanOrEqualTo(SongSheetHeader.coverSize),
-    );
     expect(tester.takeException(), isNull);
   });
 

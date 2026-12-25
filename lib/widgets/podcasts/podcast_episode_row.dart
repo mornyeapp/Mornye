@@ -744,23 +744,32 @@ Future<void> showPodcastEpisodeMenu(
     origin: contextMenuOriginOf(context),
     title: view.episode.title,
     subtitle: view.show.title,
+    subject: MenuSubject(
+      title: view.episode.title,
+      subtitle: view.show.title,
+      art: view.episode.imageUrl ?? view.show.imageUrl,
+      icon: Icons.podcasts,
+    ),
     groups: [
       if (playerUi)
         [
           ContextMenuAction(
             icon: Icons.playlist_play,
             label: l10n.trackPlayNext,
+            kind: MenuKind.playNext,
             onSelected: () => queue(playNext: true),
           ),
           ContextMenuAction(
             icon: Icons.queue_music,
             label: l10n.trackAddToQueue,
+            kind: MenuKind.addToQueue,
             onSelected: () => queue(playNext: false),
           ),
         ],
       [
         ContextMenuAction(
           icon: view.isPlayed ? Icons.remove_done : Icons.done_all,
+          kind: MenuKind.markPlayed,
           label: view.isPlayed
               ? l10n.podcastMarkUnplayed
               : l10n.podcastMarkPlayed,
@@ -772,6 +781,7 @@ Future<void> showPodcastEpisodeMenu(
           ContextMenuAction(
             icon: Icons.download_outlined,
             label: l10n.podcastDownloadNeedsFollow,
+            kind: MenuKind.downloadEpisode,
             onSelected: null,
           )
         else if (downloaded) ...[
@@ -779,6 +789,7 @@ Future<void> showPodcastEpisodeMenu(
           ContextMenuAction(
             icon: Icons.delete_outline,
             label: l10n.podcastRemoveDownload,
+            kind: MenuKind.asks,
             destructive: true,
             onSelected: () => ignorePodcastFuture(
               confirmRemovePodcastDownload(context, ref, view),
@@ -788,12 +799,14 @@ Future<void> showPodcastEpisodeMenu(
           ContextMenuAction(
             icon: Icons.close,
             label: l10n.podcastDownloadCancel,
+            kind: MenuKind.downloadEpisode,
             onSelected: () => ignorePodcastFuture(actions.cancel(view.id)),
           )
         else
           ContextMenuAction(
             icon: Icons.download_outlined,
             label: l10n.podcastDownloadEpisode,
+            kind: MenuKind.downloadEpisode,
             onSelected: () =>
                 ignorePodcastFuture(actions.download(view.episode)),
           ),
@@ -808,6 +821,7 @@ Future<void> showPodcastEpisodeMenu(
         ContextMenuAction(
           icon: Icons.ios_share,
           label: l10n.podcastShareEpisode,
+          kind: MenuKind.share,
           onSelected: () => ignorePodcastFuture(
             SharePlus.instance
                 .share(ShareParams(text: '${view.episode.title}\n$link'))

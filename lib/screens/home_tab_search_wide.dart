@@ -552,6 +552,12 @@ class _SearchCollectionResult extends StatelessWidget {
     void showOptions(Offset position) => showContextMenu(
       context,
       position: position,
+      subject: MenuSubject(
+        title: item.name,
+        subtitle: item.artistName,
+        art: item.coverUrl,
+        icon: Icons.album_outlined,
+      ),
       groups: [
         [
           ContextMenuAction(

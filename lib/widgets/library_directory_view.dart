@@ -383,6 +383,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         ContextMenuAction(
           icon: Icons.shuffle,
           label: l10n.actionShuffle,
+          kind: MenuKind.shuffle,
           onSelected: () => _play(items, shuffle: true),
         ),
       );
@@ -391,6 +392,13 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       context,
       position: position,
       title: folder.name,
+      subject: MenuSubject(
+        title: folder.name,
+        subtitle: _summary(folder),
+        art: folder.cover,
+        songFile: folder.coverFile,
+        icon: Icons.folder_outlined,
+      ),
       groups: [
         [
           ContextMenuAction(

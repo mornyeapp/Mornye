@@ -1,0 +1,582 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart' show GestureBinding;
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
+
+const _still = AppMotionSpec(Duration.zero, Curves.linear);
+
+/// One page of a [SheetPages] sheet.
+class _SheetPage {
+  _SheetPage(this.builder, {this.result});
+
+  final WidgetBuilder builder;
+
+  /// Set for a page another part of the app opened as a sheet of its own:
+  /// it hears what that sheet would have closed with.
+  final Completer<Object?>? result;
+
+  final key = GlobalKey();
+
+  void finish(Object? value) {
+    final result = this.result;
+    if (result != null && !result.isCompleted) result.complete(value);
+  }
+}
+
+/// The pages of one open sheet, from the one it opened with to the one on
+/// show. A menu's row that opens a sheet or asks a question gets it as the
+/// next page of the menu's sheet instead of a second sheet over it.
+class SheetPagesController extends ChangeNotifier {
+  SheetPagesController(WidgetBuilder first) : _pages = [_SheetPage(first)];
+
+  final List<_SheetPage> _pages;
+  _SheetPage? _leaving;
+  bool _forward = true;
+  bool _closed = false;
+
+  /// How many pages lie under the one on show.
+  int get depth => _pages.length - 1;
+
+  static SheetPagesController? _awaiting;
+
+  /// Opens [builder] as the next page.
+  void open(WidgetBuilder builder) => _push(_SheetPage(builder));
+
+  void _push(_SheetPage page) {
+    if (_closed) return page.finish(null);
+    _leaving = _pages.last;
+    _forward = true;
+    _pages.add(page);
+    notifyListeners();
+  }
+
+  /// Goes back one page; the first page has none before it.
+  void back() {
+    if (_pages.length < 2 || _closed) return;
+    final page = _pages.removeLast();
+    _leaving = page;
+    _forward = false;
+    page.finish(null);
+    notifyListeners();
+  }
+
+  /// Runs [action], whose next sheet or question becomes a page here. True
+  /// once it has; false when it ended, or took too long, without one.
+  Future<bool> host(VoidCallback action) async {
+    final before = _pages.length;
+    _awaiting = this;
+    bool arrived() => _pages.length > before;
+    try {
+      // The menu's callbacks are typed void; most still hand back the work
+      // they started, whose end says that no page will come.
+      final Object? work = Function.apply(action, const []);
+      if (arrived()) return true;
+      final shown = Completer<void>();
+      void look() {
+        if (arrived() && !shown.isCompleted) shown.complete();
+      }
+
+      addListener(look);
+      try {
+        await Future.any<Object?>([
+          shown.future,
+          if (work is Future<Object?>)
+            work
+          else
+            Future<void>.delayed(_patience),
+        ]);
+      } finally {
+        removeListener(look);
+      }
+      return arrived();
+    } finally {
+      if (identical(_awaiting, this)) _awaiting = null;
+    }
+  }
+
+  /// How long a row that does not say when it is done may take to open its
+  /// page before the menu closes behind it.
+  static const _patience = Duration(milliseconds: 1200);
+
+  /// The page [builder] becomes when a menu waits for one, completing as its
+  /// sheet would have; null when none does and the caller opens its own.
+  static Future<T?>? takeOver<T>(WidgetBuilder builder) {
+    final pages = _awaiting;
+    if (pages == null || pages._closed) return null;
+    _awaiting = null;
+    final result = Completer<Object?>();
+    pages._push(_SheetPage(builder, result: result));
+    return result.future.then((value) => value as T?);
+  }
+
+  /// The sheet closed with [value]. A page opened for another part of the
+  /// app takes it; null then, else [value] for the sheet's own opener.
+  Object? close(Object? value) {
+    _closed = true;
+    if (identical(_awaiting, this)) _awaiting = null;
+    final page = _pages.last;
+    for (final under in _pages) {
+      if (!identical(under, page)) under.finish(null);
+    }
+    if (page.result == null) return value;
+    page.finish(value);
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _closed = true;
+    super.dispose();
+  }
+}
+
+/// Where a page of a [SheetPages] sheet finds its way back.
+class SheetPageScope extends InheritedWidget {
+  const SheetPageScope({
+    super.key,
+    required this.pages,
+    required this.depth,
+    required this.endInset,
+    required super.child,
+  });
+
+  final SheetPagesController pages;
+
+  /// How many pages lie under this one.
+  final int depth;
+
+  /// The room at the end of the header that the menu's cover takes.
+  final double endInset;
+
+  /// The scope of a page with one before it, else null.
+  static SheetPageScope? innerOf(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<SheetPageScope>();
+    return scope == null || scope.depth == 0 ? null : scope;
+  }
+
+  @override
+  bool updateShouldNotify(SheetPageScope oldWidget) =>
+      pages != oldWidget.pages ||
+      depth != oldWidget.depth ||
+      endInset != oldWidget.endInset;
+}
+
+/// The header of an inner page: the way back, the page's name and what it is
+/// about, clear of the cover at the end.
+class SheetPageHeader extends StatelessWidget {
+  const SheetPageHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  /// The header without the handle over it, at the standard text size.
+  static const double height = 72;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scope = SheetPageScope.innerOf(context);
+    final subtitle = this.subtitle;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: height),
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          context.tokens.gapLg,
+          0,
+          context.tokens.gapLg + (scope?.endInset ?? 0),
+          context.tokens.gapMd,
+        ),
+        child: Row(
+          children: [
+            IconButton.filled(
+              style: IconButton.styleFrom(
+                backgroundColor: theme.colorScheme.surfaceContainerHigh,
+                foregroundColor: theme.colorScheme.onSurface,
+              ),
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onPressed: scope?.pages.back,
+              icon: const AppIcon(Icons.arrow_back_rounded),
+            ),
+            SizedBox(width: context.tokens.gapMd),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleLarge,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle != null && subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A yes or no question as a page of a menu's sheet.
+class SheetQuestionPage extends StatelessWidget {
+  const SheetQuestionPage({
+    super.key,
+    required this.title,
+    required this.content,
+    required this.confirmLabel,
+    required this.cancelLabel,
+    required this.removes,
+  });
+
+  final String title;
+  final Widget? content;
+  final String confirmLabel;
+  final String cancelLabel;
+
+  /// Whether yes takes something away, so its button says so.
+  final bool removes;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    ButtonStyle style(Color background, Color foreground) =>
+        FilledButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          minimumSize: const Size.fromHeight(56),
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.gapMd,
+            vertical: tokens.gapSm,
+          ),
+        );
+    return SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const AppSheetHandle(),
+          SheetPageHeader(title: title),
+          if (content case final content?)
+            Flexible(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(horizontal: tokens.gapXl),
+                child: DefaultTextStyle.merge(
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  child: content,
+                ),
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.all(tokens.gapLg),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    style: style(scheme.surfaceContainerHigh, scheme.onSurface),
+                    onPressed: SheetPageScope.innerOf(context)?.pages.back,
+                    child: Text(cancelLabel, textAlign: TextAlign.center),
+                  ),
+                ),
+                SizedBox(width: tokens.gapSm),
+                Expanded(
+                  child: FilledButton(
+                    style: removes
+                        ? style(scheme.errorContainer, scheme.onErrorContainer)
+                        : style(scheme.primary, scheme.onPrimary),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(confirmLabel, textAlign: TextAlign.center),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows a sheet whose pages [controller] turns. [cover] is drawn over every
+/// page, in place of a part of their headers, and told how far the sheet is
+/// from its first page.
+class SheetPages extends StatefulWidget {
+  const SheetPages({
+    super.key,
+    required this.controller,
+    this.cover,
+    this.coverInset = 0,
+  });
+
+  final SheetPagesController controller;
+  final Widget Function(BuildContext context, Animation<double> inner)? cover;
+
+  /// See [SheetPageScope.endInset].
+  final double coverInset;
+
+  @override
+  State<SheetPages> createState() => _SheetPagesState();
+}
+
+class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
+  /// How far a page moves sideways as it comes and goes.
+  static const _travel = 40.0;
+
+  late final _turn = AnimationController(vsync: this, value: 1)
+    ..addStatusListener(_turned);
+  late final _height = AnimationController(vsync: this, value: 1)
+    ..addStatusListener(_turned);
+  late final _inner = AnimationController.unbounded(vsync: this, value: 0);
+  bool _wasInner = false;
+
+  /// The sheet eases to the next page's height; at other times it takes its
+  /// page's height at once, so a finger moves it.
+  bool _easing = false;
+
+  /// Where the finger last left the screen, to tell a tap beside the sheet,
+  /// which closes it, from the system's back, which turns a page back.
+  (Offset, DateTime)? _lastUp;
+
+  SheetPagesController get _pages => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages.addListener(_changed);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
+  }
+
+  @override
+  void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
+    _pages.removeListener(_changed);
+    _turn.dispose();
+    _height.dispose();
+    _inner.dispose();
+    super.dispose();
+  }
+
+  void _pointer(PointerEvent event) {
+    if (event is PointerUpEvent) _lastUp = (event.position, DateTime.now());
+  }
+
+  // Also called by the height while the sheet lays out, so it waits a frame.
+  void _turned(AnimationStatus status) {
+    if (!status.isCompleted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _turn.isAnimating) return;
+      final easing = _height.isAnimating;
+      if (_pages._leaving == null && _easing == easing) return;
+      setState(() {
+        _pages._leaving = null;
+        _easing = easing;
+      });
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    final spec = AppMotion.spatial(context, _still);
+    final still =
+        spec.duration == Duration.zero ||
+        MediaQuery.disableAnimationsOf(context);
+    setState(() => _easing = !still);
+    if (still) {
+      _turn.value = 1;
+      _pages._leaving = null;
+    } else {
+      _height.duration = spec.duration;
+      _turn
+        ..duration = spec.duration
+        ..forward(from: 0);
+    }
+    final inner = _pages.depth > 0;
+    if (inner == _wasInner) return;
+    _wasInner = inner;
+    if (still) {
+      _inner.value = inner ? 1 : 0;
+    } else {
+      _inner.animateTo(
+        inner ? 1 : 0,
+        duration: spec.duration,
+        curve: spec.curve,
+      );
+    }
+  }
+
+  /// Back turns a page back, except where the tap fell beside the sheet.
+  void _popped(bool popped, Object? _) {
+    if (popped) return;
+    final up = _lastUp;
+    final box = context.findRenderObject();
+    if (up != null &&
+        DateTime.now().difference(up.$2) < const Duration(milliseconds: 100) &&
+        box is RenderBox &&
+        box.hasSize &&
+        up.$1.dy < box.localToGlobal(Offset.zero).dy) {
+      Navigator.pop(context);
+      return;
+    }
+    _pages.back();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = _pages._pages;
+    final leaving = _pages._leaving;
+    final cover = widget.cover;
+    final motion = AppMotion.spatial(context, _still);
+    return PopScope(
+      canPop: pages.length < 2,
+      onPopInvokedWithResult: _popped,
+      child: SheetResizeBox(
+        animation: _height,
+        curve: motion.curve,
+        eases: _easing,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (final page in [
+              ...pages,
+              if (leaving != null && !pages.contains(leaving)) leaving,
+            ])
+              _slot(
+                page,
+                shown: identical(page, pages.last),
+                leaving: identical(page, leaving),
+                depth: pages.contains(page)
+                    ? pages.indexOf(page)
+                    : pages.length,
+              ),
+            if (cover != null) cover(context, _inner),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _slot(
+    _SheetPage page, {
+    required bool shown,
+    required bool leaving,
+    required int depth,
+  }) {
+    final side = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    final direction = (_pages._forward ? 1 : -1) * side;
+    return KeyedSubtree(
+      key: page.key,
+      child: Offstage(
+        offstage: !shown && !leaving,
+        child: TickerMode(
+          enabled: shown || leaving,
+          child: IgnorePointer(
+            ignoring: !shown,
+            child: ExcludeSemantics(
+              excluding: !shown,
+              child: _Weight(
+                weighs: shown,
+                child: AnimatedBuilder(
+                  animation: _turn,
+                  builder: (context, child) {
+                    final t = _turn.value;
+                    final moved = Curves.easeOutCubic.transform(t);
+                    return Transform.translate(
+                      offset: Offset(
+                        shown
+                            ? _travel * direction * (1 - moved)
+                            : -_travel * direction * moved,
+                        0,
+                      ),
+                      // Out before the next is in, so the lines of the two
+                      // never read through each other.
+                      child: Opacity(
+                        opacity: shown
+                            ? ((t - 0.12) / 0.4).clamp(0.0, 1.0)
+                            : (1 - t / 0.22).clamp(0.0, 1.0),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: SheetPageScope(
+                    pages: _pages,
+                    depth: depth,
+                    endInset: widget.cover == null ? 0 : widget.coverInset,
+                    child: Builder(builder: page.builder),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A page that is not the one on show has no height of its own: the sheet is
+/// as tall as the page it shows.
+class _Weight extends SingleChildRenderObjectWidget {
+  const _Weight({required this.weighs, super.child});
+
+  final bool weighs;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWeight(weighs);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderWeight renderObject) =>
+      renderObject.weighs = weighs;
+}
+
+class _RenderWeight extends RenderProxyBox {
+  _RenderWeight(this._weighs);
+
+  bool _weighs;
+  set weighs(bool value) {
+    if (value == _weighs) return;
+    _weighs = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    size = constraints.constrain(
+      _weighs ? child.size : Size(child.size.width, 0),
+    );
+  }
+}

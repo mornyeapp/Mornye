@@ -5139,6 +5139,12 @@
   "@collectionWishlist": {
     "description": "Custom folder for saved tracks to download later"
   },
+  "songMenuLove": "Sukai",
+  "songMenuLoved": "Disukai",
+  "songMenuTools": "Edit dan konversi",
+  "songMenuSend": "Kirim dan bagikan",
+  "convertSizeNow": "Sekarang",
+  "convertSizeAbout": "Sekitar {size}",
   "collectionLoved": "Disukai",
   "@collectionLoved": {
     "description": "Custom folder for favorite tracks"

@@ -187,22 +187,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(detailsBuilds, 0);
 
-    // The rows sit in several groups, and those that act at once carry no
-    // arrow; the copy items wait behind one Copy row.
+    // What acts at once stands under the cover; the copy items wait behind
+    // one Copy row.
+    expect(find.byKey(const ValueKey('song-menu-play')), findsOneWidget);
+    expect(find.byKey(const ValueKey('song-menu-playNext')), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(BottomSheet),
         matching: find.byType(SettingsGroup),
       ),
-      findsAtLeastNWidgets(3),
+      findsAtLeastNWidgets(2),
     );
-    final playNext = tester.widget<SettingsItem>(
-      find.widgetWithText(SettingsItem, 'Play next'),
-    );
-    expect(playNext.showChevron, isFalse);
     expect(find.text('Copy file path'), findsNothing);
 
-    final copy = find.byKey(const ValueKey('metadata-menu-copy'));
+    final copy = find.byKey(const ValueKey('song-menu-copy'));
     await tester.ensureVisible(copy);
     await tester.pumpAndSettle();
     await tester.tap(copy);
