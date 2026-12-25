@@ -1900,22 +1900,27 @@ Future<void> _homePlay(BuildContext tile, Future<void> Function() play) async {
   }
 }
 
-/// Plays the songs of a mix that are still there, as the mix's page does.
+/// Plays the songs of a mix that are still there, as the mix's page does,
+/// from its first one or [from].
 Future<void> _homePlayMix(
   BuildContext tile,
   WidgetRef ref,
   LibraryMixView view, {
   bool shuffle = false,
+  UnifiedLibraryItem? from,
 }) => _homePlay(tile, () async {
   final page = Scaffold.of(tile).context;
   final controller = ref.read(musicPlayerControllerProvider);
   final present = await Future.wait([
     for (final item in view.items) fileExists(item.filePath),
   ]);
-  final songs = [
-    for (final (index, item) in view.items.indexed)
-      if (present[index]) ?_homePlayableFromLibrary(item),
-  ];
+  final songs = <PlayableMedia>[];
+  var first = 0;
+  for (final (index, item) in view.items.indexed) {
+    if (identical(item, from)) first = songs.length;
+    if (!present[index]) continue;
+    if (_homePlayableFromLibrary(item) case final song?) songs.add(song);
+  }
   if (songs.isEmpty) {
     if (!page.mounted) return;
     showAppSnackBar(page, content: Text(page.l10n.collectionNothingPlayable));
@@ -1923,7 +1928,11 @@ Future<void> _homePlayMix(
   }
   if (!shuffle) {
     await controller.setShuffle(false);
-    return controller.playMix(view.mix.kind, songs);
+    return controller.playMix(
+      view.mix.kind,
+      songs,
+      initialIndex: math.min(first, songs.length - 1),
+    );
   }
   await controller.playMix(
     view.mix.kind,

@@ -219,6 +219,7 @@ const stagePieces = <({double x, double y, double radius, SoftShape shape})>[
   (x: 0.81, y: 0.17, radius: 0.145, shape: SoftShape.clover),
   (x: 0.83, y: 0.5, radius: 0.125, shape: SoftShape.cookie4),
   (x: 0.13, y: 0.8, radius: 0.1, shape: SoftShape.cookie6),
+  (x: 0.52, y: 0.77, radius: 0.12, shape: SoftShape.clover),
 ];
 
 /// A picture's outline: [rect] with round corners, its bottom right one

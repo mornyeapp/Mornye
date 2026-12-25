@@ -143,7 +143,14 @@ void main() {
         expect(find.byType(LibraryMixScreen), findsOneWidget);
         expect(find.text('Hip-Hop Mix'), findsWidgets);
         expect(find.textContaining('Made from your Library'), findsOneWidget);
-        expect(find.text('Song 0'), findsOneWidget);
+        // The card on Home behind it names the song too.
+        expect(
+          find.descendant(
+            of: find.byType(LibraryMixScreen),
+            matching: find.text('Song 0'),
+          ),
+          findsOneWidget,
+        );
         if (desktop) {
           // A genre can hold thousands of songs: a jump through them must
           // not lay out every row on the way.

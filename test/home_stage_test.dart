@@ -10,6 +10,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/home_stage/home_stage.dart';
 import 'package:mornye/widgets/home_stage/shared_run.dart';
 import 'package:mornye/widgets/home_stage/stage_layout.dart';
+import 'package:mornye/widgets/home_stage/stage_songs.dart';
 import 'package:mornye/widgets/progress_wave.dart';
 
 import 'support/pump_frames.dart';
@@ -40,6 +41,7 @@ class _Asked {
   final played = <String>[];
   final fronts = <String>[];
   final menus = <String>[];
+  final songs = <String>[];
 }
 
 Future<_Asked> _open(
@@ -51,10 +53,14 @@ Future<_Asked> _open(
   TextDirection? direction,
   StageNow? now,
   int frames = 20,
+  double textScale = 1,
+  StageSongs Function(_Asked asked, int pick)? songs,
 }) async {
   tester.view.physicalSize = Size(width, 700);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
   final asked = _Asked();
@@ -72,6 +78,7 @@ Future<_Asked> _open(
               details: 'About $i',
               covers: [(context, side) => const ColoredBox(color: Colors.teal)],
               now: i == 0 ? now : null,
+              songs: songs?.call(asked, i),
               onOpen: () => asked.opened.add('$i'),
               onPlay: (_) => asked.played.add('$i'),
               onMenu: (_, _) => asked.menus.add('$i'),
@@ -83,6 +90,18 @@ Future<_Asked> _open(
   await pumpFrames(tester, frames);
   return asked;
 }
+
+/// `Song [pick].1` to `Song [pick].3`, with a name too long for its row.
+StageSongs _songsOf(_Asked asked, int pick) =>
+    (_, most) => [
+      for (var i = 1; i <= most; i++)
+        StageSong(
+          title: 'Song $pick.$i',
+          artist: 'An artist of song $i and everyone who sang along with them',
+          piece: i - 1,
+          onPlay: (_) => asked.songs.add('$pick.$i'),
+        ),
+    ];
 
 /// The picture of pick [index], or nothing where it is out of sight.
 Finder _picture(int index) => find.byKey(ValueKey('$index'));
@@ -300,6 +319,85 @@ void main() {
       expect(findByTooltip('Pause'), findsOneWidget);
       expect(find.bySemanticsLabel('Pause, Pick 0'), findsOneWidget);
       semantics.dispose();
+    });
+
+    for (final direction in TextDirection.values) {
+      testWidgets('names the first songs beside the covers, clear of Play '
+          '(${direction.name})', (tester) async {
+        final semantics = tester.ensureSemantics();
+        final asked = await _open(
+          tester,
+          width: 1140,
+          desktop: true,
+          direction: direction,
+          songs: _songsOf,
+        );
+        final play = tester.getRect(findByTooltip('Play'));
+        for (var i = 1; i <= 3; i++) {
+          final row = tester.getRect(
+            find.ancestor(
+              of: find.text('Song 0.$i'),
+              matching: find.byType(InkWell),
+            ),
+          );
+          final near = Offset(
+            play.center.dx.clamp(row.left, row.right),
+            play.center.dy.clamp(row.top, row.bottom),
+          );
+          expect(
+            (near - play.center).distance,
+            greaterThan(play.width / 2 + 8),
+            reason: 'row $i',
+          );
+        }
+        // Only the picture in front names its songs.
+        expect(find.text('Song 1.1'), findsNothing);
+        await tester.tap(find.text('Song 0.2'));
+        await pumpFrames(tester);
+        expect(asked.songs, ['0.2']);
+        expect(asked.opened, isEmpty);
+        expect(
+          find.semantics.byLabel(RegExp('^Song 0.3, An artist')),
+          findsOne,
+        );
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      });
+    }
+
+    testWidgets('a phone keeps the songs to their page', (tester) async {
+      await _open(tester, songs: _songsOf);
+      expect(find.text('Song 0.1'), findsNothing);
+    });
+
+    testWidgets('names only the songs that fit under large text', (
+      tester,
+    ) async {
+      await _open(tester, width: 900, textScale: 1.6, songs: _songsOf);
+      expect(find.text('Song 0.1'), findsOneWidget);
+      expect(find.text('Song 0.3'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the arrows go on from a song with the focus', (tester) async {
+      final asked = await _open(
+        tester,
+        width: 1140,
+        desktop: true,
+        songs: _songsOf,
+      );
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await pumpFrames(tester);
+      expect(asked.songs, ['0.1']);
+      for (final front in ['1', '2']) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await pumpFrames(tester);
+        expect(asked.fronts.last, front);
+      }
     });
 
     testWidgets('one pick fills it alone', (tester) async {

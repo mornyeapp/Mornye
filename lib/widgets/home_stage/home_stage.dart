@@ -18,12 +18,10 @@ import 'package:mornye/widgets/home_stage/cover_kick.dart';
 import 'package:mornye/widgets/home_stage/page_fold.dart'
     show FoldCover, FoldPart;
 import 'package:mornye/widgets/home_stage/stage_layout.dart';
+import 'package:mornye/widgets/home_stage/stage_songs.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/rolling_line.dart';
 import 'package:mornye/widgets/progress_wave.dart';
-
-/// Artwork filling a square this large.
-typedef StageCover = Widget Function(BuildContext context, double side);
 
 /// Where a pick's song stands: the one on air, or a saved session's.
 @immutable
@@ -45,9 +43,6 @@ class StageNow {
   /// A place that stands still; null follows the player.
   final Duration? at;
 }
-
-/// The picture Play is pressed on, for a cover that flies from it.
-typedef StageLift = ({GlobalKey source, double radius, StageCover cover});
 
 /// What the stage's one button does where that is not Play or Pause.
 @immutable
@@ -110,6 +105,7 @@ class StagePick {
     this.heart = false,
     this.loading = false,
     this.now,
+    this.songs,
     this.onMenu,
     this.face,
     this.action,
@@ -131,6 +127,9 @@ class StagePick {
 
   /// Set while the player is on it.
   final StageNow? now;
+
+  /// Its songs, named beside its covers where the stage has the room.
+  final StageSongs? songs;
   final VoidCallback onOpen;
 
   /// Plays it, or pauses it while it plays.
@@ -227,10 +226,22 @@ class _Slot {
   final press = StageSpring(0, stiffness: 420, damping: 0.75);
   final turn = _HeldTurn();
 
+  /// How far each cover comes forward while the pointer is on its song.
+  final called = [
+    for (final _ in stagePieces) StageSpring(0, stiffness: 420, damping: 0.55),
+  ];
+
   /// The square a cover flies from.
   final lift = GlobalKey();
 
-  Iterable<StageSpring> get springs => [start, width, front, hover, press];
+  Iterable<StageSpring> get springs => [
+    start,
+    width,
+    front,
+    hover,
+    press,
+    ...called,
+  ];
 }
 
 class _Stage extends ChangeNotifier {
@@ -435,6 +446,11 @@ class _HomeStageState extends State<HomeStage>
     for (final slot in _stage.slots) {
       final lit = slot.pick.id == _hovered || (_ringed && slot == _nearest);
       slot.hover.target = lit ? 1 : 0;
+      if (slot != _nearest) {
+        for (final spring in slot.called) {
+          spring.target = 0;
+        }
+      }
       if (snap || _caught) {
         for (final spring in [slot.start, slot.width, slot.front]) {
           spring.jump(spring.target);
@@ -486,6 +502,10 @@ class _HomeStageState extends State<HomeStage>
         ..hover.step(seconds)
         ..press.step(seconds);
       rests &= slot.hover.isResting && slot.press.isResting;
+      for (final spring in slot.called) {
+        spring.step(seconds);
+        rests &= spring.isResting;
+      }
     }
     if (drags && rests) _caught = true;
     _stage.play.step(seconds);
@@ -570,7 +590,13 @@ class _HomeStageState extends State<HomeStage>
   void _turnBy(int step) {
     final live = _live;
     final to = _indexOfFront(live) + step;
-    if (to >= 0 && to < live.length) _turnTo(live[to].pick.id);
+    if (to < 0 || to >= live.length) return;
+    // A song with the focus goes with its picture; the arrows go on.
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused?.findAncestorWidgetOfExactType<StageSongList>() != null) {
+      _focus.requestFocus();
+    }
+    _turnTo(live[to].pick.id);
   }
 
   double get _perPicture => math.min(_stage.frontWidth + StageForm.gap, 430);
@@ -648,9 +674,16 @@ class _HomeStageState extends State<HomeStage>
     _run();
   }
 
-  void _play(_Slot slot) {
+  void _call(_Slot slot, int? piece) {
+    for (final (index, spring) in slot.called.indexed) {
+      spring.target = index == piece ? 1 : 0;
+    }
+    _run();
+  }
+
+  void _play(_Slot slot, [StageSong? song]) {
     if (slot.pick.id == _front) _stay(slot.pick.id);
-    slot.pick.onPlay((
+    (song?.onPlay ?? slot.pick.onPlay)((
       source: slot.lift,
       radius: slot.pick.whole ? StageForm.corner : _stage.form.height * 0.3,
       cover: slot.pick.covers.first,
@@ -796,6 +829,11 @@ class _HomeStageState extends State<HomeStage>
                         kick: kick,
                         ringed: _ringed && slot == front,
                         seen: slot.width.target > 1,
+                        songs: slot != front || form.over
+                            ? null
+                            : slot.pick.songs,
+                        onSong: (song) => _play(slot, song),
+                        onPoint: (piece) => _call(slot, piece),
                         onTap: () => slot == front
                             ? slot.pick.onOpen()
                             : _turnTo(slot.pick.id),
@@ -968,6 +1006,9 @@ class _Picture extends StatelessWidget {
     required this.kick,
     required this.ringed,
     required this.seen,
+    required this.songs,
+    required this.onSong,
+    required this.onPoint,
     required this.onTap,
     required this.onHover,
     required this.onPress,
@@ -978,6 +1019,9 @@ class _Picture extends StatelessWidget {
   final CoverKick? kick;
   final bool ringed;
   final bool seen;
+  final StageSongs? songs;
+  final ValueChanged<StageSong> onSong;
+  final ValueChanged<int?> onPoint;
   final VoidCallback onTap;
   final ValueChanged<bool>? onHover;
   final ValueChanged<bool> onPress;
@@ -1001,6 +1045,9 @@ class _Picture extends StatelessWidget {
         kick: kick,
         ringed: ringed,
         details: details,
+        songs: songs,
+        onSong: onSong,
+        onPoint: onPoint,
       ),
     );
     if (onHover case final onHover?) {
@@ -1020,7 +1067,9 @@ class _Picture extends StatelessWidget {
         value: details,
         onTap: pick.onOpen,
         onLongPress: menu == null ? null : () => menu(context, null),
-        excludeSemantics: true,
+        // The songs beside it are buttons of their own.
+        excludeSemantics: songs == null,
+        explicitChildNodes: songs != null,
         child: ClipPath(
           clipper: _PictureClipper(
             stage: stage,
@@ -1029,6 +1078,7 @@ class _Picture extends StatelessWidget {
           ),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
             onTap: onTap,
             onTapDown: (_) => onPress(true),
             onTapUp: (_) => onPress(false),
@@ -1067,6 +1117,9 @@ class _PictureFace extends StatelessWidget {
     required this.kick,
     required this.ringed,
     required this.details,
+    required this.songs,
+    required this.onSong,
+    required this.onPoint,
   });
 
   final _Slot slot;
@@ -1074,6 +1127,9 @@ class _PictureFace extends StatelessWidget {
   final CoverKick? kick;
   final bool ringed;
   final String details;
+  final StageSongs? songs;
+  final ValueChanged<StageSong> onSong;
+  final ValueChanged<int?> onPoint;
 
   @override
   Widget build(BuildContext context) {
@@ -1116,21 +1172,31 @@ class _PictureFace extends StatelessWidget {
         ),
         children: [
           for (final (index, side) in sides.indexed)
-            whole
-                ? pick.covers.first(context, side)
-                : ClipPath(
-                    clipper: _PieceClipper(
-                      index: index,
-                      turn: slot.turn,
-                      turns: pick.playing,
-                      heart: pick.heart,
-                      kick: kick,
+            ExcludeSemantics(
+              child: whole
+                  ? pick.covers.first(context, side)
+                  : ClipPath(
+                      clipper: _PieceClipper(
+                        index: index,
+                        turn: slot.turn,
+                        turns: pick.playing,
+                        heart: pick.heart,
+                        kick: kick,
+                      ),
+                      child: pick.covers[index](context, side),
                     ),
-                    child: pick.covers[index](context, side),
-                  ),
+            ),
           SizedBox(key: slot.lift),
           if (form.over) _Shade(field: field),
-          _Words(pick: pick, details: details, whole: whole, form: form),
+          _Words(
+            pick: pick,
+            details: details,
+            whole: whole,
+            form: form,
+            songs: songs,
+            onSong: onSong,
+            onPoint: onPoint,
+          ),
         ],
       ),
     );
@@ -1151,7 +1217,7 @@ List<double> _sides(StageForm form, double frontWidth, int pieces) {
   final reach = _reach(form, frontWidth, pieces == 0);
   if (pieces == 0) return [reach];
   // A phone has no room for the last piece beside its words.
-  final count = math.min(pieces, form.over ? 3 : 4);
+  final count = math.min(pieces, form.over ? 3 : stagePieces.length);
   return [
     for (var i = 0; i < count; i++)
       stagePieces[i].radius * reach * 2 * (i == 0 ? 1.18 : 1.05),
@@ -1185,7 +1251,10 @@ class _PictureFlow extends FlowDelegate {
     if (i == _lift) return BoxConstraints.tight(Size.square(form.height));
     if (!form.over) {
       return BoxConstraints.tight(
-        Size(math.max(0, front - form.height - 52), form.height),
+        Size(
+          math.max(0, front - form.height - 30 + StageSongList.reach),
+          form.height,
+        ),
       );
     }
     return BoxConstraints.tight(Size(front, form.height));
@@ -1239,7 +1308,10 @@ class _PictureFlow extends FlowDelegate {
             piece.radius *
             reach *
             grown *
-            (1 + 0.05 * hover + 0.12 * (kick?.of(i).abs() ?? 0));
+            (1 +
+                0.05 * hover +
+                0.12 * slot.called[i].value +
+                0.12 * (kick?.of(i).abs() ?? 0));
         if (radius < 1) continue;
         final x = lead + piece.x * across;
         final y =
@@ -1261,7 +1333,15 @@ class _PictureFlow extends FlowDelegate {
       put(_lift + 2, 0, 0, box, opacity: said);
     } else {
       final words = context.getChildSize(_lift + 1)!.width;
-      if (words > 0) put(_lift + 1, height + 30, 0, words, opacity: said);
+      if (words > 0) {
+        put(
+          _lift + 1,
+          height + 30 - StageSongList.reach,
+          0,
+          words,
+          opacity: said,
+        );
+      }
     }
   }
 
@@ -1345,12 +1425,18 @@ class _Words extends StatelessWidget {
     required this.details,
     required this.whole,
     required this.form,
+    required this.songs,
+    required this.onSong,
+    required this.onPoint,
   });
 
   final StagePick pick;
   final String details;
   final bool whole;
   final StageForm form;
+  final StageSongs? songs;
+  final ValueChanged<StageSong> onSong;
+  final ValueChanged<int?> onPoint;
 
   @override
   Widget build(BuildContext context) {
@@ -1379,12 +1465,97 @@ class _Words extends StatelessWidget {
       letterSpacing: -0.5,
       height: 1.18,
     );
-    return IgnorePointer(
-      child: form.over
-          ? _over(context, title, note, wave)
-          : _beside(context, title.copyWith(fontSize: 29), note, wave),
-    );
+    if (form.over) {
+      return IgnorePointer(child: _over(context, title, note, wave));
+    }
+    final large = title.copyWith(fontSize: 29);
+    if (songs case final songs?) {
+      return _withSongs(context, large, note, wave, songs, scheme.primary);
+    }
+    return IgnorePointer(child: _beside(context, large, note, wave));
   }
+
+  /// How far before the picture's edge words end, and what stands beside Play.
+  static const _end = 22.0;
+  double get _beforePlay => form.playInset + form.playRadius + 8 + 16;
+
+  static const _underSongs = 10.0;
+
+  /// Where a row of songs ends whose bottom is [over] the list's: it follows
+  /// the notch around Play.
+  double _songEnd(double over) {
+    final radius = form.playRadius + 8;
+    final above = form.playTop - (form.height - _underSongs - over);
+    if (above >= radius) return 12;
+    final low = math.max(0.0, above);
+    return form.playInset + math.sqrt(radius * radius - low * low) + 8;
+  }
+
+  TextStyle _detail(BuildContext context, Color note) =>
+      Theme.of(context).textTheme.bodyLarge!.copyWith(
+        fontSize: 15,
+        height: 1.4,
+        fontWeight: FontWeight.w500,
+        color: note,
+      );
+
+  /// The title, one line about it, which the wave takes while it plays, and
+  /// its songs.
+  Widget _withSongs(
+    BuildContext context,
+    TextStyle title,
+    Color note,
+    Widget? wave,
+    StageSongs songs,
+    Color accent,
+  ) => Padding(
+    padding: const EdgeInsets.only(top: 24, bottom: _underSongs),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        IgnorePointer(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: StageSongList.reach,
+              end: _end,
+            ),
+            child: ExcludeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    pick.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: title,
+                  ),
+                  const SizedBox(height: 4),
+                  wave ??
+                      Text(
+                        details,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _detail(context, note),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: StageSongList(
+            songs: songs,
+            onPlay: onSong,
+            onPoint: onPoint,
+            ink: title.color!,
+            accent: accent,
+            endOf: _songEnd,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _over(
     BuildContext context,
@@ -1436,17 +1607,15 @@ class _Words extends StatelessWidget {
     Color note,
     Widget? wave,
   ) {
-    final style = Theme.of(context).textTheme.bodyLarge!.copyWith(
-      fontSize: 15,
-      height: 1.4,
-      fontWeight: FontWeight.w500,
-      color: note,
-    );
+    final style = _detail(context, note);
     final now = pick.now;
-    // Words end 22 before the picture does, and the wave before Play.
-    final beforePlay = form.playInset + form.playRadius + 8 + 16 - 22;
     return Padding(
-      padding: const EdgeInsets.only(top: 26, bottom: 28),
+      padding: const EdgeInsetsDirectional.only(
+        start: StageSongList.reach,
+        end: _end,
+        top: 26,
+        bottom: 28,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1474,7 +1643,7 @@ class _Words extends StatelessWidget {
           const Spacer(),
           if (wave != null)
             Padding(
-              padding: EdgeInsetsDirectional.only(end: beforePlay),
+              padding: EdgeInsetsDirectional.only(end: _beforePlay - _end),
               child: wave,
             ),
         ],

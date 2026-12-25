@@ -12,6 +12,14 @@ typedef _HomeStageChoice = ({
   StagePick Function(StageNow? now) pick,
 });
 
+/// A song a picture starts with, and which of its covers is its own.
+typedef _HomeStageSong = ({
+  String title,
+  String artist,
+  int piece,
+  Future<void> Function() play,
+});
+
 /// How long a press waits before its button says that the songs still load.
 const _homeStagePatience = Duration(milliseconds: 260);
 
@@ -168,6 +176,7 @@ class _HomeStageSectionState extends ConsumerState<_HomeStageSection>
     required String? tint,
     required StageNow? now,
     required Future<void> Function() play,
+    required List<_HomeStageSong> Function(WidgetRef reader, int most) songs,
     bool heart = false,
   }) {
     final menu = cover.onMenu;
@@ -182,6 +191,17 @@ class _HomeStageSectionState extends ConsumerState<_HomeStageSection>
       now: now,
       onOpen: cover.onTap,
       onPlay: (lift) => now == null ? _start(cover.id, lift, play) : _toggle(),
+      songs: (reader, most) => now != null
+          ? _songsOnAir(reader, most)
+          : [
+              for (final song in songs(reader, most))
+                StageSong(
+                  title: song.title,
+                  artist: song.artist,
+                  piece: song.piece < 0 ? null : song.piece,
+                  onPlay: (lift) => _start(cover.id, lift, song.play),
+                ),
+            ],
       onMenu: menu == null
           ? null
           : (context, position) {
@@ -192,6 +212,26 @@ class _HomeStageSectionState extends ConsumerState<_HomeStageSection>
               );
             },
     );
+  }
+
+  /// The song on air and those after it. Only [reader] is rebuilt with them;
+  /// it may be gone before a song it named has started.
+  List<StageSong> _songsOnAir(WidgetRef reader, int most) {
+    final queue = reader.watch(playQueueProvider).value ?? const <MediaItem>[];
+    final at = reader.watch(currentQueueIndexProvider);
+    if (at < 0) return const [];
+    final from = math.max(0, math.min(at, queue.length - most));
+    return [
+      for (var i = from; i < math.min(from + most, queue.length); i++)
+        StageSong(
+          title: queue[i].title,
+          artist: queue[i].artist ?? '',
+          current: i == at,
+          onPlay: (_) => i == at
+              ? _toggle()
+              : ref.read(musicPlayerControllerProvider).jumpTo(i),
+        ),
+    ];
   }
 
   StagePick _mixPick(LibraryMixView view, StageNow? now) {
@@ -210,6 +250,17 @@ class _HomeStageSectionState extends ConsumerState<_HomeStageSection>
       tint: _homeCoverSource(picks.first),
       now: now,
       play: () => _homePlayMix(context, ref, view),
+      songs: (_, most) => [
+        for (final item in view.items.take(most))
+          (
+            title: item.trackName,
+            artist: item.artistName,
+            piece: picks.indexWhere(
+              (pick) => collageItemKey(pick) == collageItemKey(item),
+            ),
+            play: () => _homePlayMix(context, ref, view, from: item),
+          ),
+      ],
     );
   }
 
@@ -234,6 +285,22 @@ class _HomeStageSectionState extends ConsumerState<_HomeStageSection>
       heart: true,
       now: now,
       play: () => _homePlay(context, () => playSavedPlaylist(ref, null)),
+      songs: (reader, most) => [
+        for (final track
+            in (reader.watch(lovedOpeningProvider).value ?? const <Track>[])
+                .take(most))
+          (
+            title: track.name,
+            artist: track.artistName,
+            piece: picks.indexWhere(
+              (pick) => collageTrackKey(pick) == collageTrackKey(track),
+            ),
+            play: () => _homePlay(
+              context,
+              () => playSavedPlaylist(ref, null, from: track),
+            ),
+          ),
+      ],
     );
   }
 
@@ -252,6 +319,22 @@ class _HomeStageSectionState extends ConsumerState<_HomeStageSection>
         name: album.name,
         artist: album.artist,
       ),
+      songs: (reader, most) => [
+        for (final (index, song)
+            in (reader.watch(libraryAlbumSongsProvider(album.key)).value ??
+                    const <UnifiedLibraryItem>[])
+                .take(most)
+                .indexed)
+          (
+            title: song.trackName,
+            artist: song.artistName,
+            piece: -1,
+            play: () => _homePlay(
+              context,
+              () => playMixedAlbum(ref, album.key, from: index),
+            ),
+          ),
+      ],
     );
   }
 
