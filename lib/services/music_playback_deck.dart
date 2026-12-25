@@ -431,7 +431,10 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       await _effects
           .invokeMethod<void>('setEqualizer', {
             'playerId': _ordinary.playerId,
-            'configuration': boosted.settings.toNative(),
+            // Android's own equalizer has bands alone.
+            'configuration': boosted.settings.toNative(
+              bandsOnly: defaultTargetPlatform == TargetPlatform.android,
+            ),
           })
           .timeout(const Duration(seconds: 3));
       if (_disposed || _equalizerDisposed) return;

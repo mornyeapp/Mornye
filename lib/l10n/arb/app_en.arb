@@ -1923,6 +1923,10 @@
   "@aboutSquiglyDesc": {
     "description": "Credit for the Squigly resolver"
   },
+  "aboutAutoEqDesc": "Headphone corrections by Jaakko Pasanen, MIT License, measured by oratory1990, crinacle, Rtings, Innerfidelity, Super Review and others.",
+  "@aboutAutoEqDesc": {
+    "description": "Credit for AutoEq, the source of the headphone corrections in the equalizer. Names stay as they are"
+  },
   "aboutAppDescription": "Search music metadata, manage extensions, and organize your library.",
   "@aboutAppDescription": {
     "description": "App description in header card"
@@ -15041,6 +15045,195 @@
         "type": "int"
       }
     }
+  },
+  "equalizerShapeHint": "Pull the shape to change the sound",
+  "@equalizerShapeHint": {
+    "description": "Equalizer page: name of the large shape for screen readers. Its bands are pulled up and down by hand"
+  },
+  "equalizerCompare": "Hold to compare",
+  "@equalizerCompare": {
+    "description": "Button on the equalizer's shape. While it is held, the song plays without the equalizer. Keep it short"
+  },
+  "equalizerWithout": "Without the equalizer",
+  "@equalizerWithout": {
+    "description": "Shown on the equalizer's shape while the compare button is held"
+  },
+  "equalizerInput": "Input {gain}",
+  "@equalizerInput": {
+    "description": "Small label on the equalizer's shape: the input gain after headroom, such as Input −8.0 dB",
+    "placeholders": {
+      "gain": {
+        "type": "String"
+      }
+    }
+  },
+  "equalizerUntouched": "Untouched",
+  "@equalizerUntouched": {
+    "description": "Small label on the equalizer's shape while Direct USB sends the music past the equalizer"
+  },
+  "equalizerZoneDeep": "Deep",
+  "@equalizerZoneDeep": {
+    "description": "The lowest part of the sound, 20 to 60 Hz, under the equalizer's shape. One short word; six of them share a phone's width"
+  },
+  "equalizerZoneBass": "Bass",
+  "@equalizerZoneBass": {
+    "description": "The part of the sound from 60 to 200 Hz, under the equalizer's shape. One short word"
+  },
+  "equalizerZoneWarmth": "Warmth",
+  "@equalizerZoneWarmth": {
+    "description": "The part of the sound from 200 to 600 Hz, under the equalizer's shape. One short word"
+  },
+  "equalizerZoneVoices": "Voices",
+  "@equalizerZoneVoices": {
+    "description": "The part of the sound from 600 Hz to 3 kHz, where voices are, under the equalizer's shape. One short word"
+  },
+  "equalizerZoneClarity": "Clarity",
+  "@equalizerZoneClarity": {
+    "description": "The part of the sound from 3 to 8 kHz, under the equalizer's shape. One short word"
+  },
+  "equalizerZoneAir": "Air",
+  "@equalizerZoneAir": {
+    "description": "The highest part of the sound, from 8 kHz, under the equalizer's shape. One short word"
+  },
+  "equalizerShapeEmpty": "No filters yet. Tap the shape to add one, or import a filter list.",
+  "@equalizerShapeEmpty": {
+    "description": "Note under the parametric equalizer's shape while it has no filters"
+  },
+  "equalizerOutputEvery": "On every output",
+  "@equalizerOutputEvery": {
+    "description": "Under the name of the audio output playing now: the equalizer setting shown is the one all outputs share"
+  },
+  "equalizerOutputThis": "Only this output",
+  "@equalizerOutputThis": {
+    "description": "Under the name of the audio output playing now: the equalizer setting shown belongs to this output alone"
+  },
+  "equalizerOutputOthers": "Every other output",
+  "@equalizerOutputOthers": {
+    "description": "Row in the list of saved equalizer settings: the one for all outputs without their own"
+  },
+  "equalizerSavedSounds": "Saved sounds",
+  "@equalizerSavedSounds": {
+    "description": "Heading over the list of equalizer settings, one per audio output"
+  },
+  "equalizerDirectUsb": "Direct USB plays past the equalizer",
+  "@equalizerDirectUsb": {
+    "description": "Short message when the equalizer is touched while Direct USB plays"
+  },
+  "equalizerDirectUsbNote": "Direct USB sends the music to the DAC untouched, so the equalizer rests. It is back as soon as something else plays.",
+  "@equalizerDirectUsbNote": {
+    "description": "Note on the equalizer page while Direct USB plays"
+  },
+  "headphonesTitle": "Match your headphones",
+  "@headphonesTitle": {
+    "description": "Title of the sheet where the listener picks their headphones, so the equalizer can even out how that model sounds"
+  },
+  "headphonesMatchThis": "Match this pair",
+  "@headphonesMatchThis": {
+    "description": "Under the name AutoEq on the equalizer page: a correction was found for the headphones connected now"
+  },
+  "headphonesMatch": "Match headphones",
+  "@headphonesMatch": {
+    "description": "Under the name AutoEq on the equalizer page while no headphones were chosen"
+  },
+  "headphonesOnly": "For headphones",
+  "@headphonesOnly": {
+    "description": "Under the name AutoEq on the equalizer page while the phone's own speaker plays"
+  },
+  "headphonesRests": "Rests on Direct USB",
+  "@headphonesRests": {
+    "description": "Under the name AutoEq on the equalizer page while Direct USB plays past the equalizer"
+  },
+  "headphonesConnectFirst": "Connect your headphones first",
+  "@headphonesConnectFirst": {
+    "description": "Message when headphone matching is opened while the phone's own speaker plays"
+  },
+  "headphonesSearch": "Brand or model",
+  "@headphonesSearch": {
+    "description": "Placeholder of the field that searches the list of headphone models"
+  },
+  "headphonesConnected": "Connected now",
+  "@headphonesConnected": {
+    "description": "Heading over the model that the connected headphones most likely are"
+  },
+  "headphonesAll": "All models",
+  "@headphonesAll": {
+    "description": "Heading over the list of every headphone model"
+  },
+  "headphonesAnother": "Another pair",
+  "@headphonesAnother": {
+    "description": "Heading over the list of headphone models once one was chosen"
+  },
+  "headphonesFound": "{count, plural, =1{1 model} other{{count} models}}",
+  "@headphonesFound": {
+    "description": "Heading over the headphone models found for the typed words",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "headphonesNone": "No measurement of “{query}” yet. AutoEq only knows models that somebody has measured.",
+  "@headphonesNone": {
+    "description": "Shown when no headphone model has the typed words",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "headphonesMeasuredBy": "Measured by",
+  "@headphonesMeasuredBy": {
+    "description": "Label before the names of the people or sites that measured a headphone model"
+  },
+  "headphonesMeasuredByOne": "Measured by {source}",
+  "@headphonesMeasuredByOne": {
+    "description": "Under a headphone model: who measured it",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "headphonesMeasuredByMore": "Measured by {source} and {count} more",
+  "@headphonesMeasuredByMore": {
+    "description": "Under a headphone model: who measured it, and how many others did",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "headphonesEvened": "Evened out",
+  "@headphonesEvened": {
+    "description": "Under the chosen headphone model while its correction plays"
+  },
+  "headphonesEvenedFor": "Evened out for {model}",
+  "@headphonesEvenedFor": {
+    "description": "Message after the correction of a headphone model was turned on",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "headphonesSoundNow": "As they sound now",
+  "@headphonesSoundNow": {
+    "description": "On the equalizer's shape for a moment after headphones were chosen: how that model sounds before it is corrected"
+  },
+  "headphonesOffline": "The list of models needs an internet connection once.",
+  "@headphonesOffline": {
+    "description": "Shown when the list of headphone models could not be fetched because the device is offline"
+  },
+  "headphonesUnavailable": "AutoEq did not answer. Try again in a while.",
+  "@headphonesUnavailable": {
+    "description": "Shown when AutoEq's list or one of its profiles could not be read"
+  },
+  "headphonesData": "Data provided by AutoEq",
+  "@headphonesData": {
+    "description": "Credit at the end of the headphone sheet. AutoEq is a name and stays as it is"
   },
   "lyricsShareTitle": "Share lyrics",
   "@lyricsShareTitle": {

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/services/headphones/autoeq_directory.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -119,6 +120,13 @@ class AboutPage extends StatelessWidget {
                   title: 'Squigly',
                   subtitle: context.l10n.aboutSquiglyDesc,
                   onTap: () => _launchUrl(context, 'https://squigly.link'),
+                  showDivider: true,
+                ),
+                _AboutSettingsItem(
+                  icon: Icons.headphones_outlined,
+                  title: 'AutoEq',
+                  subtitle: context.l10n.aboutAutoEqDesc,
+                  onTap: () => _launchUrl(context, AutoEqDirectory.siteUrl),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(

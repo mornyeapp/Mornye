@@ -248,13 +248,50 @@ class _DesktopCurve extends ConsumerWidget {
             Expanded(child: Text(l10n.equalizerCurve, style: note)),
             Text(
               '$count · ${l10n.equalizerPreamp} '
-              '${_signed(settings.inputGain)} dB',
+              '${_signed(ref.watch(_inputGainProvider))} dB',
               style: note.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// The headphones evened out now with a checkbox, and a button to choose
+/// them.
+class _DesktopHeadphones extends ConsumerWidget {
+  const _DesktopHeadphones();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final correction = ref.watch(
+      equalizerProvider.select((state) => state.correction),
+    );
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _DesktopHeading(
+          title: 'AutoEq',
+          trailing: DesktopPushButton(
+            label: correction == null
+                ? l10n.headphonesMatch
+                : l10n.headphonesAnother,
+            onPressed: () => _askHeadphones(context, ref),
+          ),
+        ),
+        if (correction != null)
+          DesktopCheckRow(
+            title: correction.model,
+            note: l10n.headphonesMeasuredByOne(correction.source),
+            value: correction.enabled,
+            onChanged: ref
+                .read(equalizerProvider.notifier)
+                .setHeadphonesEnabled,
+          ),
       ],
     );
   }

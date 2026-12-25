@@ -69,14 +69,14 @@ class AppSliverHeader extends StatelessWidget {
     this.onBack,
     this.alignToContent = true,
     this.desktopBand = false,
+    this.headingEnd,
+    this.headingEndFills = false,
+    this.headingNote,
   }) : contentInset = null,
        titleTrailing = null,
        titleTrailingWidth = null,
        desktopToolbar = null,
        markTitle = null,
-       headingEnd = null,
-       headingEndFills = false,
-       headingNote = null,
        _showLeading = true;
 
   final String title;
@@ -121,16 +121,16 @@ class AppSliverHeader extends StatelessWidget {
   /// leaves with the page. Other layouts show [title] as usual.
   final String? markTitle;
 
-  /// A refreshed Material tab root's controls at the end of the large
-  /// title's line. They leave with it, unlike [titleTrailing].
+  /// A refreshed Material page's controls at the end of the large title's
+  /// line. They leave with it, unlike [titleTrailing].
   final Widget? headingEnd;
 
   /// Gives [headingEnd] the whole line after the title, not just its end.
   final bool headingEndFills;
 
-  /// A few quiet words right after a refreshed Material tab root's large
-  /// title, on its baseline, such as how much the page holds. They leave
-  /// with it. Not used together with [headingEnd].
+  /// A few quiet words right after a refreshed Material page's large title,
+  /// on its baseline, such as how much the page holds. They leave with it.
+  /// Not shown when [headingEndFills].
   final Widget? headingNote;
 
   final bool _showLeading;

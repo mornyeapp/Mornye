@@ -91,7 +91,9 @@ class _ModePicker extends ConsumerWidget {
 
 /// Android plays the filters through its media3 engine alone.
 class _EngineNotice extends ConsumerWidget {
-  const _EngineNotice();
+  const _EngineNotice({this.margin});
+
+  final EdgeInsetsGeometry? margin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -108,6 +110,7 @@ class _EngineNotice extends ConsumerWidget {
     return SettingsInfoCard(
       message: l10n.equalizerNeedsEngine,
       icon: Icons.info_outline,
+      margin: margin,
       action: ExpressiveButton(
         tonal: true,
         onPressed: () =>
@@ -367,37 +370,76 @@ class _FilterRow extends ConsumerWidget {
   }
 }
 
+const _hzSpan = EqualizerFilter.maxFrequency / EqualizerFilter.minFrequency;
+const _qSpan = EqualizerFilter.maxQ / EqualizerFilter.minQ;
+
+/// The frequency, gain and Q of [filter]. A slider moves in steps that grow
+/// with its value; typed values are kept as typed.
+List<Widget> _filterSliders(
+  AppLocalizations l10n,
+  EqualizerFilter filter,
+  ValueChanged<EqualizerFilter> onChanged,
+) => [
+  _FilterSlider(
+    title: l10n.equalizerFilterFrequency,
+    label: _filterHz(filter.frequency),
+    // The slider moves in octaves, as the ear hears pitch.
+    position:
+        math.log(filter.frequency / EqualizerFilter.minFrequency) /
+        math.log(_hzSpan),
+    min: 0,
+    max: 1,
+    typed: filter.frequency,
+    typedMin: EqualizerFilter.minFrequency,
+    typedMax: EqualizerFilter.maxFrequency,
+    unit: 'Hz',
+    onSlide: (position) => onChanged(
+      filter.copyWith(
+        frequency: roundedFrequency(
+          EqualizerFilter.minFrequency * math.pow(_hzSpan, position),
+        ),
+      ),
+    ),
+    onTyped: (value) => onChanged(filter.copyWith(frequency: value)),
+  ),
+  _FilterSlider(
+    title: l10n.equalizerFilterGain,
+    label: '${_signed(filter.gain)} dB',
+    position: filter.gain,
+    min: -EqualizerFilter.maxGain,
+    max: EqualizerFilter.maxGain,
+    centered: true,
+    typed: filter.gain,
+    typedMin: -EqualizerFilter.maxGain,
+    typedMax: EqualizerFilter.maxGain,
+    unit: 'dB',
+    onSlide: (value) => onChanged(filter.copyWith(gain: _snap(value, 0.1))),
+    onTyped: (value) => onChanged(filter.copyWith(gain: value)),
+  ),
+  _FilterSlider(
+    title: l10n.equalizerFilterQ,
+    label: filter.q.toStringAsFixed(2),
+    position: math.log(filter.q / EqualizerFilter.minQ) / math.log(_qSpan),
+    min: 0,
+    max: 1,
+    typed: filter.q,
+    typedMin: EqualizerFilter.minQ,
+    typedMax: EqualizerFilter.maxQ,
+    unit: '',
+    onSlide: (position) => onChanged(
+      filter.copyWith(
+        q: roundedQ(EqualizerFilter.minQ * math.pow(_qSpan, position)),
+      ),
+    ),
+    onTyped: (value) => onChanged(filter.copyWith(q: value)),
+  ),
+];
+
 /// One filter's type, frequency, gain and Q. Edits play at once.
 class _FilterSheet extends ConsumerWidget {
   const _FilterSheet({required this.index});
 
   final int index;
-
-  static const _hzSpan =
-      EqualizerFilter.maxFrequency / EqualizerFilter.minFrequency;
-  static const _qSpan = EqualizerFilter.maxQ / EqualizerFilter.minQ;
-
-  /// A slider cannot land on every hertz of ten octaves: whole steps that
-  /// grow with the frequency. Typed values are kept as typed.
-  static double _roundHz(double hz) {
-    final step = hz < 100
-        ? 1.0
-        : hz < 1000
-        ? 5.0
-        : hz < 10000
-        ? 50.0
-        : 100.0;
-    return _snap(hz, step);
-  }
-
-  static double _roundQ(double q) => _snap(
-    q,
-    q < 1
-        ? 0.01
-        : q < 5
-        ? 0.05
-        : 0.1,
-  );
 
   void _change(WidgetRef ref, EqualizerFilter next) {
     final settings = ref.read(equalizerProvider).settings;
@@ -462,71 +504,7 @@ class _FilterSheet extends ConsumerWidget {
                   _change(ref, filter.copyWith(type: types[value])),
             ),
             SizedBox(height: desktop ? 16 : tokens.gapLg),
-            _FilterSlider(
-              title: l10n.equalizerFilterFrequency,
-              label: _filterHz(filter.frequency),
-              // The slider moves in octaves, as the ear hears pitch.
-              position:
-                  math.log(filter.frequency / EqualizerFilter.minFrequency) /
-                  math.log(_hzSpan),
-              min: 0,
-              max: 1,
-              typed: filter.frequency,
-              typedMin: EqualizerFilter.minFrequency,
-              typedMax: EqualizerFilter.maxFrequency,
-              unit: 'Hz',
-              onSlide: (position) => _change(
-                ref,
-                filter.copyWith(
-                  frequency:
-                      _roundHz(
-                        EqualizerFilter.minFrequency *
-                            math.pow(_hzSpan, position),
-                      ).clamp(
-                        EqualizerFilter.minFrequency,
-                        EqualizerFilter.maxFrequency,
-                      ),
-                ),
-              ),
-              onTyped: (value) =>
-                  _change(ref, filter.copyWith(frequency: value)),
-            ),
-            _FilterSlider(
-              title: l10n.equalizerFilterGain,
-              label: '${_signed(filter.gain)} dB',
-              position: filter.gain,
-              min: -EqualizerFilter.maxGain,
-              max: EqualizerFilter.maxGain,
-              centered: true,
-              typed: filter.gain,
-              typedMin: -EqualizerFilter.maxGain,
-              typedMax: EqualizerFilter.maxGain,
-              unit: 'dB',
-              onSlide: (value) =>
-                  _change(ref, filter.copyWith(gain: _snap(value, 0.1))),
-              onTyped: (value) => _change(ref, filter.copyWith(gain: value)),
-            ),
-            _FilterSlider(
-              title: l10n.equalizerFilterQ,
-              label: filter.q.toStringAsFixed(2),
-              position:
-                  math.log(filter.q / EqualizerFilter.minQ) / math.log(_qSpan),
-              min: 0,
-              max: 1,
-              typed: filter.q,
-              typedMin: EqualizerFilter.minQ,
-              typedMax: EqualizerFilter.maxQ,
-              unit: '',
-              onSlide: (position) => _change(
-                ref,
-                filter.copyWith(
-                  q: _roundQ(
-                    EqualizerFilter.minQ * math.pow(_qSpan, position),
-                  ).clamp(EqualizerFilter.minQ, EqualizerFilter.maxQ),
-                ),
-              ),
-              onTyped: (value) => _change(ref, filter.copyWith(q: value)),
-            ),
+            ..._filterSliders(l10n, filter, (next) => _change(ref, next)),
             // Edits play at once, so Done only closes the panel.
             if (desktop)
               DesktopSheetButtons(

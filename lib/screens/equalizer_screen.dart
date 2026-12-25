@@ -6,14 +6,23 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoColors, CupertinoIcons;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/models/headphone_correction.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/equalizer/equalizer_line.dart';
+import 'package:mornye/screens/equalizer/headphones_sheet.dart';
+import 'package:mornye/screens/equalizer/sound_shape.dart';
 import 'package:mornye/services/lyrics_output.dart';
+import 'package:mornye/services/music_playback_deck.dart'
+    show UsbAudioStatus, usbAudioStatus;
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -50,15 +59,17 @@ import 'package:mornye/widgets/mornye_level_slider.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
+import 'package:mornye/widgets/track_card.dart' show CurrentTrackArtworkTheme;
+import 'package:mornye/widgets/up_next/song_face.dart' show songShapeOf;
 
 part 'equalizer_widgets.dart';
 part 'equalizer_curve.dart';
 part 'equalizer_filters.dart';
 part 'equalizer_desktop.dart';
 part 'equalizer_outputs.dart';
+part 'equalizer/shape_page.dart';
 
 class EqualizerScreen extends ConsumerStatefulWidget {
   const EqualizerScreen({super.key});
@@ -80,6 +91,11 @@ final _selectedEqualizerPresetProvider = Provider<EqualizerPreset?>((ref) {
   final state = ref.watch(equalizerProvider);
   return _matchingPreset(state.settings, state.presets);
 });
+
+/// The gain in front of the equalizer, with room for the headphones too.
+final _inputGainProvider = equalizerProvider.select(
+  (state) => state.playing.inputGain,
+);
 
 // Each slider watches its own value. A drag should leave both page layouts
 // alone unless the visible controls or the storage error change.
@@ -250,6 +266,18 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   @override
   Widget build(BuildContext context) => _desktopEqualizer(context)
       ? _buildDesktop(context)
+      : materialRefreshedLayout(context)
+      ? CurrentTrackArtworkTheme(
+          current: true,
+          child: _ShapePage(
+            busy: _busy,
+            onSave: _savePreset,
+            onImport: _import,
+            onExport: _export,
+            onExportFilters: () => _export(filters: true),
+            onReset: _reset,
+          ),
+        )
       : MornyeSettingsTheme(
           // Reached from Playback and Now Playing alike, so the page brings
           // its own inset grouped surfaces in Mornye.
@@ -353,6 +381,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                       ),
                       const SizedBox(height: 20),
                       const _DesktopCurve(),
+                      const _DesktopHeadphones(),
                       _DesktopHeading(
                         title: settings.parametric
                             ? l10n.equalizerFilters
@@ -465,6 +494,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
             error,
             section(SettingsGroup(children: [const _EqualizerOverview()])),
             section(_OutputScope(gap: groupGap)),
+            section(_HeadphonesRow(gap: groupGap)),
             // The value cell names the group, so it needs no header.
             SliverToBoxAdapter(child: SizedBox(height: groupGap)),
             section(
@@ -513,6 +543,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
             ),
             error,
             section(_OutputScope(gap: groupGap)),
+            section(_HeadphonesRow(gap: groupGap)),
             section(
               SettingsInfoCard(
                 message: l10n.equalizerBypass,
@@ -643,8 +674,14 @@ EqualizerPreset? _matchingPreset(
 ) {
   bool same(double left, double right) =>
       left == right && (left != 0 || left.isNegative == right.isNegative);
-  for (final preset in [...EqualizerPreset.builtIn, ...saved]) {
-    final tone = preset.settings;
+  for (final (i, preset) in [...EqualizerPreset.builtIn, ...saved].indexed) {
+    var tone = preset.settings;
+    // The app's presets take the listener's number of bands.
+    if (i < EqualizerPreset.builtIn.length &&
+        !current.parametric &&
+        !tone.parametric) {
+      tone = tone.withBandCount(current.gains.length);
+    }
     if (current.parametric != tone.parametric) continue;
     if (current.parametric) {
       if (same(current.preamp, tone.preamp) &&

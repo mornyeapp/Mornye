@@ -68,7 +68,7 @@ class ParametricEqualizerTest {
             assertThrows(RuntimeException::class.java) { ParametricFilter.parse(configuration(listOf(bad))) }
         }
         assertThrows(RuntimeException::class.java) {
-            ParametricFilter.parse(configuration(List(21) { filter("peak", 1000.0, 1.0, 1.0) }))
+            ParametricFilter.parse(configuration(List(33) { filter("peak", 1000.0, 1.0, 1.0) }))
         }
     }
 

@@ -105,6 +105,7 @@ Future<Map<String, dynamic>> exportChoicesBackup({
         DesktopBindings.prefsKey,
         EqualizerController.storageKey,
         EqualizerController.outputsStorageKey,
+        EqualizerController.headphonesStorageKey,
         kSongLyricsOffsetsKey,
         kLyricsOutputOffsetsKey,
       ],
@@ -186,6 +187,8 @@ Future<void> restoreChoicesBackup(
         read(equalizerProvider.notifier).restoreFromBackup(saved),
     EqualizerController.outputsStorageKey: (saved) =>
         read(equalizerProvider.notifier).restoreOutputsFromBackup(saved),
+    EqualizerController.headphonesStorageKey: (saved) =>
+        read(equalizerProvider.notifier).restoreHeadphonesFromBackup(saved),
     kSongLyricsOffsetsKey: (saved) => read(
       songLyricsOffsetsProvider.notifier,
     ).applySynced(decodeSongLyricsOffsets(saved)),

@@ -587,6 +587,9 @@ class SettingsSearchCatalog {
                'compressor',
                'limiter',
                'per output',
+               'autoeq',
+               'headphones',
+               'earbuds',
              ],
            ),
            SettingsSearchEntry(

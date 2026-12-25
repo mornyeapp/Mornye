@@ -86,11 +86,12 @@ internal data class ParametricFilter(
         const val PEAK = "peak"
         const val LOW_SHELF = "lowshelf"
         const val HIGH_SHELF = "highshelf"
-        const val MAX_FILTERS = 20
+        /** The listener's own filters and the headphones' correction. */
+        const val MAX_FILTERS = 32
 
         /**
          * The filters of a configuration, or null when it is off or plays
-         * the graphic bands.
+         * the graphic bands alone.
          */
         fun parse(data: Map<String, Any?>): List<ParametricFilter>? {
             if (data["enabled"] != true) return null

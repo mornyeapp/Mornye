@@ -248,11 +248,11 @@ void main() {
     );
     expect(pencils, findsNWidgets(3));
     expect(tester.getSize(pencils.first), const Size(22, 22));
-    final buttons = find.byType(DesktopPushButton);
-    expect(buttons, findsNWidgets(2));
-    expect(tester.widget<DesktopPushButton>(buttons.first).destructive, isTrue);
-    expect(tester.widget<DesktopPushButton>(buttons.last).accent, isTrue);
-    await tester.tap(buttons.last);
+    final remove = find.widgetWithText(DesktopPushButton, 'Remove filter');
+    final done = find.widgetWithText(DesktopPushButton, 'Done');
+    expect(tester.widget<DesktopPushButton>(remove).destructive, isTrue);
+    expect(tester.widget<DesktopPushButton>(done).accent, isTrue);
+    await tester.tap(done);
     await tester.pumpAndSettle();
     expect(find.byType(DesktopSlider), findsNothing);
     expect(container.read(equalizerProvider).settings.filters, hasLength(1));

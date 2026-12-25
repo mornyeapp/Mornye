@@ -237,7 +237,7 @@ class _EqualizerOverview extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            '${settings.parametric ? l10n.equalizerFilterCount(settings.filters.length) : l10n.equalizerBandCount(settings.gains.length)} · ${l10n.equalizerPreamp} ${_signed(settings.inputGain)} dB',
+                            '${settings.parametric ? l10n.equalizerFilterCount(settings.filters.length) : l10n.equalizerBandCount(settings.gains.length)} · ${l10n.equalizerPreamp} ${_signed(ref.watch(_inputGainProvider))} dB',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
@@ -315,18 +315,16 @@ class _EqualizerOverview extends ConsumerWidget {
   }
 }
 
-/// Every preset, to play one or delete a saved one. A pick plays at once;
-/// in the Material style its check settles before the sheet closes.
-class _PresetSheet extends ConsumerStatefulWidget {
+/// Every preset, to play one or delete a saved one. A pick plays at once
+/// and closes the sheet.
+class _PresetSheet extends ConsumerWidget {
   const _PresetSheet();
 
-  @override
-  ConsumerState<_PresetSheet> createState() => _PresetSheetState();
-}
-
-class _PresetSheetState extends ConsumerState<_PresetSheet>
-    with SingleTickerProviderStateMixin, SheetChoiceSettle {
-  Future<void> _delete(EqualizerPreset preset) async {
+  Future<void> _delete(
+    BuildContext context,
+    WidgetRef ref,
+    EqualizerPreset preset,
+  ) async {
     final delete = await showAppConfirmDialog(
       context,
       title: context.l10n.equalizerDeletePresetTitle(preset.name),
@@ -337,20 +335,11 @@ class _PresetSheetState extends ConsumerState<_PresetSheet>
     ref.read(equalizerProvider.notifier).deletePreset(preset.name);
   }
 
-  void _apply(EqualizerPreset preset) {
-    if (choiceSettling) return;
-    ref.read(equalizerProvider.notifier).applyPreset(preset);
-    settleThen(() => Navigator.pop(context));
-  }
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(equalizerProvider);
     final selected = _matchingPreset(state.settings, state.presets);
     final mornye = context.isMornye;
-    // The Material check keeps its place at the end and eases in and out,
-    // as in the app's other choice sheets.
-    final refreshed = materialRefreshedLayout(context);
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -367,19 +356,16 @@ class _PresetSheetState extends ConsumerState<_PresetSheet>
                   // iOS lists mark the choice with a trailing checkmark.
                   leading: mornye
                       ? null
-                      : preset == selected && !refreshed
+                      : preset == selected
                       ? const AppIcon(Icons.check)
                       : const AppIcon(Icons.graphic_eq),
                   trailing:
-                      refreshed ||
-                          (mornye && preset == selected) ||
+                      (mornye && preset == selected) ||
                           state.presets.contains(preset)
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (refreshed)
-                              SettingsChoiceMark(selected: preset == selected)
-                            else if (mornye && preset == selected)
+                            if (mornye && preset == selected)
                               AppIcon(
                                 Icons.check,
                                 color: Theme.of(context).colorScheme.primary,
@@ -388,12 +374,15 @@ class _PresetSheetState extends ConsumerState<_PresetSheet>
                               AppIconButton(
                                 tooltip: context.l10n.equalizerDeletePreset,
                                 icon: const AppIcon(Icons.delete_outline),
-                                onPressed: () => _delete(preset),
+                                onPressed: () => _delete(context, ref, preset),
                               ),
                           ],
                         )
                       : null,
-                  onTap: () => _apply(preset),
+                  onTap: () {
+                    ref.read(equalizerProvider.notifier).applyPreset(preset);
+                    Navigator.pop(context);
+                  },
                 ),
             ],
           ),
@@ -723,34 +712,6 @@ class _BandFader extends StatelessWidget {
     );
     final semanticLabel = '$hz Hz';
     String semantics(double v) => '${v.toStringAsFixed(1)} dB';
-    Widget badge(
-      Color fill,
-      TextStyle? style, [
-      ValueChanged<bool>? onHighlightChanged,
-    ]) => Material(
-      color: fill,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      animationDuration: tokens.motionFast,
-      child: InkWell(
-        onTap: active ? () => onChanged(0) : null,
-        onHighlightChanged: onHighlightChanged,
-        child: Container(
-          height: 28,
-          constraints: BoxConstraints(maxWidth: width - 2),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          alignment: Alignment.center,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(_signed(gain), style: style),
-          ),
-        ),
-      ),
-    );
-    final motion = AppMotion.effectsFast(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
     return Column(
       children: [
         Tooltip(
@@ -758,38 +719,28 @@ class _BandFader extends StatelessWidget {
           child: SizedBox(
             height: 32,
             child: Center(
-              // A changed band's gain eases into its badge, which gives
-              // under the press that resets it.
-              child: materialRefreshedLayout(context)
-                  ? TweenAnimationBuilder<double>(
-                      tween: Tween(end: active ? 1 : 0),
-                      duration: motion.duration,
-                      curve: motion.curve,
-                      builder: (context, shown, _) {
-                        final style = valueStyle?.copyWith(
-                          color: Color.lerp(
-                            colors.onSurfaceVariant,
-                            colors.onSecondaryContainer,
-                            shown,
-                          ),
-                        );
-                        final fill = colors.secondaryContainer.withValues(
-                          alpha: colors.secondaryContainer.a * shown,
-                        );
-                        return ExpressivePressable.builder(
-                          builder: (context, onHighlightChanged) =>
-                              badge(fill, style, onHighlightChanged),
-                        );
-                      },
-                    )
-                  // iOS shows the gain as plain tinted text, Material as a
-                  // badge.
-                  : badge(
-                      active && !mornye
-                          ? colors.secondaryContainer
-                          : Colors.transparent,
-                      valueStyle,
+              // iOS shows the gain as plain tinted text, Material as a badge.
+              child: Material(
+                color: active && !mornye
+                    ? colors.secondaryContainer
+                    : Colors.transparent,
+                shape: const StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                animationDuration: tokens.motionFast,
+                child: InkWell(
+                  onTap: active ? () => onChanged(0) : null,
+                  child: Container(
+                    height: 28,
+                    constraints: BoxConstraints(maxWidth: width - 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(_signed(gain), style: valueStyle),
                     ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -1033,12 +984,14 @@ class _SliderTile extends ConsumerWidget {
       equalizerProvider.select((state) {
         final value = control.value(state.settings);
         final gain = control == _ToneControl.preamp
-            ? state.settings.inputGain
+            ? state.playing.inputGain
             : 0.0;
         return (value, gain, value.isNegative, gain.isNegative);
       }),
     );
-    final subtitle = control == _ToneControl.preamp
+    // The refreshed Material page says it on the shape.
+    final subtitle =
+        control == _ToneControl.preamp && !materialRefreshedLayout(context)
         ? '${context.l10n.equalizerEffectivePreamp}: ${_signed(inputGain)} dB'
         : null;
     final l10n = context.l10n;
