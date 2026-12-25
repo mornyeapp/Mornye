@@ -253,7 +253,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(AlbumScreen), findsNothing);
-    expect(find.text('No tracks found'), findsOneWidget);
+    expect(find.text('No songs found'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(requests, 1);
     expect(tester.takeException(), isNull);
@@ -295,7 +295,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(AppSliverHeader), findsOneWidget);
-    expect(find.text('No tracks found'), findsOneWidget);
+    expect(find.text('No songs found'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
@@ -344,8 +344,9 @@ void main() {
       testWidgets('online album disc groups (Mornye: $mornye, discs: $discs)', (
         tester,
       ) async {
-        await tester.binding.setSurfaceSize(const Size(430, 1200));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         backendMessenger.setMockMethodCallHandler(backendChannel, (call) async {
           if (call.method != 'getProviderMetadata') return null;
           return jsonEncode({
@@ -481,8 +482,9 @@ void main() {
     testWidgets('Material album quality badges: ${scenario.name}', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(430, 1400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view.physicalSize = const Size(430, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
