@@ -1161,7 +1161,9 @@ class UpNextScene extends ChangeNotifier {
     }
     _leaving.removeWhere((song) => song.shown < .01);
     for (final song in _leaving) {
-      if (song.motion!.isResting && song.motion!.swipe.target != 0) {
+      // The strip goes with its row, not once the row's spring has settled.
+      if (song.motion!.swipe.target != 0 &&
+          song.swipe.abs() > metrics.size.width * .8) {
         song.motion!.shown.target = 0;
       }
     }
