@@ -18,7 +18,13 @@ const _customMaxDimension = 1024;
 const artistPictureLookupInterval = Duration(days: 30);
 
 class ArtistPictureRecord {
-  const ArtistPictureRecord({this.custom, this.found, this.lookedUp});
+  const ArtistPictureRecord({
+    this.custom,
+    this.found,
+    this.lookedUp,
+    this.checked,
+    this.standIns = const [],
+  });
 
   factory ArtistPictureRecord.fromJson(Map<String, dynamic> json) {
     final lookedUp = json['lookedUp'];
@@ -28,6 +34,8 @@ class ArtistPictureRecord {
       lookedUp: lookedUp is int
           ? DateTime.fromMillisecondsSinceEpoch(lookedUp)
           : null,
+      checked: json['checked'] as String?,
+      standIns: [...?(json['standIns'] as List?)?.whereType<String>()],
     );
   }
 
@@ -40,7 +48,19 @@ class ArtistPictureRecord {
   /// When the name was last looked up, with or without a result.
   final DateTime? lookedUp;
 
-  bool get isEmpty => custom == null && found == null && lookedUp == null;
+  /// The link last seen to show the artist rather than a stand-in.
+  final String? checked;
+
+  /// Links that show only what a service draws for an artist without a
+  /// picture.
+  final List<String> standIns;
+
+  bool get isEmpty =>
+      custom == null &&
+      found == null &&
+      lookedUp == null &&
+      checked == null &&
+      standIns.isEmpty;
 
   /// Whether the name should be looked up at [now]: never asked, or asked
   /// without a result [artistPictureLookupInterval] ago.
@@ -55,6 +75,8 @@ class ArtistPictureRecord {
     'custom': ?custom,
     'found': ?found,
     'lookedUp': ?lookedUp?.millisecondsSinceEpoch,
+    'checked': ?checked,
+    if (standIns.isNotEmpty) 'standIns': standIns,
   };
 }
 
@@ -166,6 +188,8 @@ class ArtistPictureStore {
         custom: name,
         found: record.found,
         lookedUp: record.lookedUp,
+        checked: record.checked,
+        standIns: record.standIns,
       );
     });
     if (previous != null && previous != name) {
@@ -182,6 +206,8 @@ class ArtistPictureStore {
       return ArtistPictureRecord(
         found: record.found,
         lookedUp: record.lookedUp,
+        checked: record.checked,
+        standIns: record.standIns,
       );
     });
     if (previous != null) {
@@ -198,6 +224,24 @@ class ArtistPictureStore {
           custom: record.custom,
           found: url ?? record.found,
           lookedUp: now ?? DateTime.now(),
+          checked: record.checked,
+          standIns: record.standIns,
         ),
       );
+
+  /// Records whether [url] is only a [standIn] for [artist]. One found by
+  /// name is dropped then, and the name may be looked up again.
+  Future<void> saveCheck(String artist, String url, {required bool standIn}) =>
+      _update(artist, (record) {
+        final dropped = standIn && record.found == url;
+        return ArtistPictureRecord(
+          custom: record.custom,
+          found: dropped ? null : record.found,
+          lookedUp: dropped ? null : record.lookedUp,
+          checked: standIn ? record.checked : url,
+          standIns: standIn
+              ? {...record.standIns, url}.toList()
+              : record.standIns,
+        );
+      });
 }

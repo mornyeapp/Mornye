@@ -26,6 +26,7 @@ void main() {
   late ArtistPictureStore store;
   late Map<String, String> saved;
   late List<String> searches;
+  late List<String> checks;
   var readable = true;
   var resizes = 0;
 
@@ -37,6 +38,7 @@ void main() {
     ],
     bool offline = false,
     Future<List<Map<String, dynamic>>> Function(String query)? search,
+    bool? Function(String url)? standIn,
   }) {
     final container = ProviderContainer(
       overrides: [
@@ -53,6 +55,10 @@ void main() {
               Future.value([
                 {'name': query, 'item_type': 'artist', 'images': _found},
               ]);
+        }),
+        artistPictureStandInProvider.overrideWithValue((url) async {
+          checks.add(url);
+          return standIn == null ? false : standIn(url);
         }),
         artistPictureLookupProvider.overrideWith(
           (ref) => ArtistPictureLookup(ref, pause: Duration.zero),
@@ -87,6 +93,7 @@ void main() {
     );
     saved = {};
     searches = [];
+    checks = [];
   });
 
   tearDown(() async {
@@ -106,6 +113,7 @@ void main() {
     expect(await shown(pictures), (uri: _saved, custom: false));
     saved.clear();
     expect(await shown(pictures), (uri: _found, custom: false));
+    await pictures.read(artistPictureLookupProvider).idle;
     expect(searches, isEmpty, reason: 'an artist with a picture is not asked');
   });
 
@@ -148,6 +156,61 @@ void main() {
     expect(await shown(pictures), isNull);
     await lookup.idle;
     expect(searches, hasLength(1));
+  });
+
+  test('a picture kept earlier is checked once, and a stand-in gives way to '
+      'a cover', () async {
+    final pictures = container(
+      search: (_) async => const [],
+      standIn: (url) => url == _saved,
+    );
+    final lookup = pictures.read(artistPictureLookupProvider);
+    await store.saveLookup(_artist, _found);
+    saved[_artist] = _saved;
+    expect(await shown(pictures), (uri: _saved, custom: false));
+    await lookup.idle;
+    // The saved page showed a stand-in; the one found by name is real.
+    expect(await shown(pictures), (uri: _found, custom: false));
+    await lookup.idle;
+    expect(await shown(pictures), (uri: _found, custom: false));
+    await lookup.idle;
+    expect(checks, [_saved, _found]);
+
+    // Another start knows both answers.
+    final later = container();
+    expect(await shown(later), (uri: _found, custom: false));
+    await later.read(artistPictureLookupProvider).idle;
+    expect(checks, hasLength(2));
+    expect(searches, isEmpty);
+  });
+
+  test('a stand-in found by name is dropped, and the name is looked up '
+      'again', () async {
+    final pictures = container(standIn: (_) => true);
+    final lookup = pictures.read(artistPictureLookupProvider);
+    await store.saveLookup(_artist, _found);
+    await shown(pictures);
+    await lookup.idle;
+    expect(await shown(pictures), isNull);
+    await lookup.idle;
+    expect(searches, hasLength(1));
+    expect((await store.read(_artist))?.found, isNull);
+    expect(await shown(pictures), isNull);
+    await lookup.idle;
+    expect(searches, hasLength(1), reason: 'not asked again for a month');
+  });
+
+  test('a server that does not answer keeps the picture and is not asked '
+      'again in this run', () async {
+    final pictures = container(standIn: (_) => null);
+    final lookup = pictures.read(artistPictureLookupProvider);
+    await store.saveLookup(_artist, _found);
+    for (var i = 0; i < 2; i++) {
+      expect(await shown(pictures), (uri: _found, custom: false));
+      await lookup.idle;
+    }
+    expect(checks, [_found]);
+    expect((await store.read(_artist))?.checked, isNull);
   });
 
   test('nothing is asked while turned off, offline or without an '
