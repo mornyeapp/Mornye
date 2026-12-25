@@ -22,6 +22,7 @@ class PlayerQueueSwipeRegion extends StatefulWidget {
 class _PlayerQueueSwipeRegionState extends State<PlayerQueueSwipeRegion> {
   bool _forwarding = false;
   double _total = 0;
+  double _downAt = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -31,9 +32,17 @@ class _PlayerQueueSwipeRegionState extends State<PlayerQueueSwipeRegion> {
     final stage = UpNextScope.maybeOf(context);
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onVerticalDragStart: (_) {
+      onVerticalDragDown: (details) {
+        _downAt = details.globalPosition.dy;
         _forwarding = false;
+      },
+      onVerticalDragStart: (details) {
         _total = 0;
+        // The touch slop has shown the way, so a player pulled down follows
+        // the finger from here on.
+        _forwarding =
+            playerRoute != null && details.globalPosition.dy > _downAt;
+        if (_forwarding) playerRoute!.startDrag();
       },
       onVerticalDragUpdate: (details) {
         if (_forwarding) {
