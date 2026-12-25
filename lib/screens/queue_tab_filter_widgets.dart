@@ -1486,8 +1486,14 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           await showContextMenu(
             context,
             position: position,
-            title: albumName,
-            subtitle: artistName,
+            subject: MenuSubject(
+              title: albumName,
+              subtitle: artistName,
+              note: context.l10n.tracksCount(trackCount),
+              art: pictures.firstOrNull,
+              songFile: pin?.coverFile,
+              icon: Icons.album,
+            ),
             groups: [
               [
                 ContextMenuAction(

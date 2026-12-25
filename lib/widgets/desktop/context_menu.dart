@@ -231,6 +231,7 @@ Future<bool> showContextMenu(
       at: position,
       aboveEnd: aboveEnd,
       from: coverFrom,
+      row: DesktopContextMenuRegion._rowAt(position),
       lifts: named != null && named.arts.length < 2,
       menu: (_, ref) => SongMenu(
         subject: named,
@@ -729,6 +730,28 @@ class DesktopContextMenuRegion extends StatefulWidget {
   final bool touch;
   final Widget child;
 
+  static (WeakReference<BuildContext>, Offset)? _asked;
+
+  /// Opens the menu of [row] at [position]. The page that builds the menu
+  /// often knows only the position: [showContextMenu] takes the cover from
+  /// the row remembered here.
+  static void open(
+    BuildContext row,
+    Offset position,
+    ValueChanged<Offset>? onContextMenu,
+  ) {
+    _asked = (WeakReference(row), position);
+    onContextMenu?.call(position);
+  }
+
+  /// The row whose menu was asked for at [position].
+  static BuildContext? _rowAt(Offset position) {
+    final asked = _asked;
+    if (asked == null || asked.$2 != position) return null;
+    final row = asked.$1.target;
+    return row != null && row.mounted ? row : null;
+  }
+
   @override
   State<DesktopContextMenuRegion> createState() =>
       _DesktopContextMenuRegionState();
@@ -739,8 +762,11 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
   @override
   void openContextMenuFromKeyboard() {
     final origin = contextMenuOriginOf(context);
-    if (origin != null) widget.onContextMenu?.call(origin);
+    if (origin != null) _open(origin);
   }
+
+  void _open(Offset position) =>
+      DesktopContextMenuRegion.open(context, position, widget.onContextMenu);
 
   /// The press a region nearer the pointer already opened a menu for.
   static int? _openedFor;
@@ -754,7 +780,7 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
     if (controlClick) {
       // The release must not click the row as well.
       GestureBinding.instance.cancelPointer(event.pointer);
-      widget.onContextMenu?.call(event.position);
+      _open(event.position);
     }
     // As in the reference app, a Mornye menu opens on the right press
     // itself, from the innermost region under it.
@@ -763,19 +789,19 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
         event.buttons == kSecondaryButton &&
         _openedFor != event.pointer) {
       _openedFor = event.pointer;
-      widget.onContextMenu?.call(event.position);
+      _open(event.position);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final onContextMenu = widget.onContextMenu;
-    if ((!isDesktopPlatform && !isAndroidTv) || onContextMenu == null) {
-      if (!widget.touch || onContextMenu == null) return widget.child;
+    final active = widget.onContextMenu != null;
+    if ((!isDesktopPlatform && !isAndroidTv) || !active) {
+      if (!widget.touch || !active) return widget.child;
       return GestureDetector(
         onLongPressStart: (details) {
           HapticFeedback.mediumImpact();
-          onContextMenu(details.globalPosition);
+          _open(details.globalPosition);
         },
         child: widget.child,
       );
@@ -793,7 +819,7 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
         child: GestureDetector(
           onSecondaryTapUp: context.isMornye
               ? null
-              : (details) => onContextMenu(details.globalPosition),
+              : (details) => _open(details.globalPosition),
           child: widget.child,
         ),
       ),

@@ -423,6 +423,12 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     ValueChanged<Offset>? onContextMenu,
     Color? glyphColor,
   }) {
+    void openMenu(Offset position) => _showOpenMenu(
+      context,
+      position,
+      MenuSubject(title: title, subtitle: subtitle, icon: icon ?? Icons.folder),
+      onTap,
+    );
     if (_touchLibrary(context)) {
       // A phone's box matches its song rows, with the page arrow.
       return TrackCard(
@@ -446,9 +452,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         trailing: const RowChevron(),
         onTap: onTap,
         onLongPress: onLongPress,
-        onContextMenu:
-            onContextMenu ??
-            (position) => _showOpenMenu(context, position, title, onTap),
+        onContextMenu: onContextMenu ?? openMenu,
       );
     }
     final cover =
@@ -516,9 +520,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       ),
     );
     return DesktopContextMenuRegion(
-      onContextMenu:
-          onContextMenu ??
-          (position) => _showOpenMenu(context, position, title, onTap),
+      onContextMenu: onContextMenu ?? openMenu,
       child: card,
     );
   }
@@ -527,12 +529,12 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
   void _showOpenMenu(
     BuildContext context,
     Offset position,
-    String name,
+    MenuSubject subject,
     VoidCallback onOpen,
   ) => showContextMenu(
     context,
     position: position,
-    title: name,
+    subject: subject,
     groups: [
       [
         ContextMenuAction(
@@ -617,7 +619,16 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     return DesktopContextMenuRegion(
       onContextMenu:
           onContextMenu ??
-          (position) => _showOpenMenu(context, position, title, onTap),
+          (position) => _showOpenMenu(
+            context,
+            position,
+            MenuSubject(
+              title: title,
+              subtitle: countLabel,
+              icon: icon ?? Icons.folder,
+            ),
+            onTap,
+          ),
       child: _buildCollectionGridCell(
         context: context,
         colorScheme: colorScheme,

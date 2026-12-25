@@ -945,7 +945,16 @@ class _BrowseMenu extends ConsumerWidget {
     onContextMenu: (position) => showContextMenu(
       context,
       position: position,
-      title: entry.name,
+      subject: MenuSubject(
+        title: entry.name,
+        subtitle: context.l10n.tracksCount(entry.trackCount),
+        art: entry.cover,
+        arts: artist ? const [] : entry.covers,
+        songFile: entry.samplePath,
+        picture: artist ? _picture() : null,
+        icon: Icons.category_outlined,
+        round: artist,
+      ),
       groups: [
         [
           ContextMenuAction(
@@ -966,6 +975,33 @@ class _BrowseMenu extends ConsumerWidget {
       ],
     ),
     child: child,
+  );
+
+  /// The artist's own picture, else a cover of theirs, as on the page.
+  Widget _picture() => SizedBox.square(
+    dimension: 120,
+    child: LibraryArtistPicture(
+      artist: entry.artist,
+      cacheWidth: 240,
+      fallback: (context) {
+        final colors = Theme.of(context).colorScheme;
+        return (entry.cover ?? '').isEmpty && entry.samplePath.isEmpty
+            ? ColoredBox(
+                color: colors.surfaceContainerHighest,
+                child: AppIcon(
+                  Icons.person,
+                  size: 44,
+                  color: colors.onSurfaceVariant,
+                ),
+              )
+            : PlayerArtwork(
+                artUri: entry.cover,
+                colorScheme: colors,
+                cacheWidth: 240,
+                songFile: entry.samplePath,
+              );
+      },
+    ),
   );
 }
 

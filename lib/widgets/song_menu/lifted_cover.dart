@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
+import 'package:mornye/widgets/soft_cover.dart' show RenderSoftClip;
 
 /// The cover of the row a menu was opened on, lifted off it: the row leaves
 /// its place empty while the menu shows the same picture.
@@ -46,6 +47,9 @@ class LiftedCover {
       } else if (object is RenderClipOval && object.hasSize) {
         clip = object;
         corner = object.size.shortestSide / 2;
+      } else if (object is RenderSoftClip && object.hasSize) {
+        clip = object;
+        corner = object.corner;
       } else if (object is RenderImage && object.hasSize) {
         final box = clip ?? object;
         final size = box.size;

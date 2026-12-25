@@ -1,11 +1,14 @@
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/rendering.dart' show RenderImage;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -14,6 +17,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/convert_size_bars.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/soft_cover.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -211,6 +215,81 @@ void main() {
       await tester.pumpAndSettle();
       expect(ran, ['play']);
       expect(find.text('Harbor Lights'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a page that knows only the position still lifts the cover of '
+        'the row under it', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final picture = await tester.runAsync(
+        () => createTestImage(width: 48, height: 48, cache: false),
+      );
+      addTearDown(picture!.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.dark(),
+            home: Builder(
+              builder: (page) => Scaffold(
+                body: ListView(
+                  children: [
+                    for (final name in ['First', 'Second'])
+                      DesktopContextMenuRegion(
+                        onContextMenu: (position) => showContextMenu(
+                          page,
+                          position: position,
+                          subject: MenuSubject(title: '$name song'),
+                          groups: [
+                            [
+                              ContextMenuAction(
+                                icon: Icons.open_in_new,
+                                label: 'Open',
+                                onSelected: () {},
+                              ),
+                            ],
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            SoftCover(
+                              radius: 12,
+                              outline: SoftShape.cookie9,
+                              shaped: false,
+                              child: SizedBox.square(
+                                dimension: 48,
+                                child: RawImage(
+                                  key: ValueKey(name),
+                                  image: picture,
+                                ),
+                              ),
+                            ),
+                            Text(name),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      Animation<double>? opacity(String name) =>
+          tester.renderObject<RenderImage>(find.byKey(ValueKey(name))).opacity;
+
+      await tester.tap(find.text('Second'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Second song'), findsOneWidget);
+      expect(opacity('Second')?.value, 0);
+      expect(opacity('First'), isNull);
+      await tester.tapAt(const Offset(780, 580));
+      await tester.pumpAndSettle();
+      expect(find.text('Second song'), findsNothing);
+      expect(opacity('Second'), isNull);
       expect(tester.takeException(), isNull);
     });
 

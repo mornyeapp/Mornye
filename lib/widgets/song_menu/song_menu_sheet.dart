@@ -98,10 +98,10 @@ class _Chosen {
 /// [menu] is built again as what it watches changes, so a menu that stays
 /// open keeps up.
 ///
-/// With [lifts] the cover of the row [from] is in, [context] by default,
-/// comes out of it into the header. A row runs once the menu is on its way
-/// out, except those that change in place and those that open a page of it.
-/// Completes with whether anything was chosen.
+/// With [lifts] the cover of the row [from] is in, [row] or [context] by
+/// default, comes out of it into the header. A row runs once the menu is on
+/// its way out, except those that change in place and those that open a page
+/// of it. Completes with whether anything was chosen.
 ///
 /// [at] is a global position, under [context] by default. [aboveEnd] is as
 /// in `showContextMenu`.
@@ -110,6 +110,7 @@ Future<bool> showSongMenu(
   required SongMenu Function(BuildContext context, WidgetRef ref) menu,
   bool lifts = true,
   BuildContext? from,
+  BuildContext? row,
   Offset? at,
   bool aboveEnd = false,
 }) async {
@@ -120,7 +121,7 @@ Future<bool> showSongMenu(
     !lifts
         ? null
         : from == null
-        ? LiftedCover.near(context)
+        ? LiftedCover.near(row ?? context)
         : LiftedCover.near(from, largest: double.infinity),
     asksInPlace: isDesktopPlatform,
   );
@@ -555,7 +556,7 @@ class _Picture extends StatelessWidget {
             ),
           );
     return SizedBox.expand(
-      child: (art ?? '').isEmpty && songFile == null
+      child: (art ?? '').isEmpty && (songFile ?? '').isEmpty
           ? waiting(context)
           : LocalOrNetworkCoverImage(
               url: art ?? '',

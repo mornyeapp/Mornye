@@ -1795,6 +1795,72 @@ void main() {
     }
   });
 
+  for (final desktop in [true, false]) {
+    for (final (section, name, note) in [
+      ('albums', 'Tidewater', '2 tracks'),
+      ('artists', 'Mara Lindqvist', '4 tracks'),
+      ('genres', 'Ambient', '4 tracks'),
+    ]) {
+      testWidgets('the menu of one of the $section says what it is about '
+          '(desktop: $desktop)', (tester) async {
+        final entry = LibraryBrowseEntry(
+          source: '',
+          key: name.toLowerCase(),
+          name: name,
+          artist: section == 'artists' ? name : '',
+          samplePath: '',
+          trackCount: 4,
+        );
+        albumRows.add([
+          'downloaded',
+          'tidewater|artist',
+          'Tidewater',
+          'Artist',
+          2,
+          1,
+          '/tidewater.flac',
+          0,
+        ]);
+        await pumpLibrary(
+          tester,
+          desktop: desktop,
+          size: desktop ? const Size(1280, 900) : const Size(390, 844),
+          settings: AppSettings(
+            defaultLibraryView: 'last',
+            historyFilterMode: section,
+            listeningStatisticsEnabled: false,
+          ),
+          overrides: [
+            libraryAlbumGapProvider.overrideWith((ref, album) async => null),
+            libraryGenresProvider.overrideWith((ref) async => [entry]),
+            libraryBrowsePageLoaderProvider.overrideWithValue(
+              (page) async =>
+                  LibraryBrowsePage([if (page.browse.artists) entry]),
+            ),
+          ],
+        );
+        if (desktop) {
+          await tester.tap(find.text(name), buttons: kSecondaryButton);
+        } else {
+          await tester.longPress(find.text(name));
+        }
+        await tester.pumpAndSettle();
+        final menu = desktop
+            ? find.byKey(const ValueKey('song-menu'))
+            : find.byType(BottomSheet);
+        Finder inMenu(Finder finder) =>
+            find.descendant(of: menu, matching: finder);
+        expect(inMenu(find.text(name)), findsOneWidget);
+        expect(inMenu(find.text(note)), findsOneWidget);
+        expect(
+          inMenu(find.text(l10nOf(tester).desktopMenuOpen)),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   for (final section in ['artists', 'genres']) {
     testWidgets('scrolling the $section list keeps mounted titles', (
       tester,

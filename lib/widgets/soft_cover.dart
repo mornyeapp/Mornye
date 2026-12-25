@@ -89,21 +89,24 @@ class _SoftClip extends SingleChildRenderObjectWidget {
   final double shape;
 
   @override
-  _RenderSoftClip createRenderObject(BuildContext context) =>
-      _RenderSoftClip(radius, outline, shape);
+  RenderSoftClip createRenderObject(BuildContext context) =>
+      RenderSoftClip(radius, outline, shape);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderSoftClip renderObject) =>
+  void updateRenderObject(BuildContext context, RenderSoftClip renderObject) =>
       renderObject.set(radius, outline, shape);
 }
 
 /// Cuts a plain box as a box, which costs less than a path of points.
-class _RenderSoftClip extends RenderProxyBox {
-  _RenderSoftClip(this._radius, this._outline, this._shape);
+class RenderSoftClip extends RenderProxyBox {
+  RenderSoftClip(this._radius, this._outline, this._shape);
 
   double _radius;
   SoftOutline _outline;
   double _shape;
+
+  /// The nearest round corner: an outline is closer to a circle.
+  double get corner => _shape > 0.5 ? size.shortestSide / 2 : _radius;
 
   void set(double radius, SoftOutline outline, double shape) {
     if (radius == _radius && outline == _outline && shape == _shape) return;
