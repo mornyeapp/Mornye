@@ -9083,6 +9083,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "Müzikle geçen yılınız hazır",
+  "listeningRewindAgain": "Tekrar izle",
+  "listeningRewindWeeksOfMusic": "haftalık müzik",
+  "listeningRewindReady": "Yeniden yaşamaya hazır",
+  "listeningRewindWeeksWord": "{weeks, plural, other{hafta}}",
+  "listeningRewindMonthsWord": "{months, plural, other{ay}}",
+  "listeningRewindYearWord": "bu yıl",
+  "listeningRewindYearHeadline": "Müzikle geçen yılınız",
+  "listeningRewindFullDays": "{days, plural, other{Gece gündüz yaklaşık {days} gün}}",
+  "listeningRewindRings": "Her çalma için bir halka",
+  "listeningRewindFavoriteDayTitle": "Sizin gününüz {day}",
   "listeningRewindYearOutroTitle": "{year} yılınız böyle geçti",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

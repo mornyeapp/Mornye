@@ -8,8 +8,11 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
+import 'package:mornye/screens/listening_rewind/rewind_card.dart';
+import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/weekly_releases_screen.dart';
+import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -22,7 +25,6 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
-import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
@@ -347,16 +349,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Rewind joins the switch, and the totals stay on the quiet fill.
-    final group = find.ancestor(
-      of: find.text('Record listening'),
-      matching: find.byType(SettingsGroup),
-    );
-    expect(
-      find.descendant(of: group, matching: find.text('Rewind')),
-      findsOneWidget,
-    );
-    // The total leads; the rows below repeat the minutes.
+    // Without a story there is no Rewind.
+    expect(find.text('Rewind'), findsNothing);
+    // The total leads on the quiet fill; the rows below repeat the minutes.
     final total = find.text('2 min').first;
     final colors = Theme.of(tester.element(total)).colorScheme;
     expect(
@@ -403,6 +398,12 @@ void main() {
         ProviderScope(
           overrides: [
             settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            listeningRewindPeriodsProvider.overrideWith(
+              (ref) async => ListeningRewindPeriod.values,
+            ),
+            listeningRewindCoversProvider.overrideWith(
+              (ref, period) async => [],
+            ),
             listeningSummaryProvider.overrideWith((ref, period) async {
               switch (state) {
                 case 'loading':
@@ -441,10 +442,16 @@ void main() {
       );
       // The page already centers its content, so the group sits on the
       // same edges as the cards, pills and rows below it.
-      final group = surface(find.text('Rewind'), Material);
+      final group = surface(find.text('Record listening'), Material);
       void spans(Rect rect) =>
           expect((rect.left, rect.right), (group.left, group.right));
       expect(group.left, 96);
+      expect(find.text('Rewind'), findsOneWidget);
+      spans(
+        tester
+            .getRect(find.byType(RewindCard).first)
+            .expandToInclude(tester.getRect(find.byType(RewindCard).last)),
+      );
       expect(
         tester
             .getRect(

@@ -55,6 +55,16 @@ class _Collections extends LibraryCollectionsNotifier {
   LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
 }
 
+/// Taps on through the story until its buttons show.
+Future<void> _toLastPage(WidgetTester tester) async {
+  final size = tester.view.physicalSize;
+  for (var i = 0; i < 20 && find.text('Share').evaluate().isEmpty; i++) {
+    await tester.tapAt(Offset(size.width * .8, size.height / 2));
+    await tester.pumpAndSettle();
+  }
+  expect(find.text('Share'), findsOneWidget);
+}
+
 Future<_Playback> _pump(
   WidgetTester tester,
   Widget page, {
@@ -215,9 +225,7 @@ void main() {
       Finder action(String label) =>
           mornye && desktop ? find.text(label) : findByTooltip(label);
       expect(action('Play'), findsNothing);
-      tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(99);
-      await tester.pumpAndSettle();
-      expect(find.text('Share'), findsOneWidget);
+      await _toLastPage(tester);
       await tester.tap(action('Play'));
       expect(playback.played.single.$1, ['Song a', 'Song b', 'Song d']);
       await tester.tap(action('Save as playlist'));
@@ -260,20 +268,21 @@ void main() {
       mornye: false,
       size: const Size(960, 540),
     );
-    final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
-    pages.jumpToPage(99);
-    await tester.pumpAndSettle();
-    final last = pages.page;
+    await _toLastPage(tester);
     Focus.of(tester.element(find.text('Share'))).requestFocus();
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    await tester.pumpAndSettle();
-    expect(pages.page, last);
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('Share'), findsOneWidget);
+    }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(playback.played, hasLength(1));
+    expect(find.text('Share'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(pages.page, last! - 1);
+    // Only the last page has the buttons.
+    expect(find.text('Share'), findsNothing);
   });
 }

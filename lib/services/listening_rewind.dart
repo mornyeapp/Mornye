@@ -1,5 +1,7 @@
+import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/utils/artist_utils.dart';
+import 'package:mornye/utils/string_utils.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// Windows a Rewind can look back over. Rolling windows end today; [year]
@@ -123,17 +125,19 @@ class ListeningYearDetails {
   const ListeningYearDetails({
     this.monthlyTopArtists = const {},
     this.loyalArtist,
-    this.loyalArtistDays = 0,
+    this.loyalArtistDates = const {},
     this.firstPlay,
   });
 
   /// Month (1 to 12) to the artist heard longest that month.
   final Map<int, String> monthlyTopArtists;
 
-  /// The artist heard on the most different days, and on how many.
+  /// The artist heard on the most different days, and those days.
   final String? loyalArtist;
-  final int loyalArtistDays;
+  final Set<DateTime> loyalArtistDates;
   final ListeningFirstPlay? firstPlay;
+
+  int get loyalArtistDays => loyalArtistDates.length;
 }
 
 /// Highlights of one Rewind window, derived from the daily listening table.
@@ -149,6 +153,7 @@ class ListeningRewind {
     this.peakDay,
     this.peakDayMilliseconds = 0,
     this.favoriteWeekday,
+    this.weekdayMilliseconds = const {},
     this.replay,
     this.monthlyMilliseconds = const {},
     this.year,
@@ -238,6 +243,7 @@ class ListeningRewind {
       peakDay: peakDay,
       peakDayMilliseconds: peakMilliseconds,
       favoriteWeekday: favoriteWeekday,
+      weekdayMilliseconds: weekdays,
       replay: replay != null && replay.plays >= minimumReplays ? replay : null,
       monthlyMilliseconds: months,
       year: year,
@@ -259,6 +265,9 @@ class ListeningRewind {
 
   /// [DateTime.monday] to [DateTime.sunday].
   final int? favoriteWeekday;
+
+  /// [DateTime.monday] to [DateTime.sunday] to listening time.
+  final Map<int, int> weekdayMilliseconds;
   final int longestStreak;
   final ListeningReplay? replay;
 
@@ -372,7 +381,10 @@ Future<ListeningYearDetails> readListeningYearDetails(
   return ListeningYearDetails(
     monthlyTopArtists: monthlyTopArtists,
     loyalArtist: loyalArtist,
-    loyalArtistDays: loyalDays,
+    loyalArtistDates: {
+      for (final day in days[loyalArtist] ?? const <String>{})
+        DateTime.parse(day),
+    },
     firstPlay: firstRow == null
         ? null
         : ListeningFirstPlay(
@@ -405,6 +417,32 @@ Future<bool> listeningRewindHasStory(
   return (row['milliseconds'] as int? ?? 0) >=
           listeningRewindMinimumMilliseconds &&
       (row['plays'] as int? ?? 0) > 0;
+}
+
+/// The covers heard longest in [range], each once, at most [limit].
+Future<List<String>> readListeningRewindCovers(
+  DatabaseExecutor db,
+  ListeningRewindRange range, {
+  int limit = 16,
+}) async {
+  final rows = await db.rawQuery(
+    '''
+    SELECT artwork FROM listening
+    WHERE day >= ? AND day < ? AND milliseconds > 0 AND artwork IS NOT NULL
+    GROUP BY artwork ORDER BY SUM(milliseconds) DESC LIMIT ?
+  ''',
+    // Older rows can name covers that no longer load; they are left out.
+    [listeningDay(range.start), listeningDay(range.end), limit * 4],
+  );
+  final covers = <String>{};
+  for (final row in rows) {
+    final cover = durableCoverReference(
+      normalizeStoredCoverReference(row['artwork'] as String?),
+    );
+    if (cover != null) covers.add(cover);
+    if (covers.length == limit) break;
+  }
+  return covers.toList();
 }
 
 /// Reads one Rewind window, aggregating in SQLite like the statistics screen.

@@ -3,7 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/listening_rewind/rewind_card.dart';
+import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
+import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -42,6 +45,10 @@ Future<void> _pump(
     ProviderScope(
       overrides: [
         settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        listeningRewindPeriodsProvider.overrideWith(
+          (ref) async => ListeningRewindPeriod.values,
+        ),
+        listeningRewindCoversProvider.overrideWith((ref, period) async => []),
         listeningSummaryProvider.overrideWith(
           (ref, period) async => summary ?? _summary(),
         ),
@@ -77,6 +84,7 @@ void main() {
     final total = tester.widget<Text>(find.text('12 min'));
     expect(total.style?.fontSize, 26);
     expect(find.text('Rewind'), findsOneWidget);
+    expect(find.byType(RewindCard), findsNWidgets(4));
     expect(find.text('Clear listening statistics'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

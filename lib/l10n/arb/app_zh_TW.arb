@@ -9076,6 +9076,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "你的音樂年度回顧來了",
+  "listeningRewindAgain": "再看一次",
+  "listeningRewindWeeksOfMusic": "週的音樂",
+  "listeningRewindReady": "可以回顧了",
+  "listeningRewindWeeksWord": "{weeks, plural, other{週}}",
+  "listeningRewindMonthsWord": "{months, plural, other{個月}}",
+  "listeningRewindYearWord": "今年",
+  "listeningRewindYearHeadline": "你的音樂之年",
+  "listeningRewindFullDays": "{days, plural, other{不分晝夜，約 {days} 天}}",
+  "listeningRewindRings": "每播放一次，就有一個圓環",
+  "listeningRewindFavoriteDayTitle": "{day}是你的音樂日",
   "listeningRewindYearOutroTitle": "這就是你的 {year} 年",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

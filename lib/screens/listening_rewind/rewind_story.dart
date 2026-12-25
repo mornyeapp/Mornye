@@ -1,0 +1,869 @@
+import 'dart:io' show File;
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/listening_rewind_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/listening_rewind/artist_pages.dart';
+import 'package:mornye/screens/listening_rewind/calendar_pages.dart';
+import 'package:mornye/screens/listening_rewind/closing_page.dart';
+import 'package:mornye/screens/listening_rewind/opening_pages.dart';
+import 'package:mornye/screens/listening_rewind/rewind_chrome.dart';
+import 'package:mornye/screens/listening_rewind/rewind_page.dart';
+import 'package:mornye/screens/listening_rewind/rewind_route.dart';
+import 'package:mornye/screens/listening_rewind/rewind_share.dart';
+import 'package:mornye/screens/listening_rewind/song_pages.dart';
+import 'package:mornye/services/listening_rewind.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/widget_capture.dart';
+import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show DesktopTitleBarColor;
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/played_songs_actions.dart';
+
+String listeningRewindPeriodLabel(
+  BuildContext context,
+  ListeningRewindPeriod period,
+) => switch (period) {
+  ListeningRewindPeriod.weeks => context.l10n.listeningRewindLastWeeks(4),
+  ListeningRewindPeriod.quarter => context.l10n.listeningRewindLastMonths(3),
+  ListeningRewindPeriod.halfYear => context.l10n.listeningRewindLastMonths(6),
+  ListeningRewindPeriod.year => context.l10n.listeningRewindThisYear(
+    DateTime.now().year,
+  ),
+};
+
+/// The pages [rewind] has something to tell on, after the first one.
+List<RewindPage> _pagesFor(RewindTale tale) {
+  final rewind = tale.rewind;
+  final year = rewind.year;
+  return [
+    if (year?.firstPlay != null) FirstSongPage(tale),
+    MinutesPage(tale),
+    if (year != null && rewind.monthlyMilliseconds.length >= 2)
+      MonthsPage(tale),
+    if (rewind.newArtists.isNotEmpty) DiscoveriesPage(tale),
+    if (rewind.topArtists.length >= 3) ArtistsPage(tale),
+    if (rewind.topArtists.isNotEmpty) TopArtistPage(tale),
+    if (year != null && year.loyalArtistDays > 1) LoyalPage(tale),
+    if (rewind.summary.tracks.length >= 3) SongsPage(tale),
+    if (rewind.summary.tracks.isNotEmpty) TopSongPage(tale),
+    if (rewind.replay != null) ReplayPage(tale),
+    if (rewind.topAlbums.isNotEmpty) AlbumPage(tale),
+    if (rewind.favoriteWeekday != null) WeekPage(tale),
+    ClosingPage(tale),
+  ];
+}
+
+/// The story of one period. A page goes on by itself unless the system asks
+/// for reduced motion; tapping the first third goes back and the rest on,
+/// holding stops the time and dragging turns the page by hand.
+class ListeningRewindScreen extends ConsumerStatefulWidget {
+  const ListeningRewindScreen({super.key, required this.period, this.origin});
+
+  final ListeningRewindPeriod period;
+
+  /// The card it opens out of, whose number is on its first page.
+  final RewindOrigin? origin;
+
+  @override
+  ConsumerState<ListeningRewindScreen> createState() =>
+      _ListeningRewindScreenState();
+}
+
+class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
+    with SingleTickerProviderStateMixin {
+  /// As many top songs as the listening statistics list.
+  static const _topSongs = 20;
+
+  final _stage = RewindStage(RewindCovers());
+  final _keys = FocusNode(debugLabel: 'Rewind');
+  final _captureKey = GlobalKey();
+  final _told = ValueNotifier(0.0);
+  final _row = ValueNotifier(1.0);
+  late final Ticker _ticker = createTicker(_tick);
+
+  /// Where the story is between its pages, and the row over it while held.
+  final _position = StageSpring(0, stiffness: 150, damping: .9);
+  final _rowShown = StageSpring(1, stiffness: 260, damping: .9);
+
+  late final RewindNumber _firstNumber =
+      widget.origin?.number ??
+      RewindNumber(
+        RewindLook.digitsOf(widget.period, DateTime.now()),
+        const [],
+      );
+  late IntroPage _intro;
+  var _pages = <RewindPage>[];
+  var _times = <double>[];
+  ListeningRewind? _rewind;
+  (String, bool, TextDirection)? _made;
+
+  Animation<double>? _entrance;
+  Duration? _last;
+  var _index = 0;
+  var _forward = true;
+  var _seen = 0;
+  var _shownFor = 0.0;
+  var _held = false;
+  var _bySelf = true;
+  var _sharing = false;
+  RewindPage? _settling;
+  List<int> _rolled = [];
+  var _toLoad = const <(String, int)>[];
+  var _loaded = 0;
+
+  double? _dragFrom;
+  double _dragged = 0;
+  int _dragPage = 0;
+
+  bool get _closing => _entrance?.status == AnimationStatus.reverse;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    // A screen reader needs its own time for a page.
+    _bySelf = !still && !MediaQuery.accessibleNavigationOf(context);
+    final theme = Theme.of(context).textTheme;
+    _stage
+      ..still = still
+      ..mornye = context.isMornye
+      ..rtl = Directionality.of(context) == TextDirection.rtl
+      ..textScale = (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(
+        .9,
+        1.35,
+      )
+      ..setFonts(theme.displayLarge!, theme.bodyLarge!);
+    final entrance = ModalRoute.of(context)?.animation;
+    if (entrance != _entrance) {
+      _entrance?.removeStatusListener(_entranceChanged);
+      _entrance = entrance?..addStatusListener(_entranceChanged);
+    }
+    final made = (
+      Localizations.localeOf(context).toString(),
+      context.isMornye,
+      Directionality.of(context),
+    );
+    if (made != _made) {
+      _made = made;
+      _makePages();
+    }
+    if (still) {
+      _stage.advance(0);
+      if (_ticker.isActive) _ticker.stop();
+      _position.jump(_index.toDouble());
+      _told.value = 1;
+      _row.value = 1;
+    } else if (!_ticker.isActive) {
+      _last = null;
+      _ticker.start();
+    }
+  }
+
+  void _entranceChanged(AnimationStatus status) {
+    if (status == AnimationStatus.reverse) {
+      _held = false;
+      _intro.closing = true;
+    }
+  }
+
+  void _makePages() {
+    for (final page in _pages) {
+      page.dispose();
+    }
+    _stage.clearTexts();
+    final tale = RewindTale(
+      stage: _stage,
+      rewind: _rewind,
+      period: widget.period,
+      l10n: context.l10n,
+      locale: Localizations.localeOf(context).toString(),
+    );
+    _intro = IntroPage(
+      tale,
+      _pages.isEmpty ? _firstNumber : _intro.number,
+      listeningRewindPeriodLabel(context, widget.period),
+    );
+    _rolled = List.filled(_intro.number.digits.length, -1);
+    final story = _rewind != null && !_rewind!.isEmpty;
+    _pages = [_intro, if (story) ..._pagesFor(tale)];
+    _toLoad = [
+      for (final digit in _intro.number.digits)
+        for (final cover in digit.covers.nonNulls) (cover, RewindCovers.digit),
+      if (story) ...tale.covers,
+    ];
+    _loaded = 0;
+    final times = _times;
+    _times = [
+      for (var i = 0; i < _pages.length; i++) i < times.length ? times[i] : 0,
+    ];
+    _index = math.min(_index, _pages.length - 1);
+    _seen = math.min(_seen, _index);
+    _position.jump(_index.toDouble());
+  }
+
+  @override
+  void dispose() {
+    _entrance?.removeStatusListener(_entranceChanged);
+    _ticker.dispose();
+    for (final page in _pages) {
+      page.dispose();
+    }
+    _stage.dispose();
+    _stage.covers.dispose();
+    _keys.dispose();
+    _told.dispose();
+    _row.dispose();
+    super.dispose();
+  }
+
+  void _tick(Duration elapsed) {
+    final seconds = _last == null
+        ? 1 / 60
+        : (elapsed - _last!).inMicroseconds / 1e6;
+    _last = elapsed;
+    // After a pause the story goes on where it was.
+    final step = math.min(seconds, .05);
+    final story = _held ? 0.0 : step;
+    _row.value = (_rowShown..target = _held ? 0 : 1).step(step).clamp(0.0, 1.0);
+    if (_dragFrom == null) _position.step(step);
+    _stage.advance(story);
+    final near = _position.value.floor();
+    for (var i = 0; i < _pages.length; i++) {
+      if (i == _index || i == near) _times[i] += story;
+    }
+    if (!_held) _rollNumber(story);
+    final page = _pages[_index];
+    final whole = _entrance?.isCompleted ?? true;
+    if (_bySelf && !_held && _dragFrom == null && whole && _pages.length > 1) {
+      _shownFor += story;
+      if (_shownFor >= page.seconds && _index < _pages.length - 1) {
+        _go(_index + 1);
+      }
+    }
+    _told.value = !_bySelf || page.seconds.isInfinite
+        ? 1
+        : _shownFor / page.seconds;
+    if (whole && _stage.now > .6 + _loaded * .08) _loadNext();
+    _look();
+    _stage.repaint();
+    // The last page keeps turning its covers; a held one rests.
+    if (_held && _rowShown.isResting && _position.isResting) {
+      _ticker.stop();
+      _last = null;
+      _stage.frame = 0;
+    }
+  }
+
+  /// Loads the covers still to come one by one, so a digit and a page find
+  /// their picture and a page its hue.
+  void _loadNext() {
+    if (_loaded >= _toLoad.length) return;
+    final (cover, width) = _toLoad[_loaded++];
+    _stage.covers.of(cover, width);
+    if (width != RewindCovers.digit) _stage.covers.hueOf(cover);
+  }
+
+  /// The covers in the digits go on, one digit after the other.
+  void _rollNumber(double seconds) {
+    if (_index > 0 && _position.isResting && !_closing) return;
+    for (final (i, digit) in _intro.number.digits.indexed) {
+      digit.growth = 1;
+      final turn = ((_times[0] - .9 - i * .12) / 1.5).floor();
+      if (turn >= 0 &&
+          turn > _rolled[i] &&
+          !_closing &&
+          _stage.covers.of(digit.next, RewindCovers.digit) != null) {
+        _rolled[i] = turn;
+        digit.roll();
+      }
+    }
+    _intro.number.step(seconds);
+  }
+
+  /// Rebuilds the row and the window's colours when another page is the one
+  /// that shows.
+  void _look() {
+    final seen = _position.value.round().clamp(0, _pages.length - 1);
+    if (seen != _seen) setState(() => _seen = seen);
+  }
+
+  void _go(int index) {
+    if (index < 0 || index >= _pages.length || index == _index) return;
+    _enter(index);
+    if (_stage.still) {
+      _position.jump(index.toDouble());
+      _stage.repaint();
+    } else {
+      _position.target = index.toDouble();
+    }
+    _look();
+  }
+
+  void _enter(int index) {
+    final page = _pages[index];
+    _forward = index > _index;
+    page.enter(index > 0 ? _pages[index - 1] : null);
+    // Going back finds a page as it was left.
+    _times[index] = _forward ? 0 : page.told;
+    _settling = _forward ? null : page;
+    _shownFor = 0;
+    _told.value = _bySelf ? 0 : 1;
+    setState(() => _index = index);
+  }
+
+  void _hold(bool held) {
+    if (_stage.still || _closing) return;
+    _held = held;
+    if (!held && !_ticker.isActive) {
+      _last = null;
+      _ticker.start();
+    }
+  }
+
+  void _dragStart(DragStartDetails details) {
+    if (_pages.length < 2) return;
+    _hold(false);
+    _dragFrom = _position.value;
+    _dragPage = _index;
+    _dragged = 0;
+  }
+
+  void _dragUpdate(DragUpdateDetails details) {
+    final from = _dragFrom;
+    if (from == null) return;
+    _dragged += details.primaryDelta! * (_stage.rtl ? 1 : -1);
+    final span = math.min(context.size!.width * .8, 520);
+    final double to = (from + _dragged / span).clamp(
+      math.max(0.0, _dragPage - 1.0),
+      math.min(_pages.length - 1.0, _dragPage + 1.0),
+    );
+    // The page that shows from under the finger starts its own telling.
+    final page = to > from ? to.ceil() : to.floor();
+    if (page != _index && (to - _index).abs() > .02) _enter(page);
+    _position.jump(to);
+    if (_stage.still) _stage.repaint();
+    _look();
+  }
+
+  void _dragEnd(double velocity) {
+    final from = _dragFrom;
+    if (from == null) return;
+    _dragFrom = null;
+    final at = _position.value;
+    final speed = velocity * (_stage.rtl ? 1 : -1);
+    final to = speed.abs() > 300
+        ? (speed > 0 ? at.ceil() : at.floor())
+        : at.round();
+    if (to != _index) _enter(to.clamp(0, _pages.length - 1));
+    _forward = to >= at;
+    if (_stage.still) {
+      _position.jump(_index.toDouble());
+      _stage.repaint();
+    } else {
+      _position
+        ..target = _index.toDouble()
+        ..velocity = (speed / 400).clamp(-8.0, 8.0);
+    }
+    _look();
+  }
+
+  /// Left and Right turn the pages, on a keyboard as on a remote; Space
+  /// holds the page and Escape closes the story.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final key = event.logicalKey;
+    final onButton = FocusManager.instance.primaryFocus != _keys;
+    if (key == LogicalKeyboardKey.escape && event is KeyDownEvent) {
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.space && !onButton) {
+      if (event is KeyDownEvent) _hold(!_held);
+      return KeyEventResult.handled;
+    }
+    final side = switch (key) {
+      LogicalKeyboardKey.arrowLeft => -1,
+      LogicalKeyboardKey.arrowRight => 1,
+      _ => 0,
+    };
+    if (side == 0) return KeyEventResult.ignored;
+    // The last page's buttons sit side by side: reach them all first.
+    if (_index == _pages.length - 1 &&
+        onButton &&
+        event is! KeyUpEvent &&
+        (FocusManager.instance.primaryFocus?.focusInDirection(
+              side < 0 ? TraversalDirection.left : TraversalDirection.right,
+            ) ??
+            false)) {
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent) _go(_stage.rtl ? _index - side : _index + side);
+    return KeyEventResult.handled;
+  }
+
+  void _paint(Canvas canvas, Size size) {
+    final brush = RewindBrush(canvas, _stage);
+    final last = _pages.length - 1;
+    final at = _forward
+        ? math.min(_position.value, _index.toDouble())
+        : math.max(_position.value, _index.toDouble());
+    final position = (_dragFrom == null ? at : _position.value).clamp(
+      0.0,
+      last.toDouble(),
+    );
+    final under = position.floor();
+    final along = position - under;
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size)
+      ..scale(_stage.scale);
+    final entrance = _entrance;
+    final opened = entrance == null || widget.origin == null
+        ? 1.0
+        : entrance.value;
+    _intro.opened = opened;
+    _paintPage(brush, under, 1);
+    if (along > .0004 && under < last) {
+      final page = _pages[under + 1];
+      if (!_stage.mornye) {
+        for (final (i, color) in page.edges.indexed) {
+          final ahead = (i == 0 ? .12 : .06) * math.sin(along * math.pi);
+          canvas.drawPath(
+            page.reveal((along + ahead).clamp(0.0, 1.0), _pages[under]),
+            Paint()..color = color,
+          );
+        }
+      }
+      canvas
+        ..save()
+        ..clipPath(page.reveal(along, _pages[under]));
+      _paintPage(brush, under + 1, along);
+      canvas.restore();
+    }
+    // Closing leads back to the number, whichever page was on.
+    if (_closing && under > 0 && opened < 1) {
+      final shown = smooth((1 - opened) / .3);
+      canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, shown));
+      _paintPage(brush, 0, 1);
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
+  void _paintPage(RewindBrush brush, int index, double entered) {
+    final page = _pages[index];
+    _stage.mornye
+        ? brush.backdrop(page.picture, page.page)
+        : brush.canvas.drawRect(
+            Offset.zero & _stage.size,
+            Paint()..color = page.page,
+          );
+    final frame = _stage.frame;
+    if (page == _settling) {
+      _stage.frame = double.infinity;
+      _settling = null;
+    }
+    page.paint(
+      brush,
+      _stage.still ? math.max(_times[index], page.told) : _times[index],
+      entered,
+    );
+    _stage.frame = frame;
+  }
+
+  /// Offers the summary card, with the page on screen as the alternative.
+  Future<void> _chooseShare() async {
+    final sharePage = await showAppModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) =>
+          RewindShareSheet(rewind: _rewind!, period: widget.period),
+    );
+    if (sharePage == true && mounted) await _share();
+  }
+
+  /// Shares the page on screen, without the controls, as an image.
+  Future<void> _share() async {
+    if (_sharing) return;
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    setState(() => _sharing = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final File? file = await captureBoundaryToPngFile(
+        _captureKey,
+        pixelRatio: pixelRatio,
+        fileName: 'mornye_rewind.png',
+      );
+      if (file == null) throw StateError('Page could not be captured');
+      await shareRewindImage(file, text: l10n.listeningRewindIntroTitle);
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.listeningRewindShareError)),
+      );
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final loaded = ref.watch(listeningRewindProvider(widget.period));
+    if (loaded.value case final rewind? when rewind != _rewind) {
+      _rewind = rewind;
+      _makePages();
+    }
+    if (widget.origin == null) {
+      final covers = ref
+          .watch(listeningRewindCoversProvider(widget.period))
+          .value;
+      if (covers != null &&
+          covers.isNotEmpty &&
+          _intro.number == _firstNumber) {
+        _intro.number = RewindNumber(
+          RewindLook.digitsOf(widget.period, DateTime.now()),
+          covers,
+        );
+      }
+    }
+    final page = _pages[_seen];
+    final color = page.rowInk;
+    final lastPage = _pages.length > 1 && _index == _pages.length - 1;
+    final message = loaded.hasError
+        ? l10n.listeningRewindLoadError
+        : _rewind?.isEmpty ?? false
+        ? ref.watch(
+                settingsProvider.select((s) => s.listeningStatisticsEnabled),
+              )
+              ? l10n.listeningRewindEmpty
+              : l10n.listeningRewindRecordingOff
+        : null;
+    final row = RewindTopRow(
+      color: color,
+      progress: message != null
+          ? null
+          : RewindProgress(
+              count: _pages.length,
+              index: _index,
+              value: _told,
+              color: color,
+              thickness: rewindDesktopChrome(context) ? 3 : 4,
+            ),
+    );
+    final Widget body;
+    if (message != null) {
+      body = Stack(
+        children: [
+          _RewindMessage(text: message, color: color),
+          Positioned(top: 0, left: 0, right: 0, child: row),
+        ],
+      );
+    } else {
+      body = _story(context, row: row, color: color, lastPage: lastPage);
+    }
+    return DesktopTitleBarColor(
+      layer: 3,
+      ownTitleBarOnly: true,
+      color: page.page,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: ThemeData.estimateBrightnessForColor(color) == Brightness.light
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: page.page,
+          body: Focus(
+            focusNode: _keys,
+            autofocus: !isAndroidTv,
+            canRequestFocus: !isAndroidTv,
+            skipTraversal: true,
+            onKeyEvent: _onKey,
+            child: body,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _story(
+    BuildContext context, {
+    required Widget row,
+    required Color color,
+    required bool lastPage,
+  }) {
+    final l10n = context.l10n;
+    final arrows = isDesktopPlatform && _pages.length > 1;
+    final padding = MediaQuery.viewPaddingOf(context);
+    final bar = RewindTopRow.heightOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _stage.layout(
+          constraints.biggest,
+          // A window with its own title bar has no padding for the row.
+          rewindDesktopChrome(context) ? padding.copyWith(top: 0) : padding,
+          bar: bar,
+          side: isDesktopPlatform ? RewindSideButton.room : 0,
+        );
+        if (widget.origin case final origin?) {
+          _intro.from = [
+            for (final (:at, :size) in origin.digits)
+              (at: at / _stage.scale, size: size / _stage.scale),
+          ];
+        }
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Semantics(
+              container: true,
+              label:
+                  '${l10n.listeningRewindSlide(_index + 1, _pages.length)}. '
+                  '${_pages[_index].spoken}',
+              customSemanticsActions: {
+                CustomSemanticsAction(label: l10n.listeningRewindNext): () =>
+                    _go(_index + 1),
+                CustomSemanticsAction(
+                  label: l10n.listeningRewindPrevious,
+                ): () =>
+                    _go(_index - 1),
+              },
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTapUp: (details) {
+                  final third = constraints.maxWidth / 3;
+                  final x = details.localPosition.dx;
+                  final back = _stage.rtl ? x > third * 2 : x < third;
+                  _go(back ? _index - 1 : _index + 1);
+                },
+                onLongPressStart: (_) => _hold(true),
+                onLongPressEnd: (_) => _hold(false),
+                onLongPressCancel: () => _hold(false),
+                onHorizontalDragStart: _dragStart,
+                onHorizontalDragUpdate: _dragUpdate,
+                onHorizontalDragEnd: (details) =>
+                    _dragEnd(details.primaryVelocity ?? 0),
+                onHorizontalDragCancel: () => _dragEnd(0),
+                child: RepaintBoundary(
+                  key: _captureKey,
+                  child: CustomPaint(
+                    painter: RewindPainter(_stage, _paint),
+                    size: Size.infinite,
+                  ),
+                ),
+              ),
+            ),
+            if (lastPage) _actions(context),
+            if (arrows)
+              for (final back in const [true, false])
+                if (back ? _index > 0 : !lastPage)
+                  RewindSideButton(
+                    back: back,
+                    color: back
+                        ? _pages[_index].backInk
+                        : _pages[_index].forwardInk,
+                    onPressed: () => _go(back ? _index - 1 : _index + 1),
+                  ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder(
+                valueListenable: _row,
+                builder: (context, shown, child) =>
+                    Opacity(opacity: shown, child: child),
+                child: row,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Play, Save and Share under the last page's numbers.
+  Widget _actions(BuildContext context) {
+    final l10n = context.l10n;
+    final closing = _pages.last as ClosingPage;
+    final ink = closing.ink;
+    final songs = PlayedSongsList.watch(
+      ref,
+      _rewind!.summary.tracks.take(_topSongs).toList(),
+    );
+    void save() {
+      final period = widget.period == ListeningRewindPeriod.year
+          ? '${_rewind!.range.start.year}'
+          : listeningRewindPeriodLabel(context, widget.period);
+      songs.save(context, '${l10n.listeningRewind} · $period');
+    }
+
+    final onShare = _sharing ? null : _chooseShare;
+    final desktop = rewindDesktopChrome(context);
+    final Widget share;
+    if (desktop) {
+      share = DesktopPushButton(
+        accent: true,
+        label: l10n.listeningRewindShare,
+        onPressed: onShare,
+      );
+    } else if (context.isMornye) {
+      share = AppActionButton(
+        onPressed: onShare,
+        icon: const Icon(Icons.share),
+        label: Text(l10n.listeningRewindShare),
+      );
+    } else {
+      share = ExpressiveButton(
+        onPressed: onShare,
+        icon: const Icon(Icons.share),
+        style: ButtonStyle(
+          backgroundColor: WidgetStatePropertyAll(ink),
+          foregroundColor: WidgetStatePropertyAll(closing.page),
+          iconColor: WidgetStatePropertyAll(closing.page),
+          minimumSize: const WidgetStatePropertyAll(Size.fromHeight(56)),
+          textStyle: WidgetStatePropertyAll(
+            Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        child: Text(l10n.listeningRewindShare),
+      );
+    }
+    final buttons = Row(
+      children: desktop
+          ? [
+              share,
+              if (songs.ready) ...[
+                const SizedBox(width: 10),
+                DesktopPushButton(
+                  label: l10n.tooltipPlay,
+                  onPressed: songs.playAll,
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: DesktopPushButton(
+                    label: l10n.homeMixSaveAsPlaylist,
+                    onPressed: save,
+                  ),
+                ),
+              ],
+            ]
+          : [
+              if (songs.ready) ...[
+                _RewindSongsButton(
+                  icon: Icons.play_arrow,
+                  tooltip: l10n.tooltipPlay,
+                  color: ink,
+                  onPressed: songs.playAll,
+                ),
+                const SizedBox(width: 10),
+                _RewindSongsButton(
+                  icon: Icons.playlist_add,
+                  tooltip: l10n.homeMixSaveAsPlaylist,
+                  color: ink,
+                  onPressed: save,
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(child: share),
+            ],
+    );
+    final height = desktop ? 36.0 : 56.0;
+    closing.actions = height / _stage.scale;
+    final at = closing.actionsAt;
+    final scale = _stage.scale;
+    return Positioned(
+      left: at.left * scale,
+      top: at.top * scale,
+      width: at.width * scale,
+      height: height,
+      child: AnimatedBuilder(
+        animation: _stage,
+        builder: (context, child) {
+          final come = _stage
+              .rise(_times.last, after: .9, stiffness: 150, damping: .8)
+              .clamp(0.0, 1.2);
+          return Opacity(
+            opacity: math.min(1, come),
+            child: Transform.translate(
+              offset: Offset(0, (1 - come) * 40),
+              child: child,
+            ),
+          );
+        },
+        child: buttons,
+      ),
+    );
+  }
+}
+
+class _RewindMessage extends StatelessWidget {
+  const _RewindMessage({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: rewindDesktopChrome(context)
+                ? textTheme.bodyMedium?.copyWith(
+                    fontSize: 13,
+                    height: 1.35,
+                    color: color.withValues(alpha: .7),
+                  )
+                : textTheme.titleMedium?.copyWith(color: color),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Plays or saves the Rewind's songs, a circle in the page's own ink.
+class _RewindSongsButton extends StatelessWidget {
+  const _RewindSongsButton({
+    required this.icon,
+    required this.tooltip,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => AppIconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    icon: AppIcon.adaptive(icon, color: color),
+    style: IconButton.styleFrom(
+      foregroundColor: color,
+      backgroundColor: color.withValues(alpha: .16),
+      fixedSize: const Size.square(56),
+      shape: const CircleBorder(),
+    ),
+  );
+}

@@ -8827,6 +8827,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "Dein Musikjahr ist da",
+  "listeningRewindAgain": "Noch einmal ansehen",
+  "listeningRewindWeeksOfMusic": "Wochen Musik",
+  "listeningRewindReady": "Bereit zum Ansehen",
+  "listeningRewindWeeksWord": "{weeks, plural, =1{Woche} other{Wochen}}",
+  "listeningRewindMonthsWord": "{months, plural, =1{Monat} other{Monate}}",
+  "listeningRewindYearWord": "dieses Jahr",
+  "listeningRewindYearHeadline": "Dein Musikjahr",
+  "listeningRewindFullDays": "{days, plural, =1{Etwa 1 Tag rund um die Uhr} other{Etwa {days} Tage rund um die Uhr}}",
+  "listeningRewindRings": "Ein Ring für jede Wiedergabe",
+  "listeningRewindFavoriteDayTitle": "{day} ist dein Tag",
   "listeningRewindYearOutroTitle": "That was your {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

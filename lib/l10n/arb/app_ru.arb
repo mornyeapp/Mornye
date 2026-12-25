@@ -9046,6 +9046,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "Ваш год в музыке уже здесь",
+  "listeningRewindAgain": "Посмотреть ещё раз",
+  "listeningRewindWeeksOfMusic": "недели музыки",
+  "listeningRewindReady": "Можно пересмотреть",
+  "listeningRewindWeeksWord": "{weeks, plural, one{неделя} few{недели} many{недель} other{недели}}",
+  "listeningRewindMonthsWord": "{months, plural, one{месяц} few{месяца} many{месяцев} other{месяца}}",
+  "listeningRewindYearWord": "в этом году",
+  "listeningRewindYearHeadline": "Ваш год в музыке",
+  "listeningRewindFullDays": "{days, plural, one{Около {days} дня без перерыва} few{Около {days} дней без перерыва} many{Около {days} дней без перерыва} other{Около {days} дня без перерыва}}",
+  "listeningRewindRings": "Одно кольцо за каждое прослушивание",
+  "listeningRewindFavoriteDayTitle": "Ваш день: {day}",
   "listeningRewindYearOutroTitle": "Вот и ваш {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

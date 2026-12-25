@@ -9092,6 +9092,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "Một năm âm nhạc của bạn đã sẵn sàng",
+  "listeningRewindAgain": "Xem lại",
+  "listeningRewindWeeksOfMusic": "tuần âm nhạc",
+  "listeningRewindReady": "Sẵn sàng để xem lại",
+  "listeningRewindWeeksWord": "{weeks, plural, other{tuần}}",
+  "listeningRewindMonthsWord": "{months, plural, other{tháng}}",
+  "listeningRewindYearWord": "năm nay",
+  "listeningRewindYearHeadline": "Một năm âm nhạc của bạn",
+  "listeningRewindFullDays": "{days, plural, other{Khoảng {days} ngày, cả ngày lẫn đêm}}",
+  "listeningRewindRings": "Mỗi lượt nghe là một vòng",
+  "listeningRewindFavoriteDayTitle": "{day} là ngày của bạn",
   "listeningRewindYearOutroTitle": "Đó là hành trình {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

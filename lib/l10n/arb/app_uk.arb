@@ -9112,6 +9112,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "Ваш рік у музиці вже тут",
+  "listeningRewindAgain": "Переглянути ще раз",
+  "listeningRewindWeeksOfMusic": "тижні музики",
+  "listeningRewindReady": "Можна переглянути",
+  "listeningRewindWeeksWord": "{weeks, plural, one{тиждень} few{тижні} many{тижнів} other{тижня}}",
+  "listeningRewindMonthsWord": "{months, plural, one{місяць} few{місяці} many{місяців} other{місяця}}",
+  "listeningRewindYearWord": "цього року",
+  "listeningRewindYearHeadline": "Ваш рік у музиці",
+  "listeningRewindFullDays": "{days, plural, one{Близько {days} дня без перерви} few{Близько {days} днів без перерви} many{Близько {days} днів без перерви} other{Близько {days} дня без перерви}}",
+  "listeningRewindRings": "Одне кільце за кожне прослуховування",
+  "listeningRewindFavoriteDayTitle": "Ваш день: {day}",
   "listeningRewindYearOutroTitle": "Це був ваш {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

@@ -54,8 +54,7 @@ final linkHistoryFlushProvider = Provider<Future<void> Function()>(
 /// Reloads the statistics screens after peer listening was applied.
 void refreshLinkListeningProviders(Ref ref) {
   ref.invalidate(listeningSummaryProvider);
-  ref.invalidate(listeningRewindProvider);
-  ref.invalidate(listeningRewindSpotlightProvider);
+  listeningRewindProviders.forEach(ref.invalidate);
 }
 
 /// What the phone's sync is doing, for the Link UI.

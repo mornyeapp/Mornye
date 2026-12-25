@@ -8905,6 +8905,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "올해의 음악이 준비되었습니다",
+  "listeningRewindAgain": "다시 보기",
+  "listeningRewindWeeksOfMusic": "주간의 음악",
+  "listeningRewindReady": "되돌아볼 준비가 되었습니다",
+  "listeningRewindWeeksWord": "{weeks, plural, other{주}}",
+  "listeningRewindMonthsWord": "{months, plural, other{개월}}",
+  "listeningRewindYearWord": "올해",
+  "listeningRewindYearHeadline": "음악으로 보는 한 해",
+  "listeningRewindFullDays": "{days, plural, other{밤낮없이 약 {days}일}}",
+  "listeningRewindRings": "재생 한 번마다 고리 하나",
+  "listeningRewindFavoriteDayTitle": "{day}은 당신의 날",
   "listeningRewindYearOutroTitle": "{year} 년 음악 기록입니다",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

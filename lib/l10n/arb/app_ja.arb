@@ -8781,6 +8781,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "今年の音楽のまとめができました",
+  "listeningRewindAgain": "もう一度見る",
+  "listeningRewindWeeksOfMusic": "週間の音楽",
+  "listeningRewindReady": "振り返る準備ができました",
+  "listeningRewindWeeksWord": "{weeks, plural, other{週間}}",
+  "listeningRewindMonthsWord": "{months, plural, other{か月}}",
+  "listeningRewindYearWord": "今年",
+  "listeningRewindYearHeadline": "あなたの音楽の一年",
+  "listeningRewindFullDays": "{days, plural, other{昼も夜も休まず約{days}日分}}",
+  "listeningRewindRings": "再生1回ごとに1つの輪",
+  "listeningRewindFavoriteDayTitle": "{day}はあなたの日",
   "listeningRewindYearOutroTitle": "That was your {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

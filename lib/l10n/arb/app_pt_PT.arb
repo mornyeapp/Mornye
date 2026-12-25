@@ -8848,6 +8848,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "O seu ano em música chegou",
+  "listeningRewindAgain": "Ver outra vez",
+  "listeningRewindWeeksOfMusic": "semanas de música",
+  "listeningRewindReady": "Prontas a reviver",
+  "listeningRewindWeeksWord": "{weeks, plural, =1{semana} other{semanas}}",
+  "listeningRewindMonthsWord": "{months, plural, =1{mês} other{meses}}",
+  "listeningRewindYearWord": "este ano",
+  "listeningRewindYearHeadline": "O seu ano em música",
+  "listeningRewindFullDays": "{days, plural, =1{Cerca de 1 dia sem parar} other{Cerca de {days} dias sem parar}}",
+  "listeningRewindRings": "Um anel por cada reprodução",
+  "listeningRewindFavoriteDayTitle": "O seu dia é {day}",
   "listeningRewindYearOutroTitle": "That was your {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

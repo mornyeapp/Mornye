@@ -19,8 +19,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
-import 'package:mornye/widgets/album_detail_header.dart'
-    show HeaderFilledButton;
 import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_choice_chip.dart' show AppChoiceChipGroup;
@@ -80,8 +78,7 @@ class _ListeningStatisticsScreenState
       ref.invalidate(listeningSummaryProvider);
       ref.invalidate(listeningChartProvider);
       ref.invalidate(listeningBarProvider);
-      ref.invalidate(listeningRewindProvider);
-      ref.invalidate(listeningRewindSpotlightProvider);
+      listeningRewindProviders.forEach(ref.invalidate);
     } catch (_) {
       if (mounted) {
         showAppSnackBar(
@@ -105,8 +102,6 @@ class _ListeningStatisticsScreenState
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(context, period, summary);
     }
-    // Material joins Rewind to the switch as one connected group.
-    final joined = materialRefreshedLayout(context);
     return MornyeSettingsTheme(
       child: Scaffold(
         body: AppRefreshIndicator(
@@ -135,19 +130,25 @@ class _ListeningStatisticsScreenState
                                 .setListeningStatisticsEnabled(value),
                             showDivider: false,
                           ),
-                          if (joined)
-                            SettingsItem(
-                              icon: Icons.auto_awesome,
-                              title: context.l10n.listeningRewind,
-                              subtitle: context.l10n.listeningRewindDescription,
-                              showDivider: false,
-                              onTap: () => showListeningRewind(context),
-                            ),
                         ],
                       ),
                     ),
-                    if (!joined)
-                      const SliverToBoxAdapter(child: ListeningRewindEntry()),
+                    SliverToBoxAdapter(
+                      child: ListeningRewindStrip(
+                        margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                        heading: Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              context.l10n.listeningRewind,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     _periodSliver(context),
                     ...fadeLoadedState(
                       context,
@@ -310,7 +311,14 @@ class _ListeningStatisticsScreenState
                 children: [
                   _desktopPeriodBar(context),
                   const SizedBox(height: 22),
-                  _desktopHero(context, summary),
+                  _desktopFigures(context, summary),
+                  ListeningRewindStrip(
+                    margin: const EdgeInsets.only(top: 20),
+                    heading: RadioSectionHeading(
+                      title: context.l10n.listeningRewind,
+                      inset: 0,
+                    ),
+                  ),
                   const SizedBox(height: 20),
                   const DesktopHairline(),
                   Padding(
@@ -426,17 +434,16 @@ class _ListeningStatisticsScreenState
   }
 
   /// The total as an album page sets its title (26 pt bold) with the counts
-  /// as its 12 pt gray details, and Rewind as a small capsule at the end.
-  Widget _desktopHero(
+  /// as its 12 pt gray details.
+  Widget _desktopFigures(
     BuildContext context,
     AsyncValue<ListeningSummary> summary,
   ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final data = summary.value;
-    final Widget figures;
     if (data != null) {
-      figures = Column(
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
@@ -463,35 +470,17 @@ class _ListeningStatisticsScreenState
           ),
         ],
       );
-    } else if (summary.isLoading) {
-      figures = const ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SkeletonBox(width: 140, height: 28),
-            SizedBox(height: 6),
-            SkeletonBox(width: 220, height: 12),
-          ],
-        ),
-      );
-    } else {
-      figures = const SizedBox.shrink();
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(child: figures),
-        const SizedBox(width: 16),
-        Semantics(
-          hint: context.l10n.listeningRewindDescription,
-          child: HeaderFilledButton(
-            icon: Icons.auto_awesome,
-            label: context.l10n.listeningRewind,
-            tonal: true,
-            onPressed: () => showListeningRewind(context),
-          ),
-        ),
-      ],
+    if (!summary.isLoading) return const SizedBox.shrink();
+    return const ExcludeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SkeletonBox(width: 140, height: 28),
+          SizedBox(height: 6),
+          SkeletonBox(width: 220, height: 12),
+        ],
+      ),
     );
   }
 

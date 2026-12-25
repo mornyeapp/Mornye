@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final listeningRewindProvider = FutureProvider.autoDispose
     .family<ListeningRewind, ListeningRewindPeriod>((ref, period) async {
@@ -17,8 +18,55 @@ final listeningRewindProvider = FutureProvider.autoDispose
       );
     });
 
+/// The covers that show inside a Rewind's number, most heard first.
+final listeningRewindCoversProvider = FutureProvider.autoDispose
+    .family<List<String>, ListeningRewindPeriod>((ref, period) async {
+      final range = ListeningRewindRange.of(period, DateTime.now());
+      return ListeningStatisticsStore.instance.read(
+        (db) => readListeningRewindCovers(db, range),
+      );
+    });
+
+/// The periods with enough listening for a story, shortest first.
+final listeningRewindPeriodsProvider =
+    FutureProvider.autoDispose<List<ListeningRewindPeriod>>((ref) async {
+      await listeningRecorder.flush();
+      final now = DateTime.now();
+      return ListeningStatisticsStore.instance.read(
+        (db) async => [
+          for (final period in ListeningRewindPeriod.values)
+            if (await listeningRewindHasStory(
+              db,
+              ListeningRewindRange.of(period, now),
+            ))
+              period,
+        ],
+      );
+    });
+
+/// The last year whose Rewind was opened from its Library card, which shows
+/// a slim card from then on. Null until one was.
+final listeningRewindWatchedProvider =
+    AsyncNotifierProvider<ListeningRewindWatched, int?>(
+      ListeningRewindWatched.new,
+    );
+
+class ListeningRewindWatched extends AsyncNotifier<int?> {
+  static const _key = 'listening_rewind_watched_year';
+
+  @override
+  Future<int?> build() async =>
+      (await SharedPreferences.getInstance()).getInt(_key);
+
+  Future<void> mark(int year) async {
+    if (state.value == year) return;
+    state = AsyncData(year);
+    await (await SharedPreferences.getInstance()).setInt(_key, year);
+  }
+}
+
 /// The Rewind the Library advertises today, or null. A window with less
-/// listening than a Rewind needs is not advertised, so the banner never
+/// listening than a Rewind needs is not advertised, so the card never
 /// opens an empty story.
 final listeningRewindSpotlightProvider =
     FutureProvider.autoDispose<ListeningRewindSpotlight?>((ref) async {
@@ -35,3 +83,11 @@ final listeningRewindSpotlightProvider =
       );
       return hasStory ? spotlight : null;
     });
+
+/// What to read again once the listening history itself changed.
+final listeningRewindProviders = [
+  listeningRewindProvider,
+  listeningRewindCoversProvider,
+  listeningRewindPeriodsProvider,
+  listeningRewindSpotlightProvider,
+];

@@ -17,10 +17,8 @@ import 'package:mornye/screens/listening_statistics/moving_stack.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/services/listening_chart.dart';
-import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_action_button.dart';
@@ -414,11 +412,6 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
     final lists = _lists!;
     final song = selected == null ? null : chart.mostPlayed[selected];
     final comparison = _comparison(chart);
-    final yearly = ref.watch(
-      listeningRewindSpotlightProvider.select(
-        (spotlight) => spotlight.value == ListeningRewindSpotlight.yearly,
-      ),
-    );
     final details = selected != null
         ? song == null
               ? l10n.listeningStatsNoMusic
@@ -494,20 +487,11 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
               ),
       ),
       if (chart.hasRewind)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-          child: _RewindCard(
-            // The year's own story through December and from its chart.
-            year:
-                yearly ||
-                    window.byMonth &&
-                        window.start.year == _today.year &&
-                        chart.summary.plays > 0 &&
-                        chart.summary.milliseconds >=
-                            listeningRewindMinimumMilliseconds
-                ? _today.year
-                : null,
-            songs: chart.summary.tracks,
+        ListeningRewindStrip(
+          margin: const EdgeInsets.fromLTRB(16, 28, 16, 0),
+          heading: Padding(
+            padding: const EdgeInsets.fromLTRB(_edge - 16, 0, _edge - 16, 12),
+            child: _heading(context, l10n.listeningRewind),
           ),
         ),
       if (lists.summary.artists.isNotEmpty) ...[
@@ -1151,111 +1135,6 @@ class _SongRow extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The way into Rewind, with covers of the songs heard most.
-class _RewindCard extends StatelessWidget {
-  const _RewindCard({required this.year, required this.songs});
-
-  /// Opens that year's story at once; null asks for a period.
-  final int? year;
-  final List<ListeningTotal> songs;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final covers = <String>{
-      for (final song in songs) ?song.track.artwork,
-    }.take(3).toList();
-    final cacheWidth = (56 * MediaQuery.devicePixelRatioOf(context)).ceil();
-    const shapes = [SoftShape.cookie4, SoftShape.flower, SoftShape.sun];
-    return ExpressivePressable(
-      onTap: () => year == null
-          ? showListeningRewind(context)
-          : openListeningRewind(context, ListeningRewindPeriod.year),
-      color: colors.primaryContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: context.tokens.borderRadiusCard,
-      ),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 14, 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    year == null
-                        ? l10n.listeningRewind
-                        : l10n.listeningRewindYearTitle('$year'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: colors.onPrimaryContainer,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    year == null
-                        ? l10n.listeningRewindDescription
-                        : l10n.listeningRewindYearBanner,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onPrimaryContainer,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (covers.isNotEmpty) ...[
-              const SizedBox(width: 12),
-              ExcludeSemantics(
-                child: SizedBox(
-                  width: 56 + (covers.length - 1) * 30,
-                  height: 56,
-                  child: Stack(
-                    children: [
-                      for (final (index, cover) in covers.indexed)
-                        PositionedDirectional(
-                          start: index * 30,
-                          child: SizedBox.square(
-                            dimension: 56,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                ClipPath(
-                                  clipper: SoftShapeClipper(shapes[index]),
-                                  child: ColoredBox(
-                                    color: colors.primaryContainer,
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.all(3),
-                                  child: ClipPath(
-                                    clipper: SoftShapeClipper(shapes[index]),
-                                    child: PlayerArtwork(
-                                      artUri: cover,
-                                      colorScheme: colors,
-                                      cacheWidth: cacheWidth,
-                                      iconSize: 20,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ],
         ),
       ),
     );

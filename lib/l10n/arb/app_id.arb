@@ -11260,6 +11260,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "Musikmu setahun sudah siap",
+  "listeningRewindAgain": "Putar lagi",
+  "listeningRewindWeeksOfMusic": "minggu musik",
+  "listeningRewindReady": "Siap diputar ulang",
+  "listeningRewindWeeksWord": "{weeks, plural, other{minggu}}",
+  "listeningRewindMonthsWord": "{months, plural, other{bulan}}",
+  "listeningRewindYearWord": "tahun ini",
+  "listeningRewindYearHeadline": "Musikmu setahun",
+  "listeningRewindFullDays": "{days, plural, other{Sekitar {days} hari, siang dan malam}}",
+  "listeningRewindRings": "Satu lingkaran untuk tiap pemutaran",
+  "listeningRewindFavoriteDayTitle": "{day} adalah harimu",
   "listeningRewindYearOutroTitle": "Itulah {year}-mu",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {

@@ -8922,6 +8922,17 @@
       }
     }
   },
+  "listeningRewindYearReady": "Votre année en musique est là",
+  "listeningRewindAgain": "Revoir",
+  "listeningRewindWeeksOfMusic": "semaines de musique",
+  "listeningRewindReady": "Prêtes à être revécues",
+  "listeningRewindWeeksWord": "{weeks, plural, =1{semaine} other{semaines}}",
+  "listeningRewindMonthsWord": "{months, plural, =1{mois} other{mois}}",
+  "listeningRewindYearWord": "cette année",
+  "listeningRewindYearHeadline": "Votre année en musique",
+  "listeningRewindFullDays": "{days, plural, =1{Environ 1 jour, jour et nuit} other{Environ {days} jours, jour et nuit}}",
+  "listeningRewindRings": "Un anneau pour chaque écoute",
+  "listeningRewindFavoriteDayTitle": "Votre jour, c'est le {day}",
   "listeningRewindYearOutroTitle": "That was your {year}",
   "@listeningRewindYearOutroTitle": {
     "placeholders": {
