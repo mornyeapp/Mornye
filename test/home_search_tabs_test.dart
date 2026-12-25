@@ -1575,7 +1575,7 @@ void main() {
       if (withSearchExtension) {
         // A mixed search found nothing of any kind.
         expect(find.text('No results'), findsOneWidget);
-        expect(find.text('No tracks found'), findsNothing);
+        expect(find.text('No songs found'), findsNothing);
         expect(find.text('Get extensions'), findsNothing);
       } else {
         // Nothing could search: the keyword is not the cause.

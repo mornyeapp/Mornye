@@ -22,6 +22,30 @@ DateFormat _monthYearFormat(BuildContext context) {
   return _monthYearFormats.putIfAbsent(locale, () => DateFormat.yMMMM(locale));
 }
 
+final _arrivalLabels = <int, String>{};
+(String, DateTime)? _arrivalLabelsOf;
+
+/// [arrivalDay], made once for each day of the last week and each month.
+String _arrivalLabel(BuildContext context, DateTime at) {
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final now = DateTime.now();
+  final today = DateTime.utc(now.year, now.month, now.day);
+  if (_arrivalLabelsOf != (locale, today)) {
+    _arrivalLabelsOf = (locale, today);
+    _arrivalLabels.clear();
+  }
+  final day = at.toLocal();
+  final days = today
+      .difference(DateTime.utc(day.year, day.month, day.day))
+      .inDays;
+  // The last week's days count below zero, clear of any month.
+  final key = days < 7 ? -1 - days.clamp(0, 6) : day.year * 12 + day.month;
+  return _arrivalLabels.putIfAbsent(
+    key,
+    () => arrivalDay(context, day, now: now),
+  );
+}
+
 /// First letter of [text] for an alphabetical index; digits and symbols
 /// share `#`.
 String _sectionInitial(String text) {
@@ -97,7 +121,7 @@ extension _QueueTabSections on _QueueTabState {
       return _sectionInitial(item.albumName);
     }
     if (_dateSorts.contains(_sortMode)) {
-      return _monthYearFormat(context).format(item.addedAt);
+      return _arrivalLabel(context, item.addedAt);
     }
     if (_releaseSorts.contains(_sortMode)) {
       return _releaseSectionLabel(context, item);
@@ -139,7 +163,7 @@ extension _QueueTabSections on _QueueTabState {
     }
     if (_artistSorts.contains(_sortMode)) return _sectionInitial(artist);
     if (_dateSorts.contains(_sortMode)) {
-      return _monthYearFormat(context).format(added);
+      return _arrivalLabel(context, added);
     }
     return null;
   }
@@ -149,24 +173,19 @@ extension _QueueTabSections on _QueueTabState {
     List<UnifiedLibraryItem> items,
   ) {
     final locale = Localizations.localeOf(context).toLanguageTag();
+    // Today's songs are yesterday's after midnight.
+    final day = DateUtils.dateOnly(DateTime.now());
     if (identical(items, _sectionItems) &&
         _sortMode == _sectionSort &&
-        locale == _sectionLocale) {
+        locale == _sectionLocale &&
+        day == _sectionDay) {
       return _cachedTrackSections;
     }
     final sections = <_LibrarySection>[];
-    // Date labels name only the month, so each month is formatted once.
-    final monthLabels = _dateSorts.contains(_sortMode) ? <int, String>{} : null;
     String? label;
     var start = 0;
     for (var i = 0; i < items.length; i++) {
-      final added = items[i].addedAt;
-      final next = monthLabels != null
-          ? monthLabels.putIfAbsent(
-              added.year * 12 + added.month,
-              () => _trackSectionLabel(context, items[i]) ?? '',
-            )
-          : _trackSectionLabel(context, items[i]) ?? '';
+      final next = _trackSectionLabel(context, items[i]) ?? '';
       if (i == 0) {
         label = next;
       } else if (next != label) {
@@ -181,6 +200,7 @@ extension _QueueTabSections on _QueueTabState {
     _sectionItems = items;
     _sectionSort = _sortMode;
     _sectionLocale = locale;
+    _sectionDay = day;
     return _cachedTrackSections = sections;
   }
 

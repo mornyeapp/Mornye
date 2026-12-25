@@ -27,6 +27,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/reveal_in_file_manager.dart';
+import 'package:mornye/utils/saf_display_path.dart' show readableFolderPath;
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart' show AlbumTrackPlayButton;
 import 'package:mornye/widgets/animation_utils.dart';
@@ -34,6 +35,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
+import 'package:mornye/widgets/app_search_field.dart' show searchedListKeyboard;
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -54,6 +56,8 @@ import 'package:mornye/widgets/header_toolbar_actions.dart'
     show HeaderToolbarActions;
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
+import 'package:mornye/widgets/library_pull_refresh.dart'
+    show checkLibraryFolders;
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
@@ -193,10 +197,17 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     }
   }
 
+  /// [LibraryDirectory.path] in words; the phone's own storage, which has
+  /// none, by its path.
+  static String _readablePath(LibraryDirectory folder) {
+    final path = readableFolderPath(folder.path);
+    return path.isEmpty ? folder.path : path;
+  }
+
   /// A row's title: its name, or for a top-level entry of several volumes
   /// its path.
   String _folderTitle(LibraryDirectory parent, LibraryDirectory folder) =>
-      parent.key.isEmpty ? folder.path : folder.name;
+      parent.key.isEmpty ? _readablePath(folder) : folder.name;
 
   /// What Find reads of each folder: the title it shows, which a Material
   /// computer's grid gives as the name alone.
@@ -559,6 +570,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     syncTrackSelectionBar();
     final scrollView = CustomScrollView(
       key: PageStorageKey('library-folder:${key ?? ''}'),
+      keyboardDismissBehavior: searchedListKeyboard,
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         if (findOpen)
@@ -631,6 +643,8 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           enabled: false,
           child: AppRefreshIndicator(
             onRefresh: () async {
+              if (!context.isMornye) await checkLibraryFolders(context, ref);
+              if (!mounted) return;
               ref.invalidate(libraryDirectoryIndexProvider);
               await ref.read(libraryDirectoryIndexProvider.future);
             },
@@ -778,7 +792,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       children: [
         if (folder.key.isNotEmpty)
           Text(
-            folder.path,
+            _readablePath(folder),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: textTheme.bodyMedium?.copyWith(

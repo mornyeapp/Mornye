@@ -287,7 +287,7 @@ void main() {
               expect(collections._writes, 0);
               // A computer has no touch to hold.
               expect(
-                find.text('Drag a track by its handle to move it.'),
+                find.text('Drag a song by its handle to move it.'),
                 desktop && mornye ? findsOneWidget : findsNothing,
               );
               // A Mornye computer saves from a capsule push button.
@@ -411,7 +411,7 @@ void main() {
       expect(tester.getSize(handle), const Size.square(28));
       expect(
         tester
-            .widget<Text>(find.text('Drag a track by its handle to move it.'))
+            .widget<Text>(find.text('Drag a song by its handle to move it.'))
             .style
             ?.fontSize,
         12,

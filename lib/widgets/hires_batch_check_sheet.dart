@@ -222,7 +222,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
         l10n.hiResBatchMixedFormats(
           [
             for (final MapEntry(:key, :value) in formats.entries)
-              '$key ($value)',
+              '${spacedAudioUnits(key)} ($value)',
           ].join(', '),
         ),
     ];

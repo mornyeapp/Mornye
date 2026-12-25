@@ -105,7 +105,7 @@ void main() {
       ),
     );
     await _settle(tester);
-    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('3 songs'), findsOneWidget);
 
     Future<void> delete(String title) async {
       await tester.longPress(find.text(title));
@@ -121,7 +121,7 @@ void main() {
     expect(find.text('Song 2'), findsNothing);
     expect(find.text('Song 1'), findsOneWidget);
     expect(find.text('Song 3'), findsOneWidget);
-    expect(find.text('2 tracks'), findsOneWidget);
+    expect(find.text('2 songs'), findsOneWidget);
 
     // The new row order must target the virtual entry, never its shared file.
     await delete('Song 3');

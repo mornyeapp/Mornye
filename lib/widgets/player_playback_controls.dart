@@ -37,6 +37,7 @@ import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/playback_time_builder.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
+import 'package:mornye/widgets/player_length_clock.dart';
 import 'package:mornye/widgets/player_timeline_pill.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_flower.dart'
     show sleepFlowerLayout;
@@ -72,10 +73,8 @@ Widget playerTimelineClocks({
   int? shownSecond;
   bool? held;
   Widget? labels;
-  Widget? total;
   Widget times(int seconds, bool scrubbing) {
     if (shownSecond == seconds && held == scrubbing) return labels!;
-    if (held != scrubbing) total = null;
     held = scrubbing;
     shownSecond = seconds;
     Widget clock(bool remaining) => _mornyeClock(
@@ -110,11 +109,12 @@ Widget playerTimelineClocks({
         if (mornye)
           clock(true)
         else
-          total ??= ScrubTime(
-            format(duration.inSeconds),
+          PlayerLengthClock(
+            seconds: seconds,
+            length: duration.inSeconds,
+            format: format,
             style: style,
             scrubbing: scrubbing,
-            alignment: Alignment.centerRight,
           ),
       ],
     );

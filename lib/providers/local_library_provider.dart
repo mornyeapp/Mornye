@@ -206,6 +206,9 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
   bool _scanPauseRequested = false;
   bool _scanInProgress = false;
   bool _scanNotificationsEnabled = true;
+
+  /// New and changed files read since [checkForNewSongs] last began.
+  int _filesRead = 0;
   Future<void>? _scanCompletion;
   NetworkLibraryScanner? _networkScanner;
 
@@ -589,6 +592,27 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
       forceFullScan: forceFullScan,
       notify: notify,
     );
+  }
+
+  /// Looks through every folder for new files and returns how many songs that
+  /// added. Null when it was cancelled or failed, or when files only changed.
+  Future<int?> checkForNewSongs() async {
+    await _ensureLoadedFromDatabase();
+    // A scan under way finds the same files, so count from where it began.
+    final before = state.totalCount;
+    _filesRead = 0;
+    final active = _scanCompletion;
+    if (active != null) await active;
+    if (!ref.mounted) return null;
+    await scanAllSources(notify: false);
+    if (!ref.mounted || state.scanWasCancelled) return null;
+    final added = state.totalCount - before;
+    if (added > 0) return added;
+    final failed = state.sources.any(
+      (source) =>
+          source.enabled && source.available && source.lastScanError != null,
+    );
+    return added == 0 && _filesRead == 0 && !failed ? 0 : null;
   }
 
   /// Automatic callers can suppress result notices and wait for the current

@@ -8,6 +8,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/queue_end_nudge.dart';
 
 /// Material 3 Expressive previous / play-pause / next row.
 ///
@@ -201,7 +202,9 @@ class _ExpressivePlaybackTransportState
           ),
           _button(
             tooltip: widget.nextTooltip,
-            icon: widget.nextIcon ?? const AppIcon(Icons.skip_next),
+            icon:
+                widget.nextIcon ??
+                const QueueEndNudge(child: AppIcon(Icons.skip_next)),
             iconSize: sideIconSize,
             round: false,
             background: sideBackground,

@@ -101,7 +101,7 @@ void main() {
       await pumpFrames(tester, 40);
       expect(find.byType(NewPlaylistSheet), findsNothing);
       expect(playlists.songsOf('Vinyl'), hasLength(8));
-      expect(find.text('Created Vinyl with 8 tracks'), findsOneWidget);
+      expect(find.text('Created Vinyl with 8 songs'), findsOneWidget);
       expect(tester.takeException(), isNull);
       debugDesktopPlatformOverride = null;
     });
@@ -118,12 +118,12 @@ void main() {
     sources.file = (name: 'Nothing', songs: []);
     await tester.tap(part('file'));
     await pumpFrames(tester);
-    expect(find.text('No tracks found in this file'), findsOneWidget);
+    expect(find.text('No songs found in this file'), findsOneWidget);
 
     sources.file = (name: 'Radio', songs: [pocketSong(1), pocketSong(2)]);
     await tester.tap(part('file'));
     await pumpFrames(tester);
-    expect(find.text('No tracks found in this file'), findsNothing);
+    expect(find.text('No songs found in this file'), findsNothing);
     expect(named(tester), 'Radio');
     await tester.enterText(part('name'), 'Late radio');
     await tester.tap(part('create'));
@@ -138,14 +138,14 @@ void main() {
     await open(tester);
     await tester.tap(part('folder'));
     await pumpFrames(tester);
-    expect(find.textContaining('No scanned tracks yet'), findsOneWidget);
+    expect(find.textContaining('No scanned songs yet'), findsOneWidget);
     await tester.tap(part('create'), warnIfMissed: false);
     await pumpFrames(tester);
     expect(playlists.names, isEmpty);
 
     await tester.tap(part('empty'));
     await pumpFrames(tester);
-    expect(find.textContaining('No scanned tracks yet'), findsNothing);
+    expect(find.textContaining('No scanned songs yet'), findsNothing);
     await tester.tap(part('create'));
     await pumpFrames(tester, 40);
     expect(playlists.names, hasLength(1));

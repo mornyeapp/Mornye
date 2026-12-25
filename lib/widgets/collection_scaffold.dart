@@ -13,6 +13,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_search_field.dart' show searchedListKeyboard;
 import 'package:mornye/widgets/collection_hero/collection_link.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
@@ -108,6 +109,7 @@ class _CollectionScrollViewState extends State<CollectionScrollView> {
     final opening = card?.opening ?? !_entered;
     final view = CustomScrollView(
       controller: widget.controller,
+      keyboardDismissBehavior: searchedListKeyboard,
       scrollCacheExtent: opening ? const ScrollCacheExtent.pixels(0) : null,
       slivers: widget.slivers,
     );

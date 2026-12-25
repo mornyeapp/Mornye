@@ -11292,5 +11292,7 @@
   "podcastGoOnWith": "Продовжити {title}",
   "podcastNextEpisode": "Далі: {title}",
   "podcastNothingNew": "Нічого нового. Ви все прослухали.",
-  "podcastDownloadsHere": "Завантажені випуски з’являться тут."
+  "podcastDownloadsHere": "Завантажені випуски з’являться тут.",
+  "libraryNewSongs": "{count, plural, one{{count} нова пісня} few{{count} нові пісні} many{{count} нових пісень} other{{count} нової пісні}}",
+  "libraryNoNewSongs": "Нових пісень немає"
 }

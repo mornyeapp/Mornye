@@ -73,7 +73,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('1 play · 1 track · 1 active day'), findsOneWidget);
+        expect(find.text('1 play · 1 song · 1 active day'), findsOneWidget);
         // The expressive segmented group also lays out a measuring copy.
         await tester.tap(find.text('${DateTime.now().year}').first);
         await tester.pumpAndSettle();
@@ -126,7 +126,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Top artists'), findsNothing);
-        expect(find.text('Top tracks'), findsNothing);
+        expect(find.text('Top songs'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -376,9 +376,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<LibraryPill>(month).selected, isTrue);
     expect(days.last, 30);
-    // Top artists and Top tracks stand side by side.
+    // Top artists and Top songs stand side by side.
     final artists = tester.getTopLeft(find.text('Top artists'));
-    final tracks = tester.getTopLeft(find.text('Top tracks'));
+    final tracks = tester.getTopLeft(find.text('Top songs'));
     expect(tracks.dy, artists.dy);
     expect(tracks.dx, greaterThan(artists.dx + 300));
     expect(tester.takeException(), isNull);

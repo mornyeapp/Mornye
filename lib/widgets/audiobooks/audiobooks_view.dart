@@ -354,6 +354,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
     }
     final scrollView = CustomScrollView(
       key: const PageStorageKey('audiobooks'),
+      keyboardDismissBehavior: searchedListKeyboard,
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         ...header,

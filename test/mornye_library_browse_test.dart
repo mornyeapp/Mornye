@@ -182,7 +182,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests.last.completeness, incompleteAlbumFilter);
       expect(find.text('8/12'), findsOneWidget);
-      expect(findByTooltip('8/12 tracks · 4 missing'), findsOneWidget);
+      expect(findByTooltip('8/12 songs · 4 missing'), findsOneWidget);
       await tester.tap(findByTooltip('Search your library'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'My album');

@@ -351,6 +351,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
           )
         : CustomScrollView(
             key: const PageStorageKey('podcasts'),
+            keyboardDismissBehavior: searchedListKeyboard,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               ...header,

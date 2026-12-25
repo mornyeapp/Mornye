@@ -174,7 +174,7 @@ void main() {
       );
       await _settle(tester);
       expect(find.text('Release'), findsWidgets);
-      expect(find.text('2 tracks'), findsOneWidget);
+      expect(find.text('2 songs'), findsOneWidget);
       await tester.tap(find.text('Play'));
       await _settle(tester);
       expect(player.queues.single, [for (final item in items) item.filePath]);
@@ -197,7 +197,7 @@ void main() {
       await _settle(tester);
       expect(find.text('Rock'), findsOneWidget);
       // Desktop rows carry the name only.
-      expect(find.text('3 tracks'), desktop ? findsNothing : findsOneWidget);
+      expect(find.text('3 songs'), desktop ? findsNothing : findsOneWidget);
       expect(find.text('Jazz'), findsOneWidget);
       // The page keeps the order the query sorts them in.
       expect(
@@ -284,7 +284,7 @@ void main() {
         await _settle(tester);
 
         expect(find.text('Rock'), findsWidgets);
-        expect(find.text('3 tracks'), findsOneWidget);
+        expect(find.text('3 songs'), findsOneWidget);
         // A genre is not a mix: no artists line or daily refresh.
         expect(find.text('Updated daily'), findsNothing);
         for (final id in ['r1', 'r2', 'r3']) {

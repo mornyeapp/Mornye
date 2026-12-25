@@ -68,7 +68,7 @@ void main() {
         NotificationService.downloadProgressId,
         NotificationService.libraryScanId,
       ]);
-      expect(notifications.bodies.first, '10 tracks downloaded successfully');
+      expect(notifications.bodies.first, '10 songs downloaded successfully');
 
       const target = VerificationNotification(
         extensionId: 'example-provider',

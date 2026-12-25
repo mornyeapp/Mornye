@@ -6,6 +6,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -1337,8 +1338,8 @@ class SongQualityLabelPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final (lossless, lossy) = labels(mode);
     return _Rows([
-      _SongRow(title: 0.5, artist: 0.16, label: lossless),
-      _SongRow(title: 0.38, artist: 0.22, label: lossy),
+      _SongRow(title: 0.5, artist: 0.16, label: spacedAudioUnits(lossless)),
+      _SongRow(title: 0.38, artist: 0.22, label: spacedAudioUnits(lossy)),
     ]);
   }
 }

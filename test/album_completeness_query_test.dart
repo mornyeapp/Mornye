@@ -508,9 +508,7 @@ void main() {
         find.byWidgetPredicate(
           (widget) =>
               widget is Semantics &&
-              (widget.properties.label ?? '').contains(
-                '2/4 tracks · 2 missing',
-              ),
+              (widget.properties.label ?? '').contains('2/4 songs · 2 missing'),
         ),
         findsOneWidget,
       );

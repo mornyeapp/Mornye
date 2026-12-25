@@ -11267,5 +11267,7 @@
   "podcastGoOnWith": "Devam et: {title}",
   "podcastNextEpisode": "Sıradaki: {title}",
   "podcastNothingNew": "Yeni bir şey yok. Hepsini dinlediniz.",
-  "podcastDownloadsHere": "İndirdiğiniz bölümler burada görünür."
+  "podcastDownloadsHere": "İndirdiğiniz bölümler burada görünür.",
+  "libraryNewSongs": "{count, plural, other{{count} yeni şarkı}}",
+  "libraryNoNewSongs": "Yeni şarkı yok"
 }

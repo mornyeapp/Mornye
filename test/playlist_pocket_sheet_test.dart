@@ -93,24 +93,24 @@ void main() {
     await open(tester, [pocketSong(8)]);
     // The one used last comes first, behind New playlist.
     final starts = [
-      for (final label in ['New playlist', 'Late, 6 tracks', 'Older, 4 tracks'])
+      for (final label in ['New playlist', 'Late, 6 songs', 'Older, 4 songs'])
         tester.getTopLeft(pocket(label)).dx,
     ];
     expect(starts, [...starts]..sort());
-    isChecked(tester, 'Late, 6 tracks', false);
+    isChecked(tester, 'Late, 6 songs', false);
 
-    await tester.tap(pocket('Older, 4 tracks'));
+    await tester.tap(pocket('Older, 4 songs'));
     await pumpFrames(tester, 30);
     expect(playlists.songsOf('Older').last, 'Song 8');
-    isChecked(tester, 'Older, 5 tracks', true);
+    isChecked(tester, 'Older, 5 songs', true);
     // The pockets stay where they are.
-    expect(tester.getTopLeft(pocket('Older, 5 tracks')).dx, starts.last);
+    expect(tester.getTopLeft(pocket('Older, 5 songs')).dx, starts.last);
     expect(find.byType(PlaylistPocketSheet), findsOneWidget);
 
-    await tester.tap(pocket('Older, 5 tracks'));
+    await tester.tap(pocket('Older, 5 songs'));
     await pumpFrames(tester, 30);
     expect(playlists.songsOf('Older'), hasLength(4));
-    isChecked(tester, 'Older, 4 tracks', false);
+    isChecked(tester, 'Older, 4 songs', false);
     expect(tester.takeException(), isNull);
   });
 
@@ -118,27 +118,27 @@ void main() {
     tester,
   ) async {
     await open(tester, [pocketSong(1)]);
-    isChecked(tester, 'Late, 6 tracks', true);
-    await tester.tap(pocket('Late, 6 tracks'));
+    isChecked(tester, 'Late, 6 songs', true);
+    await tester.tap(pocket('Late, 6 songs'));
     await pumpFrames(tester, 30);
     expect(playlists.songsOf('Late'), isNot(contains('Song 1')));
-    await tester.tap(pocket('Late, 5 tracks'));
+    await tester.tap(pocket('Late, 5 songs'));
     await pumpFrames(tester, 30);
     expect(playlists.songsOf('Late'), [for (var i = 0; i < 6; i++) 'Song $i']);
-    isChecked(tester, 'Late, 6 tracks', true);
+    isChecked(tester, 'Late, 6 songs', true);
   });
 
   testWidgets('a playlist that holds some of the songs takes the rest', (
     tester,
   ) async {
     await open(tester, [pocketSong(3), pocketSong(4), pocketSong(5)]);
-    isChecked(tester, 'Late, 6 tracks', true);
+    isChecked(tester, 'Late, 6 songs', true);
     const some = 'Older, 1 of 3 in it';
     isChecked(tester, some, false);
     await tester.tap(pocket(some));
     await pumpFrames(tester, 40);
     expect(playlists.songsOf('Older'), [for (var i = 0; i < 6; i++) 'Song $i']);
-    isChecked(tester, 'Older, 6 tracks', true);
+    isChecked(tester, 'Older, 6 songs', true);
   });
 
   testWidgets('a song that cannot be added leaves the pocket as it was', (
@@ -146,15 +146,15 @@ void main() {
   ) async {
     await open(tester, [pocketSong(8)]);
     playlists.failure = StateError('disk full');
-    await tester.tap(pocket('Late, 6 tracks'));
+    await tester.tap(pocket('Late, 6 songs'));
     await pumpFrames(tester, 40);
-    isChecked(tester, 'Late, 6 tracks', false);
+    isChecked(tester, 'Late, 6 songs', false);
     expect(find.textContaining('disk full'), findsOneWidget);
 
     playlists.failure = null;
-    await tester.tap(pocket('Late, 6 tracks'));
+    await tester.tap(pocket('Late, 6 songs'));
     await pumpFrames(tester, 30);
-    isChecked(tester, 'Late, 7 tracks', true);
+    isChecked(tester, 'Late, 7 songs', true);
     expect(find.textContaining('disk full'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -167,13 +167,13 @@ void main() {
     await pumpFrames(tester);
     final name = find.byKey(const ValueKey('new-playlist-name'));
     expect(name, findsOneWidget);
-    expect(pocket('Late, 6 tracks'), findsNothing);
+    expect(pocket('Late, 6 songs'), findsNothing);
 
     // Back is back to the pockets.
     await tester.binding.handlePopRoute();
     await pumpFrames(tester);
     expect(name, findsNothing);
-    expect(pocket('Late, 6 tracks'), findsOneWidget);
+    expect(pocket('Late, 6 songs'), findsOneWidget);
 
     await tester.tap(pocket('New playlist'));
     await pumpFrames(tester);
@@ -186,8 +186,8 @@ void main() {
     await pumpFrames(tester, 50);
     expect(playlists.names, ['Evening']);
     expect(playlists.songsOf('Evening'), ['Song 8', 'Song 9']);
-    isChecked(tester, 'Evening, 2 tracks', true);
-    expect(pocket('Late, 6 tracks'), findsOneWidget);
+    isChecked(tester, 'Evening, 2 songs', true);
+    expect(pocket('Late, 6 songs'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -230,7 +230,7 @@ void main() {
     tester,
   ) async {
     await open(tester, [pocketSong(1)]);
-    isChecked(tester, 'Late, 6 tracks', true);
+    isChecked(tester, 'Late, 6 songs', true);
     await tester.tap(pocket('New playlist'));
     await pumpFrames(tester);
     await tester.binding.handlePopRoute();
@@ -260,8 +260,8 @@ void main() {
     final field = find.byKey(const ValueKey('playlist-pockets-field'));
     await tester.enterText(field, 'mix 13');
     await pumpFrames(tester);
-    expect(pocket('Mix 13, 1 track'), findsOneWidget);
-    expect(pocket('Mix 1, 1 track'), findsNothing);
+    expect(pocket('Mix 13, 1 song'), findsOneWidget);
+    expect(pocket('Mix 1, 1 song'), findsNothing);
 
     await tester.enterText(field, 'Harbour');
     await pumpFrames(tester);
@@ -276,11 +276,11 @@ void main() {
 
   testWidgets('without animations the answer is there at once', (tester) async {
     await open(tester, [pocketSong(8)], still: true);
-    await tester.tap(pocket('Late, 6 tracks'));
+    await tester.tap(pocket('Late, 6 songs'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pump();
-    isChecked(tester, 'Late, 7 tracks', true);
+    isChecked(tester, 'Late, 7 songs', true);
     await tester.pump(const Duration(milliseconds: 1));
     expect(tester.hasRunningAnimations, isFalse);
   });
@@ -294,7 +294,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await pumpFrames(tester, 30);
     expect(playlists.songsOf('Older').last, 'Song 8');
-    isChecked(tester, 'Older, 5 tracks', true);
+    isChecked(tester, 'Older, 5 songs', true);
 
     // A name nobody has starts a playlist.
     await tester.enterText(find.byType(EditableText), 'Harbour');

@@ -185,7 +185,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('All 2 tracks are already downloaded or queued'),
+      find.text('All 2 songs are already downloaded or queued'),
       findsOneWidget,
     );
     expect(find.textContaining('0 added'), findsNothing);
@@ -294,7 +294,7 @@ void main() {
     await _disposeArtist(tester);
   });
 
-  testWidgets('albums listed without a track count never read "0 tracks"', (
+  testWidgets('albums listed without a track count never read "0 songs"', (
     tester,
   ) async {
     await _pumpArtist(
@@ -317,11 +317,11 @@ void main() {
     await tester.tap(find.byType(HeroMainButton));
     await tester.pumpAndSettle();
     expect(find.text('Albums Only'), findsOneWidget);
-    expect(find.textContaining('0 tracks'), findsNothing);
+    expect(find.textContaining('0 songs'), findsNothing);
     await tester.tap(find.text('Select Albums...'));
     await tester.pumpAndSettle();
     expect(find.text('1 selected'), findsOneWidget);
-    expect(find.textContaining('0 tracks'), findsNothing);
+    expect(find.textContaining('0 songs'), findsNothing);
     await _disposeArtist(tester);
   });
 
@@ -415,9 +415,9 @@ void main() {
       ],
       topTracks: _topTracks,
     );
-    expect(find.text('2024 · 2 tracks'), findsOneWidget);
+    expect(find.text('2024 · 2 songs'), findsOneWidget);
     // No leading space when the album has no date.
-    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('3 songs'), findsOneWidget);
     await _disposeArtist(tester);
   });
 

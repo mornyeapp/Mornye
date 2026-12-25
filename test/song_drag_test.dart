@@ -268,7 +268,7 @@ void main() {
       await mouse.moveBy(const Offset(-20, 0));
       await tester.pump();
       expect(
-        find.descendant(of: chip, matching: find.text('2 tracks')),
+        find.descendant(of: chip, matching: find.text('2 songs')),
         findsOneWidget,
       );
       await mouse.moveTo(tester.getCenter(find.text('Road trip')));
@@ -278,7 +278,7 @@ void main() {
       // In the list's order, not the order they were picked in.
       expect(collections.added.single.$2, ['First song', 'Third song']);
       expect(
-        find.text('Added 1 track to Road trip (1 already in playlist)'),
+        find.text('Added 1 song to Road trip (1 already in playlist)'),
         findsOneWidget,
       );
       expect(selected, {'First song', 'Third song'});

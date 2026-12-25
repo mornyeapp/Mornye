@@ -261,7 +261,7 @@ void main() {
             as Map<Object?, Object?>;
     final completeDetails =
         completeArguments['platformSpecifics'] as Map<Object?, Object?>;
-    expect(completeArguments['body'], '2000 tracks indexed');
+    expect(completeArguments['body'], '2,000 songs indexed');
     expect(completeDetails['showProgress'], isFalse);
     expect(completeDetails['ongoing'], isFalse);
     expect(completeDetails['autoCancel'], isTrue);

@@ -17698,5 +17698,7 @@
   "podcastGoOnWith": "继续收听 {title}",
   "podcastNextEpisode": "接下来：{title}",
   "podcastNothingNew": "没有更新，你已全部听完。",
-  "podcastDownloadsHere": "你下载的单集会显示在这里。"
+  "podcastDownloadsHere": "你下载的单集会显示在这里。",
+  "libraryNewSongs": "{count, plural, other{{count} 首新歌曲}}",
+  "libraryNoNewSongs": "没有新歌曲"
 }

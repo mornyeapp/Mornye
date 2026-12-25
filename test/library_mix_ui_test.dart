@@ -365,7 +365,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('No songs here anymore'), findsOneWidget);
-      expect(find.text('0 tracks'), findsNothing);
+      expect(find.text('0 songs'), findsNothing);
       expect(find.text('Play'), findsNothing);
       expect(findByTooltip('Save as playlist'), findsNothing);
       expect(tester.takeException(), isNull);

@@ -152,7 +152,7 @@ void main() {
       );
       expect(find.text('Ana'), findsOneWidget);
       expect(find.text('In your Library'), findsOneWidget);
-      expect(find.text('2 tracks'), findsOneWidget);
+      expect(find.text('2 songs'), findsOneWidget);
       expect(find.text('Look up all albums and songs'), findsOneWidget);
 
       await tester.tap(find.text('In your Library'));

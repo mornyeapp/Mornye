@@ -58,6 +58,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/mini_player_hold_menu.dart';
+import 'package:mornye/widgets/motion/place_glide.dart';
 import 'package:mornye/widgets/motion/queue_added_nudge.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
@@ -342,6 +343,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 artUri: mediaItem.artUri?.toString(),
                 animates: false,
                 child: _FloatingProgress(
+                  media: mediaItem.id,
                   duration: mediaItem.duration ?? Duration.zero,
                 ),
               ),
@@ -1532,6 +1534,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                         child: PlayerArtworkTheme(
                           artUri: mediaItem.artUri?.toString(),
                           child: _FloatingProgress(
+                            media: mediaItem.id,
                             duration: mediaItem.duration ?? Duration.zero,
                           ),
                         ),
@@ -2216,25 +2219,45 @@ class _PlayPauseGlyph extends StatelessWidget {
 /// The floating card's 2 dp progress line along its bottom edge, filling
 /// left to right in right-to-left layouts too.
 class _FloatingProgress extends ConsumerStatefulWidget {
-  const _FloatingProgress({required this.duration});
+  const _FloatingProgress({required this.media, required this.duration});
 
+  final String media;
   final Duration duration;
 
   @override
   ConsumerState<_FloatingProgress> createState() => _FloatingProgressState();
 }
 
-class _FloatingProgressState extends ConsumerState<_FloatingProgress> {
+class _FloatingProgressState extends ConsumerState<_FloatingProgress>
+    with SingleTickerProviderStateMixin {
   final _fill = ValueNotifier(0.0);
   final _percent = ValueNotifier(0);
+  late final PlaceGlide _place;
+
+  @override
+  void initState() {
+    super.initState();
+    _place = PlaceGlide(this)..addListener(_fillToPlace);
+  }
+
+  void _fillToPlace() => _fill.value = _place.value;
 
   void _show(Duration position) {
-    _fill.value = _MiniPlayerProgress._progressFor(position, widget.duration);
-    _percent.value = (_fill.value * 100).round();
+    _place.follow(
+      context,
+      media: widget.media,
+      position: position,
+      duration: widget.duration,
+    );
+    _fillToPlace();
+    _percent.value =
+        (_MiniPlayerProgress._progressFor(position, widget.duration) * 100)
+            .round();
   }
 
   @override
   void dispose() {
+    _place.dispose();
     _fill.dispose();
     _percent.dispose();
     super.dispose();

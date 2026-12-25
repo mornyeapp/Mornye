@@ -403,7 +403,7 @@ void main() {
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Bravo'), findsOneWidget);
       // No month sections: the table sorts through its header instead.
-      expect(find.text('January 2026'), findsNothing);
+      expect(find.textContaining('January'), findsNothing);
       final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
       await tester.tap(find.text(l10n.editMetadataFieldTitle));
       await _settle(tester);
@@ -683,9 +683,9 @@ void main() {
       // A bulk action keeps the selection, so the toolbar returns.
       await _rightClick(tester, find.text('Bravo'));
       // The long menu scrolls inside the window.
-      await tester.ensureVisible(menuRow('Delete 1 track'));
+      await tester.ensureVisible(menuRow('Delete 1 song'));
       await _settle(tester);
-      await tester.tap(menuRow('Delete 1 track'));
+      await tester.tap(menuRow('Delete 1 song'));
       await _settle(tester);
       if (!mornye) {
         // The question stands in the menu: back out of it, then close.
@@ -830,7 +830,7 @@ void main() {
       final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
       // No band of tools over the table.
       expect(find.text(l10n.actionShuffle), findsNothing);
-      expect(find.text('2 tracks'), findsNothing);
+      expect(find.text('2 songs'), findsNothing);
       expect(find.text(l10n.libraryFilterTitle), findsNothing);
       expect(find.text(l10n.collectionCreatePlaylist), findsNothing);
       final search = find.byType(AppSearchField);
@@ -1324,7 +1324,8 @@ void main() {
     await pumpLibrary(tester, desktop: false);
     expect(find.byType(SliverTrackTable), findsNothing);
     expect(find.byType(TrackCard), findsNWidgets(2));
-    expect(find.text('January 2026'), findsOneWidget);
+    // The year follows once it is no longer this one.
+    expect(find.textContaining('January'), findsOneWidget);
   });
 
   for (final (mornye, view) in [
@@ -1473,7 +1474,7 @@ void main() {
               // The playlist's row and the song count: Mornye's table on a
               // computer lists songs alone and has neither.
               expect(
-                find.text('2 tracks'),
+                find.text('2 songs'),
                 desktop && mornye ? findsNothing : findsWidgets,
               );
               expect(find.text('Alpha'), findsOneWidget);
@@ -1504,7 +1505,7 @@ void main() {
         withPlaylistTracks: true,
       );
       expect(find.byType(MornyeLibraryScreen), findsNothing);
-      expect(find.text('2 tracks'), findsOneWidget);
+      expect(find.text('2 songs'), findsOneWidget);
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Bravo'), findsOneWidget);
       expect(tester.takeException(), isNull);

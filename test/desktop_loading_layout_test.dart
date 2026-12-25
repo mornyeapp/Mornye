@@ -304,7 +304,7 @@ void main() {
       pending.complete();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('No tracks found'), findsOneWidget);
+      expect(find.text('No songs found'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
       // A Mornye computer says it in a gray line, not a red card.
       expect(find.byType(ErrorCard), mornye ? findsNothing : findsOneWidget);

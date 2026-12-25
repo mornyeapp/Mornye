@@ -5,6 +5,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/expressive_seek_track.dart';
+import 'package:mornye/widgets/motion/place_glide.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
 
 /// Keep position reports inside the slider, below the bar's layout, theme
@@ -16,15 +17,79 @@ Widget playerSeekSlider({
   bool hairline = false,
   bool edgeAligned = false,
   bool bare = false,
-}) => Consumer(
-  builder: (context, ref, _) {
+}) => _PlayerSeekSlider(
+  mediaId: mediaId,
+  duration: duration,
+  preview: preview,
+  hairline: hairline,
+  edgeAligned: edgeAligned,
+  bare: bare,
+);
+
+/// Keeps the handle's place from one song to the next, so it travels to the
+/// start of the new one.
+class _PlayerSeekSlider extends ConsumerStatefulWidget {
+  const _PlayerSeekSlider({
+    required this.mediaId,
+    required this.duration,
+    required this.preview,
+    required this.hairline,
+    required this.edgeAligned,
+    required this.bare,
+  });
+
+  final String? mediaId;
+  final Duration duration;
+  final PlaybackSeekPreview? preview;
+  final bool hairline;
+  final bool edgeAligned;
+  final bool bare;
+
+  @override
+  ConsumerState<_PlayerSeekSlider> createState() => _PlayerSeekSliderState();
+}
+
+class _PlayerSeekSliderState extends ConsumerState<_PlayerSeekSlider>
+    with SingleTickerProviderStateMixin {
+  late final PlaceGlide _place;
+
+  @override
+  void initState() {
+    super.initState();
+    _place = PlaceGlide(this);
+  }
+
+  @override
+  void dispose() {
+    _place.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _PlayerSeekSlider(
+      :mediaId,
+      :duration,
+      :preview,
+      :hairline,
+      :edgeAligned,
+      :bare,
+    ) = widget;
     final follow = TickerMode.valuesOf(context).enabled ? ref.watch : ref.read;
+    final position = mediaId == null
+        ? Duration.zero
+        : follow(playbackPositionProvider);
+    _place.follow(
+      context,
+      media: mediaId,
+      position: position,
+      duration: duration,
+    );
     return PlaybackSeekSlider(
       key: ValueKey(mediaId),
-      position: mediaId == null
-          ? Duration.zero
-          : follow(playbackPositionProvider),
+      position: position,
       duration: duration,
+      place: _place,
       playing:
           !bare &&
           follow(playbackPlayingProvider) &&
@@ -35,8 +100,8 @@ Widget playerSeekSlider({
       edgeAligned: edgeAligned,
       bare: bare,
     );
-  },
-);
+  }
+}
 
 /// Previews scrubbing locally and seeks once when the gesture ends.
 class PlaybackSeekSlider extends StatefulWidget {
@@ -45,6 +110,10 @@ class PlaybackSeekSlider extends StatefulWidget {
   final Future<void> Function(Duration) onSeek;
   final PlaybackSeekPreview? preview;
   final bool playing;
+
+  /// Material only: where the handle is while it glides to a new
+  /// [position]; without it the handle is there at once.
+  final PlaceGlide? place;
 
   /// Mornye only: a hairline track with no side inset, for the desktop
   /// player capsule.
@@ -65,6 +134,7 @@ class PlaybackSeekSlider extends StatefulWidget {
     required this.onSeek,
     this.preview,
     this.playing = false,
+    this.place,
     this.hairline = false,
     this.edgeAligned = false,
     this.bare = false,
@@ -81,6 +151,7 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
 
   void _start(double value) {
     _gestureGeneration++;
+    widget.place?.held = true;
     _previewSession = widget.preview?.begin(
       Duration(milliseconds: value.round()),
     );
@@ -122,6 +193,7 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
     } finally {
       preview?.end(session);
       if (mounted && generation == _gestureGeneration) {
+        widget.place?.held = false;
         setState(() => _previewMs = null);
       }
     }
@@ -131,6 +203,8 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
   void dispose() {
     final preview = widget.preview;
     final session = _previewSession;
+    // The next song's line follows again, though this one's finger stayed.
+    if (_previewMs != null || _held) widget.place?.held = false;
     // Rotation or track replacement can remove this slider during layout.
     // Notify surviving lyrics/time labels after that frame has finished.
     WidgetsBinding.instance.addPostFrameCallback((_) => preview?.end(session));
@@ -187,26 +261,32 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
         ),
       );
     }
+    final place = widget.place;
+    final previewMs = _previewMs;
+    Widget handle(double milliseconds) => Slider(
+      value: enabled ? milliseconds.clamp(0, maxMs) : 0,
+      max: maxMs,
+      // Edge aligned keeps the default 48dp height around the 20dp thumb.
+      padding: widget.bare
+          ? EdgeInsets.zero
+          : widget.edgeAligned
+          ? const EdgeInsets.symmetric(vertical: 14)
+          : null,
+      onChangeStart: enabled ? _hold : null,
+      onChanged: enabled ? _preview : null,
+      onChangeEnd: enabled ? _letGo : null,
+    );
     final slider = MergeSemantics(
       child: Semantics(
         label: context.l10n.playbackSeekBar,
-        child: Slider(
-          value: enabled
-              ? (_previewMs ?? widget.position.inMilliseconds.toDouble()).clamp(
-                  0,
-                  maxMs,
-                )
-              : 0,
-          max: maxMs,
-          // Edge aligned keeps the default 48dp height around the 20dp thumb.
-          padding: widget.bare
-              ? EdgeInsets.zero
-              : widget.edgeAligned
-              ? const EdgeInsets.symmetric(vertical: 14)
-              : null,
-          onChangeStart: enabled ? _hold : null,
-          onChanged: enabled ? _preview : null,
-          onChangeEnd: enabled ? _letGo : null,
+        child: ListenableBuilder(
+          listenable: place ?? kAlwaysCompleteAnimation,
+          builder: (context, _) => handle(
+            previewMs ??
+                (place == null
+                    ? widget.position.inMilliseconds.toDouble()
+                    : place.value * maxMs),
+          ),
         ),
       ),
     );

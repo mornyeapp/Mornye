@@ -261,8 +261,8 @@ void main() {
     expectFill(1 / 60);
     final painted = await paintedObjects(() async {
       states.add(at(30));
-      await tester.pump();
-      await tester.pump();
+      // The line glides to a place the song jumps to.
+      await tester.pumpAndSettle();
     });
     expectFill(0.5);
     expect(tester.widget(line), same(initialLine));

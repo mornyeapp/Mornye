@@ -242,8 +242,8 @@ void main() {
       AppSettings.libraryQualityLabelBitDepth,
     );
     await tester.pumpAndSettle();
-    expect(find.text('24-bit/96kHz'), findsOneWidget);
-    expect(find.text('MP3 320kbps'), findsOneWidget);
+    expect(find.text('24-bit/96 kHz'), findsOneWidget);
+    expect(find.text('MP3 320 kbps'), findsOneWidget);
 
     await tester.tap(find.text(l10n.albumTrackFormatSetting));
     await tester.pumpAndSettle();

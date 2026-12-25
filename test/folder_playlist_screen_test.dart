@@ -274,8 +274,8 @@ void main() {
       // One title column whatever the number's width.
       final first = tester.getTopLeft(find.text('Song 0')).dx;
       expect(tester.getTopLeft(find.text('Song 9')).dx, first);
-      final count = tester.widget<Text>(find.text('10 tracks'));
-      final context = tester.element(find.text('10 tracks'));
+      final count = tester.widget<Text>(find.text('10 songs'));
+      final context = tester.element(find.text('10 songs'));
       expect(
         count.style?.color,
         Theme.of(context).colorScheme.onSurfaceVariant,

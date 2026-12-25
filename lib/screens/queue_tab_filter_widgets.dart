@@ -20,17 +20,20 @@ Widget _fadeInTileCover(
 Widget _libraryPageScroller({
   required String? Function(double fraction) labelAt,
   required Widget child,
-}) => Builder(
-  builder: (context) {
-    final padding = MediaQuery.paddingOf(context);
-    return LibraryFastScroller(
-      topPadding: padding.top + kToolbarHeight,
-      bottomPadding: padding.bottom,
-      labelAt: labelAt,
-      child: child,
-    );
-  },
-);
+}) {
+  final page = LibraryPullRefresh(child: child);
+  return Builder(
+    builder: (context) {
+      final padding = MediaQuery.paddingOf(context);
+      return LibraryFastScroller(
+        topPadding: padding.top + kToolbarHeight,
+        bottomPadding: padding.bottom,
+        labelAt: labelAt,
+        child: page,
+      );
+    },
+  );
+}
 
 extension _QueueTabFilterWidgets on _QueueTabState {
   /// Ctrl or Cmd with the mouse wheel sizes a cover grid on a Material
@@ -599,6 +602,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     Widget scrollView({required List<Widget> slivers}) {
       return Builder(
         builder: (context) => CustomScrollView(
+          keyboardDismissBehavior: searchedListKeyboard,
           scrollCacheExtent:
               historyViewMode == 'grid' &&
                   LibraryFastScroller.draggingOf(context)

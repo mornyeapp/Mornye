@@ -136,6 +136,11 @@ class UnifiedLibraryItem {
   }
 
   String? qualityForMode(String mode) {
+    final label = _qualityForMode(mode);
+    return label == null ? null : spacedAudioUnits(label);
+  }
+
+  String? _qualityForMode(String mode) {
     final history = historyItem;
     if (history != null) {
       return buildLibraryAudioQualityLabel(

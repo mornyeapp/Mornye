@@ -512,6 +512,32 @@ void main() {
     });
   }
 
+  test('a check for new songs says how many it added', () async {
+    Future<int?> check(String result, {int? songs}) async {
+      final asked = scans.length;
+      final checking = library.checkForNewSongs();
+      await _waitFor(() => scans.length == asked + 1);
+      if (songs != null) database.countOverride = songs;
+      scans.last.$2.complete(result);
+      return checking;
+    }
+
+    const unchanged = '{"files":[],"totalFiles":1,"skippedCount":1}';
+    expect(await check(unchanged), 0);
+    expect(await check(unchanged, songs: 4), 3);
+    // Songs that went away are not "no new songs".
+    expect(await check(unchanged, songs: 2), isNull);
+    expect(await check('{"cancelled":true}'), isNull);
+    expect(notificationCalls.where((call) => call.method == 'show'), isEmpty);
+  });
+
+  test('a check that fails claims nothing', () async {
+    final checking = library.checkForNewSongs();
+    await _waitFor(() => scans.length == 1);
+    scans.single.$2.completeError(StateError('Card removed'));
+    expect(await checking, isNull);
+  });
+
   for (final desktop in [false, true]) {
     test(
       'Link automatic scan failures stay silent (desktop: $desktop)',

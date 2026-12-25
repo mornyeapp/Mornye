@@ -705,7 +705,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(find.text(mornye ? 'Add to queue' : 'Queue'), findsOneWidget);
-          expect(find.text('Delete 1 track'), findsOneWidget);
+          expect(find.text('Delete 1 song'), findsOneWidget);
           expect(find.text('Remove from playlist (1)'), findsOneWidget);
           if (removed) {
             await collections.removeTracksFromPlaylist('playlist', ['First']);
@@ -816,9 +816,9 @@ void main() {
           final delete = mornye
               ? find.widgetWithText(
                   DestructiveSelectionButton,
-                  'Delete 2 tracks',
+                  'Delete 2 songs',
                 )
-              : await _selectionAction(tester, 'Delete 2 tracks');
+              : await _selectionAction(tester, 'Delete 2 songs');
           await tester.ensureVisible(delete);
           await tester.tap(delete);
           await tester.pumpAndSettle();
@@ -840,7 +840,7 @@ void main() {
         if (mornye) {
           await tapDelete();
         } else {
-          await tester.tap(find.text('Delete 2 tracks'));
+          await tester.tap(find.text('Delete 2 songs'));
           await tester.pumpAndSettle();
         }
         await tester.tap(find.text('Delete'));
@@ -953,7 +953,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('620 tracks'), findsOneWidget);
+      expect(find.text('620 songs'), findsOneWidget);
       expect(find.text('Local song 0'), findsOneWidget);
       expect(historyBatches, [64]);
       expect(requests, isEmpty);
@@ -1159,7 +1159,7 @@ void main() {
             tester.element(find.byType(LibraryTracksFolderScreen)),
           );
           expect(find.text(l10n.collectionRemovedTracks(2)), findsOneWidget);
-          expect(find.text('Removed 2 tracks'), findsOneWidget);
+          expect(find.text('Removed 2 songs'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );

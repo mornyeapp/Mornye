@@ -13,6 +13,7 @@ abstract final class PageChoices {
   static const _radioCountryKey = 'radio_popular_country';
   static const _audiobookSortKey = 'audiobook_sort';
   static const _miniPlayerLyricsKey = 'desktop_mini_player_lyrics';
+  static const _playerTimeLeftKey = 'player_time_left';
 
   static SharedPreferences? _prefs;
 
@@ -75,6 +76,12 @@ abstract final class PageChoices {
       _prefs?.getBool(_miniPlayerLyricsKey) ?? false;
   static set miniPlayerLyrics(bool shown) =>
       _save((prefs) => prefs.setBool(_miniPlayerLyricsKey, shown));
+
+  /// Whether the player counts down what is left in place of the length.
+  static bool get playerTimeLeft =>
+      _prefs?.getBool(_playerTimeLeftKey) ?? false;
+  static set playerTimeLeft(bool left) =>
+      _save((prefs) => prefs.setBool(_playerTimeLeftKey, left));
 
   static void _save(Future<bool> Function(SharedPreferences prefs) write) {
     if (_prefs case final prefs?) unawaited(write(prefs));

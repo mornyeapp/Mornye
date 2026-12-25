@@ -268,6 +268,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
         ? RadioWall(header: header, search: _query, onLeaveSearch: _clearSearch)
         : CustomScrollView(
             key: const PageStorageKey('radio-view'),
+            keyboardDismissBehavior: searchedListKeyboard,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               ...header,

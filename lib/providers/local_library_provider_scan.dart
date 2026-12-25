@@ -523,6 +523,7 @@ extension _LocalLibraryScan on LocalLibraryNotifier {
         if (nativeIngestion && result['committed'] != true) {
           throw StateError('Native Library scan did not commit its index');
         }
+        _filesRead += scannedCount;
 
         _log.i(
           'Incremental result: $scannedCount scanned, '

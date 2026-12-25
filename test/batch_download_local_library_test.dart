@@ -245,7 +245,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(queue.added, isEmpty);
     expect(
-      find.text('All 2 tracks are already downloaded or queued'),
+      find.text('All 2 songs are already downloaded or queued'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -265,7 +265,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(queue.added, isEmpty);
       expect(
-        find.text('All 3 tracks are already downloaded or queued'),
+        find.text('All 3 songs are already downloaded or queued'),
         findsOneWidget,
       );
     },
@@ -352,7 +352,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(queue.added, isEmpty);
         expect(
-          find.text('This track is already downloaded or queued'),
+          find.text('This song is already downloaded or queued'),
           findsOneWidget,
         );
       });

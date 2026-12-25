@@ -89,7 +89,7 @@ class AlbumDetailsCache {
         else if (specs == null && label != null)
           ?albumTrackQuality(label, format),
       ].join(' ');
-      final key = detail.isEmpty ? null : detail;
+      final key = detail.isEmpty ? null : spacedAudioUnits(detail);
       counts[key] = (counts[key] ?? 0) + 1;
 
       // Compare the selected measurement and retain a real track's label.

@@ -123,7 +123,7 @@ void main() {
     expect(playlists.songsOf('Mix 10'), ['Song 10', 'Song 40']);
     // It stays a moment, with every pocket where it was, and shows them.
     expect(shelf, findsOneWidget);
-    expect(find.text('2 tracks'), findsOneWidget);
+    expect(find.text('2 songs'), findsOneWidget);
     expect(tester.getTopLeft(place('Mix 10')).dx, starts.last);
     await pumpFrames(tester, 40);
     expect(shelf, findsNothing);

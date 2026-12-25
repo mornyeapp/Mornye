@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/utils/saf_display_path.dart';
+import 'package:mornye/utils/string_utils.dart';
 
 void main() {
   group('SAF document locations', () {
@@ -132,5 +133,26 @@ void main() {
       expect(formatSafUriForDisplay(path), path);
       expect(buildSafFileDisplayPath(pathOrUri: path), path);
     });
+
+    test('names a phone folder by its folders alone', () {
+      for (final (path, words) in const [
+        ('/storage/emulated/0/Music/Albums', 'Music › Albums'),
+        ('/storage/emulated/0', ''),
+        ('/storage/1A2B-3C4D/Music', 'SD Card › Music'),
+        ('SD Card/Music', 'SD Card › Music'),
+        ('/storage/emulated/01x', '/storage/emulated/01x'),
+        ('/home/listener/Music', '/home/listener/Music'),
+        (r'C:\Music\Albums', r'C:\Music\Albums'),
+      ]) {
+        expect(readableFolderPath(path), words, reason: path);
+      }
+    });
+  });
+
+  test('an audio label puts a space before its unit', () {
+    expect(spacedAudioUnits('MP3 320kbps'), 'MP3 320 kbps');
+    expect(spacedAudioUnits('24-bit/44.1kHz'), '24-bit/44.1 kHz');
+    expect(spacedAudioUnits('FLAC 900 kbps'), 'FLAC 900 kbps');
+    expect(spacedAudioUnits('Hi-Res'), 'Hi-Res');
   });
 }

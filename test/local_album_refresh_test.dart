@@ -107,7 +107,7 @@ void main() {
       ),
     );
     await pumpFrames(tester);
-    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('3 songs'), findsOneWidget);
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(LocalAlbumScreen)),
@@ -120,7 +120,7 @@ void main() {
     expect(find.text('Song 2'), findsNothing);
     expect(find.text('Song 3'), findsNothing);
     expect(find.text('New name'), findsOneWidget);
-    expect(find.text('2 tracks'), findsOneWidget);
+    expect(find.text('2 songs'), findsOneWidget);
     final page = tester
         .state<LibraryAlbumRows<LocalAlbumScreen, LocalLibraryItem>>(
           find.byType(LocalAlbumScreen),

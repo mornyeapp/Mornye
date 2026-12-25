@@ -203,7 +203,7 @@ void main() {
         );
         // Ends like a conversion on this phone: progress, then the result.
         expect(find.byType(BatchProgressDialog), findsNothing);
-        expect(find.text('Converted 1 of 1 track to FLAC'), findsOneWidget);
+        expect(find.text('Converted 1 of 1 song to FLAC'), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
@@ -341,7 +341,7 @@ void main() {
         expect(executed, ['l:desktop_song']);
         expect(client.posts.single.op, LinkOps.libraryJobs);
         expect(client.posts.single.body['songIds'], ['l:desktop_song']);
-        expect(find.text('Deleted 1 track'), findsOneWidget);
+        expect(find.text('Deleted 1 song'), findsOneWidget);
         expect(
           container.read(linkLibraryJobsProvider).jobs.single.active,
           isFalse,

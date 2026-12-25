@@ -11226,5 +11226,7 @@
   "podcastGoOnWith": "Продолжить {title}",
   "podcastNextEpisode": "Далее: {title}",
   "podcastNothingNew": "Ничего нового. Вы всё прослушали.",
-  "podcastDownloadsHere": "Скачанные выпуски появятся здесь."
+  "podcastDownloadsHere": "Скачанные выпуски появятся здесь.",
+  "libraryNewSongs": "{count, plural, one{{count} новая песня} few{{count} новые песни} many{{count} новых песен} other{{count} новой песни}}",
+  "libraryNoNewSongs": "Новых песен нет"
 }

@@ -403,7 +403,7 @@ void main() {
         // The title, a thin bar and the count; no ring or glyph.
         expect(find.byType(DesktopAlertPanel), findsOneWidget);
         expect(ring, findsNothing);
-        expect(find.text('Fetching tracks...'), findsOneWidget);
+        expect(find.text('Fetching songs...'), findsOneWidget);
         await tester.tap(_push('Cancel'));
       } else {
         expect(find.byType(DesktopAlertPanel), findsNothing);
@@ -434,7 +434,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       (key.currentState! as dynamic).updateProgress(4, 12);
       await tester.pump();
-      expect(find.text('Fetching tracks...'), findsOneWidget);
+      expect(find.text('Fetching songs...'), findsOneWidget);
       expect(find.byType(PromptProgress), findsOneWidget);
       expect(find.text('Fetching 4 of 12...'), findsOneWidget);
       expect(find.text('33%'), findsOneWidget);

@@ -11272,5 +11272,7 @@
   "podcastGoOnWith": "Nghe tiếp {title}",
   "podcastNextEpisode": "Tiếp theo: {title}",
   "podcastNothingNew": "Không có gì mới. Bạn đã nghe hết.",
-  "podcastDownloadsHere": "Các tập bạn tải xuống sẽ hiện ở đây."
+  "podcastDownloadsHere": "Các tập bạn tải xuống sẽ hiện ở đây.",
+  "libraryNewSongs": "{count, plural, other{{count} bài hát mới}}",
+  "libraryNoNewSongs": "Không có bài hát mới"
 }

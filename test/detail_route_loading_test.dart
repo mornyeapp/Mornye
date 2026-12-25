@@ -432,7 +432,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       expect(find.text('Album'), findsWidgets);
-      expect(find.text('No tracks found for this album'), findsNothing);
+      expect(find.text('No songs found for this album'), findsNothing);
       expect(find.byType(AlbumTrackListSkeleton), findsOneWidget);
       expect(find.byType(ShimmerLoading), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);

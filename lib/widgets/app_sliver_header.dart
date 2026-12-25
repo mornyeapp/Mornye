@@ -677,9 +677,11 @@ class AppSliverHeader extends StatelessWidget {
                     // A page's own control, as a selection's close, joins the
                     // bar's circles.
                     : refreshed
-                    ? AppIconButtonTone(
-                        style: barControlStyle(colorScheme),
-                        child: ownLeading,
+                    ? barLeadingCircle(
+                        AppIconButtonTone(
+                          style: barControlStyle(colorScheme),
+                          child: ownLeading,
+                        ),
                       )
                     : ownLeading,
               ),

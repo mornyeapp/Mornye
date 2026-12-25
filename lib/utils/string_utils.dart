@@ -103,6 +103,13 @@ String formatSampleRateKHz(int sampleRate) {
   return '${khz.toStringAsFixed(precision)}kHz';
 }
 
+final _joinedAudioUnit = RegExp(r'(\d)(kbps|kHz)\b');
+
+/// An audio label as people read it, "MP3 320 kbps" or "24-bit/96 kHz".
+/// Stored labels and file names keep the unit against its number.
+String spacedAudioUnits(String label) =>
+    label.replaceAllMapped(_joinedAudioUnit, (unit) => '${unit[1]} ${unit[2]}');
+
 String? buildDisplayAudioQuality({
   int? bitDepth,
   int? sampleRate,

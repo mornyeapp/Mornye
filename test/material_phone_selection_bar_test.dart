@@ -212,7 +212,7 @@ void main() {
       expect(find.text(label), findsNothing);
     }
     // No hint line and no caption: the bar is two rows.
-    expect(find.text('Tap tracks to select'), findsNothing);
+    expect(find.text('Tap songs to select'), findsNothing);
     expect(find.text('Edit Metadata'), findsNothing);
 
     await tester.tap(findByTooltip('More'));
@@ -439,7 +439,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_inBar('Custom'), findsOneWidget);
-    expect(_inBar('Tap tracks to select'), findsOneWidget);
+    expect(_inBar('Tap songs to select'), findsOneWidget);
     expect(findByTooltip('More'), findsNothing);
   });
 
@@ -829,7 +829,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(DesktopSelectionLine), findsNothing);
         if (mornye) {
-          expect(find.text('Delete 3 tracks'), findsOneWidget);
+          expect(find.text('Delete 3 songs'), findsOneWidget);
         } else {
           expect(find.byType(FloatingChromeSurface), findsOneWidget);
           expect(_inBar('Re-enrich'), findsNothing);
@@ -844,8 +844,8 @@ void main() {
     await tester.pumpWidget(_app(_libraryBar(), mornye: true));
     await tester.pumpAndSettle();
     expect(find.text('Edit Metadata'), findsOneWidget);
-    expect(find.text('Delete 3 tracks'), findsOneWidget);
-    expect(find.text('Convert 3 tracks'), findsOneWidget);
+    expect(find.text('Delete 3 songs'), findsOneWidget);
+    expect(find.text('Convert 3 songs'), findsOneWidget);
     expect(findByTooltip('More'), findsNothing);
     expect(tester.takeException(), isNull);
   });

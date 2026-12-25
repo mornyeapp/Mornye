@@ -172,7 +172,7 @@ void main() {
 
         await tester.tap(find.text('Keep best for all'));
         await tester.pump(const Duration(milliseconds: 400));
-        expect(find.textContaining('2 tracks'), findsOneWidget);
+        expect(find.textContaining('2 songs'), findsOneWidget);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Done'));
@@ -317,7 +317,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No duplicate tracks found.'), findsNothing);
+      expect(find.text('No duplicate songs found.'), findsNothing);
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(attempts, 2);
@@ -393,7 +393,7 @@ void main() {
             }
             await tester.tap(find.text('Keep best for all'));
             await tester.pump(const Duration(milliseconds: 400));
-            expect(find.textContaining('$count tracks'), findsOneWidget);
+            expect(find.textContaining('$count songs'), findsOneWidget);
             expect(tester.takeException(), isNull);
             await tester.tap(find.text('Cancel'));
             await tester.pumpAndSettle();

@@ -11251,5 +11251,7 @@
   "podcastGoOnWith": "繼續收聽 {title}",
   "podcastNextEpisode": "接下來：{title}",
   "podcastNothingNew": "沒有更新，你已全部聽完。",
-  "podcastDownloadsHere": "你下載的單集會顯示在這裡。"
+  "podcastDownloadsHere": "你下載的單集會顯示在這裡。",
+  "libraryNewSongs": "{count, plural, other{{count} 首新歌曲}}",
+  "libraryNoNewSongs": "沒有新歌曲"
 }

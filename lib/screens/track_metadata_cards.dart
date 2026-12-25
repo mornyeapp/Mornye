@@ -858,8 +858,12 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     final fileExtension = _displayFormatLabelForFile(fileName);
     final resolvedQuality = _displayAudioQuality;
     final lossyBitrateLabel = _extractLossyBitrateLabel(resolvedQuality);
-    Widget pill(String label, {bool emphasized = false}) =>
-        _fileInfoPill(context, colorScheme, label, emphasized: emphasized);
+    Widget pill(String label, {bool emphasized = false}) => _fileInfoPill(
+      context,
+      colorScheme,
+      spacedAudioUnits(label),
+      emphasized: emphasized,
+    );
 
     final info = desktopInfoLayout(context);
     final phone = materialPhoneLayout(context);

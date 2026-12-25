@@ -851,9 +851,11 @@ class AlbumDetailHeader extends StatelessWidget {
           : Padding(
               padding: EdgeInsetsDirectional.only(start: iosEdgeInset),
               child: seeThrough
-                  ? AppIconButtonTone(
-                      style: barControlStyle(headerScheme),
-                      child: leading!,
+                  ? barLeadingCircle(
+                      AppIconButtonTone(
+                        style: barControlStyle(headerScheme),
+                        child: leading!,
+                      ),
                     )
                   : leading ??
                         // Centered so the tight leading slot cannot stretch

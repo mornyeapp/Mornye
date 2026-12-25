@@ -964,7 +964,7 @@ void main() {
         () => ShellNavigationService.unregisterTabSelectionHandler(tabs),
       );
       await _open(tester);
-      expect(findByTooltip('500 tracks'), findsOneWidget);
+      expect(findByTooltip('500 songs'), findsOneWidget);
       await tester.tap(find.text('Show all'));
       await _settle(tester);
       expect(tabs, [ShellTab.library]);

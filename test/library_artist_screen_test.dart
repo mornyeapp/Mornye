@@ -277,7 +277,7 @@ void main() {
     expect(find.text('First Album'), findsNothing);
     expect(find.byType(TrackCard), findsNWidgets(2));
     expect(find.text('Song a1'), findsOneWidget);
-    expect(find.text('2 tracks'), findsOneWidget);
+    expect(find.text('2 songs'), findsOneWidget);
     // The switch and the artist link stay on the songs view.
     expect(find.text('Artist Page'), findsOneWidget);
 

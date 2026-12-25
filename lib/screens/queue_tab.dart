@@ -48,6 +48,7 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
+import 'package:mornye/widgets/library_pull_refresh.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/library_source_note.dart';
@@ -96,6 +97,7 @@ import 'package:mornye/widgets/library_fast_scroller.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/arrival_day.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/file_access.dart';
@@ -403,6 +405,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   List<UnifiedLibraryItem>? _sectionItems;
   String? _sectionSort;
   String? _sectionLocale;
+  DateTime? _sectionDay;
   List<_LibrarySection> _cachedTrackSections = const [];
   List<UserPlaylistCollection>? _playlistIndexesSource;
   String? _playlistIndexesQuery;
@@ -1690,6 +1693,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
               body: searchingLibrary
                   ? CustomScrollView(
                       key: const ValueKey('library-search-results'),
+                      keyboardDismissBehavior: searchedListKeyboard,
                       slivers: [
                         LibrarySearchResults(
                           query: _searchQuery,

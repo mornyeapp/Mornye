@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
 import 'package:material_3_expressive/material_3_expressive.dart'
@@ -1453,7 +1452,7 @@ void main() {
       // A screen reader hears the same count once, not "0 items" and not
       // the texts under the cover a second time.
       expect(
-        find.bySemanticsLabel('Open Example saved playlist, 0 tracks'),
+        find.bySemanticsLabel('Open Example saved playlist, 0 songs'),
         findsOneWidget,
       );
       final name = find.text('Example saved playlist');
@@ -1797,9 +1796,9 @@ void main() {
 
   for (final desktop in [true, false]) {
     for (final (section, name, note) in [
-      ('albums', 'Tidewater', '2 tracks'),
-      ('artists', 'Mara Lindqvist', '4 tracks'),
-      ('genres', 'Ambient', '4 tracks'),
+      ('albums', 'Tidewater', '2 songs'),
+      ('artists', 'Mara Lindqvist', '4 songs'),
+      ('genres', 'Ambient', '4 songs'),
     ]) {
       testWidgets('the menu of one of the $section says what it is about '
           '(desktop: $desktop)', (tester) async {
@@ -3338,13 +3337,12 @@ void main() {
     });
   }
 
-  testWidgets('month headers are start-aligned text headers', (tester) async {
-    final now = DateTime.now();
-    await pumpLibrary(tester, dates: [DateTime(2020, 1, 10), now]);
+  testWidgets('date headers are start-aligned text headers', (tester) async {
+    await pumpLibrary(tester, dates: [DateTime(2020, 1, 10), DateTime.now()]);
     final handle = tester.ensureSemantics();
     final colors = Theme.of(tester.element(find.byType(QueueTab))).colorScheme;
 
-    for (final label in [DateFormat.yMMMM('en').format(now), 'January 2020']) {
+    for (final label in ['Today', 'January 2020']) {
       final header = find.text(label);
       expect(tester.widget<Text>(header).style?.color, colors.primary);
       final band = find

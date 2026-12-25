@@ -90,6 +90,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
+import 'package:mornye/utils/tab_return.dart';
 import 'package:mornye/utils/user_facing_error.dart' show isRateLimitMessage;
 
 part 'main_shell_startup_prompts.dart';
@@ -706,7 +707,7 @@ class _MainShellState extends ConsumerState<MainShell>
     }
   }
 
-  void _onShellTabRequested(ShellTab tab) {
+  void _onShellTabRequested(ShellTab tab, {bool tapped = false}) {
     // Picking a destination returns from Now Playing to the content pane.
     if (isDesktopPlatform) {
       desktopNowPlayingOpen.value = false;
@@ -719,7 +720,8 @@ class _MainShellState extends ConsumerState<MainShell>
       return;
     }
     final index = _indexOf(tab);
-    if (index != null) _onNavTap(index, resetHome: tab != ShellTab.search);
+    if (index == null) return;
+    _onNavTap(index, resetHome: tab != ShellTab.search, tapped: tapped);
   }
 
   bool _settingsPageOpen = false;
@@ -752,8 +754,20 @@ class _MainShellState extends ConsumerState<MainShell>
     }
   }
 
-  void _onNavTap(int index, {bool resetHome = true}) {
+  /// Shows the destination at [index]. Picked again ([tapped]) it returns to
+  /// its first page, then to the top of that page; a request from elsewhere
+  /// for the open tab leaves it where it is.
+  void _onNavTap(int index, {bool resetHome = true, bool tapped = true}) {
     _mornyeChrome.expand();
+    if (tapped && index == _currentIndex && _tabAt(index) != ShellTab.search) {
+      ref.read(previewPlayerProvider.notifier).stop();
+      FocusManager.instance.primaryFocus?.unfocus();
+      final navigator = _navigatorForTab(index);
+      if (navigator != null && returnTab(navigator)) {
+        HapticFeedback.selectionClick();
+      }
+      return;
+    }
     if (index == 0 && resetHome && (context.isMornye || _currentIndex == 0)) {
       _resetHomeToMain();
     }
@@ -1512,7 +1526,7 @@ class _MainShellState extends ConsumerState<MainShell>
               (index) => DesktopShellLayout(
                 destinations: destinations,
                 selected: order[index.clamp(0, maxIndex)],
-                onSelected: _onShellTabRequested,
+                onSelected: (tab) => _onShellTabRequested(tab, tapped: true),
                 libraryLinks: links,
                 onOpenLibraryLink: _openDesktopLibraryLink,
                 onOpenProfile: mornye ? _openDesktopProfile : null,

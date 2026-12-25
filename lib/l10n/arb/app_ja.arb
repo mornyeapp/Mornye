@@ -10961,5 +10961,7 @@
   "podcastGoOnWith": "続きから：{title}",
   "podcastNextEpisode": "次：{title}",
   "podcastNothingNew": "新着はありません。すべて聴き終えました。",
-  "podcastDownloadsHere": "ダウンロードしたエピソードがここに表示されます。"
+  "podcastDownloadsHere": "ダウンロードしたエピソードがここに表示されます。",
+  "libraryNewSongs": "{count, plural, other{新しい曲が{count}曲あります}}",
+  "libraryNoNewSongs": "新しい曲はありません"
 }

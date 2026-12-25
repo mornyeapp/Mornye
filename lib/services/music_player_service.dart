@@ -103,6 +103,10 @@ part 'music_player_previous_queue.dart';
 
 final _log = AppLogger('MusicPlayer');
 
+/// Counts each time Next was asked for on the last song with nothing to
+/// follow it, so the button can answer.
+final queueEndReached = ValueNotifier<int>(0);
+
 /// The list containing a known song and its position in that list. A
 /// missing list leaves just the song playing. [cancelled] lets a loader
 /// release its database read when Stop or a new selection takes over.
@@ -4429,6 +4433,8 @@ class MusicPlayerHandler extends BaseAudioHandler
         _currentKind.isSong) {
       // As the song's own end does.
       await _playIndex(_beginRepeatPass(_repeatPassStart()), userSkip: true);
+    } else if (_index >= 0) {
+      queueEndReached.value++;
     }
   }
 

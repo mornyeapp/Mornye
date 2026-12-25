@@ -845,8 +845,9 @@ class _IslandSong extends StatelessWidget {
 }
 
 /// Elapsed time and duration, or a station's live mark. It follows the
-/// playback position only while the island shows it.
-class _IslandTime extends ConsumerWidget {
+/// playback position only while the island shows it. A click turns the
+/// duration into what is left, as in the full player.
+class _IslandTime extends ConsumerStatefulWidget {
   const _IslandTime({
     required this.mediaItem,
     required this.live,
@@ -862,23 +863,39 @@ class _IslandTime extends ConsumerWidget {
   final PlaybackSeekPreview preview;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final item = mediaItem;
+  ConsumerState<_IslandTime> createState() => _IslandTimeState();
+}
+
+class _IslandTimeState extends ConsumerState<_IslandTime> {
+  bool _left = PageChoices.playerTimeLeft;
+
+  void _turn() {
+    setState(() => _left = !_left);
+    PageChoices.playerTimeLeft = _left;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.mediaItem;
     if (item == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final kind = mediaKindOf(item);
     if (kind.isLive) return PlayerLiveMark(color: scheme.onSurfaceVariant);
     final clock = kind.isSpoken ? formatPlayerClock : formatClock;
     final duration = item.duration?.inSeconds ?? 0;
-    final position = live
+    final position = widget.live
         ? ref.watch(playbackPositionProvider.select((p) => p.inSeconds))
         : ref.read(playbackPositionProvider).inSeconds;
-    return ValueListenableBuilder<Duration?>(
-      valueListenable: preview,
+    final time = ValueListenableBuilder<Duration?>(
+      valueListenable: widget.preview,
       builder: (context, held, _) {
         final elapsed = (held?.inSeconds ?? position).clamp(0, duration);
+        final left = clock(duration - elapsed);
         return Text(
-          '${clock(elapsed)} / ${clock(duration)}',
+          '${clock(elapsed)} / ${_left ? '\u2212$left' : clock(duration)}',
+          semanticsLabel: _left
+              ? '${clock(elapsed)}, ${context.l10n.spokenTimeLeft(left)}'
+              : null,
           // Time runs left to right in right-to-left layouts too.
           textDirection: TextDirection.ltr,
           maxLines: 1,
@@ -888,6 +905,18 @@ class _IslandTime extends ConsumerWidget {
           ),
         );
       },
+    );
+    if (duration <= 0) return time;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _turn,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: time,
+        ),
+      ),
     );
   }
 }

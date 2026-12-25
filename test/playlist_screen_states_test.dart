@@ -131,7 +131,7 @@ void main() {
         metadata: () => pending.future,
       );
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('0 tracks'), findsNothing);
+      expect(find.text('0 songs'), findsNothing);
       pending.complete(null);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
@@ -154,7 +154,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Retry'), findsOneWidget);
-      expect(find.text('0 tracks'), findsNothing);
+      expect(find.text('0 songs'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });
@@ -176,9 +176,9 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('No tracks found'), findsOneWidget);
+      expect(find.text('No songs found'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
-      expect(find.text('0 tracks'), findsNothing);
+      expect(find.text('0 songs'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });
@@ -205,7 +205,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('No tracks found'), findsOneWidget);
+      expect(find.text('No songs found'), findsOneWidget);
       expect(find.text("Couldn't load this album"), findsNothing);
       expect(find.text('Retry'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

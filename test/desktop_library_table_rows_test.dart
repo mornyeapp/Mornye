@@ -325,8 +325,8 @@ void main() {
       await _settle(tester);
       final relabeled = _tableRows(tester);
       expect(_rebuiltRows(rows, relabeled), _songCount);
-      expect(relabeled.map((row) => row.quality).toSet(), {'24-bit/96kHz'});
-      expect(find.text('24-bit/96kHz'), findsWidgets);
+      expect(relabeled.map((row) => row.quality).toSet(), {'24-bit/96 kHz'});
+      expect(find.text('24-bit/96 kHz'), findsWidgets);
       expect(find.text('24-bit'), findsNothing);
 
       themeMode.value = ThemeMode.dark;

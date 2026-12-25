@@ -11333,5 +11333,7 @@
   "podcastGoOnWith": "Sigue con {title}",
   "podcastNextEpisode": "Siguiente: {title}",
   "podcastNothingNew": "Nada nuevo. Lo has escuchado todo.",
-  "podcastDownloadsHere": "Los episodios que descargues aparecerán aquí."
+  "podcastDownloadsHere": "Los episodios que descargues aparecerán aquí.",
+  "libraryNewSongs": "{count, plural, =1{1 canción nueva} other{{count} canciones nuevas}}",
+  "libraryNoNewSongs": "No hay canciones nuevas"
 }

@@ -1870,6 +1870,14 @@ void main() {
         find.byKey(const ValueKey('desktop-player-more')).hitTestable(),
         findsOneWidget,
       );
+      // A click on the times counts down, and opens nothing.
+      await tester.tap(find.text('0:00 / 3:00'));
+      await tester.pumpAndSettle();
+      expect(find.text('0:00 / \u22123:00').hitTestable(), findsOneWidget);
+      expect(tester.getRect(island), card);
+      await tester.tap(find.text('0:00 / \u22123:00'));
+      await tester.pumpAndSettle();
+      expect(find.text('0:00 / 3:00').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -2318,7 +2326,7 @@ void main() {
         playlist.top,
         greaterThan(tester.getRect(find.text('search')).bottom),
       );
-      expect(find.text('0 tracks'), findsOneWidget);
+      expect(find.text('0 songs'), findsOneWidget);
       expect(allPlaylists.top, greaterThan(playlist.bottom));
       // The Store waits at the bottom, over Settings.
       expect(store.top, greaterThan(allPlaylists.bottom));
@@ -2387,9 +2395,7 @@ void main() {
       expect(name.center.dy, closeTo(tester.getCenter(mix).dy, 1));
     });
 
-    testWidgets('the rail marks the playlist that plays', (
-      tester,
-    ) async {
+    testWidgets('the rail marks the playlist that plays', (tester) async {
       final playing = ValueNotifier<String?>(null);
       addTearDown(playing.dispose);
       await tester.pumpWidget(

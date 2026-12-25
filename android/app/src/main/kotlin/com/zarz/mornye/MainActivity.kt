@@ -14,6 +14,7 @@ import android.media.session.MediaController
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
@@ -247,6 +248,15 @@ open class MainActivity: DiscordRpcActivity() {
                 args.add(argument)
             }
             return args
+        }
+
+        // The app marks its own focused control; Android would frame the
+        // whole app once a key of a keyboard or remote is pressed.
+        override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+            super.onViewCreated(view, savedInstanceState)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                view.defaultFocusHighlightEnabled = false
+            }
         }
     }
 

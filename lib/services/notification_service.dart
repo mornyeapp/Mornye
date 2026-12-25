@@ -44,7 +44,7 @@ class NotificationService {
 
   String get libraryScanInterruptedMessage =>
       _l10n?.notifLibraryScanInterruptedBody ??
-      'The previous library scan was interrupted. Scan the folder again to continue. Your indexed tracks are still available.';
+      'The previous library scan was interrupted. Scan the folder again to continue. Your indexed songs are still available.';
 
   static const String libraryScanWorkKind = 'library_scan';
   static const String updateDownloadWorkKind = 'app_update';
@@ -741,7 +741,7 @@ class NotificationService {
         ? (_l10n?.notifDownloadsFinishedBody(completedCount, failedCount) ??
               '$completedCount downloaded, $failedCount failed')
         : (_l10n?.notifTracksDownloadedSuccess(completedCount) ??
-              '$completedCount tracks downloaded successfully');
+              '$completedCount songs downloaded successfully');
 
     await _showSafely(
       id: downloadProgressId,
@@ -886,7 +886,7 @@ class NotificationService {
       id: libraryScanId,
       title: _l10n?.notifLibraryScanComplete ?? 'Library scan complete',
       body:
-          '${_l10n?.notifLibraryScanCompleteBody(totalTracks) ?? '$totalTracks tracks indexed'}$suffix',
+          '${_l10n?.notifLibraryScanCompleteBody(totalTracks) ?? '$totalTracks songs indexed'}$suffix',
       details: _details(library: true),
     );
   }

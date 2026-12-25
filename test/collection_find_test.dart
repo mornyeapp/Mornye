@@ -715,7 +715,7 @@ void main() {
       } else {
         await _systemBack(tester);
         expect(_bar, findsNothing);
-        expect(find.text('5 tracks'), findsOneWidget);
+        expect(find.text('5 songs'), findsOneWidget);
         expect(find.text('Night Drive'), findsOneWidget);
       }
       expect(tester.takeException(), isNull);

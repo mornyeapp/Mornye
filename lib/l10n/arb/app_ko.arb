@@ -11085,5 +11085,7 @@
   "podcastGoOnWith": "이어서 듣기: {title}",
   "podcastNextEpisode": "다음: {title}",
   "podcastNothingNew": "새로운 에피소드가 없습니다. 모두 들었습니다.",
-  "podcastDownloadsHere": "다운로드한 에피소드가 여기에 표시됩니다."
+  "podcastDownloadsHere": "다운로드한 에피소드가 여기에 표시됩니다.",
+  "libraryNewSongs": "{count, plural, other{새로운 곡 {count}개}}",
+  "libraryNoNewSongs": "새로운 곡이 없습니다"
 }

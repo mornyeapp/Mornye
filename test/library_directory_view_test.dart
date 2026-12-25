@@ -155,8 +155,8 @@ void main() {
     final playback = await _pump(tester);
 
     expect(find.text('Folders'), findsWidgets);
-    expect(find.text(_root), findsOneWidget);
-    expect(find.text('2 folders · 5 tracks'), findsOneWidget);
+    expect(find.text('Music'), findsOneWidget);
+    expect(find.text('2 folders · 5 songs'), findsOneWidget);
     expect(find.widgetWithText(TrackCard, 'Artist A'), findsOneWidget);
     expect(find.widgetWithText(TrackCard, 'Artist B'), findsOneWidget);
     expect(find.widgetWithText(TrackCard, 'Song loose'), findsOneWidget);
@@ -165,8 +165,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TrackCard, 'Album A'));
     await tester.pumpAndSettle();
-    expect(find.text('$_root/Artist A/Album A'), findsOneWidget);
-    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('Music › Artist A › Album A'), findsOneWidget);
+    expect(find.text('3 songs'), findsOneWidget);
 
     // A tap on a song queues the folder's songs from it, the CUE track
     // among them, and its button opens the details instead.
@@ -387,9 +387,9 @@ void main() {
       }),
     );
 
-    expect(find.widgetWithText(TrackCard, '$_root/Album'), findsOneWidget);
+    expect(find.widgetWithText(TrackCard, 'Music › Album'), findsOneWidget);
     expect(
-      find.widgetWithText(TrackCard, 'SD Card/Music/Album'),
+      find.widgetWithText(TrackCard, 'SD Card › Music › Album'),
       findsOneWidget,
     );
   });
@@ -528,8 +528,8 @@ void main() {
     await tester.pumpAndSettle();
     final relabeled = rows();
     expect(rebuilt(loaded), count);
-    expect(relabeled.first.quality, '24-bit/96kHz');
-    expect(find.text('24-bit/96kHz'), findsWidgets);
+    expect(relabeled.first.quality, '24-bit/96 kHz');
+    expect(find.text('24-bit/96 kHz'), findsWidgets);
 
     labels.clear();
     container.invalidate(libraryDirectoryTracksProvider);
@@ -595,7 +595,7 @@ void main() {
     // The path is the way to the folder in the file manager.
     expect(find.byKey(const ValueKey('folder-path-reveal')), findsOneWidget);
     expect(findByTooltip('Show in File Manager'), findsOneWidget);
-    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('3 songs'), findsOneWidget);
     expect(findByTooltip('Add to playlist'), findsOneWidget);
     expect(find.text('Songs'), findsNothing);
     await tester.tap(find.text('Play'));
@@ -612,7 +612,7 @@ void main() {
     final ink = find.ancestor(of: name, matching: find.byType(InkWell));
     expect(ink, findsOneWidget);
     expect(tester.widget<InkWell>(ink).onHighlightChanged, isNotNull);
-    final caption = find.text('1 folder · 1 track').first;
+    final caption = find.text('1 folder · 1 song').first;
     expect(tester.getRect(ink).bottom, tester.getRect(caption).bottom);
 
     final gesture = await tester.startGesture(tester.getCenter(name));
@@ -644,7 +644,7 @@ void main() {
     );
     expect(find.text(_root), findsOneWidget);
     expect(find.text('2 folders'), findsOneWidget);
-    expect(find.text('5 tracks'), findsOneWidget);
+    expect(find.text('5 songs'), findsOneWidget);
 
     // Rows: 44 pt, a 32 pt bare folder glyph, a 13 pt name and the counts.
     final row = find.ancestor(
@@ -658,7 +658,7 @@ void main() {
     expect(tester.getSize(row).height, 44);
     expect(tester.widget<Text>(find.text('Artist A')).style?.fontSize, 13);
     expect(
-      find.descendant(of: row, matching: find.text('1 folder · 3 tracks')),
+      find.descendant(of: row, matching: find.text('1 folder · 3 songs')),
       findsOneWidget,
     );
     final glyph = find.descendant(
@@ -696,7 +696,7 @@ void main() {
     await tester.tap(find.text('Album A'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('folder-path-reveal')), findsOneWidget);
-    expect(find.text('3 tracks'), findsOneWidget);
+    expect(find.text('3 songs'), findsOneWidget);
     expect(findByTooltip('Add to playlist'), findsOneWidget);
     await tester.tap(find.text('Play'));
     await tester.pumpAndSettle();

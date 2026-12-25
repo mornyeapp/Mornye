@@ -89,7 +89,7 @@ void main() {
     expect(details.minutes, 2);
     expect(details.genre, 'Jazz');
     expect(details.releaseDate, '2025-07-03');
-    expect(details.quality!.label(en), '16-bit/44.1kHz');
+    expect(details.quality!.label(en), '16-bit/44.1 kHz');
     for (var i = 0; i < 10; i++) {
       expect(cache.read(tracks, detailed), details);
     }
@@ -114,7 +114,7 @@ void main() {
       }),
     );
     expect(reads, 0);
-    expect(album.details(detailed).quality!.label(en), 'Up to 24-bit/192kHz');
+    expect(album.details(detailed).quality!.label(en), 'Up to 24-bit/192 kHz');
     expect(album.items, _tracks);
     expect(album.tracks, hasLength(_tracks.length));
     expect(album.details(depth).quality!.label(en), 'Up to 24-bit');
@@ -185,11 +185,11 @@ void main() {
     () {
       final cache = AlbumDetailsCache();
       final summary = cache.read(_tracks, detailed).quality!;
-      expect(summary.label(en), 'Up to 24-bit/192kHz');
+      expect(summary.label(en), 'Up to 24-bit/192 kHz');
       expect(summary.counts, {
-        'FLAC 16-bit/44.1kHz': 1,
-        'FLAC 24-bit/48kHz': 1,
-        'FLAC 24-bit/192kHz': 2,
+        'FLAC 16-bit/44.1 kHz': 1,
+        'FLAC 24-bit/48 kHz': 1,
+        'FLAC 24-bit/192 kHz': 2,
       });
       expect(cache.read(_tracks, detailed).quality, same(summary));
       expect(cache.read(_tracks, depth).quality!.label(en), 'Up to 24-bit');
@@ -202,15 +202,15 @@ void main() {
       );
       expect(
         cache.read(_tracks.sublist(2), detailed).quality!.label(en),
-        '24-bit/192kHz',
+        '24-bit/192 kHz',
       );
       expect(
         qualityFor([_local(24, 48000), _local(16, 96000)], detailed)!.label(en),
-        'Up to 16-bit/96kHz',
+        'Up to 16-bit/96 kHz',
       );
       expect(
         qualityFor([_local(16, 48000), _local(24, 48000)], detailed)!.label(en),
-        'Up to 24-bit/48kHz',
+        'Up to 24-bit/48 kHz',
       );
     },
   );
@@ -221,7 +221,7 @@ void main() {
       final mp3 = _local(16, 44100, format: 'mp3', bitrate: 320);
       final low = _local(null, null, format: 'mp3', bitrate: 128);
       final unknown = _local(null, null);
-      expect(qualityFor([mp3, low], detailed)!.label(en), 'Up to 320kbps');
+      expect(qualityFor([mp3, low], detailed)!.label(en), 'Up to 320 kbps');
       expect(
         qualityFor([mp3, _tracks.first], depth)!.label(en),
         'Mixed formats',
@@ -242,10 +242,10 @@ void main() {
     ];
     final summary = qualityFor(tracks, detailed)!;
     expect(summary.label(en), 'Mixed quality');
-    expect(summary.counts, {'FLAC 24-bit/48kHz': 1, 'FLAC 800kbps': 1});
+    expect(summary.counts, {'FLAC 24-bit/48 kHz': 1, 'FLAC 800 kbps': 1});
     expect(
       qualityFor(tracks, AppSettings.libraryQualityLabelBitrate)!.label(en),
-      'Up to 1200kbps',
+      'Up to 1200 kbps',
     );
   });
 
@@ -319,11 +319,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Up to 24-bit/192kHz'));
+      await tester.tap(find.text('Up to 24-bit/192 kHz'));
       await tester.pumpAndSettle();
-      expect(find.text('FLAC 24-bit/192kHz'), findsOneWidget);
-      expect(find.text('2 tracks'), findsOneWidget);
-      expect(find.text('1 track'), findsNWidgets(2));
+      expect(find.text('FLAC 24-bit/192 kHz'), findsOneWidget);
+      expect(find.text('2 songs'), findsOneWidget);
+      expect(find.text('1 song'), findsNWidgets(2));
     });
   }
 }

@@ -13554,5 +13554,7 @@
   "podcastGoOnWith": "Lanjutkan {title}",
   "podcastNextEpisode": "Berikutnya: {title}",
   "podcastNothingNew": "Tidak ada yang baru. Semuanya sudah didengar.",
-  "podcastDownloadsHere": "Episode yang diunduh muncul di sini."
+  "podcastDownloadsHere": "Episode yang diunduh muncul di sini.",
+  "libraryNewSongs": "{count, plural, other{{count} lagu baru}}",
+  "libraryNoNewSongs": "Tidak ada lagu baru"
 }
