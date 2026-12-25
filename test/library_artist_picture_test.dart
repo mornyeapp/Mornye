@@ -190,7 +190,11 @@ void main() {
       await tester.pump();
     }
 
-    pictures.listen(libraryArtistPictureProvider(_artist), (_, _) {});
+    // Started on the test clock, the first read would never end.
+    await tester.runAsync(
+      () async =>
+          pictures.listen(libraryArtistPictureProvider(_artist), (_, _) {}),
+    );
     await settle();
     await tester.pumpWidget(
       UncontrolledProviderScope(
