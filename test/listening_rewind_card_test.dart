@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -188,6 +190,59 @@ void main() {
           .period,
       ListeningRewindPeriod.quarter,
     );
+  });
+
+  testWidgets('no line of a card lies on another once it wraps', (
+    tester,
+  ) async {
+    for (final spotlight in ListeningRewindSpotlight.values) {
+      for (final (width, text) in [
+        (412.0, 1.0),
+        (940.0, 1.0),
+        (1100.0, 1.0),
+        (1100.0, 1.4),
+        (1440.0, 1.0),
+      ]) {
+        await _pump(
+          tester,
+          const ListeningRewindBanner(),
+          spotlight: spotlight,
+          width: width,
+          text: text,
+        );
+        final lines = <Rect>[];
+        expect(
+          find
+              .descendant(
+                of: find.byType(RewindCard),
+                matching: find.byType(CustomPaint),
+              )
+              .last,
+          paints..everything((method, arguments) {
+            // Digits and Play are drawn around a middle of their own.
+            if (method == #drawParagraph && (arguments[1] as Offset).dx > 0) {
+              final words = arguments[0] as ui.Paragraph;
+              lines.add(
+                (arguments[1] as Offset) &
+                    Size(words.longestLine, words.height),
+              );
+            }
+            return true;
+          }),
+        );
+        expect(lines, isNotEmpty);
+        for (final (i, line) in lines.indexed) {
+          for (final other in lines.skip(i + 1)) {
+            expect(
+              line.overlaps(other),
+              isFalse,
+              reason: '$spotlight at $width, text $text: $line and $other',
+            );
+          }
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
   });
 
   for (final mornye in [false, true]) {

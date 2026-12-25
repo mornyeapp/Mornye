@@ -230,6 +230,26 @@ class _CardLayout {
   final bool centered;
   final bool playOnHover;
 
+  /// The height of a line of words, in letter sizes.
+  static const leading = 1.16;
+
+  /// The middles of a title and a detail of these heights. They stand where
+  /// the layout has them, or further apart once one takes a second line.
+  ({double title, double detail}) apart(double title, double detail) {
+    final upper = this.title;
+    final lower = this.detail!;
+    final one = upper.size * leading;
+    final under = lower.size * leading;
+    final gap = lower.at.dy - upper.at.dy - (one + under) / 2;
+    if (title <= one + 1 && detail <= under + 1) {
+      return (title: upper.at.dy, detail: lower.at.dy);
+    }
+    final between = math.min(gap, math.max(2.0, height - 24 - title - detail));
+    final middle = (upper.at.dy - one / 2 + lower.at.dy + under / 2) / 2;
+    final top = middle - (title + between + detail) / 2;
+    return (title: top + title / 2, detail: top + title + between + detail / 2);
+  }
+
   static _CardLayout lerp(_CardLayout a, _CardLayout b, double t) => t <= 0
       ? a
       : t >= 1
@@ -523,8 +543,7 @@ class _RewindCardState extends ConsumerState<RewindCard>
       );
     }
 
-    void line(_Line line, String text, FontWeight weight, double opacity) {
-      if (opacity <= .01) return;
+    TextPainter set(_Line line, String text, FontWeight weight) {
       final wanted = line.size * _stage.textScale;
       final size_ = _stage.fit(
         text,
@@ -534,22 +553,26 @@ class _RewindCardState extends ConsumerState<RewindCard>
         lines: line.lines,
         weight: weight,
       );
-      final painter = _stage.text(
+      return _stage.text(
         text,
         size: size_,
         color: ink,
         weight: weight,
         tracking: -.02,
-        height: 1.16,
+        height: _CardLayout.leading,
         maxWidth: line.width,
         maxLines: line.lines,
       );
+    }
+
+    void draw(_Line line, TextPainter painter, double middle, double opacity) {
+      if (opacity <= .01) return;
       final x = layout.centered
           ? line.at.dx - painter.width / 2
           : _stage.rtl
           ? size.width - line.at.dx - painter.width
           : line.at.dx;
-      final from = Offset(x, line.at.dy - painter.height / 2);
+      final from = Offset(x, middle - painter.height / 2);
       if (opacity < 1) {
         canvas.saveLayer(
           from & painter.size,
@@ -562,15 +585,20 @@ class _RewindCardState extends ConsumerState<RewindCard>
 
     final fold = _folds ? _fold.value.clamp(0.0, 1.0) : 0.0;
     if (fold < .5) {
-      line(layout.title, _title(l10n), FontWeight.w700, 1 - fold * 2.4);
-      if (layout.detail case final detail?) {
-        line(detail, _detail(l10n), FontWeight.w500, 1 - fold * 3);
+      final title = set(layout.title, _title(l10n), FontWeight.w700);
+      var middle = layout.title.at.dy;
+      if (layout.detail case final line?) {
+        final detail = set(line, _detail(l10n), FontWeight.w500);
+        final places = layout.apart(title.height, detail.height);
+        middle = places.title;
+        draw(line, detail, places.detail, 1 - fold * 3);
       }
+      draw(layout.title, title, middle, 1 - fold * 2.4);
     } else {
-      line(
+      draw(
         layout.title,
-        l10n.listeningRewindAgain,
-        FontWeight.w700,
+        set(layout.title, l10n.listeningRewindAgain, FontWeight.w700),
+        layout.title.at.dy,
         fold * 2.4 - 1.4,
       );
     }
