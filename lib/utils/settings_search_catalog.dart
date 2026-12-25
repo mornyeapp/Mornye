@@ -254,6 +254,20 @@ class SettingsSearchCatalog {
                  'window controls',
                ],
              ),
+             // The Mornye capsule always has its full width.
+             if (mornye != true && builtInPlayer)
+               SettingsSearchEntry(
+                 icon: Icons.width_full_outlined,
+                 title: l10n.desktopPlayerExpanded,
+                 subtitle: l10n.desktopPlayerExpandedHint,
+                 keywords: const [
+                   'player bar',
+                   'always open',
+                   'collapse',
+                   'shrink',
+                   'controls',
+                 ],
+               ),
            ],
            if (!isDesktopPlatform)
              SettingsSearchEntry(

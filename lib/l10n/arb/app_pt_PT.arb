@@ -9227,6 +9227,8 @@
   "desktopTitleBarNever": "Nunca",
   "desktopTitleBarNowPlaying": "Só em reprodução",
   "desktopTitleBarAlways": "Sempre",
+  "desktopPlayerExpanded": "Manter o player sempre expandido",
+  "desktopPlayerExpandedHint": "O player na parte inferior mostra sempre os controles, mesmo ao rolar a página",
   "desktopExitFullscreen": "Exit full screen",
   "desktopMinimizeWindow": "Minimize window",
   "desktopZoomWindow": "Maximize or restore window",

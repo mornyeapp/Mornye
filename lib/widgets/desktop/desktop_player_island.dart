@@ -167,8 +167,9 @@ class _IslandMetrics {
 /// The Material player: a card that floats over the bottom of the page. At
 /// rest it holds the cover, the song, previous, play, next and a progress
 /// line. Under the pointer or the keyboard it opens to every control, and
-/// while the page scrolls down it tucks in to the song and play. The
-/// transport stays where it is as the card opens around it.
+/// while the page scrolls down it tucks in to the song and play. Appearance
+/// can keep it open for good. The transport stays where it is as the card
+/// opens around it.
 class _PlayerIsland extends ConsumerStatefulWidget {
   const _PlayerIsland({required this.mediaItem, required this.appTheme});
 
@@ -216,16 +217,28 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
   bool _focused = false;
   bool _touched = false;
   bool _assistive = false;
+  bool _kept = false;
   bool _expanded = false;
   double? _pane;
   Timer? _timer;
 
+  /// Open for good: for a screen reader, which finds every control in
+  /// place, or by the choice in Appearance.
+  bool get _stays => _assistive || _kept;
+
   bool get _tucks =>
-      desktopPlayerTucked.value && widget.mediaItem != null && !_assistive;
+      desktopPlayerTucked.value && widget.mediaItem != null && !_stays;
 
   @override
   void initState() {
     super.initState();
+    final kept = settingsProvider.select((s) => s.desktopPlayerExpanded);
+    _kept = ref.read(kept);
+    ref.listenManual(kept, (_, value) {
+      _kept = value;
+      _followTuck();
+      _settle();
+    });
     _tuck.value = _tucks ? 1 : 0;
     desktopPlayerTucked.addListener(_followTuck);
   }
@@ -233,9 +246,8 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // A screen reader finds every control in place.
     _assistive = MediaQuery.accessibleNavigationOf(context);
-    if (_assistive && !_expanded) {
+    if (_stays && !_expanded) {
       _expanded = true;
       _open.value = 1;
     }
@@ -290,7 +302,7 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
       return;
     }
     final expanded =
-        _hovered || _pressed || _focused || _menu || _touched || _assistive;
+        _hovered || _pressed || _focused || _menu || _touched || _stays;
     if (!mounted || expanded == _expanded) return;
     setState(() => _expanded = expanded);
     _spring(_open, expanded, grows: expanded);

@@ -228,10 +228,16 @@ void main() {
     bool linkAvailable = false,
     RemotePlayback? remote,
     String playerMode = 'internal',
+    bool playerExpanded = false,
     UserProfile profile = const UserProfile(name: 'Ada Lovelace'),
   }) => [
     settingsProvider.overrideWith(
-      () => FixedSettingsNotifier(AppSettings(playerMode: playerMode)),
+      () => FixedSettingsNotifier(
+        AppSettings(
+          playerMode: playerMode,
+          desktopPlayerExpanded: playerExpanded,
+        ),
+      ),
     ),
     currentMediaItemProvider.overrideWithBuild(
       (ref, notifier) => mediaItems ?? Stream.value(item),
@@ -302,6 +308,7 @@ void main() {
     bool linkAvailable = false,
     RemotePlayback? remote,
     String playerMode = 'internal',
+    bool playerExpanded = false,
     List<DesktopSidebarLink> libraryLinks = const [],
     List<UserPlaylistCollection>? playlists,
     ValueChanged<String>? onOpenLibraryLink,
@@ -332,6 +339,7 @@ void main() {
             remote: remote,
             profile: profile,
             playerMode: playerMode,
+            playerExpanded: playerExpanded,
           ),
           if (downloads > 0)
             downloadQueueLookupProvider.overrideWithValue(
@@ -1798,6 +1806,70 @@ void main() {
       );
       expect(desktopPlayerTucked.value, isFalse);
       expect(tester.getSize(island), rest);
+    });
+
+    testWidgets('the player stays open by the choice in Appearance', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: false, width: 1280);
+      final rest = tester.getSize(island);
+      void keepOpen(bool value) => ProviderScope.containerOf(
+        tester.element(island),
+      ).read(settingsProvider.notifier).setDesktopPlayerExpanded(value);
+
+      // Turned on while the page has it tucked in.
+      desktopPlayerTucked.value = true;
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island).width, lessThan(rest.width));
+      keepOpen(true);
+      await tester.pumpAndSettle();
+      final open = tester.getSize(island);
+      expect(open.width, greaterThan(rest.width));
+
+      // Neither the pointer leaving nor the page scrolling closes it.
+      final mouse = await openIsland(tester);
+      final next = tester.getCenter(findByTooltip('Next track (Ctrl+Right)'));
+      await mouse.moveTo(next);
+      await mouse.down(next);
+      await mouse.up();
+      expect(controller.calls, ['next']);
+      await mouse.moveTo(const Offset(700, 200));
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      desktopPlayerTucked.value = false;
+      await tester.pumpAndSettle();
+      desktopPlayerTucked.value = true;
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island), open);
+
+      desktopPlayerTucked.value = false;
+      keepOpen(false);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(island), rest);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a player kept open starts open, with or without a song', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 900,
+        item: null,
+        playerExpanded: true,
+      );
+      expect(tester.getSize(island).width, greaterThan(460));
+      expect(find.text('Not playing'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await pumpShell(tester, mornye: false, width: 1400, playerExpanded: true);
+      final card = tester.getRect(island);
+      expect(card.width, 1080);
+      expect(find.text('0:00 / 3:00').hitTestable(), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('desktop-player-more')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('a station shows that it is live, with nothing to seek', (

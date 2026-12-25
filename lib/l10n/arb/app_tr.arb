@@ -9462,6 +9462,8 @@
   "desktopTitleBarNever": "Hiçbir zaman",
   "desktopTitleBarNowPlaying": "Yalnızca Şimdi çalıyor ekranında",
   "desktopTitleBarAlways": "Her zaman",
+  "desktopPlayerExpanded": "Oynatıcıyı her zaman geniş tut",
+  "desktopPlayerExpandedHint": "Alttaki oynatıcı, sayfayı kaydırırken de denetimlerini her zaman gösterir",
   "desktopExitFullscreen": "Tam ekrandan çık",
   "desktopMinimizeWindow": "Pencereyi küçült",
   "desktopZoomWindow": "Pencereyi büyüt veya geri yükle",

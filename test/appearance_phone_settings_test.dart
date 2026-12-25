@@ -531,4 +531,39 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a Material computer can keep its player expanded', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    final container = await _open(tester, size: const Size(1280, 800));
+    await _openPart(tester, _l10n.appearancePartLayout);
+    final row = find.byKey(const ValueKey('desktop-player-expanded'));
+    await _show(tester, row);
+    expect(container.read(settingsProvider).desktopPlayerExpanded, isFalse);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).desktopPlayerExpanded, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(loadBootstrapSettings(prefs).desktopPlayerExpanded, isTrue);
+
+    // Search leads to it, and leaves it out where no such player shows.
+    bool listed({bool mornye = false, bool builtInPlayer = true}) =>
+        SettingsSearchCatalog(
+          _l10n,
+          mornye: mornye,
+          builtInPlayer: builtInPlayer,
+        ).appearance.any((e) => e.title == _l10n.desktopPlayerExpanded);
+    expect(listed(), isTrue);
+    expect(listed(mornye: true), isFalse);
+    expect(listed(builtInPlayer: false), isFalse);
+    expect(
+      appearanceSectionFor(_l10n, _l10n.desktopPlayerExpanded),
+      AppearanceSettingsSection.layout,
+    );
+    debugDesktopPlatformOverride = false;
+    expect(listed(), isFalse);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -251,6 +251,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   hideStatusBar: json['hideStatusBar'] as bool? ?? false,
   seasonalDecoration: json['seasonalDecoration'] as bool? ?? true,
   desktopSongsTable: json['desktopSongsTable'] as bool? ?? true,
+  desktopPlayerExpanded: json['desktopPlayerExpanded'] as bool? ?? false,
   borderlessTitleBarAutoHide:
       $enumDecodeNullable(
         _$BorderlessTitleBarAutoHideEnumMap,
@@ -517,6 +518,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'hideStatusBar': instance.hideStatusBar,
   'seasonalDecoration': instance.seasonalDecoration,
   'desktopSongsTable': instance.desktopSongsTable,
+  'desktopPlayerExpanded': instance.desktopPlayerExpanded,
   'borderlessTitleBarAutoHide':
       _$BorderlessTitleBarAutoHideEnumMap[instance.borderlessTitleBarAutoHide]!,
   'desktopCloseBehavior':

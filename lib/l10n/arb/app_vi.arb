@@ -9471,6 +9471,8 @@
   "desktopTitleBarNever": "Không bao giờ",
   "desktopTitleBarNowPlaying": "Chỉ ở màn hình Đang phát",
   "desktopTitleBarAlways": "Luôn luôn",
+  "desktopPlayerExpanded": "Luôn mở rộng trình phát",
+  "desktopPlayerExpandedHint": "Trình phát ở phía dưới luôn hiện các nút điều khiển, kể cả khi bạn cuộn trang",
   "desktopExitFullscreen": "Thoát toàn màn hình",
   "desktopMinimizeWindow": "Thu nhỏ cửa sổ",
   "desktopZoomWindow": "Phóng to hoặc khôi phục cửa sổ",

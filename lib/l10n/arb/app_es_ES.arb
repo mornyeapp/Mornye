@@ -9503,6 +9503,8 @@
   "desktopTitleBarNever": "Nunca",
   "desktopTitleBarNowPlaying": "Solo en «Ahora en pantalla»",
   "desktopTitleBarAlways": "Siempre",
+  "desktopPlayerExpanded": "Mantener el reproductor desplegado",
+  "desktopPlayerExpandedHint": "El reproductor de la parte inferior muestra siempre sus controles, también al desplazarte",
   "desktopExitFullscreen": "Salir de pantalla completa",
   "desktopMinimizeWindow": "Minimizar ventana",
   "desktopZoomWindow": "Maximizar o restaurar la ventana",

@@ -567,6 +567,10 @@ class AppSettings {
   /// brings back the earlier inset list with fewer columns.
   final bool desktopSongsTable;
 
+  /// Material on a computer: the player at the bottom stays open with its
+  /// controls, instead of only under the pointer.
+  final bool desktopPlayerExpanded;
+
   /// In a resizable borderless window, when the top edge reveals the
   /// window controls over the page instead of reserving a row for them.
   @JsonKey(unknownEnumValue: BorderlessTitleBarAutoHide.nowPlaying)
@@ -899,6 +903,7 @@ class AppSettings {
     this.hideStatusBar = false,
     this.seasonalDecoration = true,
     this.desktopSongsTable = true,
+    this.desktopPlayerExpanded = false,
     this.borderlessTitleBarAutoHide = BorderlessTitleBarAutoHide.nowPlaying,
     this.desktopCloseBehavior = DesktopCloseBehavior.quit,
     this.interfaceScale = 1,
@@ -1158,6 +1163,7 @@ class AppSettings {
     bool? hideStatusBar,
     bool? seasonalDecoration,
     bool? desktopSongsTable,
+    bool? desktopPlayerExpanded,
     BorderlessTitleBarAutoHide? borderlessTitleBarAutoHide,
     DesktopCloseBehavior? desktopCloseBehavior,
     double? interfaceScale,
@@ -1413,6 +1419,8 @@ class AppSettings {
       hideStatusBar: hideStatusBar ?? this.hideStatusBar,
       seasonalDecoration: seasonalDecoration ?? this.seasonalDecoration,
       desktopSongsTable: desktopSongsTable ?? this.desktopSongsTable,
+      desktopPlayerExpanded:
+          desktopPlayerExpanded ?? this.desktopPlayerExpanded,
       borderlessTitleBarAutoHide:
           borderlessTitleBarAutoHide ?? this.borderlessTitleBarAutoHide,
       desktopCloseBehavior: desktopCloseBehavior ?? this.desktopCloseBehavior,

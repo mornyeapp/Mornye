@@ -9450,6 +9450,8 @@
   "desktopWindowed": "視窗化",
   "desktopWindowFullscreen": "全螢幕",
   "desktopWindowBorderless": "無邊框",
+  "desktopPlayerExpanded": "播放器一律保持展開",
+  "desktopPlayerExpandedHint": "底部的播放器一律顯示控制按鈕，捲動頁面時也不會收合",
   "desktopExitFullscreen": "離開全螢幕",
   "desktopMinimizeWindow": "最小化視窗",
   "desktopZoomWindow": "最大化或還原視窗",

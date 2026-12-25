@@ -9160,6 +9160,8 @@
   "desktopTitleBarNever": "隠さない",
   "desktopTitleBarNowPlaying": "「再生中」のみ",
   "desktopTitleBarAlways": "常に隠す",
+  "desktopPlayerExpanded": "プレーヤーを常に広げておく",
+  "desktopPlayerExpandedHint": "下部のプレーヤーに、スクロール中も常に操作ボタンを表示します",
   "desktopExitFullscreen": "Exit full screen",
   "desktopMinimizeWindow": "Minimize window",
   "desktopZoomWindow": "Maximize or restore window",

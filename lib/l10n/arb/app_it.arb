@@ -9453,6 +9453,8 @@
   "desktopWindowed": "Finestra",
   "desktopWindowFullscreen": "Schermo intero",
   "desktopWindowBorderless": "Senza bordi",
+  "desktopPlayerExpanded": "Mantieni il player espanso",
+  "desktopPlayerExpandedHint": "Il player in basso mostra sempre i suoi controlli, anche durante lo scorrimento",
   "desktopExitFullscreen": "Esci da schermo intero",
   "desktopMinimizeWindow": "Riduci a icona",
   "desktopZoomWindow": "Ingrandisci o ripristina finestra",

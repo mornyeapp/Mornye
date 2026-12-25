@@ -9425,6 +9425,8 @@
   "desktopTitleBarNever": "Никогда",
   "desktopTitleBarNowPlaying": "Только на экране «Сейчас играет»",
   "desktopTitleBarAlways": "Всегда",
+  "desktopPlayerExpanded": "Всегда держать плеер развёрнутым",
+  "desktopPlayerExpandedHint": "Плеер внизу всегда показывает кнопки управления, даже при прокрутке",
   "desktopExitFullscreen": "Выйти из полноэкранного режима",
   "desktopMinimizeWindow": "Свернуть окно",
   "desktopZoomWindow": "Развернуть или восстановить окно",

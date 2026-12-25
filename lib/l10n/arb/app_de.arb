@@ -9206,6 +9206,8 @@
   "desktopTitleBarNever": "Nie",
   "desktopTitleBarNowPlaying": "Nur in „Jetzt läuft“",
   "desktopTitleBarAlways": "Immer",
+  "desktopPlayerExpanded": "Player immer ausgeklappt lassen",
+  "desktopPlayerExpandedHint": "Der Player am unteren Rand zeigt seine Steuerelemente immer, auch beim Scrollen",
   "desktopExitFullscreen": "Exit full screen",
   "desktopMinimizeWindow": "Minimize window",
   "desktopZoomWindow": "Maximize or restore window",

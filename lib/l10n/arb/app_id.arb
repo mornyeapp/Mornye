@@ -11824,6 +11824,8 @@
   "desktopTitleBarNever": "Tidak pernah",
   "desktopTitleBarNowPlaying": "Hanya di layar Sedang Memutar",
   "desktopTitleBarAlways": "Selalu",
+  "desktopPlayerExpanded": "Pemutar selalu terbuka lebar",
+  "desktopPlayerExpandedHint": "Pemutar di bagian bawah selalu menampilkan kontrolnya, juga saat halaman digulir",
   "desktopExitFullscreen": "Keluar layar penuh",
   "desktopMinimizeWindow": "Minimalkan jendela",
   "desktopZoomWindow": "Maksimalkan atau pulihkan jendela",

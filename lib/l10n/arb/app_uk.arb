@@ -9491,6 +9491,8 @@
   "desktopTitleBarNever": "Ніколи",
   "desktopTitleBarNowPlaying": "Лише в «Зараз відтворюється»",
   "desktopTitleBarAlways": "Завжди",
+  "desktopPlayerExpanded": "Завжди тримати програвач розгорнутим",
+  "desktopPlayerExpandedHint": "Програвач унизу завжди показує елементи керування, навіть під час прокручування",
   "desktopExitFullscreen": "Вийти з повноекранного режиму",
   "desktopMinimizeWindow": "Згорнути вікно",
   "desktopZoomWindow": "Розгорнути вікно",

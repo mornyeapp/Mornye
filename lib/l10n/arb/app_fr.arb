@@ -9301,6 +9301,8 @@
   "desktopTitleBarNever": "Jamais",
   "desktopTitleBarNowPlaying": "Uniquement dans « En cours de lecture »",
   "desktopTitleBarAlways": "Toujours",
+  "desktopPlayerExpanded": "Garder le lecteur déployé",
+  "desktopPlayerExpandedHint": "Le lecteur en bas de la fenêtre affiche toujours ses commandes, même pendant le défilement",
   "desktopExitFullscreen": "Exit full screen",
   "desktopMinimizeWindow": "Minimize window",
   "desktopZoomWindow": "Maximize or restore window",

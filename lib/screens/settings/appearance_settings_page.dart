@@ -66,6 +66,7 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.desktopWindowMode: layout,
     l10n.desktopCloseBehavior: layout,
     l10n.desktopTitleBarAutoHide: layout,
+    l10n.desktopPlayerExpanded: layout,
     l10n.appearanceInterfaceSize: layout,
     l10n.appearanceHideStatusBar: layout,
     l10n.appearanceSeasonalDecoration: layout,
@@ -662,6 +663,7 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
         (s) => (
           hideStatusBar: s.hideStatusBar,
           seasonalDecoration: s.seasonalDecoration,
+          desktopPlayerExpanded: s.desktopPlayerExpanded,
           historyViewMode: s.historyViewMode,
           usesBuiltInPlayer: s.usesBuiltInPlayer,
           homeContinueListening: s.homeContinueListening,
@@ -680,6 +682,15 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
               const DesktopWindowModeSetting(),
               const _BorderlessTitleBarSetting(),
               const _DesktopCloseSetting(),
+              if (settings.usesBuiltInPlayer)
+                SettingsSwitchItem(
+                  key: const ValueKey('desktop-player-expanded'),
+                  icon: Icons.width_full_outlined,
+                  title: l10n.desktopPlayerExpanded,
+                  subtitle: l10n.desktopPlayerExpandedHint,
+                  value: settings.desktopPlayerExpanded,
+                  onChanged: notifier.setDesktopPlayerExpanded,
+                ),
             ],
             const _InterfaceSizeSlider(short: true),
             if (!isDesktopPlatform)

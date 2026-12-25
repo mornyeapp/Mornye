@@ -9284,6 +9284,8 @@
   "desktopTitleBarNever": "숨기지 않음",
   "desktopTitleBarNowPlaying": "현재 재생 중 화면에서만",
   "desktopTitleBarAlways": "항상",
+  "desktopPlayerExpanded": "플레이어를 항상 펼쳐 두기",
+  "desktopPlayerExpandedHint": "아래쪽 플레이어가 스크롤하는 동안에도 항상 제어 버튼을 표시합니다",
   "desktopExitFullscreen": "전체 화면 종료",
   "desktopMinimizeWindow": "창 최소화",
   "desktopZoomWindow": "창 최소화 및 복원",
