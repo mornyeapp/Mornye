@@ -44,6 +44,7 @@ class LinkCodeStep extends LinkPairingStep {
   LinkDigitPainter? _painter;
 
   LinkPairingPhase _phase = LinkPairingPhase.look;
+  LinkPairingPhase _spoken = LinkPairingPhase.reach;
   double _phaseAt = 0;
   String? _code;
   double _codeAt = 0;
@@ -64,8 +65,14 @@ class LinkCodeStep extends LinkPairingStep {
       session.phase == LinkPairingPhase.failed ||
       session.phase == LinkPairingPhase.differs;
 
+  /// What the page talks about. It keeps its words while it leaves.
+  LinkPairingPhase get _topic => switch (session.phase) {
+    LinkPairingPhase.look || LinkPairingPhase.connected => _spoken,
+    final phase => phase,
+  };
+
   @override
-  String get title => switch (session.phase) {
+  String get title => switch (_topic) {
     LinkPairingPhase.ask => l10n.linkPairAskingTitle,
     LinkPairingPhase.uncompared => l10n.linkPinTitle(session.name),
     LinkPairingPhase.wait => l10n.linkPairWaitingTitle,
@@ -81,7 +88,7 @@ class LinkCodeStep extends LinkPairingStep {
   };
 
   @override
-  String get message => switch (session.phase) {
+  String get message => switch (_topic) {
     LinkPairingPhase.ask => l10n.linkPairCompareAsking(session.name),
     LinkPairingPhase.uncompared => l10n.linkPairUncompared(session.name),
     LinkPairingPhase.wait =>
@@ -205,6 +212,7 @@ class LinkCodeStep extends LinkPairingStep {
 
   void _enterPhase(LinkPairingPhase phase, double t) {
     final typed = _typing && _phase != LinkPairingPhase.check;
+    _spoken = _topic;
     _phase = phase;
     _phaseAt = t;
     if (phase == LinkPairingPhase.pin && !session.wrongPin && typed) {

@@ -45,6 +45,13 @@ class _Scanner implements CodeScanner {
 Finder _says(String text) =>
     find.bySemanticsLabel(RegExp(RegExp.escape(text.replaceAll('\n', ' '))));
 
+/// Any page with these words, also one that is leaving.
+Finder _worded(String text) => find.byWidgetPredicate(
+  (widget) =>
+      widget is Semantics &&
+      (widget.properties.label ?? '').contains(text.replaceAll('\n', ' ')),
+);
+
 void main() {
   late LinkClientHarness harness;
   late StreamController<LinkPairedSongs> songs;
@@ -277,7 +284,11 @@ void main() {
       await tester.sendKeyEvent(key);
       await tester.pump();
     }
-    await pumpFrames(tester, 50);
+    // The page keeps its words while it leaves.
+    for (var frame = 0; frame < 50; frame++) {
+      await pumpFrames(tester, 1);
+      expect(_worded(_l10n.linkPairCompareTitle), findsNothing);
+    }
     expect(harness.pairing.pins, ['123455', '123456']);
     expect(_says(_l10n.linkPairConnectedTitle), findsOneWidget);
     expect(harness.sessions.single.server.serverId, 'b');

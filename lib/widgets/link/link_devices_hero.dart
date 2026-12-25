@@ -455,7 +455,8 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
                 splashColor: Colors.transparent,
                 highlightColor: Colors.transparent,
                 child: Padding(
-                  padding: EdgeInsets.only(top: _height * scale + 6, bottom: 8),
+                  // The sides keep a long name on the screen as it moves.
+                  padding: EdgeInsets.fromLTRB(10, _height * scale + 6, 10, 8),
                   child: AnimatedBuilder(
                     animation: _moved,
                     builder: (context, child) => Transform.translate(
