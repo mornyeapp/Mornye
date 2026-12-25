@@ -8,6 +8,7 @@ import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_look.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_piece.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_type.dart';
+import 'package:mornye/widgets/account_logo.dart';
 import 'package:mornye/widgets/home_stage/stage_layout.dart';
 import 'package:mornye/widgets/motion/brand_mark.dart';
 import 'package:mornye/widgets/soft_cover_path.dart';
@@ -289,6 +290,25 @@ class PictureCanvas {
       height,
       _ink(color),
     );
+  }
+
+  /// A service's mark around [x], [y], in one [color] as the picture is.
+  void logo(AccountLogo logo, double x, double y, double size, Color color) {
+    logo.paint(canvas, Offset(x, y), size, ink: _ink(color));
+    final lines = logo.words;
+    if (lines.isEmpty) return;
+    final height = size * .42;
+    for (final (index, line) in lines.indexed) {
+      text(
+        line,
+        x,
+        y + height * ((index - (lines.length - 1) / 2) * .92 + .36),
+        height,
+        800,
+        color,
+        centered: true,
+      );
+    }
   }
 
   double widthOf(String text, double size, int weight) =>

@@ -8,6 +8,7 @@ import 'package:mornye/services/listenbrainz/listenbrainz_service.dart';
 import 'package:mornye/services/scrobbling/scrobbler.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/account_logo.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/lastfm_settings.dart';
 import 'package:mornye/widgets/scrobble_settings.dart';
@@ -41,6 +42,34 @@ Future<void> _close(WidgetTester tester, Scrobbler service) async {
 }
 
 void main() {
+  for (final mornye in [false, true]) {
+    testWidgets('accounts show their logos in Material only ($mornye)', (
+      tester,
+    ) async {
+      final service = LastfmService(
+        api: FakeLastfmApi(),
+        store: MemoryLastfmStore(),
+        openBrowser: (_) async => true,
+      );
+      try {
+        await _pump(tester, LastfmSettings(service: service), mornye: mornye);
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(AccountLogoTile),
+          mornye ? findsNothing : findsOneWidget,
+        );
+        if (mornye) return;
+        // The options under a connected account start where its name does.
+        expect(
+          tester.getTopLeft(find.text('Scrobbling')).dx,
+          tester.getTopLeft(find.text(lastfmTestSession.username)).dx,
+        );
+      } finally {
+        await _close(tester, service);
+      }
+    });
+  }
+
   for (final (device, size) in [
     ('phone', const Size(400, 900)),
     ('tablet', const Size(1000, 900)),

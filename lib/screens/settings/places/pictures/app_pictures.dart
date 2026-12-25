@@ -7,6 +7,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
+import 'package:mornye/widgets/account_logo.dart';
 
 enum _Tab { home, library, radio, extensions, search, settings }
 
@@ -453,10 +454,10 @@ class AppPictures {
   // ---- accounts
 
   static const _accounts = [
-    (icon: Icons.music_note, shape: SoftShape.hexagon),
-    (icon: Icons.album, shape: SoftShape.sun),
-    (icon: Icons.headphones, shape: SoftShape.clover),
-    (icon: Icons.person, shape: SoftShape.cookie9),
+    (logo: AccountLogo.lastfm, shape: SoftShape.hexagon),
+    (logo: AccountLogo.librefm, shape: SoftShape.sun),
+    (logo: AccountLogo.listenBrainz, shape: SoftShape.clover),
+    (logo: AccountLogo.discord, shape: SoftShape.cookie9),
   ];
 
   /// The song that plays, and the accounts that hear about it.
@@ -506,8 +507,8 @@ class AppPictures {
           Color.lerp(scheme.surface, scheme.primary, on)!,
           kit.now * .2 * on,
         )
-        ..glyph(
-          account.icon,
+        ..logo(
+          account.logo,
           other,
           row,
           radius * .98,

@@ -355,7 +355,8 @@ Widget _rowWithDivider(
         Divider(
           height: 1,
           indent: showIcon
-              ? context.tokens.rowIconDividerIndent
+              ? context.tokens.rowIconDividerIndent +
+                    max(0, (SettingsLeadSlot._of(context) ?? 24) - 24)
               : context.tokens.rowPaddingH,
           endIndent: context.tokens.rowPaddingH,
           color: context.isMornye ? outline : outline.withValues(alpha: 0.3),
@@ -1055,9 +1056,42 @@ class _SettingsDimmedScope extends InheritedWidget {
       oldWidget.dimmed != dimmed;
 }
 
+/// Rows below hold their icon in a slot this wide, so that their words stand
+/// under those of a row that starts with a picture.
+class SettingsLeadSlot extends InheritedWidget {
+  const SettingsLeadSlot({
+    super.key,
+    required this.width,
+    required super.child,
+  });
+
+  final double width;
+
+  static double? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsLeadSlot>()?.width;
+
+  @override
+  bool updateShouldNotify(SettingsLeadSlot oldWidget) =>
+      width != oldWidget.width;
+}
+
+/// What a row starts with, in the slot its group keeps for it.
+Widget _rowLead(BuildContext context, Widget lead) {
+  final slot = SettingsLeadSlot._of(context);
+  return slot == null
+      ? lead
+      : SizedBox(
+          width: slot,
+          child: Center(heightFactor: 1, child: lead),
+        );
+}
+
 class SettingsItem extends StatelessWidget {
   final IconData? icon;
   final Color? iconColor;
+
+  /// A picture in place of [icon], such as a service's mark.
+  final Widget? leading;
 
   /// Show category icons in Mornye's top-level settings and search results.
   final bool showIconInMornye;
@@ -1091,6 +1125,7 @@ class SettingsItem extends StatelessWidget {
     super.key,
     this.icon,
     this.iconColor,
+    this.leading,
     this.showIconInMornye = false,
     required this.title,
     this.titleColor,
@@ -1122,6 +1157,7 @@ class SettingsItem extends StatelessWidget {
     this.showDivider = true,
     this.busy = false,
   }) : titleColor = null,
+       leading = null,
        trailing = null,
        showChevron = false,
        _choice = true;
@@ -1199,7 +1235,9 @@ class SettingsItem extends StatelessWidget {
       return SettingsSearchTarget(label: title, child: _formRow(context));
     }
     final colorScheme = Theme.of(context).colorScheme;
-    final showIcon = icon != null && (!context.isMornye || showIconInMornye);
+    final showIcon =
+        (icon != null || leading != null) &&
+        (!context.isMornye || showIconInMornye);
     late final chevronSize = materialPhoneLayout(context)
         ? 20.0
         : context.tokens.rowChevronSize;
@@ -1265,10 +1303,16 @@ class SettingsItem extends StatelessWidget {
             child: Row(
               children: [
                 if (showIcon) ...[
-                  AppIcon.adaptive(
-                    icon!,
-                    color: iconColor ?? colorScheme.onSurfaceVariant,
-                    size: MornyeSettingsTheme.desktopList(context) ? 16 : 24,
+                  _rowLead(
+                    context,
+                    leading ??
+                        AppIcon.adaptive(
+                          icon!,
+                          color: iconColor ?? colorScheme.onSurfaceVariant,
+                          size: MornyeSettingsTheme.desktopList(context)
+                              ? 16
+                              : 24,
+                        ),
                   ),
                   SizedBox(width: context.tokens.rowIconGap),
                 ],
@@ -1301,6 +1345,9 @@ class SettingsItem extends StatelessWidget {
 
 class SettingsSwitchItem extends StatelessWidget {
   final IconData? icon;
+
+  /// A picture in place of [icon], such as a service's mark.
+  final Widget? leading;
   final String title;
   final Widget? titleTrailing;
   final String? subtitle;
@@ -1312,6 +1359,7 @@ class SettingsSwitchItem extends StatelessWidget {
   const SettingsSwitchItem({
     super.key,
     this.icon,
+    this.leading,
     required this.title,
     this.titleTrailing,
     this.subtitle,
@@ -1337,7 +1385,7 @@ class SettingsSwitchItem extends StatelessWidget {
         ),
       );
     }
-    final showIcon = icon != null && !context.isMornye;
+    final showIcon = (icon != null || leading != null) && !context.isMornye;
 
     // A search shows the switch itself, and the words lead to its place.
     final lead = SettingsPartScope.maybeOf(context)?.onRow;
@@ -1371,12 +1419,16 @@ class SettingsSwitchItem extends StatelessWidget {
             child: Row(
               children: [
                 if (showIcon) ...[
-                  AppIcon(
-                    icon,
-                    color: isDisabled
-                        ? colorScheme.outline
-                        : colorScheme.onSurfaceVariant,
-                    size: 24,
+                  _rowLead(
+                    context,
+                    leading ??
+                        AppIcon(
+                          icon,
+                          color: isDisabled
+                              ? colorScheme.outline
+                              : colorScheme.onSurfaceVariant,
+                          size: 24,
+                        ),
                   ),
                   SizedBox(width: context.tokens.rowIconGap),
                 ],

@@ -8,6 +8,7 @@ import 'package:mornye/services/listenbrainz/listenbrainz_api.dart';
 import 'package:mornye/services/listenbrainz/listenbrainz_service.dart';
 import 'package:mornye/services/scrobbling/scrobbler.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/account_logo.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -80,7 +81,12 @@ class ScrobbleSettingsLabels {
 typedef AccountRun = ({bool first, bool last});
 
 /// An account's [rows] as its own group, or as its part of a [run].
-Widget accountRows(List<Widget> rows, {AccountRun? run}) {
+Widget accountRows(List<Widget> rows, {AccountRun? run}) => SettingsLeadSlot(
+  width: AccountLogoTile.size,
+  child: _accountRows(rows, run),
+);
+
+Widget _accountRows(List<Widget> rows, AccountRun? run) {
   if (run == null) return SettingsGroup(children: rows);
   // A row stands before and after this account unless it starts or ends
   // the run, so only the run's ends round.
@@ -97,6 +103,15 @@ Widget accountRows(List<Widget> rows, {AccountRun? run}) {
     ),
   );
 }
+
+/// The check at the end of the row of an account that is connected.
+Widget? accountCheck(BuildContext context, Scrobbler service) =>
+    service.connected && !context.isMornye
+    ? AppIcon(
+        Icons.check_circle_outline,
+        color: Theme.of(context).colorScheme.primary,
+      )
+    : null;
 
 /// The rows below a service's account row: its switches, waiting listens,
 /// the latest problem and sign-out. The last row has no divider.
@@ -237,7 +252,8 @@ class _ListenBrainzSettingsState extends State<ListenBrainzSettings> {
         final server = service.server;
         return accountRows(run: widget.run, [
           SettingsItem(
-            icon: service.connected ? Icons.check_circle_outline : Icons.link,
+            leading: const AccountLogoTile(AccountLogo.listenBrainz),
+            trailing: accountCheck(context, service),
             title: service.connected
                 ? service.username!
                 : service.busy

@@ -43,6 +43,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/exclusive_output_labels.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/usb_output_status_label.dart';
+import 'package:mornye/widgets/account_logo.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
@@ -662,6 +663,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         (run) => LastfmSettings(
           service: runtime.librefm,
           serviceName: 'Libre.fm',
+          logo: AccountLogo.librefm,
           run: run,
         ),
       ),
@@ -1573,6 +1575,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       child: LastfmSettings(
         service: ref.read(musicPlayerRuntimeProvider).librefm,
         serviceName: 'Libre.fm',
+        logo: AccountLogo.librefm,
       ),
     ),
     const SliverToBoxAdapter(

@@ -193,6 +193,10 @@ void main() {
           'phrase-pinyin-data',
         ], await rootBundle.loadString('assets/licenses/romanization.txt'));
         yield LicenseEntryWithLineBreaks(const [
+          'ListenBrainz icon',
+          'Simple Icons',
+        ], await rootBundle.loadString('assets/licenses/logos.txt'));
+        yield LicenseEntryWithLineBreaks(const [
           'FFmpeg',
         ], await rootBundle.loadString('assets/licenses/ffmpeg.txt'));
         // FFmpegKit (mobile) and the Linux and Windows FFmpeg builds.
