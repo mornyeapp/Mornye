@@ -1,0 +1,37 @@
+<resources>
+    <string name="player_widget_name">Mornye Player</string>
+    <string name="player_widget_description">你的音乐、封面和播放控制。可调整大小或编辑外观。</string>
+    <string name="player_widget_empty">在应用中选择音乐</string>
+    <string name="player_widget_play">播放</string>
+    <string name="player_widget_pause">暂停</string>
+    <string name="player_widget_previous">上一首</string>
+    <string name="player_widget_next">下一首</string>
+    <string name="player_widget_artwork">封面颜色</string>
+    <string name="player_widget_light">浅色</string>
+    <string name="player_widget_dark">深色</string>
+    <string name="player_widget_show_artist">显示艺人名称</string>
+    <string name="player_widget_transparency">透明度</string>
+    <string name="player_widget_save">保存小组件</string>
+    <string name="player_widget_select">选择播放器小组件</string>
+    <string name="player_widget_instance">小组件 %1$d · %2$d × %3$d dp</string>
+    <string name="player_widget_add">保存并添加小组件</string>
+    <string name="player_widget_save_defaults">保存为默认</string>
+    <string name="player_widget_new">选择新播放器小组件的外观。添加前启动器会先询问。</string>
+    <string name="player_widget_manual">要添加播放器，请长按主屏幕空白处，然后选择「小组件」和 Mornye Player。</string>
+    <string name="player_widget_customize">选择此小组件在主屏幕上的外观。</string>
+    <string name="player_widget_style">样式</string>
+    <string name="player_widget_layout">布局</string>
+    <string name="player_widget_layout_detailed">详细</string>
+    <string name="player_widget_layout_classic">经典</string>
+    <string name="player_widget_layout_detailed_description">在小组件空间足够时显示进度线、时间和更多按钮。</string>
+    <string name="player_widget_layout_classic_description">旧外观：只有封面、标题和播放按钮。</string>
+    <string name="player_widget_layout_no_length">当前播放内容没有时长，因此不显示进度线。</string>
+    <string name="player_widget_shuffle_on">随机播放开</string>
+    <string name="player_widget_shuffle_off">顺序播放</string>
+    <string name="player_widget_repeat_off">循环关</string>
+    <string name="player_widget_repeat_all">全部循环</string>
+    <string name="player_widget_repeat_one">单曲循环</string>
+    <string name="player_widget_favorite">添加到喜爱</string>
+    <string name="player_widget_unfavorite">从喜爱中移除</string>
+    <string name="player_widget_up_next">接下来播放：%1$s</string>
+</resources>
