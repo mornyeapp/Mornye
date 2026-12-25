@@ -738,7 +738,7 @@ impl Session {
                         Outcome::Gone => return Err("USB device disconnected".into()),
                         Outcome::Lost => {
                             s.lost += 1;
-                            if losses.lost(Instant::now()) {
+                            if losses.lost(Instant::now(), &mut window) {
                                 return Err("USB audio transfer failed".into());
                             }
                         }
