@@ -118,14 +118,17 @@ void main() {
     tester,
   ) async {
     final chrome = await _pumpShell(tester);
-    final rest = tester.getCenter(find.byIcon(Icons.close));
+    final board = find.byType(AppMessageRow);
+    final rest = tester.getRect(board);
     chrome.value = 152;
     await tester.pump();
     await _frames(tester, 4);
-    // The close button, found where it is painted mid-move.
-    final drawn = tester.getCenter(find.byIcon(Icons.close));
-    expect(drawn.dy, lessThan(rest.dy - 4));
-    await tester.tapAt(drawn);
+    // The board's lowest line, found where it is painted mid-move, is still
+    // under the place it moves to.
+    final drawn = tester.getRect(board);
+    expect(drawn.bottom, lessThan(rest.bottom - 4));
+    expect(drawn.bottom - 1, greaterThan(rest.bottom - 72));
+    await tester.tapAt(Offset(drawn.center.dx, drawn.bottom - 1));
     await _frames(tester, 40);
     expect(find.text('Saved'), findsNothing);
   });
@@ -194,15 +197,15 @@ void main() {
     });
   }
 
-  testWidgets('a phone message keeps its own margins', (tester) async {
+  testWidgets('a phone message is as wide as the chrome', (tester) async {
     await _pumpShell(tester);
     final message = tester.getRect(
       find
           .ancestor(of: find.text('Saved'), matching: find.byType(Material))
           .first,
     );
-    expect(message.left, moreOrLessEquals(15));
-    expect(message.right, moreOrLessEquals(393 - 15.0));
+    expect(message.left, moreOrLessEquals(FloatingChrome.sideMargin));
+    expect(message.right, moreOrLessEquals(393 - FloatingChrome.sideMargin));
   });
 
   for (final (label, mornye, tv, size) in [

@@ -31,6 +31,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Improved
 
 - **Lyrics no longer look cut off at the top**: In the Material style, lyrics in the player run on to the top edge of the screen. They blur softly under the buttons, and once the buttons hide only a thin blur stays behind the status bar. In the Mornye style, they pass right under the cover and title instead of stopping short of them. The line being sung stays where it was.
+- **Tidier messages**: In the Material style, the short messages at the bottom of the screen, such as "Song removed" with *Undo*, now fit in one row with a real button, about half as tall as before. A new message changes the words on the one that is already there instead of blinking out first. On phones and tablets, tap a message or pull it down to close it.
 - **Quick play stays put**: When songs are added to your Library, the songs already shown in *Quick play* on Home keep their place for the rest of the day instead of all changing.
 - **Mornye Link in your language**: Its pages, which were still partly in English in most languages, are now translated into every language the app offers. Older texts that said the wrong thing are corrected, and Russian and Ukrainian count 21, 31 and so on correctly in more places.
 

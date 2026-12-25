@@ -336,6 +336,9 @@ class AppTheme {
         contentTextStyle: TextStyle(
           color: scheme.onInverseSurface,
           fontFamily: family,
+          fontSize: 15,
+          height: 1.35,
+          fontWeight: FontWeight.w600,
         ),
       );
 
