@@ -431,6 +431,7 @@ impl SignedSessionClient {
         path: &str,
         body: &str,
         extras: &BTreeMap<String, String>,
+        download: Option<&super::pow::Download>,
         timeout: Option<Duration>,
         check: Check<'_>,
     ) -> Result<HttpResponse, String> {
@@ -455,6 +456,7 @@ impl SignedSessionClient {
             if (headers.contains_key(&key) && key != "content-type")
                 || key.starts_with("x-mornye-device-")
                 || key.starts_with("x-mornye-pow")
+                || super::pow::host_header(&key)
                 || matches!(
                     key.as_str(),
                     "x-mornye-auth-intent" | "x-mornye-package-sha256"
@@ -467,6 +469,9 @@ impl SignedSessionClient {
                 return Err("cannot override signed request headers".into());
             }
             headers.insert(key, value.clone());
+        }
+        if let Some(download) = download {
+            self.sign_download(download, record, &mut headers);
         }
         self.request(method, url, body.into(), headers, None, timeout, check)
             .map(|(response, _)| response)

@@ -2,6 +2,7 @@
 
 #include <dlfcn.h>
 #include <flutter_linux/flutter_linux.h>
+#include <gio/gio.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -857,6 +858,14 @@ static void window_method_call_cb(FlMethodChannel* channel,
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (strcmp(method, "getWindowMode") == 0) {
     g_autoptr(FlValue) value = fl_value_new_string(window_mode(self));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
+  } else if (strcmp(method, "conservePower") == 0) {
+    bool conserve = false;
+#if GLIB_CHECK_VERSION(2, 70, 0)
+    g_autoptr(GPowerProfileMonitor) monitor = g_power_profile_monitor_dup_default();
+    conserve = monitor && g_power_profile_monitor_get_power_saver_enabled(monitor);
+#endif
+    g_autoptr(FlValue) value = fl_value_new_bool(conserve);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
   } else if (strcmp(method, "isFullScreen") == 0) {
     g_autoptr(FlValue) value =

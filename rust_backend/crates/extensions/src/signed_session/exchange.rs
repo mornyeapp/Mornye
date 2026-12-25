@@ -22,7 +22,13 @@ enum Bootstrap {
     },
 }
 
-fn response_record(body: &[u8]) -> Result<Record, String> {
+#[derive(Default)]
+struct SessionMetadata {
+    account_bound: bool,
+}
+
+fn response_record(body: &[u8]) -> Result<(Record, SessionMetadata), String> {
+    let mut metadata = SessionMetadata::default();
     let fields = protocol::session_fields(
         body,
         &[
@@ -34,13 +40,20 @@ fn response_record(body: &[u8]) -> Result<Record, String> {
             "challenge_url",
             "auth_url",
         ],
+        |key| {
+            // Check presence, including null, without reading or storing
+            // account types or interpreting the gateway's access decisions.
+            metadata.account_bound |= key == "auth_type"
+                || key == "access_expires_at"
+                || key.ends_with("_access_expires_at");
+        },
     )?;
     let record: Record =
         serde_json::from_value(Value::Object(fields)).map_err(|_| "invalid session response")?;
     if !record.refresh_after.is_empty() && protocol::parse_time(&record.refresh_after).is_none() {
         return Err("invalid session refresh time".into());
     }
-    Ok(record)
+    Ok((record, metadata))
 }
 
 impl SignedSessionClient {
@@ -167,6 +180,7 @@ impl SignedSessionClient {
                         latest.expires_at.clone_from(&record.expires_at);
                         latest.refresh_after.clone_from(&record.refresh_after);
                         latest.capabilities.clone_from(&record.capabilities);
+                        latest.download_pow_package = record.download_pow_package.clone();
                         self.store.save(&latest).map_err(|error| {
                             format!("save bootstrapped signed session: {error}")
                         })?;
@@ -288,7 +302,7 @@ impl SignedSessionClient {
             return Err(error);
         }
         let body = Zeroizing::new(response.body);
-        let record = response_record(&body)
+        let (mut record, metadata) = response_record(&body)
             .map_err(|error| format!("decode signed-session bootstrap response: {error}"))?;
         let boot = protocol::object_fields(
             &body,
@@ -314,6 +328,8 @@ impl SignedSessionClient {
                 }
                 device.complete(boot.get("device_receipt").and_then(Value::as_str))?;
             }
+            let policy = policy.filter(|_| !metadata.account_bound);
+            self.note_download_negotiation(&mut record, policy, &body);
             let offer = Offer::parse(policy, &body, &record, received);
             return Ok(Bootstrap::Session(record, offer.map(Box::new)));
         }
@@ -520,8 +536,10 @@ impl SignedSessionClient {
                     .and_then(Value::as_str)
                     .map(|value| Zeroizing::new(value.to_owned()));
             }
-            let session =
+            let (mut session, metadata) =
                 response_record(&bytes).map_err(|_| "invalid session exchange response")?;
+            let policy = policy.filter(|_| !metadata.account_bound);
+            self.note_download_negotiation(&mut session, policy, &bytes);
             let offer = Offer::parse(policy, &bytes, &session, received);
             exchanged = Some((session, offer));
             break;
@@ -547,6 +565,7 @@ impl SignedSessionClient {
             latest.expires_at.clone_from(&exchanged.expires_at);
             latest.refresh_after.clone_from(&exchanged.refresh_after);
             latest.capabilities.clone_from(&exchanged.capabilities);
+            latest.download_pow_package = exchanged.download_pow_package.clone();
             if let Some(device) = &self.device {
                 device.complete(receipt.as_ref().map(|value| value.as_str()))?;
             }
@@ -586,6 +605,7 @@ impl SignedSessionClient {
                 &json!({"install_id":record.install_id}).to_string(),
                 &BTreeMap::new(),
                 None,
+                None,
                 check,
             );
             let mut state = self.scope.lock().expect("signed session coordinator lock");
@@ -594,7 +614,7 @@ impl SignedSessionClient {
                 if !(200..300).contains(&response.status) {
                     return Err(format!("session refresh failed: HTTP {}", response.status));
                 }
-                let refreshed = response_record(&Zeroizing::new(response.body))?;
+                let (refreshed, _) = response_record(&Zeroizing::new(response.body))?;
                 self.check(check)?;
                 if state.clear_generation != generation {
                     return Err("signed-session refresh was superseded by session clear".into());
@@ -608,7 +628,10 @@ impl SignedSessionClient {
                     {
                         return Err("invalid session refresh response".into());
                     }
-                    let mut changed = false;
+                    // A refreshed session keeps ordinary download rights, but
+                    // only a fresh bootstrap or grant can negotiate song work.
+                    let mut changed = !latest.download_pow_package.is_empty();
+                    latest.download_pow_package.clear();
                     if !refreshed.capabilities.is_empty()
                         && refreshed.capabilities != latest.capabilities
                     {

@@ -2,6 +2,8 @@ package com.zarz.mornye
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import androidx.documentfile.provider.DocumentFile
 import org.json.JSONObject
 import java.io.File
@@ -77,10 +79,18 @@ object SafDownloadHandler {
 
     internal fun handle(context: Context, requestJson: String, backend: CoreBackend): String {
         val req = JSONObject(requestJson)
+        // Only suppress the optional work for this attempt. The durable queue
+        // still owns the action if the download is resumed later.
+        val skipWork = req.has("download_action") && runCatching {
+            val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            power.isPowerSaveMode || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
+        }.getOrDefault(true)
+        if (skipWork) req.remove("download_action")
         val storageMode = req.optString("storage_mode", "")
         val treeUriStr = req.optString("saf_tree_uri", "")
         if (storageMode != "saf" || treeUriStr.isBlank()) {
-            return backend.downloadByStrategy(requestJson)
+            return backend.downloadByStrategy(if (skipWork) req.toString() else requestJson)
         }
 
         val relativeDir = sanitizeRelativeDir(req.optString("saf_relative_dir", ""))

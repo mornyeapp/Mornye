@@ -4,6 +4,8 @@ use crate::signed_session::pow::{Offer, Policy};
 const OP: &str = "00112233445566778899aabbccddeeff";
 const CHALLENGE: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
+mod download;
+
 fn discovery() -> Value {
     json!({
         "status":"ok", "version":"v2", "device_verification":1,
@@ -272,11 +274,12 @@ fn only_a_supported_package_and_current_discovery_can_enable_work() {
 #[test]
 fn unsupported_auth_and_invalid_work_cannot_change_a_valid_session() {
     for (field, value) in [
-        ("auth_type", json!("verified_supporter")),
+        ("auth_type", json!("example_account")),
         ("auth_type", json!("byoa")),
         ("auth_type", json!("api_key")),
         ("auth_type", Value::Null),
-        ("supporter_access_expires_at", json!("2099-01-01T00:00:00Z")),
+        ("example_access_expires_at", json!("2099-01-01T00:00:00Z")),
+        ("Other_Access_Expires_At", Value::Null),
         ("bits", json!(0)),
         ("bits", json!(17)),
         ("bits", json!("8")),
@@ -289,7 +292,7 @@ fn unsupported_auth_and_invalid_work_cannot_change_a_valid_session() {
     ] {
         let dir = fresh();
         let mut reply = offer();
-        if matches!(field, "auth_type" | "supporter_access_expires_at") {
+        if field == "auth_type" || field.to_ascii_lowercase().ends_with("_access_expires_at") {
             reply.1[field] = value;
         } else {
             reply.1["pow_v2"][field] = value;
@@ -386,7 +389,12 @@ fn session_routes_and_proof_headers_are_not_script_controls() {
     let client = with_receipt(&gateway, dir.path());
     assert!(!client.preflight(|| Ok(())).unwrap());
     assert!(send(&client, "/PoW/answer/?query", "").is_err());
+    assert!(send(&client, "/pow/download/answer", "").is_err());
     for header in [
+        "X-Mornye-Download-PoW-Answer-Signature",
+        "X-Mornye-Download-ID",
+        "x-mornye-download-signature",
+        "X-Mornye-Download-PoW-Opt-In",
         "X-Mornye-PoW-Answer-Signature",
         "x-mornye-package-sha256",
         "X-Mornye-Auth-Intent",

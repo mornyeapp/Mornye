@@ -1101,8 +1101,20 @@ class PlatformBridge {
   static Future<Map<String, dynamic>> _invokeDownloadMethod(
     String method,
     DownloadRequestPayload payload,
-  ) {
-    return _invokeMap(method, jsonEncode(payload.toJson()));
+  ) async {
+    final fields = payload.toJson();
+    if (isDesktopPlatform && payload.downloadAction != null) {
+      const window = MethodChannel('com.zarz.mornye/window');
+      try {
+        final conserve = await window
+            .invokeMethod<bool>('conservePower')
+            .timeout(const Duration(milliseconds: 100));
+        if (conserve != false) fields.remove('download_action');
+      } on Exception {
+        fields.remove('download_action');
+      }
+    }
+    return _invokeMap(method, jsonEncode(fields));
   }
 
   static Future<Map<String, dynamic>> downloadByStrategy({

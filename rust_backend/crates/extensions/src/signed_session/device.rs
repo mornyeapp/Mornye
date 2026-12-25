@@ -41,6 +41,7 @@ pub(super) struct Device {
     saved: Mutex<Saved>,
     flight: Mutex<Option<Arc<Flight>>>,
     pub(super) pow_worker: Mutex<Option<std::thread::JoinHandle<()>>>,
+    pub(super) pow_queue: Mutex<super::pow::Queue>,
 }
 
 pub(super) struct Permit<'a>(&'a Device);
@@ -127,6 +128,7 @@ impl Device {
             saved: Mutex::new(saved),
             flight: Mutex::default(),
             pow_worker: Mutex::default(),
+            pow_queue: Mutex::default(),
         })))
     }
 

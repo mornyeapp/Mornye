@@ -112,7 +112,8 @@ impl Backend {
         let lease = Arc::new(
             state
                 .acquire(&request.item_id)
-                .map_err(|error| error.to_string())?,
+                .map_err(|error| error.to_string())?
+                .with_download_action(std::mem::take(&mut request.download_action)),
         );
         lease.check_active().map_err(|error| error.to_string())?;
         let item_id = request.item_id.clone();

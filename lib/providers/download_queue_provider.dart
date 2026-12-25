@@ -656,6 +656,9 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       totalDiscs: track.totalDiscs ?? 0,
       releaseDate: track.releaseDate ?? '',
       itemId: item.id,
+      downloadAction: item.operationSeed == null
+          ? null
+          : '${item.createdAt.millisecondsSinceEpoch}.${item.operationSeed}',
       durationMs: track.duration * 1000,
       source: track.source ?? '',
       genre: genre ?? track.genre ?? '',
@@ -694,6 +697,19 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
               .maxConcurrentDownloads ??
           3,
     );
+  }
+
+  static final _operationRandom = Random.secure();
+
+  String? _newOperationSeed() {
+    try {
+      return List.generate(
+        16,
+        (_) => _operationRandom.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   String _newQueueItemId(Track track, {Set<String>? takenIds}) {
@@ -780,6 +796,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     final id = _newQueueItemId(track, takenIds: takenIds);
     final item = DownloadItem(
       id: id,
+      operationSeed: _newOperationSeed(),
       track: queuedDownloadTrack(track),
       service: _normalizeQueuedService(service),
       createdAt: DateTime.now(),
@@ -821,6 +838,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       newItems.add(
         DownloadItem(
           id: id,
+          operationSeed: _newOperationSeed(),
           track: queuedDownloadTrack(track),
           service: normalizedService,
           createdAt: DateTime.now(),
@@ -892,6 +910,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
         newItems.add(
           DownloadItem(
             id: id,
+            operationSeed: _newOperationSeed(),
             track: queuedDownloadTrack(track),
             service: normalizedService ??= _normalizeQueuedService(service),
             createdAt: DateTime.now(),

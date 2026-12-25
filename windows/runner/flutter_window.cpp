@@ -852,6 +852,10 @@ void FlutterWindow::HandleWindowCall(
     result->Success(flutter::EncodableValue(window_mode_));
   } else if (method == "isFullScreen") {
     result->Success(flutter::EncodableValue(window_mode_ == "fullscreen"));
+  } else if (method == "conservePower") {
+    SYSTEM_POWER_STATUS power{};
+    result->Success(flutter::EncodableValue(
+        !GetSystemPowerStatus(&power) || power.SystemStatusFlag == 1));
   } else if (method == "setWindowMode") {
     result->Success(flutter::EncodableValue(
         SetWindowMode(StringArgument(call.arguments(), "mode"))));

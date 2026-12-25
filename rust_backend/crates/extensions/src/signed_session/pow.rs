@@ -1,4 +1,7 @@
-//! Optional post-session work. Failure must never feed back into V2 authentication.
+//! Optional session and download work. Failure never feeds back into authentication.
+
+mod download;
+pub(super) use download::{Download, host_header, song_initiation};
 
 use super::{
     SignedSessionClient,
@@ -6,7 +9,7 @@ use super::{
     protocol::{self, Record},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
-use mornye_core::cancellation::{CancellationDomain, RequestLease};
+use mornye_core::cancellation::{CancellationDomain, CancellationSignal, RequestLease};
 use mornye_network::HttpRequest;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -29,6 +32,8 @@ struct Health {
     version: String,
     device_verification: u8,
     pow_v2: Capabilities,
+    #[serde(default)]
+    pow_download_v1: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +52,7 @@ struct Capabilities {
 pub(super) struct Policy {
     bits: u8,
     ttl: u64,
+    download: Option<download::Limits>,
 }
 
 impl Policy {
@@ -79,6 +85,7 @@ impl Policy {
             .then_some(Self {
                 bits: p.max_bits,
                 ttl: p.max_ttl_ms,
+                download: download::Limits::parse(health.pow_download_v1),
             })
     }
 }
@@ -99,16 +106,7 @@ struct Challenge {
 #[derive(Deserialize)]
 struct SessionOffer {
     session_id: String,
-    #[serde(default, deserialize_with = "present")]
-    auth_type: bool,
-    #[serde(default, deserialize_with = "present")]
-    supporter_access_expires_at: bool,
     pow_v2: Challenge,
-}
-
-fn present<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<bool, D::Error> {
-    serde::de::IgnoredAny::deserialize(decoder)?;
-    Ok(true)
 }
 
 pub(super) struct Offer {
@@ -117,6 +115,7 @@ pub(super) struct Offer {
     policy: Policy,
     bits: u8,
     expires: Instant,
+    download_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -147,13 +146,29 @@ impl Offer {
         }
         let session: SessionOffer = serde_json::from_slice(body).ok()?;
         let c = session.pow_v2;
-        let lifetime = c.expires_at_ms.checked_sub(c.server_time_ms)?;
         if session.session_id != record.session_id
-            || session.auth_type
-            || session.supporter_access_expires_at
             || session.session_id.is_empty()
             || !session.session_id.bytes().all(|b| b.is_ascii_graphic())
-            || !c.eligible
+        {
+            return None;
+        }
+        Self::validated(c, policy, received, None)
+    }
+
+    fn validated(
+        c: Challenge,
+        policy: Policy,
+        received: Instant,
+        download_id: Option<String>,
+    ) -> Option<Self> {
+        let lifetime = c.expires_at_ms.checked_sub(c.server_time_ms)?;
+        let (bits, ttl) = if download_id.is_some() {
+            let limits = policy.download?;
+            (limits.bits, limits.ttl)
+        } else {
+            (policy.bits, policy.ttl)
+        };
+        if !c.eligible
             || c.v != 1
             || c.alg != ALGORITHM
             || c.op.len() != 32
@@ -162,9 +177,9 @@ impl Offer {
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
             || c.challenge.len() != 32
-            || !(1..=policy.bits).contains(&c.bits)
+            || !(1..=bits).contains(&c.bits)
             || c.server_time_ms == 0
-            || !(1..=policy.ttl).contains(&lifetime)
+            || !(1..=ttl).contains(&lifetime)
         {
             return None;
         }
@@ -174,11 +189,17 @@ impl Offer {
             policy,
             bits: c.bits,
             expires: received + Duration::from_millis(lifetime),
+            download_id,
         })
     }
 
     pub(super) fn solve(&self, check: Check<'_>) -> Option<String> {
-        let deadline = self.expires.min(Instant::now() + MAX_WORK);
+        let budget = if self.download_id.is_some() {
+            Duration::from_millis(50)
+        } else {
+            MAX_WORK
+        };
+        let deadline = self.expires.min(Instant::now() + budget);
         let mut input = [0u8; 32];
         input[..24].copy_from_slice(&self.challenge);
         for counter in 0..262_144u64 {
@@ -212,6 +233,36 @@ pub(super) struct Job {
     offer: Offer,
     record: Record,
     current: Weak<()>,
+}
+
+struct Pending {
+    job: Job,
+    client: Arc<SignedSessionClient>,
+    lease: Option<(Weak<RequestLease>, CancellationSignal)>,
+}
+
+#[derive(Default)]
+pub(super) struct Queue {
+    running: Option<String>,
+    waiting: Option<Pending>,
+}
+
+impl Queue {
+    fn enqueue(&mut self, next: Pending) {
+        if self.running.as_ref() == Some(&next.job.offer.op) {
+            return;
+        }
+        // A session offer may displace a waiting song, never the reverse.
+        if self.waiting.is_none()
+            || (next.job.offer.download_id.is_none()
+                && self
+                    .waiting
+                    .as_ref()
+                    .is_some_and(|p| p.job.offer.download_id.is_some()))
+        {
+            self.waiting = Some(next);
+        }
+    }
 }
 
 impl Job {
@@ -250,27 +301,57 @@ impl Job {
         check: Check<'_>,
     ) {
         let Some(device) = &client.device else { return };
-        // Never queue optional work behind another provider or block the download.
         let Ok(mut worker) = device.pow_worker.try_lock() else {
             return;
         };
-        if worker.as_ref().is_some_and(|thread| !thread.is_finished())
-            || client.check(check).is_err()
-            || Instant::now() >= self.offer.expires
-        {
+        if client.check(check).is_err() || Instant::now() >= self.offer.expires {
             return;
         }
         let lease = lease
             .filter(|lease| lease.domain() == CancellationDomain::Download)
-            .map(Arc::downgrade);
-        let owner = client.clone();
+            .map(|lease| (Arc::downgrade(lease), lease.cancellation_signal()));
+        let pending = Pending {
+            job: self,
+            client: client.clone(),
+            lease,
+        };
+        let Ok(mut queue) = device.pow_queue.lock() else {
+            return;
+        };
+        if queue.running.is_some() {
+            queue.enqueue(pending);
+            return;
+        }
+        queue.running = Some(pending.job.offer.op.clone());
+        let device = device.clone();
         *worker = std::thread::Builder::new()
             .name("session-check".into())
-            .spawn(move || self.run(&owner, lease))
+            .spawn(move || {
+                let mut next = pending;
+                loop {
+                    next.job.run(&next.client, next.lease);
+                    let Ok(mut queue) = device.pow_queue.lock() else {
+                        return;
+                    };
+                    let Some(job) = queue.waiting.take() else {
+                        queue.running = None;
+                        return;
+                    };
+                    queue.running = Some(job.job.offer.op.clone());
+                    next = job;
+                }
+            })
             .ok();
+        if worker.is_none() {
+            queue.running = None;
+        }
     }
 
-    fn run(self, client: &SignedSessionClient, lease: Option<Weak<RequestLease>>) {
+    fn run(
+        self,
+        client: &SignedSessionClient,
+        lease: Option<(Weak<RequestLease>, CancellationSignal)>,
+    ) {
         let (Some(device), Some(package)) = (&client.device, &client.package) else {
             return;
         };
@@ -278,21 +359,32 @@ impl Job {
         let visible = RefCell::new(None);
         let valid = || {
             client.registry.check()?;
-            if let Some(lease) = &lease {
-                lease
-                    .upgrade()
-                    .ok_or("download finished")?
-                    .check_active()
-                    .map_err(|err| err.to_string())?;
+            if let Some((lease, signal)) = &lease {
+                if signal.is_cancelled() {
+                    return Err("download cancelled".into());
+                }
+                if let Some(active) = lease.upgrade() {
+                    active.check_active().map_err(|err| err.to_string())?;
+                } else if self.offer.download_id.is_none() {
+                    return Err("download finished".into());
+                }
             }
             if self.current.strong_count() == 0 || Instant::now() >= self.offer.expires {
                 return Err("optional work expired".into());
             }
-            if started.elapsed() >= Duration::from_secs(1) && visible.borrow().is_none() {
+            if self.offer.download_id.is_none()
+                && started.elapsed() >= Duration::from_secs(1)
+                && visible.borrow().is_none()
+            {
                 *visible.borrow_mut() = client.registry.progress.checking_session(&client.id).ok();
             }
             Ok(())
         };
+        if !device.catalog.permits_answer(package, self.offer.policy)
+            || !self.record.usable(client.registry.auth.now())
+        {
+            return;
+        }
         let Some(body) = self.offer.solve(&valid) else {
             return;
         };
@@ -316,9 +408,10 @@ impl Job {
         }
     }
 
-    // Only a lost response is ambiguous. A rejection is final even on 429/503.
+    // Download answers also permit a single retry on server errors.
     fn submit(&self, client: &SignedSessionClient, body: &str, check: Check<'_>) -> Option<bool> {
-        let Ok(request) = client.pow_request(&self.record, body) else {
+        let Ok(request) = client.pow_request(&self.record, body, self.offer.download_id.as_deref())
+        else {
             return Some(false);
         };
         let timeout = self
@@ -335,6 +428,9 @@ impl Job {
             Err(err) if err.contains("redirect") => return Some(false),
             Err(_) => return None,
         };
+        if self.offer.download_id.is_some() && (500..600).contains(&stream.response.status) {
+            return None;
+        }
         if stream.response.status != 200 {
             return Some(false);
         }
@@ -383,16 +479,40 @@ impl SignedSessionClient {
         headers.insert("x-mornye-auth-intent".into(), "free".into());
         headers.insert("x-mornye-pow-opt-in".into(), "1".into());
         headers.insert("x-mornye-package-sha256".into(), digest.clone());
+        if policy.download.is_some() {
+            let opt = device.sign(&[
+                "MORNYE-V2-DOWNLOAD-POW-OPT-1",
+                &scope.origin,
+                &scope.base_path,
+                &scope.namespace,
+                "free",
+                digest,
+                &signature,
+            ]);
+            headers.insert("x-mornye-download-pow-opt-in".into(), "1".into());
+            headers.insert("x-mornye-download-pow-opt-signature".into(), opt);
+        }
         headers.insert("x-mornye-pow-opt-signature".into(), signature);
         Some(policy)
     }
 
-    fn pow_request(&self, record: &Record, body: &str) -> Result<HttpRequest, String> {
+    fn pow_request(
+        &self,
+        record: &Record,
+        body: &str,
+        download_id: Option<&str>,
+    ) -> Result<HttpRequest, String> {
         let device = self.device.as_ref().ok_or("missing device")?;
         let package = self.package.as_ref().ok_or("missing package")?;
         let scope = &device.catalog.scope;
-        let url = protocol::endpoint(&self.config, ANSWER)?;
-        if !scope.contains(&url) || url != format!("{}/v2/pow/answer", scope.origin) {
+        let path = if download_id.is_some() {
+            download::ANSWER
+        } else {
+            ANSWER
+        };
+        let url = protocol::endpoint(&self.config, path)?;
+        if !scope.contains(&url) || url != format!("{}/v2{path}", scope.origin) || body.len() > 512
+        {
             return Err("invalid proof target".into());
         }
         let mut headers = protocol::signed_headers(
@@ -410,18 +530,27 @@ impl SignedSessionClient {
                 .map(String::as_str)
                 .ok_or("missing signed field")
         };
-        let proof = device.sign(&[
-            "MORNYE-V2-POW-ANSWER-1",
+        let mut fields = vec![
+            if download_id.is_some() {
+                "MORNYE-V2-DOWNLOAD-POW-ANSWER-1"
+            } else {
+                "MORNYE-V2-POW-ANSWER-1"
+            },
             &scope.origin,
             &scope.base_path,
             &scope.namespace,
             &record.session_id,
             &package.sha256,
-            field("Timestamp")?,
-            field("Nonce")?,
-            field("Body-SHA256")?,
-        ]);
-        headers.insert("X-Mornye-PoW-Answer-Signature".into(), proof);
+        ];
+        fields.extend(download_id);
+        fields.extend([field("Timestamp")?, field("Nonce")?, field("Body-SHA256")?]);
+        let proof = device.sign(&fields);
+        if let Some(cid) = download_id {
+            headers.insert(download::ID.into(), cid.into());
+            headers.insert("X-Mornye-Download-PoW-Answer-Signature".into(), proof);
+        } else {
+            headers.insert("X-Mornye-PoW-Answer-Signature".into(), proof);
+        }
         headers.insert("Content-Type".into(), "application/json".into());
         Ok(HttpRequest {
             method: "POST".into(),

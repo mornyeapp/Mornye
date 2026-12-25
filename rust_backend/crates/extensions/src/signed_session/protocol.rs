@@ -193,14 +193,15 @@ pub(super) fn object_fields(
     booleans: &[&str],
     integers: &[&str],
 ) -> Result<serde_json::Map<String, Value>, String> {
-    typed_fields(bytes, strings, booleans, integers, &[])
+    typed_fields(bytes, strings, booleans, integers, &[], |_| {})
 }
 
 pub(super) fn session_fields(
     bytes: &[u8],
     strings: &[&str],
+    inspect: impl FnMut(&str),
 ) -> Result<serde_json::Map<String, Value>, String> {
-    typed_fields(bytes, strings, &[], &[], &["capabilities"])
+    typed_fields(bytes, strings, &[], &[], &["capabilities"], inspect)
 }
 
 fn typed_fields(
@@ -209,9 +210,10 @@ fn typed_fields(
     booleans: &[&str],
     integers: &[&str],
     lists: &[&str],
+    inspect: impl FnMut(&str),
 ) -> Result<serde_json::Map<String, Value>, String> {
-    struct Fields<'a>([&'a [&'a str]; 4]);
-    impl<'de> serde::de::Visitor<'de> for Fields<'_> {
+    struct Fields<'a, F>([&'a [&'a str]; 4], F);
+    impl<'de, F: FnMut(&str)> serde::de::Visitor<'de> for Fields<'_, F> {
         type Value = serde_json::Map<String, Value>;
         fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             formatter.write_str("a signed session object")
@@ -220,12 +222,13 @@ fn typed_fields(
             Ok(serde_json::Map::new())
         }
         fn visit_map<A: serde::de::MapAccess<'de>>(
-            self,
+            mut self,
             mut map: A,
         ) -> Result<Self::Value, A::Error> {
             let mut result = serde_json::Map::new();
             while let Some(key) = map.next_key::<String>()? {
                 let key = key.to_ascii_lowercase();
+                (self.1)(&key);
                 let Some(kind) = self
                     .0
                     .iter()
@@ -267,7 +270,7 @@ fn typed_fields(
     let mut decoder = serde_json::Deserializer::from_slice(bytes);
     let result = serde::Deserializer::deserialize_any(
         &mut decoder,
-        Fields([strings, booleans, integers, lists]),
+        Fields([strings, booleans, integers, lists], inspect),
     )
     .map_err(|error| error.to_string())?;
     decoder.end().map_err(|error| error.to_string())?;
@@ -300,6 +303,9 @@ pub struct Record {
     pub refresh_after: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capabilities: Vec<String>,
+    // Local record of the negotiated package, never populated from wire fields.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub download_pow_package: String,
     #[serde(
         default,
         skip_serializing_if = "String::is_empty",
@@ -338,6 +344,7 @@ impl Record {
             bytes,
             &[
                 "install_id",
+                "download_pow_package",
                 "session_id",
                 "session_secret",
                 "expires_at",
@@ -347,6 +354,7 @@ impl Record {
                 "app_version",
                 "platform",
             ],
+            |_| {},
         )?))
         .map_err(|error| error.to_string())
     }
@@ -377,6 +385,7 @@ impl Record {
         self.expires_at.clear();
         self.refresh_after.clear();
         self.capabilities.clear();
+        self.download_pow_package.clear();
     }
 
     pub fn normalize_scope(&mut self, config: &SignedSession) -> bool {
@@ -618,10 +627,22 @@ pub fn provider_delay(seconds: i64, attempt: u32) -> Duration {
 
 pub fn response_value(response: HttpResponse, contract: &ErrorContract, now: i128) -> Value {
     let retry = retry_seconds(&response, contract, now);
+    let headers = response
+        .headers
+        .into_iter()
+        .filter(|(key, _)| !super::pow::host_header(key))
+        .map(|(key, values)| {
+            let value = if values.len() == 1 {
+                json!(values[0])
+            } else {
+                json!(values)
+            };
+            (key, value)
+        })
+        .collect::<BTreeMap<_, _>>();
     let mut result = json!({"statusCode":response.status,"status":response.status,"ok":(200..300).contains(&response.status),
-        "url":response.url,"body":crate::host::decode_go_utf8(&response.body),"headers":response.headers.into_iter().map(|(key, values)| {
-            let value = if values.len() == 1 { json!(values[0]) } else { json!(values) }; (key,value)
-        }).collect::<BTreeMap<_,_>>(),"retryAfterSeconds":retry});
+        "url":response.url,"body":crate::host::decode_go_utf8(&response.body),
+        "headers":headers,"retryAfterSeconds":retry});
     if !contract.code.is_empty() || !contract.origin.is_empty() || !contract.action.is_empty() {
         for (key, value) in [
             ("error", json!(contract.error)),

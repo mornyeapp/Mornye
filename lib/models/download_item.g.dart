@@ -8,6 +8,7 @@ part of 'download_item.dart';
 
 DownloadItem _$DownloadItemFromJson(Map<String, dynamic> json) => DownloadItem(
   id: json['id'] as String,
+  operationSeed: json['operationSeed'] as String?,
   track: Track.fromJson(json['track'] as Map<String, dynamic>),
   service: json['service'] as String,
   status:
@@ -34,6 +35,7 @@ DownloadItem _$DownloadItemFromJson(Map<String, dynamic> json) => DownloadItem(
 Map<String, dynamic> _$DownloadItemToJson(DownloadItem instance) =>
     <String, dynamic>{
       'id': instance.id,
+      'operationSeed': ?instance.operationSeed,
       'track': instance.track,
       'service': instance.service,
       'status': _$DownloadStatusEnumMap[instance.status]!,

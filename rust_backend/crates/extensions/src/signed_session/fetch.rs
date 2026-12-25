@@ -51,12 +51,15 @@ impl SignedSessionClient {
         lease: Option<&Arc<mornye_core::cancellation::RequestLease>>,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<Value, String> {
-        self.authorize(&check)?;
+        let advertised = self.authorize(&check)?;
         let method = method.trim().to_uppercase();
         let route = path.split('?').next().unwrap_or_default();
         if self.device.is_some() {
             let endpoints = &self.config.endpoints;
-            if route.trim_matches('/').eq_ignore_ascii_case("pow/answer")
+            if route
+                .trim_matches('/')
+                .to_ascii_lowercase()
+                .starts_with("pow/")
                 || !route.starts_with('/')
                 || route.contains("//")
                 || route.contains("..")
@@ -106,8 +109,9 @@ impl SignedSessionClient {
             let _ = self.refresh(&check);
             self.check(&check)?;
         }
+        let mut download = None;
         {
-            let state = self.scope.lock().expect("signed session coordinator lock");
+            let mut state = self.scope.lock().expect("signed session coordinator lock");
             if !ticketed && record.refresh_due(&self.config, self.registry.auth.now()) {
                 record = self.load()?;
             }
@@ -122,6 +126,12 @@ impl SignedSessionClient {
                 if !record.usable(self.registry.auth.now()) || state.blocked(&record) {
                     return Err("gateway did not issue a usable session".into());
                 }
+            } else if ticketed
+                && path == route
+                && super::pow::song_initiation(&method, route)
+                && !headers.keys().any(|k| k.eq_ignore_ascii_case("range"))
+            {
+                download = self.download_binding(&mut state, &record, advertised, lease);
             }
         }
         let mut request_headers = std::borrow::Cow::Borrowed(headers);
@@ -148,6 +158,7 @@ impl SignedSessionClient {
                 path,
                 body,
                 &request_headers,
+                download.as_ref(),
                 timeout,
                 &check,
             );
@@ -159,6 +170,9 @@ impl SignedSessionClient {
                 }
                 other => other?,
             };
+            if let Some(binding) = &download {
+                binding.accept(self, &response, &record, lease, &check);
+            }
             if mint
                 && response.status == 200
                 && let Some(id) = ticket_id(&response.body)
@@ -223,6 +237,7 @@ impl SignedSessionClient {
                     &self.config.endpoints.tickets,
                     &saved.body,
                     &BTreeMap::new(),
+                    None,
                     saved.timeout,
                     &check,
                 )?;

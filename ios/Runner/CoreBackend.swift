@@ -221,9 +221,20 @@ final class RustCoreBackend: CoreBackend {
         return try execution.run(block: block)
     }
 
+    private func powerAwareDownload(_ request: String) -> String {
+        let info = ProcessInfo.processInfo
+        guard info.isLowPowerModeEnabled || info.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue,
+              var fields = try? JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String: Any],
+              fields.removeValue(forKey: "download_action") != nil,
+              let data = try? JSONSerialization.data(withJSONObject: fields) else { return request }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     func downloadByStrategy(requestJson: String) throws -> String {
         let current = try owner()
-        return try withFFmpegCommands(current) { try current.downloadByStrategy(requestJson: requestJson) }
+        return try withFFmpegCommands(current) {
+            try current.downloadByStrategy(requestJson: powerAwareDownload(requestJson))
+        }
     }
 
     func runPostProcessing(inputJson: String, metadataJson: String) throws -> String {
@@ -822,7 +833,7 @@ final class RustCoreBackend: CoreBackend {
                 throw NSError(domain: "CoreBackend", code: 1, userInfo: [NSLocalizedDescriptionKey: "Download request must be a JSON string"])
             }
             return try withFFmpegCommands(current) {
-                return try current.downloadByStrategy(requestJson: request)
+                return try current.downloadByStrategy(requestJson: powerAwareDownload(request))
             }
         case "getAllDownloadProgress": return try current.environment().downloadState().allProgress()
         case "cleanupConnections": try current.environment().cleanupConnections(); return nil

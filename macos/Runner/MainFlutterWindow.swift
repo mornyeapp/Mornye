@@ -515,6 +515,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         result(nil)
       case "isFullScreen":
         result(self.styleMask.contains(.fullScreen))
+      case "conservePower":
+        let info = ProcessInfo.processInfo
+        result(info.isLowPowerModeEnabled || info.thermalState == .serious || info.thermalState == .critical)
       case "getWindowMode":
         result(self.windowMode)
       case "setWindowMode":

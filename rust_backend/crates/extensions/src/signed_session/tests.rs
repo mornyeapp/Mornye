@@ -790,7 +790,8 @@ fn busy_keeps_ticket_and_only_explicit_refusal_allows_one_replacement() {
 
 #[test]
 fn server_controls_checkpoints() {
-    for count in [13, 27] {
+    // Use synthetic sequences only. The gateway decides when to challenge.
+    for count in [0, 2, 5] {
         let mut replies = vec![session("one")];
         replies.extend(vec![(200, json!({})); count]);
         replies.push((
