@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show compute, mapEquals;
+import 'package:flutter/foundation.dart' show compute, mapEquals, mergeSort;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:mornye/models/library_collections.dart';
@@ -107,6 +107,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
   void _invalidatePlaylistPickerSummaries() {
     if (!ref.mounted) return;
     ref.invalidate(libraryPlaylistPickerSummariesProvider);
+    ref.invalidate(playlistPocketSongsProvider);
   }
 
   @override
@@ -775,22 +776,43 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
   Future<int> removeTracksFromPlaylist(
     String playlistId,
     Iterable<String> trackKeys,
-  ) {
+  ) async => (await takeTracksOutOfPlaylist(playlistId, trackKeys)).count;
+
+  /// Removes [trackKeys], with [everyPosition] each place a song has, and
+  /// returns them as they were for [putTracksBackInPlaylist].
+  Future<TakenPlaylistTracks> takeTracksOutOfPlaylist(
+    String playlistId,
+    Iterable<String> trackKeys, {
+    bool everyPosition = false,
+  }) {
     final selected = trackKeys.toSet();
     return _mutate(() async {
       var playlist = state.playlistById(playlistId);
       if (playlist == null || !selected.any(playlist.containsTrackKey)) {
-        return 0;
+        return TakenPlaylistTracks.none;
       }
       // The remaining songs give the playlist its cover, so load them first.
       if (!playlist.tracksLoaded) {
         await ensurePlaylistLoaded(playlistId);
-        if (!ref.mounted) return 0;
+        if (!ref.mounted) return TakenPlaylistTracks.none;
         playlist = state.playlistById(playlistId);
-        if (playlist == null) return 0;
+        if (playlist == null) return TakenPlaylistTracks.none;
       }
-      final keys = selected.where(playlist.containsTrackKey).toSet();
-      if (keys.isEmpty) return 0;
+      final keys = everyPosition
+          ? {
+              for (final key in playlist.trackKeys)
+                if (selected.contains(playlistEntrySongKey(key))) key,
+            }
+          : selected.where(playlist.containsTrackKey).toSet();
+      if (keys.isEmpty) return TakenPlaylistTracks.none;
+      final taken = TakenPlaylistTracks(
+        count: keys.length,
+        entries: [
+          for (final entry in playlist.tracks)
+            if (keys.contains(entry.key)) entry,
+        ],
+        order: [for (final entry in playlist.tracks) entry.key],
+      );
 
       final now = DateTime.now();
       await _db.deletePlaylistTracks(
@@ -798,7 +820,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
         trackKeys: keys.toList(growable: false),
         playlistUpdatedAt: now.toIso8601String(),
       );
-      if (!ref.mounted) return 0;
+      if (!ref.mounted) return taken;
       final nextAllKeys = Set<String>.of(state.allPlaylistTrackKeysView);
       for (final key in keys) {
         final keptElsewhere = state.playlists.any(
@@ -833,8 +855,77 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
         );
       }, allPlaylistTrackKeys: nextAllKeys);
       _invalidatePlaylistPickerSummaries();
-      return keys.length;
+      return taken;
     });
+  }
+
+  /// Puts songs from [takeTracksOutOfPlaylist] back where they were.
+  Future<int> putTracksBackInPlaylist(
+    String playlistId,
+    TakenPlaylistTracks taken,
+  ) async {
+    final count = await _mutate(() async {
+      final playlist = state.playlistById(playlistId);
+      if (playlist == null) return 0;
+      final entries = [
+        for (final entry in taken.entries)
+          if (!playlist.containsTrackKey(entry.key)) entry,
+      ];
+      if (entries.isEmpty) return 0;
+      final now = DateTime.now();
+      await _db.upsertPlaylistTracksBatch(
+        playlistId: playlistId,
+        playlistUpdatedAt: now.toIso8601String(),
+        tracks: [
+          for (final entry in entries)
+            {
+              'track_key': entry.key,
+              'track_json': jsonEncode(entry.track.toJson()),
+              'added_at': entry.addedAt.toIso8601String(),
+            },
+        ],
+      );
+      if (!ref.mounted) return 0;
+      final keys = [for (final entry in entries) entry.key];
+      final changed = _replacePlaylistById(
+        playlistId,
+        (current) {
+          final nextKeys = Set<String>.of(current.trackKeys)..addAll(keys);
+          if (!current.tracksLoaded && current.trackKeys.isNotEmpty) {
+            return current.copyWith(
+              updatedAt: now,
+              tracksLoaded: false,
+              trackKeys: nextKeys,
+            );
+          }
+          final tracks = [...current.tracks, ...entries];
+          // Stable: of one stamp the last written comes last, as it reads.
+          mergeSort(tracks, compare: (a, b) => a.addedAt.compareTo(b.addedAt));
+          return current.copyWith(
+            tracks: tracks,
+            tracksLoaded: true,
+            trackKeys: nextKeys,
+            updatedAt: now,
+          );
+        },
+        allPlaylistTrackKeys: Set<String>.of(state.allPlaylistTrackKeysView)
+          ..addAll(keys),
+      );
+      if (changed) _invalidatePlaylistPickerSummaries();
+      return changed ? entries.length : 0;
+    });
+    if (count == 0 || !ref.mounted) return count;
+    // Songs added together share a stamp, which cannot tell their order.
+    final playlist = state.playlistById(playlistId);
+    if (playlist == null || !playlist.tracksLoaded) return count;
+    final known = taken.order.toSet();
+    await reorderPlaylistTracks(playlistId, [
+      for (final key in taken.order)
+        if (playlist.containsTrackKey(key)) key,
+      for (final entry in playlist.tracks)
+        if (!known.contains(entry.key)) entry.key,
+    ]);
+    return count;
   }
 
   /// Puts the playlist in [orderedKeys] order, which must name every track
@@ -1158,3 +1249,12 @@ final libraryPlaylistPickerSummariesProvider = FutureProvider.autoDispose
       await db.migrateFromSharedPreferences();
       return db.loadPlaylistPickerSummaries(request.trackKeys);
     });
+
+/// The songs whose covers stick out of each playlist's pocket. A failed read
+/// leaves the pockets closed, so it is not retried.
+final playlistPocketSongsProvider =
+    FutureProvider.autoDispose<Map<String, PlaylistPocketSongs>>((ref) async {
+      final db = LibraryCollectionsDatabase.instance;
+      await db.migrateFromSharedPreferences();
+      return db.loadPlaylistPocketSongs();
+    }, retry: (_, _) => null);

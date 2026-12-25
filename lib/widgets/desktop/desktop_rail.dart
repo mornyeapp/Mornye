@@ -22,9 +22,6 @@ const double _rowExtent = _rowHeight + 2;
 const double _glyphLabelStart = 56;
 const double _pictureLabelStart = 64;
 
-/// A playlist's cover in the rail.
-const double _coverSize = 44;
-
 /// The room of a label that starts at [start], in the expanded rail.
 double _labelWidth(double start) =>
     desktopSidebarWidth - (_panelMargin + _rowInset) * 2 - start - 16;
@@ -291,6 +288,9 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
                 ],
               ),
               primaryHeight: primary.length * _rowExtent,
+              newPlaylist: playlists == null
+                  ? null
+                  : _RailNewPlaylist(rail: rail),
               playlists: playlists,
               bottom: group(bottom),
               bottomHeight: bottom.length * _rowExtent,
@@ -346,6 +346,7 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
     required Widget header,
     required Widget primary,
     required double primaryHeight,
+    required Widget? newPlaylist,
     required Widget? playlists,
     required Widget bottom,
     required double bottomHeight,
@@ -364,6 +365,7 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
         else
           header,
         if (fits) primary,
+        ?newPlaylist,
         Expanded(
           child: fits && playlists == null
               ? const SizedBox.shrink()
@@ -933,20 +935,12 @@ class _RailPlaylistRowState extends State<_RailPlaylistRow>
       selected: widget.selected,
       onTap: widget.onTap,
       onHover: (hovered) => setState(() => _hovered = hovered),
-      leading: ExcludeSemantics(
-        // A page like the destinations, not one more playlist without
-        // a cover.
-        child: playlist == null
-            ? const AppIcon(Icons.grid_view)
-            // The pointer rounds it, as playing does.
-            : PlaylistRingCover(
-                size: _coverSize,
-                radius: 14,
-                round: _hovered || widget.playing,
-                playing: widget.playing,
-                child: PlaylistCover(playlist: playlist, size: _coverSize),
-              ),
-      ),
+      leading: playlist == null
+          // A page like the destinations, not one more playlist without a
+          // cover.
+          ? const ExcludeSemantics(child: AppIcon(Icons.grid_view))
+          // Its pocket lies over the row, which would cut it as it grows.
+          : const SizedBox.shrink(),
     );
     return Focus(
       canRequestFocus: false,
@@ -960,16 +954,213 @@ class _RailPlaylistRowState extends State<_RailPlaylistRow>
         onContextMenu: widget.onContextMenu,
         child: playlist == null
             ? row
-            : PlaylistDropTarget(
+            : PlaylistDropTarget.builder(
                 playlist: playlist,
-                radius: _rowHeight / 2,
-                inset: const EdgeInsets.symmetric(
-                  horizontal: _rowInset,
-                  vertical: (_rowExtent - _rowHeight) / 2,
+                builder: (context, over) => _RailPocket(
+                  over: over,
+                  playing: widget.playing,
+                  row: row,
+                  child: Consumer(
+                    builder: (context, ref, _) => LibraryPocket(
+                      songs: watchPocketSongs(ref, playlist.id),
+                      over: over,
+                      near: _hovered,
+                      front: PlaylistCover(
+                        playlist: playlist,
+                        size: _RailPocket._side,
+                      ),
+                    ),
+                  ),
                 ),
-                child: row,
               ),
       ),
+    );
+  }
+}
+
+/// The pocket at the start of a playlist's [row], which grows under songs
+/// held [over] it.
+class _RailPocket extends StatelessWidget {
+  const _RailPocket({
+    required this.over,
+    this.playing = false,
+    required this.row,
+    required this.child,
+  });
+
+  final bool over;
+  final bool playing;
+  final Widget row;
+  final Widget child;
+
+  static const double _side = 40;
+
+  @override
+  Widget build(BuildContext context) {
+    const still = AppMotionSpec(Duration.zero, Curves.linear);
+    final move = AppMotion.spatialFast(context, still);
+    final fade = AppMotion.effectsFast(context, still);
+    final scheme = Theme.of(context).colorScheme;
+    return Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          left: _rowInset,
+          right: _rowInset,
+          child: AnimatedOpacity(
+            opacity: over ? 1 : 0,
+            duration: fade.duration,
+            curve: fade.curve,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: const StadiumBorder(),
+                color: scheme.primary.withValues(alpha: 0.12),
+              ),
+            ),
+          ),
+        ),
+        row,
+        PositionedDirectional(
+          start: _rowInset + (_rowHeight - _side) / 2,
+          bottom: (_rowExtent - _side * (1 + pocketHeadroom)) / 2,
+          width: _side,
+          height: _side,
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: AnimatedScale(
+                scale: over ? 1.3 : 1,
+                alignment: Alignment.bottomCenter,
+                duration: move.duration,
+                curve: move.curve,
+                child: Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    child,
+                    PositionedDirectional(
+                      end: -4,
+                      bottom: -3,
+                      child: AnimatedScale(
+                        scale: playing ? 1 : 0,
+                        duration: move.duration,
+                        curve: move.curve,
+                        child: AnimatedOpacity(
+                          key: const ValueKey('desktop-rail-playing'),
+                          opacity: playing ? 1 : 0,
+                          duration: fade.duration,
+                          curve: fade.curve,
+                          child: DecoratedBox(
+                            decoration: ShapeDecoration(
+                              shape: CircleBorder(
+                                side: BorderSide(
+                                  color: scheme.surfaceContainer,
+                                  width: 2,
+                                  strokeAlign: BorderSide.strokeAlignOutside,
+                                ),
+                              ),
+                              color: scheme.primary,
+                            ),
+                            child: SizedBox.square(
+                              dimension: 18,
+                              child: AppIcon(
+                                Icons.graphic_eq,
+                                size: 13,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A new playlist for songs under the pointer, over the user's own while
+/// they are on their way.
+class _RailNewPlaylist extends ConsumerStatefulWidget {
+  const _RailNewPlaylist({required this.rail});
+
+  final _RailState rail;
+
+  @override
+  ConsumerState<_RailNewPlaylist> createState() => _RailNewPlaylistState();
+}
+
+class _RailNewPlaylistState extends ConsumerState<_RailNewPlaylist> {
+  final _songs = SongDragSource.dragging;
+  late bool _shown = _songs.value;
+  Timer? _leave;
+
+  @override
+  void initState() {
+    super.initState();
+    _songs.addListener(_follow);
+  }
+
+  @override
+  void dispose() {
+    _songs.removeListener(_follow);
+    _leave?.cancel();
+    super.dispose();
+  }
+
+  void _follow() {
+    _leave?.cancel();
+    if (_songs.value) {
+      setState(() => _shown = true);
+      return;
+    }
+    // The rows stay under the pointer while a pocket takes the songs in.
+    _leave = Timer(
+      const Duration(milliseconds: 900),
+      () => setState(() => _shown = false),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rail = widget.rail;
+    final motion = AppMotion.surface(context);
+    final label = context.l10n.playlistPocketNew;
+    Widget row() => DragTarget<SongDrag<Object?>>(
+      key: const ValueKey('desktop-rail-new-playlist'),
+      onAcceptWithDetails: (details) =>
+          dropSongsOnNewPlaylist(context, ref, details.data),
+      builder: (context, over, _) => SizedBox(
+        height: _rowExtent,
+        child: _RailPocket(
+          over: over.isNotEmpty,
+          row: _RailRow(
+            rail: rail,
+            label: label,
+            tooltip: label,
+            semanticLabel: label,
+            selected: false,
+            onTap: () {},
+            leading: const SizedBox.shrink(),
+          ),
+          child: LibraryPocket(
+            songs: const [],
+            over: over.isNotEmpty,
+            front: const NewPocketFront(side: _RailPocket._side),
+          ),
+        ),
+      ),
+    );
+    return AnimatedSize(
+      duration: motion.duration,
+      curve: motion.curve,
+      alignment: Alignment.bottomCenter,
+      child: _shown ? row() : const SizedBox(width: double.infinity),
     );
   }
 }

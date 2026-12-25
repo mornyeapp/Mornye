@@ -4467,6 +4467,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "Nouvelle playlist",
+  "playlistPocketFind": "Rechercher une playlist",
+  "playlistPocketFindOrName": "Rechercher ou nommer une playlist",
+  "playlistPocketHeld": "{held} sur {total} déjà dedans",
+  "playlistSourceEmpty": "Vide",
+  "playlistSourceRules": "Avec des règles",
+  "playlistSourceFolder": "Un dossier",
+  "playlistSourceFile": "Un fichier",
+  "playlistSourceMoreFolders": "Plus de dossiers",
   "collectionNoPlaylistsYet": "Aucune playlist pour le moment",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"

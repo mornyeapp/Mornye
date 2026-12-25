@@ -41,6 +41,13 @@ Iterable<String> playlistImportKeys(Iterable<Track> tracks) sync* {
   }
 }
 
+final _occurrencePrefix = RegExp(r'^occurrence:\d+:');
+
+/// The key of the song behind a playlist entry's [key], whichever of its
+/// repeated positions the entry is.
+String playlistEntrySongKey(String key) =>
+    key.replaceFirst(_occurrencePrefix, '');
+
 String collectionArtistId(String value) {
   final colonIndex = value.indexOf(':');
   if (colonIndex <= 0 || colonIndex == value.length - 1) {
@@ -231,6 +238,10 @@ class PlaylistPickerSummary {
   final int trackCount;
   final bool containsAllRequestedTracks;
 
+  /// How many of the requested songs it holds.
+  final int heldTrackCount;
+  final DateTime? createdAt;
+
   const PlaylistPickerSummary({
     required this.id,
     required this.name,
@@ -238,7 +249,35 @@ class PlaylistPickerSummary {
     this.previewCover,
     required this.trackCount,
     required this.containsAllRequestedTracks,
+    this.heldTrackCount = 0,
+    this.createdAt,
   });
+}
+
+/// What a playlist drawn as a pocket shows over its front.
+class PlaylistPocketSongs {
+  const PlaylistPocketSongs({required this.newest, this.lastAdded});
+
+  /// The songs added last, the newest first.
+  final List<Track> newest;
+  final DateTime? lastAdded;
+}
+
+/// Songs taken out of a playlist, with what puts them back in their places.
+class TakenPlaylistTracks {
+  const TakenPlaylistTracks({
+    required this.count,
+    this.entries = const [],
+    this.order = const [],
+  });
+
+  static const none = TakenPlaylistTracks(count: 0);
+
+  final int count;
+  final List<CollectionTrackEntry> entries;
+
+  /// The keys of the whole playlist as it was.
+  final List<String> order;
 }
 
 class PlaylistPickerSummaryRequest {

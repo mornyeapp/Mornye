@@ -4326,7 +4326,16 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
-  "collectionNoPlaylistsYet": "No playlists yet",
+  "playlistPocketNew": "新しいプレイリスト",
+  "playlistPocketFind": "プレイリストを検索",
+  "playlistPocketFindOrName": "検索または新しい名前を入力",
+  "playlistPocketHeld": "{total}曲中{held}曲が追加済み",
+  "playlistSourceEmpty": "空",
+  "playlistSourceRules": "ルールから",
+  "playlistSourceFolder": "フォルダー",
+  "playlistSourceFile": "ファイル",
+  "playlistSourceMoreFolders": "その他のフォルダー",
+  "collectionNoPlaylistsYet": "プレイリストはまだありません",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"
   },

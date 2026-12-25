@@ -4637,6 +4637,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "Danh sách phát mới",
+  "playlistPocketFind": "Tìm danh sách phát",
+  "playlistPocketFindOrName": "Tìm hoặc đặt tên danh sách phát",
+  "playlistPocketHeld": "Đã có {held} trên {total}",
+  "playlistSourceEmpty": "Trống",
+  "playlistSourceRules": "Theo quy tắc",
+  "playlistSourceFolder": "Thư mục",
+  "playlistSourceFile": "Tệp",
+  "playlistSourceMoreFolders": "Thư mục khác",
   "collectionNoPlaylistsYet": "Chưa có danh sách phát nào",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"

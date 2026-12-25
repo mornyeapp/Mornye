@@ -6692,6 +6692,50 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "New playlist",
+  "@playlistPocketNew": {
+    "description": "Add to playlist and the Playlists page: the tile that makes a playlist, and the title of the page that names it"
+  },
+  "playlistPocketFind": "Find a playlist",
+  "@playlistPocketFind": {
+    "description": "Add to playlist: placeholder and tooltip of the search among the playlists"
+  },
+  "playlistPocketFindOrName": "Find or name a playlist",
+  "@playlistPocketFindOrName": {
+    "description": "Add to playlist on a computer: placeholder of the field that finds a playlist and names a new one"
+  },
+  "playlistPocketHeld": "{held} of {total} in it",
+  "@playlistPocketHeld": {
+    "description": "Add to playlist: line under a playlist that already holds some of the chosen songs",
+    "placeholders": {
+      "held": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSourceEmpty": "Empty",
+  "@playlistSourceEmpty": {
+    "description": "New playlist: chip, the playlist starts without songs"
+  },
+  "playlistSourceRules": "From rules",
+  "@playlistSourceRules": {
+    "description": "New playlist: chip, a smart playlist that fills itself by rules"
+  },
+  "playlistSourceFolder": "A folder",
+  "@playlistSourceFolder": {
+    "description": "New playlist: chip, the playlist is made of a folder of the library"
+  },
+  "playlistSourceFile": "A file",
+  "@playlistSourceFile": {
+    "description": "New playlist: chip, the playlist is read from an M3U or similar file"
+  },
+  "playlistSourceMoreFolders": "More folders",
+  "@playlistSourceMoreFolders": {
+    "description": "New playlist from a folder: chip after the largest folders that lists all of them"
+  },
   "collectionNoPlaylistsYet": "No playlists yet",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"

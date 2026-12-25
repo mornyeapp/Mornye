@@ -1,0 +1,180 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/queue_tab.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
+import 'package:mornye/widgets/playlist_pocket/playlist_pocket_sheet.dart';
+
+import 'support/library_widget.dart';
+import 'support/pocket_playlists.dart';
+import 'support/pump_frames.dart';
+
+class _Settings extends SettingsNotifier {
+  _Settings(this.page);
+
+  final String page;
+
+  @override
+  AppSettings build() => AppSettings(
+    defaultLibraryView: page,
+    historyFilterMode: page,
+    historyViewMode: 'grid',
+    listeningStatisticsEnabled: false,
+  );
+}
+
+class _History extends DownloadHistoryNotifier {
+  @override
+  DownloadHistoryState build() => DownloadHistoryState(
+    items: [
+      for (var i = 20; i < 32; i++)
+        DownloadHistoryItem(
+          id: 'song-$i',
+          trackName: 'Song $i',
+          artistName: 'Artist',
+          albumName: 'Album $i',
+          filePath: '/music/song-$i.flac',
+          service: 'example-provider',
+          downloadedAt: DateTime(2026, 5, 32 - i),
+        ),
+    ],
+    totalCount: 12,
+  );
+}
+
+void main() {
+  setUpLibraryWidget();
+  late PocketPlaylists playlists;
+
+  setUp(
+    () => playlists = PocketPlaylists([
+      for (final (index, name) in ['Late', 'Slow', 'Rain'].indexed)
+        pocketPlaylist(name, [
+          for (var i = 0; i < 5 - index; i++) pocketSong(i),
+        ], age: index),
+    ]),
+  );
+
+  Future<void> open(
+    WidgetTester tester, {
+    required String page,
+    required Size size,
+  }) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          // Its collections are [playlists] here.
+          for (final (index, source) in librarySources().indexed)
+            if (index != 1) source,
+          ...pocketOverrides(playlists),
+          settingsProvider.overrideWith(() => _Settings(page)),
+          downloadHistoryProvider.overrideWith(_History.new),
+          downloadQueueLookupProvider.overrideWith(
+            (ref) =>
+                DownloadQueueLookup.fromItems([completedLibraryDownload()]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: QueueTab()),
+        ),
+      ),
+    );
+    await pumpFrames(tester, 30);
+  }
+
+  testWidgets('the Playlists page shows each playlist with its songs over it', (
+    tester,
+  ) async {
+    await open(tester, page: 'playlists', size: const Size(412, 892));
+    final late = find.ancestor(
+      of: find.text('Late'),
+      matching: find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == 'ShelfTileInk',
+      ),
+    );
+    LibraryPocket pocket() => tester.widget<LibraryPocket>(
+      find.descendant(of: late, matching: find.byType(LibraryPocket)),
+    );
+    expect(pocket().songs.map((song) => song.name), [
+      'Song 4',
+      'Song 3',
+      'Song 2',
+    ]);
+
+    // A song added somewhere else is the first to look out.
+    await playlists.addTracksToPlaylist('Late', [pocketSong(9)]);
+    await pumpFrames(tester);
+    expect(pocket().songs.first.name, 'Song 9');
+
+    await tester.longPress(find.text('Late'));
+    await pumpFrames(tester);
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  Future<TestGesture> lift(WidgetTester tester, String song) async {
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text(song).first) - const Offset(0, 40),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    await finger.moveBy(const Offset(10, 10));
+    await finger.moveBy(const Offset(40, 40));
+    await pumpFrames(tester);
+    return finger;
+  }
+
+  final shelf = find.byKey(const ValueKey('library-playlist-shelf'));
+
+  testWidgets('a tablet brings the playlists to a song in hand', (
+    tester,
+  ) async {
+    await open(tester, page: 'all', size: const Size(820, 1180));
+    var finger = await lift(tester, 'Song 21');
+    expect(shelf, findsOneWidget);
+    await finger.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('shelf-Slow'))),
+    );
+    await tester.pump();
+    await finger.up();
+    await pumpFrames(tester, 40);
+    expect(playlists.songsOf('Slow').last, 'Song 21');
+    expect(shelf, findsNothing);
+    // The song is no longer picked.
+    expect(find.text('1 selected'), findsNothing);
+
+    finger = await lift(tester, 'Song 22');
+    await finger.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('shelf-new'))),
+    );
+    await tester.pump();
+    await finger.up();
+    await pumpFrames(tester, 40);
+    final sheet = tester.widget<PlaylistPocketSheet>(
+      find.byType(PlaylistPocketSheet),
+    );
+    expect(sheet.naming, isTrue);
+    expect(sheet.tracks.single.name, 'Song 22');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a phone has no shelf', (tester) async {
+    await open(tester, page: 'all', size: const Size(412, 892));
+    final finger = await lift(tester, 'Song 21');
+    expect(shelf, findsNothing);
+    await finger.up();
+    await pumpFrames(tester);
+    expect(tester.takeException(), isNull);
+  });
+}

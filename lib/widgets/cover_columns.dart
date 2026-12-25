@@ -70,6 +70,7 @@ class CoverColumnsDelegate extends SliverGridDelegate {
     required this.gap,
     this.rowGap,
     this.caption = 0,
+    this.headroom = 0,
     this.height,
   });
 
@@ -79,6 +80,7 @@ class CoverColumnsDelegate extends SliverGridDelegate {
     required this.gap,
     this.rowGap,
     this.caption = 0,
+    this.headroom = 0,
     this.height,
   }) : columns = 1,
        across = side;
@@ -91,8 +93,13 @@ class CoverColumnsDelegate extends SliverGridDelegate {
   final double? rowGap;
   final double caption;
 
+  /// The room over each cover, as a share of its side.
+  final double headroom;
+
   /// Every cell's height, in place of a square and its [caption].
   final double? height;
+
+  double _height(double side) => height ?? side * (1 + headroom) + caption;
 
   /// How many covers a row [width] wide holds, how wide each is and how far
   /// apart two rows start.
@@ -104,7 +111,7 @@ class CoverColumnsDelegate extends SliverGridDelegate {
     return (
       count: count,
       side: side,
-      stride: (height ?? side + caption) + (rowGap ?? gap),
+      stride: _height(side) + (rowGap ?? gap),
     );
   }
 
@@ -115,7 +122,7 @@ class CoverColumnsDelegate extends SliverGridDelegate {
       crossAxisCount: cells.count,
       mainAxisStride: cells.stride,
       crossAxisStride: cells.side + gap,
-      childMainAxisExtent: height ?? cells.side + caption,
+      childMainAxisExtent: _height(cells.side),
       childCrossAxisExtent: cells.side,
       reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
     );
@@ -128,5 +135,6 @@ class CoverColumnsDelegate extends SliverGridDelegate {
       oldDelegate.gap != gap ||
       oldDelegate.rowGap != rowGap ||
       oldDelegate.caption != caption ||
+      oldDelegate.headroom != headroom ||
       oldDelegate.height != height;
 }

@@ -87,8 +87,9 @@ extension _QueueTabCovers on _QueueTabState {
 
   CoverColumnsDelegate _coverColumnsDelegate(
     BuildContext context,
-    int columns,
-  ) {
+    int columns, {
+    double headroom = 0,
+  }) {
     final look = _coverLook(context, columns);
     final text = Theme.of(context).textTheme;
     final gap = _CoverCell.captionGap(look);
@@ -123,6 +124,7 @@ extension _QueueTabCovers on _QueueTabState {
         gap: look.gap,
         rowGap: rowGap,
         caption: caption,
+        headroom: headroom,
       ),
       null => CoverColumnsDelegate(
         columns: columns,
@@ -130,6 +132,7 @@ extension _QueueTabCovers on _QueueTabState {
         gap: look.gap,
         rowGap: rowGap,
         caption: caption,
+        headroom: headroom,
       ),
     };
   }
@@ -144,13 +147,18 @@ extension _QueueTabCovers on _QueueTabState {
     BuildContext context, {
     String? mode,
     required int columns,
+    double headroom = 0,
     required SliverChildDelegate delegate,
   }) {
     final margin = _coverMargin(context, columns);
     final grid = SliverPadding(
       padding: EdgeInsets.fromLTRB(margin, 8, margin, 0),
       sliver: SliverGrid(
-        gridDelegate: _coverColumnsDelegate(context, columns),
+        gridDelegate: _coverColumnsDelegate(
+          context,
+          columns,
+          headroom: headroom,
+        ),
         delegate: delegate,
       ),
     );

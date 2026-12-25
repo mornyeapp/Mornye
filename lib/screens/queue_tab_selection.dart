@@ -64,6 +64,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
 
   void _endLibraryTrackDrag() {
     if (!mounted) return;
+    _carriedSongs.value = null;
     _setState(() {
       _isDraggingLibraryTrack = false;
       _foldWaitsForDrag = false;

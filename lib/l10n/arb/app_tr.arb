@@ -4628,6 +4628,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "Yeni çalma listesi",
+  "playlistPocketFind": "Çalma listesi ara",
+  "playlistPocketFindOrName": "Çalma listesi ara veya adlandır",
+  "playlistPocketHeld": "{total} şarkıdan {held} tanesi içinde",
+  "playlistSourceEmpty": "Boş",
+  "playlistSourceRules": "Kurallarla",
+  "playlistSourceFolder": "Bir klasör",
+  "playlistSourceFile": "Bir dosya",
+  "playlistSourceMoreFolders": "Diğer klasörler",
   "collectionNoPlaylistsYet": "Henüz çalma listesi yok",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"

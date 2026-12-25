@@ -1,5 +1,8 @@
 part of 'queue_tab.dart';
 
+/// Puts the cover of a collection on the front of its pocket.
+typedef _PocketBuilder = Widget Function(Widget front);
+
 extension _QueueTabCollectionItemWidgets on _QueueTabState {
   Widget _buildDownloadGridItem(
     BuildContext context,
@@ -590,6 +593,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     VoidCallback? onLongPress,
     ValueChanged<Offset>? onContextMenu,
     Color? glyphColor,
+    _PocketBuilder? pocket,
   }) {
     final cover =
         coverWidget ??
@@ -637,6 +641,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         countLabel: countLabel,
         onTap: onTap,
         onLongPress: onLongPress,
+        pocket: pocket,
       ),
     );
   }
@@ -673,6 +678,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
+    _PocketBuilder? pocket,
   }) {
     // A computer captions the tile as the album grid: two 13 pt lines.
     final desktop = context.isMornye && isDesktopPlatform;
@@ -685,6 +691,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         countLabel: countLabel,
         onTap: onTap,
         onLongPress: onLongPress,
+        pocket: pocket,
       );
     }
     return Semantics(
@@ -750,7 +757,8 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
   }
 
   /// A playlist tile in the Material style, captioned as the album cells: a
-  /// square cover, the name and its count.
+  /// square cover, or the [pocket] it is the front of, the name and its
+  /// count.
   Widget _materialCollectionCell(
     BuildContext context, {
     required Widget cover,
@@ -758,6 +766,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
+    _PocketBuilder? pocket,
   }) {
     final theme = Theme.of(context);
     final radius = _collectionRadius(context);
@@ -779,12 +788,14 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
               onHighlightChanged: pressed,
               borderRadius: BorderRadius.circular(radius),
               hoverColor: isDesktopPlatform ? Colors.transparent : null,
+              bare: pocket != null,
               child: _collectionCaption(
                 theme,
                 radius: radius,
                 cover: _HoverShade(child: cover),
                 title: title,
                 countLabel: countLabel,
+                pocket: pocket,
               ),
             ),
           ),
@@ -804,17 +815,21 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required Widget cover,
     required String title,
     required String countLabel,
+    _PocketBuilder? pocket,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AspectRatio(
-          aspectRatio: 1,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(radius),
-            child: cover,
+        if (pocket != null)
+          pocket(cover)
+        else
+          AspectRatio(
+            aspectRatio: 1,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: cover,
+            ),
           ),
-        ),
         const SizedBox(height: 8),
         Text(
           title,
@@ -883,7 +898,8 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
   };
 
   /// A playlist entry that accepts dragged tracks and outlines itself while
-  /// one hovers. [builder] gets the entry's tap and long-press actions.
+  /// one hovers, unless it answers in another way. [builder] gets the entry's
+  /// tap and long-press actions and whether a track hovers.
   Widget _playlistDropTarget(
     BuildContext context,
     ColorScheme colorScheme,
@@ -893,9 +909,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       BuildContext context,
       VoidCallback onTap,
       VoidCallback onLongPress,
+      bool over,
     )
-    builder,
-  ) {
+    builder, {
+    bool outlined = true,
+  }) {
     return DragTarget<UnifiedLibraryItem>(
       onWillAcceptWithDetails: (_) => !_isPlaylistSelectionMode,
       onAcceptWithDetails: (details) {
@@ -909,6 +927,17 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       },
       builder: (context, candidateData, rejectedData) {
         final isHovering = candidateData.isNotEmpty;
+        final child = builder(
+          context,
+          _isPlaylistSelectionMode
+              ? () => _togglePlaylistSelection(playlist.id)
+              : () => _openPlaylistById(playlist.id),
+          _isPlaylistSelectionMode
+              ? () => _togglePlaylistSelection(playlist.id)
+              : () => _enterPlaylistSelectionMode(playlist.id),
+          isHovering,
+        );
+        if (!outlined) return child;
         final tint = AppMotion.effectsFast(
           context,
           const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
@@ -923,19 +952,40 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                   color: colorScheme.primary.withValues(alpha: 0.1),
                 )
               : null,
-          child: builder(
-            context,
-            _isPlaylistSelectionMode
-                ? () => _togglePlaylistSelection(playlist.id)
-                : () => _openPlaylistById(playlist.id),
-            _isPlaylistSelectionMode
-                ? () => _togglePlaylistSelection(playlist.id)
-                : () => _enterPlaylistSelectionMode(playlist.id),
-          ),
+          child: child,
         );
       },
     );
   }
+
+  /// The front of a playlist's pocket, with its check while playlists are
+  /// picked.
+  Widget _checkedFront(
+    ColorScheme colorScheme,
+    Widget front, {
+    required bool selected,
+  }) => Stack(
+    fit: StackFit.expand,
+    children: [
+      front,
+      if (_isPlaylistSelectionMode && selected)
+        ColoredBox(color: colorScheme.primary.withValues(alpha: 0.3)),
+      PositionedDirectional(
+        bottom: 10,
+        end: 10,
+        child: SelectionCheckSwap(
+          shown: _isPlaylistSelectionMode,
+          size: 24,
+          check: AnimatedSelectionCheckbox(
+            selected: selected,
+            colorScheme: colorScheme,
+            size: 24,
+            unselectedColor: colorScheme.surface.withValues(alpha: 0.85),
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _buildAllTabGridCollectionItem({
     required BuildContext context,
@@ -943,6 +993,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required _CollectionEntry entry,
     required LibraryCollectionsState collectionState,
     List<UnifiedLibraryItem> filteredUnifiedItems = const [],
+    bool pocket = false,
   }) {
     if (entry.type != _CollectionEntryType.playlist) {
       final (icon, color, title, count, onTap) = _specialCollection(
@@ -950,9 +1001,23 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         entry.type,
         collectionState,
       );
+      final newest = switch (entry.type) {
+        _CollectionEntryType.loved => collectionState.loved,
+        _CollectionEntryType.wishlist => collectionState.wishlist,
+        _ => const <CollectionTrackEntry>[],
+      };
       return _buildCollectionGridItem(
         context: context,
         colorScheme: colorScheme,
+        pocket: pocket
+            ? (front) => PocketCell(
+                songs: [
+                  for (final song in newest.take(PocketMotion.covers))
+                    song.track,
+                ],
+                front: front,
+              )
+            : null,
         icon: icon,
         iconBgColor: color,
         glyphColor: _specialGlyphColor(colorScheme, entry.type),
@@ -965,23 +1030,48 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     }
     final playlist = collectionState.playlists[entry.playlistIndex];
     final isSelected = _selectedPlaylistIds.contains(playlist.id);
+    if (pocket) {
+      return _playlistDropTarget(
+        context,
+        colorScheme,
+        playlist,
+        filteredUnifiedItems,
+        outlined: false,
+        (context, onTap, onLongPress, over) => _buildCollectionGridItem(
+          context: context,
+          colorScheme: colorScheme,
+          coverWidget: _buildPlaylistCover(context, playlist, colorScheme),
+          title: playlist.name,
+          countLabel: context.l10n.collectionPlaylistTracks(
+            playlist.trackCount,
+          ),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onContextMenu: (position) =>
+              _showPlaylistMenu(context, playlist, position),
+          pocket: (front) => Consumer(
+            builder: (context, ref, _) => PocketCell(
+              songs: watchPocketSongs(ref, playlist.id),
+              over: over,
+              name: 'playlist:${playlist.id}',
+              radius: _collectionRadius(context),
+              front: _checkedFront(colorScheme, front, selected: isSelected),
+            ),
+          ),
+        ),
+      );
+    }
     return _playlistDropTarget(
       context,
       colorScheme,
       playlist,
       filteredUnifiedItems,
-      (context, onTap, onLongPress) => Stack(
+      (context, onTap, onLongPress, _) => Stack(
         children: [
           _buildCollectionGridItem(
             context: context,
             colorScheme: colorScheme,
-            coverWidget: _coverLibrary(context)
-                ? RestackCover(
-                    names: () => ['playlist:${playlist.id}'],
-                    radius: _collectionRadius(context),
-                    child: _buildPlaylistCover(context, playlist, colorScheme),
-                  )
-                : _buildPlaylistCover(context, playlist, colorScheme),
+            coverWidget: _buildPlaylistCover(context, playlist, colorScheme),
             title: playlist.name,
             countLabel: context.l10n.collectionPlaylistTracks(
               playlist.trackCount,
@@ -1073,7 +1163,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       playlist,
       filteredUnifiedItems,
       // The row makes room for its check as the song rows do.
-      (context, onTap, onLongPress) => SelectionShift(
+      (context, onTap, onLongPress, _) => SelectionShift(
         selecting: _isPlaylistSelectionMode,
         width: context.tokens.minTouchTarget,
         child: Row(

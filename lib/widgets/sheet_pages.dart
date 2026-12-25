@@ -68,6 +68,17 @@ class SheetPagesController extends ChangeNotifier {
   /// so that it is no page of [SheetPages].
   final bool asksInPlace;
 
+  /// Where the menu shows its cover on the screen, for a page that sends the
+  /// song from there.
+  Rect? Function()? coverRect;
+
+  /// Told each time a page takes the song from the cover or brings it back.
+  final coverGives = ValueNotifier(0);
+
+  /// Set by a page with steps of its own: true once it has gone back one of
+  /// them, and the page itself stays.
+  bool Function()? stepsBack;
+
   final List<_SheetPage> _pages;
   _SheetPage? _leaving;
   bool _forward = true;
@@ -106,7 +117,10 @@ class SheetPagesController extends ChangeNotifier {
   }
 
   /// Goes back one page; the first page has none before it.
-  void back() => _backTo(_pages.length - 1);
+  void back() {
+    if (stepsBack?.call() ?? false) return;
+    _backTo(_pages.length - 1);
+  }
 
   /// Goes back to the first page at once, for a menu whose rows stay on show
   /// beside the pages they open.
@@ -205,6 +219,7 @@ class SheetPagesController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    coverGives.dispose();
     super.dispose();
   }
 }

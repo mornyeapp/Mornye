@@ -780,6 +780,9 @@ class LibraryCollectionsDatabase {
     List<String> requestedTrackKeys,
   ) async => readPlaylistPickerSummaries(await database, requestedTrackKeys);
 
+  Future<Map<String, PlaylistPocketSongs>> loadPlaylistPocketSongs() async =>
+      readPlaylistPocketSongs(await database);
+
   // Media browsers read bounded lists straight from SQLite: the snapshot's
   // native job needs the backend channel an Activity registers.
 
@@ -1518,6 +1521,7 @@ Future<List<PlaylistPickerSummary>> readPlaylistPickerSummaries(
         p.id,
         p.name,
         p.cover_image_path,
+        p.created_at,
         COUNT(pt.track_key) AS track_count,
         CASE WHEN p.cover_image_path IS NULL OR p.cover_image_path = '' THEN (
           SELECT preview.track_json
@@ -1578,7 +1582,55 @@ Future<List<PlaylistPickerSummary>> readPlaylistPickerSummaries(
           containsAllRequestedTracks:
               uniqueTrackKeys.isNotEmpty &&
               matchedCountsByPlaylistId[id] == uniqueTrackKeys.length,
+          heldTrackCount: matchedCountsByPlaylistId[id] ?? 0,
+          createdAt: DateTime.tryParse(row['created_at']?.toString() ?? ''),
         );
       })
       .toList(growable: false);
+}
+
+/// The newest [limit] songs of every playlist that holds any, by its id.
+Future<Map<String, PlaylistPocketSongs>> readPlaylistPocketSongs(
+  DatabaseExecutor db, {
+  int limit = 3,
+}) async {
+  // One index seek per playlist, however many songs it has. A window
+  // function would need a newer SQLite than Android 10 has.
+  final rows = await db.rawQuery('''
+      SELECT pt.playlist_id, pt.track_json, pt.added_at
+      FROM $_tablePlaylists p
+      CROSS JOIN $_tablePlaylistTracks pt
+      WHERE pt.rowid IN (
+        SELECT newest.rowid
+        FROM $_tablePlaylistTracks newest
+        WHERE newest.playlist_id = p.id
+        ORDER BY newest.added_at DESC, newest.rowid DESC
+        LIMIT $limit
+      )
+      ORDER BY pt.playlist_id, pt.added_at DESC, pt.rowid DESC
+    ''');
+  final songs = <String, List<Track>>{};
+  final added = <String, DateTime?>{};
+  for (final row in rows) {
+    final id = row['playlist_id']?.toString();
+    if (id == null) continue;
+    added.putIfAbsent(
+      id,
+      () => DateTime.tryParse(row['added_at']?.toString() ?? ''),
+    );
+    final newest = songs.putIfAbsent(id, () => []);
+    try {
+      newest.add(
+        Track.fromJson(
+          jsonDecode(row['track_json'] as String) as Map<String, dynamic>,
+        ),
+      );
+    } catch (_) {
+      // An unreadable song shows no cover.
+    }
+  }
+  return {
+    for (final MapEntry(:key, :value) in songs.entries)
+      key: PlaylistPocketSongs(newest: value, lastAdded: added[key]),
+  };
 }

@@ -4450,6 +4450,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "새 재생목록",
+  "playlistPocketFind": "재생목록 찾기",
+  "playlistPocketFindOrName": "재생목록 찾기 또는 새 이름 입력",
+  "playlistPocketHeld": "{total}곡 중 {held}곡 있음",
+  "playlistSourceEmpty": "비어 있음",
+  "playlistSourceRules": "규칙으로",
+  "playlistSourceFolder": "폴더",
+  "playlistSourceFile": "파일",
+  "playlistSourceMoreFolders": "다른 폴더",
   "collectionNoPlaylistsYet": "아직 재생목록이 없음",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"

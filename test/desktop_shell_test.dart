@@ -2325,7 +2325,7 @@ void main() {
       expect(settings.top, greaterThan(store.bottom));
       // Covers sit under the destination icons.
       final cover = find.byType(PlaylistCover);
-      expect(tester.getSize(cover), const Size.square(44));
+      expect(tester.getSize(cover), const Size.square(40));
       double iconCenter(Finder row) => tester
           .getCenter(
             find.descendant(of: row, matching: find.byType(AppIcon)).first,
@@ -2375,7 +2375,7 @@ void main() {
       expect(find.text('Road trip'), findsNothing);
       expect(tester.getRect(cover), wide);
       opened.clear();
-      await tester.tap(cover);
+      await tester.tapAt(wide.center);
       expect(opened, ['playlist:mix']);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
@@ -2384,10 +2384,10 @@ void main() {
       await tester.pumpAndSettle();
       final name = tester.getRect(find.text('Road trip'));
       expect(name.left, greaterThan(tester.getRect(railPanel).right));
-      expect(name.center.dy, closeTo(wide.center.dy, 1));
+      expect(name.center.dy, closeTo(tester.getCenter(mix).dy, 1));
     });
 
-    testWidgets('the rail puts a ring around the playlist that plays', (
+    testWidgets('the rail marks the playlist that plays', (
       tester,
     ) async {
       final playing = ValueNotifier<String?>(null);
@@ -2417,34 +2417,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final ring = find.byKey(const ValueKey('desktop-rail-playing'));
-      double corner() =>
-          (tester
-                      .widget<ClipRRect>(
-                        find
-                            .ancestor(
-                              of: find.byType(PlaylistCover),
-                              matching: find.byType(ClipRRect),
-                            )
-                            .first,
-                      )
-                      .borderRadius
-                  as BorderRadius)
-              .topLeft
-              .x;
-      expect(tester.widget<AnimatedOpacity>(ring).opacity, 0);
-      expect(corner(), 14);
+      final mark = find.byKey(const ValueKey('desktop-rail-playing'));
+      expect(tester.widget<AnimatedOpacity>(mark).opacity, 0);
 
       playing.value = 'mix';
       await tester.pumpAndSettle();
-      expect(tester.widget<AnimatedOpacity>(ring).opacity, 1);
-      expect(corner(), 22);
-      expect(tester.getSize(ring), const Size.square(52));
+      expect(tester.widget<AnimatedOpacity>(mark).opacity, 1);
+      // On the corner of its pocket, inside the collapsed rail.
+      final cover = tester.getRect(find.byType(PlaylistCover));
+      expect(cover.contains(tester.getCenter(mark)), isTrue);
 
       playing.value = 'another';
       await tester.pumpAndSettle();
-      expect(tester.widget<AnimatedOpacity>(ring).opacity, 0);
-      expect(corner(), 14);
+      expect(tester.widget<AnimatedOpacity>(mark).opacity, 0);
     });
 
     testWidgets('a short window scrolls the destinations with the playlists', (

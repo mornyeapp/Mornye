@@ -24,6 +24,7 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/playlist_pocket/new_playlist_sheet.dart';
 
 final _log = AppLogger('CreatePlaylist');
 
@@ -36,6 +37,22 @@ Future<void> showCreatePlaylistSheet(
   WidgetRef ref,
 ) async {
   final l10n = context.l10n;
+  if (materialRefreshedLayout(context)) {
+    final answer = await showAppScrollableBottomSheet<NewPlaylistAnswer>(
+      context: context,
+      title: l10n.playlistPocketNew,
+      dialogSize: AppDialogSize.wide,
+      builder: (_, controller) =>
+          NewPlaylistSheet(scroll: controller, onMoreFolders: _pickFolder),
+    );
+    if (answer == null || !context.mounted) return;
+    if (answer.rules) {
+      await openSmartPlaylistEditor(context);
+    } else if (answer.message case final message?) {
+      showAppSnackBar(context, content: Text(message));
+    }
+    return;
+  }
   final sources = [
     (
       _PlaylistSource.empty,
@@ -139,16 +156,21 @@ Future<T?> _guardCreate<T>(
   }
 }
 
+Future<LibraryFolder?> _pickFolder(
+  BuildContext context,
+  Future<List<LibraryFolder>> folders,
+) => showAppScrollableBottomSheet<LibraryFolder>(
+  context: context,
+  title: context.l10n.playlistFolderPickerTitle,
+  builder: (sheetContext, controller) =>
+      _FolderList(folders: folders, controller: controller),
+);
+
 Future<void> _createFromFolder(BuildContext context, WidgetRef ref) async {
   final library = LibraryDatabase.instance;
   // The sheet may close before the scan answers; it reports any error.
   final folders = loadLibraryFolders(library)..ignore();
-  final folder = await showAppScrollableBottomSheet<LibraryFolder>(
-    context: context,
-    title: context.l10n.playlistFolderPickerTitle,
-    builder: (sheetContext, controller) =>
-        _FolderList(folders: folders, controller: controller),
-  );
+  final folder = await _pickFolder(context, folders);
   if (folder == null || !context.mounted) return;
   final name = await _promptName(context, folder.name);
   if (name == null || name.isEmpty || !context.mounted) return;

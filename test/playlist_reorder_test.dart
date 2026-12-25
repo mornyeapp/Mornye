@@ -90,6 +90,95 @@ void main() {
     expect(changes, hasLength(5));
   });
 
+  test('songs taken out go back to their places', () async {
+    final directory = await linkSyncTempDirectory();
+    final db = await openLinkCollectionsDatabase(directory, 'taken');
+    final database = LibraryCollectionsDatabase.withDatabase(db);
+    final container = _container(database);
+    final notifier = container.read(libraryCollectionsProvider.notifier);
+    final id = await notifier.createPlaylist('Mix');
+    // One batch shares a single stamp, so only rowid orders these tracks.
+    await notifier.addTracksToPlaylist(id, [
+      for (final id in ['a', 'b', 'c', 'd', 'e']) linkTestTrack(id),
+    ]);
+    List<String> keys(Iterable<String> ids) => [
+      for (final id in ids) trackCollectionKey(linkTestTrack(id)),
+    ];
+
+    final taken = await notifier.takeTracksOutOfPlaylist(
+      id,
+      keys(['b', 'd', 'missing']),
+    );
+    expect(taken.count, 2);
+    expect(_order(container, id), ['a', 'c', 'e']);
+    // One arrives in the meantime, one is put back by hand.
+    await notifier.addTrackToPlaylist(id, linkTestTrack('f'));
+    await notifier.addTrackToPlaylist(id, linkTestTrack('d'));
+
+    expect(await notifier.putTracksBackInPlaylist(id, taken), 1);
+    expect(_order(container, id), ['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(await notifier.putTracksBackInPlaylist(id, taken), 0);
+    expect(
+      (await notifier.takeTracksOutOfPlaylist(id, keys(['missing']))).count,
+      0,
+    );
+
+    final reloaded = _container(database);
+    await reloaded
+        .read(libraryCollectionsProvider.notifier)
+        .ensurePlaylistLoaded(id);
+    expect(_order(reloaded, id), ['a', 'b', 'c', 'd', 'e', 'f']);
+  });
+
+  test('a song can leave every position it has', () async {
+    final directory = await linkSyncTempDirectory();
+    final db = await openLinkCollectionsDatabase(directory, 'positions');
+    final container = _container(LibraryCollectionsDatabase.withDatabase(db));
+    final notifier = container.read(libraryCollectionsProvider.notifier);
+    final id = await notifier.createPlaylist('Set');
+    await notifier.addTracksToPlaylist(id, [
+      for (final id in ['a', 'b', 'a', 'c', 'a']) linkTestTrack(id),
+    ], preserveOccurrences: true);
+    expect(_order(container, id), ['a', 'b', 'a', 'c', 'a']);
+
+    final taken = await notifier.takeTracksOutOfPlaylist(id, [
+      trackCollectionKey(linkTestTrack('a')),
+    ], everyPosition: true);
+    expect(taken.count, 3);
+    expect(_order(container, id), ['b', 'c']);
+    expect(await notifier.putTracksBackInPlaylist(id, taken), 3);
+    expect(_order(container, id), ['a', 'b', 'a', 'c', 'a']);
+  });
+
+  test('a pocket shows the songs added last', () async {
+    final directory = await linkSyncTempDirectory();
+    final db = await openLinkCollectionsDatabase(directory, 'newest');
+    final database = LibraryCollectionsDatabase.withDatabase(db);
+    final notifier = _container(
+      database,
+    ).read(libraryCollectionsProvider.notifier);
+    final long = await notifier.createPlaylist('Long');
+    final short = await notifier.createPlaylist('Short');
+    final empty = await notifier.createPlaylist('Empty');
+    await notifier.addTracksToPlaylist(long, [
+      for (var i = 0; i < 40; i++) linkTestTrack('l$i'),
+    ]);
+    await notifier.addTracksToPlaylist(short, [linkTestTrack('s')]);
+    await db.update(
+      'playlist_tracks',
+      {'track_json': 'unreadable'},
+      where: 'track_key = ?',
+      whereArgs: [trackCollectionKey(linkTestTrack('l38'))],
+    );
+
+    final songs = await database.loadPlaylistPocketSongs();
+    expect(songs.keys, unorderedEquals([long, short]));
+    expect(songs[long]!.newest.map((song) => song.id), ['l39', 'l37']);
+    expect(songs[short]!.newest.single.id, 's');
+    expect(songs[short]!.lastAdded, isNotNull);
+    expect(songs[empty], isNull);
+  });
+
   test('a reorder must name every track exactly once', () async {
     final directory = await linkSyncTempDirectory();
     final db = await openLinkCollectionsDatabase(directory, 'invalid');

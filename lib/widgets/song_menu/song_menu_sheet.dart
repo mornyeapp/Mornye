@@ -23,6 +23,8 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
         materialPointerMenuRowHeight,
         menuWindowButtonRow;
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/playlist_pocket/pocket_flight.dart'
+    show HandGive;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/song_action_sheet.dart';
@@ -159,7 +161,7 @@ class _Session {
   late final pages = SheetPagesController(
     (_) => _MenuPage(session: this),
     asksInPlace: asksInPlace,
-  );
+  )..coverRect = () => headerCover;
 
   Rect? get headerCover {
     final box = headerKey.currentContext?.findRenderObject();
@@ -457,7 +459,10 @@ class _HeaderCover extends StatelessWidget {
           valueListenable: session.hopped,
           builder: (_, hopped, cover) =>
               Visibility.maintain(visible: !hopped, child: cover!),
-          child: subject.arts.length > 1 ? _fan(context) : _single(context),
+          child: HandGive(
+            gives: session.pages.coverGives,
+            child: subject.arts.length > 1 ? _fan(context) : _single(context),
+          ),
         ),
       ),
     ),

@@ -67,6 +67,10 @@ import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/drag_select.dart';
 import 'package:mornye/widgets/library_playlist_drag_source.dart';
+import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
+import 'package:mornye/widgets/playlist_pocket/playlist_shelf.dart';
+import 'package:mornye/widgets/playlist_pocket/pocket_motion.dart';
 import 'package:mornye/widgets/create_playlist_sheet.dart';
 import 'package:mornye/widgets/tool_button_group.dart';
 import 'package:flutter/rendering.dart'
@@ -104,6 +108,7 @@ import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/home_pin.dart';
 import 'package:mornye/models/library_source.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
@@ -252,6 +257,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   bool _hasMoreSelectableTracks = false;
   Object? _pendingSelectAll;
   bool _isDraggingLibraryTrack = false;
+
+  /// Where a finger carries songs over a tablet's page.
+  final _carriedSongs = ValueNotifier<Offset?>(null);
   // The hold that started the selection still drags: Material's banner and
   // tools wait for the finger to lift before they fold.
   bool _foldWaitsForDrag = false;
@@ -592,6 +600,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     _searchFocusNode.dispose();
     _libraryScrollController.dispose();
     _searchFieldHidden.dispose();
+    _carriedSongs.dispose();
     _searchDebounce?.cancel();
     super.dispose();
   }
@@ -1796,6 +1805,20 @@ class _QueueTabState extends ConsumerState<QueueTab> {
               child: Padding(
                 padding: EdgeInsets.all(12),
                 child: AppLoadingIndicator(size: 20),
+              ),
+            ),
+          if (_playlistShelf(context))
+            Builder(
+              builder: (context) => Positioned(
+                left: 24,
+                right: 24,
+                bottom: MediaQuery.paddingOf(context).bottom + 12,
+                child: PlaylistShelf<UnifiedLibraryItem>(
+                  carried: _carriedSongs,
+                  onDrop: (item, playlist) =>
+                      _dropOnShelf(item, playlist, selectionItems),
+                  onNew: (item) => _dropOnNewPlaylist(item, selectionItems),
+                ),
               ),
             ),
         ],

@@ -76,16 +76,23 @@ void main() {
       );
       await tester.tap(find.text('create'));
       await tester.pumpAndSettle();
-      for (final title in [
-        'Empty playlist',
-        'From a folder',
-        'Import playlist file',
-      ]) {
-        expect(find.text(title), findsOneWidget);
+      for (final source in mornye
+          ? [
+              find.text('Empty playlist'),
+              find.text('From a folder'),
+              find.text('Import playlist file'),
+            ]
+          : [
+              for (final source in ['empty', 'folder', 'file'])
+                find.byKey(ValueKey('new-playlist-$source')),
+            ]) {
+        expect(source, findsOneWidget);
       }
 
-      await tester.tap(find.text('Empty playlist'));
-      await tester.pumpAndSettle();
+      if (mornye) {
+        await tester.tap(find.text('Empty playlist'));
+        await tester.pumpAndSettle();
+      }
       await tester.enterText(find.byType(EditableText), 'Evening');
       await tester.tap(find.text('Create'));
       await tester.pumpAndSettle();
@@ -112,8 +119,10 @@ void main() {
       );
       await tester.tap(find.text('create'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Empty playlist'));
-      await tester.pumpAndSettle();
+      if (mornye) {
+        await tester.tap(find.text('Empty playlist'));
+        await tester.pumpAndSettle();
+      }
       await tester.enterText(find.byType(EditableText), 'Evening');
       await tester.tap(find.text('Create'));
       await tester.pumpAndSettle();

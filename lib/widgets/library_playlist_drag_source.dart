@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/playlist_pocket/playlist_pocket.dart';
 
 /// The chip under the finger while songs are dragged onto a playlist: the
 /// song's name, or how many songs when several are dragged.
@@ -9,25 +11,43 @@ class LibraryPlaylistDragChip extends StatelessWidget {
     super.key,
     required this.trackName,
     this.count = 1,
+    this.song,
   });
 
   final String trackName;
   final int count;
 
+  /// Shows its cover in place of the sign for a playlist.
+  final Track? song;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final song = this.song;
     return Material(
       elevation: 6,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(song == null ? 12 : 16),
       color: colorScheme.surfaceContainerHighest,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: song == null
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+            : const EdgeInsetsDirectional.fromSTEB(6, 6, 14, 6),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppIcon(Icons.playlist_add, size: 18, color: colorScheme.primary),
-            const SizedBox(width: 8),
+            if (song == null) ...[
+              AppIcon(Icons.playlist_add, size: 18, color: colorScheme.primary),
+              const SizedBox(width: 8),
+            ] else ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox.square(
+                  dimension: 44,
+                  child: PocketSongCover(song: song, side: 44),
+                ),
+              ),
+              const SizedBox(width: 12),
+            ],
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 180),
               child: Text(
@@ -61,6 +81,8 @@ class LibraryPlaylistDragSource<T extends Object> extends StatelessWidget {
     required this.feedbackBuilder,
     required this.child,
     this.enabled = true,
+    this.onDragUpdate,
+    this.overFinger = false,
   });
 
   /// False while the card inside takes the long press itself.
@@ -69,7 +91,11 @@ class LibraryPlaylistDragSource<T extends Object> extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback onDragStarted;
   final VoidCallback onDragEnd;
+  final ValueChanged<Offset>? onDragUpdate;
   final WidgetBuilder feedbackBuilder;
+
+  /// Carries the feedback right over the finger, not where the row starts.
+  final bool overFinger;
   final Widget child;
 
   @override
@@ -83,9 +109,20 @@ class LibraryPlaylistDragSource<T extends Object> extends StatelessWidget {
         onDragStarted();
         onSelect();
       },
+      onDragUpdate: onDragUpdate == null
+          ? null
+          : (details) => onDragUpdate!(details.globalPosition),
       onDragEnd: (_) => onDragEnd(),
+      dragAnchorStrategy: overFinger
+          ? pointerDragAnchorStrategy
+          : childDragAnchorStrategy,
       // Build after onSelect so the feedback reflects the selected batch.
-      feedback: Builder(builder: feedbackBuilder),
+      feedback: overFinger
+          ? FractionalTranslation(
+              translation: const Offset(-.5, -1.3),
+              child: Builder(builder: feedbackBuilder),
+            )
+          : Builder(builder: feedbackBuilder),
       childWhenDragging: Opacity(opacity: 0.4, child: child),
       child: child,
     ),

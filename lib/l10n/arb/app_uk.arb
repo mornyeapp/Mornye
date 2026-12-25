@@ -4656,6 +4656,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "Новий список",
+  "playlistPocketFind": "Знайти список",
+  "playlistPocketFindOrName": "Знайти або назвати список",
+  "playlistPocketHeld": "{held} з {total} уже тут",
+  "playlistSourceEmpty": "Порожній",
+  "playlistSourceRules": "За правилами",
+  "playlistSourceFolder": "Тека",
+  "playlistSourceFile": "Файл",
+  "playlistSourceMoreFolders": "Інші теки",
   "collectionNoPlaylistsYet": "Поки що немає списків відтворення",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"

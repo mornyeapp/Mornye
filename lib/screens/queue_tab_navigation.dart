@@ -476,7 +476,66 @@ extension _QueueTabNavigation on _QueueTabState {
     );
   }
 
-  Widget _buildDragFeedback(UnifiedLibraryItem item) {
+  /// Whether songs in hand find the playlists at the foot of the page.
+  bool _playlistShelf(BuildContext context) =>
+      materialWideLayout(context) && !isDesktopPlatform;
+
+  List<Track> _tracksInHand(
+    UnifiedLibraryItem item,
+    List<UnifiedLibraryItem> visibleItems,
+  ) {
+    final selected = _isSelectionMode && _selectedIds.contains(item.id)
+        ? _selectedItemsFromAll(visibleItems)
+        : const <UnifiedLibraryItem>[];
+    return [
+      for (final song in selected.isEmpty ? [item] : selected) song.toTrack(),
+    ];
+  }
+
+  /// Puts the songs let go on the shelf into [playlist]. Its pocket shows
+  /// them; the rest is returned to be said.
+  Future<String?> _dropOnShelf(
+    UnifiedLibraryItem item,
+    UserPlaylistCollection playlist,
+    List<UnifiedLibraryItem> visibleItems,
+  ) async {
+    final l10n = context.l10n;
+    final tracks = _tracksInHand(item, visibleItems);
+    _exitSelectionMode();
+    try {
+      final result = await ref
+          .read(libraryCollectionsProvider.notifier)
+          .addTracksToPlaylist(playlist.id, tracks);
+      final existing = result.alreadyInPlaylistCount;
+      return existing == 0
+          ? null
+          : result.addedCount == 0
+          ? l10n.collectionAlreadyInPlaylist(playlist.name)
+          : l10n.collectionAddedTracksToPlaylistWithExisting(
+              result.addedCount,
+              playlist.name,
+              existing,
+            );
+    } catch (error, stack) {
+      AppLogger(
+        'Library',
+      ).e('Failed to add songs from the shelf', error, stack);
+      return l10n.errorMessage(error);
+    }
+  }
+
+  void _dropOnNewPlaylist(
+    UnifiedLibraryItem item,
+    List<UnifiedLibraryItem> visibleItems,
+  ) {
+    final tracks = _tracksInHand(item, visibleItems);
+    _exitSelectionMode();
+    unawaited(
+      showAddTracksToPlaylistSheet(context, ref, tracks, toNewPlaylist: true),
+    );
+  }
+
+  WidgetBuilder _buildDragFeedback(UnifiedLibraryItem item) => (context) {
     final isDraggingMultiple =
         _isSelectionMode &&
         _selectedIds.contains(item.id) &&
@@ -484,6 +543,7 @@ extension _QueueTabNavigation on _QueueTabState {
     return LibraryPlaylistDragChip(
       trackName: item.trackName,
       count: isDraggingMultiple ? _selectedIds.length : 1,
+      song: _playlistShelf(context) ? item.toTrack() : null,
     );
-  }
+  };
 }

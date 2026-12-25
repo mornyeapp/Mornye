@@ -354,6 +354,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             colorScheme: colorScheme,
             entry: entry,
             collectionState: collectionState,
+            pocket: covers,
           ),
         );
       }
@@ -365,6 +366,9 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           colorScheme: colorScheme,
           icon: Icons.folder_outlined,
           iconBgColor: colorScheme.primary,
+          pocket: covers
+              ? (front) => PocketCell(songs: const [], front: front)
+              : null,
           title: file.name,
           countLabel: '${file.source.displayName} / ${file.relativePath}',
           onTap: () => pushPage<void>(
@@ -381,6 +385,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           colorScheme: colorScheme,
           entry: _CollectionEntry.playlist(playlistIndex),
           collectionState: collectionState,
+          pocket: covers,
         ),
       );
     }
@@ -494,7 +499,11 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 onSelect: () => _selectDraggedTrack(item, filteredUnifiedItems),
                 onDragStarted: _startLibraryTrackDrag,
                 onDragEnd: _endLibraryTrackDrag,
-                feedbackBuilder: (_) => _buildDragFeedback(item),
+                onDragUpdate: _playlistShelf(context)
+                    ? (at) => _carriedSongs.value = at
+                    : null,
+                overFinger: _playlistShelf(context),
+                feedbackBuilder: _buildDragFeedback(item),
                 child: tile,
               ),
       );
@@ -782,6 +791,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           _coverGrid(
             context,
             columns: _playlistColumns(context),
+            headroom: pocketHeadroom,
             delegate: SliverChildBuilderDelegate(
               playlistGridCell,
               childCount: gridCount,

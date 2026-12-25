@@ -629,14 +629,15 @@ void main() {
     await tester.pumpWidget(app(null, home()));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.text('Empty playlist'), findsOneWidget);
-    expect(find.text('Smart playlist'), findsNothing);
+    final rules = find.byKey(const ValueKey('new-playlist-rules'));
+    expect(find.byKey(const ValueKey('new-playlist-empty')), findsOneWidget);
+    expect(rules, findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(app(_Backend(), home()));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Smart playlist'));
+    await tester.tap(rules);
     await tester.pumpAndSettle();
     expect(find.text('New smart playlist'), findsOneWidget);
     expect(find.byType(SettingsSegmentedChoice<SmartRuleMatch>), findsNothing);

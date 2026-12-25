@@ -4621,6 +4621,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "新增播放清單",
+  "playlistPocketFind": "尋找播放清單",
+  "playlistPocketFindOrName": "尋找或命名播放清單",
+  "playlistPocketHeld": "已有 {held}/{total} 首",
+  "playlistSourceEmpty": "空白",
+  "playlistSourceRules": "依規則",
+  "playlistSourceFolder": "資料夾",
+  "playlistSourceFile": "檔案",
+  "playlistSourceMoreFolders": "更多資料夾",
   "collectionNoPlaylistsYet": "尚無播放清單",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"

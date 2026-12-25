@@ -14,6 +14,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -539,9 +540,16 @@ void main() {
   }
 
   for (final mornye in [true, false]) {
+    // Of the Material devices only a television still shows this picker.
+    void onItsDevice() {
+      debugAndroidTvOverride = !mornye;
+      addTearDown(() => debugAndroidTvOverride = null);
+    }
+
     testWidgets('picker submits and closes once (Mornye: $mornye)', (
       tester,
     ) async {
+      onItsDevice();
       final addition = Completer<void>();
       final collections = _Collections()
         .._summaries = [_playlist('Road trip')]
@@ -589,6 +597,7 @@ void main() {
     testWidgets('picker retains selections after failure (Mornye: $mornye)', (
       tester,
     ) async {
+      onItsDevice();
       final firstAddition = Completer<void>()..complete();
       final secondAddition = Completer<void>();
       final collections = _Collections()
@@ -638,6 +647,7 @@ void main() {
     testWidgets('picker adds only new selections (Mornye: $mornye)', (
       tester,
     ) async {
+      onItsDevice();
       final collections = _Collections()
         .._summaries = [
           _playlist('Already included', contains: true),

@@ -5165,6 +5165,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "Playlist baru",
+  "playlistPocketFind": "Cari playlist",
+  "playlistPocketFindOrName": "Cari atau beri nama playlist",
+  "playlistPocketHeld": "{held} dari {total} sudah ada",
+  "playlistSourceEmpty": "Kosong",
+  "playlistSourceRules": "Dari aturan",
+  "playlistSourceFolder": "Folder",
+  "playlistSourceFile": "File",
+  "playlistSourceMoreFolders": "Folder lain",
   "collectionNoPlaylistsYet": "Tidak ada playlist",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"

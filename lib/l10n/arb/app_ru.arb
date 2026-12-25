@@ -4591,6 +4591,15 @@
   "@collectionCreatePlaylist": {
     "description": "Action to create a new playlist"
   },
+  "playlistPocketNew": "Новый плейлист",
+  "playlistPocketFind": "Найти плейлист",
+  "playlistPocketFindOrName": "Найти или назвать плейлист",
+  "playlistPocketHeld": "{held} из {total} уже здесь",
+  "playlistSourceEmpty": "Пустой",
+  "playlistSourceRules": "По правилам",
+  "playlistSourceFolder": "Папка",
+  "playlistSourceFile": "Файл",
+  "playlistSourceMoreFolders": "Другие папки",
   "collectionNoPlaylistsYet": "Плейлисты отсутствуют",
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"
