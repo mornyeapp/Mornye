@@ -14191,6 +14191,17 @@
   "@nowPlayingSleepTimerEndOfSongActive": {
     "description": "Active end-of-song sleep timer shown in the player menu"
   },
+  "nowPlayingSleepTimerTurnHint": "转动花朵，或选择时间",
+  "nowPlayingSleepTimerMusicStopsAt": "音乐将于 {time} 停止",
+  "nowPlayingSleepTimerStopsAt": "播放将于 {time} 停止",
+  "nowPlayingSleepTimerShortMinutes": "{minutes} 分钟",
+  "nowPlayingSleepTimerAddMinutes": "+{minutes} 分钟",
+  "nowPlayingSleepTimerTurnOff": "关闭",
+  "nowPlayingSleepTimerUnitMinutes": "{minutes, plural, other{分钟}}",
+  "nowPlayingSleepTimerUnitOff": "已关闭",
+  "nowPlayingSleepTimerUnitLeft": "剩余",
+  "nowPlayingSleepTimerGoodNight": "晚安",
+  "nowPlayingSleepTimerPaused": "睡眠定时器已暂停播放",
   "nowPlayingSleepTimerEndOfSongSet": "这首歌结束时暂停播放",
   "@nowPlayingSleepTimerEndOfSongSet": {
     "description": "Confirmation after choosing the end-of-song sleep timer"

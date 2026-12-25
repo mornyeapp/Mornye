@@ -38,6 +38,10 @@ import 'package:mornye/widgets/playback_time_builder.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_timeline_pill.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_flower.dart'
+    show sleepFlowerLayout;
+import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart'
+    show SleepPausedBadge;
 import 'package:mornye/widgets/slider_hold.dart' show ScrubTime;
 
 const _mornyeTimelinePadding = 28.0;
@@ -230,7 +234,16 @@ class PlayerPlaybackControls extends ConsumerWidget {
     // solid fill; the tempo pill reads its fill from the scheme it is given.
     final quietPill = colorScheme.onSurface.withValues(alpha: 0.08);
     final controlFill = phone ? playerControlFill(colorScheme) : null;
-    final qualityBadges = Row(
+    final pausedBySleep =
+        sleepFlowerLayout(context) && ref.watch(playerPausedBySleepProvider)
+        ? SleepPausedBadge(
+            colorScheme: colorScheme,
+            fill: phone ? quietPill : null,
+            // It joins the speed of talk, and replaces a song's format.
+            height: spoken ? 32 : 48,
+          )
+        : null;
+    final formatBadges = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(
@@ -249,6 +262,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
         ),
       ],
     );
+    final qualityBadges = pausedBySleep ?? formatBadges;
     final showModes =
         kind.isSong && showPlaybackModes && (!mornye || edgeAligned);
     final skipSize = desktopMornye ? 30.0 : 40.0;
@@ -277,7 +291,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
               key: const ValueKey('player-live-row'),
               height: mornye ? 44 : 56,
               child: Center(
-                child: PlayerLiveMark(color: colorScheme.onSurfaceVariant),
+                child:
+                    pausedBySleep ??
+                    PlayerLiveMark(color: colorScheme.onSurfaceVariant),
               ),
             )
           else
@@ -347,7 +363,13 @@ class PlayerPlaybackControls extends ConsumerWidget {
                           // Talk has no audio format to show here and no AutoMix; its
                           // speed takes the place, always in reach.
                           center: spoken
-                              ? PlayerSpeedChip(colorScheme: colorScheme)
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    PlayerSpeedChip(colorScheme: colorScheme),
+                                    ?pausedBySleep,
+                                  ],
+                                )
                               : isDesktopPlatform
                               ? AutoMixStatusBadge(idle: qualityBadges)
                               : Column(

@@ -335,6 +335,27 @@ void main() {
     expect(native.last('setVolume')['volume'] as double, closeTo(0.8, 1e-9));
   });
 
+  test('the sleep timer softens the song and the next one queued', () async {
+    addTearDown(() => playbackSleepGain.value = 1);
+    await deck.setFileSource('/one.flac');
+    await deck.setVolume(0.8);
+    playbackSleepGain.value = 0.5;
+    await _settle();
+    expect(native.last('setVolume')['volume'] as double, closeTo(0.4, 1e-9));
+
+    await deck.queueNextSource('/two.flac', volume: 1, onStarted: () {});
+    expect(native.last('queueNext')['volume'] as double, closeTo(0.5, 1e-9));
+    playbackSleepGain.value = 0.25;
+    await _settle();
+    await native.emit('one', {'event': 'transition'});
+    await _settle();
+    expect(native.last('setVolume')['volume'] as double, closeTo(0.25, 1e-9));
+
+    playbackSleepGain.value = 1;
+    await _settle();
+    expect(native.last('setVolume')['volume'] as double, closeTo(1, 1e-9));
+  });
+
   test('a source that fails to load makes resume throw', () async {
     native.replies['setSource'] = (_) async => throw PlatformException(
       code: 'source_error',

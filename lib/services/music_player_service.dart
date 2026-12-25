@@ -48,6 +48,7 @@ import 'package:mornye/services/network_storage_service.dart'
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/queue_dedup.dart';
+import 'package:mornye/services/sleep_fade.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/services/windows_media_playback_deck.dart'
     show WindowsMediaPlaybackDeck;
@@ -282,9 +283,11 @@ class MusicPlayerHandler extends BaseAudioHandler
   Future<void>? _usbRelease;
   Timer? _sleepTimer;
   Timer? _listeningTimer;
-  DateTime? _sleepTimerEndsAt;
+  final _sleepTimerEnd = ValueNotifier<DateTime?>(null);
+  final _sleepFade = SleepFade();
   bool _sleepAtEndOfSong = false;
   final _sleepMode = ValueNotifier<SleepTimerMode>(SleepTimerMode.off);
+  final _pausedBySleepTimer = ValueNotifier<bool>(false);
 
   /// The item and position the end-of-chapter sleep timer pauses at.
   ({String id, Duration at})? _sleepChapterEnd;
@@ -363,7 +366,14 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// round trip later, which can carry it past an interval.
   static const Duration _positionQueryAllowance = Duration(milliseconds: 50);
 
-  DateTime? get sleepTimerEndsAt => _sleepTimerEndsAt;
+  DateTime? get sleepTimerEndsAt => _sleepTimerEnd.value;
+
+  /// When a [SleepTimerMode.timed] timer pauses playback; null otherwise.
+  ValueListenable<DateTime?> get sleepTimerEnd => _sleepTimerEnd;
+
+  /// Whether the sleep timer is what paused playback, until something plays
+  /// again or another timer is set.
+  ValueListenable<bool> get pausedBySleepTimer => _pausedBySleepTimer;
 
   /// Whether playback pauses when the current song ends.
   bool get sleepAtEndOfSong => _sleepAtEndOfSong;
@@ -1409,16 +1419,39 @@ class MusicPlayerHandler extends BaseAudioHandler
     _sleepTimer?.cancel();
     _sleepAtEndOfSong = false;
     _sleepChapterEnd = null;
+    _pausedBySleepTimer.value = false;
     _sleepMode.value = SleepTimerMode.timed;
-    _sleepTimerEndsAt = DateTime.now().add(duration);
+    _sleepTimerEnd.value = DateTime.now().add(duration);
+    _sleepFade.follow(duration);
     _sleepTimer = Timer(duration, () {
       _sleepTimer = null;
-      _sleepTimerEndsAt = null;
+      _sleepTimerEnd.value = null;
       if (_disposed) return;
       _sleepMode.value = SleepTimerMode.off;
       _log.i('Sleep timer elapsed; pausing playback');
-      unawaited(pause());
+      unawaited(_pauseForSleep());
     });
+  }
+
+  /// Moves the end of a timer that is running by [more].
+  void extendSleepTimer(Duration more) {
+    final end = _sleepTimerEnd.value;
+    if (end == null) return;
+    setSleepTimer(end.difference(DateTime.now()) + more);
+  }
+
+  /// Pauses because the sleep timer ended, then returns the volume it took,
+  /// unless another timer was set meanwhile.
+  Future<void> _pauseForSleep() async {
+    _pausedBySleepTimer.value = playbackState.value.playing;
+    try {
+      await pause();
+    } catch (error) {
+      _pausedBySleepTimer.value = false;
+      _log.w('Failed to pause for the sleep timer: $error');
+    } finally {
+      if (_sleepMode.value == SleepTimerMode.off) _sleepFade.reset();
+    }
   }
 
   /// Pauses once the song playing ends, whichever song that is after skips.
@@ -1428,10 +1461,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// crossfade already under way finishes, and the song it brought in is
   /// the one that ends the session.
   void setSleepTimerEndOfSong() {
-    _sleepTimer?.cancel();
-    _sleepTimer = null;
-    _sleepTimerEndsAt = null;
-    _sleepChapterEnd = null;
+    cancelSleepTimer();
     _sleepAtEndOfSong = true;
     _sleepMode.value = SleepTimerMode.endOfItem;
     unawaited(_gapless.cancel());
@@ -1479,15 +1509,17 @@ class MusicPlayerHandler extends BaseAudioHandler
     _sleepChapterEnd = null;
     _sleepMode.value = SleepTimerMode.off;
     _log.i('Chapter ended with the sleep timer; pausing');
-    unawaited(pause());
+    unawaited(_pauseForSleep());
   }
 
   void cancelSleepTimer() {
     _sleepTimer?.cancel();
     _sleepTimer = null;
-    _sleepTimerEndsAt = null;
+    _sleepTimerEnd.value = null;
     _sleepAtEndOfSong = false;
     _sleepChapterEnd = null;
+    _pausedBySleepTimer.value = false;
+    _sleepFade.release();
     _sleepMode.value = SleepTimerMode.off;
   }
 
@@ -1588,6 +1620,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     final state = playerState ?? _player.state;
     final failed = _playbackError != null;
     final playing = !failed && state == PlaybackDeckState.playing;
+    if (playing && !_userPaused) _pausedBySleepTimer.value = false;
     _publishTempoSupport();
 
     playbackState.add(
@@ -3867,6 +3900,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (sleep) {
       _sleepAtEndOfSong = false;
       _sleepMode.value = SleepTimerMode.off;
+      _pausedBySleepTimer.value = true;
       _log.i('Song ended with the end-of-song sleep timer; pausing');
     }
     if (_repeatMode == AudioServiceRepeatMode.one &&
@@ -4848,6 +4882,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     _runtime.detach(this);
     cancelSleepTimer();
+    _sleepFade.reset();
     _listeningTimer?.cancel();
     _dependencies.recorder.update(null, playing: false, ended: true);
     await _dependencies.recorder.flush();

@@ -10820,6 +10820,75 @@
   "@nowPlayingSleepTimerEndOfSongSet": {
     "description": "Confirmation after choosing the end-of-song sleep timer"
   },
+  "nowPlayingSleepTimerTurnHint": "Turn the flower, or pick a time",
+  "@nowPlayingSleepTimerTurnHint": {
+    "description": "Line under the flower of the sleep timer while it is off; a finger moves around the flower to set the time"
+  },
+  "nowPlayingSleepTimerMusicStopsAt": "Music stops at {time}",
+  "@nowPlayingSleepTimerMusicStopsAt": {
+    "description": "Line under the flower of the sleep timer while a song plays",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "nowPlayingSleepTimerStopsAt": "Playback stops at {time}",
+  "@nowPlayingSleepTimerStopsAt": {
+    "description": "Line under the flower of the sleep timer while a station, episode or audiobook plays",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "nowPlayingSleepTimerShortMinutes": "{minutes} min",
+  "@nowPlayingSleepTimerShortMinutes": {
+    "description": "Short length on a small button and on the player while the sleep timer runs",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "nowPlayingSleepTimerAddMinutes": "+{minutes} min",
+  "@nowPlayingSleepTimerAddMinutes": {
+    "description": "Small button on the player in the last minute of the sleep timer, which gives it more time",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "nowPlayingSleepTimerTurnOff": "Turn off",
+  "@nowPlayingSleepTimerTurnOff": {
+    "description": "Button on the sleep timer sheet that turns the timer off"
+  },
+  "nowPlayingSleepTimerUnitMinutes": "{minutes, plural, =1{minute} other{minutes}}",
+  "@nowPlayingSleepTimerUnitMinutes": {
+    "description": "Word under the number in the middle of the sleep timer's flower",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "nowPlayingSleepTimerUnitOff": "off",
+  "@nowPlayingSleepTimerUnitOff": {
+    "description": "Word under the 0 in the middle of the sleep timer's flower while it is off"
+  },
+  "nowPlayingSleepTimerUnitLeft": "left",
+  "@nowPlayingSleepTimerUnitLeft": {
+    "description": "Word under a time such as 2:18 in the middle of the sleep timer's flower: what is left of it"
+  },
+  "nowPlayingSleepTimerGoodNight": "Good night",
+  "@nowPlayingSleepTimerGoodNight": {
+    "description": "Shown on the player for a moment when the sleep timer pauses playback"
+  },
+  "nowPlayingSleepTimerPaused": "Paused by the sleep timer",
+  "@nowPlayingSleepTimerPaused": {
+    "description": "Shown on the player until playback goes on, after the sleep timer paused it"
+  },
   "nowPlayingOpenInExternalPlayer": "Open in external player",
   "@nowPlayingOpenInExternalPlayer": {
     "description": "Menu item to open the current track in an external player"

@@ -1,0 +1,426 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/screens/onboarding/onboarding_motion.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+
+/// Whether the sleep timer is the flower: the Material style on a phone or
+/// tablet. Mornye, computers and televisions keep the list.
+bool sleepFlowerLayout(BuildContext context) =>
+    materialRefreshedLayout(context) && !isDesktopPlatform;
+
+/// The most the flower holds: two rows of twelve petals, five minutes each.
+const int sleepFlowerMaxMinutes = 120;
+
+const _petals = 12;
+
+/// The longest petal, in radii of the flower.
+const double _reach = 1.14;
+
+class SleepFlowerColors {
+  SleepFlowerColors(ColorScheme scheme, {required this.rim})
+    : closed = scheme.brightness == Brightness.dark
+          ? Color.lerp(scheme.primaryContainer, scheme.primary, .16)!
+          : Color.lerp(scheme.primaryContainer, scheme.primary, .1)!,
+      open = scheme.brightness == Brightness.dark
+          ? scheme.onPrimaryContainer
+          : scheme.primary,
+      openOther = scheme.brightness == Brightness.dark
+          ? scheme.primary
+          : Color.lerp(scheme.primary, scheme.primaryContainer, .34)!,
+      second = scheme.tertiary;
+
+  /// Petals folded in, and open ones in turn.
+  final Color closed;
+  final Color open;
+  final Color openOther;
+
+  /// The row behind them, past an hour.
+  final Color second;
+
+  /// What the flower lies on, seen as a ring around its middle.
+  final Color rim;
+
+  static const middle = Color(0xFFFFCF5C);
+  static const onMiddle = Color(0xFF2B1F4A);
+}
+
+/// The number in the middle and the word under it.
+class SleepFlowerLabel {
+  SleepFlowerLabel.of(
+    BuildContext context, {
+    required String number,
+    required String unit,
+  }) {
+    final style =
+        Theme.of(context).textTheme.headlineLarge ?? const TextStyle();
+    final direction = Directionality.of(context);
+    // It has a circle to fit in, so it grows a little at most.
+    final unitScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
+    TextPainter line(String text, double size, FontWeight weight) =>
+        TextPainter(
+          text: TextSpan(
+            text: text,
+            style: style.copyWith(
+              color: SleepFlowerColors.onMiddle,
+              fontSize: size,
+              fontWeight: weight,
+              letterSpacing: 0,
+              height: 1,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          textDirection: direction,
+          maxLines: 1,
+        )..layout();
+    _number = line(number, 54, FontWeight.w700);
+    _unit = line(unit, 15 * unitScale, FontWeight.w600);
+  }
+
+  late final TextPainter _number;
+  late final TextPainter _unit;
+
+  void _paint(Canvas canvas, Offset center, double radius, double opacity) {
+    if (opacity <= .01) return;
+    final scale = radius / 148;
+    // The word stays readable in a smaller flower.
+    final wordScale = math.max(scale, .8);
+    final fit = radius * .74;
+    final numberScale = math.min(scale, fit / _number.width);
+    final unitScale = math.min(wordScale, fit / math.max(1, _unit.width));
+    final height = _number.height * numberScale * .8;
+    final word = _unit.height * unitScale;
+    final gap = radius * .035;
+    final top = center.dy - (height + gap + word) / 2;
+    final faded = opacity < 1;
+    if (faded) {
+      canvas.saveLayer(
+        Rect.fromCircle(center: center, radius: radius * .5),
+        Paint()..color = Color.fromRGBO(0, 0, 0, opacity),
+      );
+    }
+    void draw(TextPainter text, double scale, double middle) {
+      canvas
+        ..save()
+        ..translate(
+          center.dx - text.width * scale / 2,
+          middle - text.height * scale / 2,
+        )
+        ..scale(scale);
+      text.paint(canvas, Offset.zero);
+      canvas.restore();
+    }
+
+    draw(_number, numberScale, top + height / 2);
+    draw(_unit, unitScale, top + height + gap + word / 2);
+    if (faded) canvas.restore();
+  }
+
+  void dispose() {
+    _number.dispose();
+    _unit.dispose();
+  }
+}
+
+/// How far each petal is open, on springs.
+class SleepFlowerMotion {
+  final _front = [
+    for (var i = 0; i < _petals; i++)
+      StageSpring(0, stiffness: 190, damping: .5),
+  ];
+  final _back = [
+    for (var i = 0; i < _petals; i++)
+      StageSpring(0, stiffness: 190, damping: .55),
+  ];
+  final _born = StageSpring(0, stiffness: 90, damping: .66);
+  final _bump = StageSpring(0, stiffness: 420, damping: .4);
+  final _turn = StageSpring(0, stiffness: 40);
+
+  late final _all = [..._front, ..._back, _born, _bump, _turn];
+
+  bool get isMoving => _all.any((spring) => !spring.isResting);
+
+  /// Aims at [minutes] left: a petal for every five. The first one stays
+  /// open to the last minute and folds away in it.
+  void aim(double minutes) {
+    for (var i = 0; i < _petals; i++) {
+      _front[i].target = i > 0
+          ? (minutes / 5 - i).clamp(0.0, 1.0)
+          : minutes < 1
+          ? minutes * .5
+          : (.375 + minutes / 8).clamp(0.0, 1.0);
+      _back[i].target = (minutes / 5 - _petals - i).clamp(0.0, 1.0);
+    }
+    _born.target = 1;
+  }
+
+  /// A nudge for a change by hand.
+  void bump(double strength) {
+    _bump.velocity += strength;
+    _turn.velocity += strength * .28;
+  }
+
+  void step(double seconds) {
+    for (final spring in _all) {
+      spring.step(seconds);
+    }
+  }
+
+  void settle() {
+    for (final spring in _all) {
+      spring.jump(spring.target);
+    }
+  }
+}
+
+/// Draws the flower around [center]. [words] fades the label with it.
+void paintSleepFlower(
+  Canvas canvas,
+  Offset center,
+  double radius,
+  SleepFlowerMotion motion,
+  SleepFlowerColors colors, {
+  SleepFlowerLabel? label,
+  double words = 1,
+}) {
+  final born = motion._born.value;
+  final paint = Paint()..isAntiAlias = true;
+  for (final back in const [true, false]) {
+    for (var i = 0; i < _petals; i++) {
+      final open = math.max(
+        0.0,
+        (back ? motion._back : motion._front)[i].value,
+      );
+      if (back && open < .01) continue;
+      final pop = (born * 1.5 - i * .035).clamp(0.0, 1.1);
+      final length =
+          radius * pop * (back ? mix(.4, _reach, open) : mix(.56, 1, open));
+      if (length < radius * .3) continue;
+      paint.color = back
+          ? colors.second
+          : Color.lerp(
+              colors.closed,
+              i.isEven ? colors.open : colors.openOther,
+              open.clamp(0.0, 1.0),
+            )!;
+      canvas
+        ..save()
+        ..translate(center.dx, center.dy)
+        ..rotate(
+          (i + (back ? 1 : .5)) * 2 * math.pi / _petals +
+              motion._turn.value * .1,
+        )
+        ..drawPath(
+          _petal(
+            radius * .28,
+            length,
+            radius * (back ? .36 : mix(.24, .47, open)),
+          ),
+          paint,
+        )
+        ..restore();
+    }
+  }
+  final middle =
+      radius * .44 * born.clamp(0.0, 1.2) * (1 + motion._bump.value * .05);
+  canvas
+    ..drawCircle(center, middle + radius * .035, paint..color = colors.rim)
+    ..drawCircle(center, middle, paint..color = SleepFlowerColors.middle);
+  label?._paint(
+    canvas,
+    center,
+    radius * (1 + motion._bump.value * .04),
+    (words * (born * 2 - 1)).clamp(0.0, 1.0),
+  );
+}
+
+/// One petal pointing up from the middle, [width] at its widest.
+Path _petal(double foot, double tip, double width) {
+  final belly = mix(foot, tip, .62);
+  final shoulder = -mix(belly, tip, .45);
+  final waist = -mix(foot, belly, .5);
+  return Path()
+    ..moveTo(-width * .2, -foot)
+    ..cubicTo(
+      -width * .34,
+      waist,
+      -width * .56,
+      -belly * .9,
+      -width * .5,
+      shoulder,
+    )
+    ..cubicTo(-width * .44, -tip, width * .44, -tip, width * .5, shoulder)
+    ..cubicTo(width * .56, -belly * .9, width * .34, waist, width * .2, -foot)
+    ..close();
+}
+
+/// The flower of [minutes] left, moving by itself when they change. No
+/// ticker runs while it is still.
+class SleepFlower extends StatefulWidget {
+  const SleepFlower({
+    super.key,
+    required this.minutes,
+    required this.radius,
+    required this.rim,
+    this.number,
+    this.unit = '',
+    this.bumps = 0,
+    this.unfolds = false,
+    this.touchable = false,
+  });
+
+  final double minutes;
+
+  /// The length of an open petal.
+  final double radius;
+
+  /// See [SleepFlowerColors.rim].
+  final Color rim;
+
+  /// The middle's words; none without a number.
+  final String? number;
+  final String unit;
+
+  /// Counts the changes made by hand; each gives the flower a nudge.
+  final int bumps;
+
+  /// Grows in as it first shows.
+  final bool unfolds;
+
+  /// Whether the petals take a touch, for a finger that turns the flower.
+  /// Its middle never does.
+  final bool touchable;
+
+  static double sideFor(double radius) => radius * 2 * _reach;
+
+  static double radiusFor(double side) => side / 2 / _reach;
+
+  @override
+  State<SleepFlower> createState() => _SleepFlowerState();
+}
+
+class _SleepFlowerState extends State<SleepFlower>
+    with SingleTickerProviderStateMixin {
+  final _motion = SleepFlowerMotion();
+  final _frame = ValueNotifier(0);
+  late final Ticker _ticker = createTicker(_tick);
+  Duration _last = Duration.zero;
+  SleepFlowerLabel? _label;
+  bool _still = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _motion.aim(widget.minutes);
+    if (!widget.unfolds) _motion.settle();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+    _write();
+    _wake();
+  }
+
+  @override
+  void didUpdateWidget(SleepFlower oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.number != widget.number || oldWidget.unit != widget.unit) {
+      _write();
+    }
+    if (oldWidget.minutes != widget.minutes) _motion.aim(widget.minutes);
+    if (oldWidget.bumps != widget.bumps) _motion.bump(4);
+    _wake();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _label?.dispose();
+    _frame.dispose();
+    super.dispose();
+  }
+
+  void _write() {
+    _label?.dispose();
+    _label = null;
+    final number = widget.number;
+    if (number == null) return;
+    _label = SleepFlowerLabel.of(context, number: number, unit: widget.unit);
+  }
+
+  void _wake() {
+    if (_still) {
+      _ticker.stop();
+      _motion.settle();
+      return;
+    }
+    if (_ticker.isActive || !_motion.isMoving) return;
+    _last = Duration.zero;
+    unawaited(_ticker.start().orCancel.catchError((_) {}));
+  }
+
+  void _tick(Duration now) {
+    final passed = (now - _last).inMicroseconds / 1e6;
+    _last = now;
+    _motion.step(math.min(passed, .05) / MotionPace.timeScale);
+    if (!_motion.isMoving) _ticker.stop();
+    _frame.value++;
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(SleepFlower.sideFor(widget.radius)),
+    painter: _SleepFlowerPainter(
+      motion: _motion,
+      radius: widget.radius,
+      colors: SleepFlowerColors(Theme.of(context).colorScheme, rim: widget.rim),
+      label: _label,
+      touchable: widget.touchable,
+      repaint: _frame,
+    ),
+  );
+}
+
+class _SleepFlowerPainter extends CustomPainter {
+  _SleepFlowerPainter({
+    required this.motion,
+    required this.radius,
+    required this.colors,
+    required this.label,
+    required this.touchable,
+    required super.repaint,
+  });
+
+  final SleepFlowerMotion motion;
+  final double radius;
+  final SleepFlowerColors colors;
+  final SleepFlowerLabel? label;
+  final bool touchable;
+
+  @override
+  void paint(Canvas canvas, Size size) => paintSleepFlower(
+    canvas,
+    size.center(Offset.zero),
+    radius,
+    motion,
+    colors,
+    label: label,
+  );
+
+  @override
+  bool hitTest(Offset position) {
+    if (!touchable) return false;
+    final distance = (position - Offset(radius, radius) * _reach).distance;
+    return distance > radius * .36 && distance < radius * _reach;
+  }
+
+  @override
+  bool shouldRepaint(_SleepFlowerPainter oldDelegate) => true;
+}

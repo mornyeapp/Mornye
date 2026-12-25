@@ -11,13 +11,24 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_flower.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_sheet.dart';
 
 /// "End of song", "End of episode" or "End of this part" for [kind].
-String _endOfItem(AppLocalizations l10n, MediaKind kind) => switch (kind) {
-  MediaKind.episode => l10n.playerSleepEndOfEpisode,
-  MediaKind.book => l10n.playerSleepEndOfPart,
-  _ => l10n.nowPlayingSleepTimerEndOfSong,
-};
+String playerSleepEndOfItem(AppLocalizations l10n, MediaKind kind) =>
+    switch (kind) {
+      MediaKind.episode => l10n.playerSleepEndOfEpisode,
+      MediaKind.book => l10n.playerSleepEndOfPart,
+      _ => l10n.nowPlayingSleepTimerEndOfSong,
+    };
+
+/// "Playback pauses when this song ends", in [kind]'s words.
+String playerSleepItemEndSet(AppLocalizations l10n, MediaKind kind) =>
+    switch (kind) {
+      MediaKind.episode => l10n.playerSleepEndOfEpisodeSet,
+      MediaKind.book => l10n.playerSleepEndOfPartSet,
+      _ => l10n.nowPlayingSleepTimerEndOfSongSet,
+    };
 
 /// When a running sleep timer stops playback, or null without one. Songs
 /// keep the wording they had.
@@ -50,6 +61,8 @@ String? playerSleepTimerSubtitle(
 /// The sleep timer choices for [kind]: timed stops for every kind, the end
 /// of the item where the player can stop there (not a station), and the end
 /// of the chapter when the item has [chapters]. The active choice is marked.
+/// Material phones and tablets show them around a flower
+/// ([showSleepFlowerSheet]), everything else as a list.
 Future<void> showPlayerSleepTimerSheet(
   BuildContext context,
   MusicPlayerController controller,
@@ -65,6 +78,16 @@ Future<void> showPlayerSleepTimerSheet(
   final offersItemEnd = !kind.isLive && controller.canSleepAtItemEnd;
   final offersChapterEnd = kind.isSpoken && chapters;
   final active = isActive || endOfChapter;
+  if (sleepFlowerLayout(context)) {
+    return showSleepFlowerSheet(
+      context,
+      controller,
+      colorScheme,
+      kind: kind,
+      offersItemEnd: offersItemEnd,
+      offersChapterEnd: offersChapterEnd,
+    );
+  }
   final selection = await showAppBottomSheet<String>(
     context: context,
     useRootNavigator: true,
@@ -100,7 +123,7 @@ Future<void> showPlayerSleepTimerSheet(
               if (offersItemEnd)
                 DesktopSheetChoiceRow(
                   key: const ValueKey('sleep-timer-item-end'),
-                  label: _endOfItem(l10n, kind),
+                  label: playerSleepEndOfItem(l10n, kind),
                   leading: glyph(
                     kind.isSong
                         ? Icons.music_note_outlined
@@ -156,11 +179,7 @@ Future<void> showPlayerSleepTimerSheet(
       confirm(l10n.nowPlayingSleepTimerCancelled);
     case 'endOfSong':
       controller.setSleepTimerEndOfSong();
-      confirm(switch (kind) {
-        MediaKind.episode => l10n.playerSleepEndOfEpisodeSet,
-        MediaKind.book => l10n.playerSleepEndOfPartSet,
-        _ => l10n.nowPlayingSleepTimerEndOfSongSet,
-      });
+      confirm(playerSleepItemEndSet(l10n, kind));
     case 'endOfChapter':
       controller.setSleepTimerEndOfChapter();
       confirm(l10n.playerSleepEndOfChapterSet);
@@ -249,7 +268,7 @@ class _SleepTimerChoicesState extends State<_SleepTimerChoices>
             icon: kind.isSong
                 ? Icons.music_note_outlined
                 : Icons.bedtime_outlined,
-            title: _endOfItem(l10n, kind),
+            title: playerSleepEndOfItem(l10n, kind),
             selected: endOfItem,
             trailing: SettingsChoiceMark(selected: endOfItem),
             showDivider: offersChapterEnd || active,

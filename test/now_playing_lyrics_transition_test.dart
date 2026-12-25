@@ -77,6 +77,8 @@ import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart'
+    show SleepTimerMode;
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
@@ -87,6 +89,7 @@ import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
 import 'support/app_icon_finder.dart';
@@ -7360,12 +7363,12 @@ void main() {
     await tester.tap(find.text('Sleep timer'));
     await settlePlayer(tester);
 
-    expect(find.text('15 minutes'), findsOneWidget);
-    expect(find.text('30 minutes'), findsOneWidget);
-    expect(find.text('45 minutes'), findsOneWidget);
-    expect(find.text('60 minutes'), findsOneWidget);
-    expect(find.text('Turn off sleep timer'), findsNothing);
-    expect(find.text('Ends after this song'), findsNothing);
+    expect(find.text('15 min'), findsOneWidget);
+    expect(find.text('30 min'), findsOneWidget);
+    expect(find.text('45 min'), findsOneWidget);
+    expect(find.text('60 min'), findsOneWidget);
+    expect(find.text('End of song'), findsOneWidget);
+    expect(find.text('Turn off'), findsNothing);
   });
 
   testWidgets('the sleep timer sheet says when a running timer ends', (
@@ -7380,24 +7383,12 @@ void main() {
     await tester.tap(find.text('Sleep timer'));
     await settlePlayer(tester);
 
-    expect(find.text('15 minutes'), findsOneWidget);
-    expect(find.text('Ends after this song'), findsOneWidget);
-    expect(find.text('Turn off sleep timer'), findsOneWidget);
-    // Choices and the off action close the sheet: no page arrows.
-    final sheet = find.byType(BottomSheet);
+    expect(find.text('15 min'), findsOneWidget);
+    expect(find.text('Playback pauses when this song ends'), findsOneWidget);
+    expect(find.text('Turn off'), findsOneWidget);
     expect(
-      find.descendant(of: sheet, matching: findAppIcon(Icons.chevron_right)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: find.ancestor(
-          of: find.text('End of song'),
-          matching: find.byType(SettingsItem),
-        ),
-        matching: findAppIcon(Icons.check),
-      ),
-      findsOneWidget,
+      tester.getSemantics(find.text('End of song')),
+      isSemantics(isButton: true, isSelected: true),
     );
   });
 
@@ -7606,7 +7597,18 @@ void main() {
     mediaItems.add(item('first'));
     await settlePlayer(tester);
     final appBar = tester.widget<AppBar>(find.byType(AppBar));
-    expect(appBar.title, isNull);
+    // Only a running sleep timer shows there.
+    expect(
+      appBar.title,
+      isA<SleepTimerPill>().having((pill) => pill.title, 'title', isNull),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(SleepTimerPill),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
     expect(appBar.actions, hasLength(2));
     // The paired computer is one of the output button's routes instead.
     expect(find.byType(LinkDevicesButton), findsNothing);
@@ -7945,6 +7947,9 @@ class _QueueController extends MusicPlayerController {
 }
 
 class _SleepingController extends MusicPlayerController {
+  @override
+  SleepTimerMode get sleepTimerMode => SleepTimerMode.endOfItem;
+
   @override
   bool get sleepAtEndOfSong => true;
 }

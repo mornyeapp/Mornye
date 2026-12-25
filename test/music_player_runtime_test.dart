@@ -1289,6 +1289,74 @@ void main() {
     expect(deck.queued, 2);
   });
 
+  group('timed sleep timer', () {
+    Future<(MusicPlayerHandler, _QueuedDeck)> start() async {
+      final deck = _QueuedDeck();
+      final player = await _runtime(
+        settings: const AppSettings(pauseOnMute: false, autoMix: false),
+        createDeck: (_) => deck,
+      ).initialize();
+      await player.setQueueAndPlay([_track]);
+      return (player, deck);
+    }
+
+    Future<void> elapse(MusicPlayerHandler player) async {
+      for (var i = 0; i < 100 && player.sleepTimerEndsAt != null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await _settle();
+      await _settle();
+    }
+
+    test(
+      'softens, pauses, and gives the volume back for the next play',
+      () async {
+        final (player, deck) = await start();
+        final gains = <double>[];
+        void record() => gains.add(playbackSleepGain.value);
+        playbackSleepGain.addListener(record);
+        addTearDown(() => playbackSleepGain.removeListener(record));
+
+        player.setSleepTimer(const Duration(milliseconds: 600));
+        expect(player.sleepTimerEnd.value, isNotNull);
+        await elapse(player);
+        expect(gains.where((gain) => gain < 1), isNotEmpty);
+        expect(deck.state, PlaybackDeckState.paused);
+        expect(player.playbackState.value.playing, isFalse);
+        expect(player.pausedBySleepTimer.value, isTrue);
+        expect(player.sleepTimerMode.value, SleepTimerMode.off);
+        expect(playbackSleepGain.value, 1);
+
+        await player.play();
+        await _settle();
+        expect(player.playbackState.value.playing, isTrue);
+        expect(player.pausedBySleepTimer.value, isFalse);
+      },
+    );
+
+    test('a song paused by hand before it is not called its doing', () async {
+      final (player, _) = await start();
+      player.setSleepTimer(const Duration(milliseconds: 60));
+      await player.pause();
+      await elapse(player);
+      expect(player.pausedBySleepTimer.value, isFalse);
+      expect(playbackSleepGain.value, 1);
+    });
+
+    test('can be moved while it runs, and only then', () async {
+      final (player, _) = await start();
+      player.extendSleepTimer(const Duration(minutes: 10));
+      expect(player.sleepTimerMode.value, SleepTimerMode.off);
+
+      player.setSleepTimer(const Duration(minutes: 5));
+      player.extendSleepTimer(const Duration(minutes: 10));
+      final left = player.sleepTimerEndsAt!.difference(DateTime.now());
+      expect(left.inSeconds, inInclusiveRange(14 * 60 + 50, 15 * 60));
+      player.cancelSleepTimer();
+      expect(player.sleepTimerEnd.value, isNull);
+    });
+  });
+
   group('end-of-song sleep timer', () {
     const two = PlayableMedia(
       id: 'two',
@@ -1361,6 +1429,10 @@ void main() {
       expect(deck.state, isNot(PlaybackDeckState.playing));
       expect(deck.sources.last, '/two.flac');
       expect(player.sleepAtEndOfSong, isFalse);
+      expect(player.pausedBySleepTimer.value, isTrue);
+      await player.play();
+      await _settle();
+      expect(player.pausedBySleepTimer.value, isFalse);
     });
 
     test('a skip moves the stop to the end of the new song', () async {

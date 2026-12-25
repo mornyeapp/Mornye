@@ -7068,11 +7068,11 @@
   "@nowPlayingDetails": {
     "description": "Menu item and section title for track metadata details"
   },
-  "nowPlayingSleepTimer": "Schlaf Timer",
+  "nowPlayingSleepTimer": "Schlaf-Timer",
   "@nowPlayingSleepTimer": {
     "description": "Menu item and sheet title for the playback sleep timer"
   },
-  "nowPlayingSleepTimerActive": "Ends at {time}",
+  "nowPlayingSleepTimerActive": "Endet um {time}",
   "@nowPlayingSleepTimerActive": {
     "description": "Active sleep timer deadline shown in the player menu",
     "placeholders": {
@@ -7081,7 +7081,7 @@
       }
     }
   },
-  "nowPlayingSleepTimerMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "nowPlayingSleepTimerMinutes": "{minutes, plural, =1{1 Minute} other{{minutes} Minuten}}",
   "@nowPlayingSleepTimerMinutes": {
     "description": "Duration choice for the playback sleep timer",
     "placeholders": {
@@ -7090,11 +7090,11 @@
       }
     }
   },
-  "nowPlayingSleepTimerOff": "Turn off sleep timer",
+  "nowPlayingSleepTimerOff": "Schlaf-Timer ausschalten",
   "@nowPlayingSleepTimerOff": {
     "description": "Action to cancel the active playback sleep timer"
   },
-  "nowPlayingSleepTimerSet": "Sleep timer set for {duration}",
+  "nowPlayingSleepTimerSet": "Schlaf-Timer auf {duration} gestellt",
   "@nowPlayingSleepTimerSet": {
     "description": "Confirmation after setting the playback sleep timer",
     "placeholders": {
@@ -7103,10 +7103,33 @@
       }
     }
   },
-  "nowPlayingSleepTimerCancelled": "Sleep timer turned off",
+  "nowPlayingSleepTimerCancelled": "Schlaf-Timer ausgeschaltet",
   "@nowPlayingSleepTimerCancelled": {
     "description": "Confirmation after cancelling the playback sleep timer"
   },
+  "nowPlayingSleepTimerEndOfSong": "Ende des Titels",
+  "nowPlayingSleepTimerEndOfSongActive": "Endet nach diesem Titel",
+  "nowPlayingSleepTimerEndOfSongSet": "Die Wiedergabe pausiert, wenn dieser Titel endet",
+  "playerSleepEndOfEpisode": "Ende der Folge",
+  "playerSleepEndOfPart": "Ende dieses Teils",
+  "playerSleepEndOfChapter": "Ende des Kapitels",
+  "playerSleepEndOfEpisodeActive": "Endet nach dieser Folge",
+  "playerSleepEndOfPartActive": "Endet nach diesem Teil",
+  "playerSleepEndOfChapterActive": "Endet nach diesem Kapitel",
+  "playerSleepEndOfEpisodeSet": "Die Wiedergabe pausiert, wenn diese Folge endet",
+  "playerSleepEndOfPartSet": "Die Wiedergabe pausiert, wenn dieser Teil endet",
+  "playerSleepEndOfChapterSet": "Die Wiedergabe pausiert, wenn dieses Kapitel endet",
+  "nowPlayingSleepTimerTurnHint": "Dreh die Blume oder wähle eine Zeit",
+  "nowPlayingSleepTimerMusicStopsAt": "Die Musik stoppt um {time}",
+  "nowPlayingSleepTimerStopsAt": "Die Wiedergabe stoppt um {time}",
+  "nowPlayingSleepTimerShortMinutes": "{minutes} Min.",
+  "nowPlayingSleepTimerAddMinutes": "+{minutes} Min.",
+  "nowPlayingSleepTimerTurnOff": "Ausschalten",
+  "nowPlayingSleepTimerUnitMinutes": "{minutes, plural, =1{Minute} other{Minuten}}",
+  "nowPlayingSleepTimerUnitOff": "aus",
+  "nowPlayingSleepTimerUnitLeft": "übrig",
+  "nowPlayingSleepTimerGoodNight": "Gute Nacht",
+  "nowPlayingSleepTimerPaused": "Vom Schlaf-Timer pausiert",
   "nowPlayingOpenInExternalPlayer": "Open in external player",
   "@nowPlayingOpenInExternalPlayer": {
     "description": "Menu item to open the current track in an external player"

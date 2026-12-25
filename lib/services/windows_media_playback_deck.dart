@@ -277,7 +277,7 @@ class WindowsMediaPlaybackDeck extends ChannelPlaybackDeck {
   WindowsMediaPlaybackDeck({required super.playerId, this.beforeOutput})
     : super(channel: _channel, log: _log) {
     playbackEqualizer.addListener(_equalizerChanged);
-    playbackOutputVolume.addListener(_outputVolumeChanged);
+    playbackMixGainChanges.addListener(_outputVolumeChanged);
     _equalizerChanged();
   }
 
@@ -363,7 +363,7 @@ class WindowsMediaPlaybackDeck extends ChannelPlaybackDeck {
   }
 
   double get _volume =>
-      (_gain.clamp(0.0, 1.0) * playbackOutputVolume.value).clamp(0.0, 1.0);
+      (_gain.clamp(0.0, 1.0) * playbackMixGain).clamp(0.0, 1.0);
 
   @override
   Future<void> setVolume(double volume) async {
@@ -403,7 +403,7 @@ class WindowsMediaPlaybackDeck extends ChannelPlaybackDeck {
   Future<void> dispose() async {
     if (disposed) return;
     playbackEqualizer.removeListener(_equalizerChanged);
-    playbackOutputVolume.removeListener(_outputVolumeChanged);
+    playbackMixGainChanges.removeListener(_outputVolumeChanged);
     reportEqualizerError(playerId, null);
     await super.dispose();
   }

@@ -264,7 +264,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     playbackEqualizer.addListener(_equalizerChanged);
     playbackSpeed.addListener(_equalizerChanged);
     playbackPitch.addListener(_equalizerChanged);
-    playbackOutputVolume.addListener(_outputVolumeChanged);
+    playbackMixGainChanges.addListener(_outputVolumeChanged);
     playbackSoftwareOutputGain.addListener(_softwareOutputGainChanged);
     playbackExclusiveOutput.addListener(_exclusiveChanged);
     playbackExclusiveDevice.addListener(_exclusiveChanged);
@@ -1040,7 +1040,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   double get _mpvVolume {
     final linear =
         _gain.clamp(0.0, 4.0) *
-        playbackOutputVolume.value *
+        playbackMixGain *
         math.pow(10, _chainGainDb / 20) *
         (_usesEndpointGain
             ? (playbackSoftwareOutputGain.value ?? 0).clamp(0.0, 1.0)
@@ -1395,7 +1395,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     reportAppliedEqualizer(playerId, null);
     playbackSpeed.removeListener(_equalizerChanged);
     playbackPitch.removeListener(_equalizerChanged);
-    playbackOutputVolume.removeListener(_outputVolumeChanged);
+    playbackMixGainChanges.removeListener(_outputVolumeChanged);
     playbackSoftwareOutputGain.removeListener(_softwareOutputGainChanged);
     playbackExclusiveOutput.removeListener(_exclusiveChanged);
     playbackExclusiveDevice.removeListener(_exclusiveChanged);

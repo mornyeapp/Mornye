@@ -731,6 +731,9 @@ class MusicPlayerController {
 
   void cancelSleepTimer() => _handler?.cancelSleepTimer();
 
+  /// Moves the end of a timed sleep timer by [more].
+  void extendSleepTimer(Duration more) => _handler?.extendSleepTimer(more);
+
   Future<void> togglePlayPause(bool isPlaying) async {
     if (remote case final remote?) {
       return isPlaying ? remote.pause() : remote.play();

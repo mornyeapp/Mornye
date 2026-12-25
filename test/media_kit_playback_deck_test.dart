@@ -346,6 +346,12 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       // 0.8 * 0.5 = 0.4 linear gain; mpv's volume is cubic.
       expect(engine.volume, closeTo(100 * 0.7368, 0.01));
+      // The sleep timer's last minute comes on top: 0.4 * 0.5.
+      addTearDown(() => playbackSleepGain.value = 1);
+      playbackSleepGain.value = 0.5;
+      await Future<void>.delayed(Duration.zero);
+      expect(engine.volume, closeTo(100 * 0.5848, 0.01));
+      playbackSleepGain.value = 1;
       await deck.setVolume(0);
       expect(engine.volume, 0);
     },

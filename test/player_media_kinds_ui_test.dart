@@ -170,6 +170,7 @@ Future<ProviderContainer> _pump(
   bool settle = false,
   String? transcript,
   bool sleepTimer = true,
+  bool pausedBySleep = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(420, 900);
@@ -197,6 +198,7 @@ Future<ProviderContainer> _pump(
       playerCollectionSpeedProvider.overrideWithValue(collectionSpeed),
       playerSongTempoProvider.overrideWithValue(songTempo),
       playerSleepModeProvider.overrideWithValue(player.mode),
+      playerPausedBySleepProvider.overrideWithValue(pausedBySleep),
       sleepTimerAvailableProvider.overrideWithValue(sleepTimer),
       playerStationProvider.overrideWith((ref, id) => null),
       playerStationFavoriteProvider.overrideWith((ref, id) => false),
@@ -408,6 +410,32 @@ void main() {
       expect(player.calls, ['previous', 'next']);
       expect(tester.takeException(), isNull);
     });
+
+    for (final item in [_song, _station, _episode]) {
+      testWidgets('$style: ${item.title} '
+          '${mornye ? 'does not say' : 'says'} the sleep timer paused it', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          mornye: mornye,
+          item: item,
+          player: _Player(),
+          pausedBySleep: true,
+          child: _controls(item),
+        );
+        expect(
+          find.text(_l10n(tester).nowPlayingSleepTimerPaused),
+          mornye ? findsNothing : findsOneWidget,
+        );
+        // Talk keeps its speed in reach.
+        expect(
+          find.byKey(const ValueKey('player-speed-chip')),
+          item == _episode ? findsOneWidget : findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('$style: a station line shows what is on air', (tester) async {
       await _pump(
@@ -865,7 +893,16 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
         final l10n = _l10n(tester);
-        expect(find.text(l10n.nowPlayingSleepTimerMinutes(15)), findsOneWidget);
+        for (final minutes in [15, 30, 45, 60]) {
+          expect(
+            find.text(
+              mornye
+                  ? l10n.nowPlayingSleepTimerMinutes(minutes)
+                  : l10n.nowPlayingSleepTimerShortMinutes(minutes),
+            ),
+            findsOneWidget,
+          );
+        }
         for (final text in expected) {
           expect(find.text(text), findsOneWidget, reason: text);
         }
@@ -875,6 +912,10 @@ void main() {
         if (expected.isNotEmpty) {
           await tester.tap(find.text(expected.last));
           await tester.pumpAndSettle();
+          // The flower's sheet stays a moment, then closes by itself.
+          await tester.pump(const Duration(seconds: 2));
+          await tester.pumpAndSettle();
+          expect(find.text(expected.last), findsNothing);
           expect(player.calls, [
             expected.last == 'End of chapter' ? 'sleepChapter' : 'sleepItem',
           ]);
@@ -884,7 +925,7 @@ void main() {
 
     for (final wide in [false, true]) {
       testWidgets('$style: a picked sleep length '
-          '${mornye ? 'closes the sheet at once' : 'shows its check first'}'
+          '${mornye ? 'closes the sheet at once' : 'is marked before it closes'}'
           '${wide ? ' on a tablet' : ''}', (tester) async {
         final player = _Player();
         await _pump(
@@ -907,24 +948,17 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
         final l10n = _l10n(tester);
-        final length = l10n.nowPlayingSleepTimerMinutes(30);
+        final length = mornye
+            ? l10n.nowPlayingSleepTimerMinutes(30)
+            : l10n.nowPlayingSleepTimerShortMinutes(30);
         await tester.tap(find.text(length));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 16));
-        if (mornye) {
-          expect(player.calls, ['sleep:30']);
-        } else {
-          // The check lands on the row before the sheet closes.
-          expect(player.calls, isEmpty);
-          expect(
-            find.descendant(
-              of: find.widgetWithText(SettingsItem, length),
-              matching: find.byWidgetPredicate(
-                (widget) => widget is SettingsChoiceMark && widget.selected,
-              ),
-            ),
-            findsOneWidget,
-          );
+        expect(player.calls, ['sleep:30']);
+        if (!mornye) {
+          await tester.pump(const Duration(milliseconds: 900));
+          expect(find.text(length), findsOneWidget);
+          await tester.pump(const Duration(milliseconds: 400));
         }
         await tester.pumpAndSettle();
         expect(player.calls, ['sleep:30']);
@@ -953,10 +987,27 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       final l10n = _l10n(tester);
-      expect(find.text(l10n.playerSleepEndOfChapterActive), findsOneWidget);
-      await tester.tap(find.text(l10n.nowPlayingSleepTimerOff));
+      if (mornye) {
+        expect(find.text(l10n.playerSleepEndOfChapterActive), findsOneWidget);
+      } else {
+        expect(find.text(l10n.playerSleepEndOfChapterSet), findsOneWidget);
+        expect(
+          tester.getSemantics(find.text(l10n.playerSleepEndOfChapter)),
+          isSemantics(isButton: true, isSelected: true),
+        );
+      }
+      await tester.tap(
+        find.text(
+          mornye
+              ? l10n.nowPlayingSleepTimerOff
+              : l10n.nowPlayingSleepTimerTurnOff,
+        ),
+      );
       await tester.pumpAndSettle();
       expect(player.calls, ['sleepOff']);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.playerSleepEndOfChapter), findsNothing);
     });
 
     testWidgets('$style: the mini player shows a station on air', (

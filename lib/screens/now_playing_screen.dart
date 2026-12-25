@@ -74,6 +74,8 @@ import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_dim.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart';
@@ -873,17 +875,31 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           ),
                         ),
                       )
-              // A phone's page needs no name: the cover and title say it.
-              : materialPhone
-              ? null
-              : Text(
-                  context.l10n.nowPlayingTitle,
-                  // The app theme's title style carries its own colour.
-                  style: overCover
-                      ? const TextStyle(color: Colors.white)
-                      : null,
+              : SleepTimerPill(
+                  colorScheme: colorScheme,
+                  // A phone's page needs no name: the cover and title say it.
+                  title: materialPhone
+                      ? null
+                      : Semantics(
+                          header: true,
+                          // As the bar names its page on each platform.
+                          namesRoute: switch (Theme.of(context).platform) {
+                            TargetPlatform.iOS || TargetPlatform.macOS => null,
+                            _ => true,
+                          },
+                          child: Text(
+                            context.l10n.nowPlayingTitle,
+                            // The app theme's title style carries its own
+                            // colour.
+                            style: overCover
+                                ? const TextStyle(color: Colors.white)
+                                : null,
+                          ),
+                        ),
                 ),
           centerTitle: true,
+          // The title says it is one; the sleep timer's pill is a button.
+          excludeHeaderSemantics: !mornye,
           leading: mornye && !widget.embedded
               ? null
               : AppIconButton(
@@ -1289,7 +1305,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     );
     if (!mornye) {
       // Under a phone sheet the player recedes on its own background.
-      final receding = PageRecede(child: player);
+      final receding = PageRecede(child: SleepTimerDim(child: player));
       if (!materialBackdrop) {
         if (!movingBackground) {
           return _lyricsPointerListener(

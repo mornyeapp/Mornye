@@ -279,7 +279,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
                (isDesktopPlatform && Platform.isMacOS)),
        _nativeAvailable = nativeAvailable ?? Platform.isAndroid {
     playbackEqualizer.addListener(_equalizerChanged);
-    playbackOutputVolume.addListener(_outputVolumeChanged);
+    playbackMixGainChanges.addListener(_outputVolumeChanged);
     playbackSpatialAudio.addListener(_spatialAudioChanged);
     playbackSpeed.addListener(_speedChanged);
     playbackPitch.addListener(_pitchChanged);
@@ -473,8 +473,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
 
   /// The player's own volume: what [setVolume] asks for below the raise.
   double get _playerVolume =>
-      (_gain / math.pow(10, _boostDb / 20)).clamp(0.0, 1.0) *
-      playbackOutputVolume.value;
+      (_gain / math.pow(10, _boostDb / 20)).clamp(0.0, 1.0) * playbackMixGain;
 
   final bool _spatialAudioAvailable;
 
@@ -1085,7 +1084,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       usbAudioStatus.value = const UsbAudioStatus(reason: 'unsupported');
       if (source == null || _disposed) return;
       _gain = 1;
-      await _ordinary.setVolume(playbackOutputVolume.value);
+      await _ordinary.setVolume(playbackMixGain);
       await _setOrdinarySource(source);
       if (position > Duration.zero) await _ordinary.seek(position);
       return _ordinary.resume();
@@ -1205,7 +1204,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     _equalizerDisposed = true;
     reportAppliedEqualizer(_ordinary.playerId, null);
     playbackEqualizer.removeListener(_equalizerChanged);
-    playbackOutputVolume.removeListener(_outputVolumeChanged);
+    playbackMixGainChanges.removeListener(_outputVolumeChanged);
     playbackSpatialAudio.removeListener(_spatialAudioChanged);
     playbackSpeed.removeListener(_speedChanged);
     playbackPitch.removeListener(_pitchChanged);

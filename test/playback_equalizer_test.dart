@@ -212,11 +212,15 @@ void main() {
     await deck.setVolume(0.8);
     playbackOutputVolume.value = 0.5;
     await Future<void>.delayed(const Duration(milliseconds: 20));
+    // The sleep timer's last minute comes on top.
+    addTearDown(() => playbackSleepGain.value = 1);
+    playbackSleepGain.value = 0.5;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
     final volumes = [
       for (final call in calls)
         if (call.method == 'setVolume') (call.arguments as Map)['volume'],
     ];
-    expect(volumes, [0.8, 0.4]);
+    expect(volumes, [0.8, 0.4, 0.2]);
     await deck.dispose();
   });
 

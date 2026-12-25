@@ -949,6 +949,7 @@ void main() {
       await until(() => !native.playing.contains('music-player'));
       expect(handler.playbackState.value.playing, isFalse);
       expect(handler.sleepTimerMode.value, SleepTimerMode.off);
+      expect(handler.pausedBySleepTimer.value, isTrue);
     });
   });
 }

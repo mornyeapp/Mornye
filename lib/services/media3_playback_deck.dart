@@ -70,7 +70,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
   Media3PlaybackDeck({required super.playerId})
     : super(channel: _channel, log: _log) {
     playbackEqualizer.addListener(_equalizerChanged);
-    playbackOutputVolume.addListener(_outputVolumeChanged);
+    playbackMixGainChanges.addListener(_outputVolumeChanged);
     playbackSkipSilence.addListener(_skipSilenceChanged);
     playbackSpatialAudio.addListener(_spatialAudioChanged);
     playbackSpeed.addListener(_parametersChanged);
@@ -229,7 +229,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
         }
         _gain = next.volume;
         advanceSource();
-        if (playbackOutputVolume.value != next.output) _outputVolumeChanged();
+        if (playbackMixGain != next.output) _outputVolumeChanged();
         if (_boostWanted != _boostAsked) _equalizerChanged();
         next.onStarted();
       case 'trace':
@@ -260,8 +260,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
   /// The player's own volume for [gain]: what is left below the raise the
   /// equalizer stage carries.
   double _playerVolume(double gain) =>
-      ((gain / math.pow(10, _boostDb / 20)).clamp(0.0, 1.0) *
-              playbackOutputVolume.value)
+      ((gain / math.pow(10, _boostDb / 20)).clamp(0.0, 1.0) * playbackMixGain)
           .clamp(0.0, 1.0);
 
   /// The raise above full volume [setVolume] asks for, in dB.
@@ -351,7 +350,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
   }) async {
     if (!canQueueNextSource) return false;
     final token = sourceToken;
-    final output = playbackOutputVolume.value;
+    final output = playbackMixGain;
     final next = _next = (volume: volume, output: output, onStarted: onStarted);
     var queued = false;
     try {
@@ -442,7 +441,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
     if (disposed) return;
     playbackEqualizer.removeListener(_equalizerChanged);
     reportAppliedEqualizer(playerId, null);
-    playbackOutputVolume.removeListener(_outputVolumeChanged);
+    playbackMixGainChanges.removeListener(_outputVolumeChanged);
     playbackSkipSilence.removeListener(_skipSilenceChanged);
     playbackSpatialAudio.removeListener(_spatialAudioChanged);
     playbackSpeed.removeListener(_parametersChanged);

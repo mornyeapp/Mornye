@@ -7026,7 +7026,7 @@
   "@nowPlayingSleepTimer": {
     "description": "Menu item and sheet title for the playback sleep timer"
   },
-  "nowPlayingSleepTimerActive": "Ends at {time}",
+  "nowPlayingSleepTimerActive": "{time}に終了",
   "@nowPlayingSleepTimerActive": {
     "description": "Active sleep timer deadline shown in the player menu",
     "placeholders": {
@@ -7035,7 +7035,7 @@
       }
     }
   },
-  "nowPlayingSleepTimerMinutes": "{minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "nowPlayingSleepTimerMinutes": "{minutes, plural, other{{minutes}分}}",
   "@nowPlayingSleepTimerMinutes": {
     "description": "Duration choice for the playback sleep timer",
     "placeholders": {
@@ -7044,11 +7044,11 @@
       }
     }
   },
-  "nowPlayingSleepTimerOff": "Turn off sleep timer",
+  "nowPlayingSleepTimerOff": "スリープタイマーをオフにする",
   "@nowPlayingSleepTimerOff": {
     "description": "Action to cancel the active playback sleep timer"
   },
-  "nowPlayingSleepTimerSet": "Sleep timer set for {duration}",
+  "nowPlayingSleepTimerSet": "スリープタイマーを{duration}に設定しました",
   "@nowPlayingSleepTimerSet": {
     "description": "Confirmation after setting the playback sleep timer",
     "placeholders": {
@@ -7057,10 +7057,33 @@
       }
     }
   },
-  "nowPlayingSleepTimerCancelled": "Sleep timer turned off",
+  "nowPlayingSleepTimerCancelled": "スリープタイマーをオフにしました",
   "@nowPlayingSleepTimerCancelled": {
     "description": "Confirmation after cancelling the playback sleep timer"
   },
+  "nowPlayingSleepTimerEndOfSong": "曲の終わり",
+  "nowPlayingSleepTimerEndOfSongActive": "この曲のあとで終了",
+  "nowPlayingSleepTimerEndOfSongSet": "この曲が終わると一時停止します",
+  "playerSleepEndOfEpisode": "エピソードの終わり",
+  "playerSleepEndOfPart": "このパートの終わり",
+  "playerSleepEndOfChapter": "チャプターの終わり",
+  "playerSleepEndOfEpisodeActive": "このエピソードのあとで終了",
+  "playerSleepEndOfPartActive": "このパートのあとで終了",
+  "playerSleepEndOfChapterActive": "このチャプターのあとで終了",
+  "playerSleepEndOfEpisodeSet": "このエピソードが終わると一時停止します",
+  "playerSleepEndOfPartSet": "このパートが終わると一時停止します",
+  "playerSleepEndOfChapterSet": "このチャプターが終わると一時停止します",
+  "nowPlayingSleepTimerTurnHint": "花を回すか、時間を選んでください",
+  "nowPlayingSleepTimerMusicStopsAt": "音楽は{time}に止まります",
+  "nowPlayingSleepTimerStopsAt": "再生は{time}に止まります",
+  "nowPlayingSleepTimerShortMinutes": "{minutes}分",
+  "nowPlayingSleepTimerAddMinutes": "+{minutes}分",
+  "nowPlayingSleepTimerTurnOff": "オフにする",
+  "nowPlayingSleepTimerUnitMinutes": "{minutes, plural, other{分}}",
+  "nowPlayingSleepTimerUnitOff": "オフ",
+  "nowPlayingSleepTimerUnitLeft": "残り",
+  "nowPlayingSleepTimerGoodNight": "おやすみなさい",
+  "nowPlayingSleepTimerPaused": "スリープタイマーで一時停止",
   "nowPlayingOpenInExternalPlayer": "Open in external player",
   "@nowPlayingOpenInExternalPlayer": {
     "description": "Menu item to open the current track in an external player"

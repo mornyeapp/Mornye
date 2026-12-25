@@ -32,8 +32,23 @@ PlaybackEngine get playbackEngine {
 }
 
 /// In-app PCM gain on desktop and when fine player volume is enabled on mobile.
-/// Mixed decks multiply their own gain (normalization and fades) by this value.
+/// It reaches mixed decks as part of [playbackMixGain].
 final playbackOutputVolume = ValueNotifier<double>(1);
+
+/// The sleep timer's share of the volume: below 1 only in its last minute
+/// (see `SleepFade`). Kept apart from [playbackOutputVolume], which sliders
+/// show and the app remembers.
+final playbackSleepGain = ValueNotifier<double>(1);
+
+/// What mixed decks multiply their own gain by. [playbackMixGainChanges]
+/// tells when it moves.
+double get playbackMixGain =>
+    playbackOutputVolume.value * playbackSleepGain.value;
+
+final Listenable playbackMixGainChanges = Listenable.merge([
+  playbackOutputVolume,
+  playbackSleepGain,
+]);
 
 /// [playbackOutputVolume] as a stream: the current value, then each change.
 Stream<double> playbackOutputVolumeChanges() =>
@@ -225,7 +240,7 @@ abstract interface class QueuedPlaybackDeck implements PlaybackDeck {
 /// Every implementation also:
 /// - applies `playbackEqualizer` (`playback_equalizer.dart`) to its own output
 ///   and reports failures with `reportEqualizerError`, keyed by player id;
-/// - multiplies [setVolume] by [playbackOutputVolume];
+/// - multiplies [setVolume] by [playbackMixGain] and follows its changes;
 /// - multiplies [setPlaybackRate] by [playbackSpeed] and applies
 ///   [playbackPitch] at that effective rate, as far as [tempoSupport] says,
 ///   at once on every change, also mid-song and while paused (without
@@ -262,7 +277,7 @@ abstract interface class PlaybackDeck {
   /// keeping the source after completion). Called before each new source.
   Future<void> configureOutput();
 
-  /// Linear gain from 0 to 1, before [playbackOutputVolume].
+  /// Linear gain from 0 to 1, before [playbackMixGain].
   Future<void> setVolume(double volume);
   Future<void> setPlaybackRate(double rate);
 
