@@ -39,6 +39,7 @@ class FakeMicrophone implements RecognitionMicrophone {
 
   MicrophoneAccess access;
   bool failStart = false;
+  int asks = 0;
   StreamController<Uint8List>? audio;
   int stops = 0;
   bool settingsOpened = false;
@@ -57,7 +58,13 @@ class FakeMicrophone implements RecognitionMicrophone {
   }
 
   @override
-  Future<MicrophoneAccess> requestAccess() async => access;
+  Future<bool> hasAccess() async => access == MicrophoneAccess.granted;
+
+  @override
+  Future<MicrophoneAccess> requestAccess() async {
+    asks++;
+    return access;
+  }
 
   @override
   Future<Stream<Uint8List>> start() async {
@@ -571,6 +578,25 @@ void main() {
       expect(state().canOpenSettings, isTrue);
       await controller().openSettings();
       expect(mic.settingsOpened, isTrue);
+    });
+
+    test('the question for the microphone waits for the page', () async {
+      mic.access = MicrophoneAccess.denied;
+      final opened = Completer<void>();
+      unawaited(controller().start(opened: opened.future));
+      await pumpEventQueue();
+      expect(state().phase, RecognitionPhase.listening);
+      expect(mic.asks, 0);
+      opened.complete();
+      await pumpEventQueue();
+      expect(mic.asks, 1);
+      expect(state().phase, RecognitionPhase.permissionDenied);
+
+      // With access there is nothing to ask, so it listens meanwhile.
+      mic.access = MicrophoneAccess.granted;
+      unawaited(controller().start(opened: Completer<void>().future));
+      await pumpEventQueue();
+      expect(mic.audio, isNotNull);
     });
 
     test('a microphone that does not start is reported', () async {

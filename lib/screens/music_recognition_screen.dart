@@ -64,17 +64,33 @@ class _MusicRecognitionScreenState
     _lifecycle = AppLifecycleListener(onResume: _onResume);
     if (widget.listenOnOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_listen());
+        if (mounted) unawaited(_listen(opened: _opening()));
       });
     }
   }
 
-  Future<void> _listen() async {
+  /// Ends with the page's way in; null once it is there.
+  Future<void>? _opening() {
+    final way = ModalRoute.of(context)?.animation;
+    if (way == null || way.status != AnimationStatus.forward) return null;
+    final opened = Completer<void>();
+    void listen(AnimationStatus status) {
+      // Leaving on the way in asks for nothing.
+      if (status != AnimationStatus.completed) return;
+      way.removeStatusListener(listen);
+      opened.complete();
+    }
+
+    way.addStatusListener(listen);
+    return opened.future;
+  }
+
+  Future<void> _listen({Future<void>? opened}) async {
     // The microphone would only hear Mornye's own song.
     if (ref.read(playbackPlayingProvider)) {
       unawaited(ref.read(musicPlayerControllerProvider).togglePlayPause(true));
     }
-    await ref.read(musicRecognitionProvider.notifier).start();
+    await ref.read(musicRecognitionProvider.notifier).start(opened: opened);
   }
 
   @override

@@ -280,7 +280,9 @@ class MusicRecognitionController extends Notifier<MusicRecognitionState> {
     return const MusicRecognitionState();
   }
 
-  Future<void> start() async {
+  /// Listens at once. The system's question for the microphone waits until
+  /// the page has [opened], so that it does not cover that.
+  Future<void> start({Future<void>? opened}) async {
     if (state.isBusy) return;
     final session = ++_session;
     _captured.clear();
@@ -288,6 +290,10 @@ class MusicRecognitionController extends Notifier<MusicRecognitionState> {
     _sentBytes = 0;
     _lastMiss = null;
     state = const MusicRecognitionState(phase: RecognitionPhase.listening);
+    if (opened != null && !await _microphone.hasAccess()) {
+      await opened;
+      if (session != _session) return;
+    }
     final access = await _microphone.requestAccess();
     if (session != _session) return;
     if (access != MicrophoneAccess.granted) {

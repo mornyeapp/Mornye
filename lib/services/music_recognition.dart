@@ -210,6 +210,9 @@ enum MicrophoneAccess {
 
 /// The microphone as the recognition screen uses it.
 abstract interface class RecognitionMicrophone {
+  /// Whether access was given before. Never asks for it.
+  Future<bool> hasAccess();
+
   /// Asks for access when the person starts listening, never earlier.
   Future<MicrophoneAccess> requestAccess();
 
@@ -235,6 +238,16 @@ class RecordMicrophone implements RecognitionMicrophone {
   AudioRecorder? _recorder;
 
   AudioRecorder get _active => _recorder ??= AudioRecorder();
+
+  @override
+  Future<bool> hasAccess() async {
+    try {
+      return await _active.hasPermission(request: false);
+    } on Object catch (error) {
+      _log.w('Microphone permission check failed (${error.runtimeType})');
+      return false;
+    }
+  }
 
   @override
   Future<MicrophoneAccess> requestAccess() async {
