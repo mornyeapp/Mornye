@@ -16,6 +16,7 @@ import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_auto_update_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/lock_screen_lyrics_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
 import 'package:mornye/providers/media_kinds_wiring.dart' show podcastFeedLink;
@@ -1269,6 +1270,7 @@ class _MainShellState extends ConsumerState<MainShell>
         shuffleOff: context.l10n.nowPlayingPlayInOrder,
       )),
     );
+    ref.watch(lockScreenLyricsTranslationsProvider);
     ref.listen(settingsProvider, (_, settings) {
       ref.read(musicPlayerRuntimeProvider).configure(settings);
     });

@@ -3388,7 +3388,7 @@
   "@lyricsLockScreenPreference": {
     "description": "Choice of which version of each lyric line to show on the lock screen"
   },
-  "lyricsLockScreenPreferenceDescription": "Use lyrics saved in the song or its lyrics files. Show the original line when the preferred version is missing.",
+  "lyricsLockScreenPreferenceDescription": "Romanization comes from the song or is worked out on this device, and translations come from the song or AI translation. A line without one stays in the original.",
   "@lyricsLockScreenPreferenceDescription": {
     "description": "Explains the source and per-line fallback for the lock screen lyrics choice"
   },
@@ -3412,7 +3412,7 @@
   "@lyricsLockScreenNotification": {
     "description": "Switch under Lyrics on lock screen on Android: the line being sung also shows in the media notification while the phone is unlocked"
   },
-  "lyricsLockScreenNotificationSubtitle": "Show the line while the phone is unlocked too",
+  "lyricsLockScreenNotificationSubtitle": "Show the line while the phone is unlocked too, and in Android Auto while its screen is off",
   "@lyricsLockScreenNotificationSubtitle": {
     "description": "Subtitle of the Also in the notification switch"
   },

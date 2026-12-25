@@ -14,6 +14,7 @@ import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/services/lyrics_sidecar.dart';
 import 'package:mornye/services/lyrics_translation.dart';
+import 'package:mornye/services/romanization/text_romanizer.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -109,6 +110,7 @@ class _Harness {
     this.storedOffsets,
     this.outputChanges,
     this.carAudioActive,
+    this.fillVersions,
   });
 
   final WidgetTester tester;
@@ -126,6 +128,9 @@ class _Harness {
   /// Tells the session the audio output changed.
   final Listenable? outputChanges;
   final bool Function()? carAudioActive;
+
+  /// Adds the versions the song was saved without.
+  final LyricVersionFiller? fillVersions;
   final os = _Os();
   final _lockScreen = StreamController<bool>.broadcast(sync: true);
   final _screenOn = StreamController<bool>.broadcast(sync: true);
@@ -154,6 +159,7 @@ class _Harness {
     lyricsOffset: storedOffsets == true ? null : (_) async => Duration.zero,
     outputChanges: outputChanges,
     carAudioActive: carAudioActive,
+    fillVersions: fillVersions,
     restatePosition: restatePosition,
     now: () => now,
   );
@@ -555,6 +561,95 @@ void main() {
       await h.elapse(2);
       expect(h.os.titles.last, 'Station');
       await h.close();
+    });
+
+    testWidgets('romanizes a song saved without romanization', (tester) async {
+      final h = _Harness(tester, fillVersions: fillLyricVersions)
+        ..lrcFile = _Sidecar('[00:01.00]ਦਿਲ\n[00:04.00]Hello\n[00:06.00]사랑해');
+      h.session
+        ..preference = romanization
+        ..inNotification = true
+        ..inWidget = true
+        ..enabled = true;
+      await h.play('sidecar', 'Song');
+      await h.elapse(1.5);
+      expect(h.os.titles, ['Song', 'dil']);
+      expect(h.widget.value?.text, 'dil');
+      await h.elapse(3);
+      expect(h.os.titles.last, 'Hello');
+      await h.elapse(2);
+      expect(h.os.titles.last, 'saranghae');
+      h.session.preference = original;
+      await h.elapse(0.5);
+      expect(h.os.titles.last, '사랑해');
+      expect(h.reads, 1);
+      expect(h.searches, 0);
+      await h.close();
+    });
+
+    testWidgets('never shows the original on the way to the version', (
+      tester,
+    ) async {
+      final fills = <Completer<ParsedLyrics>>[];
+      final h = _Harness(
+        tester,
+        fillVersions: (_, _) => (fills..add(Completer())).last.future,
+      );
+      ParsedLyrics sung(String text) => ParsedLyrics(
+        synced: true,
+        wordSynced: false,
+        plainText: text,
+        lines: [_line(1, '雲').withTranslation(text)],
+      );
+      h.session
+        ..preference = translation
+        ..inNotification = true
+        ..enabled = true;
+      await h.play('d', 'Song');
+      await h.elapse(2);
+      expect(h.os.titles, ['Song']);
+      fills.single.complete(sung('First'));
+      await h.elapse(0.5);
+      expect(h.os.titles, ['Song', 'First']);
+
+      // A newer translation replaces the line once it is there.
+      h.session.versionsChanged();
+      await h.elapse(0.5);
+      expect(h.os.titles.last, 'First');
+      h.session.versionsChanged();
+      fills[2].complete(sung('Newest'));
+      await h.elapse(0.5);
+      fills[1].complete(sung('Late'));
+      await h.elapse(0.5);
+      expect(h.os.titles, ['Song', 'First', 'Newest']);
+
+      // One for the song before is dropped, and a failure leaves the song's
+      // own lyrics.
+      h.session.versionsChanged();
+      await h.play('a', 'Next');
+      fills[3].complete(sung('Previous'));
+      fills[4].completeError(StateError('no cache'));
+      await h.elapse(1.5);
+      expect(h.os.titles.last, 'First line');
+      expect(h.os.titles, isNot(contains('Previous')));
+      await h.close();
+    });
+
+    test('leaves lines the listener reads as they are', () async {
+      final lyrics = LyricsParser.parse('[00:01.00]ਦਿਲ\n[00:04.00]사랑해');
+      Future<List<String?>> romanized(Set<LyricsScript> readers) async {
+        configureLockScreenLyrics(enabled: false, readerScripts: readers);
+        final filled = await fillLyricVersions(lyrics, romanization);
+        return [for (final line in filled.lines) line.romanization];
+      }
+
+      addTearDown(() => configureLockScreenLyrics(enabled: false));
+      expect(await romanized(const {}), ['dil', 'saranghae']);
+      expect(await romanized(const {LyricsScript.gurmukhi}), [
+        null,
+        'saranghae',
+      ]);
+      expect(await fillLyricVersions(lyrics, translation), same(lyrics));
     });
 
     testWidgets('a late previous song cannot replace the new choice', (

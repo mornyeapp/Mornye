@@ -30,6 +30,7 @@ import 'package:mornye/services/lastfm/lastfm_service.dart';
 import 'package:mornye/services/listenbrainz/listenbrainz_service.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/lyrics_output.dart';
+import 'package:mornye/services/lyrics_romanization.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
@@ -647,6 +648,7 @@ class MusicPlayerRuntime {
     configureLockScreenLyrics(
       enabled: settings.lockScreenLyrics,
       preference: settings.lockScreenLyricsPreference,
+      readerScripts: lyricsReaderScriptsFor(settings),
       keepTitle: settings.lockScreenLyricsKeepTitle,
       // iOS already shows the line wherever Mornye is in the background.
       inNotification:

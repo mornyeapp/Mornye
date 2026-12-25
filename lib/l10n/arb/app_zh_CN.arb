@@ -12245,7 +12245,7 @@
   "@lyricsLockScreenPreference": {
     "description": "Choice of which version of each lyric line to show on the lock screen"
   },
-  "lyricsLockScreenPreferenceDescription": "使用保存在歌曲或其歌词文件中的歌词。首选版本缺失时，显示原文行。",
+  "lyricsLockScreenPreferenceDescription": "罗马化取自歌曲或在本设备上生成，翻译取自歌曲或 AI 翻译。没有对应版本的行显示原文。",
   "@lyricsLockScreenPreferenceDescription": {
     "description": "Explains the source and per-line fallback for the lock screen lyrics choice"
   },
@@ -12269,7 +12269,7 @@
   "@lyricsLockScreenNotification": {
     "description": "Switch under Lyrics on lock screen on Android: the line being sung also shows in the media notification while the phone is unlocked"
   },
-  "lyricsLockScreenNotificationSubtitle": "手机解锁时也显示歌词行",
+  "lyricsLockScreenNotificationSubtitle": "手机解锁时也显示歌词行，手机屏幕关闭时也在 Android Auto 中显示",
   "@lyricsLockScreenNotificationSubtitle": {
     "description": "Subtitle of the Also in the notification switch"
   },

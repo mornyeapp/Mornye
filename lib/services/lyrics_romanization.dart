@@ -9,11 +9,13 @@ library;
 
 import 'dart:async';
 import 'dart:isolate';
-import 'dart:ui' show Locale;
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/lyrics_translation.dart';
+import 'package:mornye/services/lyrics_translation_languages.dart';
 import 'package:mornye/services/romanization/pinyin.dart';
 import 'package:mornye/services/romanization/text_romanizer.dart';
 import 'package:mornye/utils/logger.dart';
@@ -29,6 +31,9 @@ const pinyinDataAsset = 'assets/romanization/pinyin.bin';
 class PinyinDataLoader {
   PinyinDataLoader({Future<List<int>> Function()? read})
     : _read = read ?? _readAsset;
+
+  /// The one the player and the lock screen share, so the data loads once.
+  static final shared = PinyinDataLoader();
 
   final Future<List<int>> Function() _read;
   Future<PinyinData?>? _loading;
@@ -81,6 +86,14 @@ TextRomanizer _romanizerFor(
 /// so their lines are never romanized.
 Set<LyricsScript> lyricsReaderScripts(Locale locale) =>
     scriptsReadIn(locale.languageCode, scriptCode: locale.scriptCode);
+
+/// The scripts of the app's language, or of the system's when the app
+/// follows it: the user reads them, so they are never romanized.
+Set<LyricsScript> lyricsReaderScriptsFor(AppSettings settings) =>
+    lyricsReaderScripts(
+      localeFromAppSetting(settings.locale) ??
+          PlatformDispatcher.instance.locale,
+    );
 
 /// Whether [lyrics] are Chinese, so romanizing them needs [PinyinData].
 bool lyricsNeedPinyin(
