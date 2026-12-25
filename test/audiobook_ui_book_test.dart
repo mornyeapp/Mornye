@@ -695,6 +695,23 @@ void _materialTests() {
     await tester.pumpAndSettle(const Duration(seconds: 1));
   });
 
+  testWidgets('turning a tablet shows the line as it was', (tester) async {
+    await _pump(
+      tester,
+      mornye: false,
+      book: _book(),
+      size: const Size(800, 1280),
+    );
+    final upright = tester.element(find.byType(BookLine));
+
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pump();
+    final line = find.byType(BookLine);
+    expect(tester.element(line), isNot(upright));
+    expect(tester.widget<BookLine>(line).opens, isFalse);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the way back goes away by itself', (tester) async {
     final book = _book();
     await _pump(

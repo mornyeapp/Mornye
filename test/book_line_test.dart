@@ -141,6 +141,35 @@ void main() {
       return tester.getRect(find.byType(BookLine));
     }
 
+    testWidgets('its blocks pop in on time, also on slow frames', (
+      tester,
+    ) async {
+      final timeline = BookTimeline.of(_book([30, 60]), _rows)!;
+      Future<int> frames({required bool opens}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey(opens),
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: BookLine(
+              timeline: timeline,
+              place: place,
+              bookmarks: const {},
+              titleOf: (row) => timeline.rows[row].title,
+              onJump: jumps.add,
+              pointed: pointed,
+              opens: opens,
+            ),
+          ),
+        );
+        return tester.pumpAndSettle(const Duration(milliseconds: 200));
+      }
+
+      expect(await frames(opens: true), inInclusiveRange(6, 12));
+      expect(await frames(opens: false), lessThan(4));
+    });
+
     testWidgets('a tap goes to that place', (tester) async {
       final line = await pump(tester);
       await tester.tapAt(line.centerLeft + const Offset(225, 0));

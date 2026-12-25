@@ -22,6 +22,7 @@ class BookLine extends StatefulWidget {
     required this.onJump,
     required this.pointed,
     this.height = 36,
+    this.opens = true,
   });
 
   final BookTimeline timeline;
@@ -37,6 +38,9 @@ class BookLine extends StatefulWidget {
 
   /// How tall the blocks are.
   final double height;
+
+  /// Whether the blocks pop in one after the other as the line comes up.
+  final bool opens;
 
   /// The room over the blocks for the bookmarks, and under them for the
   /// handle.
@@ -56,7 +60,7 @@ class _BookLineState extends State<BookLine>
   Duration _last = Duration.zero;
 
   /// Seconds since the line came up, while its blocks still pop in.
-  double _age = 0;
+  late double _age = widget.opens ? 0 : double.infinity;
   bool _still = false;
 
   late final _at = StageSpring(_share, stiffness: 240, damping: 1);
@@ -141,7 +145,10 @@ class _BookLineState extends State<BookLine>
     final seconds = _still
         ? double.infinity
         : math.min(passed, 0.05) / MotionPace.timeScale;
-    _age = _still ? double.infinity : _age + seconds;
+    // Slow frames may not stretch the opening, only the first one is cut.
+    _age = _still
+        ? double.infinity
+        : _age + math.min(passed, 0.2) / MotionPace.timeScale;
     final springs = [_at, _grip, _over, ..._grown.values, ..._marks.values];
     for (final spring in springs) {
       spring.step(seconds);

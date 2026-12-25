@@ -99,6 +99,9 @@ class _AudiobookPageState extends ConsumerState<AudiobookPage> {
   _Tab _tab = _Tab.chapters;
   bool _switched = false;
 
+  /// The line opens once: turning a tablet builds it anew in another place.
+  bool _lineOpened = false;
+
   late AudiobookProgress _progress;
   Audiobook? _timelineBook;
   List<AudiobookOutlineRow>? _timelineRows;
@@ -463,6 +466,8 @@ class _AudiobookPageState extends ConsumerState<AudiobookPage> {
     final height = tall ? 44.0 : 36.0;
     final timeline = _timeline;
     final rows = widget.rows;
+    final opens = !_lineOpened;
+    if (timeline != null && rows != null) _lineOpened = true;
     return [
       if (timeline != null)
         if (rows == null)
@@ -472,6 +477,7 @@ class _AudiobookPageState extends ConsumerState<AudiobookPage> {
             timeline: timeline,
             place: _place,
             height: height,
+            opens: opens,
             bookmarks: {
               for (final bookmark in bookmarks)
                 bookmark.id: timeline.placeOf(
