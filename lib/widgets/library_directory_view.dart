@@ -15,6 +15,8 @@ import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_directory_index.dart';
 import 'package:mornye/services/library_search.dart' show LibrarySearchQuery;
@@ -551,9 +553,10 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
                   action: materialPhoneLayout(context)
                       ? ExpressiveButton(
                           tonal: true,
-                          onPressed: () => pushPage<void>(
+                          onPressed: () => openSettingsPart(
                             context,
-                            (_) => const LibrarySettingsPage(),
+                            SettingsPart.folders,
+                            page: (_) => const LibrarySettingsPage(),
                           ),
                           icon: const Icon(Icons.create_new_folder_outlined),
                           child: Text(context.l10n.libraryOpenSettings),

@@ -1,10 +1,11 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -151,7 +152,11 @@ class _AudiobookNetworkFolderScreenState
   }
 
   Future<void> _openNetworkStorage() async {
-    await pushPage<void>(context, (_) => const NetworkStorageScreen());
+    await openSettingsPart(
+      context,
+      SettingsPart.network,
+      page: (_) => const NetworkStorageScreen(),
+    );
     if (mounted) await _loadConnections();
   }
 

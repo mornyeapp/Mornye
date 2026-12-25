@@ -270,12 +270,12 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
             ExpressiveAction(
               icon: Icons.extension,
               label: l10n.homeFirstWayExtensions,
-              onTap: () => open(const ExtensionsPage()),
+              onTap: () => _openExtensions(context),
             ),
           ExpressiveAction(
             icon: Icons.computer,
             label: l10n.homeFirstWayComputer,
-            onTap: () => open(const LinkSettingsPage()),
+            onTap: () => _openDevices(context),
           ),
           ExpressiveAction(
             icon: Icons.storage,
@@ -306,7 +306,7 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
             ExpressiveAction(
               icon: Icons.extension,
               label: l10n.searchGetExtensions,
-              onTap: () => open(const ExtensionsPage()),
+              onTap: () => _openExtensions(context),
             ),
         ],
         shelves: [
@@ -447,8 +447,11 @@ class _HomeFirstReadingState extends ConsumerState<_HomeFirstReading> {
         child: ExpressivePressable(
           color: colorScheme.primaryContainer,
           shape: const StadiumBorder(),
-          onTap: () =>
-              pushPage<void>(context, (_) => const LibrarySettingsPage()),
+          onTap: () => openSettingsPart(
+            context,
+            SettingsPart.folders,
+            page: (_) => const LibrarySettingsPage(),
+          ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
               minHeight: context.tokens.minTouchTarget,

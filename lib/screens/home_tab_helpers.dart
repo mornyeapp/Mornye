@@ -1,5 +1,21 @@
 part of 'home_tab.dart';
 
+Future<void> _openExtensions(BuildContext context) => openSettingsPart(
+  context,
+  SettingsPart.extensions,
+  page: (_) => const ExtensionsPage(),
+);
+
+/// The settings of the other side: the computer's from a phone, the phones'
+/// from a computer.
+Future<void> _openDevices(BuildContext context) => openSettingsPart(
+  context,
+  SettingsPart.devices,
+  page: (_) => isDesktopPlatform
+      ? const LinkDesktopSettingsPage()
+      : const LinkSettingsPage(),
+);
+
 typedef _RecentAccessView = ({
   List<RecentAccessItem> uniqueItems,
   Map<String, String> downloadFilePathByRecentKey,

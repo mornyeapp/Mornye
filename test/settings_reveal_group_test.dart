@@ -182,17 +182,7 @@ void main() {
     await _pump(
       tester,
       const Column(
-        children: [
-          SettingsPreviewRow(
-            height: 112,
-            child: PlayerCoverPreview(
-              fullScreen: true,
-              size: 0.8,
-              fade: 'long',
-              whole: true,
-            ),
-          ),
-        ],
+        children: [SettingsPreviewRow(height: 112, child: Text('Drawn'))],
       ),
     );
     for (final preview in find.byType(SettingsPreviewRow).evaluate()) {

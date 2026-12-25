@@ -19,6 +19,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/settings_title_line.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -279,7 +281,8 @@ class _SettingsSearchTargetState extends State<SettingsSearchTarget> {
     final scroll = AppMotion.surface(context);
     await Scrollable.ensureVisible(
       context,
-      alignment: 0.32,
+      // Under the picture of a place, which covers the top.
+      alignment: SettingsPartScope.maybeOf(context) == null ? 0.32 : 0.5,
       duration: scroll.duration,
       curve: scroll.curve,
     );
@@ -641,6 +644,18 @@ class SettingsGroup extends StatelessWidget {
     if (margin == null && MornyeSettingsForm.of(context)) {
       return SettingsFormGroup(children: children);
     }
+    // A place of Settings has its own picture, and a search lifts rows out.
+    final part = context.isMornye ? null : SettingsPartScope.maybeOf(context);
+    final kept = part == null ? children : settingsPartRows(part, children);
+    if (kept.isEmpty) return const SizedBox.shrink();
+    if (kept.length != children.length) {
+      return SettingsGroup(
+        margin: margin,
+        glass: glass,
+        connected: connected ?? settingsGroupHasRows(children),
+        children: kept,
+      );
+    }
     final cardColor = settingsGroupColor(context);
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -745,19 +760,22 @@ class SettingsGroup extends StatelessWidget {
             children: [
               for (final (index, row) in children.indexed) ...[
                 if (index > 0) const SizedBox(height: 2),
-                _PressableRowBox(
-                  row: row,
-                  child: Material(
-                    color: cardColor,
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: connectedRowRadius(
-                        context,
-                        first: index == 0,
-                        last: index == last,
+                SettingsRowEntrance.of(
+                  context,
+                  _PressableRowBox(
+                    row: row,
+                    child: Material(
+                      color: cardColor,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: connectedRowRadius(
+                          context,
+                          first: index == 0,
+                          last: index == last,
+                        ),
                       ),
+                      child: row,
                     ),
-                    child: row,
                   ),
                 ),
               ],
@@ -1321,12 +1339,25 @@ class SettingsSwitchItem extends StatelessWidget {
     }
     final showIcon = icon != null && !context.isMornye;
 
+    // A search shows the switch itself, and the words lead to its place.
+    final lead = SettingsPartScope.maybeOf(context)?.onRow;
+    Widget merged(Widget row) =>
+        lead == null ? MergeSemantics(child: row) : row;
+    final toggle = AppSwitch(
+      value: value,
+      onChanged: isDisabled ? null : onChanged,
+    );
+
     // One focus stop that reads the title, subtitle and on/off state.
-    Widget inkRow(ValueChanged<bool>? onPress) => MergeSemantics(
-      child: Opacity(
+    Widget inkRow(ValueChanged<bool>? onPress) => merged(
+      Opacity(
         opacity: isDisabled ? 0.5 : 1.0,
         child: InkWell(
-          onTap: isDisabled ? null : () => onChanged!(!value),
+          onTap: lead != null
+              ? () => lead(title)
+              : isDisabled
+              ? null
+              : () => onChanged!(!value),
           onHighlightChanged: onPress,
           splashColor: colorScheme.primary.withValues(alpha: 0.12),
           highlightColor: context.isMornye
@@ -1357,10 +1388,13 @@ class SettingsSwitchItem extends StatelessWidget {
                   disabled: isDisabled,
                 ),
                 const SizedBox(width: 8),
-                AppSwitch(
-                  value: value,
-                  onChanged: isDisabled ? null : onChanged,
-                ),
+                if (lead == null)
+                  toggle
+                else
+                  // Apart from the words, it says its name itself.
+                  MergeSemantics(
+                    child: Semantics(label: title, child: toggle),
+                  ),
               ],
             ),
           ),
@@ -1400,6 +1434,12 @@ class SettingsSectionHeader extends StatelessWidget {
         child: SettingsFormHeader(title: title),
       );
     }
+    final part = context.isMornye ? null : SettingsPartScope.maybeOf(context);
+    // A search names the place of what it found instead.
+    if (part != null && (part.only != null || part.named == title)) {
+      return const SizedBox.shrink();
+    }
+    final entrance = part?.entrance;
     final desktop = MornyeSettingsTheme.desktopList(context);
     // Material labels are small and bold and take the accent, as Material
     // list subheaders, at every size (TV as before).
@@ -1434,7 +1474,12 @@ class SettingsSectionHeader extends StatelessWidget {
         );
       },
     );
-    return SettingsSearchTarget(label: title, child: content);
+    return SettingsSearchTarget(
+      label: title,
+      child: entrance == null
+          ? content
+          : SettingsRowEntrance(entrance: entrance, child: content),
+    );
   }
 }
 

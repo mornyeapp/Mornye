@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -42,6 +43,8 @@ import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
@@ -64,7 +67,7 @@ class LinkSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
-  late final VoidCallback _releaseDiscovery;
+  VoidCallback? _releaseDiscovery;
   var _busy = false;
 
   LinkClientController get _controller =>
@@ -74,14 +77,29 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   void initState() {
     super.initState();
     // A part lists no nearby hosts, so it does not search for them.
-    _releaseDiscovery = widget.section == null
-        ? _controller.acquireDiscovery()
-        : () {};
+    if (widget.section != null) return;
+    if (context.getInheritedWidgetOfExactType<SettingsPartScope>() == null) {
+      _search();
+    } else {
+      unawaited(_searchUnasked());
+    }
+  }
+
+  void _search() => _releaseDiscovery ??= _controller.acquireDiscovery();
+
+  /// Among the parts of Settings the page is only passed by at times, so it
+  /// never brings up the system's question about the local network: the
+  /// button for a new device does. iOS cannot be asked whether it would.
+  Future<void> _searchUnasked() async {
+    final granted = Platform.isIOS
+        ? ref.read(linkClientControllerProvider).servers.isNotEmpty
+        : await LocalNetworkAccess.instance.isGranted();
+    if (granted && mounted) _search();
   }
 
   @override
   void dispose() {
-    _releaseDiscovery();
+    _releaseDiscovery?.call();
     super.dispose();
   }
 
@@ -701,8 +719,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
   }
 
-  /// Material's page: the two devices open it, each device has its address
-  /// under it, and this phone's switches wait on one part.
+  /// Material's part: the paired devices, each with its address under it,
+  /// then what they share, and at last the ones to connect.
   List<Widget> _phoneSlivers(LinkClientState state) {
     final l10n = context.l10n;
     // Comparing reads the host's songs, so only while it is connected.
@@ -858,21 +876,24 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     // Material at every size takes the grouped page; Mornye and a TV keep
     // the long one.
     if (materialRefreshedLayout(context)) {
+      if (widget.section == null) {
+        // The flow for a new device may have got the permission.
+        ref.listen(
+          linkClientControllerProvider.select(
+            (state) => state.discovery == LinkDiscoveryStatus.searching,
+          ),
+          (_, searching) {
+            if (searching) _search();
+          },
+        );
+      }
       final sharing = widget.section == LinkSettingsSection.sharing;
       return MornyeSettingsTheme(
-        child: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              AppSliverHeader.page(
-                title: sharing ? l10n.linkPartSharing : l10n.linkPageTitle,
-              ),
-              if (sharing)
-                ..._sharingSlivers(state)
-              else
-                ..._phoneSlivers(state),
-              const NavBarSliverSpacer(),
-            ],
-          ),
+        child: SettingsPageFrame(
+          title: sharing ? l10n.linkPartSharing : l10n.linkPageTitle,
+          slivers: [
+            if (sharing) ..._sharingSlivers(state) else ..._phoneSlivers(state),
+          ],
         ),
       );
     }

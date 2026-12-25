@@ -157,7 +157,7 @@ class _HomeLinkSection extends ConsumerWidget {
     } else if (isDesktopPlatform) {
       unawaited(showDesktopLinkDevicesSheet(context));
     } else {
-      unawaited(pushPage<void>(context, (_) => const LinkSettingsPage()));
+      unawaited(_openDevices(context));
     }
   }
 }

@@ -142,6 +142,8 @@ import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/completion_bridge_tracker.dart';

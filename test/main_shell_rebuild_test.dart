@@ -30,7 +30,7 @@ import 'package:mornye/screens/main_shell.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
-import 'package:mornye/screens/settings/appearance_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/share_intent_service.dart';
@@ -1413,13 +1413,13 @@ void main() {
       await tester.tap(category);
       await settle(tester);
       await settle(tester);
-      expect(find.byType(AppearanceSettingsPage).hitTestable(), findsOneWidget);
+      expect(find.byType(SettingsPlacePage).hitTestable(), findsOneWidget);
       expect(bar, findsNothing);
 
       await tester.binding.handlePopRoute();
       await settle(tester);
       await settle(tester);
-      expect(find.byType(AppearanceSettingsPage), findsNothing);
+      expect(find.byType(SettingsPlacePage), findsNothing);
       expect(category, findsOneWidget);
       expect(bar, findsOneWidget);
       expect(tester.takeException(), isNull);

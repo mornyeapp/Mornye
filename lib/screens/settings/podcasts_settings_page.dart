@@ -19,14 +19,11 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart' show isContentUri;
-import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/string_utils.dart';
-import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_playback.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
 
 /// Asks for the notification permission; true once notices may show.
 /// Desktops and Android before 13 need no request.
@@ -163,139 +160,119 @@ class PodcastsSettingsPage extends ConsumerWidget {
     final downloadsSize = ref.watch(
       podcastDownloadsSizeProvider.select((s) => s.value),
     );
-    // Only a Material phone draws what the options do.
-    final phone = materialPhoneLayout(context);
 
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(title: l10n.settingsSpokenSection),
-          SliverToBoxAdapter(
-            child: SettingsGroup(
-              children: [
-                if (phone)
-                  SettingsPreviewRow(
-                    height: RadioTabPreview.height,
-                    child: RadioTabPreview(on: settings.showRadioTab),
-                  ),
-                SettingsSwitchItem(
-                  icon: Icons.radio_outlined,
-                  title: l10n.settingsRadioTab,
-                  // In Material the tab takes the place of Settings.
-                  subtitle:
-                      shellSettingsIsTab(
-                        mornye: context.isMornye,
-                        showRadio: false,
-                      )
-                      ? l10n.settingsRadioTabMovesSettings
-                      : l10n.settingsRadioTabSubtitle,
-                  value: settings.showRadioTab,
-                  onChanged: notifier.setShowRadioTab,
-                ),
-              ],
-            ),
-          ),
-          ...settingsSectionSlivers(
-            title: l10n.libraryPodcasts,
+    return SettingsPageFrame(
+      title: l10n.settingsSpokenSection,
+      slivers: [
+        SliverToBoxAdapter(
+          child: SettingsGroup(
             children: [
-              if (phone)
-                SettingsPreviewRow(
-                  height: EpisodesPreview.height,
-                  child: EpisodesPreview(
-                    check: settings.podcastAutoRefresh,
-                    notify: settings.podcastNewEpisodeNotice,
-                    download: settings.podcastAutoDownload,
-                    removePlayed: settings.podcastRemovePlayedDownloads,
-                  ),
-                ),
               SettingsSwitchItem(
-                icon: Icons.refresh,
-                title: l10n.settingsPodcastAutoRefresh,
-                subtitle: l10n.settingsPodcastAutoRefreshSubtitle,
-                value: settings.podcastAutoRefresh,
-                onChanged: notifier.setPodcastAutoRefresh,
-              ),
-              SettingsSwitchItem(
-                icon: Icons.notifications_outlined,
-                title: l10n.settingsPodcastNotice,
-                subtitle: l10n.settingsPodcastNoticeSubtitle,
-                value: settings.podcastNewEpisodeNotice,
-                onChanged: (value) => _setNotice(context, ref, value),
-              ),
-              SettingsSwitchItem(
-                icon: Icons.download_outlined,
-                title: l10n.settingsPodcastAutoDownload,
-                subtitle: l10n.settingsPodcastAutoDownloadSubtitle,
-                value: settings.podcastAutoDownload,
-                onChanged: notifier.setPodcastAutoDownload,
-              ),
-              SettingsSwitchItem(
-                icon: Icons.delete_sweep_outlined,
-                title: l10n.settingsPodcastRemovePlayed,
-                subtitle: l10n.settingsPodcastRemovePlayedSubtitle,
-                value: settings.podcastRemovePlayedDownloads,
-                onChanged: notifier.setPodcastRemovePlayedDownloads,
-              ),
-              if (podcastFolderSupported) ...[
-                SettingsItem(
-                  icon: Icons.folder_outlined,
-                  title: l10n.settingsPodcastFolder,
-                  subtitle: settings.podcastFolder.isEmpty
-                      ? l10n.settingsPodcastFolderApp
-                      : settings.podcastFolderLabel.isNotEmpty
-                      ? settings.podcastFolderLabel
-                      : settings.podcastFolder,
-                  onTap: () => _pickFolder(context, ref),
-                ),
-                if (settings.podcastFolder.isNotEmpty)
-                  SettingsItem(
-                    icon: Icons.phone_android_outlined,
-                    title: l10n.settingsPodcastFolderUseApp,
-                    // Acts at once: no page arrow.
-                    trailing: const SizedBox.shrink(),
-                    onTap: () => notifier.setPodcastFolder(''),
-                  ),
-              ],
-              SettingsItem(
-                icon: Icons.sd_storage_outlined,
-                title: l10n.settingsPodcastDownloads,
-                subtitle: switch (downloadsSize) {
-                  null => null,
-                  <= 0 => l10n.settingsPodcastDownloadsNone,
-                  final bytes => l10n.settingsPodcastDownloadsSize(
-                    formatBytes(bytes),
-                  ),
-                },
-                onTap: () => _openContent(
-                  context,
-                  ref,
-                  RadioTabPage.podcasts,
-                  (_) => const PodcastsScreen(),
-                ),
-                showDivider: false,
+                icon: Icons.radio_outlined,
+                title: l10n.settingsRadioTab,
+                // In Material the tab takes the place of Settings.
+                subtitle:
+                    shellSettingsIsTab(
+                      mornye: context.isMornye,
+                      showRadio: false,
+                    )
+                    ? l10n.settingsRadioTabMovesSettings
+                    : l10n.settingsRadioTabSubtitle,
+                value: settings.showRadioTab,
+                onChanged: notifier.setShowRadioTab,
               ),
             ],
           ),
-          ...settingsSectionSlivers(
-            title: l10n.libraryAudiobooks,
-            children: [
+        ),
+        ...settingsSectionSlivers(
+          title: l10n.libraryPodcasts,
+          children: [
+            SettingsSwitchItem(
+              icon: Icons.refresh,
+              title: l10n.settingsPodcastAutoRefresh,
+              subtitle: l10n.settingsPodcastAutoRefreshSubtitle,
+              value: settings.podcastAutoRefresh,
+              onChanged: notifier.setPodcastAutoRefresh,
+            ),
+            SettingsSwitchItem(
+              icon: Icons.notifications_outlined,
+              title: l10n.settingsPodcastNotice,
+              subtitle: l10n.settingsPodcastNoticeSubtitle,
+              value: settings.podcastNewEpisodeNotice,
+              onChanged: (value) => _setNotice(context, ref, value),
+            ),
+            SettingsSwitchItem(
+              icon: Icons.download_outlined,
+              title: l10n.settingsPodcastAutoDownload,
+              subtitle: l10n.settingsPodcastAutoDownloadSubtitle,
+              value: settings.podcastAutoDownload,
+              onChanged: notifier.setPodcastAutoDownload,
+            ),
+            SettingsSwitchItem(
+              icon: Icons.delete_sweep_outlined,
+              title: l10n.settingsPodcastRemovePlayed,
+              subtitle: l10n.settingsPodcastRemovePlayedSubtitle,
+              value: settings.podcastRemovePlayedDownloads,
+              onChanged: notifier.setPodcastRemovePlayedDownloads,
+            ),
+            if (podcastFolderSupported) ...[
               SettingsItem(
                 icon: Icons.folder_outlined,
-                title: l10n.settingsAudiobookFolders,
-                subtitle: l10n.settingsAudiobookFoldersSubtitle,
-                onTap: () => _openContent(
-                  context,
-                  ref,
-                  RadioTabPage.audiobooks,
-                  (_) => const AudiobooksScreen(),
-                ),
-                showDivider: false,
+                title: l10n.settingsPodcastFolder,
+                subtitle: settings.podcastFolder.isEmpty
+                    ? l10n.settingsPodcastFolderApp
+                    : settings.podcastFolderLabel.isNotEmpty
+                    ? settings.podcastFolderLabel
+                    : settings.podcastFolder,
+                onTap: () => _pickFolder(context, ref),
               ),
+              if (settings.podcastFolder.isNotEmpty)
+                SettingsItem(
+                  icon: Icons.phone_android_outlined,
+                  title: l10n.settingsPodcastFolderUseApp,
+                  // Acts at once: no page arrow.
+                  trailing: const SizedBox.shrink(),
+                  onTap: () => notifier.setPodcastFolder(''),
+                ),
             ],
-          ),
-          const NavBarSliverSpacer(),
-        ],
-      ),
+            SettingsItem(
+              icon: Icons.sd_storage_outlined,
+              title: l10n.settingsPodcastDownloads,
+              subtitle: switch (downloadsSize) {
+                null => null,
+                <= 0 => l10n.settingsPodcastDownloadsNone,
+                final bytes => l10n.settingsPodcastDownloadsSize(
+                  formatBytes(bytes),
+                ),
+              },
+              onTap: () => _openContent(
+                context,
+                ref,
+                RadioTabPage.podcasts,
+                (_) => const PodcastsScreen(),
+              ),
+              showDivider: false,
+            ),
+          ],
+        ),
+        ...settingsSectionSlivers(
+          title: l10n.libraryAudiobooks,
+          children: [
+            SettingsItem(
+              icon: Icons.folder_outlined,
+              title: l10n.settingsAudiobookFolders,
+              subtitle: l10n.settingsAudiobookFoldersSubtitle,
+              onTap: () => _openContent(
+                context,
+                ref,
+                RadioTabPage.audiobooks,
+                (_) => const AudiobooksScreen(),
+              ),
+              showDivider: false,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

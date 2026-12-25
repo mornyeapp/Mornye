@@ -59,10 +59,6 @@ const Rect settingsWindowPage = Rect.fromLTRB(220, 0, 1280, 800);
 /// The player's island, over the foot of the page in its middle.
 const Rect _island = Rect.fromLTWH(520, 718, 460, 64);
 
-/// Where a page's own content starts and ends across the window.
-const double settingsWindowLeft = 236;
-const double settingsWindowRight = 1264;
-
 /// The navigation's tabs a drawing can show as the open one.
 enum SettingsWindowTab { home, library, search }
 

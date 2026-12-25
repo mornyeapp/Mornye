@@ -5,7 +5,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/recognized_song.dart';
 import 'package:mornye/providers/extension_provider.dart';
@@ -18,6 +17,8 @@ import 'package:mornye/screens/recognition/recognition_route.dart';
 import 'package:mornye/screens/recognition/recognition_song.dart';
 import 'package:mornye/screens/recognition/recognition_stage.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -1280,7 +1281,11 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
           final extensions = ExpressiveAction(
             icon: Icons.extension,
             label: l10n.searchGetExtensions,
-            onTap: () => pushPage<void>(context, (_) => const ExtensionsPage()),
+            onTap: () => openSettingsPart(
+              context,
+              SettingsPart.extensions,
+              page: (_) => const ExtensionsPage(),
+            ),
           );
           final again = ExpressiveAction(
             icon: Icons.mic,

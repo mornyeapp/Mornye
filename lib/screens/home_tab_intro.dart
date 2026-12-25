@@ -3736,7 +3736,11 @@ class _HomeShortcuts extends ConsumerWidget {
       HomeShortcut.networkStorage => (
         label: l10n.networkStorage,
         icon: Icons.lan_outlined,
-        onTap: () => open(const NetworkStorageScreen()),
+        onTap: () => openSettingsPart(
+          context,
+          SettingsPart.network,
+          page: (_) => const NetworkStorageScreen(),
+        ),
       ),
       HomeShortcut.loved => (
         label: l10n.collectionLoved,
@@ -3769,12 +3773,12 @@ class _HomeShortcuts extends ConsumerWidget {
       HomeShortcut.link when isDesktopPlatform => (
         label: l10n.linkDesktopSettingsTitle,
         icon: Icons.phone_android,
-        onTap: () => open(const LinkDesktopSettingsPage()),
+        onTap: () => _openDevices(context),
       ),
       HomeShortcut.link => (
         label: l10n.linkSettingsTitle,
         icon: Icons.devices,
-        onTap: () => open(const LinkSettingsPage()),
+        onTap: () => _openDevices(context),
       ),
     };
   }

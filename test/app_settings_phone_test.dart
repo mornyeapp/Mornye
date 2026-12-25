@@ -6,15 +6,17 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/app_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews_appearance.dart';
+import 'package:mornye/widgets/settings_previews.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/settings_part_page.dart';
 
 class _History extends DownloadHistoryNotifier {
   _History(this.seeded);
@@ -56,10 +58,6 @@ Future<ProviderContainer> _open(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  Widget page = const AppSettingsPage();
-  if (search != null) {
-    page = SettingsSearchHighlightScope(targetLabel: search, child: page);
-  }
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -70,7 +68,9 @@ Future<ProviderContainer> _open(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: page,
+        home: mornye
+            ? const AppSettingsPage()
+            : SettingsPartPage(SettingsPart.general, target: search),
       ),
     ),
   );
@@ -91,13 +91,8 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-StartupTabPreview _bar(WidgetTester tester) =>
-    tester.widget<StartupTabPreview>(find.byType(StartupTabPreview));
-
 AppLocalizations _l10n(WidgetTester tester) =>
     AppLocalizations.of(tester.element(find.byType(AppSettingsPage)));
-
-final _advanced = find.byKey(const ValueKey('settings-advanced'));
 
 /// A row anywhere on the page, on screen or not.
 Finder _row(String title) => find.text(title, skipOffstage: false);
@@ -151,14 +146,9 @@ void main() {
     );
   }
 
-  testWidgets('the bar drawing follows Startup tab and Extension Repo', (
-    tester,
-  ) async {
+  testWidgets('Startup tab and Extension Repo are kept', (tester) async {
     final container = await _open(tester);
-    expect((_bar(tester).tab, _bar(tester).repo), (StartupTab.home, true));
-    // Radio is on for a new install.
-    expect(_bar(tester).radio, isTrue);
-
+    expect(container.read(settingsProvider).startupTab, StartupTab.home);
     await _tap(
       tester,
       find
@@ -169,10 +159,10 @@ void main() {
           .first,
     );
     expect(container.read(settingsProvider).startupTab, StartupTab.library);
-    expect(_bar(tester).tab, StartupTab.library);
 
+    expect(container.read(settingsProvider).showExtensionStore, isTrue);
     await _tap(tester, find.text('Extension Repo'));
-    expect(_bar(tester).repo, isFalse);
+    expect(container.read(settingsProvider).showExtensionStore, isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -190,7 +180,6 @@ void main() {
     await _tap(tester, find.text('Settings tab'));
     expect(on(), isTrue);
     expect(settings().showsRadioTab, isFalse);
-    expect(_bar(tester).radio, isFalse);
     // The app cannot open on a tab that is gone.
     expect(settings().effectiveStartupTab, StartupTab.home);
 
@@ -230,18 +219,13 @@ void main() {
     expect(_row('Update Channel'), findsOneWidget);
   });
 
-  for (final size in [const Size(400, 1000), const Size(800, 1200)]) {
+  // Tall enough to lay out every row.
+  for (final size in [const Size(400, 2000), const Size(800, 2000)]) {
     testWidgets('every row shows in a group named for it (${size.width})', (
       tester,
     ) async {
       await _open(tester, size: size);
       final l10n = _l10n(tester);
-      expect(_advanced, findsNothing);
-      // The drawing shows a phone's tab bar, so only a phone has it.
-      expect(
-        find.byType(StartupTabPreview, skipOffstage: false),
-        size.width < 600 ? findsOneWidget : findsNothing,
-      );
       Rect group(String title) => tester.getRect(
         find.ancestor(
           of: _row(title),
@@ -322,15 +306,9 @@ void main() {
     });
   }
 
-  testWidgets('Mornye keeps its page without the drawing or Advanced', (
-    tester,
-  ) async {
+  testWidgets('Mornye keeps its page without a drawing', (tester) async {
     await _open(tester, mornye: true);
-    expect(find.byType(StartupTabPreview, skipOffstage: false), findsNothing);
-    expect(
-      find.byKey(const ValueKey('settings-advanced'), skipOffstage: false),
-      findsNothing,
-    );
+    expect(find.byType(SettingsPreviewRow, skipOffstage: false), findsNothing);
     expect(_row('Cleanup Orphaned Downloads'), findsOneWidget);
   });
 }

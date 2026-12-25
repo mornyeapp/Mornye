@@ -11,7 +11,6 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
-import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -42,11 +41,6 @@ Route<void> _settingsRoute() => PageRouteBuilder<void>(
     child: child,
   ),
 );
-
-/// Where the first group's heading sits below the search field.
-double _gap(WidgetTester tester) =>
-    tester.getTopLeft(find.text(_l10n.settingsGroupLookAndSound)).dy -
-    tester.getTopLeft(find.byType(TextField)).dy;
 
 void main() {
   testWidgets('the profile card arrow lines up with the rows in Mornye', (
@@ -113,7 +107,7 @@ void main() {
         ],
         child: MaterialApp(
           navigatorKey: navigator,
-          theme: AppTheme.light(),
+          theme: MornyeTheme.build(Brightness.dark),
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -128,14 +122,11 @@ void main() {
     // Halfway in, the card has its plain line and nothing was read.
     expect(reads, 0);
     expect(find.text(_l10n.profileEdit), findsOneWidget);
-    final gap = _gap(tester);
 
     await tester.pumpAndSettle();
     expect(reads, 1);
     expect(find.text(_l10n.profileTraitStreak), findsOneWidget);
     expect(find.text(_l10n.profileEdit), findsNothing);
-    // The traits take the reserved line; nothing below moves.
-    expect(_gap(tester), gap);
 
     // A later visit shows the last traits while it comes in.
     navigator.currentState!.pop();

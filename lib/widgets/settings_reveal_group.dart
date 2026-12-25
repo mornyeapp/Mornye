@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
+import 'package:mornye/widgets/settings_percent_slider.dart';
+import 'package:mornye/widgets/settings_previews.dart' show SettingsDrawing;
 
 /// The row a Settings search result is looking for on this page, or null
 /// when the page was not opened from search.
@@ -13,12 +17,51 @@ String? settingsRowLabel(Widget row) => switch (row) {
   SettingsItem(:final title) => title,
   SettingsSwitchItem(:final title) => title,
   SettingsSegmentedRow(:final title) => title,
+  SettingsChoiceItem(:final title) => title,
+  SettingsPercentSlider(:final title) => title,
   SettingsSearchTarget(:final label) => label,
+  SettingsRowLabel(:final label) => label,
   SettingsReveal(:final label, :final child) =>
     label ?? settingsRowLabel(child),
   KeyedSubtree(:final child) => settingsRowLabel(child),
+  SettingsDimmed(:final child) => settingsRowLabel(child),
+  _RevealTransition(:final child) => settingsRowLabel(child),
   _ => null,
 };
+
+/// Names a custom row for the search, which cannot read its title.
+class SettingsRowLabel extends StatelessWidget {
+  const SettingsRowLabel({super.key, required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+bool _isDrawing(Widget row) => switch (row) {
+  SettingsReveal(:final child) => _isDrawing(child),
+  KeyedSubtree(:final child) => _isDrawing(child),
+  _RevealTransition(:final child) => _isDrawing(child),
+  _ => row is SettingsDrawing,
+};
+
+/// The [rows] of a group that a place of Settings shows: no drawing, and
+/// for a search only the rows it found.
+List<Widget> settingsPartRows(SettingsPartScope part, List<Widget> rows) {
+  final only = part.only;
+  final shown = [
+    for (final row in rows)
+      if (!_isDrawing(row) &&
+          (only == null || only.contains(settingsRowLabel(row))))
+        row,
+  ];
+  if (only != null) {
+    part.found?.add([for (final row in shown) ?settingsRowLabel(row)]);
+  }
+  return shown;
+}
 
 /// A row that only matters while [visible], such as an option of a switch
 /// that is off. In a [SettingsRevealGroup] it joins the run in place with
@@ -116,7 +159,7 @@ class _RevealTransition extends StatelessWidget {
       return ClipRect(
         clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
         child: Align(
-          alignment: Alignment.topCenter,
+          alignment: AlignmentDirectional.topStart,
           heightFactor: shown,
           child: Opacity(opacity: shown, child: child),
         ),
@@ -144,14 +187,27 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
   final _controllers = <Object, AnimationController>{};
   late final String? _target = settingsSearchTargetOf(context);
 
-  bool _applies(Widget row) => row is! SettingsReveal || _shows(row, _target);
+  bool _applies(Widget row) =>
+      row is! SettingsReveal ||
+      _shows(row, _target) ||
+      (SettingsPartScope.maybeOf(
+            context,
+          )?.only?.contains(settingsRowLabel(row)) ??
+          false);
 
   /// Every row with a stable identity and whether it shows now.
   List<({Object id, Widget child, bool visible})> _entries() => [
     for (final (index, row) in widget.children.indexed)
       (
         id: row.key ?? ('row', index),
-        child: row is SettingsReveal ? row.child : row,
+        child: switch (row) {
+          SettingsReveal(:final label?, :final child) => SettingsRowLabel(
+            label: label,
+            child: child,
+          ),
+          SettingsReveal(:final child) => child,
+          _ => row,
+        },
         visible: _applies(row),
       ),
   ];
@@ -174,6 +230,12 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
         _animate(controller, context, visible);
       }
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
   }
 
   @override
@@ -210,29 +272,3 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
     return SettingsGroup(connected: true, children: rows);
   }
 }
-
-/// A plain group that leads with a drawing; exactly [SettingsGroup].
-class SettingsFigureGroup extends StatelessWidget {
-  const SettingsFigureGroup({
-    super.key,
-    this.connected,
-    required this.children,
-  });
-
-  /// As [SettingsGroup.connected].
-  final bool? connected;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) =>
-      SettingsGroup(connected: connected, children: children);
-}
-
-/// [settingsSectionSlivers] for a group that leads with a drawing.
-List<Widget> settingsFigureSectionSlivers({
-  required String title,
-  required List<Widget> children,
-}) => [
-  SliverToBoxAdapter(child: SettingsSectionHeader(title: title)),
-  SliverToBoxAdapter(child: SettingsFigureGroup(children: children)),
-];

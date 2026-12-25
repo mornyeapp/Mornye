@@ -12,8 +12,10 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/animation_utils.dart' show slidePageRoute;
@@ -27,6 +29,7 @@ import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/page_back.dart';
+import 'support/settings_part_page.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -142,21 +145,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // Material keeps some rows on part pages of their own.
-  Future<void> openPart(WidgetTester tester, String title) async {
-    final part = find.text(title);
-    await tester.scrollUntilVisible(
-      part,
-      200,
-      scrollable: find.byType(Scrollable).first,
+  Future<void> openTextAndMotion(
+    WidgetTester tester,
+    SharedPreferences prefs,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await openSettings(
+      tester,
+      prefs,
+      home: const SettingsPartPage(SettingsPart.text),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(part);
-    await tester.pumpAndSettle();
   }
-
-  Future<void> openTextAndMotion(WidgetTester tester) =>
-      openPart(tester, 'Text and motion');
 
   test('closing the desktop window quits by default and keeps the choice', () {
     expect(
@@ -300,7 +299,9 @@ void main() {
         await openSettings(
           tester,
           await SharedPreferences.getInstance(),
-          home: mornye ? const MornyeSettingsTheme(child: page) : page,
+          home: mornye
+              ? const MornyeSettingsTheme(child: page)
+              : const SettingsPartPage(SettingsPart.layout),
         );
         final l10n = AppLocalizations.of(
           tester.element(find.byType(AppearanceSettingsPage)),
@@ -314,7 +315,6 @@ void main() {
           appearanceSectionFor(l10n, entry.targetLabel),
           AppearanceSettingsSection.layout,
         );
-        if (!mornye) await openPart(tester, 'Layout and Home');
         final target = find.text(entry.targetLabel);
         await tester.scrollUntilVisible(
           target,
@@ -432,30 +432,24 @@ void main() {
     return navigator;
   }
 
+  // The phone's caching of a sliding preview is Mornye's, tested below.
   for (final lowEnd in [false, true]) {
-    testWidgets(
-      'the Material preview follows the device profile (low end $lowEnd)',
-      (tester) async {
-        await pushAppearance(tester, lowEnd: lowEnd);
-        final card = findAppIcon(Icons.play_circle_fill);
-        expect(card, findsOneWidget);
-        final preview = find.ancestor(
-          of: card,
-          matching: find.byType(SnapshotWidget),
-        );
-        if (lowEnd) {
-          final picture = tester.widget<SnapshotWidget>(preview).controller;
-          expect(picture.allowSnapshotting, isTrue);
-          await tester.pumpAndSettle();
-          expect(picture.allowSnapshotting, isFalse);
-        } else {
-          expect(preview, findsNothing);
-          await tester.pumpAndSettle();
-        }
-        expect(find.text('Mornye').hitTestable(), findsOneWidget);
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.android),
-    );
+    testWidgets('a TV keeps the Material preview (low end $lowEnd)', (
+      tester,
+    ) async {
+      debugAndroidTvOverride = true;
+      addTearDown(() => debugAndroidTvOverride = null);
+      await pushAppearance(tester, lowEnd: lowEnd);
+      final card = findAppIcon(Icons.play_circle_fill);
+      expect(card, findsOneWidget);
+      final preview = find.ancestor(
+        of: card,
+        matching: find.byType(SnapshotWidget),
+      );
+      expect(preview, findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Mornye').hitTestable(), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   }
 
   testWidgets('the glass sample is cached only while Appearance slides', (
@@ -923,7 +917,13 @@ void main() {
         'neighbours ($style)', (tester) async {
       SharedPreferences.setMockInitialValues({kThemeStyleKey: style.name});
       final prefs = await SharedPreferences.getInstance();
-      await openSettings(tester, prefs);
+      await openSettings(
+        tester,
+        prefs,
+        home: style == AppThemeStyle.material
+            ? const SettingsPartPage(SettingsPart.theme)
+            : const MornyeSettingsTheme(child: AppearanceSettingsPage()),
+      );
       Future<double> left(String title) async {
         final text = find.text(title);
         await tester.scrollUntilVisible(
@@ -954,10 +954,10 @@ void main() {
         }
       }
       if (style == AppThemeStyle.material) {
-        // App Language comes first; type and motion wait in their part.
+        // Type and motion are a part of their own.
         expect(await left('App Language'), styleRow);
         expect(find.text('Use system font'), findsNothing);
-        await openTextAndMotion(tester);
+        await openTextAndMotion(tester, prefs);
       }
       final neighbour = await left('Use system font');
       expect(styleRow, neighbour);
@@ -997,13 +997,16 @@ void main() {
           kUseDynamicColorKey: false,
         });
         final prefs = await SharedPreferences.getInstance();
-        await openSettings(tester, prefs);
+        // Material has the switch in its Text and motion part.
+        Future<void> open() => style == AppThemeStyle.material
+            ? openTextAndMotion(tester, prefs)
+            : openSettings(tester, prefs);
+        await open();
         final page = find.byType(AppearanceSettingsPage);
         final original = Theme.of(
           tester.element(page),
         ).textTheme.bodyLarge!.fontFamily;
         final setting = find.text('Use system font');
-        if (style == AppThemeStyle.material) await openTextAndMotion(tester);
         await tester.scrollUntilVisible(
           setting,
           200,
@@ -1027,12 +1030,11 @@ void main() {
           expect(overlay.textTheme.bodyLarge!.fontFamily, systemFamily);
         }
         await tester.pumpWidget(const SizedBox());
-        await openSettings(tester, prefs);
+        await open();
         expect(
           Theme.of(tester.element(page)).textTheme.bodyLarge!.fontFamily,
           systemFamily,
         );
-        if (style == AppThemeStyle.material) await openTextAndMotion(tester);
         await tester.scrollUntilVisible(
           setting,
           200,

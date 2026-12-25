@@ -4301,18 +4301,6 @@
   "@downloadPartConverting": {
     "description": "Title of the phone settings page for automatic conversion and the fake Hi-Res check"
   },
-  "downloadPartConvertingHint": "Change the format and check Hi-Res files",
-  "@downloadPartConvertingHint": {
-    "description": "One plain line under Converting on the phone Download page"
-  },
-  "downloadPartNetworkFailures": "Network and failed downloads",
-  "@downloadPartNetworkFailures": {
-    "description": "Title of the phone settings page for the download network, downloads at once, Auto Fallback and failed downloads"
-  },
-  "downloadPartNetworkFailuresHint": "WiFi only, how many at once, trying other services",
-  "@downloadPartNetworkFailuresHint": {
-    "description": "One plain line under Network and failed downloads on the phone Download page"
-  },
   "downloadPartNetwork": "Network",
   "@downloadPartNetwork": {
     "description": "Label of the group with the download network and downloads at once"
@@ -4484,29 +4472,9 @@
   "@appearancePartLayout": {
     "description": "Title of the Appearance part with Interface size, the status bar, the Library view and Home's sections"
   },
-  "appearancePartLayoutHint": "Interface size {size}, the Library view and Home",
-  "@appearancePartLayoutHint": {
-    "description": "Line under the Layout and Home row of Appearance; size is the current Interface size",
-    "placeholders": {
-      "size": {
-        "type": "String",
-        "example": "100%"
-      }
-    }
-  },
   "appearancePartTextMotion": "Text and motion",
   "@appearancePartTextMotion": {
     "description": "Title of the Appearance part with the app's font, animations and blur"
-  },
-  "appearancePartTextMotionHint": "Font, animation speed {speed} and blur",
-  "@appearancePartTextMotionHint": {
-    "description": "Line under the Text and motion row of Appearance; speed is the current animation speed",
-    "placeholders": {
-      "speed": {
-        "type": "String",
-        "example": "100%"
-      }
-    }
   },
   "appearanceGroupFont": "Font",
   "@appearanceGroupFont": {
@@ -7995,14 +7963,6 @@
   "@libraryDefaultView": {
     "description": "Setting title - which library view opens when switching to the Library tab"
   },
-  "librarySectionDisplayGestures": "Display and gestures",
-  "@librarySectionDisplayGestures": {
-    "description": "Local Library settings on a phone - title of the part with the view, labels, album rows, artist pictures, song tap and swipe"
-  },
-  "librarySectionDisplayGesturesHint": "Opening view, song labels, album rows, artist pictures, tap and swipe",
-  "@librarySectionDisplayGesturesHint": {
-    "description": "Local Library settings on a phone - one line under the Display and gestures part's title"
-  },
   "librarySectionDisplay": "Display",
   "@librarySectionDisplay": {
     "description": "Local Library settings on a phone - label over the view, labels, album rows and artist pictures in the Display and gestures part"
@@ -8014,10 +7974,6 @@
   "librarySectionTools": "Tools",
   "@librarySectionTools": {
     "description": "Local Library settings on a phone - title of the part with duplicates, rescans and cleanup"
-  },
-  "librarySectionToolsHint": "Duplicates, full scan, tags, artwork and cleanup",
-  "@librarySectionToolsHint": {
-    "description": "Local Library settings on a phone - one line under the Tools part's title"
   },
   "libraryArtistPicturesShort": "Looked up by name through your extensions, so another artist with the same name can show up",
   "@libraryArtistPicturesShort": {
@@ -9992,14 +9948,6 @@
   "filesNamesTitle": "File Names",
   "@filesNamesTitle": {
     "description": "Files & Folders on a phone: header of the group with the filename formats"
-  },
-  "filesPreviewSingle": "Single Name",
-  "@filesPreviewSingle": {
-    "description": "Sample single title in the file name and folder drawings of Files & Folders"
-  },
-  "filesPreviewGuest": "Guest Artist",
-  "@filesPreviewGuest": {
-    "description": "Sample featured artist in the artist folder name drawing of Files & Folders"
   },
   "filesReorganizeHint": "Move and rename files so they follow your current rules",
   "@filesReorganizeHint": {
@@ -12700,6 +12648,132 @@
       }
     }
   },
+  "settingsPartReading": "Reading",
+  "@settingsPartReading": {
+    "description": "A part of the Lyrics settings: size, timing and where the lines show"
+  },
+  "settingsPartSpoken": "Podcasts and books",
+  "@settingsPartSpoken": {
+    "description": "A part of the Library settings: podcasts and audiobooks"
+  },
+  "settingsPartFiles": "Files",
+  "@settingsPartFiles": {
+    "description": "A part of the Downloads settings: folders and file names"
+  },
+  "settingsPartTags": "Tags",
+  "@settingsPartTags": {
+    "description": "A part of the Downloads settings: what is written into a file"
+  },
+  "settingsPartStorage": "Storage",
+  "@settingsPartStorage": {
+    "description": "A part of the App and storage settings: what the app keeps on the device"
+  },
+  "settingsPartGeneral": "General",
+  "@settingsPartGeneral": {
+    "description": "A part of the App and storage settings: options of the app itself"
+  },
+  "settingsPartBackup": "Backup",
+  "@settingsPartBackup": {
+    "description": "A part of the App and storage settings: backup and restore"
+  },
+  "settingsPartAccounts": "Accounts",
+  "@settingsPartAccounts": {
+    "description": "A part of the App and storage settings: services that hear what is playing"
+  },
+  "settingsFactThemeSystem": "Follows the device",
+  "@settingsFactThemeSystem": {
+    "description": "Line under Appearance in Settings: light or dark follows the system"
+  },
+  "settingsFactWallpaper": "Wallpaper colors",
+  "@settingsFactWallpaper": {
+    "description": "Line under Appearance in Settings: the colors come from the wallpaper"
+  },
+  "settingsFactGapless": "No gaps",
+  "@settingsFactGapless": {
+    "description": "Line under Playback in Settings: songs follow each other without a gap"
+  },
+  "settingsFactPause": "A pause between songs",
+  "@settingsFactPause": {
+    "description": "Line under Playback in Settings: gapless playback is off"
+  },
+  "settingsFactTranslated": "Translated to {language}",
+  "@settingsFactTranslated": {
+    "description": "Line under Lyrics in Settings; language is the name of a language in that language",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsFactRomanized": "With romanization",
+  "@settingsFactRomanized": {
+    "description": "Line under Lyrics in Settings: lines also show in Latin letters"
+  },
+  "settingsFactAsSung": "As they are sung",
+  "@settingsFactAsSung": {
+    "description": "Line under Lyrics in Settings: neither translated nor romanized"
+  },
+  "settingsFactNoSongs": "No songs yet",
+  "@settingsFactNoSongs": {
+    "description": "Line under Library in Settings while it has no songs"
+  },
+  "settingsUseLight": "Use the light theme",
+  "@settingsUseLight": {
+    "description": "Tooltip of the button in Settings that changes from dark to light"
+  },
+  "settingsUseDark": "Use the dark theme",
+  "@settingsUseDark": {
+    "description": "Tooltip of the button in Settings that changes from light to dark"
+  },
+  "settingsSearchMostChanged": "Changed most often",
+  "@settingsSearchMostChanged": {
+    "description": "Heading over a few settings before a word is typed in the Settings search"
+  },
+  "settingsPictureMixer": "Mixer",
+  "@settingsPictureMixer": {
+    "description": "Word in the picture of the output settings: the mixer of the system between the app and the headphones"
+  },
+  "settingsPictureOutput": "{input} kHz in, {output} kHz out",
+  "@settingsPictureOutput": {
+    "description": "Words in the picture of the output settings: the sample rate of the song and of what is sent out",
+    "placeholders": {
+      "input": {
+        "type": "int"
+      },
+      "output": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsPictureSongSize": "{format}, {size} MB a song",
+  "@settingsPictureSongSize": {
+    "description": "Words in the picture of the download quality: the format and about how large a song is",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      },
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsPictureAskedFirst": "{name} is asked first",
+  "@settingsPictureAskedFirst": {
+    "description": "Words in the picture of the extensions: name is an extension",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsPictureYourSongs": "your songs",
+  "@settingsPictureYourSongs": {
+    "description": "Words in the picture of the storage settings, after a size: what the songs take up"
+  },
+  "settingsPictureNoBackup": "No backup yet",
+  "@settingsPictureNoBackup": {
+    "description": "Words in the picture of the backup settings"
+  },
   "settingsSearchHint": "Search settings",
   "@settingsSearchHint": {
     "description": "Placeholder of the search field on the Settings tab"
@@ -12847,14 +12921,6 @@
   "playbackSound": "Sound",
   "@playbackSound": {
     "description": "Title of the phone settings page for volume, loudness and audio output"
-  },
-  "playbackSoundHint": "Loudness, hearing protection and audio output",
-  "@playbackSoundHint": {
-    "description": "One plain line under Sound on the phone Playback page"
-  },
-  "playbackAudioOutputHint": "Spatial audio, playback engine and USB DACs",
-  "@playbackAudioOutputHint": {
-    "description": "One plain line under Audio output on the Playback page"
   },
   "playbackLoudness": "Loudness",
   "@playbackLoudness": {
@@ -15678,29 +15744,9 @@
   "audioInfoCopy": "Copy report",
   "audioInfoCopied": "Audio info copied",
   "lyricsTextSize": "Lyrics text size",
-  "lyricsSettingsView": "Lyrics view",
-  "@lyricsSettingsView": {
-    "description": "Lyrics settings on a phone: title of the page about how the full lyrics look (text size, romanization, timing)"
-  },
-  "lyricsSettingsViewHint": "Text size, romanization and timing",
-  "@lyricsSettingsViewHint": {
-    "description": "Lyrics settings on a phone: one line under Lyrics view saying what is inside"
-  },
-  "lyricsSettingsLine": "Player and lock screen",
-  "@lyricsSettingsLine": {
-    "description": "Lyrics settings on a phone: title of the page about the line being sung shown under the song title, on the lock screen, in the notification and in the widget"
-  },
-  "lyricsSettingsLineHint": "The line being sung, outside the full lyrics",
-  "@lyricsSettingsLineHint": {
-    "description": "Lyrics settings on a phone: one line under Player and lock screen saying what is inside"
-  },
   "lyricsSettingsDownloads": "Downloads",
   "@lyricsSettingsDownloads": {
     "description": "Lyrics settings on a phone: title of the page about lyrics saved with downloaded songs and the lyrics providers"
-  },
-  "lyricsSettingsDownloadsHint": "Lyrics saved with songs, and where they come from",
-  "@lyricsSettingsDownloadsHint": {
-    "description": "Lyrics settings on a phone: one line under Downloads saying what is inside"
   },
   "lyricsSectionFromProviders": "Lyrics from each provider",
   "@lyricsSectionFromProviders": {
@@ -15720,18 +15766,6 @@
       }
     }
   },
-  "lyricsSampleLine": "We sing along",
-  "@lyricsSampleLine": {
-    "description": "Sample lyric line drawn in a Lyrics settings preview as the line being sung, in large text. A few short, ordinary words (about 14 letters, so it fits one line); not from a real song"
-  },
-  "lyricsSampleLineAfter": "Under quiet skies",
-  "@lyricsSampleLineAfter": {
-    "description": "Sample lyric line drawn in a Lyrics settings preview, below the line being sung. A few short, ordinary words (about 16 letters); not from a real song"
-  },
-  "lyricsSampleKana": "ほしが ひかる よる",
-  "@lyricsSampleKana": {
-    "description": "Sample Japanese lyric line in kana for the romanization preview in Lyrics settings. Keep as is"
-  },
   "lyricsSampleKanji": "星が光る夜",
   "@lyricsSampleKanji": {
     "description": "The same sample Japanese lyric line with kanji, for the AI translation preview. Keep as is"
@@ -15743,10 +15777,6 @@
   "lyricsSampleTranslation": "A night when the stars shine",
   "@lyricsSampleTranslation": {
     "description": "Translation of the sample Japanese lyric line (hoshi ga hikaru yoru) into this language"
-  },
-  "lyricsSampleFileName": "Song",
-  "@lyricsSampleFileName": {
-    "description": "Sample file name, without extension, of a downloaded song in the Lyrics settings preview, shown as Song.flac and Song.lrc"
   },
   "lyricsKeepScreenOnShort": "Also while the song is paused",
   "@lyricsKeepScreenOnShort": {
@@ -19082,117 +19112,21 @@
   "@networkStreamQualityDescription": {
     "description": "Explains the streaming quality choices of a Subsonic connection"
   },
-  "settingsGroupLookAndSound": "Look and sound",
-  "@settingsGroupLookAndSound": {
-    "description": "Heading over Appearance, Playback, Lyrics and Podcasts on the phone Settings list"
-  },
-  "settingsGroupYourMusic": "Your music",
-  "@settingsGroupYourMusic": {
-    "description": "Heading over Local Library, Network storage and Devices on the phone Settings list"
-  },
   "settingsGroupDownloads": "Downloads",
   "@settingsGroupDownloads": {
     "description": "Heading over Download, Files, Metadata and Extensions on the phone Settings list"
-  },
-  "settingsGroupAppAndData": "App and data",
-  "@settingsGroupAppAndData": {
-    "description": "Heading over App, Storage and Backup on the phone Settings list"
-  },
-  "settingsGroupHelp": "Help and about",
-  "@settingsGroupHelp": {
-    "description": "Heading over Logs, Support Development and About on the phone Settings list"
-  },
-  "settingsAppearanceHint": "Theme, colors and page layout",
-  "@settingsAppearanceHint": {
-    "description": "One plain line under Appearance on the phone Settings list"
-  },
-  "settingsPlaybackHint": "How music sounds and what plays next",
-  "@settingsPlaybackHint": {
-    "description": "One plain line under Playback on the phone Settings list"
-  },
-  "settingsLyricsHint": "How lyrics look and where they come from",
-  "@settingsLyricsHint": {
-    "description": "One plain line under Lyrics on the phone Settings list"
-  },
-  "settingsLocalLibraryHint": "Music folders on this device and scanning",
-  "@settingsLocalLibraryHint": {
-    "description": "One plain line under Local Library on the phone Settings list"
-  },
-  "networkStorageHint": "Play music from a home server or NAS",
-  "@networkStorageHint": {
-    "description": "One plain line under Network storage on the phone Settings list"
-  },
-  "settingsDownloadHint": "Where songs come from and their quality",
-  "@settingsDownloadHint": {
-    "description": "One plain line under Download on the phone Settings list"
-  },
-  "settingsExtensionsHint": "Add and order the sources the app uses",
-  "@settingsExtensionsHint": {
-    "description": "One plain line under Extensions on the phone Settings list"
-  },
-  "settingsFilesHint": "Where downloads go and how files are named",
-  "@settingsFilesHint": {
-    "description": "One plain line under Files and Folders on the phone Settings list"
-  },
-  "settingsMetadataHint": "Tags and cover art saved in your files",
-  "@settingsMetadataHint": {
-    "description": "One plain line under Metadata on the phone Settings list"
-  },
-  "settingsAppHint": "Startup tab, updates and download history",
-  "@settingsAppHint": {
-    "description": "One plain line under App on the phone Settings list"
-  },
-  "settingsCacheHint": "See and free up the space the app uses",
-  "@settingsCacheHint": {
-    "description": "One plain line under Storage and Cache on the phone Settings list"
-  },
-  "settingsLogsHint": "Details that help when you report a problem",
-  "@settingsLogsHint": {
-    "description": "One plain line under Logs on the phone Settings list"
-  },
-  "equalizerHint": "Boost or soften bass, treble and more",
-  "@equalizerHint": {
-    "description": "One plain line under Equalizer on the phone Playback page"
-  },
-  "playbackVolumeHint": "Even out loudness and protect your hearing",
-  "@playbackVolumeHint": {
-    "description": "One plain line under Sound on the phone Playback page when the phone has no audio output options"
   },
   "playbackSongChanges": "Between songs",
   "@playbackSongChanges": {
     "description": "Heading over gapless playback and AutoMix on the phone Up next page"
   },
-  "playbackUpNextHint": "Gapless, AutoMix, Autoplay and the queue",
-  "@playbackUpNextHint": {
-    "description": "One plain line under Up next on the phone Playback page"
-  },
   "playbackPlayerScreen": "Player screen",
   "@playbackPlayerScreen": {
     "description": "Title of the phone settings page for the cover, lyrics view and animated artwork of the player"
   },
-  "playbackPlayerScreenHint": "Cover art, lyrics view and animated covers",
-  "@playbackPlayerScreenHint": {
-    "description": "One plain line under Player screen on the phone Playback page"
-  },
-  "playbackPlayerScreenComputerHint": "Animated covers and your own artwork",
-  "@playbackPlayerScreenComputerHint": {
-    "description": "One plain line under Player screen on the computer Playback page, which has no cover or lyrics view options"
-  },
-  "playbackControls": "Controls and headphones",
-  "@playbackControls": {
-    "description": "Title of the phone settings page for headphone behaviour, skip buttons and haptics"
-  },
-  "playbackControlsHint": "Headphones, skip buttons and vibration",
-  "@playbackControlsHint": {
-    "description": "One plain line under Controls and headphones on the phone Playback page"
-  },
   "playbackControlsComputer": "Controls",
   "@playbackControlsComputer": {
     "description": "Title of the computer settings page for skip buttons and what plays when nothing is queued; a computer has no headphone or vibration settings"
-  },
-  "playbackControlsComputerHint": "Skip buttons and what plays with nothing queued",
-  "@playbackControlsComputerHint": {
-    "description": "One plain line under Controls on the computer Playback page"
   },
   "playbackAccounts": "Connected accounts",
   "@playbackAccounts": {
@@ -19201,10 +19135,6 @@
   "playbackVibration": "Vibration",
   "@playbackVibration": {
     "description": "Heading over the music haptics options on the phone Controls and headphones page"
-  },
-  "listeningStatsHint": "See what and how much you listen to",
-  "@listeningStatsHint": {
-    "description": "One plain line under Listening statistics on the phone Playback page"
   },
   "appIconTitle": "App icon",
   "@appIconTitle": {

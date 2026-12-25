@@ -21,7 +21,6 @@ import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
-import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/page_back.dart';
@@ -58,13 +57,12 @@ void main() {
   Future<void> pumpSettings(
     WidgetTester tester, {
     AppRemoteConfigService? service,
-    ThemeData? theme,
     _SearchDelegate? delegate,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          theme: theme ?? AppTheme.light(),
+          theme: MornyeTheme.build(Brightness.dark),
           localizationsDelegates: [
             ?delegate,
             ...AppLocalizations.localizationsDelegates,
@@ -97,83 +95,69 @@ void main() {
     },
   };
 
-  for (final mornye in [false, true]) {
-    testWidgets('Settings scrolls to the last group and back ($mornye)', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(393, 620);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await pumpSettings(
-        tester,
-        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
-      );
-      final l10n = lookupAppLocalizations(const Locale('en'));
-      final about = find.text(l10n.settingsAbout);
-      expect(find.text(l10n.settingsAppearance), findsOneWidget);
-      if (!mornye) expect(about, findsNothing);
-      final scroll = find
-          .descendant(
-            of: find.byType(CustomScrollView),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      await tester.scrollUntilVisible(about, 240, scrollable: scroll);
-      await tester.pumpAndSettle();
-      expect(about.hitTestable(), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text(l10n.settingsAppearance),
-        -240,
-        scrollable: scroll,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(l10n.settingsAppearance).hitTestable(), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+  testWidgets('Settings scrolls to the last group and back', (tester) async {
+    tester.view.physicalSize = const Size(393, 620);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpSettings(tester);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final about = find.text(l10n.settingsAbout);
+    expect(find.text(l10n.settingsAppearance), findsOneWidget);
+    final scroll = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(about, 240, scrollable: scroll);
+    await tester.pumpAndSettle();
+    expect(about.hitTestable(), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text(l10n.settingsAppearance),
+      -240,
+      scrollable: scroll,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.settingsAppearance).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
-    testWidgets('support row sits beside About without goal progress '
-        '($mornye)', (tester) async {
-      SharedPreferences.setMockInitialValues({
-        'app_remote_config_cached_json': jsonEncode(goalConfig),
-      });
-      var requests = 0;
-      final service = AppRemoteConfigService(
-        client: MockClient((_) async {
-          requests++;
-          return http.Response(jsonEncode(goalConfig), 200);
-        }),
-      );
-      // Tall enough to build every row.
-      tester.view.physicalSize = const Size(800, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await pumpSettings(
-        tester,
-        service: service,
-        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
-      );
-      final l10n = lookupAppLocalizations(const Locale('en'));
-      // Material lists the categories as category rows at every size.
-      double top(String title) => tester
-          .getTopLeft(
-            find.byWidgetPredicate(
-              (widget) =>
-                  (widget is SettingsItem && widget.title == title) ||
-                  (widget is SettingsCategoryRow && widget.title == title),
-            ),
-          )
-          .dy;
-
-      final support = top(l10n.settingsDonate);
-      expect(support, greaterThan(top(l10n.logTitle)));
-      expect(support, lessThan(top(l10n.settingsAbout)));
-      // The goal and its percentage belong to the page the row opens.
-      expect(find.byType(AppProgressIndicator), findsNothing);
-      expect(find.text('9%'), findsNothing);
-      expect(requests, 0);
-      expect(tester.takeException(), isNull);
+  testWidgets('support row sits beside About without goal progress', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'app_remote_config_cached_json': jsonEncode(goalConfig),
     });
-  }
+    var requests = 0;
+    final service = AppRemoteConfigService(
+      client: MockClient((_) async {
+        requests++;
+        return http.Response(jsonEncode(goalConfig), 200);
+      }),
+    );
+    // Tall enough to build every row.
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpSettings(tester, service: service);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    double top(String title) => tester
+        .getTopLeft(
+          find.byWidgetPredicate(
+            (widget) => widget is SettingsItem && widget.title == title,
+          ),
+        )
+        .dy;
+
+    final support = top(l10n.settingsDonate);
+    expect(support, greaterThan(top(l10n.logTitle)));
+    expect(support, lessThan(top(l10n.settingsAbout)));
+    // The goal and its percentage belong to the page the row opens.
+    expect(find.byType(AppProgressIndicator), findsNothing);
+    expect(find.text('9%'), findsNothing);
+    expect(requests, 0);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Settings reads the search catalog only on first use', (
     tester,
@@ -201,7 +185,7 @@ void main() {
       expect(tester.widget(find.byType(AppSliverHeader)), same(header));
       expect(tester.widget(find.byType(ProfileAvatar)), same(avatar));
     }
-    expect(find.byType(SettingsCategoryRow), findsWidgets);
+    expect(find.byType(SettingsItem), findsWidgets);
   });
 
   testWidgets('comment finds the download tag settings', (tester) async {
@@ -225,33 +209,28 @@ void main() {
     );
   });
 
-  for (final mornye in [false, true]) {
-    testWidgets('broad search builds only visible grouped results ($mornye)', (
-      tester,
-    ) async {
-      await pumpSettings(
-        tester,
-        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
-      );
-      await tester.enterText(find.byType(TextField), 'a');
-      await tester.pump();
-      final group = tester.widget<SliverSettingsGroup>(
-        find.byType(SliverSettingsGroup),
-      );
-      expect(group.itemCount, greaterThan(30));
-      final rows = find.descendant(
-        of: find.byType(SliverSettingsGroup),
-        matching: find.byType(SettingsItem),
-      );
-      expect(rows.evaluate().length, lessThan(group.itemCount ~/ 2));
-      await tester.drag(
-        find.byType(CustomScrollView).first,
-        const Offset(0, -600),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-    });
-  }
+  testWidgets('broad search builds only visible grouped results', (
+    tester,
+  ) async {
+    await pumpSettings(tester);
+    await tester.enterText(find.byType(TextField), 'a');
+    await tester.pump();
+    final group = tester.widget<SliverSettingsGroup>(
+      find.byType(SliverSettingsGroup),
+    );
+    expect(group.itemCount, greaterThan(30));
+    final rows = find.descendant(
+      of: find.byType(SliverSettingsGroup),
+      matching: find.byType(SettingsItem),
+    );
+    expect(rows.evaluate().length, lessThan(group.itemCount ~/ 2));
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('podcast and audiobook rows are found by search', (tester) async {
     await pumpSettings(tester);

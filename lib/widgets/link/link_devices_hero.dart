@@ -21,6 +21,7 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
 
 /// Where the music plays.
 enum LinkHeroPlace { phone, other, both }
@@ -82,8 +83,11 @@ class _LinkDevicesHeroState extends ConsumerState<LinkDevicesHero> {
     final link = ref.watch(linkClientControllerProvider);
     final server = link.activeServer ?? link.servers.firstOrNull;
     if (server == null) {
+      // In Settings the picture over the part shows the two devices already.
       return _LinkHeroFrame(
-        stage: LinkDevicesStage.unpaired(onConnect: widget.onConnect),
+        stage: SettingsPartScope.maybeOf(context) != null
+            ? null
+            : LinkDevicesStage.unpaired(onConnect: widget.onConnect),
         children: [
           Text(
             l10n.linkPageDescription,
@@ -200,7 +204,7 @@ class _LinkDevicesHeroState extends ConsumerState<LinkDevicesHero> {
 class _LinkHeroFrame extends StatelessWidget {
   const _LinkHeroFrame({required this.stage, required this.children});
 
-  final Widget stage;
+  final Widget? stage;
   final List<Widget> children;
 
   @override
@@ -212,8 +216,9 @@ class _LinkHeroFrame extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            stage,
-            if (children.isNotEmpty) const SizedBox(height: 16),
+            ?stage,
+            if (stage != null && children.isNotEmpty)
+              const SizedBox(height: 16),
             ...children,
           ],
         ),

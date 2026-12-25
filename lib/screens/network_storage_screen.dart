@@ -44,6 +44,7 @@ import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
 
 class NetworkStorageScreen extends ConsumerStatefulWidget {
   const NetworkStorageScreen({
@@ -425,6 +426,9 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
     final visible = widget.pickUploadFolder
         ? _listing.folders
         : _listing.visible;
+    if (SettingsPartScope.maybeOf(context) != null) {
+      return _buildPart(context, links);
+    }
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(
         context,
@@ -844,6 +848,54 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// The saved connections as a part of Settings: every one, then the row
+  /// that adds one, with what a connection is for under it.
+  Widget _buildPart(BuildContext context, Map<String, String> links) {
+    final l10n = context.l10n;
+    return SliverMainAxisGroup(
+      slivers: [
+        const SliverToBoxAdapter(child: _NetworkUploadStatus()),
+        if (_failed)
+          SliverToBoxAdapter(
+            child: _NetworkMessage(
+              icon: Icons.wifi_off_rounded,
+              message: _networkErrorMessage(context, _failure),
+              action: AppActionButton(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh),
+                label: Text(l10n.dialogRetry),
+                tonal: true,
+              ),
+            ),
+          )
+        else ...[
+          if (_connections.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: SettingsSectionHeader(title: l10n.networkConnections),
+            ),
+            SliverToBoxAdapter(child: _connectionGroups(context, links)),
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          ],
+          SliverToBoxAdapter(
+            child: SettingsGroup(
+              connected: true,
+              children: [
+                SettingsItem(
+                  key: const ValueKey('network-add'),
+                  icon: Icons.add,
+                  title: l10n.networkAddConnection,
+                  subtitle: l10n.networkStorageDescription,
+                  onTap: _edit,
+                  showDivider: false,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 

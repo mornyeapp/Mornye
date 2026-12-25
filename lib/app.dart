@@ -51,6 +51,7 @@ import 'package:mornye/widgets/link/link_refusal_notices.dart';
 import 'package:mornye/widgets/mornye_glass_preparation.dart';
 import 'package:mornye/widgets/opening/app_opening.dart';
 import 'package:mornye/widgets/playback_feedback.dart';
+import 'package:mornye/widgets/theme_reveal.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
 
 String initialLocationForAppState({
@@ -263,9 +264,13 @@ Widget buildAppContent(
   Widget? child, {
   required bool heroAnimationsEnabled,
 }) {
-  Widget appContent = AppScaffoldMessenger(
-    child: PlaybackFeedback(
-      child: DesktopLibraryDropTarget(child: child ?? const SizedBox.shrink()),
+  Widget appContent = ThemeReveal(
+    child: AppScaffoldMessenger(
+      child: PlaybackFeedback(
+        child: DesktopLibraryDropTarget(
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
     ),
   );
   if (!isDesktopPlatform) {
@@ -421,7 +426,8 @@ class MornyeApp extends ConsumerWidget {
             disableOverscrollEffects: disableOverscrollEffects,
             materialStyle: !isMornye,
           ),
-          themeAnimationDuration: reduceMotion
+          // Under a growing shape the new theme is there at once.
+          themeAnimationDuration: reduceMotion || ThemeReveal.isRunning.value
               ? Duration.zero
               : themeMotion.duration,
           themeAnimationCurve: themeMotion.curve,

@@ -8,47 +8,6 @@ import 'package:mornye/widgets/settings_previews_files.dart';
 
 import 'support/preview_ink.dart';
 
-const _song = FolderTreeFile(id: 'song', name: 'Track - Artist Name.flac');
-const _single = FolderTreeFile(
-  id: 'single',
-  name: 'Single Name - Artist Name.flac',
-);
-
-List<FolderTreeFile> _tree(List<String> album, {bool covers = false}) => [
-  if (covers) ...[
-    FolderTreeFile(
-      id: 'cover',
-      name: 'folder.jpg',
-      folders: ['Music', ...album],
-      kind: FolderTreeKind.image,
-    ),
-    FolderTreeFile(
-      id: 'motion',
-      name: 'cover.mp4',
-      folders: ['Music', ...album],
-      kind: FolderTreeKind.video,
-    ),
-  ],
-  FolderTreeFile(id: 'song', name: _song.name, folders: ['Music', ...album]),
-  FolderTreeFile(id: 'single', name: _single.name, folders: const ['Music']),
-];
-
-BackupContentsPreview _contents({
-  bool on = true,
-  bool extensions = true,
-  bool secrets = true,
-  bool installed = true,
-}) => BackupContentsPreview(
-  settings: true,
-  history: on,
-  collections: on,
-  listening: on,
-  learning: on,
-  extensions: on && extensions,
-  secrets: secrets,
-  secretsShown: installed,
-);
-
 LinkDevicesPreview _link({
   bool paired = true,
   bool connected = true,
@@ -63,49 +22,8 @@ LinkDevicesPreview _link({
   otherGets: shares,
 );
 
-/// Every drawing of the Files, Backup and Devices pages in each state it
-/// rests in, as its page places it.
+/// The devices drawing in each state it rests in, as its page places it.
 final _drawings = <String, Widget>{
-  'file names': const FolderTreePreview(files: [_song, _single]),
-  'tree, no folders': FolderTreePreview(files: _tree(const [])),
-  'tree, artist and album': FolderTreePreview(
-    files: _tree(const ['Artist Name', 'Album Name'], covers: true),
-  ),
-  'tree, separate singles': FolderTreePreview(
-    files: _tree(const [
-      'Playlist',
-      'Albums',
-      'Artist Name',
-      '[2026] Album Name',
-    ], covers: true),
-  ),
-  for (final folder in ['Artist Name, Guest Artist', 'Artist Name'])
-    'artist folder $folder': SettingsPreviewRow(
-      height: ArtistFolderPreview.height,
-      child: ArtistFolderPreview(
-        tag: 'Artist Name, Guest Artist',
-        folder: folder,
-      ),
-    ),
-  for (final (name, drawing) in [
-    ('everything', _contents()),
-    ('no extensions installed', _contents(installed: false)),
-    ('credentials left out', _contents(secrets: false)),
-    ('settings only', _contents(on: false)),
-  ])
-    'backup $name': SettingsPreviewRow(
-      height: BackupContentsPreview.height,
-      child: drawing,
-    ),
-  for (final (name, on, weekly) in [
-    ('off', false, false),
-    ('daily', true, false),
-    ('weekly', true, true),
-  ])
-    'automatic backup $name': SettingsPreviewRow(
-      height: BackupRhythmPreview.height,
-      child: BackupRhythmPreview(on: on, weekly: weekly),
-    ),
   for (final (name, drawing) in [
     ('not paired', _link(paired: false, connected: false)),
     ('paired', _link(connected: false)),

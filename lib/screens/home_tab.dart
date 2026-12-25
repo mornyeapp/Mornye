@@ -142,6 +142,8 @@ import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/screens/recognition/recognition_route.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
@@ -1889,7 +1891,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         message: context.l10n.homeEmptySubtitle,
         actionIcon: Icons.extension_outlined,
         actionLabel: context.l10n.searchGetExtensions,
-        onAction: () => pushPage<void>(context, (_) => const ExtensionsPage()),
+        onAction: () => _openExtensions(context),
       );
     }
     if (materialPhoneLayout(context)) {
@@ -1899,8 +1901,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         message: context.l10n.homeEmptySubtitle,
         action: ExpressiveButton(
           tonal: true,
-          onPressed: () =>
-              pushPage<void>(context, (_) => const ExtensionsPage()),
+          onPressed: () => _openExtensions(context),
           icon: const Icon(Icons.extension_outlined),
           child: Text(context.l10n.searchGetExtensions),
         ),
@@ -1933,8 +1934,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         ),
         const SizedBox(height: 20),
         ExpressiveButton(
-          onPressed: () =>
-              pushPage<void>(context, (_) => const ExtensionsPage()),
+          onPressed: () => _openExtensions(context),
           icon: const Icon(Icons.extension_outlined),
           child: Text(context.l10n.searchGetExtensions),
         ),

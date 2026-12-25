@@ -11,11 +11,9 @@ import 'package:mornye/screens/settings/link_device_permissions_page.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
-import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
@@ -25,6 +23,7 @@ import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
 
 /// The username third-party Subsonic apps enter; the server accepts any.
 const linkSubsonicUsername = 'mornye';
@@ -50,118 +49,111 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
         if (device.isSubsonicApp) device,
     ];
 
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(title: l10n.linkDesktopSettingsTitle),
+    return SettingsPageFrame(
+      title: l10n.linkDesktopSettingsTitle,
+      slivers: [
+        SliverToBoxAdapter(
+          child: SettingsGroup(
+            children: [
+              SettingsSwitchItem(
+                key: const ValueKey('link-enable'),
+                icon: Icons.phone_android,
+                title: l10n.linkDesktopEnableTitle,
+                titleTrailing: const BetaBadge(),
+                subtitle: _status(context, host),
+                value: host.enabled,
+                onChanged: (enabled) => unawaited(notifier.setEnabled(enabled)),
+                showDivider: false,
+              ),
+            ],
+          ),
+        ),
+        if (host.phase == LinkHostPhase.failed)
           SliverToBoxAdapter(
-            child: SettingsGroup(
-              children: [
-                SettingsSwitchItem(
-                  key: const ValueKey('link-enable'),
-                  icon: Icons.phone_android,
-                  title: l10n.linkDesktopEnableTitle,
-                  titleTrailing: const BetaBadge(),
-                  subtitle: _status(context, host),
-                  value: host.enabled,
-                  onChanged: (enabled) =>
-                      unawaited(notifier.setEnabled(enabled)),
-                  showDivider: false,
-                ),
-              ],
-            ),
-          ),
-          if (host.phase == LinkHostPhase.failed)
-            SliverToBoxAdapter(
-              child: SettingsInfoCard(
-                tone: SettingsInfoTone.error,
-                icon: Icons.error_outline,
-                message: l10n.linkDesktopStatusFailed(
-                  l10n.errorMessage(host.error),
-                ),
-                action: MornyeSettingsForm.of(context)
-                    ? SettingsFormPushButton(
-                        title: l10n.dialogRetry,
-                        onPressed: () => unawaited(notifier.retry()),
-                      )
-                    : TextButton(
-                        onPressed: () => unawaited(notifier.retry()),
-                        child: Text(l10n.dialogRetry),
-                      ),
+            child: SettingsInfoCard(
+              tone: SettingsInfoTone.error,
+              icon: Icons.error_outline,
+              message: l10n.linkDesktopStatusFailed(
+                l10n.errorMessage(host.error),
               ),
-            )
-          else if (host.enabled)
-            SliverToBoxAdapter(
-              child: SettingsInfoCard(
-                key: const ValueKey('link-firewall-hint'),
-                icon: Icons.security_outlined,
-                message: l10n.linkDesktopFirewallHint,
-              ),
-            ),
-          ...settingsSectionSlivers(
-            title: l10n.linkDesktopSectionComputer,
-            children: linkHostInfoRows(context, ref, host),
-          ),
-          // Paired devices stay listed, and removable, while the server is
-          // off; pairing and new keys need it running.
-          if (server != null || phones.isNotEmpty)
-            ...settingsSectionSlivers(
-              title: l10n.linkDesktopSectionPhones,
-              children: linkHostPhoneRows(
-                context,
-                ref,
-                host,
-                pairing: [
-                  SettingsSwitchItem(
-                    key: const ValueKey('link-trust-network'),
-                    icon: Icons.wifi_lock,
-                    title: l10n.linkDesktopTrustNetworkTitle,
-                    subtitle: l10n.linkDesktopTrustNetworkSubtitle,
-                    value: host.trustNetwork,
-                    onChanged: (trust) =>
-                        unawaited(notifier.setTrustNetwork(trust)),
-                  ),
-                ],
-                more: [
-                  SettingsSwitchItem(
-                    key: const ValueKey('link-hide-disconnected'),
-                    icon: Icons.visibility_off,
-                    title: l10n.linkHideDisconnectedTitle,
-                    subtitle: l10n.linkHideDisconnectedSubtitle,
-                    value: ref.watch(
-                      settingsProvider.select(
-                        (s) => s.linkHideDisconnectedSongs,
-                      ),
+              action: MornyeSettingsForm.of(context)
+                  ? SettingsFormPushButton(
+                      title: l10n.dialogRetry,
+                      onPressed: () => unawaited(notifier.retry()),
+                    )
+                  : TextButton(
+                      onPressed: () => unawaited(notifier.retry()),
+                      child: Text(l10n.dialogRetry),
                     ),
-                    onChanged: ref
-                        .read(settingsProvider.notifier)
-                        .setLinkHideDisconnectedSongs,
-                  ),
-                  const LinkTransfersSettingsItem(),
-                ],
-              ),
             ),
-          if (server != null || apps.isNotEmpty)
-            ...settingsSectionSlivers(
-              title: l10n.linkDesktopSectionOtherApps,
-              children: [
-                if (server != null)
-                  SettingsItem(
-                    key: const ValueKey('link-add-app'),
-                    icon: Icons.vpn_key_outlined,
-                    title: l10n.linkDesktopAddSubsonicApp,
-                    subtitle: l10n.linkDesktopAddSubsonicAppSubtitle,
-                    onTap: () => unawaited(_addApp(context, ref)),
-                    showDivider: apps.isNotEmpty,
+          )
+        else if (host.enabled)
+          SliverToBoxAdapter(
+            child: SettingsInfoCard(
+              key: const ValueKey('link-firewall-hint'),
+              icon: Icons.security_outlined,
+              message: l10n.linkDesktopFirewallHint,
+            ),
+          ),
+        ...settingsSectionSlivers(
+          title: l10n.linkDesktopSectionComputer,
+          children: linkHostInfoRows(context, ref, host),
+        ),
+        // Paired devices stay listed, and removable, while the server is
+        // off; pairing and new keys need it running.
+        if (server != null || phones.isNotEmpty)
+          ...settingsSectionSlivers(
+            title: l10n.linkDesktopSectionPhones,
+            children: linkHostPhoneRows(
+              context,
+              ref,
+              host,
+              pairing: [
+                SettingsSwitchItem(
+                  key: const ValueKey('link-trust-network'),
+                  icon: Icons.wifi_lock,
+                  title: l10n.linkDesktopTrustNetworkTitle,
+                  subtitle: l10n.linkDesktopTrustNetworkSubtitle,
+                  value: host.trustNetwork,
+                  onChanged: (trust) =>
+                      unawaited(notifier.setTrustNetwork(trust)),
+                ),
+              ],
+              more: [
+                SettingsSwitchItem(
+                  key: const ValueKey('link-hide-disconnected'),
+                  icon: Icons.visibility_off,
+                  title: l10n.linkHideDisconnectedTitle,
+                  subtitle: l10n.linkHideDisconnectedSubtitle,
+                  value: ref.watch(
+                    settingsProvider.select((s) => s.linkHideDisconnectedSongs),
                   ),
-                for (final device in apps)
-                  _DeviceRow(device: device, showDivider: device != apps.last),
+                  onChanged: ref
+                      .read(settingsProvider.notifier)
+                      .setLinkHideDisconnectedSongs,
+                ),
+                const LinkTransfersSettingsItem(),
               ],
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          const NavBarSliverSpacer(),
-        ],
-      ),
+          ),
+        if (server != null || apps.isNotEmpty)
+          ...settingsSectionSlivers(
+            title: l10n.linkDesktopSectionOtherApps,
+            children: [
+              if (server != null)
+                SettingsItem(
+                  key: const ValueKey('link-add-app'),
+                  icon: Icons.vpn_key_outlined,
+                  title: l10n.linkDesktopAddSubsonicApp,
+                  subtitle: l10n.linkDesktopAddSubsonicAppSubtitle,
+                  onTap: () => unawaited(_addApp(context, ref)),
+                  showDivider: apps.isNotEmpty,
+                ),
+              for (final device in apps)
+                _DeviceRow(device: device, showDivider: device != apps.last),
+            ],
+          ),
+      ],
     );
   }
 

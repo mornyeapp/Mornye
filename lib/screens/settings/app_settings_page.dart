@@ -7,14 +7,11 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_appearance.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
-import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 
 class AppSettingsPage extends ConsumerWidget {
@@ -29,23 +26,16 @@ class AppSettingsPage extends ConsumerWidget {
     final rows = _AppRows(context, ref, settings, hasHistory: hasHistory);
 
     return MornyeSettingsTheme(
-      child: PopScope(
-        canPop: true,
-        child: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              AppSliverHeader.page(title: context.l10n.settingsApp),
-              // Material groups the rows by purpose at every size, the rare
-              // ones last; Mornye and a TV keep the long list.
-              if (materialRefreshedLayout(context))
-                ..._materialSlivers(context, rows, settings)
-              else
+      child: SettingsPageFrame(
+        title: context.l10n.settingsApp,
+        // Material groups the rows by purpose, the rare ones last; Mornye
+        // and a TV keep the long list.
+        slivers: materialRefreshedLayout(context)
+            ? _materialSlivers(context, rows, settings)
+            : [
                 ..._allSlivers(context, rows, settings),
-              const SliverToBoxAdapter(child: SizedBox(height: 32)),
-              const NavBarSliverSpacer(),
-            ],
-          ),
-        ),
+                const SliverToBoxAdapter(child: SizedBox(height: 32)),
+              ],
       ),
     );
   }
@@ -92,16 +82,6 @@ class AppSettingsPage extends ConsumerWidget {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            // The drawing shows a phone's tab bar, which wider screens lack.
-            if (materialPhoneLayout(context))
-              SettingsPreviewRow(
-                height: 128,
-                child: StartupTabPreview(
-                  tab: settings.effectiveStartupTab,
-                  radio: settings.showsRadioTab,
-                  repo: settings.showExtensionStore,
-                ),
-              ),
             rows.startupTab(),
             // A computer lists both, and without the built-in player there is
             // no Radio to choose instead.

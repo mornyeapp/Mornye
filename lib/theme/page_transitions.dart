@@ -636,6 +636,12 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
 /// would ride off with the page instead of going back to its row.
 bool heroFollowsBackSwipe(BuildContext context) => !context.isMornye;
 
+/// A page with a transition of its own that the system back swipe can seek.
+abstract interface class SwipedBackRoute {
+  /// The value of the page's animation for a back swipe at [progress].
+  double backSwipeValue(double progress);
+}
+
 /// Lets a Material phone page, or a page zoomed out of a card, follow the
 /// system back swipe: the swipe seeks the page's own pop, and letting go
 /// finishes it or puts the page back.
@@ -664,7 +670,8 @@ class PageBackSwipe with WidgetsBindingObserver {
       }
       return route is PageRoute &&
               (MaterialPhonePageTransitionsBuilder.moves(route) ||
-                  route is MornyeZoomPageRoute) &&
+                  route is MornyeZoomPageRoute ||
+                  route is SwipedBackRoute) &&
               route.popGestureEnabled
           ? route
           : null;
@@ -672,10 +679,11 @@ class PageBackSwipe with WidgetsBindingObserver {
     return null;
   }
 
-  double _value(PageRoute<dynamic> page, double progress) =>
-      page is MornyeZoomPageRoute
-      ? MornyeZoomPageRoute.backSwipeValue(progress)
-      : MaterialPhonePageTransitionsBuilder.backSwipeValue(progress);
+  double _value(PageRoute<dynamic> page, double progress) => switch (page) {
+    final SwipedBackRoute own => own.backSwipeValue(progress),
+    MornyeZoomPageRoute() => MornyeZoomPageRoute.backSwipeValue(progress),
+    _ => MaterialPhonePageTransitionsBuilder.backSwipeValue(progress),
+  };
 
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {

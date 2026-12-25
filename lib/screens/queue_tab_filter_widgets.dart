@@ -1,5 +1,11 @@
 part of 'queue_tab.dart';
 
+Future<void> _openFolderSettings(BuildContext context) => openSettingsPart(
+  context,
+  SettingsPart.folders,
+  page: (_) => const LibrarySettingsPage(),
+);
+
 /// A touch layout's album cover fades in over its tile once decoded; one
 /// already decoded shows at once.
 Widget _fadeInTileCover(
@@ -1200,8 +1206,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             title: context.l10n.libraryScanFailedEmpty,
             message: context.l10n.libraryScanFailedEmptyMessage,
             action: ExpressiveButton(
-              onPressed: () =>
-                  pushPage<void>(context, (_) => const LibrarySettingsPage()),
+              onPressed: () => _openFolderSettings(context),
               child: Text(context.l10n.libraryOpenSettings),
             ),
           );
@@ -1282,8 +1287,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         action: local
             ? ExpressiveButton(
                 tonal: true,
-                onPressed: () =>
-                    pushPage<void>(context, (_) => const LibrarySettingsPage()),
+                onPressed: () => _openFolderSettings(context),
                 icon: const Icon(Icons.create_new_folder_outlined),
                 child: Text(context.l10n.libraryOpenSettings),
               )

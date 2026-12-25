@@ -11,6 +11,7 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -20,6 +21,7 @@ import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/fixed_settings.dart';
+import 'support/settings_part_page.dart';
 
 class _Library extends LocalLibraryNotifier {
   _Library(this._initial, this._cleanup);
@@ -98,16 +100,15 @@ Finder get _findMovedRow => find.byWidgetPredicate(
   (widget) => widget is SettingsItem && widget.title == 'Find Moved Downloads',
 );
 
-/// Mounts the page that holds the tools: a Material phone keeps them in
-/// their own part, and its folders on the [landing].
+/// Mounts the library settings and scrolls to the tools, or stays at the
+/// top of a Material phone's folders with [folders].
 Future<void> _mount(
   WidgetTester tester, {
   required bool mornye,
   required _Library library,
   required _History history,
-  bool landing = false,
+  bool folders = false,
 }) async {
-  final tools = !mornye && !landing;
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(430, 1000);
   tester.view.devicePixelRatio = 1;
@@ -127,14 +128,14 @@ Future<void> _mount(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: LibrarySettingsPage(
-          section: tools ? LibrarySettingsSection.tools : null,
-        ),
+        home: mornye
+            ? const LibrarySettingsPage()
+            : const SettingsPartPage(SettingsPart.folders),
       ),
     ),
   );
   await tester.pumpAndSettle();
-  if (landing && !mornye) return;
+  if (folders && !mornye) return;
   await tester.scrollUntilVisible(find.text('Cleanup Missing Files'), 300);
   await tester.pumpAndSettle();
 }
@@ -166,7 +167,7 @@ void main() {
         mornye: mornye,
         library: library,
         history: _History(0, () async => 0),
-        landing: true,
+        folders: true,
       );
       // The folder rows sit above the actions the setup scrolled to.
       await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
@@ -186,7 +187,7 @@ void main() {
         mornye: mornye,
         library: library,
         history: _History(0, () async => 0),
-        landing: true,
+        folders: true,
       );
       await tester.scrollUntilVisible(find.text('Retry'), -300);
       await tester.pumpAndSettle();

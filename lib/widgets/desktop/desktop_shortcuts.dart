@@ -219,6 +219,11 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
           }),
         );
       case DesktopCommand.search:
+        // Settings searches itself while it is in front.
+        if (_rootNavigator?.canPop() != true &&
+            ShellNavigationService.openPageSearch()) {
+          return;
+        }
         _closePages();
         ShellNavigationService.requestSearch();
       case DesktopCommand.settings:

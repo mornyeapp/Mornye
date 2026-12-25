@@ -7,14 +7,16 @@ import 'package:mornye/providers/app_backup_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/backup_restore_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews_files.dart';
+import 'package:mornye/widgets/settings_previews.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/settings_part_page.dart';
 
 const _phone = Size(390, 844);
 
@@ -62,9 +64,10 @@ Future<ProviderContainer> _pump(
   bool mornye = false,
   bool extensions = false,
   AppSettings settings = const AppSettings(),
+  Size size = _phone,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = _phone;
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
@@ -88,7 +91,9 @@ Future<ProviderContainer> _pump(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const BackupRestorePage(),
+        home: mornye
+            ? const BackupRestorePage()
+            : const SettingsPartPage(SettingsPart.backup),
       ),
     ),
   );
@@ -101,45 +106,62 @@ Finder _row(String title) => find.text(title, skipOffstage: false);
 void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));
 
-  testWidgets('a phone opens on Create and Restore in the accent colour', (
-    tester,
-  ) async {
-    await _pump(tester);
-    final primary = AppTheme.light().colorScheme.primary;
-    for (final key in ['backup-create', 'backup-restore']) {
-      final row = tester.widget<SettingsItem>(find.byKey(ValueKey(key)));
-      expect(row.titleColor, primary, reason: key);
-      expect(row.iconColor, primary, reason: key);
-    }
-    final create = tester.getRect(find.byKey(const ValueKey('backup-create')));
-    final restore = tester.getRect(
-      find.byKey(const ValueKey('backup-restore')),
-    );
-    // Both on the first screen, before what a backup holds.
-    expect(restore.bottom, lessThan(_phone.height / 2));
-    expect(
-      create.top,
-      lessThan(tester.getRect(find.byType(BackupContentsPreview)).top),
-    );
-    expect(find.text(l10n.backupRestoreHint), findsOneWidget);
-  });
+  for (final (name, size) in [
+    ('phone', _phone),
+    ('tablet', const Size(800, 1280)),
+  ]) {
+    testWidgets('a $name opens on Create and Restore in the accent colour', (
+      tester,
+    ) async {
+      await _pump(tester, size: size);
+      final primary = AppTheme.light().colorScheme.primary;
+      for (final key in ['backup-create', 'backup-restore']) {
+        final row = tester.widget<SettingsItem>(find.byKey(ValueKey(key)));
+        expect(row.titleColor, primary, reason: key);
+        expect(row.iconColor, primary, reason: key);
+      }
+      final create = tester.getRect(
+        find.byKey(const ValueKey('backup-create')),
+      );
+      final restore = tester.getRect(
+        find.byKey(const ValueKey('backup-restore')),
+      );
+      // Both on the first screen, before what a backup holds.
+      expect(restore.bottom, lessThan(size.height / 2));
+      final contents = tester.getRect(find.text(l10n.backupContentsTitle));
+      expect(create.top, lessThan(contents.top));
+      expect(restore.bottom, lessThan(contents.top));
+      expect(find.text(l10n.backupRestoreHint), findsOneWidget);
+    });
+  }
 
-  testWidgets('the contents drawing lights the kinds the backup takes', (
-    tester,
-  ) async {
-    await _pump(tester, extensions: true);
-    BackupContentsPreview drawing() =>
-        tester.widget(find.byType(BackupContentsPreview));
-    expect(drawing().history, isTrue);
-    expect(drawing().secretsShown, isTrue);
+  testWidgets('the switches show the kinds the backup takes', (tester) async {
+    // Tall enough to build every row.
+    await _pump(tester, extensions: true, size: const Size(390, 2400));
+    bool on(String title) => tester
+        .widget<SettingsSwitchItem>(
+          find.widgetWithText(SettingsSwitchItem, title),
+        )
+        .value;
+    final others = [
+      l10n.backupSelectHistory,
+      l10n.backupSelectCollections,
+      l10n.backupSelectListening,
+      l10n.backupSelectLearning,
+      l10n.backupSelectExtensions,
+    ];
+    for (final title in [l10n.backupContentsSettings, ...others]) {
+      expect(on(title), isTrue, reason: title);
+    }
     await tester.tap(find.text(l10n.backupSelectHistory));
     await tester.pumpAndSettle();
-    expect(drawing().history, isFalse);
+    expect(on(l10n.backupSelectHistory), isFalse);
     await tester.tap(find.text(l10n.backupSettingsOnly));
     await tester.pumpAndSettle();
-    expect(drawing().settings, isTrue);
-    expect(drawing().collections, isFalse);
-    expect(drawing().extensions, isFalse);
+    expect(on(l10n.backupContentsSettings), isTrue);
+    for (final title in others) {
+      expect(on(title), isFalse, reason: title);
+    }
   });
 
   testWidgets('credentials show only with extensions to back up', (
@@ -147,12 +169,6 @@ void main() {
   ) async {
     await _pump(tester);
     expect(_row(l10n.backupIncludeSecrets), findsNothing);
-    expect(
-      tester
-          .widget<BackupContentsPreview>(find.byType(BackupContentsPreview))
-          .secretsShown,
-      isFalse,
-    );
   });
 
   testWidgets('credentials follow the Extensions switch once installed', (
@@ -168,21 +184,10 @@ void main() {
     tester.widget<SettingsSwitchItem>(extensions).onChanged!(false);
     await tester.pumpAndSettle();
     expect(_row(l10n.backupIncludeSecrets), findsNothing);
-    expect(
-      tester
-          .widget<BackupContentsPreview>(find.byType(BackupContentsPreview))
-          .extensions,
-      isFalse,
-    );
   });
 
-  testWidgets('automatic backup shows its rows and rhythm once on', (
-    tester,
-  ) async {
+  testWidgets('automatic backup shows its rows once on', (tester) async {
     final container = await _pump(tester);
-    BackupRhythmPreview rhythm() =>
-        tester.widget(find.byType(BackupRhythmPreview, skipOffstage: false));
-    expect(rhythm().on, isFalse);
     for (final title in [
       l10n.backupAutoFolder,
       l10n.backupAutoFrequency,
@@ -198,9 +203,7 @@ void main() {
     );
     tester.widget<SettingsSwitchItem>(toggle).onChanged!(true);
     await tester.pumpAndSettle();
-    expect(rhythm().on, isTrue);
-    expect(rhythm().weekly, isFalse);
-    expect(rhythm().keep, autoBackupKeep);
+    expect(container.read(settingsProvider).autoBackupEnabled, isTrue);
     for (final title in [
       l10n.backupAutoFolder,
       l10n.backupAutoFrequency,
@@ -208,35 +211,31 @@ void main() {
     ]) {
       expect(_row(title), findsOneWidget, reason: title);
     }
+    String frequency() => tester
+        .widget<SettingsSegmentedRow>(
+          find.widgetWithText(
+            SettingsSegmentedRow,
+            l10n.backupAutoFrequency,
+            skipOffstage: false,
+          ),
+        )
+        .selected;
+    expect(frequency(), autoBackupDaily);
     container
         .read(settingsProvider.notifier)
         .setAutoBackupFrequency(autoBackupWeekly);
     await tester.pumpAndSettle();
-    expect(rhythm().weekly, isTrue);
+    expect(frequency(), autoBackupWeekly);
   });
 
-  for (final mornye in [false, true]) {
-    testWidgets(
-      '${mornye ? 'Mornye' : 'A tablet'} keeps the page without drawings',
-      (tester) async {
-        if (!mornye) {
-          SharedPreferences.setMockInitialValues({});
-        }
-        await _pump(tester, mornye: mornye);
-        if (!mornye) {
-          // A tablet-sized window: the page as it was.
-          tester.view.physicalSize = const Size(800, 1280);
-          await tester.pumpAndSettle();
-        }
-        expect(find.byType(BackupContentsPreview), findsNothing);
-        expect(find.byType(BackupRhythmPreview), findsNothing);
-        expect(_row(l10n.backupExportSectionTitle), findsOneWidget);
-        expect(_row(l10n.backupRestoreHint), findsNothing);
-        final create = tester.widget<SettingsItem>(
-          find.byKey(const ValueKey('backup-create'), skipOffstage: false),
-        );
-        expect(create.titleColor, isNull);
-      },
+  testWidgets('Mornye keeps the page without drawings', (tester) async {
+    await _pump(tester, mornye: true);
+    expect(find.byType(SettingsPreviewRow), findsNothing);
+    expect(_row(l10n.backupExportSectionTitle), findsOneWidget);
+    expect(_row(l10n.backupRestoreHint), findsNothing);
+    final create = tester.widget<SettingsItem>(
+      find.byKey(const ValueKey('backup-create'), skipOffstage: false),
     );
-  }
+    expect(create.titleColor, isNull);
+  });
 }

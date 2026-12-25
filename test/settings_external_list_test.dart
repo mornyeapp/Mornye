@@ -9,14 +9,13 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
+import 'package:mornye/screens/settings/places/place_parts.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
-import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_desktop_fakes.dart';
@@ -27,7 +26,6 @@ const _playerRow = ValueKey('settings-player-choice');
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
   required AppSettings settings,
-  bool mornye = false,
   bool? linkInUse = false,
   bool asPage = false,
   Size size = const Size(400, 2400),
@@ -52,9 +50,7 @@ Future<ProviderContainer> _pump(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-        theme: mornye
-            ? MornyeTheme.build(Brightness.dark, accent: MornyeAccent.blue)
-            : AppTheme.light(),
+        theme: MornyeTheme.build(Brightness.dark, accent: MornyeAccent.blue),
         locale: const Locale('en'),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -82,73 +78,61 @@ double _top(WidgetTester tester, String title) =>
 void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
 
-  for (final mornye in [false, true]) {
-    final style = mornye ? 'Mornye' : 'Material';
+  testWidgets('another app puts the download pages first and the '
+      'player choice in the list', (tester) async {
+    await _pump(tester, settings: _external);
+    final l10n = _l10n(tester);
 
-    testWidgets('$style: another app puts the download pages first and the '
-        'player choice in the list', (tester) async {
-      await _pump(tester, settings: _external, mornye: mornye);
-      final l10n = _l10n(tester);
+    expect(
+      _top(tester, l10n.settingsDownload),
+      lessThan(_top(tester, l10n.settingsLocalLibrary)),
+    );
+    expect(
+      _top(tester, l10n.settingsLyrics),
+      lessThan(_top(tester, l10n.settingsLocalLibrary)),
+    );
+    expect(
+      _top(tester, l10n.settingsLocalLibrary),
+      lessThan(_top(tester, l10n.settingsAppearance)),
+    );
+    expect(find.byKey(_playerRow), findsOneWidget);
+    expect(find.text(l10n.libraryExternalPlayer), findsOneWidget);
+    expect(find.text(l10n.libraryPlayback), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
-      expect(
-        _top(tester, l10n.settingsDownload),
-        lessThan(_top(tester, l10n.settingsLocalLibrary)),
-      );
-      expect(
-        _top(tester, l10n.settingsLyrics),
-        lessThan(_top(tester, l10n.settingsLocalLibrary)),
-      );
-      expect(
-        _top(tester, l10n.settingsLocalLibrary),
-        lessThan(_top(tester, l10n.settingsAppearance)),
-      );
-      expect(find.byKey(_playerRow), findsOneWidget);
-      expect(find.text(l10n.libraryExternalPlayer), findsOneWidget);
-      expect(find.text(l10n.libraryPlayback), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+  testWidgets('the built-in player keeps the usual list', (tester) async {
+    await _pump(tester, settings: const AppSettings());
+    final l10n = _l10n(tester);
 
-    testWidgets('$style: the built-in player keeps the usual list', (
-      tester,
-    ) async {
-      await _pump(tester, settings: const AppSettings(), mornye: mornye);
-      final l10n = _l10n(tester);
+    expect(
+      _top(tester, l10n.settingsAppearance),
+      lessThan(_top(tester, l10n.settingsDownload)),
+    );
+    expect(find.byKey(_playerRow), findsNothing);
+    expect(find.text(l10n.libraryPlayback), findsOneWidget);
+  });
 
-      expect(
-        _top(tester, l10n.settingsAppearance),
-        lessThan(_top(tester, l10n.settingsDownload)),
-      );
-      expect(find.byKey(_playerRow), findsNothing);
-      expect(find.text(l10n.libraryPlayback), findsOneWidget);
-    });
+  testWidgets('the player row brings the built-in player back', (tester) async {
+    final container = await _pump(tester, settings: _external);
+    final l10n = _l10n(tester);
 
-    testWidgets('$style: the player row brings the built-in player back', (
-      tester,
-    ) async {
-      final container = await _pump(
-        tester,
-        settings: _external,
-        mornye: mornye,
-      );
-      final l10n = _l10n(tester);
+    await tester.tap(find.byKey(_playerRow));
+    await tester.pumpAndSettle();
+    // The choice opens over the list, not as a page.
+    expect(find.byType(PlaybackSettingsPage), findsNothing);
+    await tester.tap(find.text(l10n.libraryBuiltInPreviewPlayer));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(_playerRow));
-      await tester.pumpAndSettle();
-      // The choice opens over the list, not as a page.
-      expect(find.byType(PlaybackSettingsPage), findsNothing);
-      await tester.tap(find.text(l10n.libraryBuiltInPreviewPlayer));
-      await tester.pumpAndSettle();
-
-      expect(container.read(settingsProvider).playerMode, 'internal');
-      expect(find.byKey(_playerRow), findsNothing);
-      expect(find.text(l10n.libraryPlayback), findsOneWidget);
-      expect(
-        _top(tester, l10n.settingsAppearance),
-        lessThan(_top(tester, l10n.settingsDownload)),
-      );
-      expect(tester.takeException(), isNull);
-    });
-  }
+    expect(container.read(settingsProvider).playerMode, 'internal');
+    expect(find.byKey(_playerRow), findsNothing);
+    expect(find.text(l10n.libraryPlayback), findsOneWidget);
+    expect(
+      _top(tester, l10n.settingsAppearance),
+      lessThan(_top(tester, l10n.settingsDownload)),
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a search result for the player opens the choice too', (
     tester,
@@ -214,121 +198,75 @@ void main() {
     semantics.dispose();
   });
 
-  for (final mornye in [false, true]) {
-    final style = mornye ? 'Mornye' : 'Material';
-
-    testWidgets('$style: turning Link off on its open page marks no other '
-        'category', (tester) async {
-      debugDesktopPlatformOverride = true;
-      await _pump(
-        tester,
-        settings: _external,
-        mornye: mornye,
-        linkInUse: null,
-        size: const Size(1400, 2400),
-        prefs: {linkDesktopEnabledKey: true, linkDesktopNameKey: 'Studio'},
-        overrides: linkHostOverrides(
-          backend: FakeLinkBackend(),
-          player: FakeLinkPlayer(),
-        ),
-      );
-      final l10n = _l10n(tester);
-      await tester.tap(
-        find.byKey(
-          ValueKey('settings-category:${l10n.linkDesktopSettingsTitle}'),
-        ),
-      );
-      await _settle(tester);
-      expect(find.byType(LinkDesktopSettingsPage), findsOneWidget);
-
-      // With another app playing, Link leaves the list once it is off.
-      await tester.tap(find.byKey(const ValueKey('link-enable')));
-      await _settle(tester);
-      expect(
-        find.byKey(
-          ValueKey('settings-category:${l10n.linkDesktopSettingsTitle}'),
-        ),
-        findsNothing,
-      );
-      expect(find.byType(LinkDesktopSettingsPage), findsOneWidget);
-      expect(find.byType(PlaybackSettingsPage), findsNothing);
-      final marked = find.descendant(
-        of: find.byKey(const ValueKey('settings-category-list')),
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Semantics && widget.properties.selected == true,
-        ),
-      );
-      expect(marked, findsNothing);
-
-      // Turned on again, its category comes back marked.
-      await tester.tap(find.byKey(const ValueKey('link-enable')));
-      await _settle(tester);
-      expect(find.byType(LinkDesktopSettingsPage), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(
-            ValueKey('settings-category:${l10n.linkDesktopSettingsTitle}'),
-          ),
-          matching: marked,
-        ),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-    });
-  }
-
-  for (final (label, mornye, size, subtitles) in [
-    ('Material phone', false, const Size(400, 2400), false),
-    // A tablet used to keep the subtitles; it now lists titles as a phone.
-    ('Material tablet', false, const Size(900, 2400), false),
-    ('Material tablet in portrait', false, const Size(800, 2400), false),
-    ('Mornye phone', true, const Size(400, 2400), false),
-  ]) {
-    testWidgets('$label: category rows ${subtitles ? 'keep' : 'drop'} '
-        'their subtitles', (tester) async {
-      await _pump(
-        tester,
-        settings: const AppSettings(),
-        mornye: mornye,
-        size: size,
-      );
-      final l10n = _l10n(tester);
-      // Beside the categories, the open Appearance page repeats the name.
-      expect(find.text(l10n.settingsAppearance), findsWidgets);
-      expect(
-        find.text(l10n.settingsAppearanceSubtitle),
-        subtitles ? findsOneWidget : findsNothing,
-      );
-      // Search still finds a category by what its subtitle names.
-      await tester.enterText(find.byType(TextField), 'colors');
-      await tester.pumpAndSettle();
-      expect(find.text(l10n.settingsAppearance), findsWidgets);
-      expect(tester.takeException(), isNull);
-    });
-  }
-
-  testWidgets('Material phone: the profile is one quiet card', (tester) async {
-    await _pump(tester, settings: const AppSettings(), asPage: true);
-    final l10n = _l10n(tester);
-    // The card takes the fill of the category groups below it.
-    final card = find.ancestor(
-      of: find.text(l10n.profileSetUp),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is Material &&
-            widget.color ==
-                settingsGroupColor(tester.element(find.byType(SettingsTab))),
+  testWidgets('turning Link off on its open page marks no other '
+      'category', (tester) async {
+    debugDesktopPlatformOverride = true;
+    await _pump(
+      tester,
+      settings: _external,
+      linkInUse: null,
+      size: const Size(1400, 2400),
+      prefs: {linkDesktopEnabledKey: true, linkDesktopNameKey: 'Studio'},
+      overrides: linkHostOverrides(
+        backend: FakeLinkBackend(),
+        player: FakeLinkPlayer(),
       ),
     );
-    expect(card, findsOneWidget);
-    expect(find.text(l10n.profileEdit), findsOneWidget);
+    final l10n = _l10n(tester);
+    await tester.tap(
+      find.byKey(
+        ValueKey('settings-category:${l10n.linkDesktopSettingsTitle}'),
+      ),
+    );
+    await _settle(tester);
+    expect(find.byType(LinkDesktopSettingsPage), findsOneWidget);
+
+    // With another app playing, Link leaves the list once it is off.
+    await tester.tap(find.byKey(const ValueKey('link-enable')));
+    await _settle(tester);
     expect(
-      find.ancestor(
-        of: find.text(l10n.profileSetUp),
-        matching: find.byType(ListTile),
+      find.byKey(
+        ValueKey('settings-category:${l10n.linkDesktopSettingsTitle}'),
       ),
       findsNothing,
     );
+    expect(find.byType(LinkDesktopSettingsPage), findsOneWidget);
+    expect(find.byType(PlaybackSettingsPage), findsNothing);
+    final marked = find.descendant(
+      of: find.byKey(const ValueKey('settings-category-list')),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.selected == true,
+      ),
+    );
+    expect(marked, findsNothing);
+
+    // Turned on again, its category comes back marked.
+    await tester.tap(find.byKey(const ValueKey('link-enable')));
+    await _settle(tester);
+    expect(find.byType(LinkDesktopSettingsPage), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(
+          ValueKey('settings-category:${l10n.linkDesktopSettingsTitle}'),
+        ),
+        matching: marked,
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('category rows drop their subtitles, which search still reads', (
+    tester,
+  ) async {
+    await _pump(tester, settings: const AppSettings());
+    final l10n = _l10n(tester);
+    expect(find.text(l10n.settingsAppearance), findsWidgets);
+    expect(find.text(l10n.settingsAppearanceSubtitle), findsNothing);
+    await tester.enterText(find.byType(TextField), 'colors');
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.settingsAppearance), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 }
 

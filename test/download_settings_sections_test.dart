@@ -8,18 +8,17 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
 import 'package:mornye/screens/settings/download_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
-import 'package:mornye/widgets/settings_category_row.dart';
-import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_download.dart';
 
-import 'support/page_back.dart';
+import 'support/settings_part_page.dart';
 
 const _phone = Size(390, 844);
+const _quality = SettingsPartPage(SettingsPart.quality);
 
 Extension _provider(String id, String name, {bool qualities = false}) =>
     Extension(
@@ -90,9 +89,6 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-T _preview<T extends Widget>(WidgetTester tester) =>
-    tester.widget<T>(find.byType(T));
-
 void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));
   final catalog = SettingsSearchCatalog(l10n);
@@ -105,19 +101,8 @@ void main() {
     testWidgets('a search for "$label" lands on it on a phone', (tester) async {
       await _pump(
         tester,
-        SettingsSearchHighlightScope(
-          targetLabel: label,
-          child: const DownloadSettingsPage(),
-        ),
+        SettingsPartPage(SettingsPart.quality, target: label),
       );
-      // A moved row opens its own part, titled as such; the rest stay on
-      // the landing.
-      final title = switch (downloadSectionFor(l10n, label)) {
-        null => l10n.settingsDownload,
-        DownloadSettingsSection.converting => l10n.downloadPartConverting,
-        DownloadSettingsSection.network => l10n.downloadPartNetworkFailures,
-      };
-      expect(find.text(title), findsWidgets);
       final found = find.text(label);
       expect(found, findsWidgets);
       final rect = tester.getRect(found.first);
@@ -126,88 +111,24 @@ void main() {
     });
   }
 
-  testWidgets('a search for a former Advanced row opens it on a tablet', (
+  testWidgets('a search for a rare fix lands on it on a tablet', (
     tester,
   ) async {
     await _pump(
       tester,
-      SettingsSearchHighlightScope(
-        targetLabel: l10n.downloadAllowLocalNetwork,
-        child: const DownloadSettingsPage(),
+      SettingsPartPage(
+        SettingsPart.quality,
+        target: l10n.downloadAllowLocalNetwork,
       ),
       size: const Size(1200, 1600),
     );
-    expect(find.text(l10n.downloadPartNetworkFailures), findsWidgets);
     expect(find.text(l10n.settingsTroubleshooting), findsOneWidget);
     final rect = tester.getRect(find.text(l10n.downloadAllowLocalNetwork));
     expect(rect.bottom, lessThanOrEqualTo(1600));
   });
 
-  testWidgets('every part of the landing opens its page and comes back', (
-    tester,
-  ) async {
-    await _pump(tester, const DownloadSettingsPage());
-    await _scrollTo(
-      tester,
-      find.widgetWithText(
-        SettingsCategoryRow,
-        l10n.downloadPartNetworkFailures,
-      ),
-    );
-    expect(find.byType(SettingsCategoryRow), findsNWidgets(2));
-    for (final (title, section) in [
-      (l10n.downloadPartConverting, DownloadSettingsSection.converting),
-      (l10n.downloadPartNetworkFailures, DownloadSettingsSection.network),
-    ]) {
-      final row = find.widgetWithText(SettingsCategoryRow, title);
-      final page = find.byWidgetPredicate(
-        (widget) => widget is DownloadSettingsPage && widget.section == section,
-        skipOffstage: false,
-      );
-      await _scrollTo(tester, row);
-      await tester.tap(row);
-      await tester.pumpAndSettle();
-      expect(page, findsOneWidget, reason: title);
-      await pageBack(tester);
-      await tester.pumpAndSettle();
-      expect(page, findsNothing, reason: title);
-      expect(row, findsOneWidget, reason: title);
-    }
-  });
-
-  testWidgets('the search choices sit on the landing as their own group', (
-    tester,
-  ) async {
-    await _pump(tester, const DownloadSettingsPage());
-    final header = find.text(l10n.sectionSearchSource);
-    await _scrollTo(tester, header);
-    for (final title in [
-      l10n.optionsPrimaryProvider,
-      l10n.optionsDefaultSearchTab,
-    ]) {
-      await _scrollTo(tester, find.text(title));
-      expect(find.text(title), findsOneWidget, reason: title);
-      // Below their label and above the part rows.
-      expect(
-        tester.getTopLeft(find.text(title)).dy,
-        greaterThan(tester.getTopLeft(header).dy),
-      );
-    }
-    final parts = find.widgetWithText(
-      SettingsCategoryRow,
-      l10n.downloadPartConverting,
-    );
-    await _scrollTo(tester, parts);
-    expect(
-      tester.getTopLeft(parts).dy,
-      greaterThan(
-        tester.getTopLeft(find.text(l10n.optionsDefaultSearchTab)).dy,
-      ),
-    );
-  });
-
   testWidgets('quality rows show while Ask is off', (tester) async {
-    final container = await _pump(tester, const DownloadSettingsPage());
+    final container = await _pump(tester, _quality);
     // The checked row is the picture of the choice, so nothing is drawn.
     expect(find.byType(SettingsPreviewRow), findsNothing);
     expect(find.text(l10n.qualityFlacLossless), findsNothing);
@@ -224,21 +145,20 @@ void main() {
     expect(container.read(settingsProvider).audioQuality, 'HI_RES');
   });
 
-  testWidgets('Converting reveals the rows of the chosen format', (
+  testWidgets('converting reveals the rows of the chosen format', (
     tester,
   ) async {
+    // Tall enough to build every row.
     final container = await _pump(
       tester,
-      const DownloadSettingsPage(section: DownloadSettingsSection.converting),
+      _quality,
+      size: const Size(390, 4000),
     );
-    expect(_preview<AutoConvertPreview>(tester).on, isFalse);
     expect(find.text(l10n.downloadAutoConvertFormat), findsNothing);
 
     await tester.tap(find.text(l10n.downloadAutoConvert));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).autoConvertDownloads, isTrue);
-    expect(_preview<AutoConvertPreview>(tester).on, isTrue);
-    expect(_preview<AutoConvertPreview>(tester).target.format, 'MP3');
     expect(find.text(l10n.downloadAutoConvertFormat), findsOneWidget);
     expect(find.text(l10n.downloadAutoConvertBitrate), findsOneWidget);
     expect(find.text(l10n.downloadAutoConvertMaxBitDepth), findsNothing);
@@ -254,10 +174,6 @@ void main() {
     ]) {
       expect(find.text(title), findsOneWidget, reason: title);
     }
-    expect(
-      _preview<AutoConvertPreview>(tester).target.detail,
-      endsWith(l10n.trackConvertDitherTriangular),
-    );
 
     // The dither type matters only while Smart Dither is on.
     container.read(settingsProvider.notifier).setAutoConvertSmartDither(false);
@@ -268,23 +184,10 @@ void main() {
     await tester.tap(find.text(l10n.downloadRedownloadFakeHiRes));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).redownloadFakeHiRes, isTrue);
-    expect(_preview<FakeHiResPreview>(tester).on, isTrue);
   });
 
-  testWidgets('Network ends with the rare fixes under Troubleshooting', (
-    tester,
-  ) async {
-    await _pump(
-      tester,
-      const DownloadSettingsPage(section: DownloadSettingsSection.network),
-      settings: const AppSettings(
-        defaultService: 'example.one',
-        downloadNetworkMode: 'wifi_only',
-        concurrentDownloads: 3,
-      ),
-    );
-    expect(_preview<DownloadNetworkPreview>(tester).wifiOnly, isTrue);
-    expect(_preview<ConcurrentDownloadsPreview>(tester).count, 3);
+  testWidgets('the rare fixes come last under Troubleshooting', (tester) async {
+    await _pump(tester, _quality, size: const Size(390, 4000));
     // The host is not Android, so the native worker stays out.
     expect(find.text(l10n.downloadNativeWorker), findsNothing);
     final header = find.text(l10n.settingsTroubleshooting);
@@ -315,65 +218,50 @@ void main() {
     }
   });
 
-  testWidgets('every option shows without opening anything but a part', (
-    tester,
-  ) async {
-    await _pump(tester, const DownloadSettingsPage());
-    Future<void> expectAll(List<String> titles) async {
-      for (final title in titles) {
+  for (final (name, size) in [
+    ('phone', _phone),
+    ('tablet', const Size(1200, 1600)),
+  ]) {
+    testWidgets('every option shows by scrolling alone on a $name', (
+      tester,
+    ) async {
+      await _pump(tester, _quality, size: size);
+      for (final title in [
+        l10n.sectionService,
+        l10n.downloadAskBeforeDownload,
+        l10n.sectionSearchSource,
+        l10n.optionsPrimaryProvider,
+        l10n.optionsDefaultSearchTab,
+        l10n.downloadPartConverting,
+        l10n.downloadAutoConvert,
+        l10n.downloadRedownloadFakeHiRes,
+        l10n.settingsDownloadNetwork,
+        l10n.settingsConcurrentDownloads,
+        l10n.downloadPartFallback,
+        l10n.optionsAutoFallback,
+        l10n.downloadFallbackExtensions,
+        l10n.settingsAutoExportFailed,
+        l10n.settingsTroubleshooting,
+        l10n.downloadNetworkCompatibilityMode,
+        l10n.downloadAllowLocalNetwork,
+        l10n.downloadSongLinkRegion,
+      ]) {
         await _scrollTo(tester, find.text(title));
         expect(find.text(title), findsOneWidget, reason: title);
       }
-    }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
-    await expectAll([
-      l10n.downloadAskBeforeDownload,
-      l10n.optionsPrimaryProvider,
-      l10n.optionsDefaultSearchTab,
-    ]);
-    for (final (part, titles) in [
-      (
-        l10n.downloadPartConverting,
-        [l10n.downloadAutoConvert, l10n.downloadRedownloadFakeHiRes],
-      ),
-      (
-        l10n.downloadPartNetworkFailures,
-        [
-          l10n.settingsDownloadNetwork,
-          l10n.settingsConcurrentDownloads,
-          l10n.optionsAutoFallback,
-          l10n.downloadFallbackExtensions,
-          l10n.settingsAutoExportFailed,
-          l10n.downloadNetworkCompatibilityMode,
-          l10n.downloadAllowLocalNetwork,
-          l10n.downloadSongLinkRegion,
-        ],
-      ),
-    ]) {
-      final row = find.widgetWithText(SettingsCategoryRow, part);
-      await _scrollTo(tester, row);
-      await tester.tap(row);
-      await tester.pumpAndSettle();
-      await expectAll(titles);
-      await pageBack(tester);
-      await tester.pumpAndSettle();
-    }
-  });
-
-  testWidgets('Fallback shows the order and hides the list while off', (
-    tester,
-  ) async {
+  testWidgets('the fallback list hides while fallback is off', (tester) async {
     final container = await _pump(
       tester,
-      const DownloadSettingsPage(section: DownloadSettingsSection.network),
+      _quality,
       settings: const AppSettings(
         defaultService: 'example.two',
         downloadFallbackExtensionIds: ['example.three'],
       ),
     );
-    final preview = _preview<FallbackOrderPreview>(tester);
-    expect(preview.names, ['Example Two', 'Example Three']);
-    expect(preview.on, isTrue);
     await _scrollTo(tester, find.text(l10n.downloadFallbackExtensions));
     expect(find.text(l10n.downloadFallbackExtensions), findsOneWidget);
 
@@ -381,23 +269,8 @@ void main() {
     await tester.tap(find.text(l10n.optionsAutoFallback));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).autoFallback, isFalse);
-    expect(_preview<FallbackOrderPreview>(tester).on, isFalse);
     expect(find.text(l10n.downloadFallbackExtensions), findsNothing);
     expect(find.text(l10n.settingsAutoExportFailed), findsOneWidget);
-  });
-
-  testWidgets('a single service has no fallback order to draw', (tester) async {
-    await _pump(
-      tester,
-      const DownloadSettingsPage(section: DownloadSettingsSection.network),
-      settings: const AppSettings(
-        defaultService: 'example.two',
-        downloadFallbackExtensionIds: [],
-      ),
-    );
-    expect(find.byType(FallbackOrderPreview), findsNothing);
-    await _scrollTo(tester, find.text(l10n.optionsAutoFallback));
-    expect(find.text(l10n.optionsAutoFallback), findsOneWidget);
   });
 
   testWidgets('the fallback list opens straight on its switches', (
@@ -431,7 +304,6 @@ void main() {
         mornye: !tv,
         size: tv ? const Size(960, 540) : _phone,
       );
-      expect(find.byType(SettingsCategoryRow), findsNothing);
       expect(find.byType(SettingsPreviewRow), findsNothing);
       for (final title in [
         l10n.downloadAutoConvert,
@@ -444,66 +316,6 @@ void main() {
       }
     });
   }
-
-  testWidgets('a tablet opens the parts as a phone does', (tester) async {
-    await _pump(
-      tester,
-      const DownloadSettingsPage(),
-      size: const Size(1200, 1600),
-    );
-    expect(find.byType(SettingsCategoryRow), findsNWidgets(2));
-    await tester.tap(
-      find.widgetWithText(
-        SettingsCategoryRow,
-        l10n.downloadPartNetworkFailures,
-      ),
-    );
-    await tester.pumpAndSettle();
-    final header = find.text(l10n.settingsTroubleshooting);
-    await _scrollTo(tester, header);
-    expect(header, findsOneWidget);
-    // Each drawing heads its own rows in their group, centred at its cap.
-    for (final (drawing, row) in [
-      (DownloadNetworkPreview, l10n.settingsDownloadNetwork),
-      (ConcurrentDownloadsPreview, l10n.settingsConcurrentDownloads),
-      (FallbackOrderPreview, l10n.optionsAutoFallback),
-    ]) {
-      final figure = find.byType(drawing);
-      await _scrollTo(tester, figure);
-      final group = find
-          .ancestor(of: figure, matching: find.byType(SettingsGroup))
-          .first;
-      expect(
-        find.descendant(of: group, matching: find.text(row)),
-        findsOneWidget,
-        reason: '$drawing',
-      );
-      final rect = tester.getRect(figure);
-      expect(rect.width, settingsDrawingMaxWidth, reason: '$drawing');
-      expect(
-        rect.center.dx,
-        moreOrLessEquals(tester.getRect(group).center.dx, epsilon: 1),
-        reason: '$drawing',
-      );
-      await _scrollTo(tester, find.text(row));
-      expect(
-        tester.getRect(figure).bottom,
-        lessThan(tester.getTopLeft(find.text(row)).dy),
-        reason: '$drawing',
-      );
-    }
-    // Network and Concurrent downloads share one group, as on a phone.
-    expect(
-      find.ancestor(
-        of: find.byType(ConcurrentDownloadsPreview),
-        matching: find.ancestor(
-          of: find.byType(DownloadNetworkPreview),
-          matching: find.byType(SettingsGroup),
-        ),
-      ),
-      findsWidgets,
-    );
-  });
 
   for (final mornye in [false, true]) {
     testWidgets('the fallback list keeps its text only in Mornye '
@@ -518,19 +330,22 @@ void main() {
         find.text(l10n.providerPriorityFallbackExtensionsDescription),
         mornye ? findsOneWidget : findsNothing,
       );
-      expect(find.byType(FallbackOrderPreview), findsNothing);
     });
   }
 
-  for (final section in [null, ...DownloadSettingsSection.values]) {
-    testWidgets('$section meets tap target, label and contrast guidelines', (
-      tester,
-    ) async {
+  for (final ask in [true, false]) {
+    testWidgets('the part meets tap target, label and contrast guidelines '
+        '(ask for the quality: $ask)', (tester) async {
       final handle = tester.ensureSemantics();
       await _pump(
         tester,
-        DownloadSettingsPage(section: section),
-        size: const Size(412, 2400),
+        _quality,
+        settings: AppSettings(
+          defaultService: 'example.one',
+          askQualityBeforeDownload: ask,
+          autoConvertDownloads: !ask,
+        ),
+        size: const Size(412, 4000),
       );
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -538,44 +353,4 @@ void main() {
       handle.dispose();
     });
   }
-
-  test('the conversion preview applies the limits as the converter does', () {
-    AudioFormatTag target(
-      String format, {
-      int depth = 16,
-      int rate = 48000,
-      bool dither = true,
-      bool highPass = false,
-    }) => autoConvertPreviewTarget(
-      l10n,
-      format: format,
-      bitrate: '256k',
-      maxBitDepth: depth,
-      maxSampleRate: rate,
-      smartDither: dither,
-      highPass: highPass,
-    );
-    expect(target('mp3'), (format: 'MP3', detail: '256 kbps'));
-    expect(
-      target('flac').detail,
-      '16-bit · 48 kHz · ${l10n.trackConvertDitherTriangular}',
-    );
-    expect(
-      target('flac', highPass: true).detail,
-      endsWith(l10n.trackConvertDitherTriangularHp),
-    );
-    // No depth is lost, so nothing is dithered.
-    expect(target('flac', depth: 24, rate: 192000).detail, '24-bit · 96 kHz');
-    expect(target('flac', dither: false).detail, '16-bit · 48 kHz');
-  });
-
-  test('the fallback order puts the chosen service first', () {
-    const providers = [
-      (id: 'a', name: 'A'),
-      (id: 'b', name: 'B'),
-      (id: 'c', name: 'C'),
-    ];
-    expect(fallbackOrderNames(providers, 'b', (_) => true), ['B', 'A', 'C']);
-    expect(fallbackOrderNames(providers, 'c', (id) => id == 'a'), ['C', 'A']);
-  });
 }

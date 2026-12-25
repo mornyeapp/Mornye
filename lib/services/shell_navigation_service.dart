@@ -293,6 +293,28 @@ class ShellNavigationService {
     _settingsDetailNavigator = null;
   }
 
+  static Object? _pageSearchOwner;
+  static ValueGetter<bool>? _pageSearch;
+
+  /// Lets [owner], a page with a search of its own, answer the Search
+  /// command. [open] returns whether that search came up.
+  static void registerPageSearch({
+    required Object owner,
+    required ValueGetter<bool> open,
+  }) {
+    _pageSearchOwner = owner;
+    _pageSearch = open;
+  }
+
+  static void unregisterPageSearch(Object owner) {
+    if (!identical(_pageSearchOwner, owner)) return;
+    _pageSearchOwner = null;
+    _pageSearch = null;
+  }
+
+  /// Opens the search of the page in front, if it has one.
+  static bool openPageSearch() => _pageSearch?.call() ?? false;
+
   static NavigatorState? activeTabNavigator() =>
       _activeTabNavigatorKey()?.currentState;
 

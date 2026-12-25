@@ -3,7 +3,6 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
-import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/controllers/library_re_enrich_all.dart';
 import 'package:mornye/controllers/track_redownload.dart';
 import 'package:mornye/models/library_database_models.dart';
@@ -30,10 +29,9 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
-import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_library.dart';
+import 'package:mornye/widgets/settings_page_frame.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -48,40 +46,8 @@ import 'package:mornye/widgets/queue_swipe.dart';
 
 part 'library_settings_page_widgets.dart';
 
-/// A part of the Local Library page that Material shows as a page of its own.
-enum LibrarySettingsSection { display, tools }
-
-/// The part holding the row a Settings search result names by [label], or
-/// null for a row on the Local Library page itself.
-LibrarySettingsSection? librarySectionFor(AppLocalizations l10n, String label) {
-  const display = LibrarySettingsSection.display;
-  const tools = LibrarySettingsSection.tools;
-  return <String, LibrarySettingsSection>{
-    l10n.libraryDefaultView: display,
-    l10n.trackAudioQuality: display,
-    l10n.albumTrackFormatSetting: display,
-    l10n.albumTrackDurationSetting: display,
-    l10n.libraryArtistPictures: display,
-    l10n.libraryArtistGrouping: display,
-    l10n.librarySongTap: display,
-    l10n.swipeToQueue: display,
-    l10n.libraryShowDuplicateIndicator: tools,
-    l10n.libraryReviewDuplicates: tools,
-    l10n.libraryForceFullScan: tools,
-    l10n.libraryReEnrichAll: tools,
-    l10n.libraryFindArtwork: tools,
-    l10n.libraryFindMovedDownloads: tools,
-    l10n.libraryCleanupMissingFiles: tools,
-    l10n.libraryClear: tools,
-  }[label];
-}
-
 class LibrarySettingsPage extends ConsumerStatefulWidget {
-  const LibrarySettingsPage({super.key, this.section});
-
-  /// The part Material shows; null shows the page itself. Mornye keeps
-  /// every row on one page.
-  final LibrarySettingsSection? section;
+  const LibrarySettingsPage({super.key});
 
   @override
   ConsumerState<LibrarySettingsPage> createState() =>
@@ -92,27 +58,6 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
   bool _isCleaningMissingFiles = false;
   bool _isFindingMovedDownloads = false;
   bool _isLoadingReEnrich = false;
-
-  /// The part a Settings search result lives in, which this page then
-  /// shows in place of its own rows.
-  LibrarySettingsSection? _searchSection;
-  bool _searchResolved = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_searchResolved) return;
-    _searchResolved = true;
-    final target = settingsSearchTargetOf(context);
-    if (widget.section == null && target != null) {
-      final l10n = context.l10n;
-      // With the library off, Review duplicates stands on this page.
-      final here =
-          target == l10n.libraryReviewDuplicates &&
-          !ref.read(settingsProvider).localLibraryEnabled;
-      if (!here) _searchSection = librarySectionFor(l10n, target);
-    }
-  }
 
   Future<void> _startScan({bool forceFullScan = false}) async {
     final sources = ref.read(localLibraryProvider).sources;
@@ -485,8 +430,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     _librarySources = ref.watch(
       localLibraryProvider.select((state) => state.sources),
     );
-    // Material splits the page into a short list of smaller pages.
-    if (materialRefreshedLayout(context)) return _buildPhone(context);
+    if (materialRefreshedLayout(context)) return _buildPart(context);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -595,10 +539,13 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         ref.read(settingsProvider.notifier).setSwipeToQueue(value),
   );
 
-  Widget _songTapRow() => _LibrarySongTapChoice(
-    mode: settings.librarySongTap,
-    onChanged: (mode) =>
-        ref.read(settingsProvider.notifier).setLibrarySongTap(mode),
+  Widget _songTapRow() => SettingsRowLabel(
+    label: context.l10n.librarySongTap,
+    child: _LibrarySongTapChoice(
+      mode: settings.librarySongTap,
+      onChanged: (mode) =>
+          ref.read(settingsProvider.notifier).setLibrarySongTap(mode),
+    ),
   );
 
   /// The single page Mornye and the TV show.
@@ -996,6 +943,15 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       title: context.l10n.libraryScan,
       subtitle: librarySources.isEmpty
           ? context.l10n.libraryScanSelectFolderFirst
+          : materialRefreshedLayout(context)
+          ? context.l10n.libraryLastScanned(
+              _lastScanned(
+                context.l10n,
+                ref.watch(
+                  localLibraryProvider.select((state) => state.lastScannedAt),
+                ),
+              ),
+            )
           : context.l10n.libraryScanSubtitle,
       // Acts at once: no page arrow.
       trailing: const SizedBox.shrink(),
@@ -1103,71 +1059,19 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         ),
       );
 
-  // Material layout: the page itself, then two parts of its own.
-
-  Widget _buildPhone(BuildContext context) {
-    final section = widget.section ?? _searchSection;
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(
-            title: section == null
-                ? context.l10n.libraryTitle
-                : _sectionTitle(section),
-          ),
-          ...switch (section) {
-            null => _landingSlivers(),
-            LibrarySettingsSection.display => _displaySlivers(),
-            LibrarySettingsSection.tools => _toolSlivers(),
-          },
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          const NavBarSliverSpacer(),
-        ],
-      ),
-    );
-  }
-
-  IconData _sectionIcon(LibrarySettingsSection section) => switch (section) {
-    LibrarySettingsSection.display => Icons.grid_view_rounded,
-    LibrarySettingsSection.tools => Icons.handyman_outlined,
-  };
-
-  String _sectionTitle(LibrarySettingsSection section) {
-    final l10n = context.l10n;
-    return switch (section) {
-      LibrarySettingsSection.display => l10n.librarySectionDisplayGestures,
-      LibrarySettingsSection.tools => l10n.librarySectionTools,
-    };
-  }
-
-  String _sectionHint(LibrarySettingsSection section) {
-    final l10n = context.l10n;
-    return switch (section) {
-      LibrarySettingsSection.display => l10n.librarySectionDisplayGesturesHint,
-      LibrarySettingsSection.tools => l10n.librarySectionToolsHint,
-    };
-  }
-
-  Widget _partRow(LibrarySettingsSection section) => SettingsCategoryRow(
-    icon: _sectionIcon(section),
-    title: _sectionTitle(section),
-    description: _sectionHint(section),
-    onTap: () => _openSection(section),
+  /// Material's page: the folders and their scans, how the Library looks and
+  /// what keeps it in order, under each other in one part of its place.
+  Widget _buildPart(BuildContext context) => SettingsPageFrame(
+    title: context.l10n.libraryTitle,
+    slivers: [..._folderSlivers(), ..._displaySlivers(), ..._toolSlivers()],
   );
 
-  void _openSection(LibrarySettingsSection section) => pushPage<void>(
-    context,
-    (_) => MornyeSettingsTheme(child: LibrarySettingsPage(section: section)),
-  );
-
-  /// Material's own page: the summary, the folders and their scans, then
-  /// the parts.
-  List<Widget> _landingSlivers() {
+  List<Widget> _folderSlivers() {
     final l10n = context.l10n;
     final on = settings.localLibraryEnabled;
     return [
-      SliverToBoxAdapter(child: _hero()),
-      SliverToBoxAdapter(child: _loadStatus()),
+      // Boxed in, so a search does not take the note for a row.
+      SliverToBoxAdapter(child: KeyedSubtree(child: _loadStatus())),
       SliverToBoxAdapter(
         child: Consumer(
           builder: (context, ref, _) {
@@ -1208,31 +1112,13 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                   label: l10n.libraryAutoScan,
                   child: _autoScanRow(),
                 ),
-                // With the library off, Tools would hold this row alone.
-                SettingsReveal(
-                  key: const ValueKey('review-duplicates'),
-                  visible: !on,
-                  label: l10n.libraryReviewDuplicates,
-                  child: _reviewDuplicatesRow(),
-                ),
               ],
             );
           },
         ),
       ),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            _partRow(LibrarySettingsSection.display),
-            SettingsReveal(
-              key: const ValueKey('tools'),
-              visible: on,
-              child: _partRow(LibrarySettingsSection.tools),
-            ),
-          ],
-        ),
-      ),
-      SliverToBoxAdapter(child: _aboutNote()),
+      if (SettingsPartScope.maybeOf(context)?.only == null)
+        SliverToBoxAdapter(child: _aboutNote()),
     ];
   }
 
@@ -1277,101 +1163,25 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     );
   }
 
-  /// The view the Library opens on: the chosen one, or the last used.
-  String get _openingView => settings.defaultLibraryView == 'last'
-      ? settings.historyFilterMode
-      : settings.defaultLibraryView;
-
   /// How the Library looks, then what a tap and a swipe on a song do.
   List<Widget> _displaySlivers() => [
-    SliverToBoxAdapter(
-      child: SettingsSectionHeader(title: context.l10n.librarySectionDisplay),
+    ...settingsSectionSlivers(
+      title: context.l10n.librarySectionDisplay,
+      connected: true,
+      children: [
+        _defaultViewRow(),
+        _qualityRow(),
+        _albumFormatRow(),
+        _albumTimeRow(),
+        _artistPicturesRow(subtitle: context.l10n.libraryArtistPicturesShort),
+        _artistGroupingRow(),
+      ],
     ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: LibraryOpenViewPreview.height,
-            child: LibraryOpenViewPreview(view: _openingView),
-          ),
-          _defaultViewRow(),
-        ],
-      ),
+    ...settingsSectionSlivers(
+      title: context.l10n.librarySectionGestures,
+      connected: true,
+      children: [_songTapRow(), if (_swipeOffered) _swipeRow()],
     ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: SongQualityLabelPreview.height,
-            child: SongQualityLabelPreview(
-              mode: settings.libraryQualityLabelMode,
-            ),
-          ),
-          _qualityRow(),
-        ],
-      ),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: AlbumRowPreview.height,
-            child: AlbumRowPreview(
-              showFormat: settings.showAlbumTrackFormat,
-              time: settings.albumTrackTime,
-            ),
-          ),
-          _albumFormatRow(),
-          _albumTimeRow(showDivider: false),
-        ],
-      ),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: ArtistPicturesPreview.height,
-            child: ArtistPicturesPreview(on: settings.libraryArtistPictures),
-          ),
-          _artistPicturesRow(subtitle: context.l10n.libraryArtistPicturesShort),
-          _artistGroupingRow(),
-        ],
-      ),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsSectionHeader(title: context.l10n.librarySectionGestures),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsFigureGroup(
-        connected: true,
-        children: [
-          SettingsPreviewRow(
-            height: SongTapPreview.height,
-            child: SongTapPreview(
-              plays: settings.librarySongTap == AppSettings.librarySongTapPlay,
-            ),
-          ),
-          _songTapRow(),
-        ],
-      ),
-    ),
-    if (_swipeOffered)
-      SliverToBoxAdapter(
-        child: SettingsFigureGroup(
-          connected: true,
-          children: [
-            SettingsPreviewRow(
-              height: QueueSwipePreview.height,
-              child: QueueSwipePreview(on: settings.swipeToQueue),
-            ),
-            _swipeRow(),
-          ],
-        ),
-      ),
   ];
 
   List<Widget> _toolSlivers() {
@@ -1379,35 +1189,26 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     final on = settings.localLibraryEnabled;
     return [
       SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            SettingsReveal(
-              key: const ValueKey('mark-preview'),
-              visible: on,
-              child: SettingsPreviewRow(
-                height: InLibraryMarkPreview.height,
-                child: InLibraryMarkPreview(
-                  on: settings.localLibraryShowDuplicates,
-                ),
-              ),
-            ),
-            SettingsReveal(
-              key: const ValueKey('mark'),
-              visible: on,
-              child: _duplicateIndicatorRow(),
-            ),
-            _reviewDuplicatesRow(),
-          ],
-        ),
+        child: SettingsSectionHeader(title: l10n.librarySectionTools),
       ),
       SliverToBoxAdapter(
         child: Consumer(
           builder: (context, ref, _) {
             final actions = _actionState(ref);
-            // A running scan stands in for the scan tools, as before.
+            // A running scan stands in for the scan tools.
             final idle = on && !actions.isScanning;
             return SettingsRevealGroup(
               children: [
+                SettingsReveal(
+                  key: const ValueKey('mark'),
+                  visible: on,
+                  child: _duplicateIndicatorRow(),
+                ),
+                // Downloads have duplicates with the library off too.
+                KeyedSubtree(
+                  key: const ValueKey('review-duplicates'),
+                  child: _reviewDuplicatesRow(),
+                ),
                 SettingsReveal(
                   key: const ValueKey('full-scan'),
                   visible: on,
