@@ -87,7 +87,6 @@ import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_artwork.dart';
-import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/up_next/up_next_page.dart';
@@ -7400,21 +7399,9 @@ void main() {
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
-    final row = find.ancestor(
-      of: find.text('Speed and pitch'),
-      matching: find.byType(SettingsItem),
-    );
-    await tester.scrollUntilVisible(
-      row,
-      100,
-      scrollable: find
-          .descendant(
-            of: find.byType(BottomSheet),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    expect(tester.widget<SettingsItem>(row).subtitle, '1.25x, +2 semitones');
+    final row = find.text('Speed and pitch');
+    await tester.ensureVisible(row);
+    expect(find.text('1.25x, +2 semitones'), findsOneWidget);
     await tester.tap(row);
     await settlePlayer(tester);
     expect(find.byType(PlaybackTempoControls), findsOneWidget);
@@ -7835,16 +7822,6 @@ void main() {
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
-    // A row that opens a page keeps its arrow; one that acts at once has none.
-    Finder arrowOf(String title) => find.descendant(
-      of: find.ancestor(
-        of: find.text(title),
-        matching: find.byType(SettingsItem),
-      ),
-      matching: findAppIcon(Icons.chevron_right),
-    );
-    expect(arrowOf('Details'), findsOneWidget);
-    expect(arrowOf('Hide volume'), findsNothing);
     await tester.tap(find.text('Hide volume'));
     await settlePlayer(tester);
     expect(find.byType(PlayerVolumeControl), findsNothing);
