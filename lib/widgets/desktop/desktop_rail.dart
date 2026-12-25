@@ -998,7 +998,6 @@ class _RailPocket extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const still = AppMotionSpec(Duration.zero, Curves.linear);
-    final move = AppMotion.spatialFast(context, still);
     final fade = AppMotion.effectsFast(context, still);
     final scheme = Theme.of(context).colorScheme;
     return Stack(
@@ -1028,53 +1027,10 @@ class _RailPocket extends StatelessWidget {
           height: _side,
           child: IgnorePointer(
             child: ExcludeSemantics(
-              child: AnimatedScale(
-                scale: over ? 1.3 : 1,
-                alignment: Alignment.bottomCenter,
-                duration: move.duration,
-                curve: move.curve,
-                child: Stack(
-                  fit: StackFit.expand,
-                  clipBehavior: Clip.none,
-                  children: [
-                    child,
-                    PositionedDirectional(
-                      end: -4,
-                      bottom: -3,
-                      child: AnimatedScale(
-                        scale: playing ? 1 : 0,
-                        duration: move.duration,
-                        curve: move.curve,
-                        child: AnimatedOpacity(
-                          key: const ValueKey('desktop-rail-playing'),
-                          opacity: playing ? 1 : 0,
-                          duration: fade.duration,
-                          curve: fade.curve,
-                          child: DecoratedBox(
-                            decoration: ShapeDecoration(
-                              shape: CircleBorder(
-                                side: BorderSide(
-                                  color: scheme.surfaceContainer,
-                                  width: 2,
-                                  strokeAlign: BorderSide.strokeAlignOutside,
-                                ),
-                              ),
-                              color: scheme.primary,
-                            ),
-                            child: SizedBox.square(
-                              dimension: 18,
-                              child: AppIcon(
-                                Icons.graphic_eq,
-                                size: 13,
-                                color: scheme.onPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              child: NavigationPocket(
+                over: over,
+                playing: playing,
+                child: child,
               ),
             ),
           ),

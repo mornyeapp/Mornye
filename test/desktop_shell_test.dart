@@ -2423,7 +2423,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final mark = find.byKey(const ValueKey('desktop-rail-playing'));
+      final mark = find.byKey(const ValueKey('navigation-pocket-playing'));
       expect(tester.widget<AnimatedOpacity>(mark).opacity, 0);
 
       playing.value = 'mix';

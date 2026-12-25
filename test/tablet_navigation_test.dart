@@ -16,7 +16,8 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/floating_chrome_row.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/navigation_pill.dart';
-import 'package:mornye/widgets/playlist_ring_cover.dart';
+import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
+import 'package:mornye/widgets/playlist_pocket/navigation_pocket.dart';
 import 'package:mornye/widgets/tablet_navigation_bar.dart';
 
 import 'support/app_icon_finder.dart';
@@ -127,7 +128,7 @@ void main() {
     });
 
     testWidgets('the first three playlists of the Library stand under the '
-        'places, ringed while they play', (tester) async {
+        'places as pockets, with a badge while they play', (tester) async {
       await pumpTabletShell(
         tester,
         size: landscapeTablet,
@@ -145,13 +146,25 @@ void main() {
       expect(tops[2] - tops[1], 56);
       expect(
         [
-          for (final cover in tester.widgetList<PlaylistRingCover>(
-            find.descendant(of: _bar, matching: find.byType(PlaylistRingCover)),
+          for (final pocket in tester.widgetList<NavigationPocket>(
+            find.descendant(of: _bar, matching: find.byType(NavigationPocket)),
           ))
-            cover.playing,
+            pocket.playing,
         ],
         [false, true, false],
       );
+      // The badge stands on the pocket's corner, inside the panel.
+      final badge = tester.getRect(
+        find.descendant(
+          of: _cover(2),
+          matching: find.byKey(const ValueKey('navigation-pocket-playing')),
+        ),
+      );
+      final pocket = tester.getRect(
+        find.descendant(of: _cover(2), matching: find.byType(LibraryPocket)),
+      );
+      expect(pocket.contains(badge.center), isTrue);
+      expect(badge.right, lessThan(tester.getRect(_cover(2)).right));
     });
 
     testWidgets('a playlist opens in the Library with the pill on its cover, '
@@ -331,7 +344,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(tester.getRect(_place('E')).bottom, lessThan(height - 12));
       return find
-          .descendant(of: _bar, matching: find.byType(PlaylistRingCover))
+          .descendant(of: _bar, matching: find.byType(NavigationPocket))
           .evaluate()
           .length;
     }

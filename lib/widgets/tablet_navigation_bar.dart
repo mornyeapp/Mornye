@@ -15,7 +15,8 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/navigation_pill.dart';
 import 'package:mornye/widgets/page_ground.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
-import 'package:mornye/widgets/playlist_ring_cover.dart';
+import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
+import 'package:mornye/widgets/playlist_pocket/navigation_pocket.dart';
 
 /// The playlists a tablet's bar can hold: the Library's list as it is
 /// sorted there.
@@ -38,7 +39,7 @@ final tabletBarPlaylistsProvider = Provider<List<UserPlaylistCollection>>((
 /// its end beside the page, in the middle of the window's height. The chosen
 /// place holds the pill with its label under the icon, the others show their
 /// icon alone. Under a hairline wait the Library's first playlists as
-/// covers, as many as the height has room for.
+/// pockets, as many as the height has room for.
 class TabletNavigationBar extends ConsumerStatefulWidget {
   const TabletNavigationBar({
     super.key,
@@ -63,14 +64,14 @@ class TabletNavigationBar extends ConsumerStatefulWidget {
   static const _slot = 56.0;
   static const _chosenSlot = 70.0;
 
-  /// The hairline over the covers, with the room around it.
+  /// The hairline over the pockets, with the room around it.
   static const _divider = 17.0;
 
   final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
 
-  /// The playlist whose page the Library shows; its cover takes the pill.
+  /// The playlist whose page the Library shows; its pocket takes the pill.
   final String? openPlaylistId;
 
   /// Opens a playlist, or the Library's own page for null.
@@ -276,12 +277,10 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
                 restColor: scheme.onSurfaceVariant,
                 chosenColor: chosen.content,
                 child: ExcludeSemantics(
-                  child: PlaylistRingCover(
-                    size: _coverSize,
-                    radius: 13,
-                    round: playlist.id == playing,
+                  child: _pocket(
+                    playlist,
                     playing: playlist.id == playing,
-                    child: PlaylistCover(playlist: playlist, size: _coverSize),
+                    open: places + i == selected,
                   ),
                 ),
               ),
@@ -301,7 +300,34 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
     );
   }
 
-  static const _coverSize = 40.0;
+  static const _pocketSide = 36.0;
+
+  /// The pocket of [playlist], a little open while its page is.
+  Widget _pocket(
+    UserPlaylistCollection playlist, {
+    required bool playing,
+    required bool open,
+  }) => SizedBox(
+    width: _pocketSide,
+    height: _pocketSide * (1 + pocketHeadroom),
+    child: Align(
+      alignment: Alignment.bottomCenter,
+      child: SizedBox.square(
+        dimension: _pocketSide,
+        child: NavigationPocket(
+          playing: playing,
+          child: Consumer(
+            builder: (context, ref, front) => LibraryPocket(
+              songs: watchPocketSongs(ref, playlist.id),
+              near: open,
+              front: front!,
+            ),
+            child: PlaylistCover(playlist: playlist, size: _pocketSide),
+          ),
+        ),
+      ),
+    ),
+  );
 
   void _showMenu(UserPlaylistCollection playlist, Offset position) =>
       showSidebarPlaylistMenu(
@@ -491,7 +517,7 @@ class _Place extends StatelessWidget {
             padding: const EdgeInsets.symmetric(
               horizontal: TabletNavigationBar._inset,
             ),
-            // The icon or cover gives under a press; the pill stays.
+            // The icon or pocket gives under a press; the pill stays.
             child: ExpressivePressable.builder(
               pressedScale: _pressedScale,
               builder: (context, onHighlightChanged) => Material(
