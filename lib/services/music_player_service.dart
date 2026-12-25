@@ -4,7 +4,14 @@ import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart'
-    show ValueListenable, ValueNotifier, compute, setEquals, visibleForTesting;
+    show
+        TargetPlatform,
+        ValueListenable,
+        ValueNotifier,
+        compute,
+        defaultTargetPlatform,
+        setEquals,
+        visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:mornye/services/playback_notification.dart';
@@ -17,6 +24,7 @@ import 'package:audio_session/audio_session.dart'
 import 'package:mornye/services/listening_statistics.dart' show ListeningTrack;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/app_state_database.dart';
+import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/app_icon_service.dart' show AppIconService;
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
@@ -40,7 +48,7 @@ import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
     show Media3EngineDeck, Media3PlaybackDeck;
 import 'package:mornye/services/media_kit_playback_deck.dart'
-    show MediaKitPlaybackDeck;
+    show MediaKitFileException, MediaKitPlaybackDeck;
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_storage_service.dart'
@@ -1010,7 +1018,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_reloadAfterServerDied(error)) return;
     if (_reconnectLive(error)) return;
     _sourceReady = false;
-    _playbackError = error;
+    _playbackError = error is MediaKitFileException
+        ? noPlayableAudioMessage
+        : error;
     _userPaused = true;
     _pausedByInterruption = false;
     _playbackAutomation.cancelPendingActions();
@@ -1100,6 +1110,11 @@ class MusicPlayerHandler extends BaseAudioHandler
       unawaited(_playIndex(index, recordHistory: false));
     });
     return true;
+  }
+
+  Future<void> _cancelPreparation() {
+    _formats.cancelPreparation();
+    return _player.cancelPreparation();
   }
 
   /// Drops a prepared AutoMix or gapless transition.
@@ -3190,7 +3205,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     unawaited(_autoplay.fill());
     final media = _media[index];
     _switchingGeneration = generation;
-    await _player.cancelPreparation();
+    await _cancelPreparation();
     await _serializeSourceChange(() async {
       final read = Object();
       try {
@@ -3231,7 +3246,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       media.source.toLowerCase().endsWith('.dff');
 
   /// Starts [path] and returns what plays: [path], or a FLAC copy when
-  /// AVPlayer cannot open it. A CUE track passes its [audio] file and [clip].
+  /// the local engine cannot open it. A CUE track passes its [audio] file
+  /// and [clip].
   Future<String> _startResolvedSource(
     String path,
     int generation,
@@ -3283,9 +3299,9 @@ class MusicPlayerHandler extends BaseAudioHandler
           requiresDsd: _requiresDsd(file),
         );
       }
-    } catch (_) {
+    } catch (error) {
       if (!_isCurrentPlayRequest(generation, media)) rethrow;
-      final copy = await _formats.afterFailure(file, path);
+      final copy = await _formats.afterFailure(file, path, error, generation);
       if (copy == null || !_isCurrentPlayRequest(generation, media)) rethrow;
       return _startResolvedSource(
         copy,
@@ -4172,7 +4188,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _userPaused = true;
     _playsAfterDeletion = false;
     if (_currentKind.isLive) _livePausedAt = _positionClock.elapsed;
-    await _player.cancelPreparation();
+    await _cancelPreparation();
     await _cancelTransitions();
     await _serializeSourceChange(() async {
       if (generation != _playRequestGeneration || _disposed) return;
@@ -4322,7 +4338,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     final generation = ++_playRequestGeneration;
     _switchingGeneration = 0;
     _userPaused = true;
-    await _player.cancelPreparation();
+    await _cancelPreparation();
     await _cancelTransitions();
     await _serializeSourceChange(
       () => _stopSession(generation, keepResume: keepResume),
@@ -4727,7 +4743,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       _userPaused = true;
       _pendingRestorePosition = playbackState.value.position;
       _playbackAutomation.cancelPendingActions();
-      await _player.cancelPreparation();
+      await _cancelPreparation();
     }
     await _serializeSourceChange(() async {
       if (_disposed || generation != _playRequestGeneration) return;
@@ -4903,7 +4919,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _outputMonitoringRevision++;
     await _outputDevicesSubscription?.cancel();
     await _playbackAutomation.dispose();
-    await _player.cancelPreparation();
+    await _cancelPreparation();
     await _sourceChangeTail;
     await _progressWrite;
     await _autoMix.dispose();

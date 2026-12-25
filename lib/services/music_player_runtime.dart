@@ -9,6 +9,7 @@ import 'package:mornye/l10n/supported_locales.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/alsa_output_devices.dart';
 import 'package:mornye/services/app_state_database.dart';
+import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/exclusive_output_deck.dart';
 import 'package:mornye/services/file_access_check.dart';
 import 'package:mornye/services/ffmpeg_support.dart' show FFmpegExecution;
@@ -45,6 +46,7 @@ import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/network_metadata_service.dart';
 import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_storage_service.dart';
+import 'package:mornye/services/pcm_analysis.dart' show startPcmWindow;
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_notification.dart';
@@ -102,6 +104,7 @@ class PlaybackDependencies {
     this.createSuggestionOutcomes = SuggestionOutcomes.new,
     this.createSongAnalysis = _createSongAnalysis,
     this.convertAudio = _convertAudio,
+    this.createFileDecoder = _createFileDecoder,
     this.callActive = AudioplayersPlaybackDeck.callActive,
     this.playbackCopies,
     StreamGateway? streamGateway,
@@ -196,6 +199,9 @@ class PlaybackDependencies {
   /// Runs FFmpeg with these arguments; true when it succeeded. Makes the
   /// FLAC copies AVPlayer plays in place of formats it cannot open.
   final Future<bool> Function(List<String> arguments) convertAudio;
+
+  /// A separate cancellable FFmpeg session for each Windows player.
+  final AudioAnalysisJobs<bool> Function() createFileDecoder;
 
   /// Whether the phone rings or a call is under way.
   final Future<bool> Function() callActive;
@@ -316,6 +322,10 @@ class PlaybackDependencies {
   static Future<AudioSession> _getAudioSession() => AudioSession.instance;
   static Future<bool> _convertAudio(List<String> arguments) async =>
       (await FFmpegExecution.arguments(arguments)).success;
+  static AudioAnalysisJobs<bool> _createFileDecoder() => AudioAnalysisJobs(
+    start: (args) => startPcmWindow(args, const Duration(seconds: 30)),
+    cancel: FFmpegExecution.cancel,
+  );
   static SongAnalysis _createSongAnalysis(LibraryDatabase library) =>
       SongAnalysis(library: library);
   static Future<Map<String, dynamic>> _readNetworkMetadata(String source) =>

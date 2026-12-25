@@ -1846,6 +1846,7 @@
   "@errorOperationFailed": {
     "description": "Error without any known reason"
   },
+  "errorNoPlayableAudio": "Tidak ada audio yang bisa diputar. Periksa file atau salin ulang.",
   "errorCancelled": "Tindakan ini dibatalkan.",
   "@errorCancelled": {
     "description": "Shown when an operation was cancelled before it finished"

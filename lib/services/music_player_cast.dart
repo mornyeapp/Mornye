@@ -42,7 +42,7 @@ class _MusicCast {
     unawaited(() async {
       final read = Object();
       try {
-        await handler._player.cancelPreparation();
+        await handler._cancelPreparation();
         await handler._serializeSourceChange(() async {
           if (_closed || generation != handler._playRequestGeneration) return;
           await handler._cancelTransitions();

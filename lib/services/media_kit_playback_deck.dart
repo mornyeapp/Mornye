@@ -251,6 +251,12 @@ class MediaKitSourceException implements Exception {
   String toString() => 'MediaKitSourceException: $message';
 }
 
+/// Windows opened a local file but could not read its audio. The player can
+/// try the bundled decoder without retrying device or network errors.
+class MediaKitFileException extends MediaKitSourceException {
+  const MediaKitFileException(super.message);
+}
+
 /// The Windows and Linux deck: one libmpv player through media_kit, with the
 /// equalizer as an mpv audio filter chain. [playbackSpeed] and
 /// [playbackPitch] apply through mpv's speed and the same chain (see
@@ -274,7 +280,15 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         if (!done ||
             _disposed ||
             _state != PlaybackDeckState.playing ||
-            _nextSource != null) {
+            _nextSource != null ||
+            _failure?.error is MediaKitFileException) {
+          return;
+        }
+        if (_waitingForAudio &&
+            _pendingLoad == null &&
+            _seekedTo == null &&
+            _engine.position == Duration.zero) {
+          _failSource(_noFrames);
           return;
         }
         _setState(PlaybackDeckState.completed);
@@ -284,10 +298,15 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         if (_disposed || value <= Duration.zero) return;
         _duration = value;
         _durations.add(value);
-        _finishLoad(null);
+        if (!_waitingForAudio) _finishLoad(null);
       }),
       _engine.sampleRate.listen((rate) {
-        if (_disposed || rate == _sampleRate) return;
+        if (_disposed || rate <= 0) return;
+        if (_waitingForAudio) {
+          _waitingForAudio = false;
+          _finishLoad(null);
+        }
+        if (rate == _sampleRate) return;
         _sampleRate = rate;
         // Band frequencies are limited to 45% of the rate.
         _equalizerChanged();
@@ -330,6 +349,9 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   }
 
   static const _loadTimeout = Duration(seconds: 20);
+  static const _noFrames = MediaKitFileException(
+    'File ended before the first audio frame',
+  );
 
   /// The decks not yet disposed, for [releaseOutputs].
   static final _live = <MediaKitPlaybackDeck>{};
@@ -385,7 +407,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   final _subscriptions = <StreamSubscription<dynamic>>[];
   PlaybackDeckState _state = PlaybackDeckState.stopped;
   AsyncError? _failure;
-  Completer<String?>? _pendingLoad;
+  Completer<MediaKitSourceException?>? _pendingLoad;
+  bool _waitingForAudio = false;
   Duration? _duration;
   Duration? _positionInterval;
   bool Function()? _positionWanted;
@@ -538,6 +561,10 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         if (_disposed || token != _token || revision != _nextRevision) return;
         _nextSource = null;
         _source = source;
+        // The native queue calls onStarted before it tries the decoder.
+        _waitingForAudio =
+            defaultTargetPlatform == TargetPlatform.windows &&
+            !const {'http', 'https'}.contains(Uri.tryParse(source)?.scheme);
         _seekedTo = null;
         _undecodable = false;
         _duration = null;
@@ -571,7 +598,16 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     var delayMs = _startPoll.inMilliseconds;
     while (watch.elapsed < _startPollTimeout) {
       if (_disposed || token != _token || revision != _nextRevision) return;
-      if (await _engine.getProperty('seeking') == 'no') break;
+      if (await _engine.getProperty('seeking') == 'no') {
+        // Equal sample rates need not produce a second event on a handoff.
+        if (_waitingForAudio &&
+            await _hasAudioRate() &&
+            token == _token &&
+            revision == _nextRevision) {
+          _waitingForAudio = false;
+        }
+        break;
+      }
       await Future<void>.delayed(Duration(milliseconds: delayMs));
       if (delayMs < 40) delayMs = math.min(40, delayMs * 2);
     }
@@ -741,20 +777,38 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       _log.w('mpv ${error.prefix}: ${error.text}');
       return;
     }
+    final unreadable =
+        _waitingForAudio &&
+        error.prefix == 'cplayer' &&
+        (error.text.startsWith('Failed to recognize file format') ||
+            error.text.startsWith('No video or audio streams selected'));
     if (_pendingLoad != null) {
-      _finishLoad('${error.prefix}: ${error.text}');
+      final message = '${error.prefix}: ${error.text}';
+      _finishLoad(
+        unreadable
+            ? MediaKitFileException(message)
+            : MediaKitSourceException(message),
+      );
       return;
     }
     if (_state == PlaybackDeckState.stopped) {
       _log.w('mpv ${error.prefix}: ${error.text}');
       return;
     }
-    final failure = MediaKitSourceException(error.text);
+    _failSource(
+      unreadable
+          ? MediaKitFileException(error.text)
+          : MediaKitSourceException(error.text),
+    );
+  }
+
+  void _failSource(MediaKitSourceException failure) {
+    _waitingForAudio = false;
     _failure = AsyncError(failure, StackTrace.current);
     _states.addError(failure, _failure!.stackTrace);
   }
 
-  void _finishLoad(String? error) {
+  void _finishLoad(MediaKitSourceException? error) {
     final pending = _pendingLoad;
     if (pending != null && !pending.isCompleted) pending.complete(error);
   }
@@ -1113,41 +1167,88 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     bool dapExclusive = false,
     int usbMaxSampleRate = 0,
     bool usbDitherHighPass = false,
-  }) => _load(path, requiresDsd: requiresDsd);
+  }) => _load(
+    path,
+    requiresDsd: requiresDsd,
+    waitForAudio: defaultTargetPlatform == TargetPlatform.windows,
+  );
 
-  Future<void> _load(String source, {bool requiresDsd = false}) async {
+  Future<bool> _hasAudioRate() async {
+    final rate = await _engine.getProperty('audio-params/samplerate');
+    return (int.tryParse(rate) ?? 0) > 0;
+  }
+
+  // A copied file can have a complete header (including the duration) but
+  // no audio frames. While paused, media_kit does not forward that EOF.
+  // The sample-rate event normally finishes the load before the first poll.
+  Future<MediaKitSourceException?> _waitForFileAudio(
+    Completer<MediaKitSourceException?> load,
+  ) async {
+    bool waiting() => identical(_pendingLoad, load) && !load.isCompleted;
+    while (waiting()) {
+      await load.future.timeout(
+        const Duration(milliseconds: 250),
+        onTimeout: () => null,
+      );
+      if (!waiting()) break;
+      final ended = await _engine.getProperty('eof-reached');
+      if (!waiting()) break;
+      final hasAudio = await _hasAudioRate();
+      if (!waiting()) break;
+      if (hasAudio) return null;
+      if (ended == 'yes' && _fallback == null) {
+        return _noFrames;
+      }
+    }
+    if (!load.isCompleted) return null;
+    return load.future;
+  }
+
+  Future<void> _load(
+    String source, {
+    bool requiresDsd = false,
+    bool waitForAudio = false,
+  }) async {
     await stop();
     // A fallback still reopening the previous source stops once it sees the
     // new token; it finishes first, so the two do not open at once.
     final fallback = _fallback;
     if (fallback != null) await fallback;
     final token = ++_token;
-    final loaded = Completer<String?>();
+    final loaded = Completer<MediaKitSourceException?>();
     _pendingLoad = loaded;
+    _waitingForAudio = waitForAudio;
     _failure = null;
     _duration = null;
     _releasedAt = null;
     _source = source;
     _seekedTo = null;
     _undecodable = false;
-    String? error;
+    MediaKitSourceException? error;
     try {
       // The output the player configured while the previous song played.
       await _applyExclusive();
+      if (_disposed || token != _token) return;
       await _engine.open(source);
-      error = await loaded.future.timeout(
+      final ready = waitForAudio ? _waitForFileAudio(loaded) : loaded.future;
+      error = await ready.timeout(
         _loadTimeout,
-        onTimeout: () => 'Timed out opening the source',
+        onTimeout: () => waitForAudio && _undecodable
+            ? const MediaKitFileException('Audio decoder unavailable')
+            : const MediaKitSourceException('Timed out opening the source'),
       );
     } finally {
-      if (identical(_pendingLoad, loaded)) _pendingLoad = null;
+      if (identical(_pendingLoad, loaded)) {
+        _pendingLoad = null;
+        _waitingForAudio = false;
+      }
     }
     if (_disposed || token != _token) return;
     if (error != null) {
       await _engine.stop();
       // libmpv converts DSD to PCM when its FFmpeg build has the decoder.
       if (requiresDsd) throw UsbDsdUnavailable();
-      throw MediaKitSourceException(error);
+      throw error;
     }
     if (_exclusive) {
       playbackExclusiveStatus.value = ExclusiveOutputStatus.active;
@@ -1185,6 +1286,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   @override
   Future<void> stop() async {
     _token++;
+    _waitingForAudio = false;
     await clearNextSource();
     _finishLoad(null);
     await _engine.stop();

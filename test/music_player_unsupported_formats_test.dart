@@ -3,14 +3,20 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/app_state_database.dart';
+import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/file_access_check.dart';
+import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/music_player_service.dart';
+import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/utils/user_facing_error.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/fake_mpv_engine.dart';
 import 'support/music_player_automix_harness.dart';
 import 'support/playback_library_rows.dart';
 
@@ -74,6 +80,7 @@ class _Player {
   _Player({
     required Future<bool> Function(List<String>) convert,
     required Directory copies,
+    void Function()? cancel,
     bool gapless = false,
     bool avPlayer = true,
     bool android = false,
@@ -82,6 +89,7 @@ class _Player {
   }) : this._(
          convert,
          copies,
+         cancel,
          gapless,
          avPlayer,
          android,
@@ -94,6 +102,7 @@ class _Player {
   _Player._(
     Future<bool> Function(List<String>) convert,
     Directory copies,
+    void Function()? cancel,
     bool gapless,
     bool avPlayer,
     bool android,
@@ -122,6 +131,13 @@ class _Player {
             conversions.add(arguments);
             return convert(arguments);
           },
+          createFileDecoder: () => AudioAnalysisJobs<bool>(
+            start: (arguments) async {
+              conversions.add(arguments);
+              return (id: 1, completed: convert(arguments));
+            },
+            cancel: (_) async => cancel?.call(),
+          ),
           playbackCopies: copies,
         ),
       ) {
@@ -191,6 +207,7 @@ void main() {
 
   Future<_Player> player({
     Future<bool> Function(List<String>) convert = _convert,
+    void Function()? cancel,
     bool gapless = false,
     bool avPlayer = true,
     bool android = false,
@@ -206,6 +223,7 @@ void main() {
     }
     final player = _Player(
       convert: convert,
+      cancel: cancel,
       copies: Directory('${folder.path}/copies'),
       gapless: gapless,
       avPlayer: avPlayer,
@@ -843,6 +861,230 @@ void main() {
       );
     },
   );
+
+  group('Windows local playback', () {
+    late FakeMpvEngine engine;
+    const unsupported = (
+      prefix: 'cplayer',
+      text: 'Failed to recognize file format.',
+    );
+
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      debugPlaybackEngineOverride = PlaybackEngine.mediaKit;
+      MediaKitPlaybackDeck.debugAvailableOverride = true;
+      engine = FakeMpvEngine()..openSampleRate = 48000;
+      MediaKitPlaybackDeck.debugEngineFactory = () => engine;
+    });
+
+    tearDown(() {
+      MediaKitPlaybackDeck.debugEngineFactory = null;
+      MediaKitPlaybackDeck.debugAvailableOverride = null;
+      debugPlaybackEngineOverride = null;
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    Future<bool> decode(List<String> args) async {
+      final header = Uint8List(42)..setRange(0, 4, 'fLaC'.codeUnits);
+      header[24] = 1;
+      await File(_output(args)).writeAsBytes(header);
+      engine.openError = null;
+      return true;
+    }
+
+    test(
+      'a copied song keeps its original source and retries only once',
+      () async {
+        final track = await song('コピー #1 100%.aac');
+        engine.openError = unsupported;
+        final p = await player(avPlayer: false, convert: decode);
+        await p.handler.setQueueAndPlay([track]);
+        final args = p.conversions.single;
+        expect(
+          args,
+          containsAllInOrder([
+            '-protocol_whitelist',
+            'file',
+            '-i',
+            track.source,
+          ]),
+        );
+        final copy = _output(args);
+        expect(engine.calls.where((c) => c.first == 'open'), [
+          ['open', track.source],
+          ['open', copy],
+        ]);
+        expect(p.handler.mediaItem.value?.extras?['source'], track.source);
+        expect(p.handler.playbackState.value.playing, isTrue);
+        expect(await File(track.source).readAsBytes(), [0]);
+        expect(p.missing, isEmpty);
+        expect(p.notices, isEmpty);
+      },
+    );
+
+    test('a replay reuses the copy only until the song changes', () async {
+      final track = await song('song.aac');
+      final next = await song('next.mp3');
+      final p = await player(avPlayer: false, convert: decode);
+      engine.openError = unsupported;
+      await p.handler.setQueueAndPlay([track, next]);
+      final copy = _output(p.conversions.single);
+      await p.handler.skipToNext();
+      await p.handler.skipToPrevious();
+      expect(engine.calls.where((c) => c.first == 'open').last, ['open', copy]);
+      expect(p.conversions, hasLength(1));
+
+      await p.handler.skipToNext();
+      await File(track.source).writeAsBytes([1, 2]);
+      await p.handler.skipToPrevious();
+      expect(engine.calls.where((c) => c.first == 'open').last, [
+        'open',
+        track.source,
+      ]);
+      expect(await File(copy).exists(), isFalse);
+      expect(p.handler.playbackState.value.playing, isTrue);
+    });
+
+    test(
+      'a rejected temporary copy is discarded without a retry loop',
+      () async {
+        final track = await song('bad.aac');
+        engine.openError = unsupported;
+        final p = await player(
+          avPlayer: false,
+          convert: (args) async {
+            await decode(args);
+            engine.openError = unsupported;
+            return true;
+          },
+        );
+        await p.handler.setQueueAndPlay([track]);
+        expect(engine.calls.where((c) => c.first == 'open'), hasLength(2));
+        expect(await File(_output(p.conversions.single)).exists(), isFalse);
+        expect(p.handler.mediaItem.value?.id, track.id);
+        expect(
+          p.handler.playbackState.value.errorMessage,
+          noPlayableAudioMessage,
+        );
+        expect(p.missing, isEmpty);
+      },
+    );
+
+    test(
+      'a header-only file can be replaced and played without rescanning',
+      () async {
+        final track = await song('incomplete.m4a');
+        engine.openSampleRate = null;
+        engine.properties['eof-reached'] = 'yes';
+        final p = await player(
+          avPlayer: false,
+          convert: (args) async {
+            final empty = Uint8List(42)..setRange(0, 4, 'fLaC'.codeUnits);
+            await File(_output(args)).writeAsBytes(empty);
+            return true;
+          },
+        );
+        await p.handler.setQueueAndPlay([track]);
+        expect(
+          p.handler.playbackState.value.errorMessage,
+          noPlayableAudioMessage,
+        );
+        expect(p.missing, isEmpty);
+        expect(await File(_output(p.conversions.single)).exists(), isFalse);
+        expect(engine.calls.where((c) => c.first == 'play'), isEmpty);
+        engine.openSampleRate = 48000;
+        engine.properties['eof-reached'] = 'no';
+        await File(track.source).writeAsBytes([1, 2]);
+        await p.handler.play();
+        expect(p.handler.playbackState.value.playing, isTrue);
+        expect(p.handler.playbackState.value.errorMessage, isNull);
+        expect(p.conversions, hasLength(1));
+      },
+    );
+
+    test('an empty file and an output failure never start FFmpeg', () async {
+      final empty = await song('empty.mp3');
+      await File(empty.source).writeAsBytes([]);
+      final p = await player(avPlayer: false);
+      engine.openError = unsupported;
+      await p.handler.setQueueAndPlay([empty]);
+      expect(
+        p.handler.playbackState.value.errorMessage,
+        noPlayableAudioMessage,
+      );
+      engine.openError = (prefix: 'ao', text: 'Audio output failed');
+      await p.handler.setQueueAndPlay([await song('valid.flac')]);
+      expect(
+        p.handler.playbackState.value.errorMessage,
+        contains('Audio output'),
+      );
+      expect(p.conversions, isEmpty);
+    });
+
+    test('a stream with an unsupported format is never copied', () async {
+      const track = PlayableMedia(
+        id: 'remote',
+        source: 'https://example.org/song.aac',
+        title: 'Song',
+        artist: 'Artist',
+      );
+      engine.openError = unsupported;
+      final p = await player(avPlayer: false);
+      await p.handler.setQueueAndPlay([track]);
+      expect(engine.calls.where((c) => c.first == 'open').single, [
+        'open',
+        track.source,
+      ]);
+      expect(
+        p.handler.playbackState.value.errorMessage,
+        isNot(noPlayableAudioMessage),
+      );
+      expect(p.conversions, isEmpty);
+    });
+
+    test('gapless recovers a rejected song without skipping it', () async {
+      engine.openDuration = const Duration(seconds: 10);
+      final track = await song('second.aac');
+      final p = await player(avPlayer: false, gapless: true, convert: decode);
+      await p.handler.setQueueAndPlay([await song('first.flac'), track]);
+      engine.position = const Duration(seconds: 2);
+      await waitUntil(() => engine.queuedSource == track.source);
+      engine.openError = unsupported;
+      await engine.advance(started: false);
+      engine.errorEvents.add(unsupported);
+      await waitUntil(
+        () => engine.calls.where((c) => c.first == 'play').length == 2,
+      );
+      expect(p.handler.mediaItem.value?.id, track.id);
+      expect(engine.calls.where((c) => c.first == 'open').last, [
+        'open',
+        _output(p.conversions.single),
+      ]);
+      expect(p.handler.playbackState.value.errorMessage, isNull);
+    });
+
+    test('Next cancels the decoder before the next song starts', () async {
+      final blocked = Completer<bool>();
+      final p = await player(
+        avPlayer: false,
+        convert: (_) => blocked.future,
+        cancel: () {
+          engine.openError = null;
+          blocked.complete(false);
+        },
+      );
+      engine.openError = unsupported;
+      final next = await song('next.flac');
+      final first = p.handler.setQueueAndPlay([await song('copied.aac'), next]);
+      await waitUntil(() => p.conversions.isNotEmpty);
+      await p.handler.skipToNext();
+      await first;
+      expect(blocked.isCompleted, isTrue);
+      expect(p.handler.mediaItem.value?.id, next.id);
+      expect(p.handler.playbackState.value.playing, isTrue);
+      expect(engine.calls.where((c) => c.first == 'play'), hasLength(1));
+    }, timeout: const Timeout(Duration(seconds: 5)));
+  });
 
   test('gapless playback prepares the next song from its copy', () async {
     final flac = await song('one.flac');

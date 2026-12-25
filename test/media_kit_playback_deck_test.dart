@@ -58,7 +58,100 @@ void main() {
     );
     expect(await deck.getDuration(), const Duration(seconds: 90));
     expect(durations, [const Duration(seconds: 90)]);
-    expect(engine.calls, isNot(contains(['play'])));
+    expect(engine.calls.where((c) => c.first == 'play'), isEmpty);
+  });
+
+  group('Windows file preparation', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.windows);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('a duration without audio at EOF is not a playable file', () async {
+      engine.properties['eof-reached'] = 'yes';
+      await expectLater(
+        deck.setFileSource(r'\\?\C:\Music\Song #1.m4a'),
+        throwsA(isA<MediaKitFileException>()),
+      );
+      expect(engine.calls.where((c) => c.first == 'play'), isEmpty);
+      expect(deck.state, PlaybackDeckState.stopped);
+    }, timeout: const Timeout(Duration(seconds: 3)));
+
+    test('the new file needs its own audio even at the same rate', () async {
+      engine.openSampleRate = 48000;
+      await deck.setFileSource('/first.flac');
+      engine.openSampleRate = null;
+      var ready = false;
+      final load = deck.setFileSource('/second.flac').then((_) => ready = true);
+      await Future<void>.delayed(Duration.zero);
+      expect(ready, isFalse);
+      engine.sampleRateEvents.add(48000);
+      await load;
+      expect(ready, isTrue);
+    });
+
+    test('audio can start before its duration is known', () async {
+      engine.openDuration = null;
+      engine.openSampleRate = 44100;
+      await deck.setFileSource('/copied.aac');
+      expect(await deck.getDuration(), isNull);
+      await deck.resume();
+      expect(deck.state, PlaybackDeckState.playing);
+    }, timeout: const Timeout(Duration(seconds: 3)));
+
+    test(
+      'a missing sample-rate event falls back to the active decoder',
+      () async {
+        engine.properties['audio-params/samplerate'] = '48000';
+        await deck.setFileSource('/copied.flac');
+        await deck.resume();
+        expect(deck.state, PlaybackDeckState.playing);
+      },
+      timeout: const Timeout(Duration(seconds: 3)),
+    );
+
+    test('cancelling a file check leaves streams on their own path', () async {
+      final load = deck.setFileSource('/slow.flac');
+      await Future<void>.delayed(Duration.zero);
+      await deck.cancelPreparation();
+      await load;
+      await deck.setNetworkSource('https://example.org/song');
+      await deck.resume();
+      expect(deck.state, PlaybackDeckState.playing);
+    });
+
+    test('output failures do not request a file conversion', () async {
+      engine.openError = (
+        prefix: 'cplayer',
+        text: 'Could not open/initialize audio device -> no sound.',
+      );
+      await expectLater(
+        deck.setFileSource('/song.flac'),
+        throwsA(
+          allOf(
+            isA<MediaKitSourceException>(),
+            isNot(isA<MediaKitFileException>()),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'a gapless file ending before any audio reports a file error',
+      () async {
+        final errors = <Object>[];
+        final completed = <bool>[];
+        deck.onPlayerStateChanged.listen((_) {}, onError: errors.add);
+        deck.onPlayerComplete.listen((_) => completed.add(true));
+        engine.openSampleRate = 48000;
+        await deck.setFileSource('/first.flac');
+        await deck.resume();
+        await deck.queueNextSource('/second.flac', volume: 1, onStarted: () {});
+        await engine.advance(started: false);
+        engine.completedEvents.add(true);
+        await Future<void>.delayed(Duration.zero);
+        expect(errors.single, isA<MediaKitFileException>());
+        expect(completed, isEmpty);
+      },
+    );
   });
 
   test('transport changes the reported state', () async {
@@ -958,6 +1051,7 @@ void main() {
     group('on Windows', () {
       setUp(() {
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        engine.openSampleRate = 48000;
         MediaKitPlaybackDeck.debugResetRefusedOutput();
         playbackOutputDevice.value = 'bluetooth';
       });

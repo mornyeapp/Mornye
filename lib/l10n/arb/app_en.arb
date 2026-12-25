@@ -2737,6 +2737,10 @@
   "@errorOperationFailed": {
     "description": "Error without any known reason"
   },
+  "errorNoPlayableAudio": "No playable audio found. Check the file or copy it again.",
+  "@errorNoPlayableAudio": {
+    "description": "A local song cannot be decoded, for example after an incomplete file transfer"
+  },
   "errorCancelled": "The operation was cancelled.",
   "@errorCancelled": {
     "description": "Shown when an operation was cancelled before it finished"

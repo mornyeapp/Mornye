@@ -193,11 +193,77 @@ void main() {
       expect(await stale.exists(), isFalse);
     });
 
+    final binary = Platform.isWindows ? 'ffmpeg.exe' : 'ffmpeg';
     final ffmpeg = Platform.environment['PATH']
-        ?.split(':')
-        .map((path) => File('$path/ffmpeg'))
+        ?.split(Platform.isWindows ? ';' : ':')
+        .map((path) => File('$path/$binary'))
         .where((file) => file.existsSync())
         .firstOrNull;
+
+    test(
+      'Windows recovery decodes raw E-AC-3 and rejects a capped copy',
+      () async {
+        final input = '${folder.path}/コピー #1 100%.eac3';
+        final made = await Process.run(ffmpeg!.path, [
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'anullsrc=r=48000:cl=stereo',
+          '-t',
+          '1',
+          '-c:a',
+          'eac3',
+          input,
+        ]);
+        expect(made.exitCode, 0, reason: '${made.stderr}');
+        final original = await File(input).readAsBytes();
+        final directory = Directory('${folder.path}/copies');
+        for (final limit in [1024, 1024 * 1024]) {
+          final copies = AvPlayerCopies(
+            run: (arguments) async {
+              expect(arguments, containsAllInOrder(['-fs', '$limit']));
+              return (await Process.run(ffmpeg.path, arguments)).exitCode == 0;
+            },
+            localFilesOnly: true,
+            maxBytes: limit,
+            isDisposed: () => false,
+            isPinned: (_) => false,
+            directory: directory,
+          );
+          addTearDown(copies.dispose);
+          final copy = await copies.resolve(
+            input,
+            input,
+            format: avPlayerFormat(name: input),
+          );
+          if (limit == 1024) {
+            expect(copy, isNull);
+            expect(directory.listSync(), isEmpty);
+          } else {
+            expect(copy, isNotNull);
+            final decoded = await Process.run(ffmpeg.path, [
+              '-v',
+              'error',
+              '-i',
+              copy!,
+              '-f',
+              's16le',
+              '-',
+            ], stdoutEncoding: null);
+            expect(decoded.exitCode, 0, reason: '${decoded.stderr}');
+            expect(
+              decoded.stdout,
+              hasLength(greaterThanOrEqualTo(48000 * 2 * 2)),
+            );
+          }
+          expect(await File(input).readAsBytes(), original);
+        }
+      },
+      skip: ffmpeg == null ? 'ffmpeg is not installed' : false,
+    );
+
     test('the arguments convert WavPack to FLAC with small blocks', () async {
       final input = '${folder.path}/in.wv';
       final made = await Process.run(ffmpeg!.path, [
