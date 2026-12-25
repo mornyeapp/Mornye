@@ -266,6 +266,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         scrollController: scrollController,
         isSelectionMode: showsSelectionBar,
         onExitSelectionMode: exitSelectionMode,
+        rowsHoldPlayer: true,
         appBar: buildAlbumHeader(
           context,
           tracks,

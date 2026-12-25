@@ -18,7 +18,11 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_hero/album_carousel.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/utils/album_track_metadata.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -827,6 +831,13 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
         child: Builder(builder: _buildPage),
       );
     }
+    if (materialPhoneLayout(context)) {
+      final image = _headerImageUrl ?? widget.headerImageUrl ?? widget.coverUrl;
+      return CollectionTint(
+        source: image == null || image.isEmpty ? null : image,
+        child: Builder(builder: _buildPage),
+      );
+    }
     return _buildPage(context);
   }
 
@@ -841,6 +852,19 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
 
     final hasDiscography =
         !_isLoadingDiscography && _error == null && albums.isNotEmpty;
+    // An upright phone leads with the albums, as the Library's artist page.
+    final albumsFirst = collectionHeroLayout(context);
+    Widget albumShelf() => _ArtistShelfSliver(
+      key: const ValueKey('artist-albums'),
+      builder: (context, ready) => _buildAlbumSection(
+        context,
+        context.l10n.artistAlbums,
+        albumsOnly,
+        colorScheme,
+        showTiles: ready,
+        listing: _bucket(() => _albumsOnlyBucket),
+      ),
+    );
 
     if (isSelectionMode || _selectionOverlay.isVisible) {
       final bottomPadding = MediaQuery.paddingOf(context).bottom;
@@ -861,6 +885,10 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
         }
       },
       child: Scaffold(
+        // [CollectionTint] paints a phone's page.
+        backgroundColor: materialPhoneLayout(context)
+            ? Colors.transparent
+            : null,
         body: Stack(
           children: [
             NotificationListener<ScrollNotification>(
@@ -934,6 +962,19 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                   ),
                                 ),
                               ),
+                            if (albumsFirst && albumsOnly.isNotEmpty)
+                              // Ticks to select albums are on the shelf.
+                              isSelectionMode
+                                  ? albumShelf()
+                                  : SliverToBoxAdapter(
+                                      key: const ValueKey(
+                                        'artist-album-carousel',
+                                      ),
+                                      child: _buildAlbumCarousel(
+                                        context,
+                                        albumsOnly,
+                                      ),
+                                    ),
                             if (isDesktopPlatform && context.isMornye)
                               if (albums.isNotEmpty ||
                                   (_topTracks?.isNotEmpty ?? false))
@@ -986,18 +1027,8 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                       _releases ?? const <ArtistAlbum>[],
                                 ),
                               ),
-                            if (albumsOnly.isNotEmpty)
-                              _ArtistShelfSliver(
-                                key: const ValueKey('artist-albums'),
-                                builder: (context, ready) => _buildAlbumSection(
-                                  context,
-                                  context.l10n.artistAlbums,
-                                  albumsOnly,
-                                  colorScheme,
-                                  showTiles: ready,
-                                  listing: _bucket(() => _albumsOnlyBucket),
-                                ),
-                              ),
+                            if (!albumsFirst && albumsOnly.isNotEmpty)
+                              albumShelf(),
                             if (singles.isNotEmpty)
                               _ArtistShelfSliver(
                                 key: const ValueKey('artist-singles'),

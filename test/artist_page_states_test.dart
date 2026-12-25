@@ -56,6 +56,7 @@ Future<void> _pumpArtist(
   List<Override> overrides = const [],
   Future<Object?> Function(MethodCall)? backend,
   Size size = const Size(430, 932),
+  double textScale = 1,
 }) async {
   SharedPreferences.setMockInitialValues({});
   await tester.binding.setSurfaceSize(size);
@@ -76,6 +77,10 @@ Future<void> _pumpArtist(
         theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          minScaleFactor: textScale,
+          child: child!,
+        ),
         home: ArtistScreen(
           artistId: artistId,
           artistName: 'Example Artist',
@@ -334,6 +339,30 @@ void main() {
         find.text('This source has no albums or songs by this artist.'),
         findsOneWidget,
       );
+      await _disposeArtist(tester);
+    });
+
+    testWidgets('five popular songs have room for large text '
+        '(Mornye=$mornye)', (tester) async {
+      await _pumpArtist(
+        tester,
+        mornye: mornye,
+        artistId: 'large-text-$mornye',
+        textScale: 2,
+        size: const Size(430, 1600),
+        albums: const [_album],
+        topTracks: [
+          for (var i = 0; i < 5; i++)
+            Track(
+              id: 'large-$i',
+              name: 'Popular $i',
+              artistName: 'Example Artist',
+              albumName: 'Example Album',
+              duration: 180,
+            ),
+        ],
+      );
+      expect(find.text('Popular 4'), findsOneWidget);
       await _disposeArtist(tester);
     });
 

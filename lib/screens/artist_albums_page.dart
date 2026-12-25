@@ -294,6 +294,25 @@ class _ArtistAlbumTypeBadge extends StatelessWidget {
   );
 }
 
+/// The line under an album's name: its year with its type or song count.
+String _albumDetails(
+  BuildContext context,
+  ArtistAlbum album, {
+  bool showType = false,
+}) {
+  final date = album.releaseDate;
+  final year = date.length >= 4 ? date.substring(0, 4) : date;
+  return [
+    if (year.isNotEmpty) year,
+    if (showType)
+      album.albumType == 'ep'
+          ? context.l10n.releaseTypeEp
+          : context.l10n.releaseTypeSingle
+    else if (album.totalTracks > 0)
+      context.l10n.tracksCount(album.totalTracks),
+  ].join(' · ');
+}
+
 class _ArtistAlbumCaption extends StatelessWidget {
   const _ArtistAlbumCaption({required this.album, this.showType = false});
 
@@ -305,8 +324,6 @@ class _ArtistAlbumCaption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final date = album.releaseDate;
-    final year = date.length >= 4 ? date.substring(0, 4) : date;
     final material = _isMaterialPhone(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -324,15 +341,7 @@ class _ArtistAlbumCaption extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          [
-            if (year.isNotEmpty) year,
-            if (material && showType)
-              album.albumType == 'ep'
-                  ? context.l10n.releaseTypeEp
-                  : context.l10n.releaseTypeSingle
-            else if (album.totalTracks > 0)
-              context.l10n.tracksCount(album.totalTracks),
-          ].join(' · '),
+          _albumDetails(context, album, showType: material && showType),
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),

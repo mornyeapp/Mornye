@@ -13,6 +13,7 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show FloatingChrome, FloatingChromeFrame;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/motion/eased_place.dart';
+import 'package:mornye/widgets/row_player.dart' show RowPlayer;
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -266,12 +267,23 @@ class _PlacedSnackBarState extends State<_PlacedSnackBar> {
   Widget build(BuildContext context) => materialRefreshedLayout(context)
       ? EasedPlace(
           riseFrom: 16,
+          drop: _cardRoom,
+          dropChanges: RowPlayer.instance.clearance,
           child: _abovePlayer(
             context,
             _moving(context, _overPane(context, _asBoard(context))),
           ),
         )
       : widget.shown;
+
+  /// While a song row holds the player, the message stands in the place its
+  /// floating card left.
+  double _cardRoom() {
+    final player = RowPlayer.instance;
+    return !_inSheet && player.docksIn(_scaffold) ? player.clearedHeight : 0;
+  }
+
+  late final _scaffold = context.findAncestorStateOfType<ScaffoldState>();
 
   /// Rises into place and fades away. A board taken over from another
   /// message is there already.

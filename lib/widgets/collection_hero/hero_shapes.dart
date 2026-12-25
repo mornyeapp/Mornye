@@ -1,0 +1,114 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:mornye/screens/onboarding/onboarding_motion.dart';
+
+const int _count = 360;
+const double _fullTurn = math.pi * 2;
+
+final List<Offset> _ring = [
+  for (var i = 0; i < _count; i++)
+    Offset(math.sin(i / _count * _fullTurn), -math.cos(i / _count * _fullTurn)),
+];
+
+/// A square picture's outline on its way to a soft shape, with room cut out
+/// for the button in its corner.
+///
+/// [half] is half the picture's side, [top] and [bottom] the corner radii of
+/// its upper and lower edge. [melt] goes from the square at 0 to [shape] at
+/// 1, which is turned by [turn]. [bite] is a circle around the button, whose
+/// edges the outline rounds.
+Path heroOutline({
+  required Offset center,
+  required double half,
+  double top = 0,
+  double bottom = 0,
+  double melt = 0,
+  List<double> shape = const [],
+  double turn = 0,
+  Offset biteCenter = Offset.zero,
+  double biteRadius = 0,
+}) {
+  final radii = List<double>.filled(_count, 0);
+  final topRadius = math.min(top, half);
+  final bottomRadius = math.min(bottom, half);
+  final shift = shape.isEmpty
+      ? 0.0
+      : (-turn / _fullTurn * shape.length) % shape.length;
+  for (var i = 0; i < _count; i++) {
+    var radius = 0.0;
+    if (melt < 1) {
+      radius = _squareRadius(
+        _ring[i],
+        half,
+        _ring[i].dy < 0 ? topRadius : bottomRadius,
+      );
+    }
+    if (melt > 0 && shape.isNotEmpty) {
+      final at = (i / _count * shape.length + shift) % shape.length;
+      final from = at.floor();
+      final soft =
+          mix(
+            shape[from % shape.length],
+            shape[(from + 1) % shape.length],
+            at - from,
+          ) *
+          half;
+      radius = mix(radius, soft, math.min(1, melt));
+    }
+    radii[i] = radius;
+  }
+  if (biteRadius > 1) _bite(radii, biteCenter - center, biteRadius);
+  final path = Path()
+    ..moveTo(
+      center.dx + _ring[0].dx * radii[0],
+      center.dy + _ring[0].dy * radii[0],
+    );
+  for (var i = 1; i < _count; i++) {
+    path.lineTo(
+      center.dx + _ring[i].dx * radii[i],
+      center.dy + _ring[i].dy * radii[i],
+    );
+  }
+  return path..close();
+}
+
+/// How far a rounded square reaches along [toward].
+double _squareRadius(Offset toward, double half, double corner) {
+  final ax = toward.dx.abs();
+  final ay = toward.dy.abs();
+  final edge = half / math.max(ax, ay);
+  final flat = half - corner;
+  if (corner <= 0 || ax * edge <= flat || ay * edge <= flat) return edge;
+  final along = flat * (ax + ay);
+  return along +
+      math.sqrt(math.max(0, along * along - 2 * flat * flat + corner * corner));
+}
+
+void _bite(List<double> radii, Offset at, double size) {
+  final away = at.distanceSquared;
+  final cut = List<double>.filled(_count, 0);
+  var any = false;
+  for (var i = 0; i < _count; i++) {
+    final along = at.dx * _ring[i].dx + at.dy * _ring[i].dy;
+    final side = away - along * along;
+    if (along <= 0 || side >= size * size) continue;
+    final reach = math.max(0.0, along - math.sqrt(size * size - side));
+    if (reach >= radii[i]) continue;
+    cut[i] = radii[i] - reach;
+    any = true;
+  }
+  if (!any) return;
+  // Averaged over its neighbours, so the cut meets the edge in a curve.
+  const span = 5;
+  for (var i = 0; i < _count; i++) {
+    var sum = 0.0;
+    var weight = 0;
+    for (var j = -span; j <= span; j++) {
+      final part = span + 1 - j.abs();
+      sum += cut[(i + j + _count) % _count] * part;
+      weight += part;
+    }
+    radii[i] -= sum / weight;
+  }
+}

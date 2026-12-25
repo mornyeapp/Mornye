@@ -16,6 +16,7 @@ import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
+import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 export 'package:mornye/widgets/settings_group.dart'
@@ -640,18 +641,29 @@ class TrackCard extends StatelessWidget {
             child: row,
           );
     if (material) {
+      final inset = cardMargin.resolve(textDirection);
       // The card keeps its connected-group corners; a clip inside the
       // margin rounds the current row's ends into a pill, ripple included.
-      return swipe(
+      final row = swipe(
         DesktopContextMenuRegion(
           onContextMenu: onContextMenu,
           child: morph(
             card,
             from: RoundedRectangleBorder(borderRadius: borderRadius),
             to: const StadiumBorder(),
-            inset: cardMargin.resolve(textDirection),
+            inset: inset,
           ),
         ),
+      );
+      final holdsPlayer = RowPlayerScope.maybeOf(context);
+      if (holdsPlayer == null) return row;
+      return RowPlayerSlot(
+        active: isCurrent && holdsPlayer,
+        margin: inset,
+        restColor: settingsGroupColor(context),
+        restRadius: borderRadius,
+        onLongPress: onLongPress,
+        child: row,
       );
     }
     // A numbered list's last line closes it from the number's edge.

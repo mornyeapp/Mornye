@@ -150,6 +150,8 @@ void main() {
       await open(
         tester,
         mornye: mornye,
+        // A Material phone has its albums in a carousel instead.
+        size: mornye ? const Size(430, 900) : const Size(800, 1280),
         albums: const [
           ArtistAlbum(
             id: 'long',
@@ -187,7 +189,9 @@ void main() {
           album(0, 'single'),
         ],
       );
-      final albums = find.byKey(const ValueKey('artist-albums'));
+      final albums = find.byKey(
+        ValueKey(mornye ? 'artist-albums' : 'artist-album-carousel'),
+      );
       await tester.scrollUntilVisible(
         albums,
         200,
@@ -228,7 +232,7 @@ void main() {
       albums: [for (var i = 0; i < 2; i++) album(i, 'album')],
     );
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('artist-albums')),
+      find.byKey(const ValueKey('artist-album-carousel')),
       200,
       scrollable: find.byType(Scrollable).first,
     );

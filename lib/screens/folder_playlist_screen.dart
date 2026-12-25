@@ -267,6 +267,7 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
       scrollController: _scroll,
       isSelectionMode: false,
       onExitSelectionMode: () {},
+      rowsHoldPlayer: true,
       appBar: header,
       slivers: fadeLoadedState(
         context,

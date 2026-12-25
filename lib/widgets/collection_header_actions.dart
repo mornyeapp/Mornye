@@ -11,6 +11,8 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
@@ -115,9 +117,28 @@ class CollectionHeaderActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = tracks.isNotEmpty;
     final mornye = context.isMornye;
+    final place = HeroScope.placeOf(context);
+    if (place == HeroPlace.corner) {
+      return HeroMainButton(
+        icon: downloadIcon,
+        label: context.l10n.downloadAllCount(tracks.length),
+        onPressed: enabled ? onDownloadAll : null,
+      );
+    }
     final love = Consumer(
       builder: (context, ref, _) {
         final allLoved = ref.watch(_allLoved(tracks));
+        if (place == HeroPlace.row) {
+          return HeroRowButton(
+            icon: allLoved ? Icons.favorite : Icons.favorite_border,
+            selected: allLoved,
+            iconColor: allLoved ? Theme.of(context).colorScheme.error : null,
+            label: allLoved
+                ? context.l10n.trackOptionRemoveFromLoved
+                : context.l10n.tooltipLoveAll,
+            onPressed: enabled ? onLoveAll : null,
+          );
+        }
         return HeaderCircleButton(
           icon: allLoved ? Icons.favorite : Icons.favorite_border,
           selected: allLoved,
@@ -130,6 +151,18 @@ class CollectionHeaderActions extends StatelessWidget {
         );
       },
     );
+    if (place == HeroPlace.row) {
+      return HeroActionRow(
+        children: [
+          HeroRowButton(
+            icon: addToPlaylistIcon,
+            label: context.l10n.tooltipAddToPlaylist,
+            onPressed: enabled ? onAddToPlaylist : null,
+          ),
+          love,
+        ],
+      );
+    }
     final download = HeaderFilledButton(
       icon: mornye ? CupertinoIcons.arrow_down_circle_fill : downloadIcon,
       tonal: tonalDownload,

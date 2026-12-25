@@ -2,11 +2,13 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/page_ground.dart';
 
 /// The fill of the phone's floating chrome: `surfaceContainerHigh`, frosted
 /// over a blur of the page, opaque without the blur.
@@ -51,10 +53,21 @@ class FloatingChromeSurface extends StatelessWidget {
 /// which fades into its colour under them so they stay legible. The faded
 /// page between the shapes takes no taps.
 class FloatingChrome extends StatelessWidget {
-  const FloatingChrome({super.key, this.blur = false, required this.child});
+  const FloatingChrome({
+    super.key,
+    this.blur = false,
+    this.clearance,
+    this.clearedHeight,
+    required this.child,
+  });
 
   /// Whether the shapes frost the page behind them.
   final bool blur;
+
+  /// Tells when [clearedHeight] changes: the height at the top that a hidden
+  /// shape leaves to the page, which shows and takes taps there.
+  final Listenable? clearance;
+  final double Function()? clearedHeight;
 
   /// The gap under the lowest shape, above the system gesture area.
   static const double bottomMargin = 8;
@@ -69,19 +82,25 @@ class FloatingChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MetaData(
+    final chrome = MetaData(
       behavior: HitTestBehavior.opaque,
-      child: CustomPaint(
-        painter: _ChromeScrimPainter(
-          color: Theme.of(context).colorScheme.surface,
-          // Solid from the top shape's middle down, so no page shows
-          // between the shapes.
-          fadeHeight: gap + FloatingNavigationBar.height / 2,
-          // Frosted shapes need the page behind them, so it only dims
-          // there and turns solid under the last shape.
-          solidTail: blur
-              ? MediaQuery.paddingOf(context).bottom + bottomMargin
-              : null,
+      child: PageGroundBuilder(
+        surface: Theme.of(context).colorScheme.surface,
+        builder: (context, ground, child) => CustomPaint(
+          painter: _ChromeScrimPainter(
+            clearance: clearance,
+            clearedHeight: clearedHeight,
+            color: ground,
+            // Solid from the top shape's middle down, so no page shows
+            // between the shapes.
+            fadeHeight: gap + FloatingNavigationBar.height / 2,
+            // Frosted shapes need the page behind them, so it only dims
+            // there and turns solid under the last shape.
+            solidTail: blur
+                ? MediaQuery.paddingOf(context).bottom + bottomMargin
+                : null,
+          ),
+          child: child,
         ),
         child: BackdropGroup(
           child: SafeArea(
@@ -94,7 +113,38 @@ class FloatingChrome extends StatelessWidget {
         ),
       ),
     );
+    final cleared = clearedHeight;
+    return cleared == null
+        ? chrome
+        : _ClearedHitTest(cleared: cleared, child: chrome);
   }
+}
+
+/// Lets taps through to the page above the shapes still showing.
+class _ClearedHitTest extends SingleChildRenderObjectWidget {
+  const _ClearedHitTest({required this.cleared, super.child});
+
+  final double Function() cleared;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderClearedHitTest(cleared);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderClearedHitTest renderObject,
+  ) => renderObject.cleared = cleared;
+}
+
+class _RenderClearedHitTest extends RenderProxyBox {
+  _RenderClearedHitTest(this.cleared);
+
+  double Function() cleared;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      position.dy >= cleared() && super.hitTest(result, position: position);
 }
 
 /// Where the shell's floating chrome sits across the window, so a message
@@ -131,7 +181,12 @@ class _ChromeScrimPainter extends CustomPainter {
     required this.color,
     required this.fadeHeight,
     this.solidTail,
-  });
+    Listenable? clearance,
+    this.clearedHeight,
+  }) : super(repaint: clearance);
+
+  /// Where the fade starts from the top, asked at each paint.
+  final double Function()? clearedHeight;
 
   final Color color;
   final double fadeHeight;
@@ -144,10 +199,12 @@ class _ChromeScrimPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final rect = Offset.zero & size;
+    final top = clearedHeight?.call() ?? 0;
+    final height = size.height - top;
+    if (size.isEmpty || height <= 0) return;
+    final rect = Rect.fromLTWH(0, top, size.width, height);
     if (solidTail case final tail?) {
-      final foot = (1 - tail / size.height).clamp(0.0, 1.0);
+      final foot = (1 - tail / height).clamp(0.0, 1.0);
       final paint = Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
@@ -162,7 +219,7 @@ class _ChromeScrimPainter extends CustomPainter {
       canvas.drawRect(rect, paint);
       return;
     }
-    final fraction = (fadeHeight / size.height).clamp(0.0, 1.0);
+    final fraction = (fadeHeight / height).clamp(0.0, 1.0);
     final paint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,

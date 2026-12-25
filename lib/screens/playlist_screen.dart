@@ -8,6 +8,7 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/collection_find.dart';
 import 'package:mornye/widgets/collection_header_actions.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
@@ -333,6 +334,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
           scrollController: scrollController,
           isSelectionMode: isSelectionMode,
           onExitSelectionMode: exitSelectionMode,
+          rowsHoldPlayer: true,
           selectionBarBuilder: isSelectionMode
               ? _selectionBarBuilder(context, colorScheme, ids)
               : null,
@@ -461,6 +463,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
           : coverImage,
       paletteSource: _coverUrl,
       blurAndScrimBackground: !hasMotion && _coverUrl != null,
+      hero: HeroPictureKind.cover,
       coverBuilder: hasMotion
           ? null
           : (context, coverSize) => _coverUrl != null

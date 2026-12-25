@@ -1,13 +1,20 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
+import 'package:mornye/widgets/page_ground.dart';
+import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 
 typedef CollectionSelectionBarBuilder = Widget Function(double bottomPadding);
@@ -108,6 +115,98 @@ class _CollectionScrollViewState extends State<CollectionScrollView> {
   }
 }
 
+/// The heading of one section of a phone page, such as an artist's Albums or
+/// Songs. With [onShowAll] a chevron follows it and opens the whole list.
+class CollectionSectionTitle extends StatelessWidget {
+  const CollectionSectionTitle(this.title, {super.key, this.onShowAll});
+
+  final String title;
+  final VoidCallback? onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final showAll = onShowAll;
+    final label = Text(
+      title,
+      style: theme.textTheme.titleLarge?.copyWith(
+        color: theme.colorScheme.onSurface,
+        fontWeight: FontWeight.bold,
+      ),
+    );
+    // Both kinds are a 48 dp row, so a chevron coming later moves nothing.
+    Widget row = SizedBox(
+      height: math.max(48, MediaQuery.textScalerOf(context).scale(28)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 2,
+        children: [
+          Flexible(child: label),
+          if (showAll != null)
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 24,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+        ],
+      ),
+    );
+    row = showAll == null
+        ? Semantics(header: true, child: row)
+        : Semantics(
+            button: true,
+            label: context.l10n.searchShowAllCategory(title),
+            onTap: showAll,
+            excludeSemantics: true,
+            child: PhonePressGive(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: showAll,
+                child: row,
+              ),
+            ),
+          );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Align(alignment: AlignmentDirectional.centerStart, child: row),
+    );
+  }
+}
+
+/// Gives a whole page the colours of the cover it opens with. The page's
+/// background moves to them; the controls take them in one step.
+class CollectionTint extends StatelessWidget {
+  const CollectionTint({
+    super.key,
+    required this.source,
+    this.previewSource,
+    required this.child,
+  });
+
+  /// The cover, as a link or a file; the app's own colours without one.
+  final String? source;
+
+  /// The small copy of the cover the page was opened from.
+  final String? previewSource;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PlayerArtworkTheme(
+    artUri: source,
+    previewUri: previewSource,
+    fadesSurfaceOnly: true,
+    child: Builder(
+      builder: (context) {
+        final surface = Theme.of(context).colorScheme.surface;
+        return PageGround(
+          color: surface,
+          child: PlayerArtworkSurface(surface: surface, child: child),
+        );
+      },
+    ),
+  );
+}
+
 /// Shared shell for every track-collection screen: album, playlist, local
 /// album, downloaded album and library folders.
 ///
@@ -127,7 +226,12 @@ class CollectionScaffold extends StatefulWidget {
     this.bottomInset,
     this.selectionBarBuilder,
     this.backgroundColor,
+    this.rowsHoldPlayer = false,
   });
+
+  /// On a phone the row of the song that plays is its player
+  /// ([RowPlayerScope]), as in an album, a playlist and an artist's songs.
+  final bool rowsHoldPlayer;
 
   final ScrollController scrollController;
   final bool isSelectionMode;
@@ -195,7 +299,9 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
       height: height,
     );
 
-    final page = PopScope(
+    final header = widget.appBar;
+    final tinted = header is AlbumDetailHeader && header.tintsPage(context);
+    Widget page = PopScope(
       canPop: !widget.isSelectionMode,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && widget.isSelectionMode) {
@@ -203,7 +309,7 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
         }
       },
       child: Scaffold(
-        backgroundColor: widget.backgroundColor,
+        backgroundColor: tinted ? Colors.transparent : widget.backgroundColor,
         body: () {
           final scrollView = CollectionScrollView(
             controller: widget.scrollController,
@@ -232,6 +338,9 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
         }(),
       ),
     );
+    if (widget.rowsHoldPlayer) {
+      page = RowPlayerScope(enabled: !widget.isSelectionMode, child: page);
+    }
 
     // Keep the same page and scroll view when only the inset changes.
     return Builder(
@@ -246,7 +355,12 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
             (_) => _syncSelectionOverlay(bar),
           );
         }
-        return page;
+        if (!tinted) return page;
+        return CollectionTint(
+          source: header.paletteSource,
+          previewSource: header.previewSource,
+          child: page,
+        );
       },
     );
   }

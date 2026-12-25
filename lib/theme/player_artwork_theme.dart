@@ -36,6 +36,7 @@ class PlayerArtworkTheme extends StatefulWidget {
     super.key,
     required this.artUri,
     required this.child,
+    this.previewUri,
     this.fadesSurfaceOnly = false,
     this.background = _surfaceOf,
     this.animates = true,
@@ -44,6 +45,10 @@ class PlayerArtworkTheme extends StatefulWidget {
   /// The track's artwork, in any form `PlayerArtwork` shows: an HTTP(S)
   /// URL, a file URI or an absolute local path.
   final String? artUri;
+
+  /// A smaller copy of the artwork that was already on screen. Its scheme, if
+  /// known, stands in until [artUri]'s is there, and stays if that one fails.
+  final String? previewUri;
 
   final Widget child;
 
@@ -164,14 +169,22 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
     final palette = PlayerArtworkTheme._palette;
     final cached = palette.peek(source, brightness);
     if (cached != null || !keepPrevious) {
-      _moveTo(cached, animate: animate);
+      _moveTo(cached ?? _preview, animate: animate);
     }
     palette
         .resolve(source, brightness)
         .then(
-          (scheme) => _resolved(generation, scheme),
-          onError: (Object _) => _resolved(generation, null),
+          (scheme) => _resolved(generation, scheme ?? _preview),
+          onError: (Object _) => _resolved(generation, _preview),
         );
+  }
+
+  ColorScheme? get _preview {
+    final source = coverImageSource(widget.previewUri);
+    final brightness = _brightness;
+    return source == null || brightness == null
+        ? null
+        : PlayerArtworkTheme._palette.peek(source, brightness);
   }
 
   /// Moves to a resolved scheme unless a newer cover replaced its request.

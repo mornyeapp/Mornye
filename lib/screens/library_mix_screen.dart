@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
@@ -11,13 +12,14 @@ import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_database_models.dart'
     show LocalLibraryItem;
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/artist_picture_provider.dart';
 import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/screens/mornye_library_screen.dart'
-    show LibraryBrowseArtwork;
+    show LibraryBrowseArtwork, MornyeLibraryPage, MornyeLibraryScreen;
 import 'package:mornye/providers/library_mixes_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -31,6 +33,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/utils/library_artist_name.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -39,6 +42,12 @@ import 'package:mornye/widgets/album_related_shelves.dart'
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/collection_hero/album_carousel.dart';
+import 'package:mornye/widgets/collection_hero/collection_collage.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/cover_collage.dart';
+import 'package:mornye/widgets/collection_hero/hero_artist_portrait.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
@@ -49,7 +58,9 @@ import 'package:mornye/widgets/desktop/song_drag.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
+import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
@@ -287,6 +298,16 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     return SongDrag.libraryRow(id, songs: cached.$2, selectedIds: selectedIds);
   }
 
+  /// The [_artistPage] albums, for the songs they were grouped from.
+  List<UnifiedLibraryItem>? _albumsFrom;
+  LibraryArtistGrouping? _albumsGrouping;
+  List<ArtistAlbumSection> _artistAlbums = const [];
+
+  /// The wide header's covers, for the songs they were picked from.
+  List<UnifiedLibraryItem>? _collagedFrom;
+  List<UnifiedLibraryItem> _collagePicks = const [];
+  UnifiedLibraryItem? _collageLead;
+
   ({String? cover, int minutes})? _headerSummary;
   late final _playbackRows = PlaybackRowIndex(_rowKey);
   final _details = AlbumDetailsCache();
@@ -421,6 +442,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         scrollController: scrollController,
         isSelectionMode: showsSelectionBar,
         onExitSelectionMode: exitSelectionMode,
+        rowsHoldPlayer: true,
         appBar: sectioned
             ? _buildSectionsToolbar(context)
             : _buildHeader(context),
@@ -493,9 +515,11 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                   _buildAlbumSection(context, section, ids)
               else if (isDesktopPlatform)
                 _buildDesktopTable(context, ids)
-              else
+              else ...[
+                if (_artistPage(context)) ..._buildArtistAlbums(context),
                 // Song rows have no flying covers to find on a route change.
                 HeroMode(enabled: false, child: _buildTrackList(context)),
+              ],
             ],
           ),
         ],
@@ -631,6 +655,18 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       ),
       null => LibraryMixCover(items: _items, size: size),
     };
+    final artist = _artistPage(context) ? widget.artist : null;
+    final collage =
+        widget.album == null &&
+            widget.artist == null &&
+            collectionHeroLayout(context)
+        ? _collage()
+        : null;
+    // The page waits for the portrait's colours rather than taking a cover's
+    // first.
+    final portrait = artist == null
+        ? null
+        : ref.watch(libraryArtistPictureProvider(artist));
     return AlbumDetailHeader(
       title: title,
       immersive: context.isMornye,
@@ -638,8 +674,34 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       showTitleInAppBar: false,
       showTitleListenable: showTitleNotifier,
       background: artwork(400),
-      paletteSource: cover,
+      paletteSource: collage != null
+          ? collage.tint
+          : portrait == null
+          ? cover
+          : portrait.value?.uri ?? (portrait.isLoading ? null : cover),
       blurAndScrimBackground: cover != null,
+      hero: widget.artist != null
+          ? HeroPictureKind.portrait
+          : collage != null
+          ? HeroPictureKind.collage
+          : HeroPictureKind.cover,
+      heroPicture: artist != null
+          ? (context, side) => LibraryArtistPicture(
+              artist: artist,
+              cacheWidth: detailHeaderCoverCacheWidth(context),
+              fallback: (_) => artwork(side),
+            )
+          : collage != null
+          ? (_, side) => LibraryItemCollage(
+              picks: collage.picks,
+              lead: collage.lead,
+              size: side,
+            )
+          : null,
+      heroPortrait: switch (widget.album) {
+        final album? => HeroArtistPortrait(artist: album.artist),
+        null => null,
+      },
       coverBuilder: (context, coverSize) => artwork(coverSize),
       // Built inside the header, so desktop reads its artwork scheme.
       subtitle: mix == null
@@ -660,14 +722,19 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                             ? FontWeight.w400
                             : FontWeight.w600,
                       ),
-                textAlign: TextAlign.center,
+                textAlign: HeroScope.textAlignOf(header),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
       meta: HeaderMetaRow(
         items: [
-          if (count != null && !empty) HeaderMetaItem(l10n.tracksCount(count)),
+          if (artist != null && _albums.isNotEmpty)
+            HeaderMetaItem(
+              l10n.libraryArtistAlbumsAndSongs(_albums.length, _items.length),
+            )
+          else if (count != null && !empty)
+            HeaderMetaItem(l10n.tracksCount(count)),
           if (minutes > 0) HeaderMetaItem(l10n.listeningStatsMinutes(minutes)),
           if (quality != null) AlbumQualityMeta(quality),
           if (mix != null) HeaderMetaItem(l10n.homeMixUpdatedDaily),
@@ -677,10 +744,22 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       appBarActions: isDesktopPlatform || empty
           ? null
           : [
-              HeaderCircleButton(
-                icon: Icons.playlist_add,
-                tooltip: l10n.homeMixSaveAsPlaylist,
-                onPressed: () => _saveAsPlaylist(context),
+              HeaderToolbarGroup(
+                children: [
+                  HeaderCircleButton(
+                    icon: Icons.playlist_add,
+                    tooltip: l10n.homeMixSaveAsPlaylist,
+                    onPressed: () => _saveAsPlaylist(context),
+                  ),
+                  if (artist != null)
+                    HeaderMoreButton(
+                      groups: () => [
+                        [_artistPageAction(context, artist)],
+                        ..._moreMenuGroups(context),
+                        artistPictureMenuActions(context, ref, artist),
+                      ],
+                    ),
+                ],
               ),
             ],
       actions: empty
@@ -706,11 +785,201 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                   onShuffle: _shuffle,
                   showShuffle: ref.watch(playerUiEnabledProvider),
                   onAddToPlaylist: () => _saveAsPlaylist(context),
+                  heroAction: artist == null
+                      ? null
+                      : HeroRowButton(
+                          icon: Icons.person_outline,
+                          label: l10n.libraryArtistPage,
+                          onPressed: () => _openArtistPage(context, artist),
+                        ),
                 );
               },
             ),
       moreMenu: () => _moreMenuGroups(context),
     );
+  }
+
+  /// Whether this is a Library artist's one page on a Material phone, with
+  /// the albums above the songs.
+  bool _artistPage(BuildContext context) =>
+      widget.artist != null &&
+      !widget.albumSections &&
+      materialPhoneLayout(context);
+
+  // This page is the offline fallback: it never opens itself.
+  void _openArtistPage(BuildContext context, String artist) =>
+      navigateToArtist(context, artistName: artist, libraryFallback: false);
+
+  ContextMenuAction _artistPageAction(BuildContext context, String artist) =>
+      ContextMenuAction(
+        icon: Icons.person_outline,
+        label: context.l10n.libraryArtistPage,
+        onSelected: () => _openArtistPage(context, artist),
+      );
+
+  /// The albums of [_artistPage], newest first. Songs with a guest credit
+  /// are listed under them, their albums are not.
+  List<ArtistAlbumSection> get _albums {
+    final grouping = ref.read(settingsProvider).libraryArtistGrouping;
+    if (identical(_items, _albumsFrom) && grouping == _albumsGrouping) {
+      return _artistAlbums;
+    }
+    _albumsFrom = _items;
+    _albumsGrouping = grouping;
+    final key = libraryArtistKey(widget.artist);
+    return _artistAlbums = artistAlbumSections([
+      for (final item in _items)
+        if (item.albumName.trim().isNotEmpty &&
+            libraryArtistCredits(
+              item.historyItem?.albumArtist ?? item.localItem?.albumArtist,
+              item.artistName,
+              grouping: grouping,
+            ).containsKey(key))
+          item,
+    ], sort: 'year-desc');
+  }
+
+  List<Widget> _buildArtistAlbums(BuildContext context) {
+    final l10n = context.l10n;
+    final artist = widget.artist!;
+    return [
+      if (_albums.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: CollectionSectionTitle(
+            l10n.searchAlbums,
+            // A few are all in view already.
+            onShowAll: _albums.length > 3 && !isSelectionMode
+                ? () => pushPage<void>(
+                    context,
+                    (_) => Scaffold(
+                      body: MornyeLibraryScreen(
+                        page: MornyeLibraryPage.albums,
+                        artist: artist,
+                        onOpenSection: (_) {},
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(top: context.tokens.gapSm),
+            child: AlbumCarousel(
+              enabled: !isSelectionMode,
+              albums: [
+                for (final section in _albums)
+                  CarouselAlbum(
+                    id: '${section.album.source}:${section.album.key}',
+                    title: section.album.name,
+                    details: [
+                      ?section.year?.toString(),
+                      l10n.tracksCount(section.items.length),
+                    ].join(' · '),
+                    cover: (context, size) => LibraryBrowseArtwork(
+                      entry: section.album,
+                      cacheWidth:
+                          (size * MediaQuery.devicePixelRatioOf(context))
+                              .round(),
+                    ),
+                    onOpen: () => openLibraryAlbum(context, section.album),
+                    onMenu: () => _showAlbumMenu(context, section),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      SliverToBoxAdapter(child: CollectionSectionTitle(l10n.searchSongs)),
+    ];
+  }
+
+  void _showAlbumMenu(BuildContext context, ArtistAlbumSection section) {
+    final album = section.album;
+    final groups = libraryTrackMenuGroups(
+      context,
+      ref,
+      items: section.items,
+      onPlay: () => _playAlbum(section),
+      playlistName: album.name,
+    );
+    if (groups.isNotEmpty) {
+      groups.first.add(
+        homePinMenuAction(
+          context,
+          ref,
+          homePinOfBrowseEntry(album, HomePinKind.album),
+        ),
+      );
+    }
+    showContextMenu(
+      context,
+      position: Offset.zero,
+      title: album.name,
+      groups: [
+        [
+          ContextMenuAction(
+            icon: Icons.open_in_new,
+            label: context.l10n.desktopMenuOpen,
+            onSelected: () => openLibraryAlbum(context, album),
+          ),
+        ],
+        ...groups,
+      ],
+    );
+  }
+
+  Future<void> _playAlbum(ArtistAlbumSection section) async {
+    final songs = [for (final song in await _playable(section.items)) song.$2];
+    if (!mounted) return;
+    if (songs.isEmpty) {
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.collectionNothingPlayable),
+      );
+      return;
+    }
+    await ref.read(musicPlayerControllerProvider).setShuffle(false);
+    await _queue(songs, 0);
+  }
+
+  /// The covers of a mix's wide header and the song that leads them, or
+  /// null while it spans too few albums for a collage.
+  ({List<UnifiedLibraryItem> picks, UnifiedLibraryItem? lead, String? tint})?
+  _collage() {
+    if (!identical(_items, _collagedFrom)) {
+      _collagedFrom = _items;
+      _collageLead = null;
+      _collagePicks = collagePicks(
+        _items,
+        album: collageItemKey,
+        hasCover: (item) => _coverOf(item) != null,
+      );
+    }
+    final picks = _collagePicks;
+    if (picks.length < CoverCollage.fewest) return null;
+    final playing = ref.watch(
+      currentMediaItemProvider.select(
+        (state) => state.value == null
+            ? -1
+            : _items.indexWhere(
+                (item) => mediaItemPlaysRow(state.value, _rowKey(item)),
+              ),
+      ),
+    );
+    // The last song to play here keeps its place once the music moves on.
+    if (playing >= 0) _collageLead = _items[playing];
+    final lead = _collageLead;
+    return (
+      picks: picks,
+      lead: lead,
+      tint: (lead == null ? null : _coverOf(lead)) ?? _summary.cover,
+    );
+  }
+
+  static String? _coverOf(UnifiedLibraryItem item) {
+    final cover = (item.localCoverPath ?? item.coverUrl)?.trim();
+    return cover == null || cover.isEmpty ? null : cover;
   }
 
   /// The header's More menu: the Library song actions for every song, with

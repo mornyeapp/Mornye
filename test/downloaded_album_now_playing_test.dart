@@ -69,7 +69,15 @@ Future<void> _rowsFollowPlayback(
   SharedPreferences.setMockInitialValues({});
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
-  tester.view.physicalSize = Size(desktop ? 1200 : 430, 1200);
+  // On a Material phone the current row is the player: row_player_test.dart.
+  tester.view.physicalSize = Size(
+    desktop
+        ? 1200
+        : mornye
+        ? 430
+        : 800,
+    1200,
+  );
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final cache = Directory.systemTemp.createTempSync('album_now_playing_');

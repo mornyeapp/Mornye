@@ -132,8 +132,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   late final _risingCover = Builder(builder: openingCover!);
 
   /// The Material phone's floating card: the surface starts and ends in its
-  /// corner and fill, and the flying cover lands in its cover's corner.
-  final MiniPlayerCard? miniPlayerCard;
+  /// corner and fill, and the flying cover lands in its cover's corner. Asked
+  /// each time, as the player may close into a song's row instead.
+  final MiniPlayerCard Function()? miniPlayerCard;
 
   /// Where [openingCover] lands, while it rises.
   Rect? _openCoverTo;
@@ -246,7 +247,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     final card = player
         .getInheritedWidgetOfExactType<_NowPlayingRouteScope>()
         ?.route
-        .miniPlayerCard;
+        .miniPlayerCard
+        ?.call();
     final playerSize = _sizeOf(player);
     final miniSize = _sizeOf(push ? fromHeroContext : toHeroContext);
     if (card == null || playerSize == null || miniSize == null) return cover;
@@ -1231,7 +1233,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     Animation<Offset> position = const AlwaysStoppedAnimation(Offset.zero);
     Animation<double> fade = kAlwaysCompleteAnimation;
     var cornerRadius = 0.0;
-    final card = context.isMornye ? null : miniPlayerCard;
+    final card = context.isMornye ? null : miniPlayerCard?.call();
     // The floating card's fill over the page, while the surface is near it.
     var cardFillOpacity = 0.0;
     // A phone's page stays in place, unscaled, behind a surface that shows
@@ -1548,11 +1550,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// at rest, round within the corner's own length of leaving.
   double _pageRadius(BuildContext context, double top) => context.isMornye
       ? top.clamp(0.0, _capsuleRadius)
-      : top.clamp(0.0, miniPlayerCard?.radius ?? 0);
+      : top.clamp(0.0, miniPlayerCard?.call().radius ?? 0);
 
   /// The corner of a surface [open] this far out of the floating card.
   double _openRadius(double open) =>
-      (miniPlayerCard?.radius ?? 0) * (1 - open.clamp(0.0, 1.0));
+      (miniPlayerCard?.call().radius ?? 0) * (1 - open.clamp(0.0, 1.0));
 
   /// Where a phone player's parts start from and land on, with the page
   /// [shift]ed down by that much.
@@ -1563,7 +1565,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   ) => (
     card: mini.surface.translate(0, -shift),
     cover: mini.artwork.translate(0, -shift),
-    coverRadius: miniPlayerCard?.coverRadius ?? 12,
+    coverRadius: miniPlayerCard?.call().coverRadius ?? 12,
     title: title == null
         ? null
         : (
@@ -1588,7 +1590,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     Offset? pageOrigin,
   }) {
     // Always there for a floating card, so the page keeps its parent.
-    final card = miniPlayerCard;
+    final card = miniPlayerCard?.call();
     final page = card == null
         ? child
         : DecoratedBox(

@@ -15,6 +15,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
@@ -428,7 +429,9 @@ void main() {
               element.widget is PlaylistScreen) {
             pageBuilds++;
           }
-          if (element.widget is HeaderCircleButton) actionBuilds++;
+          if (element.widget case HeaderCircleButton() || HeroRowButton()) {
+            actionBuilds++;
+          }
         };
         addTearDown(() => debugOnRebuildDirtyWidget = previous);
         collections.publishWishlist();
@@ -439,7 +442,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(pageBuilds, 0);
         expect(actionBuilds, greaterThan(0));
-        final context = tester.element(find.byType(HeaderCircleButton).first);
+        final context = tester.element(find.byType(Scaffold).first);
         expect(
           findByTooltip(context.l10n.trackOptionRemoveFromLoved),
           findsWidgets,

@@ -16,6 +16,9 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/collection_hero/album_carousel.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
@@ -1192,6 +1195,19 @@ class CollectionHeaderSkeletonRows {
     ),
   );
 
+  /// The wide header of an artist: Download in the corner, the heart beside
+  /// the details.
+  static Widget artistActions(BuildContext context) =>
+      HeroScope.placeOf(context) == HeroPlace.row
+      ? const ShimmerLoading(
+          child: SkeletonBox(
+            width: HeroRowButton.width,
+            height: HeroRowButton.height,
+            borderRadius: HeroRowButton.height / 2,
+          ),
+        )
+      : actions(context);
+
   static Widget actions(BuildContext context) {
     if (isDesktopPlatform) {
       final target = context.isMornye ? 36.0 : 40.0;
@@ -1225,6 +1241,28 @@ class CollectionHeaderSkeletonRows {
           ],
         ),
       );
+    }
+    switch (HeroScope.placeOf(context)) {
+      case HeroPlace.corner:
+        // Already the button it becomes, asleep.
+        return const ExcludeSemantics(
+          child: HeroMainButton(
+            icon: Icons.download_rounded,
+            label: '',
+            onPressed: null,
+          ),
+        );
+      case HeroPlace.row:
+        const pill = SkeletonBox(
+          width: HeroRowButton.width,
+          height: HeroRowButton.height,
+          borderRadius: HeroRowButton.height / 2,
+        );
+        return const ShimmerLoading(
+          child: HeroActionRow(children: [pill, pill]),
+        );
+      case _:
+        break;
     }
     final target = context.tokens.minTouchTarget;
     return ShimmerLoading(
@@ -1395,12 +1433,18 @@ class ArtistScreenSkeleton extends StatelessWidget {
         ),
       ),
     );
+    // An upright phone leads with the albums, one large between two others.
+    final albumsFirst = collectionHeroLayout(context);
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (showCoverHeader && !isDesktopPlatform)
+          if (albumsFirst) ...[
+            title(110, const EdgeInsets.fromLTRB(16, 25, 16, 21)),
+            const ShimmerLoading(child: _AlbumCarouselSkeleton()),
+          ],
+          if (showCoverHeader && !isDesktopPlatform && !albumsFirst)
             ShimmerLoading(
               child: LayoutBuilder(
                 builder: (context, constraints) => SkeletonBox(
@@ -1429,15 +1473,73 @@ class ArtistScreenSkeleton extends StatelessWidget {
               _MaterialPopularSkeleton(index: index, count: _popularCount),
             const SizedBox(height: 16),
           ],
-          title(120, const EdgeInsets.fromLTRB(16, 8, 16, 12)),
-          ShimmerLoading(
-            child: _ArtistAlbumShelfSkeleton(itemCount: albumCount),
-          ),
+          if (!albumsFirst) ...[
+            title(120, const EdgeInsets.fromLTRB(16, 8, 16, 12)),
+            ShimmerLoading(
+              child: _ArtistAlbumShelfSkeleton(itemCount: albumCount),
+            ),
+          ],
           const SizedBox(height: 24),
         ],
       ),
     );
   }
+}
+
+/// The first albums of a phone's artist page, in the places they arrive at.
+class _AlbumCarouselSkeleton extends StatelessWidget {
+  const _AlbumCarouselSkeleton();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final unit = AlbumCarousel.unitFor(constraints.maxWidth);
+      final small = AlbumCarousel.smallSide * unit;
+      final large = AlbumCarousel.largeSide * unit;
+      return SizedBox(
+        height: AlbumCarousel.height * unit + 56,
+        width: double.infinity,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            PositionedDirectional(
+              start:
+                  constraints.maxWidth / 2 +
+                  AlbumCarousel.sideStep * unit -
+                  small / 2,
+              top: AlbumCarousel.middle * unit - small / 2,
+              child: SkeletonBox(
+                width: small,
+                height: small,
+                borderRadius: small / 2,
+              ),
+            ),
+            Positioned(
+              left: (constraints.maxWidth - large) / 2,
+              top: AlbumCarousel.middle * unit - large / 2,
+              child: SkeletonBox(
+                width: large,
+                height: large,
+                borderRadius: 34 * unit,
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: AlbumCarousel.height * unit + 10,
+              child: const Column(
+                spacing: 8,
+                children: [
+                  SkeletonBox(width: 130, height: 18, borderRadius: 4),
+                  SkeletonBox(width: 90, height: 13, borderRadius: 4),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /// One Material Popular row of the artist page: rank (not on a phone),

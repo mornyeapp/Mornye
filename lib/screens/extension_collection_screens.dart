@@ -27,6 +27,8 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/widgets/bar_back_button.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_scaffold.dart' show CollectionTint;
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
@@ -122,7 +124,10 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
         final colors = Theme.of(context).colorScheme;
         Widget subtitle = CollectionHeaderSkeletonRows.subtitle(context);
         Widget meta = CollectionHeaderSkeletonRows.meta();
-        if (albumPreview != null && !isDesktopPlatform) {
+        // Phones open with the wide cover of the loaded page.
+        final tinted = materialPhoneLayout(context);
+        final wide = collectionHeroLayout(context);
+        if (albumPreview != null && !isDesktopPlatform && !wide) {
           // The Material cover sits above a bottom-aligned column. Reserve
           // the artist line and the same minimum height as the album meta
           // so replacing the two shorter bars does not lift the cover.
@@ -141,6 +146,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
           meta = SizedBox(height: 20, child: Center(child: meta));
         }
         final page = Scaffold(
+          backgroundColor: tinted ? Colors.transparent : null,
           body: CustomScrollView(
             physics: const NeverScrollableScrollPhysics(),
             slivers: [
@@ -160,6 +166,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
                         : ColoredBox(color: colors.surfaceContainerHighest)),
                 // The cover's shadow comes with the loaded page.
                 coverShadow: false,
+                hero: HeroPictureKind.cover,
                 coverBuilder: (context, size) {
                   if (albumPreview != null) {
                     return SizedBox.square(
@@ -185,12 +192,17 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
                 },
                 subtitle: subtitle,
                 meta: meta,
-                actions: CollectionHeaderSkeletonRows.actions(context),
+                actions: const Builder(
+                  builder: CollectionHeaderSkeletonRows.actions,
+                ),
               ),
               SliverToBoxAdapter(child: loadingBody),
             ],
           ),
         );
+        if (tinted) {
+          return CollectionTint(source: hasCover ? cover : null, child: page);
+        }
         if (context.isMornye && !isDesktopPlatform) {
           return MornyeArtistSurface(
             imageSource: cover,
@@ -457,21 +469,72 @@ class _ArtistLoadingScaffold extends StatelessWidget {
         ),
       );
     }
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final edgeInset = detailHeaderEdgeInset(context);
     final url = coverUrl;
     final hasImage =
         url != null &&
         url.isNotEmpty &&
         Uri.tryParse(url)?.hasAuthority == true;
+    if (!materialPhoneLayout(context)) return _buildPage(context, hasImage);
+    return CollectionTint(
+      source: hasImage ? url : null,
+      child: Builder(
+        builder: (context) => collectionHeroLayout(context)
+            ? _buildPortraitPage(context, hasImage)
+            : _buildPage(context, hasImage),
+      ),
+    );
+  }
+
+  /// An upright phone: the portrait of the page it stands in for.
+  Widget _buildPortraitPage(BuildContext context, bool hasImage) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: CustomScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        slivers: [
+          CollectionHero(
+            kind: HeroPictureKind.portrait,
+            title: artistName,
+            picture: (context, side) => hasImage
+                ? CachedCoverImage(
+                    imageUrl: coverUrl!,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    memCacheWidth: detailHeaderCoverCacheWidth(context),
+                  )
+                : ColoredBox(
+                    color: colorScheme.surfaceContainerHighest,
+                    child: Icon(
+                      Icons.person,
+                      size: 80,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+            meta: CollectionHeaderSkeletonRows.meta(),
+            actions: const Builder(
+              builder: CollectionHeaderSkeletonRows.artistActions,
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: ArtistScreenSkeleton(showCoverHeader: false),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPage(BuildContext context, bool hasImage) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final edgeInset = detailHeaderEdgeInset(context);
     final refreshed = materialRefreshedLayout(context);
     Widget frosted(Widget space) =>
         refreshed ? FrostedBarSpace(child: space) : space;
 
     final Widget image = hasImage
         ? CachedCoverImage(
-            imageUrl: url,
+            imageUrl: coverUrl!,
             fit: BoxFit.cover,
             alignment: Alignment.topCenter,
             memCacheWidth: 800,
@@ -486,6 +549,7 @@ class _ArtistLoadingScaffold extends StatelessWidget {
           );
 
     return Scaffold(
+      backgroundColor: materialPhoneLayout(context) ? Colors.transparent : null,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(

@@ -34,6 +34,8 @@ import 'package:mornye/widgets/album_related_shelves.dart';
 import 'package:mornye/widgets/album_track_sort_button.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/hero_artist_portrait.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
@@ -397,6 +399,8 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
           : MotionHeaderBanner(videoUrl: motion, fallback: background),
       paletteSource: cover,
       blurAndScrimBackground: cover != null,
+      hero: HeroPictureKind.cover,
+      heroPortrait: HeroArtistPortrait(artist: key.artist),
       coverBuilder: (_, size) => KeptBuilder(
         inputs: (key, songFile, coverPath, cover, size, width, colors),
         builder: () => CoverViewerTap(

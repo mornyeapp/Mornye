@@ -24,6 +24,8 @@ import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -39,7 +41,7 @@ import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
+    show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
@@ -108,7 +110,24 @@ class AlbumDetailHeader extends StatelessWidget {
     this.desktopDescription,
     this.awaitArtwork = true,
     this.toolbarSearch,
+    this.hero,
+    this.heroPicture,
+    this.heroPortrait,
   });
+
+  /// Opens a page of songs with its cover across an upright Material phone
+  /// (see [CollectionHero]); every other screen keeps the smaller cover.
+  final HeroPictureKind? hero;
+
+  /// The wide cover's own picture, instead of [coverBuilder]'s.
+  final Widget Function(BuildContext context, double side)? heroPicture;
+
+  /// A small picture before the wide cover's subtitle, as its artist.
+  final Widget? heroPortrait;
+
+  /// Whether this page takes its colours from [paletteSource] all over.
+  bool tintsPage(BuildContext context) =>
+      hero != null && materialPhoneLayout(context);
 
   /// Desktop only: a compact field set in the toolbar before its buttons.
   final Widget? toolbarSearch;
@@ -252,6 +271,26 @@ class AlbumDetailHeader extends StatelessWidget {
         child: Builder(
           builder: (context) =>
               SliverMainAxisGroup(slivers: buildSlivers(context)),
+        ),
+      );
+    }
+    final hero = this.hero;
+    if (hero != null && collectionHeroLayout(context)) {
+      return _CoverEntranceHold(
+        source: awaitArtwork ? paletteSource : null,
+        backdrop: false,
+        child: CollectionHero(
+          kind: hero,
+          title: title,
+          titlePlaceholder: titlePlaceholder,
+          barTitle: appBarTitle == title ? null : appBarTitle,
+          picture: heroPicture ?? coverBuilder ?? (_, _) => background,
+          portrait: heroPortrait,
+          subtitle: subtitle,
+          meta: meta,
+          actions: actions,
+          leading: leading,
+          barActions: appBarActions,
         ),
       );
     }
@@ -1274,7 +1313,11 @@ class AlbumPlayActions extends StatelessWidget {
     this.isPlaying = false,
     this.onAddToPlaylist,
     this.onDownload,
+    this.heroAction,
   });
+
+  /// One more button before Shuffle in the row under a wide cover.
+  final Widget? heroAction;
 
   final String playLabel;
   final String shuffleTooltip;
@@ -1339,6 +1382,35 @@ class AlbumPlayActions extends StatelessWidget {
             ),
         ],
       );
+    }
+    switch (HeroScope.placeOf(context)) {
+      case HeroPlace.corner:
+        return HeroMainButton(
+          icon: isPlaying ? Icons.pause : Icons.play_arrow,
+          label: playLabel,
+          playing: isPlaying,
+          onPressed: onPlay,
+        );
+      case HeroPlace.row:
+        return HeroActionRow(
+          children: [
+            if (onDownload != null)
+              HeroRowButton(
+                icon: Icons.download_for_offline_outlined,
+                label: context.l10n.offlineSave,
+                onPressed: onDownload,
+              ),
+            ?heroAction,
+            if (showShuffle)
+              HeroRowButton(
+                icon: Icons.shuffle,
+                label: shuffleTooltip,
+                onPressed: onShuffle,
+              ),
+          ],
+        );
+      case _:
+        break;
     }
     return ExpressiveButtonGroup(
       flexible: {onDownload == null ? 0 : 1},
@@ -1466,7 +1538,10 @@ class AlbumPlayActions extends StatelessWidget {
 /// header, where [HeaderPalette] holds the artwork's scheme.
 TextStyle? materialHeaderSubtitleStyle(BuildContext header) =>
     Theme.of(header).textTheme.bodyLarge?.copyWith(
-      color: HeaderPalette.of(header).onSurfaceVariant,
+      // Under a wide cover the artist leads its details.
+      color: HeroScope.placeOf(header) == null
+          ? HeaderPalette.of(header).onSurfaceVariant
+          : HeaderPalette.of(header).onSurface,
       fontWeight: FontWeight.w600,
     );
 
@@ -1920,7 +1995,7 @@ class HeaderMetaRow extends StatelessWidget {
     final dot = (isDesktopPlatform && context.isMornye) || material;
     // No dot is left hanging where the details break onto a second line.
     return SeparatedWrap(
-      center: !isDesktopPlatform,
+      center: !isDesktopPlatform && HeroScope.placeOf(context) == null,
       runSpacing: material ? 0 : 4,
       separator: Padding(
         padding: EdgeInsets.symmetric(horizontal: dot ? 4 : 6),

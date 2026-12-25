@@ -20,6 +20,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
@@ -296,9 +297,26 @@ void main() {
       tester.view.physicalSize = const Size(400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(_app(folder()));
+      await tester.pumpWidget(
+        _app(
+          folder(),
+          current: const MediaItem(
+            id: '/music/current.flac',
+            title: 'Current song',
+          ),
+        ),
+      );
       await _pumpFor(tester);
-      _expectOnlyCurrentMarked(tester);
+      // The row of the song that plays is its player, whose title scrolls
+      // when it is too long and is then there twice.
+      expect(_card(tester, 'Other song').isCurrent, isFalse);
+      expect(_card(tester, 'Same id song').isCurrent, isFalse);
+      final player = find.byType(RowPlayerRow);
+      expect(player, findsOneWidget);
+      expect(
+        find.descendant(of: player, matching: find.text('Current song')),
+        findsWidgets,
+      );
       expect(tester.takeException(), isNull);
     });
 

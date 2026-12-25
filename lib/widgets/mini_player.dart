@@ -50,6 +50,9 @@ import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:mornye/widgets/player_underlay.dart';
+import 'package:mornye/widgets/row_player.dart';
+import 'package:mornye/widgets/row_player_face.dart'
+    show floatingCardRadius, floatingCoverRadius;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
@@ -214,7 +217,9 @@ class _MiniPlayerBody extends ConsumerStatefulWidget {
 }
 
 class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin
+    implements RowPlayerDock {
+  final _presenceKey = GlobalKey<_FloatingPresenceState>();
   final _surfaceKey = GlobalKey();
   final _artworkKey = GlobalKey();
   final _titlesKey = GlobalKey();
@@ -228,7 +233,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// The shell fills the root overlay. Measure inside it while it recedes:
   /// the player must land where the bar will be when the shell is whole.
   /// Changes to the bar itself still move the destination.
-  RenderObject? get _geometryRoot {
+  @override
+  RenderObject? get geometryRoot {
     if (widget.floating &&
         NowPlayingRoute.growth.value > 0 &&
         PlayerUnderlay.holds(context)) {
@@ -246,13 +252,79 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     // Where the bar is drawn this frame, also before its dip is laid out.
     return MatrixUtils.transformRect(
-      box.getTransformTo(_geometryRoot),
+      box.getTransformTo(geometryRoot),
       Offset.zero & box.size,
     ).translate(0, NowPlayingRoute.landingDip.value - _drawnDip);
   }
 
   /// The landing dip the bar was last built with.
   double _drawnDip = 0;
+
+  /// Whether the last build put a card in the tree. The chrome asks for its
+  /// height while painting the frame that takes the card out.
+  bool _hasCard = false;
+
+  /// The floating card and the gap under it.
+  double? get _slotHeight {
+    if (!_hasCard) return null;
+    final box = _surfaceKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize
+        ? box.size.height + widget.bottomPadding
+        : null;
+  }
+
+  /// A part of the floating card where it rests, while the card is out of
+  /// place: still coming in, or away in a song's row.
+  Rect? _restingBounds(GlobalKey key) {
+    final slot = _slotHeight;
+    if (!mounted || slot == null) return null;
+    final open = _presenceKey.currentState?.open ?? 1;
+    final away = 1 - RowPlayer.instance.dockShown.value;
+    return _bounds(key)?.translate(0, (open - 1 - away) * slot);
+  }
+
+  @override
+  Rect? get restingCard => _restingBounds(_surfaceKey);
+
+  @override
+  Rect? get restingTitles => _restingBounds(_titlesKey);
+
+  @override
+  double get room =>
+      (_slotHeight ?? 0) * (_presenceKey.currentState?.open ?? 1);
+
+  @override
+  bool get hasSong => _lastShown != null;
+
+  @override
+  void openPlayer() => _openNowPlaying();
+
+  @override
+  Widget buildCopy(BuildContext context) {
+    final mediaItem = _lastShown;
+    if (mediaItem == null) return const SizedBox.shrink();
+    return Stack(
+      children: [
+        _handoverHeader(Theme.of(context).colorScheme),
+        if (!mediaKindOf(mediaItem).isLive)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Opacity(
+              opacity: PlayerMorphCopy.maybeOf(context)?.fading ?? 1,
+              child: PlayerArtworkTheme(
+                artUri: mediaItem.artUri?.toString(),
+                animates: false,
+                child: _FloatingProgress(
+                  duration: mediaItem.duration ?? Duration.zero,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
   /// Upward travel of the current vertical drag, in logical pixels.
   double _dragUp = 0;
@@ -277,7 +349,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// Where a cover carried down from a Home card lands.
   late final MiniPlayerCoverSlot _handoffSlot = (
     bounds: () => mounted && _leaving == null ? _bounds(_artworkKey) : null,
-    radius: _floatingCoverRadius,
+    radius: floatingCoverRadius,
   );
 
   /// Whether the bar is shown as the card of its hold menu instead.
@@ -297,23 +369,43 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   @override
   void initState() {
     super.initState();
-    if (widget.floating) MiniPlayerHandoff.attachSlot(this, _handoffSlot);
+    if (widget.floating) _attachFloating();
+  }
+
+  void _attachFloating() {
+    MiniPlayerHandoff.attachSlot(this, _handoffSlot);
+    RowPlayer.instance.attachDock(this);
+  }
+
+  void _detachFloating() {
+    MiniPlayerHandoff.detachSlot(this);
+    RowPlayer.instance.detachDock(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Back from under another page, a row may take the player again.
+    TickerMode.valuesOf(context);
+    if (widget.floating) RowPlayer.instance.schedule();
   }
 
   @override
   void didUpdateWidget(_MiniPlayerBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.floating == oldWidget.floating) return;
-    if (widget.floating) {
-      MiniPlayerHandoff.attachSlot(this, _handoffSlot);
-    } else {
-      MiniPlayerHandoff.detachSlot(this);
-    }
+    widget.floating ? _attachFloating() : _detachFloating();
+  }
+
+  @override
+  void deactivate() {
+    _hasCard = false;
+    super.deactivate();
   }
 
   @override
   void dispose() {
-    MiniPlayerHandoff.detachSlot(this);
+    _detachFloating();
     _removeDragPreview(resetMoving: true);
     _dragController?.dispose();
     _draggingUp.dispose();
@@ -358,6 +450,10 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             null;
   }
 
+  /// The player's place in a song's row, while one holds it.
+  RowPlayerCard? get _rowCard =>
+      mounted && widget.floating ? RowPlayer.instance.card : null;
+
   NowPlayingRoute _createNowPlayingRoute({
     double initialOpenProgress = 0,
     double initialOpenVelocity = 0,
@@ -371,6 +467,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       initialOpenVelocity: initialOpenVelocity,
       miniPlayerGeometry: () {
         if (!mounted || _leaving != null) return null;
+        if (_rowCard case final row?) {
+          return (surface: row.surface, artwork: row.artwork);
+        }
         final surface = _bounds(_surfaceKey);
         final artwork = _bounds(_artworkKey);
         if (surface == null || artwork == null) return null;
@@ -380,6 +479,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       miniPlayerTitle: mornye
           ? null
           : () {
+              if (_rowCard case final row?) return row.title;
               final bounds = mounted ? _bounds(_titlesKey) : null;
               if (bounds == null) return null;
               final textTheme = Theme.of(context).textTheme;
@@ -397,6 +497,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             },
       miniPlayerHeader: mornye || isDesktopPlatform || mediaItem == null
           ? null
+          : widget.floating
+          ? (_) => RowPlayerHandover(child: _handoverHeader(colorScheme))
           : (_) => _handoverHeader(colorScheme),
       openingCover: mornye && mediaItem != null && !_opensFullBleed(mediaItem)
           ? (routeContext) => PlayerArtwork(
@@ -411,11 +513,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       // The floating card's corner and fill are where the player starts and
       // ends; its cover lands in the card's cover slot.
       miniPlayerCard: widget.floating
-          ? (
-              radius: _floatingRadius,
-              fill: colorScheme.surfaceContainerHigh,
-              coverRadius: _floatingCoverRadius,
-            )
+          ? () =>
+                _rowCard?.look ??
+                (
+                  radius: floatingCardRadius,
+                  fill: colorScheme.surfaceContainerHigh,
+                  coverRadius: floatingCoverRadius,
+                )
           : null,
       // On a phone the player is the mini player expanded: it grows out of
       // this bar and shrinks back into it. Reduced motion opens at once.
@@ -455,7 +559,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     if (baseline == null) return null;
     // In the same space as [bounds], including while the shell recedes.
     return MatrixUtils.transformPoint(
-          paragraph.getTransformTo(_geometryRoot),
+          paragraph.getTransformTo(geometryRoot),
           Offset(0, baseline),
         ).dy -
         bounds.top;
@@ -519,7 +623,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           cover: includeArtwork
               ? piece(
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(_floatingCoverRadius),
+                    borderRadius: BorderRadius.circular(floatingCoverRadius),
                     child: SizedBox.square(
                       dimension: coverSize,
                       child: PlayerArtwork(
@@ -863,7 +967,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 Widget rounded(Widget child) => floating
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(
-                          _floatingRadius * (1 - progress),
+                          floatingCardRadius * (1 - progress),
                         ),
                         child: ColoredBox(
                           color: Color.lerp(
@@ -1234,8 +1338,16 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       _leaving = _lastShown;
     }
     _builtOnce = true;
+    if (widget.floating) {
+      if (arriving && live != null) {
+        RowPlayer.instance.dockArrives();
+      } else if ((live == null) != (_lastShown == null)) {
+        RowPlayer.instance.schedule();
+      }
+    }
     _lastShown = live;
     final mediaItem = live ?? _leaving;
+    _hasCard = mediaItem != null;
     if (mediaItem == null) return const SizedBox.shrink();
 
     final isPlaying = ref.watch(playbackPlayingProvider);
@@ -1279,7 +1391,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           mornye
               ? 6
               : floating
-              ? _floatingCoverRadius
+              ? floatingCoverRadius
               : 12,
         ),
         child: SizedBox(
@@ -1618,38 +1730,45 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 Opacity(opacity: dragging ? 0 : 1, child: child),
             child: floating
                 ? _FloatingPresence(
+                    key: _presenceKey,
                     shown: live != null,
                     arriving: arriving,
                     behindBar: widget.bottomPadding > 0,
                     onGone: () {
                       if (mounted) setState(() => _leaving = null);
                     },
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        FloatingChrome.sideMargin,
-                        0,
-                        FloatingChrome.sideMargin,
-                        widget.bottomPadding,
-                      ),
-                      // The card gives under a held press. A tap opens the
-                      // player over it at once, so it does not bounce.
-                      child: ExpressivePressable.builder(
-                        tapBounce: false,
-                        builder: (context, onHighlightChanged) {
-                          _pressCard = onHighlightChanged;
-                          // Holiday snow settles on the card's top edge.
-                          return SnowLedge(
-                            radius: _floatingRadius,
-                            open: live != null,
-                            child: FloatingChromeSurface(
-                              borderRadius: BorderRadius.circular(
-                                _floatingRadius,
+                    child: RowPlayerDockSlot(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          FloatingChrome.sideMargin,
+                          0,
+                          FloatingChrome.sideMargin,
+                          widget.bottomPadding,
+                        ),
+                        // The card gives under a held press. A tap opens the
+                        // player over it at once, so it does not bounce.
+                        child: ExpressivePressable.builder(
+                          tapBounce: false,
+                          builder: (context, onHighlightChanged) {
+                            _pressCard = onHighlightChanged;
+                            // Holiday snow settles on the card's top edge.
+                            return ValueListenableBuilder(
+                              valueListenable: RowPlayer.instance.holder,
+                              child: FloatingChromeSurface(
+                                borderRadius: BorderRadius.circular(
+                                  floatingCardRadius,
+                                ),
+                                blur: ref.watch(backdropBlurEnabledProvider),
+                                child: swipeable,
                               ),
-                              blur: ref.watch(backdropBlurEnabledProvider),
-                              child: swipeable,
-                            ),
-                          );
-                        },
+                              builder: (context, row, card) => SnowLedge(
+                                radius: floatingCardRadius,
+                                open: live != null && row == null,
+                                child: card!,
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                   )
@@ -1740,8 +1859,6 @@ class _MiniPlayerCoverState extends ConsumerState<_MiniPlayerCover> {
 }
 
 const double _floatingHeight = 64;
-const double _floatingRadius = 20;
-const double _floatingCoverRadius = 10;
 
 TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);
@@ -1751,6 +1868,7 @@ TextStyle _floatingTitleStyle(TextTheme textTheme) =>
 /// and closes it as it sinks back, on the player's grow and shrink springs.
 class _FloatingPresence extends StatefulWidget {
   const _FloatingPresence({
+    super.key,
     required this.shown,
     required this.arriving,
     required this.behindBar,
@@ -1787,6 +1905,9 @@ class _FloatingPresenceState extends State<_FloatingPresence>
   /// The card rides the room's top.
   late final _room = AnimationController(vsync: this, value: 1);
   bool _started = false;
+
+  /// The share of the card's room that is open.
+  double get open => _room.value.clamp(0.0, 1.0);
 
   @override
   void didChangeDependencies() {

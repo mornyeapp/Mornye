@@ -402,7 +402,13 @@ void main() {
       testWidgets(
         'local album controls pause and resume without restarting '
         '($mornye, tapPlays: $tapPlays)',
-        (tester) => _pauseAndResume(tester, mornye: mornye, tapPlays: tapPlays),
+        (tester) => _pauseAndResume(
+          tester,
+          mornye: mornye,
+          tapPlays: tapPlays,
+          // A Material phone's playing row is the player: row_player_test.dart.
+          size: Size(mornye ? 430 : 800, 1200),
+        ),
       );
     }
   }
@@ -427,7 +433,7 @@ Future<void> _pauseAndResume(
   WidgetTester tester, {
   required bool mornye,
   required bool tapPlays,
-  Size size = const Size(430, 1200),
+  required Size size,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;

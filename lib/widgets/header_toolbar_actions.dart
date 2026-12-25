@@ -5,6 +5,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
@@ -134,6 +135,16 @@ class HeaderToolbarGroup extends StatelessWidget {
       return Row(mainAxisSize: MainAxisSize.min, children: children);
     }
     if (context.isMornye) return MornyeActionCapsule(children: children);
-    return Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: children);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        // A wide cover's main button docks where the first ones were.
+        for (final (index, child) in children.indexed)
+          index == children.length - 1
+              ? child
+              : HeroScope.givesWay(context, child),
+      ],
+    );
   }
 }

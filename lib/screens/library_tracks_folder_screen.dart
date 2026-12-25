@@ -46,6 +46,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/track_file_resolver.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/collection_playback_provider.dart';
 import 'package:mornye/providers/collection_track_files_provider.dart';
 import 'package:mornye/providers/collection_track_sort_provider.dart';
 import 'package:mornye/providers/deleted_library_files.dart';
@@ -65,6 +66,10 @@ import 'package:mornye/controllers/library_tracks_folder_data.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/widgets/collection_find.dart';
+import 'package:mornye/widgets/collection_hero/collection_collage.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/cover_collage.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/motion/leaving_rows.dart';
@@ -118,6 +123,12 @@ class _LibraryTracksFolderScreenState
 
   /// Whether the header shows the centered cover of a Mornye phone.
   bool _centeredCover = false;
+
+  /// The wide header's covers, for the track list they were picked from.
+  List<Track>? _collagedFrom;
+  List<Track> _collagePicks = const [];
+  Track? _collageLead;
+  String? _collageTint;
 
   @override
   double get titleRevealOffset => _centeredCover
@@ -549,6 +560,7 @@ class _LibraryTracksFolderScreenState
       scrollController: scrollController,
       isSelectionMode: showsSelectionBar,
       onExitSelectionMode: exitSelectionMode,
+      rowsHoldPlayer: true,
       selectionBarBuilder: showsSelectionBar
           ? _selectionBarBuilder(context, colorScheme, ids)
           : null,
@@ -1223,6 +1235,8 @@ class _LibraryTracksFolderScreenState
     final hasCustomCover =
         customCoverPath != null && customCoverPath.isNotEmpty;
     final hasCoverUrl = coverUrl != null;
+    final wide = collectionHeroLayout(context);
+    final collage = wide && !hasCustomCover ? _collage() : null;
     Future<String?>? sample;
     Future<String?> findSongFile() => sample ??= firstTrackSongFile(
       [for (final entry in entries.take(16)) entry.track],
@@ -1259,10 +1273,13 @@ class _LibraryTracksFolderScreenState
       color: colorScheme.surfaceContainerHighest,
       child: Icon(coverGlyph, size: 80, color: colorScheme.onSurfaceVariant),
     );
-    Widget squarePlaceholder() => Container(
-      color: colorScheme.surfaceContainerHighest,
-      child: Icon(coverGlyph, size: 48, color: colorScheme.onSurfaceVariant),
-    );
+    Widget squarePlaceholder([ColorScheme? tinted]) {
+      final scheme = tinted ?? colorScheme;
+      return Container(
+        color: scheme.surfaceContainerHighest,
+        child: Icon(coverGlyph, size: 48, color: scheme.onSurfaceVariant),
+      );
+    }
 
     Widget buildBackground() => hasCustomCover
         ? LocalOrNetworkCoverImage(
@@ -1380,8 +1397,23 @@ class _LibraryTracksFolderScreenState
       showTitleInAppBar: false,
       showTitleListenable: showTitleNotifier,
       background: background,
-      paletteSource: coverUrl,
+      paletteSource: collage != null
+          ? collage.tint
+          : wide && hasCustomCover
+          ? customCoverPath
+          : coverUrl,
       blurAndScrimBackground: hasCustomCover || hasCoverUrl,
+      hero: collage == null ? HeroPictureKind.cover : HeroPictureKind.collage,
+      heroPicture: collage == null
+          ? null
+          : (_, side) => TrackCollage(
+              picks: collage.picks,
+              lead: collage.lead,
+              size: side,
+              // A song without a cover, among covers that tint the page.
+              placeholder: (context) =>
+                  squarePlaceholder(Theme.of(context).colorScheme),
+            ),
       coverBuilder: (context, coverSize) {
         if (hasCustomCover) {
           return CoverViewerTap(
@@ -1454,14 +1486,35 @@ class _LibraryTracksFolderScreenState
                 _buildDownloadAllCenterButton(_folderData.tracks),
               ],
             )
-          : ExpressiveButtonGroup(
-              flexible: const {1},
-              spacing: 8,
-              children: [
-                _buildDownloadAllCenterButton(_folderData.tracks),
-                _buildPlayAllCenterButton(_folderData.tracks),
-                _buildShuffleButton(),
-              ],
+          : Builder(
+              builder: (context) => switch (HeroScope.placeOf(context)) {
+                HeroPlace.corner => _buildHeroPlay(_folderData.tracks),
+                HeroPlace.row => HeroActionRow(
+                  children: [
+                    HeroRowButton(
+                      key: const ValueKey('collection-download-all'),
+                      icon: Icons.download_rounded,
+                      label: context.l10n.downloadAllCount(entries.length),
+                      onPressed: () => _confirmDownloadAll(_folderData.tracks),
+                    ),
+                    HeroRowButton(
+                      key: const ValueKey('collection-shuffle'),
+                      icon: Icons.shuffle,
+                      label: context.l10n.actionShuffle,
+                      onPressed: () => _shuffleAll(_folderData.tracks),
+                    ),
+                  ],
+                ),
+                _ => ExpressiveButtonGroup(
+                  flexible: const {1},
+                  spacing: 8,
+                  children: [
+                    _buildDownloadAllCenterButton(_folderData.tracks),
+                    _buildPlayAllCenterButton(_folderData.tracks),
+                    _buildShuffleButton(),
+                  ],
+                ),
+              },
             ),
       appBarActions: [
         if (toolbarActions.isNotEmpty)
@@ -1478,6 +1531,48 @@ class _LibraryTracksFolderScreenState
           : Center(child: back()),
     );
   }
+
+  /// The covers of the wide header and the song that leads them, or null
+  /// while the list spans too few albums for a collage.
+  ({List<Track> picks, Track? lead, String? tint})? _collage() {
+    final tracks = _folderData.tracks;
+    if (!identical(tracks, _collagedFrom)) {
+      _collagedFrom = tracks;
+      _collageLead = null;
+      _collagePicks = collagePicks(
+        tracks,
+        album: collageTrackKey,
+        hasCover: (track) => track.coverUrl?.trim().isNotEmpty ?? false,
+      );
+    }
+    final picks = _collagePicks;
+    if (picks.length < CoverCollage.fewest) return null;
+    final playing = ref.watch(currentTrackIndexProvider(tracks));
+    // The last song to play here keeps its place once the music moves on.
+    if (playing >= 0) _collageLead = tracks[playing];
+    final cover = watchTrackCover(ref, _collageLead ?? picks.first);
+    if (cover != null) _collageTint = cover;
+    return (picks: picks, lead: _collageLead, tint: _collageTint);
+  }
+
+  /// Play in the corner of the wide cover, or Pause while a song of this
+  /// list plays.
+  Widget _buildHeroPlay(List<Track> tracks) => Consumer(
+    builder: (context, ref, _) {
+      final current = ref.watch(currentTrackIndexProvider(tracks)) >= 0;
+      final playing = current && ref.watch(playbackPlayingProvider);
+      return HeroMainButton(
+        icon: playing ? Icons.pause : Icons.play_arrow,
+        label: playing ? context.l10n.actionPause : context.l10n.tooltipPlay,
+        playing: playing,
+        onPressed: current
+            ? () => ref
+                  .read(musicPlayerControllerProvider)
+                  .togglePlayPause(playing)
+            : () => _playAll(tracks),
+      );
+    },
+  );
 
   Widget _buildShuffleButton() => HeaderCircleButton(
     key: const ValueKey('collection-shuffle'),

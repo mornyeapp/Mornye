@@ -308,11 +308,13 @@ void main() {
       });
     }
 
+    // A phone opens with the sharp cover instead.
     testWidgets(
-      'Material ${page.name} keeps its blur until the cover changes',
+      'Material tablet ${page.name} keeps its blur until the cover changes',
       (tester) async {
         var cover = 'https://example.com/first.jpg';
         final navigator = await mount(tester, cover: cover);
+        tester.view.physicalSize = const Size(800, 1280);
         late StateSetter rebuild;
         unawaited(
           navigator.push(

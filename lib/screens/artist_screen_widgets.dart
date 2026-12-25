@@ -262,6 +262,20 @@ extension _ArtistScreenSections on _ArtistScreenState {
               ],
       ).buildSlivers(context);
     }
+    if (collectionHeroLayout(context)) {
+      return [
+        _buildPortraitHeader(
+          context,
+          colorScheme,
+          albums: albums,
+          hasDiscography: hasDiscography,
+          imageUrl: hasValidImage ? imageUrl : null,
+          headerVideoUrl: hasMotionBanner ? headerVideoUrl : null,
+          listenersText: listenersText,
+          isFavoriteArtist: isFavoriteArtist,
+        ),
+      ];
+    }
     return [
       CoverPaletteBuilder(
         imageSource: hasValidImage ? imageUrl : null,
@@ -389,6 +403,182 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 onPressed: () => _showShareSheet(context),
               ),
             ],
+    );
+  }
+
+  /// An upright Material phone: the artist's portrait in a soft shape with
+  /// Download Discography in its corner, as the Library's artist page.
+  Widget _buildPortraitHeader(
+    BuildContext context,
+    ColorScheme colorScheme, {
+    required List<ArtistAlbum> albums,
+    required bool hasDiscography,
+    required String? imageUrl,
+    required String? headerVideoUrl,
+    required String? listenersText,
+    required bool isFavoriteArtist,
+  }) {
+    final l10n = context.l10n;
+    final favoriteLabel = isFavoriteArtist
+        ? l10n.artistOptionRemoveFromFavorites
+        : l10n.artistOptionAddToFavorites;
+    final concerts = _concerts.isNotEmpty && !isSelectionMode;
+    return CollectionHero(
+      kind: HeroPictureKind.portrait,
+      title: widget.artistName,
+      picture: (context, side) {
+        final placeholder = ColoredBox(
+          color: colorScheme.surfaceContainerHighest,
+          child: Icon(
+            Icons.person,
+            size: 80,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        );
+        final photo = imageUrl == null
+            ? placeholder
+            : DownloadableCover(
+                coverUrl: imageUrl,
+                baseName: widget.artistName,
+                child: CachedCoverImage(
+                  imageUrl: imageUrl,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
+                  memCacheWidth: detailHeaderCoverCacheWidth(context),
+                  placeholder: (context, url) =>
+                      ColoredBox(color: colorScheme.surfaceContainerHighest),
+                  errorWidget: (context, url, error) => placeholder,
+                ),
+              );
+        return headerVideoUrl == null
+            ? photo
+            : MotionHeaderBanner(videoUrl: headerVideoUrl, fallback: photo);
+      },
+      meta: listenersText == null && !concerts
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (listenersText != null)
+                  Text(
+                    listenersText,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                if (concerts) _concertsButton(),
+              ],
+            ),
+      actions: isSelectionMode
+          ? null
+          : Builder(
+              builder: (context) =>
+                  HeroScope.placeOf(context) == HeroPlace.corner
+                  ? HeroMainButton(
+                      icon: Icons.download_rounded,
+                      label: l10n.discographyDownload,
+                      onPressed: hasDiscography
+                          ? () => _showDiscographyOptions(
+                              this.context,
+                              colorScheme,
+                              albums,
+                            )
+                          : null,
+                    )
+                  : HeroActionRow(
+                      children: [
+                        HeroRowButton(
+                          icon: isFavoriteArtist
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          label: favoriteLabel,
+                          selected: isFavoriteArtist,
+                          iconColor: isFavoriteArtist
+                              ? colorScheme.error
+                              : null,
+                          onPressed: () => _toggleFavoriteArtist(this.context),
+                        ),
+                      ],
+                    ),
+            ),
+      barActions: isSelectionMode
+          ? null
+          : [
+              HeaderToolbarGroup(
+                children: [
+                  HeaderCircleButton(
+                    icon: Icons.open_in_new_rounded,
+                    tooltip: l10n.openInOtherServices,
+                    onPressed: () => _showShareSheet(context),
+                  ),
+                  HeaderMoreButton(
+                    groups: () => [
+                      [
+                        ContextMenuAction(
+                          icon: isFavoriteArtist
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          label: favoriteLabel,
+                          onSelected: () => _toggleFavoriteArtist(this.context),
+                        ),
+                        if (hasDiscography)
+                          ContextMenuAction(
+                            icon: Icons.checklist,
+                            label: l10n.discographySelectAlbums,
+                            onSelected: () =>
+                                enterSelectionMode(albums.first.id),
+                          ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ],
+    );
+  }
+
+  /// An upright Material phone turns the albums by hand, newest first.
+  Widget _buildAlbumCarousel(BuildContext context, List<ArtistAlbum> albums) {
+    final l10n = context.l10n;
+    return Column(
+      children: [
+        CollectionSectionTitle(
+          l10n.artistAlbums,
+          onShowAll: albums.length > 3 || (_albumsNext?.isNotEmpty ?? false)
+              ? () => pushPage<void>(
+                  context,
+                  (_) => _ArtistAlbumsPage(
+                    title: l10n.artistAlbums,
+                    albums: _bucket(() => _albumsOnlyBucket),
+                    loadingMore: () => _isLoadingMoreAlbums,
+                    changes: _albumsChanged,
+                    onLoadMore: _requestMoreAlbums,
+                    onOpen: _navigateToAlbum,
+                    showTypeBadge: false,
+                  ),
+                )
+              : null,
+        ),
+        SizedBox(height: context.tokens.gapSm),
+        AlbumCarousel(
+          onFront: (index) {
+            if (index > _albumsOnlyBucket.length - 5) _requestMoreAlbums();
+          },
+          albums: [
+            for (final album in albums)
+              CarouselAlbum(
+                id: album.id,
+                title: album.name,
+                details: _albumDetails(context, album),
+                cover: (context, size) =>
+                    _ArtistAlbumCover(album: album, size: size, enabled: false),
+                onOpen: () => _navigateToAlbum(album),
+                onMenu: () => _showAlbumMenu(context, album, Offset.zero),
+              ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -854,6 +1044,11 @@ extension _ArtistScreenSections on _ArtistScreenState {
     // apart; Mornye lists plain rows.
     final joined = materialRefreshedLayout(context);
     final rowGap = joined ? 2.0 : 0.0;
+    // Two lines of text, which large type makes taller than the cover.
+    final rowHeight = math.max(
+      64.0,
+      18 + MediaQuery.textScalerOf(context).scale(15) * 3,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -900,7 +1095,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                   : heading,
             ),
             SizedBox(
-              height: rowsPerPage * 64.0 + (rowsPerPage - 1) * rowGap,
+              height: rowsPerPage * rowHeight + (rowsPerPage - 1) * rowGap,
               child: PageView.builder(
                 controller: _popularPageController,
                 itemCount: pageCount,
@@ -1598,6 +1793,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     return showContextMenu(
       context,
       position: position,
+      title: selected.length == 1 ? selected.first.name : null,
       groups: [
         [
           if (selected.length == 1)

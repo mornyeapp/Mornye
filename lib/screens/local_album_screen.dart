@@ -404,6 +404,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       scrollController: scrollController,
       isSelectionMode: showsSelectionBar,
       onExitSelectionMode: exitSelectionMode,
+      rowsHoldPlayer: true,
       appBar: buildAlbumHeader(
         context,
         tracks,

@@ -96,7 +96,7 @@ void main() {
     final player = NowPlayingRoute(
       miniPlayerGeometry: () => (surface: _card, artwork: _slot),
       morph: _morph,
-      miniPlayerCard: (radius: 20, fill: Colors.grey, coverRadius: 10),
+      miniPlayerCard: () => (radius: 20, fill: Colors.grey, coverRadius: 10),
       child: Builder(
         builder: (context) => Scaffold(
           body: MaterialPlayerLayout(

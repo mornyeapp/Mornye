@@ -145,11 +145,8 @@ void main() {
           thumbnail,
         );
         final pending = Completer<ui.Image>();
-        // Material also decodes a smaller copy for its blurred backdrop.
         for (final provider in [
           coverImageProvider(target, cacheWidth: dense ? 780 : 390)!,
-          if (!mornye)
-            coverImageProvider(target, cacheWidth: dense ? 273 : 192)!,
           if (target == _missing) _sample(target),
         ]) {
           cache.putIfAbsent(

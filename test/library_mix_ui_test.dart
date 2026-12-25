@@ -19,6 +19,7 @@ import 'package:mornye/services/library_mixes.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
@@ -339,7 +340,10 @@ void main() {
       addTearDown(tester.view.reset);
       await _pumpMix(tester, mornye: mornye);
       await tester.pump(const Duration(milliseconds: 600));
-      await tester.tap(find.text('Play'));
+      // On a Material phone Play is the round button by the cover.
+      await tester.tap(
+        mornye ? find.text('Play') : find.byType(HeroMainButton),
+      );
       // The files are looked up on disk.
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 200)),

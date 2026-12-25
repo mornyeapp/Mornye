@@ -11,6 +11,8 @@ class EasedPlace extends StatefulWidget {
     super.key,
     this.enabled = true,
     this.riseFrom,
+    this.drop,
+    this.dropChanges,
     required this.child,
   });
 
@@ -20,6 +22,11 @@ class EasedPlace extends StatefulWidget {
   /// How far below its new place at most a move up starts, where chrome
   /// that took the old place at once would hide the child.
   final double? riseFrom;
+
+  /// How far below its place the child is drawn, asked again whenever
+  /// [dropChanges] says so.
+  final double Function()? drop;
+  final Listenable? dropChanges;
 
   final Widget child;
 
@@ -60,6 +67,8 @@ class _EasedPlaceState extends State<EasedPlace>
       riseFrom: widget.riseFrom ?? double.infinity,
       keyboard: MediaQuery.viewInsetsOf(context).bottom,
       progress: _progress,
+      drop: widget.drop,
+      dropChanges: widget.dropChanges,
       onMoved: _moved,
       child: widget.child,
     );
@@ -90,6 +99,8 @@ class _EasedPlaceBox extends SingleChildRenderObjectWidget {
     required this.riseFrom,
     required this.keyboard,
     required this.progress,
+    required this.drop,
+    required this.dropChanges,
     required this.onMoved,
     required super.child,
   });
@@ -98,6 +109,8 @@ class _EasedPlaceBox extends SingleChildRenderObjectWidget {
   final double riseFrom;
   final double keyboard;
   final _Progress progress;
+  final double Function()? drop;
+  final Listenable? dropChanges;
   final VoidCallback onMoved;
 
   @override
@@ -105,6 +118,8 @@ class _EasedPlaceBox extends SingleChildRenderObjectWidget {
       _RenderEasedPlace(progress, onMoved)
         ..enabled = enabled
         ..riseFrom = riseFrom
+        ..drop = drop
+        ..dropChanges = dropChanges
         ..keyboard = keyboard;
 
   @override
@@ -115,6 +130,8 @@ class _EasedPlaceBox extends SingleChildRenderObjectWidget {
     renderObject
       ..enabled = enabled
       ..riseFrom = riseFrom
+      ..drop = drop
+      ..dropChanges = dropChanges
       ..keyboard = keyboard
       ..onMoved = onMoved;
   }
@@ -129,9 +146,22 @@ class _RenderEasedPlace extends RenderProxyBox {
   bool enabled = true;
   double riseFrom = double.infinity;
   double keyboard = 0;
+  double Function()? drop;
+
+  Listenable? _dropChanges;
+  set dropChanges(Listenable? value) {
+    if (identical(value, _dropChanges)) return;
+    if (attached) {
+      _dropChanges?.removeListener(markNeedsPaint);
+      value?.addListener(markNeedsPaint);
+    }
+    _dropChanges = value;
+    markNeedsPaint();
+  }
 
   /// Where the bottom edge stood and the keyboard height at the last paint.
   double? _lastBottom;
+  double _lastDrop = 0;
   double _lastKeyboard = 0;
 
   /// How far above or below its place the child stood when the move began.
@@ -146,6 +176,9 @@ class _RenderEasedPlace extends RenderProxyBox {
     return left == 0 ? 0 : _from * left;
   }
 
+  /// How far below its place the child is drawn now.
+  double get _drawn => _shift + _lastDrop;
+
   double? get _bottom {
     final data = parentData;
     if (data is! BoxParentData || !hasSize) return null;
@@ -156,11 +189,13 @@ class _RenderEasedPlace extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _progress.addListener(_tick);
+    _dropChanges?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
     _progress.removeListener(_tick);
+    _dropChanges?.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -173,10 +208,13 @@ class _RenderEasedPlace extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     final bottom = _bottom;
     final last = _lastBottom;
+    final drop = this.drop?.call() ?? 0;
     if (bottom != null && last != null && (bottom - last).abs() > 0.5) {
+      // What the drop makes up for is no move.
+      final moved = last + _lastDrop - bottom - drop;
       if (enabled && keyboard == _lastKeyboard) {
         // A positive shift draws the child below its place: a move up.
-        _from = math.min(_shift + last - bottom, riseFrom);
+        _from = math.min(_shift + moved, riseFrom);
         _starting = true;
         onMoved();
       } else {
@@ -186,7 +224,8 @@ class _RenderEasedPlace extends RenderProxyBox {
     }
     _lastBottom = bottom;
     _lastKeyboard = keyboard;
-    final shift = _shift;
+    _lastDrop = drop;
+    final shift = _drawn;
     if (shift == 0 || child == null) {
       layer = null;
       super.paint(context, offset);
@@ -204,7 +243,7 @@ class _RenderEasedPlace extends RenderProxyBox {
   // Touches land where the child is drawn, also outside its laid-out box.
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    final shift = _shift;
+    final shift = _drawn;
     if (shift == 0) return super.hitTest(result, position: position);
     return result.addWithPaintOffset(
       offset: Offset(0, shift),
@@ -216,7 +255,7 @@ class _RenderEasedPlace extends RenderProxyBox {
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    final shift = _shift;
+    final shift = _drawn;
     if (shift != 0) transform.translateByDouble(0, shift, 0, 1);
   }
 }

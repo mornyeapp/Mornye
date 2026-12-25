@@ -14,10 +14,11 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
+    show materialPhoneLayout, materialRefreshedLayout;
 
 /// A Library artist: their albums, or every song of theirs, whichever view
-/// was chosen last on an artist.
+/// was chosen last on an artist. A Material phone has the albums and the
+/// songs on one page.
 class LibraryArtistScreen extends ConsumerWidget {
   const LibraryArtistScreen({
     super.key,
@@ -37,6 +38,10 @@ class LibraryArtistScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A Material phone shows both on one page.
+    if (materialPhoneLayout(context)) {
+      return LibraryMixScreen.artist(artist: artist);
+    }
     final songs = ref.watch(
       settingsProvider.select((s) => s.libraryArtistShowsSongs),
     );

@@ -721,7 +721,7 @@ void main() {
         final player = NowPlayingRoute(
           miniPlayerGeometry: () => (surface: mini, artwork: miniArt),
           morph: morph,
-          miniPlayerCard: card,
+          miniPlayerCard: card == null ? null : () => card,
           child: Builder(
             builder: (context) => Stack(
               children: [
@@ -1027,7 +1027,7 @@ void main() {
       _TestPlayerRoute cardRoute() => _TestPlayerRoute(
         miniPlayerGeometry: () => (surface: card, artwork: cardArt),
         morph: morph,
-        miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
+        miniPlayerCard: () => (radius: 20, fill: fill, coverRadius: 10),
       );
 
       DragUpdateDetails by(double dy) => DragUpdateDetails(
@@ -1141,7 +1141,7 @@ void main() {
         final player = NowPlayingRoute(
           miniPlayerGeometry: () => (surface: card, artwork: cardArt),
           morph: morph,
-          miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
+          miniPlayerCard: () => (radius: 20, fill: fill, coverRadius: 10),
           child: ValueListenableBuilder(
             valueListenable: visible,
             builder: (context, show, _) => show
@@ -1271,7 +1271,7 @@ void main() {
           _TestPlayerRoute(
             miniPlayerGeometry: () => (surface: card, artwork: cardArt),
             morph: const AppMotionSpec(Duration.zero, Curves.linear),
-            miniPlayerCard: (radius: 20, fill: fill, coverRadius: 10),
+            miniPlayerCard: () => (radius: 20, fill: fill, coverRadius: 10),
           ),
         );
         await tester.pump();

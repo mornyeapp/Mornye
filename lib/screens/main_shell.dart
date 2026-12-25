@@ -56,6 +56,7 @@ import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/player_underlay.dart';
+import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/tv_shell.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/models/settings.dart';
@@ -1894,6 +1895,8 @@ class _MainShellState extends ConsumerState<MainShell>
     }
     Widget chrome = FloatingChrome(
       blur: blur,
+      clearance: RowPlayer.instance.clearance,
+      clearedHeight: () => RowPlayer.instance.clearedHeight,
       child: SelectionCoveredChrome(child: RepaintBoundary(child: shapes)),
     );
     if (leading > 0) {

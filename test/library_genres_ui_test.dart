@@ -18,6 +18,7 @@ import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -296,7 +297,10 @@ void main() {
           expect(find.byType(TrackCard), findsNWidgets(3));
         }
 
-        await tester.tap(find.text('Play'));
+        // On a Material phone Play is the round button by the cover.
+        await tester.tap(
+          desktop || mornye ? find.text('Play') : find.byType(HeroMainButton),
+        );
         await _settle(tester);
         const queue = [
           'network://example/r1.flac',

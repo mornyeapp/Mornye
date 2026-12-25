@@ -25,6 +25,8 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/collection_header_actions.dart';
+import 'package:mornye/widgets/collection_hero/collection_hero.dart';
+import 'package:mornye/widgets/collection_hero/hero_artist_portrait.dart';
 import 'package:mornye/widgets/album_description.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -503,6 +505,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       scrollController: scrollController,
       isSelectionMode: isSelectionMode,
       onExitSelectionMode: exitSelectionMode,
+      rowsHoldPlayer: true,
       backgroundColor: pageBackgroundColor,
       selectionBarBuilder: isSelectionMode
           ? _selectionBarBuilder(context, colorScheme, tracks, ids)
@@ -714,6 +717,14 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       paletteSource: coverThumbUrl,
       previewSource: widget.coverPreview?.url,
       blurAndScrimBackground: showSquareCover,
+      hero: HeroPictureKind.cover,
+      heroPortrait: artistName == null || artistName.isEmpty
+          ? null
+          : HeroArtistPortrait.online(
+              artist: artistName,
+              artistId: _artistId,
+              extensionId: widget.extensionId,
+            ),
       coverBuilder: showSquareCover
           ? (context, coverSize) => context.isMornye && hasMotion
                 ? background
@@ -753,7 +764,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                             ? FontWeight.w400
                             : FontWeight.w600,
                       ),
-                textAlign: TextAlign.center,
+                textAlign: HeroScope.textAlignOf(header),
               ),
             )
           : null,

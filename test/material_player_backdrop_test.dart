@@ -432,7 +432,8 @@ void main() {
     addTearDown(song.dispose);
     final route = NowPlayingRoute(
       morph: AppMotion.materialPage,
-      miniPlayerCard: (radius: 20, fill: _scheme.surface, coverRadius: 12),
+      miniPlayerCard: () =>
+          (radius: 20, fill: _scheme.surface, coverRadius: 12),
       miniPlayerGeometry: () => (
         surface: const Rect.fromLTWH(12, 670, 336, 64),
         artwork: const Rect.fromLTWH(22, 680, 44, 44),
