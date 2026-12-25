@@ -99,18 +99,21 @@ String _paintFingerprint(WidgetTester tester) {
 /// The Material values were re-recorded when the provider and Sort buttons
 /// took the sizes of Flutter's Expressive buttons, and with them all but the
 /// Mornye desktop value when the Tracks filter was named Songs.
+/// The Material values were re-recorded when the page's ground moved behind
+/// its scaffold, for the colours of an extension's page; the scaffold's own
+/// line is the only one that changed.
 
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': '8a582747aee226c9b8e6974f9c94c5819c5f4015',
+  'phone Material': '5801b547d1f3150788b82ae8b3af770d5d9e568f',
   'phone Mornye': 'be9583d2edb6278275ae1c1c59f817eccb297926',
-  'landscape phone Material': 'f42b43a80f984a00b9c54751ed8937831bf17d3e',
+  'landscape phone Material': 'a1bc6dbc2cc779488eec49e2dd7e5b7d327b64ab',
   'landscape phone Mornye': '3c02aed48366a31a3d008a1aeb4f4e85d02d9ecd',
-  'portrait tablet Material': 'f4298591ed011745f44494533c85f37137bfe320',
+  'portrait tablet Material': '7f82b6a0d5f51ba8b717dc5e5511efbc7e0489a1',
   'portrait tablet Mornye': 'f17543567aee71b5e957e55a4aeca3aa802c6779',
-  'narrow desktop window Material': 'ab5b4f112ba4c33ad3329c871ff102b993d63cca',
+  'narrow desktop window Material': '9812b6a48818e4ef47325e01197f3b7270c75c71',
   'narrow desktop window Mornye': 'b0438fd3669f6db9f9cffd9a264c5c58285e5789',
 };
 
