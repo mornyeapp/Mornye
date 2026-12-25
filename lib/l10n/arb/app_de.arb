@@ -224,7 +224,7 @@
   "@networkErrorPermission": {
     "description": "Network access error when the server denies account permissions for a shared folder; distinct from the device's local network permission"
   },
-  "networkErrorLocalPermission": "Local network access is not allowed. Allow Nearby devices for Mornye in Android app settings, then try again.",
+  "networkErrorLocalPermission": "Der Zugriff auf das lokale Netzwerk ist nicht erlaubt. Erlaube „Geräte in der Nähe“ für Mornye in den Android-App-Einstellungen und versuche es noch einmal.",
   "@networkErrorLocalPermission": {
     "description": "Network access error when Android denies local network permission; Nearby devices is the Android app permission setting"
   },
@@ -9636,15 +9636,15 @@
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
-  "linkPageTitle": "Computers",
+  "linkPageTitle": "Geräte",
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "Kopple Mornye auf einem Computer oder einem anderen Handy, um dessen Bibliothek auf diesem Handy zu hören und die Wiedergabe dort zu steuern. Beide Geräte müssen im selben Netzwerk sein.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired devices",
+  "linkPairedSection": "Gekoppelte Geräte",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9668,7 +9668,7 @@
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
-  "linkNearbySection": "On this network",
+  "linkNearbySection": "In diesem Netzwerk",
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
@@ -9676,15 +9676,15 @@
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No devices found",
+  "linkNoneFoundTitle": "Keine Geräte gefunden",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
+  "linkNoneFound": "Öffne Mornye auf deinem Computer und schalte dort in den Einstellungen das Teilen mit deinem Handy ein. Oder schalte auf einem anderen Handy das Teilen mit anderen Handys ein.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
-  "linkAddManually": "Add by address",
+  "linkAddManually": "Adresse eingeben",
   "@linkAddManually": {
     "description": "Button and dialog title for pairing with a computer by typing its address and port"
   },
@@ -9708,11 +9708,11 @@
   "@linkStateConnected": {
     "description": "Status of the paired computer that is connected"
   },
-  "linkStateConnecting": "Connecting...",
+  "linkStateConnecting": "Verbinden...",
   "@linkStateConnecting": {
     "description": "Status of the paired computer while the phone connects to it"
   },
-  "linkStateDisconnected": "Not connected",
+  "linkStateDisconnected": "Nicht verbunden",
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
@@ -9737,7 +9737,7 @@
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
-  "linkPinTitle": "Pair with {name}",
+  "linkPinTitle": "Mit {name} koppeln",
   "@linkPinTitle": {
     "description": "Title of the dialog asking for the pairing PIN",
     "placeholders": {
@@ -9746,7 +9746,7 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
+  "linkPinMessage": "Gib die 6-stellige PIN ein, die das andere Gerät zeigt.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -9754,7 +9754,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "Das andere Gerät zeigt neben der PIN den Code {code}. Kopple nur, wenn er übereinstimmt.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -9763,7 +9763,7 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
+  "linkPinNotOpen": "Das Koppeln ist noch nicht geöffnet. Starte es in Mornye auf dem anderen Gerät, um eine PIN zu sehen.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
@@ -9771,7 +9771,7 @@
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
-  "linkPaired": "Paired with {name}. Its music is being added to Library.",
+  "linkPaired": "Mit {name} gekoppelt. Die Musik von dort kommt in deine Bibliothek.",
   "@linkPaired": {
     "description": "Message after pairing succeeded",
     "placeholders": {
@@ -10035,63 +10035,63 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
+  "linkErrorBadPin": "Diese PIN stimmt nicht. Sieh auf dem anderen Gerät nach und versuche es noch einmal.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "Das Koppeln ist auf dem anderen Gerät nicht geöffnet. Starte es dort und versuche es noch einmal.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
-  "linkErrorTooManyAttempts": "Too many attempts. Wait a moment, then try again.",
+  "linkErrorTooManyAttempts": "Zu viele Versuche. Warte kurz und versuche es noch einmal.",
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Device not verified",
+  "linkErrorCertificateTitle": "Gerät nicht bestätigt",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "Das Sicherheitszertifikat des Geräts passt nicht zu dem, was es gemeldet hat. Vielleicht fängt jemand in diesem Netzwerk die Verbindung ab, deshalb wurde das Koppeln gestoppt.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "Die Mornye-Version auf diesem Gerät lässt sich nicht mit deinem Handy koppeln. Aktualisiere Mornye auf beiden Geräten.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "Das Gerät ist nicht erreichbar. Prüfe, ob Mornye dort geöffnet ist und beide Geräte im selben Netzwerk sind.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The device did not answer in time. Try again.",
+  "linkErrorTimeout": "Das Gerät hat nicht rechtzeitig geantwortet. Versuche es noch einmal.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
-  "linkErrorInvalidAddress": "Enter a valid address and port, such as 192.168.1.20 and 47710.",
+  "linkErrorInvalidAddress": "Gib eine gültige Adresse und einen gültigen Port ein, zum Beispiel 192.168.1.20 und 47710.",
   "@linkErrorInvalidAddress": {
     "description": "Error for an address or port that cannot be used"
   },
-  "linkErrorFailed": "Pairing failed. Try again.",
+  "linkErrorFailed": "Das Koppeln hat nicht geklappt. Versuche es noch einmal.",
   "@linkErrorFailed": {
     "description": "Generic pairing error"
   },
-  "linkLocalNetworkTitle": "Local network access needed",
+  "linkLocalNetworkTitle": "Zugriff auf das lokale Netzwerk nötig",
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
+  "linkLocalNetworkMessage": "Mornye braucht Zugriff auf das lokale Netzwerk, um deine anderen Geräte zu finden und sich mit ihnen zu verbinden.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
-  "linkLocalNetworkAllow": "Allow access",
+  "linkLocalNetworkAllow": "Zugriff erlauben",
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Not on Wi-Fi",
+  "linkWifiOffTitle": "Nicht im WLAN",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
+  "linkWifiOffMessage": "Verbinde dieses Handy mit demselben WLAN wie das andere Gerät.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10609,5 +10609,45 @@
   "listeningStatsShowLess": "Weniger anzeigen",
   "listeningStatsFirstBar": "Spiel einen Titel ab, und heute bekommt seinen ersten Balken.",
   "listeningStatsTurnOnHint": "Schalte sie ein, und was du ab jetzt hörst, erscheint hier.",
-  "listeningStatsTurnOn": "Aufzeichnung einschalten"
+  "listeningStatsTurnOn": "Aufzeichnung einschalten",
+  "linkPairFindTitle": "Finde dein\nanderes Gerät",
+  "linkPairFindMessage": "Gleiches WLAN, Mornye auf beiden geöffnet.",
+  "linkPairTapDevice": "Tippe auf ein Gerät, um es zu verbinden.",
+  "linkPairFailedTitle": "Das hat nicht\ngeklappt",
+  "linkPairAskingTitle": "Einen\nMoment",
+  "linkPairCompareTitle": "Gleicher Code\nauf beiden?",
+  "linkPairCompareDiffers": "Nicht gleich",
+  "linkPairWaitingTitle": "Fast\ngeschafft",
+  "linkPairDeniedTitle": "Diesmal\nnicht",
+  "linkPairDiffersTitle": "Gut, dass du\nhingesehen hast",
+  "linkPairDiffersMessage": "Ein anderer Code heißt: ein anderes Gerät. Es wurde nichts geteilt.",
+  "linkPairPinTitle": "Gib die PIN\nvon dort ein",
+  "linkPairPinWrongTitle": "Das war sie\nnicht",
+  "linkPairConnectedTitle": "Ihr seid\nverbunden",
+  "linkPairSongs": "{count, plural, =1{1 Titel kommt in deine Bibliothek.} other{{count} Titel kommen in deine Bibliothek.}}",
+  "linkConnectDevice": "Gerät verbinden",
+  "linkConnectDeviceSubtitle": "Computer, Handy oder Tablet",
+  "linkDevicePlaying": "Spielt",
+  "linkDevicePaused": "Pausiert",
+  "linkDeviceTapToPlay": "Tippen, um hier zu spielen",
+  "linkDeviceKindComputer": "Computer",
+  "linkDeviceKindPhone": "Handy",
+  "linkErrorCodeExpired": "Dieser Code ist nicht mehr gültig. Lass dir auf dem anderen Gerät einen neuen anzeigen und scanne ihn.",
+  "linkErrorHostOutdated": "Zum Koppeln braucht das andere Gerät die aktuelle Version von Mornye. Aktualisiere sie dort und versuche es noch einmal.",
+  "linkPairCompareAsking": "{name} wird gefragt...",
+  "linkPairCompareMatch": "Codes sind gleich",
+  "linkPairCompareMessage": "Prüfe, ob {name} denselben Code zeigt, und erlaube dort dieses Handy.",
+  "linkPairCompareWaiting": "Erlaube jetzt dieses Handy auf {name}.",
+  "linkPairRequestCancelled": "Die Anfrage wurde abgebrochen.",
+  "linkPairRequestDenied": "Das andere Gerät hat die Anfrage abgelehnt.",
+  "linkPairRequestExpired": "Die Anfrage ist abgelaufen. Versuche es noch einmal.",
+  "linkPairUncompared": "{name} hat dieses Handy ohne Nachfrage zugelassen, daher wurde kein Code verglichen. Kopple nur, wenn dort \"Trust this network\" eingeschaltet ist.",
+  "linkPairUsePin": "PIN verwenden",
+  "linkPairedWithoutLibrary": "Mit {name} gekoppelt. Die Titel von dort bleiben in der Bibliothek ausgeblendet.",
+  "linkPlayTogether": "Zusammen abspielen",
+  "linkScanCode": "Code scannen",
+  "linkScanFailed": "Der Scanner ließ sich nicht öffnen. Versuche es noch einmal oder kopple mit der PIN.",
+  "linkScanPermission": "Mornye darf die Kamera nicht verwenden. Erlaube es in den Systemeinstellungen oder kopple mit der PIN.",
+  "linkScanUnknown": "Das ist kein Code zum Koppeln, oder er stammt von einer anderen Mornye-Version.",
+  "linkScanHint": "Richte die Kamera auf den Code, den Mornye auf dem anderen Gerät zeigt"
 }

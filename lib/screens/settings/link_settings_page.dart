@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/link_pairing/link_pairing_flow.dart';
+import 'package:mornye/screens/link_pairing/link_pairing_session.dart';
 import 'package:mornye/screens/settings/dlna_section.dart';
 import 'package:mornye/screens/settings/link_computer_permissions_page.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
@@ -34,6 +36,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/link/link_devices_hero.dart';
 import 'package:mornye/widgets/link/link_metadata_update_page.dart';
 import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
@@ -219,12 +222,28 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   /// Pairs a known computer again, at its advertised address when the
   /// network shows it, else at the saved one. A typed address is kept.
   Future<void> _pairAgain(LinkServerRecord record) {
+    final inFlow = materialRefreshedLayout(context);
     final found = ref
         .read(linkClientControllerProvider)
         .discoveredServer(record.serverId);
-    if (found != null && !record.typedAddress) return _pairDiscovered(found);
+    if (found != null && !record.typedAddress) {
+      return inFlow
+          ? showLinkPairing(context, place: LinkPairingPlace.found(found))
+          : _pairDiscovered(found);
+    }
     final address = Uri.parse(record.address);
-    return _pair(address.host, address.port, name: record.name);
+    return inFlow
+        ? showLinkPairing(
+            context,
+            place: LinkPairingPlace(
+              host: address.host,
+              port: address.port,
+              serverId: record.serverId,
+              name: record.name,
+              isPhone: record.isPhone,
+            ),
+          )
+        : _pair(address.host, address.port, name: record.name);
   }
 
   /// Reads the code on the other device's pairing dialog and pairs with it.
@@ -602,28 +621,41 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
   }
 
-  /// The hosts found on the network, or a row saying none are, and on a
-  /// phone Add by address at the end.
-  List<Widget> _nearbyRows(LinkClientState state, {required bool phoneRows}) {
-    final l10n = context.l10n;
+  /// The hosts on the network that are not paired yet.
+  List<LinkDiscoveredServer> _unpaired(LinkClientState state) {
     // A shared phone finds itself on the network; leave it out.
     final ownServerId = ref.watch(
       linkDesktopHostProvider.select((host) => host.server?.serverId),
     );
-    final unpaired = [
+    return [
       for (final server in state.unpaired)
         if (server.serverId != ownServerId) server,
     ];
+  }
+
+  Widget _nearbyRow(
+    LinkDiscoveredServer server, {
+    bool showDivider = true,
+    required VoidCallback? onTap,
+  }) => SettingsItem(
+    key: ValueKey('link-nearby-${server.serverId}'),
+    icon: server.isPhone ? Icons.phone_android : Icons.computer,
+    showIconInMornye: true,
+    title: server.name,
+    subtitle: server.host,
+    showDivider: showDivider,
+    onTap: onTap,
+  );
+
+  /// The hosts found on the network, or a row saying none are.
+  List<Widget> _nearbyRows(LinkClientState state) {
+    final l10n = context.l10n;
+    final unpaired = _unpaired(state);
     final searching = state.discovery == LinkDiscoveryStatus.searching;
-    final canScan = ref.watch(codeScannerAvailableProvider).value ?? false;
     return [
       for (final (i, server) in unpaired.indexed)
-        SettingsItem(
-          key: ValueKey('link-nearby-${server.serverId}'),
-          icon: server.isPhone ? Icons.phone_android : Icons.computer,
-          showIconInMornye: true,
-          title: server.name,
-          subtitle: server.host,
+        _nearbyRow(
+          server,
           showDivider: i < unpaired.length - 1,
           onTap: _busy ? null : () => _pairDiscovered(server),
         ),
@@ -641,23 +673,6 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                   child: AppLoadingIndicator(size: 20),
                 )
               : null,
-        ),
-      // A phone ends the run with these, like Pair a phone below.
-      if (phoneRows && canScan)
-        SettingsItem(
-          key: const ValueKey('link-scan-code'),
-          icon: Icons.qr_code_scanner,
-          title: l10n.linkScanCode,
-          subtitle: l10n.linkScanCodeSubtitle,
-          onTap: _busy ? null : _scanCode,
-        ),
-      if (phoneRows)
-        SettingsItem(
-          key: const ValueKey('link-add-manually'),
-          icon: Icons.add,
-          title: l10n.linkAddManually,
-          onTap: _busy ? null : _addManually,
-          showDivider: false,
         ),
     ];
   }
@@ -686,8 +701,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
   }
 
-  /// Material's page: the drawing opens the first group, each device has
-  /// its address under it, and this phone's switches wait on one part.
+  /// Material's page: the two devices open it, each device has its address
+  /// under it, and this phone's switches wait on one part.
   List<Widget> _phoneSlivers(LinkClientState state) {
     final l10n = context.l10n;
     // Comparing reads the host's songs, so only while it is connected.
@@ -695,20 +710,19 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         state.connection == LinkConnectionState.connected &&
         ref.watch(linkPhoneClientProvider.select((client) => client != null));
     final paired = state.servers.isNotEmpty;
+    final nearby = _unpaired(state);
     Widget section(String title) =>
         SliverToBoxAdapter(child: SettingsSectionHeader(title: title));
     return [
-      if (_busy)
-        const SliverToBoxAdapter(
-          child: _LinkInset(child: AppProgressIndicator.linear()),
-        ),
       SliverList.list(children: _notices(state)),
+      SliverToBoxAdapter(
+        child: LinkDevicesHero(onConnect: () => showLinkPairing(context)),
+      ),
       if (paired) ...[
         section(l10n.linkPairedSection),
         SliverToBoxAdapter(
           child: SettingsRevealGroup(
             children: [
-              _devicesPreview(state),
               for (final record in state.servers) ...[
                 KeyedSubtree(
                   key: ValueKey('link-paired-${record.serverId}'),
@@ -751,15 +765,33 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
           ),
         ),
       ],
-      section(l10n.linkNearbySection),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            if (!paired) _devicesPreview(state),
-            ..._nearbyRows(state, phoneRows: true),
-          ],
+      // With nothing paired or found, the button of the drawing is enough.
+      if (paired || nearby.isNotEmpty) ...[
+        section(l10n.linkNearbySection),
+        SliverToBoxAdapter(
+          child: SettingsRevealGroup(
+            children: [
+              for (final server in nearby)
+                _nearbyRow(
+                  server,
+                  onTap: () => showLinkPairing(
+                    context,
+                    place: LinkPairingPlace.found(server),
+                  ),
+                ),
+              if (paired)
+                SettingsItem(
+                  key: const ValueKey('link-connect-device'),
+                  icon: Icons.add_link,
+                  title: l10n.linkConnectDevice,
+                  subtitle: l10n.linkConnectDeviceSubtitle,
+                  onTap: () => showLinkPairing(context),
+                  showDivider: false,
+                ),
+            ],
+          ),
         ),
-      ),
+      ],
       if (Platform.isAndroid) const SliverToBoxAdapter(child: DlnaSection()),
       const SliverToBoxAdapter(child: LinkPhoneHostSection()),
       const SliverToBoxAdapter(child: SizedBox(height: 32)),
@@ -905,7 +937,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
               ),
             ...settingsSectionSlivers(
               title: l10n.linkNearbySection,
-              children: _nearbyRows(state, phoneRows: false),
+              children: _nearbyRows(state),
             ),
             SliverToBoxAdapter(
               child: _LinkInset(

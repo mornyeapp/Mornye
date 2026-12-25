@@ -1270,6 +1270,24 @@ class LibraryDatabase {
     return Sqflite.firstIntValue(result) ?? 0;
   }
 
+  /// Covers of up to [limit] different albums of a source, among the first
+  /// songs it has.
+  Future<List<String>> getSourceCovers(String sourceId, int limit) async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      'SELECT album_name, cover_path FROM library '
+      "WHERE source_id = ? AND cover_path IS NOT NULL AND cover_path != '' "
+      'LIMIT 400',
+      [sourceId],
+    );
+    final covers = <Object?, String>{};
+    for (final row in rows) {
+      covers.putIfAbsent(row['album_name'], () => row['cover_path'] as String);
+      if (covers.length == limit) break;
+    }
+    return covers.values.toList(growable: false);
+  }
+
   Future<void> close() async {
     final db = await database;
     await db.close();

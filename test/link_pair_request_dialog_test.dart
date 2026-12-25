@@ -94,7 +94,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('048 392'), findsOneWidget);
+    expect(find.bySemanticsLabel('0 4 8 3 9 2'), findsOneWidget);
 
     await tester.tap(allow());
     await settle(tester);

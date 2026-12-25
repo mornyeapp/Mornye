@@ -150,7 +150,10 @@ void main() {
       expect(backend.calls, contains('beginPairing'));
       expect(pin(), findsOneWidget);
       expect(
-        find.descendant(of: pin(), matching: find.text('123 456')),
+        find.descendant(
+          of: pin(),
+          matching: find.bySemanticsLabel('1 2 3 4 5 6'),
+        ),
         findsOneWidget,
       );
       final code = tester.widget<LinkPairingQr>(find.byType(LinkPairingQr));

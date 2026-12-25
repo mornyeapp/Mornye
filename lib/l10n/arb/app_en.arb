@@ -19302,5 +19302,91 @@
   "listeningStatsTurnOn": "Turn on recording",
   "@listeningStatsTurnOn": {
     "description": "Listening statistics without any data while recording is off: button"
+  },
+  "linkPairFindTitle": "Find your\nother device",
+  "@linkPairFindTitle": {
+    "description": "Mornye Link pairing: heading of the first page, while this phone looks for a computer, phone or tablet. All headings of these pages are shown large on two lines; the line break sets the place"
+  },
+  "linkPairFindMessage": "Same Wi-Fi, Mornye open on both.",
+  "@linkPairFindMessage": {
+    "description": "Mornye Link pairing: line under the first heading, what the search needs"
+  },
+  "linkPairTapDevice": "Tap a device to connect it.",
+  "@linkPairTapDevice": {
+    "description": "Mornye Link pairing: line under the first heading once a device was found"
+  },
+  "linkPairFailedTitle": "That did\nnot work",
+  "@linkPairFailedTitle": {
+    "description": "Mornye Link pairing: heading above the reason why a device could not be connected"
+  },
+  "linkPairAskingTitle": "One\nmoment",
+  "@linkPairAskingTitle": {
+    "description": "Mornye Link pairing: heading while the other device has not answered yet"
+  },
+  "linkPairCompareTitle": "Same code\non both?",
+  "@linkPairCompareTitle": {
+    "description": "Mornye Link pairing: heading above six digits, each in its own shape and color, which the other device shows too"
+  },
+  "linkPairCompareDiffers": "Not the same",
+  "@linkPairCompareDiffers": {
+    "description": "Mornye Link pairing: button that stops, because the other device shows another code"
+  },
+  "linkPairWaitingTitle": "Almost\nthere",
+  "@linkPairWaitingTitle": {
+    "description": "Mornye Link pairing: heading while the person at the other device still has to allow this phone"
+  },
+  "linkPairDeniedTitle": "Not this\ntime",
+  "@linkPairDeniedTitle": {
+    "description": "Mornye Link pairing: heading after the other device declined"
+  },
+  "linkPairDiffersTitle": "Good that\nyou looked",
+  "@linkPairDiffersTitle": {
+    "description": "Mornye Link pairing: heading after the person said that the codes differ. It praises them for checking"
+  },
+  "linkPairDiffersMessage": "Another code means another device. Nothing was shared.",
+  "@linkPairDiffersMessage": {
+    "description": "Mornye Link pairing: line after the person said that the codes differ"
+  },
+  "linkPairPinTitle": "Type the PIN\nfrom there",
+  "@linkPairPinTitle": {
+    "description": "Mornye Link pairing: heading above the keys for the PIN that the other device shows"
+  },
+  "linkPairPinWrongTitle": "Not that\none",
+  "@linkPairPinWrongTitle": {
+    "description": "Mornye Link pairing: heading after a wrong PIN"
+  },
+  "linkPairConnectedTitle": "You’re\nconnected",
+  "@linkPairConnectedTitle": {
+    "description": "Mornye Link pairing: heading of the last page"
+  },
+  "linkPairSongs": "{count, plural, =1{1 song is joining your Library.} other{{count} songs are joining your Library.}}",
+  "@linkPairSongs": {
+    "description": "Mornye Link pairing: line on the last page, which counts up while the songs of the other device are added",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "linkConnectDevice": "Connect a device",
+  "@linkConnectDevice": {
+    "description": "Devices page: button or row that opens the pages for pairing a device"
+  },
+  "linkConnectDeviceSubtitle": "Computer, phone or tablet",
+  "@linkConnectDeviceSubtitle": {
+    "description": "Devices page: line under Connect a device"
+  },
+  "linkDevicePlaying": "Playing",
+  "@linkDevicePlaying": {
+    "description": "Devices page: under the name of the device the music plays on"
+  },
+  "linkDevicePaused": "Paused",
+  "@linkDevicePaused": {
+    "description": "Devices page: under the name of the device that has the song while it is paused"
+  },
+  "linkDeviceTapToPlay": "Tap to play here",
+  "@linkDeviceTapToPlay": {
+    "description": "Devices page: under the name of the device the music can move to with a tap"
   }
 }

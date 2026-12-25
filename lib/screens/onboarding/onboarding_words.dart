@@ -5,7 +5,7 @@ import 'package:mornye/screens/onboarding/onboarding_stage.dart';
 
 /// The headline and the line under it. The words come in one by one.
 class StageWords {
-  StageWords(this.stage);
+  StageWords(this.stage, {this.messageLines = 4});
 
   static const _sizes = [46.0, 42.0, 38.0, 34.0, 30.0];
   static const _tracking = -.034;
@@ -13,6 +13,7 @@ class StageWords {
   static const _gap = 13.0;
 
   final OnboardingStage stage;
+  final int messageLines;
 
   String _title = '';
   String _message = '';
@@ -83,7 +84,7 @@ class StageWords {
       weight: FontWeight.w500,
       height: 1.36,
       maxWidth: _width - 12,
-      maxLines: 4,
+      maxLines: messageLines,
     );
     words.add(_Word(message, Offset(0, y + _gap), last: true));
     _words = words;

@@ -4,9 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/onboarding/onboarding_look.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
-import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/onboarding_stage.dart';
-import 'package:mornye/screens/onboarding/onboarding_words.dart';
+import 'package:mornye/screens/onboarding/stage_step.dart';
 
 /// The steps of the first run, in the order they come.
 enum OnboardingPage {
@@ -94,113 +93,29 @@ class HeroPose {
   final double saved;
 }
 
-/// One step: its colours, its words, its picture and how it comes in.
-abstract class OnboardingStep {
-  OnboardingStep(this.host);
+/// A step of the first run.
+abstract class OnboardingStep extends StageStep {
+  OnboardingStep(this.host) : super(host.stage);
+
+  static const rush = StageStep.rush;
+  static const grow = StageStep.grow;
 
   final OnboardingHost host;
-  OnboardingStage get stage => host.stage;
   AppLocalizations get l10n => host.l10n;
 
   OnboardingPage get page;
-  Color get background;
-  Color get ink;
-
-  /// Two bands of colour that run ahead of the step as it comes in.
-  (Color, Color) get echo;
-
-  String get title;
-  String get message;
 
   /// The label of the button at the foot.
   String get action => l10n.setupNext;
 
-  /// Seconds since the words began to come in.
-  double get wordsTime => time - .04;
-
-  late final words = StageWords(stage);
-  SceneFrame frame = const SceneFrame(206, 230, 1);
-
-  /// Seconds since the step came on screen.
-  double get time => _start < 0 ? 0 : stage.now - _start;
-  double _start = -1;
-
-  /// Sideways move of the picture while the next step comes in.
-  double push = 0;
-
-  bool get isOpen => _start >= 0;
-
-  void open() {
-    _start = stage.now;
-    enter();
-  }
-
-  /// Lays the words out and gives the picture the room below them.
-  void layOut() {
-    words.set(title, message, ink, stage.wordsWidth);
-    frame = stage.frameBelow(
-      stage.wordsTop + math.max(_usualWords, wordsHeight),
-    );
-  }
-
-  /// A headline of two lines and a message of one.
-  static const _usualWords = 129.0;
-
-  double get wordsHeight => words.height;
-
   /// The person goes on from here.
   void leave() {}
-
-  void close() => _start = -1;
-
-  /// Puts the clock of this step at [seconds].
-  void rewind(double seconds) => _start = stage.now - seconds;
-
-  /// Resets what the last visit left.
-  void enter() {}
-
-  /// Moves everything on by one frame.
-  void update() {}
-
-  void paintBackground(Canvas canvas) =>
-      canvas.drawRect(Offset.zero & stage.size, Paint()..color = background);
-
-  /// The shapes around the picture, in screen units.
-  void paintShapes(ShapeBrush brush) {}
-
-  /// The picture itself, in units of the scene.
-  void paintScene(ShapeBrush brush) {}
 
   /// What lies above the cover of the song.
   void paintOver(ShapeBrush brush) {}
 
   /// The song on this step, or null while it is not there.
   HeroPose? get hero => null;
-
-  /// The controls. They are placed on the picture with [StagePoses].
-  Widget build(BuildContext context) => const SizedBox.shrink();
-
-  /// The area this step covers when it has come in by [f].
-  Path entrance(double f);
-
-  /// How much larger than a phone the screen is, for entrances.
-  double get reach =>
-      math.sqrt(math.pow(stage.width, 2) + math.pow(stage.height, 2)) / 1003.5;
-
-  static double rush(double f) => f * f * (1.6 - .6 * f);
-
-  /// Adds a shape to an entrance.
-  static void grow(
-    Path path,
-    SoftOutline shape,
-    double x,
-    double y,
-    double radius, [
-    double turn = 0,
-  ]) {
-    if (radius <= .3) return;
-    path.addPath(placePath(shape.path, x, y, radius, turn), Offset.zero);
-  }
 }
 
 typedef PutChild =
@@ -223,7 +138,7 @@ class StagePoses extends StatelessWidget {
     required this.children,
   });
 
-  final OnboardingStep step;
+  final StageStep step;
 
   /// The size of each child in units of the scene.
   final List<Size> sizes;

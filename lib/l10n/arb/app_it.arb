@@ -9614,7 +9614,7 @@
       }
     }
   },
-  "linkDesktopRevokeMessage": "Deve accoppiarsi di nuovo prima di potersi connettere a questo computer.",
+  "linkDesktopRevokeMessage": "Dovrà essere abbinato di nuovo prima di potersi connettere a questo computer.",
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
@@ -9883,15 +9883,15 @@
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
-  "linkPageTitle": "Computers",
+  "linkPageTitle": "Dispositivi",
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "Abbina Mornye su un computer o un altro telefono per ascoltare la sua libreria su questo telefono e controllare cosa riproduce. I due dispositivi devono essere sulla stessa rete.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired devices",
+  "linkPairedSection": "Dispositivi abbinati",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9923,11 +9923,11 @@
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No devices found",
+  "linkNoneFoundTitle": "Nessun dispositivo trovato",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
+  "linkNoneFound": "Apri Mornye sul computer e attiva nelle sue impostazioni la condivisione con il tuo telefono. Oppure attiva su un altro telefono la condivisione con altri telefoni.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -9993,7 +9993,7 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
+  "linkPinMessage": "Scrivi il PIN di 6 cifre che vedi sull’altro dispositivo.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -10001,7 +10001,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "L’altro dispositivo mostra il codice {code} accanto al PIN. Abbinalo solo se corrisponde.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -10010,15 +10010,15 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
+  "linkPinNotOpen": "L’abbinamento non è ancora aperto. Avvialo in Mornye sull’altro dispositivo per vedere un PIN.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
-  "linkPair": "Accoppia",
+  "linkPair": "Abbina",
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
-  "linkPaired": "Accoppiato con {name}. La sua musica viene aggiunta alla Libreria.",
+  "linkPaired": "Abbinato con {name}. La sua musica viene aggiunta alla Libreria.",
   "@linkPaired": {
     "description": "Message after pairing succeeded",
     "placeholders": {
@@ -10027,7 +10027,7 @@
       }
     }
   },
-  "linkPairAgain": "Accoppia di nuovo",
+  "linkPairAgain": "Abbina di nuovo",
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
@@ -10282,11 +10282,11 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
+  "linkErrorBadPin": "Questo PIN non è giusto. Controllalo sull’altro dispositivo e riprova.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "L’abbinamento non è aperto sull’altro dispositivo. Avvialo lì, poi riprova.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
@@ -10294,23 +10294,23 @@
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Device not verified",
+  "linkErrorCertificateTitle": "Dispositivo non verificato",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "Il certificato di sicurezza del dispositivo non corrisponde a quello dichiarato. Qualcuno su questa rete potrebbe intercettare la connessione, quindi l’abbinamento è stato interrotto.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "Quel dispositivo ha una versione di Mornye che non si può abbinare a questo telefono. Aggiorna Mornye su entrambi i dispositivi.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "Impossibile raggiungere il dispositivo. Controlla che Mornye sia aperto lì e che i due dispositivi siano sulla stessa rete.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The device did not answer in time. Try again.",
+  "linkErrorTimeout": "Il dispositivo non ha risposto in tempo. Riprova.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
@@ -10326,7 +10326,7 @@
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
+  "linkLocalNetworkMessage": "Mornye ha bisogno dell’accesso alla rete locale per trovare i tuoi altri dispositivi e collegarsi a loro.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
@@ -10338,7 +10338,7 @@
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
+  "linkWifiOffMessage": "Collega questo telefono alla stessa rete Wi-Fi dell’altro dispositivo.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10862,5 +10862,45 @@
   "listeningStatsShowLess": "Mostra meno",
   "listeningStatsFirstBar": "Riproduci una canzone e oggi avrà la sua prima barra.",
   "listeningStatsTurnOnHint": "Attivala e ciò che ascolti da ora in poi apparirà qui.",
-  "listeningStatsTurnOn": "Attiva la registrazione"
+  "listeningStatsTurnOn": "Attiva la registrazione",
+  "linkPairFindTitle": "Trova l’altro\ndispositivo",
+  "linkPairFindMessage": "Stesso Wi-Fi, Mornye aperto su entrambi.",
+  "linkPairTapDevice": "Tocca un dispositivo per collegarlo.",
+  "linkPairFailedTitle": "Non ha\nfunzionato",
+  "linkPairAskingTitle": "Un\nattimo",
+  "linkPairCompareTitle": "Stesso codice\nsu entrambi?",
+  "linkPairCompareDiffers": "Non è uguale",
+  "linkPairWaitingTitle": "Ci siamo\nquasi",
+  "linkPairDeniedTitle": "Questa volta\nno",
+  "linkPairDiffersTitle": "Hai fatto bene\na controllare",
+  "linkPairDiffersMessage": "Un altro codice vuol dire un altro dispositivo. Non è stato condiviso nulla.",
+  "linkPairPinTitle": "Scrivi il PIN\nche vedi lì",
+  "linkPairPinWrongTitle": "Non è\nquello",
+  "linkPairConnectedTitle": "Siete\ncollegati",
+  "linkPairSongs": "{count, plural, =1{1 canzone sta entrando nella tua Libreria.} other{{count} canzoni stanno entrando nella tua Libreria.}}",
+  "linkConnectDevice": "Collega un dispositivo",
+  "linkConnectDeviceSubtitle": "Computer, telefono o tablet",
+  "linkDevicePlaying": "In riproduzione",
+  "linkDevicePaused": "In pausa",
+  "linkDeviceTapToPlay": "Tocca per riprodurre qui",
+  "linkDeviceKindComputer": "Computer",
+  "linkDeviceKindPhone": "Telefono",
+  "linkErrorCodeExpired": "Questo codice non è più valido. Mostrane uno nuovo sull’altro dispositivo e scansionalo.",
+  "linkErrorHostOutdated": "Per l’abbinamento, l’altro dispositivo deve avere la versione attuale di Mornye. Aggiornala lì, poi riprova.",
+  "linkPairCompareAsking": "Richiesta a {name}...",
+  "linkPairCompareMatch": "Il codice è uguale",
+  "linkPairCompareMessage": "Controlla che anche {name} mostri questo codice, poi consenti lì questo telefono.",
+  "linkPairCompareWaiting": "Ora consenti questo telefono su {name}.",
+  "linkPairRequestCancelled": "La richiesta è stata annullata.",
+  "linkPairRequestDenied": "L’altro dispositivo ha rifiutato la richiesta.",
+  "linkPairRequestExpired": "La richiesta è scaduta. Riprova.",
+  "linkPairUncompared": "{name} ha accettato questo telefono senza chiedere, quindi nessun codice è stato confrontato. Abbinalo solo se lì è attivo \"Trust this network\".",
+  "linkPairUsePin": "Usa il PIN",
+  "linkPairedWithoutLibrary": "Abbinato con {name}. Le sue canzoni restano nascoste dalla Libreria.",
+  "linkPlayTogether": "Riproduci insieme",
+  "linkScanCode": "Scansiona codice",
+  "linkScanFailed": "Lo scanner non si è aperto. Riprova o usa il PIN.",
+  "linkScanPermission": "Mornye non può usare la fotocamera. Consentilo nelle impostazioni di sistema o usa il PIN.",
+  "linkScanUnknown": "Questo non è un codice di abbinamento, oppure viene da un’altra versione di Mornye.",
+  "linkScanHint": "Inquadra il codice che Mornye mostra sull’altro dispositivo"
 }

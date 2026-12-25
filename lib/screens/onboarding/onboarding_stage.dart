@@ -431,6 +431,40 @@ class ShapeBrush {
       ..restore();
   }
 
+  /// The middle of [picture] cut to [shape].
+  void picture(
+    ui.Image picture,
+    SoftOutline shape,
+    double x,
+    double y,
+    double radius, {
+    double turn = 0,
+    double lean = 0,
+  }) {
+    if (radius < .5) return;
+    final crop = math.min(picture.width, picture.height).toDouble();
+    canvas
+      ..save()
+      ..clipPath(placePath(shape.path, x, y, radius, turn))
+      ..translate(x, y)
+      ..rotate(lean)
+      ..drawImageRect(
+        picture,
+        Rect.fromCenter(
+          center: Offset(picture.width / 2, picture.height / 2),
+          width: crop,
+          height: crop,
+        ),
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: radius * 2.24,
+          height: radius * 2.24,
+        ),
+        Paint()..filterQuality = FilterQuality.medium,
+      )
+      ..restore();
+  }
+
   /// A cover with round corners, at its middle.
   void tile(int index, Offset center, double size, double radius) {
     final rect = Rect.fromCenter(center: center, width: size, height: size);

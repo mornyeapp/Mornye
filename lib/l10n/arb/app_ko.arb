@@ -9714,15 +9714,15 @@
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
-  "linkPageTitle": "Computers",
+  "linkPageTitle": "기기",
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "컴퓨터나 다른 휴대폰의 Mornye와 페어링하면 그 라이브러리를 이 휴대폰에서 재생하고, 그 기기의 재생도 제어할 수 있습니다. 두 기기가 같은 네트워크에 있어야 합니다.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired devices",
+  "linkPairedSection": "페어링된 기기",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9746,7 +9746,7 @@
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the computer's playback"
   },
-  "linkNearbySection": "On this network",
+  "linkNearbySection": "이 네트워크",
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"
   },
@@ -9754,11 +9754,11 @@
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No devices found",
+  "linkNoneFoundTitle": "기기를 찾지 못했습니다",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
+  "linkNoneFound": "컴퓨터에서 Mornye를 열고 설정에서 휴대폰과의 공유를 켜세요. 또는 다른 휴대폰에서 다른 휴대폰과의 공유를 켜세요.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -9782,15 +9782,15 @@
   "@linkContinue": {
     "description": "Dialog action that continues to the PIN step after typing an address"
   },
-  "linkStateConnected": "Connected",
+  "linkStateConnected": "연결됨",
   "@linkStateConnected": {
     "description": "Status of the paired computer that is connected"
   },
-  "linkStateConnecting": "Connecting...",
+  "linkStateConnecting": "연결 중...",
   "@linkStateConnecting": {
     "description": "Status of the paired computer while the phone connects to it"
   },
-  "linkStateDisconnected": "Not connected",
+  "linkStateDisconnected": "연결 안 됨",
   "@linkStateDisconnected": {
     "description": "Status of the paired computer when it cannot be reached"
   },
@@ -9815,7 +9815,7 @@
   "@linkForgetRemoveLibrary": {
     "description": "Switch in the forget computer dialog that also removes the computer's network connection and Library source"
   },
-  "linkPinTitle": "Pair with {name}",
+  "linkPinTitle": "{name} 페어링",
   "@linkPinTitle": {
     "description": "Title of the dialog asking for the pairing PIN",
     "placeholders": {
@@ -9824,7 +9824,7 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
+  "linkPinMessage": "다른 기기에 표시된 6자리 PIN을 입력하세요.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -9832,7 +9832,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "다른 기기의 PIN 옆에 코드 {code}가 표시됩니다. 일치할 때만 페어링하세요.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -9841,15 +9841,15 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
+  "linkPinNotOpen": "아직 페어링이 시작되지 않았습니다. 다른 기기의 Mornye에서 페어링을 시작하면 PIN이 표시됩니다.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
-  "linkPair": "Pair",
+  "linkPair": "페어링",
   "@linkPair": {
     "description": "Action that sends the PIN to pair with the computer"
   },
-  "linkPaired": "Paired with {name}. Its music is being added to Library.",
+  "linkPaired": "{name} 기기와 페어링되었습니다. 이 기기의 음악을 라이브러리에 추가하고 있습니다.",
   "@linkPaired": {
     "description": "Message after pairing succeeded",
     "placeholders": {
@@ -10113,63 +10113,63 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
+  "linkErrorBadPin": "PIN이 맞지 않습니다. 다른 기기의 PIN을 확인하고 다시 시도하세요.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "다른 기기에서 페어링이 시작되지 않았습니다. 그 기기에서 페어링을 시작한 다음 다시 시도하세요.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
-  "linkErrorTooManyAttempts": "Too many attempts. Wait a moment, then try again.",
+  "linkErrorTooManyAttempts": "시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.",
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Device not verified",
+  "linkErrorCertificateTitle": "확인되지 않은 기기",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "기기의 보안 인증서가 기기에서 알린 내용과 다릅니다. 이 네트워크의 누군가가 연결을 가로채고 있을 수 있어 페어링을 중단했습니다.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "그 기기의 Mornye 버전은 이 휴대폰과 페어링할 수 없습니다. 두 기기 모두 Mornye를 업데이트하세요.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "기기에 연결할 수 없습니다. 그 기기에서 Mornye가 열려 있고 두 기기가 같은 네트워크에 있는지 확인하세요.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The device did not answer in time. Try again.",
+  "linkErrorTimeout": "기기가 제시간에 응답하지 않았습니다. 다시 시도하세요.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
-  "linkErrorInvalidAddress": "Enter a valid address and port, such as 192.168.1.20 and 47710.",
+  "linkErrorInvalidAddress": "올바른 주소와 포트를 입력하세요. 예: 192.168.1.20, 47710",
   "@linkErrorInvalidAddress": {
     "description": "Error for an address or port that cannot be used"
   },
-  "linkErrorFailed": "Pairing failed. Try again.",
+  "linkErrorFailed": "페어링하지 못했습니다. 다시 시도하세요.",
   "@linkErrorFailed": {
     "description": "Generic pairing error"
   },
-  "linkLocalNetworkTitle": "Local network access needed",
+  "linkLocalNetworkTitle": "로컬 네트워크 접근 권한 필요",
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
+  "linkLocalNetworkMessage": "다른 기기를 찾아 연결하려면 Mornye에 로컬 네트워크 접근 권한이 필요합니다.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
-  "linkLocalNetworkAllow": "Allow access",
+  "linkLocalNetworkAllow": "접근 허용",
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Not on Wi-Fi",
+  "linkWifiOffTitle": "Wi-Fi에 연결되지 않음",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
+  "linkWifiOffMessage": "이 휴대폰을 다른 기기와 같은 Wi-Fi 네트워크에 연결하세요.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10687,5 +10687,45 @@
   "listeningStatsShowLess": "간략히 표시",
   "listeningStatsFirstBar": "노래를 재생하면 오늘의 첫 막대가 생깁니다.",
   "listeningStatsTurnOnHint": "켜면 지금부터 재생하는 음악이 여기에 표시됩니다.",
-  "listeningStatsTurnOn": "기록 켜기"
+  "listeningStatsTurnOn": "기록 켜기",
+  "linkPairFindTitle": "다른 기기를\n찾아보세요",
+  "linkPairFindMessage": "같은 Wi-Fi에서 두 기기 모두 Mornye를 열어 두세요.",
+  "linkPairTapDevice": "연결할 기기를 탭하세요.",
+  "linkPairFailedTitle": "연결하지\n못했습니다",
+  "linkPairAskingTitle": "잠시만\n기다리세요",
+  "linkPairCompareTitle": "두 기기의 코드가\n같나요?",
+  "linkPairCompareDiffers": "다릅니다",
+  "linkPairWaitingTitle": "거의\n다 됐습니다",
+  "linkPairDeniedTitle": "이번에는\n안 됐습니다",
+  "linkPairDiffersTitle": "확인하길\n잘했습니다",
+  "linkPairDiffersMessage": "코드가 다르면 다른 기기입니다. 아무것도 공유되지 않았습니다.",
+  "linkPairPinTitle": "표시된 PIN을\n입력하세요",
+  "linkPairPinWrongTitle": "그 PIN이\n아닙니다",
+  "linkPairConnectedTitle": "연결\n되었습니다",
+  "linkPairSongs": "{count, plural, other{{count}곡이 라이브러리에 추가되고 있습니다.}}",
+  "linkConnectDevice": "기기 연결",
+  "linkConnectDeviceSubtitle": "컴퓨터, 휴대폰 또는 태블릿",
+  "linkDevicePlaying": "재생 중",
+  "linkDevicePaused": "일시정지됨",
+  "linkDeviceTapToPlay": "탭하여 여기서 재생",
+  "linkDeviceKindComputer": "컴퓨터",
+  "linkDeviceKindPhone": "휴대폰",
+  "linkErrorCodeExpired": "이 코드는 더 이상 쓸 수 없습니다. 다른 기기에서 새 코드를 표시한 다음 스캔하세요.",
+  "linkErrorHostOutdated": "페어링하려면 다른 기기에 최신 버전의 Mornye가 필요합니다. 그 기기에서 업데이트한 다음 다시 시도하세요.",
+  "linkPairCompareAsking": "{name}에 요청하는 중...",
+  "linkPairCompareMatch": "코드가 같습니다",
+  "linkPairCompareMessage": "{name}에도 이 코드가 표시되는지 확인한 다음, 그 기기에서 이 휴대폰을 허용하세요.",
+  "linkPairCompareWaiting": "이제 {name}에서 이 휴대폰을 허용하세요.",
+  "linkPairRequestCancelled": "요청이 취소되었습니다.",
+  "linkPairRequestDenied": "다른 기기에서 요청을 거절했습니다.",
+  "linkPairRequestExpired": "요청 시간이 지났습니다. 다시 시도하세요.",
+  "linkPairUncompared": "{name}에서 확인 없이 이 휴대폰을 허용하여 코드를 비교하지 않았습니다. 그 기기에 \"Trust this network\"가 켜져 있을 때만 페어링하세요.",
+  "linkPairUsePin": "PIN 사용",
+  "linkPairedWithoutLibrary": "{name} 기기와 페어링되었습니다. 이 기기의 노래는 라이브러리에 표시되지 않습니다.",
+  "linkPlayTogether": "함께 재생",
+  "linkScanCode": "코드 스캔",
+  "linkScanFailed": "스캐너를 열지 못했습니다. 다시 시도하거나 PIN으로 페어링하세요.",
+  "linkScanPermission": "Mornye에서 카메라를 사용할 수 없습니다. 시스템 설정에서 허용하거나 PIN으로 페어링하세요.",
+  "linkScanUnknown": "페어링 코드가 아니거나 다른 버전의 Mornye에서 만든 코드입니다.",
+  "linkScanHint": "다른 기기의 Mornye에 표시된 코드에 카메라를 맞추세요"
 }

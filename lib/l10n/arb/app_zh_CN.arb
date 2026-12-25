@@ -9859,7 +9859,7 @@
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
-  "linkPageTitle": "Computers",
+  "linkPageTitle": "设备",
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
@@ -9867,7 +9867,7 @@
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired devices",
+  "linkPairedSection": "已配对的设备",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9899,7 +9899,7 @@
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No devices found",
+  "linkNoneFoundTitle": "未找到设备",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
@@ -10270,7 +10270,7 @@
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Device not verified",
+  "linkErrorCertificateTitle": "设备未通过验证",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
@@ -17395,5 +17395,37 @@
   "listeningStatsShowLess": "收起",
   "listeningStatsFirstBar": "播放一首歌曲，今天就会有第一根柱子。",
   "listeningStatsTurnOnHint": "开启后，你从现在起播放的内容会显示在这里。",
-  "listeningStatsTurnOn": "开启记录"
+  "listeningStatsTurnOn": "开启记录",
+  "linkPairFindTitle": "找到你的\n另一台设备",
+  "linkPairFindMessage": "同一个 Wi-Fi，两边都打开 Mornye。",
+  "linkPairTapDevice": "点一下设备即可连接。",
+  "linkPairFailedTitle": "这次\n没成功",
+  "linkPairAskingTitle": "稍等\n一下",
+  "linkPairCompareTitle": "两边的代码\n一样吗？",
+  "linkPairCompareDiffers": "不一样",
+  "linkPairWaitingTitle": "就快\n好了",
+  "linkPairDeniedTitle": "这次\n不行",
+  "linkPairDiffersTitle": "幸好你\n看了一眼",
+  "linkPairDiffersMessage": "代码不同就是另一台设备。没有共享任何内容。",
+  "linkPairPinTitle": "输入那边\n显示的 PIN",
+  "linkPairPinWrongTitle": "不是\n这个",
+  "linkPairConnectedTitle": "已经\n连上了",
+  "linkPairSongs": "{count, plural, other{{count} 首歌曲正在加入你的乐库。}}",
+  "linkConnectDevice": "连接设备",
+  "linkConnectDeviceSubtitle": "电脑、手机或平板",
+  "linkDevicePlaying": "正在播放",
+  "linkDevicePaused": "已暂停",
+  "linkDeviceTapToPlay": "点一下在此播放",
+  "linkErrorCodeExpired": "此代码已失效。请在另一台设备上显示新代码，然后扫描。",
+  "linkErrorHostOutdated": "另一台设备需要当前版本的 Mornye 才能配对。请在那里更新，然后重试。",
+  "linkPairCompareAsking": "正在询问 {name}...",
+  "linkPairCompareMatch": "代码一样",
+  "linkPairCompareMessage": "请确认 {name} 也显示此代码，然后在那里允许本手机。",
+  "linkPairCompareWaiting": "现在请在 {name} 上允许本手机。",
+  "linkPairUncompared": "{name} 未经询问就允许了本手机，因此没有核对代码。仅当那里已开启\"信任此网络\"时才配对。",
+  "linkScanCode": "扫描代码",
+  "linkScanFailed": "扫描器未能打开。请重试，或使用 PIN 码配对。",
+  "linkScanPermission": "Mornye 无法使用相机。请在系统设置中允许，或使用 PIN 码配对。",
+  "linkScanUnknown": "这不是配对代码，或来自其他版本的 Mornye。",
+  "linkScanHint": "将相机对准另一台设备上 Mornye 显示的代码"
 }

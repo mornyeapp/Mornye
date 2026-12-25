@@ -9901,15 +9901,15 @@
   "@linkSettingsSubtitle": {
     "description": "Subtitle of the Mornye on your computer entry in phone Settings"
   },
-  "linkPageTitle": "Computers",
+  "linkPageTitle": "Thiết bị",
   "@linkPageTitle": {
     "description": "Title of the page listing computers running Mornye that the phone can pair with; kept short for the large title"
   },
-  "linkPageDescription": "Pair with Mornye on a computer or another phone to play its library on this phone and control what it plays. Both devices need to be on the same network.",
+  "linkPageDescription": "Ghép nối với Mornye trên máy tính hoặc điện thoại khác để nghe thư viện của thiết bị đó trên điện thoại này và điều khiển nhạc đang phát ở đó. Cả hai thiết bị cần ở cùng một mạng.",
   "@linkPageDescription": {
     "description": "Introduction at the top of the computers page"
   },
-  "linkPairedSection": "Paired devices",
+  "linkPairedSection": "Thiết bị đã ghép nối",
   "@linkPairedSection": {
     "description": "Section header for computers this phone is paired with"
   },
@@ -9941,11 +9941,11 @@
   "@linkSearching": {
     "description": "Row shown while the phone searches the local network for computers"
   },
-  "linkNoneFoundTitle": "No devices found",
+  "linkNoneFoundTitle": "Không tìm thấy thiết bị nào",
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
+  "linkNoneFound": "Mở Mornye trên máy tính và bật chia sẻ với điện thoại của bạn trong phần cài đặt ở đó. Hoặc bật chia sẻ với các điện thoại khác trên một điện thoại khác.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -10011,7 +10011,7 @@
       }
     }
   },
-  "linkPinMessage": "Enter the 6-digit PIN shown on the other device.",
+  "linkPinMessage": "Nhập mã PIN 6 chữ số hiện trên thiết bị kia.",
   "@linkPinMessage": {
     "description": "Instruction in the pairing PIN dialog"
   },
@@ -10019,7 +10019,7 @@
   "@linkPinField": {
     "description": "Label of the pairing PIN field"
   },
-  "linkPinCode": "The other device shows the code {code} next to the PIN. Pair only if it matches.",
+  "linkPinCode": "Thiết bị kia hiện mã {code} bên cạnh mã PIN. Chỉ ghép nối nếu mã khớp.",
   "@linkPinCode": {
     "description": "Security check in the PIN dialog; the placeholder is 8 hexadecimal characters of the computer's certificate fingerprint, grouped as 'ab12 cd34'",
     "placeholders": {
@@ -10028,7 +10028,7 @@
       }
     }
   },
-  "linkPinNotOpen": "Pairing is not open yet. Start pairing in Mornye on the other device to show a PIN.",
+  "linkPinNotOpen": "Chưa mở ghép nối. Hãy bắt đầu ghép nối trong Mornye trên thiết bị kia để hiện mã PIN.",
   "@linkPinNotOpen": {
     "description": "Note in the PIN dialog when the computer reports that no pairing window is open"
   },
@@ -10300,11 +10300,11 @@
       }
     }
   },
-  "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
+  "linkErrorBadPin": "Mã PIN chưa đúng. Hãy xem lại mã PIN trên thiết bị kia rồi thử lại.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"
   },
-  "linkErrorPairingClosed": "Pairing is not open on the other device. Start pairing there, then try again.",
+  "linkErrorPairingClosed": "Thiết bị kia chưa mở ghép nối. Hãy bắt đầu ghép nối ở đó rồi thử lại.",
   "@linkErrorPairingClosed": {
     "description": "Pairing error when the computer has no pairing window open"
   },
@@ -10312,23 +10312,23 @@
   "@linkErrorTooManyAttempts": {
     "description": "Pairing error when the computer rate limits pairing attempts"
   },
-  "linkErrorCertificateTitle": "Device not verified",
+  "linkErrorCertificateTitle": "Thiết bị chưa được xác minh",
   "@linkErrorCertificateTitle": {
     "description": "Title of the warning shown when the computer's certificate does not match what it reported"
   },
-  "linkErrorCertificate": "The device's security certificate does not match what it reported. Someone on this network may be intercepting the connection, so pairing stopped.",
+  "linkErrorCertificate": "Chứng chỉ bảo mật của thiết bị không khớp với thông tin mà thiết bị đã báo. Có thể ai đó trên mạng này đang chặn kết nối, nên việc ghép nối đã dừng lại.",
   "@linkErrorCertificate": {
     "description": "Warning shown when the certificate seen during the connection differs from the computer's reported fingerprint"
   },
-  "linkErrorIncompatible": "That device runs a Mornye version that cannot pair with this phone. Update Mornye on both devices.",
+  "linkErrorIncompatible": "Phiên bản Mornye trên thiết bị đó không thể ghép nối với điện thoại này. Hãy cập nhật Mornye trên cả hai thiết bị.",
   "@linkErrorIncompatible": {
     "description": "Pairing error when the computer is not a compatible Mornye desktop"
   },
-  "linkErrorUnreachable": "The device could not be reached. Check that Mornye is open on it and that both devices are on the same network.",
+  "linkErrorUnreachable": "Không thể kết nối tới thiết bị. Hãy kiểm tra xem Mornye có đang mở ở đó và cả hai thiết bị có ở cùng một mạng không.",
   "@linkErrorUnreachable": {
     "description": "Pairing error when the computer cannot be reached"
   },
-  "linkErrorTimeout": "The device did not answer in time. Try again.",
+  "linkErrorTimeout": "Thiết bị không trả lời kịp. Hãy thử lại.",
   "@linkErrorTimeout": {
     "description": "Pairing error when the computer does not answer"
   },
@@ -10344,7 +10344,7 @@
   "@linkLocalNetworkTitle": {
     "description": "Title of the notice shown when the phone is not allowed to use the local network"
   },
-  "linkLocalNetworkMessage": "Mornye needs local network access to find your other devices and connect to them.",
+  "linkLocalNetworkMessage": "Mornye cần quyền truy cập mạng cục bộ để tìm và kết nối với các thiết bị khác của bạn.",
   "@linkLocalNetworkMessage": {
     "description": "Explains why local network access is needed"
   },
@@ -10356,7 +10356,7 @@
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
+  "linkWifiOffMessage": "Kết nối điện thoại này với cùng mạng Wi-Fi như thiết bị kia.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10874,5 +10874,45 @@
   "listeningStatsShowLess": "Hiện ít hơn",
   "listeningStatsFirstBar": "Phát một bài hát và hôm nay sẽ có cột đầu tiên.",
   "listeningStatsTurnOnHint": "Bật lên và những gì bạn nghe từ bây giờ sẽ hiện ở đây.",
-  "listeningStatsTurnOn": "Bật ghi nhận"
+  "listeningStatsTurnOn": "Bật ghi nhận",
+  "linkPairFindTitle": "Tìm thiết bị\nkia của bạn",
+  "linkPairFindMessage": "Cùng Wi-Fi, mở Mornye trên cả hai.",
+  "linkPairTapDevice": "Chạm vào một thiết bị để kết nối.",
+  "linkPairFailedTitle": "Chưa\nđược rồi",
+  "linkPairAskingTitle": "Chờ\nmột chút",
+  "linkPairCompareTitle": "Hai bên có\ncùng mã không?",
+  "linkPairCompareDiffers": "Không giống",
+  "linkPairWaitingTitle": "Sắp\nxong rồi",
+  "linkPairDeniedTitle": "Lần này\nchưa được",
+  "linkPairDiffersTitle": "May mà bạn\nđã xem kỹ",
+  "linkPairDiffersMessage": "Mã khác nghĩa là thiết bị khác. Chưa có gì được chia sẻ.",
+  "linkPairPinTitle": "Nhập mã PIN\ntừ máy kia",
+  "linkPairPinWrongTitle": "Không phải\nmã đó",
+  "linkPairConnectedTitle": "Đã\nkết nối",
+  "linkPairSongs": "{count, plural, other{{count} bài hát đang vào Thư viện của bạn.}}",
+  "linkConnectDevice": "Kết nối thiết bị",
+  "linkConnectDeviceSubtitle": "Máy tính, điện thoại hoặc máy tính bảng",
+  "linkDevicePlaying": "Đang phát",
+  "linkDevicePaused": "Đã tạm dừng",
+  "linkDeviceTapToPlay": "Chạm để phát ở đây",
+  "linkDeviceKindComputer": "Máy tính",
+  "linkDeviceKindPhone": "Điện thoại",
+  "linkErrorCodeExpired": "Mã này không còn dùng được. Hãy hiện mã mới trên thiết bị kia rồi quét.",
+  "linkErrorHostOutdated": "Để ghép nối, thiết bị kia cần phiên bản Mornye hiện tại. Hãy cập nhật ở đó rồi thử lại.",
+  "linkPairCompareAsking": "Đang hỏi {name}...",
+  "linkPairCompareMatch": "Mã giống nhau",
+  "linkPairCompareMessage": "Kiểm tra xem {name} có hiện cùng mã này không, rồi cho phép điện thoại này ở đó.",
+  "linkPairCompareWaiting": "Giờ hãy cho phép điện thoại này trên {name}.",
+  "linkPairRequestCancelled": "Đã hủy yêu cầu.",
+  "linkPairRequestDenied": "Thiết bị kia đã từ chối yêu cầu.",
+  "linkPairRequestExpired": "Yêu cầu đã hết thời gian. Hãy thử lại.",
+  "linkPairUncompared": "{name} đã chấp nhận điện thoại này mà không hỏi, nên chưa có mã nào được so sánh. Chỉ ghép nối nếu \"Trust this network\" đang bật ở đó.",
+  "linkPairUsePin": "Dùng mã PIN",
+  "linkPairedWithoutLibrary": "Đã ghép nối với {name}. Bài hát từ đó vẫn được ẩn khỏi Thư viện.",
+  "linkPlayTogether": "Phát cùng nhau",
+  "linkScanCode": "Quét mã",
+  "linkScanFailed": "Không mở được trình quét. Hãy thử lại hoặc ghép nối bằng mã PIN.",
+  "linkScanPermission": "Mornye chưa được dùng máy ảnh. Hãy cho phép trong cài đặt hệ thống hoặc ghép nối bằng mã PIN.",
+  "linkScanUnknown": "Đây không phải mã ghép nối, hoặc mã này từ một phiên bản Mornye khác.",
+  "linkScanHint": "Hướng máy ảnh vào mã mà Mornye hiện trên thiết bị kia"
 }

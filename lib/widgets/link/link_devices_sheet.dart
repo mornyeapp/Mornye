@@ -185,22 +185,8 @@ class LinkDevicesSheet extends ConsumerWidget {
       action(root);
     }
 
-    void playHere(BuildContext root) {
-      // Takes over what the desktop plays; with nothing to take over, the
-      // phone's own queue comes back.
-      if (connected && desktopHasTrack) {
-        final active = activeConnectDevice(selectedServerId);
-        unawaited(
-          linkContinueOnPhone(
-            root,
-            container,
-            target: active == null || active.self ? null : active.id,
-          ),
-        );
-      } else {
-        ref.read(linkPlaysOnDesktopProvider.notifier).set(false);
-      }
-    }
+    void playHere(BuildContext root) =>
+        unawaited(linkPlayOnPhone(root, container));
 
     void playOnDesktop(BuildContext root, String serverId) {
       final handoff = ref.read(playbackPlayingProvider);

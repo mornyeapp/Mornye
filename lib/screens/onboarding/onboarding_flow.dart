@@ -15,6 +15,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_opening.dart';
 import 'package:mornye/screens/onboarding/onboarding_stage.dart';
 import 'package:mornye/screens/onboarding/onboarding_step.dart';
+import 'package:mornye/screens/onboarding/stage_step.dart';
 import 'package:mornye/screens/onboarding/steps/extensions_step.dart';
 import 'package:mornye/screens/onboarding/steps/find_step.dart';
 import 'package:mornye/screens/onboarding/steps/folder_step.dart';
@@ -261,6 +262,9 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     if (upper != lower) _stepAt(upper).push = 0;
   }
 
+  (StageStep, double)? _arriving() =>
+      _upper == _lower ? null : (_stepAt(_upper), _arrived);
+
   void _moveFoot() {
     _wide
       ..target = _isWide(_open) ? 1 : 0
@@ -472,9 +476,9 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
           children: [
             _buildPage(context, _lower),
             if (_upper != _lower) ...[
-              CustomPaint(painter: _EchoPainter(this)),
+              CustomPaint(painter: StageEchoPainter(stage, _arriving)),
               ClipPath(
-                clipper: _EntranceClipper(this),
+                clipper: StageEntranceClipper(stage, _arriving),
                 child: _buildPage(context, _upper),
               ),
             ],
@@ -794,48 +798,6 @@ void _enterScene(Canvas canvas, OnboardingStep step) {
   canvas
     ..translate(frame.x(0) + step.push, frame.y(0))
     ..scale(frame.scale);
-}
-
-/// Two bands of colour just ahead of the step that comes in.
-class _EchoPainter extends CustomPainter {
-  _EchoPainter(this.flow) : super(repaint: flow.stage);
-
-  final _OnboardingFlowState flow;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final f = flow._arrived;
-    if (f >= .97 || flow._upper == flow._lower) return;
-    final step = flow._stepAt(flow._upper);
-    final lead = math.sin(f * math.pi);
-    final (first, second) = step.echo;
-    canvas
-      ..drawPath(
-        step.entrance(math.min(1, f + .15 * lead)),
-        Paint()..color = first,
-      )
-      ..drawPath(
-        step.entrance(math.min(1, f + .075 * lead)),
-        Paint()..color = second,
-      );
-  }
-
-  @override
-  bool shouldRepaint(_EchoPainter oldDelegate) => true;
-}
-
-class _EntranceClipper extends CustomClipper<Path> {
-  _EntranceClipper(this.flow) : super(reclip: flow.stage);
-
-  final _OnboardingFlowState flow;
-
-  @override
-  Path getClip(Size size) => flow._upper == flow._lower
-      ? (Path()..addRect(Offset.zero & size))
-      : flow._stepAt(flow._upper).entrance(flow._arrived);
-
-  @override
-  bool shouldReclip(_EntranceClipper oldClipper) => true;
 }
 
 /// The cover of the sample song, on its way through the last steps.
