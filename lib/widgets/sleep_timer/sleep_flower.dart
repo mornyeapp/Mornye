@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -23,17 +24,28 @@ const _petals = 12;
 const double _reach = 1.14;
 
 class SleepFlowerColors {
-  SleepFlowerColors(ColorScheme scheme, {required this.rim})
-    : closed = scheme.brightness == Brightness.dark
-          ? Color.lerp(scheme.primaryContainer, scheme.primary, .16)!
-          : Color.lerp(scheme.primaryContainer, scheme.primary, .1)!,
-      open = scheme.brightness == Brightness.dark
-          ? scheme.onPrimaryContainer
-          : scheme.primary,
-      openOther = scheme.brightness == Brightness.dark
-          ? scheme.primary
-          : Color.lerp(scheme.primary, scheme.primaryContainer, .34)!,
-      second = scheme.tertiary;
+  factory SleepFlowerColors(ColorScheme scheme, {required Color rim}) {
+    final dark = scheme.brightness == Brightness.dark;
+    final turned = scheme.turnsContainer;
+    final primary = scheme.primary;
+    // Petals mix with the container, or with the page if that is turned.
+    final base = turned ? rim : scheme.primaryContainer;
+    return SleepFlowerColors._(
+      closed: Color.lerp(base, primary, turned ? .26 : (dark ? .16 : .1))!,
+      open: dark && !turned ? scheme.onPrimaryContainer : primary,
+      openOther: dark && !turned ? primary : Color.lerp(primary, base, .34)!,
+      second: scheme.tertiary,
+      rim: rim,
+    );
+  }
+
+  const SleepFlowerColors._({
+    required this.closed,
+    required this.open,
+    required this.openOther,
+    required this.second,
+    required this.rim,
+  });
 
   /// Petals folded in, and open ones in turn.
   final Color closed;

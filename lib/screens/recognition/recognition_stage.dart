@@ -6,6 +6,7 @@ import 'package:mornye/screens/home_first/home_places.dart' show HomePlaceArt;
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/stage_glyphs.dart';
+import 'package:mornye/theme/cover_palette.dart';
 
 const double _turn = math.pi * 2;
 
@@ -42,17 +43,24 @@ class SongColors {
   });
 
   /// [scheme] is the cover's dark scheme: the page is deep in both themes.
-  SongColors(ColorScheme scheme)
-    : this._(
-        page: scheme.onPrimary,
-        first: Color.lerp(scheme.primaryContainer, scheme.primary, .5)!,
-        second: scheme.tertiary,
-        ink: scheme.onPrimaryContainer,
-        quiet: Color.lerp(scheme.onPrimaryContainer, scheme.onPrimary, .16)!,
-        button: scheme.primary,
-        onButton: scheme.onPrimary,
-        tonal: scheme.primaryContainer,
-      );
+  factory SongColors(ColorScheme scheme) {
+    final page = scheme.onPrimary;
+    final turned = scheme.turnsContainer;
+    final ink = turned ? scheme.onSurface : scheme.onPrimaryContainer;
+    final tonal = turned
+        ? Color.lerp(page, scheme.primary, .22)!
+        : scheme.primaryContainer;
+    return SongColors._(
+      page: page,
+      first: Color.lerp(tonal, scheme.primary, .5)!,
+      second: scheme.tertiary,
+      ink: ink,
+      quiet: Color.lerp(ink, page, .16)!,
+      button: scheme.primary,
+      onButton: page,
+      tonal: tonal,
+    );
+  }
 
   final Color page;
 

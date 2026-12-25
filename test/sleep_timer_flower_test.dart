@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/screens/recognition/recognition_stage.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -196,6 +197,47 @@ void main() {
     expect(left(const Duration(minutes: 1)), const Duration(minutes: 1));
     expect(left(const Duration(seconds: 24)), const Duration(seconds: 24));
     expect(left(const Duration(seconds: -4)), Duration.zero);
+  });
+
+  test('petals and the song page keep their contrast on a gray cover', () {
+    double contrast(Color a, Color b) {
+      final light = [a.computeLuminance(), b.computeLuminance()]..sort();
+      return (light[1] + .05) / (light[0] + .05);
+    }
+
+    for (final brightness in Brightness.values) {
+      for (final variant in [
+        DynamicSchemeVariant.tonalSpot,
+        DynamicSchemeVariant.fidelity,
+        DynamicSchemeVariant.monochrome,
+      ]) {
+        final scheme = ColorScheme.fromSeed(
+          seedColor: const Color(0xFF6750A4),
+          brightness: brightness,
+          dynamicSchemeVariant: variant,
+        );
+        final name = '$brightness $variant';
+        final page = scheme.surfaceContainerLow;
+        final flower = SleepFlowerColors(scheme, rim: page);
+        expect(contrast(flower.open, page), greaterThan(3), reason: name);
+        expect(contrast(flower.openOther, page), greaterThan(3), reason: name);
+        expect(
+          contrast(flower.open, flower.openOther),
+          greaterThan(1.2),
+          reason: name,
+        );
+        expect(
+          contrast(flower.closed, flower.open),
+          greaterThan(1.8),
+          reason: name,
+        );
+        if (brightness == Brightness.light) continue;
+        final song = SongColors(scheme);
+        expect(contrast(song.ink, song.page), greaterThan(4.5), reason: name);
+        expect(contrast(song.quiet, song.page), greaterThan(4.5), reason: name);
+        expect(contrast(song.ink, song.tonal), greaterThan(4.5), reason: name);
+      }
+    }
   });
 
   test('the end of a song folds a petal at most once a minute', () {

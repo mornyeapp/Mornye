@@ -92,6 +92,15 @@ Color? _sourceColorOf(Uint8List? straight) =>
 bool isNearGrayscaleCover(Color source) =>
     Hct.fromInt(source.toARGB32()).chroma <= 12;
 
+extension CoverSchemeTones on ColorScheme {
+  /// Whether the primary container is light in the dark or dark in the light,
+  /// as in a gray cover's scheme. It and its text colour then go with each
+  /// other, but not with the page around them.
+  bool get turnsContainer =>
+      (primaryContainer.computeLuminance() > .4) ==
+      (brightness == Brightness.dark);
+}
+
 /// Colour scheme derived from cover art, used to theme detail-screen headers
 /// and the Material player surfaces (`PlayerArtworkTheme`).
 ///
