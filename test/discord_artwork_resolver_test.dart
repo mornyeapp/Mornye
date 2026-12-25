@@ -51,12 +51,11 @@ void main() {
     }
   });
 
-  test('rejects a different remix, artist, album or recording length', () {
+  test('rejects a different remix, artist or recording length', () {
     expect(
       discordMatchedArtwork(item, [
         candidate(name: 'Song (Remix)'),
         candidate(artist: 'Other Artist'),
-        candidate(album: 'Other Album'),
         candidate(duration: 300),
       ]),
       isNull,
@@ -64,6 +63,33 @@ void main() {
     expect(
       discordMatchedArtwork(item, [candidate(name: ' song ')]),
       'https://example.com/cover.jpg',
+    );
+  });
+
+  test('another album lends its cover only for the same length', () {
+    Track release(String album, {int duration = 240}) => Track(
+      id: album,
+      name: 'Song',
+      artistName: 'Artist',
+      albumName: album,
+      duration: duration,
+      coverUrl: 'https://example.com/${album.toLowerCase()}.jpg',
+    );
+    expect(
+      discordMatchedArtwork(item, [release('Single'), release('Deluxe')]),
+      'https://example.com/single.jpg',
+    );
+    expect(
+      discordMatchedArtwork(item, [release('Single'), release('Album')]),
+      'https://example.com/album.jpg',
+      reason: 'its own album comes first, wherever it stands',
+    );
+    expect(
+      discordMatchedArtwork(item, [
+        release('Live', duration: 244),
+        release('Unknown', duration: 0),
+      ]),
+      isNull,
     );
   });
 

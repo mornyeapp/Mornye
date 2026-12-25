@@ -62,25 +62,29 @@ Set<String> _artists(String? text) => {
   for (final name in splitArtistNames(text ?? '')) _normalized(name),
 };
 
-/// Strictly retain version/album qualifiers: a remix or reissue must not borrow
-/// a different track's cover merely because it ranked first in search.
+/// The cover of [item] among [candidates]: from its own album, else from
+/// another release of the same recording, such as the single. A remix must
+/// not borrow a cover merely because it ranked first in search, so title and
+/// artists always have to match, and another album also needs the length.
 String? discordMatchedArtwork(MediaItem item, Iterable<Track> candidates) {
+  final album = _normalized(item.album);
+  final length = item.duration?.inSeconds;
+  String? otherRelease;
   for (final track in candidates) {
     if (_normalized(track.name) != _normalized(item.title) ||
-        !setEquals(_artists(track.artistName), _artists(item.artist)) ||
-        (item.album?.trim().isNotEmpty == true &&
-            _normalized(track.albumName) != _normalized(item.album))) {
+        !setEquals(_artists(track.artistName), _artists(item.artist))) {
       continue;
     }
-    if (item.duration != null &&
-        track.duration > 0 &&
-        (item.duration!.inSeconds - track.duration).abs() > 5) {
-      continue;
-    }
+    final apart = length == null || track.duration <= 0
+        ? null
+        : (length - track.duration).abs();
+    if (apart != null && apart > 5) continue;
     final cover = discordPublicArtwork(track.coverUrl);
-    if (cover != null) return cover;
+    if (cover == null) continue;
+    if (album.isEmpty || _normalized(track.albumName) == album) return cover;
+    if (apart != null && apart <= 3) otherRelease ??= cover;
   }
-  return null;
+  return otherRelease;
 }
 
 class DiscordArtworkResolver {
