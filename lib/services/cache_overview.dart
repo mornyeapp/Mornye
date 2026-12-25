@@ -79,6 +79,18 @@ class CacheOverview {
       AudioAnalysisDiskCache.directoryIn(appSupportDir.path),
     );
 
+    // The first scan to fail ends the wait; the others must not report
+    // theirs as uncaught.
+    for (final scan in <Future<Object?>>[
+      coverStatsFuture,
+      motionStatsFuture,
+      appCacheStatsFuture,
+      tempStatsFuture,
+      libraryCoverStatsFuture,
+      audioAnalysisStatsFuture,
+    ]) {
+      scan.ignore();
+    }
     final prefs = await prefsFuture;
     final exploreBytes = await ExploreCacheStore(prefs).sizeBytes();
 
