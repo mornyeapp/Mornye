@@ -7,18 +7,47 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
+/// What holds the pages of a menu: a sheet from a phone's foot, a card beside
+/// a tablet's row, or a panel beside a computer's menu.
+enum SheetPageForm { sheet, card, panel }
+
+/// Tells a page what holds it: the handle, the drag and the large header are
+/// a sheet's.
+class SheetPageFrame extends InheritedWidget {
+  const SheetPageFrame({super.key, required this.form, required super.child});
+
+  final SheetPageForm form;
+
+  static SheetPageForm of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SheetPageFrame>()?.form ??
+      SheetPageForm.sheet;
+
+  @override
+  bool updateShouldNotify(SheetPageFrame oldWidget) => form != oldWidget.form;
+}
+
+/// Whether a sheet takes a phone's form: on a phone, and as a page of a
+/// menu, which is as narrow wherever it is.
+bool phoneSheetLayout(BuildContext context) =>
+    materialPhoneLayout(context) ||
+    SheetPageFrame.of(context) == SheetPageForm.panel;
+
 /// One page of a [SheetPages] sheet.
 class _SheetPage {
-  _SheetPage(this.builder, {this.result});
+  _SheetPage(this.builder, {this.result, this.question});
 
   final WidgetBuilder builder;
 
   /// Set for a page another part of the app opened as a sheet of its own:
   /// it hears what that sheet would have closed with.
   final Completer<Object?>? result;
+
+  /// Set for a yes or no question; a computer's menu asks it itself.
+  final SheetQuestionPage? question;
 
   final key = GlobalKey();
 
@@ -32,7 +61,12 @@ class _SheetPage {
 /// show. A menu's row that opens a sheet or asks a question gets it as the
 /// next page of the menu's sheet instead of a second sheet over it.
 class SheetPagesController extends ChangeNotifier {
-  SheetPagesController(WidgetBuilder first) : _pages = [_SheetPage(first)];
+  SheetPagesController(WidgetBuilder first, {this.asksInPlace = false})
+    : _pages = [_SheetPage(first)];
+
+  /// Whether the menu shows a [question] itself, in the place of its row,
+  /// so that it is no page of [SheetPages].
+  final bool asksInPlace;
 
   final List<_SheetPage> _pages;
   _SheetPage? _leaving;
@@ -42,6 +76,20 @@ class SheetPagesController extends ChangeNotifier {
   /// How many pages lie under the one on show.
   int get depth => _pages.length - 1;
 
+  /// The question the menu has to show itself now.
+  SheetQuestionPage? get question => asksInPlace ? _pages.last.question : null;
+
+  bool _inPlace(_SheetPage page) => asksInPlace && page.question != null;
+
+  /// The pages from the one at [first] on that [SheetPages] shows.
+  List<_SheetPage> _shownFrom(int first) => [
+    for (final page in _pages.skip(first))
+      if (!_inPlace(page)) page,
+  ];
+
+  /// How many pages stand beside a menu that keeps its first one on show.
+  int get beside => _shownFrom(1).length;
+
   static SheetPagesController? _awaiting;
 
   /// Opens [builder] as the next page.
@@ -49,19 +97,33 @@ class SheetPagesController extends ChangeNotifier {
 
   void _push(_SheetPage page) {
     if (_closed) return page.finish(null);
-    _leaving = _pages.last;
-    _forward = true;
+    if (!_inPlace(page)) {
+      _leaving = _pages.last;
+      _forward = true;
+    }
     _pages.add(page);
     notifyListeners();
   }
 
   /// Goes back one page; the first page has none before it.
-  void back() {
-    if (_pages.length < 2 || _closed) return;
-    final page = _pages.removeLast();
-    _leaving = page;
-    _forward = false;
-    page.finish(null);
+  void back() => _backTo(_pages.length - 1);
+
+  /// Goes back to the first page at once, for a menu whose rows stay on show
+  /// beside the pages they open.
+  void backToFirst() => _backTo(1);
+
+  void _backTo(int count) {
+    if (count < 1 || _pages.length <= count || _closed) return;
+    final gone = _pages.sublist(count);
+    _pages.removeRange(count, _pages.length);
+    final shown = gone.where((page) => !_inPlace(page)).lastOrNull;
+    if (shown != null) {
+      _leaving = shown;
+      _forward = false;
+    }
+    for (final page in gone) {
+      page.finish(null);
+    }
     notifyListeners();
   }
 
@@ -105,12 +167,24 @@ class SheetPagesController extends ChangeNotifier {
 
   /// The page [builder] becomes when a menu waits for one, completing as its
   /// sheet would have; null when none does and the caller opens its own.
-  static Future<T?>? takeOver<T>(WidgetBuilder builder) {
+  static Future<T?>? takeOver<T>(WidgetBuilder builder) =>
+      _take(_SheetPage(builder, result: Completer<Object?>()));
+
+  /// As [takeOver], for a yes or no question.
+  static Future<bool?>? takeQuestion(SheetQuestionPage question) => _take(
+    _SheetPage(
+      (_) => question,
+      result: Completer<Object?>(),
+      question: question,
+    ),
+  );
+
+  static Future<T?>? _take<T>(_SheetPage page) {
     final pages = _awaiting;
     if (pages == null || pages._closed) return null;
     _awaiting = null;
-    final result = Completer<Object?>();
-    pages._push(_SheetPage(builder, result: result));
+    final result = page.result!;
+    pages._push(page);
     return result.future.then((value) => value as T?);
   }
 
@@ -188,6 +262,9 @@ class SheetPageHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final scope = SheetPageScope.innerOf(context);
     final subtitle = this.subtitle;
+    if (SheetPageFrame.of(context) == SheetPageForm.panel) {
+      return _panelLine(context, theme, scope);
+    }
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: height),
       child: Padding(
@@ -238,6 +315,44 @@ class SheetPageHeader extends StatelessWidget {
       ),
     );
   }
+
+  /// One quiet line over a computer's panel: the menu beside it still says
+  /// what the page is about.
+  Widget _panelLine(
+    BuildContext context,
+    ThemeData theme,
+    SheetPageScope? scope,
+  ) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 10, 4),
+    child: Row(
+      children: [
+        IconButton(
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(32),
+            minimumSize: const Size.square(32),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            foregroundColor: theme.colorScheme.onSurfaceVariant,
+          ),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: scope?.pages.back,
+          icon: const AppIcon(Icons.arrow_back_rounded, size: 18),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// A yes or no question as a page of a menu's sheet.
@@ -331,11 +446,15 @@ class SheetPages extends StatefulWidget {
   const SheetPages({
     super.key,
     required this.controller,
+    this.first = 0,
     this.cover,
     this.coverInset = 0,
   });
 
   final SheetPagesController controller;
+
+  /// The first page shown here: 1 beside a menu that is the first itself.
+  final int first;
   final Widget Function(BuildContext context, Animation<double> inner)? cover;
 
   /// See [SheetPageScope.endInset].
@@ -364,11 +483,15 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   /// which closes it, from the system's back, which turns a page back.
   (Offset, DateTime)? _lastUp;
 
+  /// The page on show, null where none is.
+  _SheetPage? _last;
+
   SheetPagesController get _pages => widget.controller;
 
   @override
   void initState() {
     super.initState();
+    _last = _pages._shownFrom(widget.first).lastOrNull;
     _pages.addListener(_changed);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
   }
@@ -405,10 +528,21 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   void _changed() {
     if (!mounted) return;
     final spec = AppMotion.spatial(context, _still);
+    final (was, last) = (_last, _pages._shownFrom(widget.first).lastOrNull);
+    _last = last;
+    // A question the menu asks itself turns no page.
+    if (identical(was, last)) return setState(() {});
     final still =
+        was == null ||
+        last == null ||
         spec.duration == Duration.zero ||
         MediaQuery.disableAnimationsOf(context);
     setState(() => _easing = !still);
+    // What holds the pages comes and goes with its first one.
+    if (last == null) {
+      _turn.value = 1;
+      return;
+    }
     if (still) {
       _turn.value = 1;
       _pages._leaving = null;
@@ -450,36 +584,39 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final pages = _pages._pages;
+    final all = _pages._pages;
+    final pages = _pages._shownFrom(widget.first);
     final leaving = _pages._leaving;
+    // The last one stays as it is while what holds it fades.
+    final last = pages.lastOrNull ?? leaving;
     final cover = widget.cover;
     final motion = AppMotion.spatial(context, _still);
+    final content = SheetResizeBox(
+      animation: _height,
+      curve: motion.curve,
+      eases: _easing,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final page in [
+            ...pages,
+            if (leaving != null && !all.contains(leaving)) leaving,
+          ])
+            _slot(
+              page,
+              shown: identical(page, last),
+              leaving: identical(page, leaving),
+              depth: all.contains(page) ? all.indexOf(page) : all.length,
+            ),
+          if (cover != null) cover(context, _inner),
+        ],
+      ),
+    );
+    if (widget.first > 0) return content;
     return PopScope(
       canPop: pages.length < 2,
       onPopInvokedWithResult: _popped,
-      child: SheetResizeBox(
-        animation: _height,
-        curve: motion.curve,
-        eases: _easing,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            for (final page in [
-              ...pages,
-              if (leaving != null && !pages.contains(leaving)) leaving,
-            ])
-              _slot(
-                page,
-                shown: identical(page, pages.last),
-                leaving: identical(page, leaving),
-                depth: pages.contains(page)
-                    ? pages.indexOf(page)
-                    : pages.length,
-              ),
-            if (cover != null) cover(context, _inner),
-          ],
-        ),
-      ),
+      child: content,
     );
   }
 

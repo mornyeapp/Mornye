@@ -12,7 +12,8 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
     show ContextMenuAction;
 import 'package:mornye/widgets/queue_actions.dart';
 import 'package:mornye/widgets/queue_save_playlist.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
 import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
@@ -120,12 +121,12 @@ class QueueMenuButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      materialPhoneLayout(context)
+      materialRefreshedLayout(context)
       ? Builder(
           builder: (button) => AppIconButton(
             tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
             icon: AppIcon(Icons.more_vert, color: color),
-            onPressed: () => _showSheet(button, ref),
+            onPressed: () => _showMenu(button, ref),
           ),
         )
       : AppMenuButton<QueueAction>(
@@ -155,9 +156,9 @@ class QueueMenuButton extends ConsumerWidget {
     }
   }
 
-  /// The phone's sheet: Lock and Autoplay change in place and show how they
+  /// Material's menu: Lock and Autoplay change in place and show how they
   /// stand.
-  Future<void> _showSheet(BuildContext context, WidgetRef ref) => showSongMenu(
+  Future<void> _showMenu(BuildContext context, WidgetRef ref) => showSongMenu(
     context,
     lifts: false,
     menu: (sheet, sheetRef) {

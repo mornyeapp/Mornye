@@ -1082,14 +1082,25 @@ void main() {
 
     testWidgets('a right click opens the menus', (tester) async {
       await _open(tester, width: 2200);
+      final menu = find.byKey(const ValueKey('song-menu'));
       Future<void> opens(String target, List<String> actions) async {
         await _rightClick(tester, find.text(target));
         for (final action in actions) {
-          expect(find.text(action), findsOneWidget, reason: '$target: $action');
+          // Play on the cover and a button's short word name themselves.
+          final row = find.descendant(of: menu, matching: find.text(action));
+          final button = find.descendant(
+            of: menu,
+            matching: findByTooltip(action),
+          );
+          expect(
+            row.evaluate().isEmpty ? button : row,
+            findsOneWidget,
+            reason: '$target: $action',
+          );
         }
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await _settle(tester);
-        expect(find.text(actions.first), findsNothing, reason: target);
+        expect(menu, findsNothing, reason: target);
       }
 
       await opens('Quick 2', ['Play next', 'Add to queue', 'Show details']);

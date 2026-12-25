@@ -703,13 +703,14 @@ void main() {
             buttons: kSecondaryButton,
           );
           await tester.pumpAndSettle();
-          expect(find.text('Add to queue'), findsOneWidget);
+          expect(find.text(mornye ? 'Add to queue' : 'Queue'), findsOneWidget);
           expect(find.text('Delete 1 track'), findsOneWidget);
           expect(find.text('Remove from playlist (1)'), findsOneWidget);
           if (removed) {
             await collections.removeTracksFromPlaylist('playlist', ['First']);
             await tester.pumpAndSettle();
-            expect(find.text('First'), findsNothing);
+            // Only the open Material menu still names it.
+            expect(find.text('First'), mornye ? findsNothing : findsOneWidget);
           }
           await tester.tap(find.text('Play next'));
           await tester.pumpAndSettle();
@@ -744,9 +745,12 @@ void main() {
       );
       await gesture.up();
       await tester.pumpAndSettle();
-      // The header's Play, then the menu's.
-      expect(find.text('Play'), findsNWidgets(2));
-      await tester.tap(find.text('Play').last);
+      // The header's Play, then the menu's, on its cover in Material.
+      expect(find.text('Play'), findsNWidgets(mornye ? 2 : 1));
+      final play = mornye
+          ? find.text('Play').last
+          : find.byKey(const ValueKey('song-menu-play'));
+      await tester.tap(play);
       await tester.pumpAndSettle();
       expect(playback.started, [2]);
 
@@ -767,6 +771,7 @@ void main() {
       await unavailable.up();
       await tester.pumpAndSettle();
       expect(find.text('Play'), findsOneWidget);
+      expect(find.byKey(const ValueKey('song-menu-play')), findsNothing);
       expect(find.text('Show details'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

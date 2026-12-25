@@ -1499,6 +1499,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   ContextMenuAction(
                     icon: Icons.play_arrow_rounded,
                     label: context.l10n.tooltipPlay,
+                    kind: MenuKind.play,
                     onSelected: onPlay,
                   ),
                 if (pin != null) homePinMenuAction(context, ref, pin),

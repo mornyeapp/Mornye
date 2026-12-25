@@ -84,7 +84,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
 import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart'
-    show ContextMenuAction;
+    show ContextMenuAction, contextMenuPositionBelow;
 import 'package:mornye/widgets/sleep_timer/sleep_timer_dim.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
@@ -948,17 +948,20 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       onPressed: () => _showQueueSheet(context, colorScheme),
                     ),
                   ],
-                  AppIconButton(
-                    color: overCover ? Colors.white : null,
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).moreButtonTooltip,
-                    icon: const AppIcon(Icons.more_vert),
-                    onPressed: () => _showMoreActions(
-                      context: context,
-                      mediaItem: mediaItem,
-                      source: source,
-                      colorScheme: colorScheme,
+                  Builder(
+                    builder: (button) => AppIconButton(
+                      color: overCover ? Colors.white : null,
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).moreButtonTooltip,
+                      icon: const AppIcon(Icons.more_vert),
+                      onPressed: () => _showMoreActions(
+                        context: context,
+                        mediaItem: mediaItem,
+                        source: source,
+                        colorScheme: colorScheme,
+                        at: contextMenuPositionBelow(button),
+                      ),
                     ),
                   ),
                 ],
@@ -2042,6 +2045,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     required String source,
     required ColorScheme colorScheme,
     Rect? anchor,
+    Offset? at,
   }) async {
     final controller = ref.read(musicPlayerControllerProvider);
     final sleepTimerSubtitle = _sleepTimerSubtitle(context, controller);
@@ -2094,12 +2098,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       colorScheme: colorScheme,
       transfer: transfer,
     );
-    if (!widget.embedded && materialPhoneLayout(context)) {
+    if (!widget.embedded && materialRefreshedLayout(context)) {
       final cover = _currentPage != 0
           ? _compactArtworkKey
           : _expandedArtworkKey;
       await showSongMenu(
         context,
+        at: at,
         from: cover.currentContext,
         lifts: cover.currentContext != null,
         menu: (sheet, sheetRef) {
@@ -2152,7 +2157,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               for (final group in rows)
                 [
                   for (final row in group)
-                    _phoneMoreAction(sheet, sheetRef, row, run),
+                    _menuMoreAction(sheet, sheetRef, row, run),
                 ],
             ],
           );
@@ -2450,10 +2455,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           ),
           _MoreRow('book', Icons.menu_book, l10n.playerGoToBook),
         ],
-        // A phone's menu has room for it beside the others.
+        // The song menu has room for it beside the others.
         if (kind.isSpoken &&
             !widget.embedded &&
-            materialPhoneLayout(context) &&
+            materialRefreshedLayout(context) &&
             ref.read(playerChaptersProvider).isNotEmpty)
           _MoreRow('chapters', Icons.format_list_numbered, l10n.playerChapters),
         if (kind == MediaKind.episode) ...[
@@ -2504,8 +2509,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     ),
   ];
 
-  /// [row] in its place on a phone's menu, with what it is set to.
-  ContextMenuAction _phoneMoreAction(
+  /// [row] in its place on a song menu, with what it is set to.
+  ContextMenuAction _menuMoreAction(
     BuildContext sheet,
     WidgetRef ref,
     _MoreRow row,

@@ -1,25 +1,37 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart'
-    show ContextMenuAction;
+    show
+        ContextMenuAction,
+        WideMenuTransition,
+        contextMenuPositionBelow,
+        materialPointerMenuRowHeight,
+        menuWindowButtonRow;
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/song_action_sheet.dart';
 import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:mornye/widgets/song_menu/menu_buttons.dart';
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
+
+part 'menu_card.dart';
+part 'pointer_menu.dart';
 
 /// What a menu acts on, over its rows: the cover with Play at its corner,
 /// the name, and up to two lines under it.
@@ -63,7 +75,7 @@ class MenuSubject {
   final bool explicit;
 }
 
-/// The contents of a phone's menu.
+/// The contents of a menu.
 class SongMenu {
   const SongMenu({this.subject, required this.groups, this.flat = false});
 
@@ -74,26 +86,34 @@ class SongMenu {
   final bool flat;
 }
 
-/// The row that closed the menu; it runs once the sheet is on its way out.
+/// The row that closed the menu; it runs once the menu is on its way out.
 class _Chosen {
   const _Chosen(this.run);
 
   final VoidCallback run;
 }
 
-/// Shows [menu] as a Material phone's sheet. [menu] is built again as what
-/// it watches changes, so a menu that stays open keeps up.
+/// Shows [menu] on Material: a sheet on a phone, a card beside [at] on a
+/// tablet, and on a computer a menu at [at] whose pages open beside it.
+/// [menu] is built again as what it watches changes, so a menu that stays
+/// open keeps up.
 ///
 /// With [lifts] the cover of the row [from] is in, [context] by default,
-/// comes out of it into the header. A row runs once the sheet is on its way
-/// out, except those that change in place and those that open a page of the
-/// sheet. Completes with whether anything was chosen.
+/// comes out of it into the header. A row runs once the menu is on its way
+/// out, except those that change in place and those that open a page of it.
+/// Completes with whether anything was chosen.
+///
+/// [at] is a global position, under [context] by default. [aboveEnd] is as
+/// in `showContextMenu`.
 Future<bool> showSongMenu(
   BuildContext context, {
   required SongMenu Function(BuildContext context, WidgetRef ref) menu,
   bool lifts = true,
   BuildContext? from,
+  Offset? at,
+  bool aboveEnd = false,
 }) async {
+  final phone = materialPhoneLayout(context);
   final session = _Session(
     menu,
     // Named by the caller, a cover may be as large as the player's.
@@ -102,14 +122,17 @@ Future<bool> showSongMenu(
         : from == null
         ? LiftedCover.near(context)
         : LiftedCover.near(from, largest: double.infinity),
+    asksInPlace: isDesktopPlatform,
   );
-  final result = await showAppModalBottomSheet<Object?>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    sizesItself: true,
-    builder: (_) => _SongMenuSheet(session: session),
-  );
+  final result = phone
+      ? await showAppModalBottomSheet<Object?>(
+          context: context,
+          useRootNavigator: true,
+          isScrollControlled: true,
+          sizesItself: true,
+          builder: (_) => _SongMenuSheet(session: session),
+        )
+      : await _showBeside(context, session, at: at, aboveEnd: aboveEnd);
   final chosen = session.pages.close(result);
   if (chosen is! _Chosen) return session.changed;
   chosen.run();
@@ -118,10 +141,13 @@ Future<bool> showSongMenu(
 
 /// One opened menu.
 class _Session {
-  _Session(this.menu, this.cover);
+  _Session(this.menu, this.cover, {required this.asksInPlace});
 
   final SongMenu Function(BuildContext context, WidgetRef ref) menu;
   final LiftedCover? cover;
+
+  /// See [SheetPagesController.asksInPlace].
+  final bool asksInPlace;
 
   /// Set by a row that ran with the sheet still open.
   bool changed = false;
@@ -129,7 +155,10 @@ class _Session {
   /// The cover went on to the mini player, so the header lets go of it.
   final hopped = ValueNotifier(false);
   final headerKey = GlobalKey();
-  late final pages = SheetPagesController((_) => _MenuPage(session: this));
+  late final pages = SheetPagesController(
+    (_) => _MenuPage(session: this),
+    asksInPlace: asksInPlace,
+  );
 
   Rect? get headerCover {
     final box = headerKey.currentContext?.findRenderObject();
@@ -167,7 +196,7 @@ class _Session {
       overlay,
       image: cover.image,
       from: place,
-      corner: _Header.corner,
+      corner: _HeaderSize.corner,
     );
   }
 
@@ -206,13 +235,18 @@ class _SongMenuSheet extends ConsumerStatefulWidget {
   ConsumerState<_SongMenuSheet> createState() => _SongMenuSheetState();
 }
 
-class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
-    with SingleTickerProviderStateMixin {
+/// Brings the cover out of its row as a menu opens and home as it closes,
+/// and lets go of the session with it.
+mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
+    implements TickerProvider {
   late final _flight = AnimationController.unbounded(vsync: this, value: 1);
   ModalRoute<Object?>? _route;
   bool _started = false;
 
-  _Session get _session => widget.session;
+  _Session get _session;
+
+  /// How the cover travels, null for not at all.
+  AnimationStyle? _travel(BuildContext context);
 
   @override
   void didChangeDependencies() {
@@ -226,7 +260,7 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _session.cover?.takeAway();
-      final motion = AppMotion.surfaceEntrance(context);
+      final motion = _travel(context);
       unawaited(
         _flight.animateTo(
           1,
@@ -237,10 +271,10 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
     });
   }
 
-  // As the sheet leaves, the cover goes home, unless it went on.
+  // As the menu leaves, the cover goes home, unless it went on.
   void _routeChanged(AnimationStatus status) {
     final cover = _session.cover;
-    // In the frame that takes the sheet away, not the one after it.
+    // In the frame that takes the menu away, not the one after it.
     if (status == AnimationStatus.dismissed) cover?.putBack();
     if (status != AnimationStatus.reverse || !mounted) return;
     if (_session.hopped.value || cover?.rect == null) {
@@ -265,6 +299,16 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
     _session.pages.dispose();
     super.dispose();
   }
+}
+
+class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
+    with SingleTickerProviderStateMixin, _LiftsCover {
+  @override
+  _Session get _session => widget.session;
+
+  @override
+  AnimationStyle? _travel(BuildContext context) =>
+      AppMotion.surfaceEntrance(context);
 
   @override
   Widget build(BuildContext context) {
@@ -276,7 +320,9 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
       artUri: subject?.art ?? subject?.arts.firstOrNull,
       child: SheetPages(
         controller: _session.pages,
-        coverInset: pictured ? _Header.innerSize + context.tokens.gapMd : 0,
+        coverInset: pictured
+            ? _HeaderSize.of(context).innerSize + context.tokens.gapMd
+            : 0,
         cover: !pictured
             ? null
             : (context, inner) => Positioned.fill(
@@ -295,18 +341,62 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
 
 /// The room the cover takes in the header; the cover itself is drawn over
 /// the pages, where it moves between them.
-abstract final class _Header {
-  static const size = 84.0;
-  static const innerSize = 48.0;
-  static const start = 24.0;
+class _HeaderSize {
+  const _HeaderSize({
+    required this.size,
+    required this.start,
+    required this.top,
+    this.innerTop = 0,
+    required this.badge,
+    required this.badgeOver,
+  });
 
-  /// Under the handle.
-  static const top = 32.0;
-  static const innerTop = 32.0;
+  /// Under a sheet's handle.
+  static const sheet = _HeaderSize(
+    size: 84,
+    start: 24,
+    top: 32,
+    innerTop: 32,
+    badge: 38,
+    badgeOver: Offset(8, 6),
+  );
+  static const card = _HeaderSize(
+    size: 84,
+    start: 24,
+    top: 20,
+    innerTop: 18,
+    badge: 38,
+    badgeOver: Offset(8, 6),
+  );
+
+  /// A computer's pages stand beside the menu, so its cover stays.
+  static const panel = _HeaderSize(
+    size: 56,
+    start: 4,
+    top: 4,
+    badge: 26,
+    badgeOver: Offset(6, 5),
+  );
+
+  static _HeaderSize of(BuildContext context) =>
+      switch (SheetPageFrame.of(context)) {
+        SheetPageForm.sheet => sheet,
+        SheetPageForm.card => card,
+        SheetPageForm.panel => panel,
+      };
 
   /// The corner as a share of the width: 16 on 84.
   static const corner = 16 / 84;
-  static const badge = 38.0;
+
+  final double size;
+  final double innerSize = 48;
+  final double start;
+  final double top;
+  final double innerTop;
+
+  /// Play, and how far it reaches past the cover.
+  final double badge;
+  final Offset badgeOver;
 }
 
 class _HeaderCover extends StatelessWidget {
@@ -330,15 +420,15 @@ class _HeaderCover extends StatelessWidget {
       animation: inner,
       builder: (context, picture) {
         final t = inner.value;
-        final size = lerpDouble(_Header.size, _Header.innerSize, t)!;
-        final end =
-            constraints.maxWidth - context.tokens.gapLg - _Header.innerSize;
+        final at = _HeaderSize.of(context);
+        final size = lerpDouble(at.size, at.innerSize, t)!;
+        final end = constraints.maxWidth - context.tokens.gapLg - at.innerSize;
         return Stack(
           clipBehavior: Clip.none,
           children: [
             PositionedDirectional(
-              start: lerpDouble(_Header.start, end, t),
-              top: lerpDouble(_Header.top, _Header.innerTop, t),
+              start: lerpDouble(at.start, end, t),
+              top: lerpDouble(at.top, at.innerTop, t),
               width: size,
               height: size,
               key: session.headerKey,
@@ -346,9 +436,10 @@ class _HeaderCover extends StatelessWidget {
             ),
             if (play case final play?)
               PositionedDirectional(
-                start: _Header.start + _Header.size - _Header.badge + 8,
-                top: _Header.top + _Header.size - _Header.badge + 6,
+                start: at.start + at.size - at.badge + at.badgeOver.dx,
+                top: at.top + at.size - at.badge + at.badgeOver.dy,
                 child: _PlayBadge(
+                  size: at.badge,
                   flight: flight,
                   inner: inner,
                   label: play.label,
@@ -365,21 +456,21 @@ class _HeaderCover extends StatelessWidget {
           valueListenable: session.hopped,
           builder: (_, hopped, cover) =>
               Visibility.maintain(visible: !hopped, child: cover!),
-          child: subject.arts.length > 1 ? _fan(context) : _single(),
+          child: subject.arts.length > 1 ? _fan(context) : _single(context),
         ),
       ),
     ),
   );
 
-  Widget _single() {
+  Widget _single(BuildContext context) {
     final cover = session.cover;
     return CoverFlight(
       flight: flight,
       from: () => cover?.rect,
       to: () => session.headerCover,
       fromCorner: cover?.corner ?? 0,
-      corner: subject.round ? 0.5 : _Header.corner,
-      size: _Header.size,
+      corner: subject.round ? 0.5 : _HeaderSize.corner,
+      size: _HeaderSize.of(context).size,
       child: switch (subject.picture) {
         final picture? => FittedBox(child: picture),
         null => _Picture(
@@ -397,7 +488,7 @@ class _HeaderCover extends StatelessWidget {
     final arts = subject.arts.take(3).toList();
     return FittedBox(
       child: SizedBox.square(
-        dimension: _Header.size,
+        dimension: _HeaderSize.sheet.size,
         child: Stack(
           alignment: Alignment.center,
           clipBehavior: Clip.none,
@@ -449,7 +540,7 @@ class _Picture extends StatelessWidget {
     final row = cover?.image;
     final decode = CachedCoverImage.cacheExtentForLogicalSize(
       context,
-      _Header.size,
+      _HeaderSize.sheet.size,
     );
     Widget waiting(BuildContext _) => row != null
         ? RawImage(image: row, fit: BoxFit.cover)
@@ -482,12 +573,14 @@ class _Picture extends StatelessWidget {
 /// cover has landed and sinks away on an inner page.
 class _PlayBadge extends StatelessWidget {
   const _PlayBadge({
+    required this.size,
     required this.flight,
     required this.inner,
     required this.label,
     required this.onPlay,
   });
 
+  final double size;
   final Animation<double> flight;
   final Animation<double> inner;
   final String label;
@@ -523,24 +616,27 @@ class _PlayBadge extends StatelessWidget {
         decoration: ShapeDecoration(
           shape: const CircleBorder(),
           color:
+              ControlSurface.maybeOf(context)?.color ??
               Theme.of(context).bottomSheetTheme.backgroundColor ??
               scheme.surfaceContainerLow,
         ),
         child: Padding(
-          padding: const EdgeInsets.all(3),
+          padding: EdgeInsets.all(size < 30 ? 2 : 3),
           child: SizedBox.square(
-            dimension: _Header.badge,
-            child: IconButton.filled(
-              key: const ValueKey('song-menu-play'),
-              style: IconButton.styleFrom(
-                backgroundColor: scheme.primary,
-                foregroundColor: scheme.onPrimary,
-                padding: EdgeInsets.zero,
-              ),
-              tooltip: label,
-              onPressed: onPlay,
-              icon: const AppIcon(Icons.play_arrow_rounded, size: 24),
-            ),
+            dimension: size,
+            child: SheetPageFrame.of(context) == SheetPageForm.panel
+                ? _PointerPlay(label: label, onPlay: onPlay)
+                : IconButton.filled(
+                    key: const ValueKey('song-menu-play'),
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.primary,
+                      foregroundColor: scheme.onPrimary,
+                      padding: EdgeInsets.zero,
+                    ),
+                    tooltip: label,
+                    onPressed: onPlay,
+                    icon: const AppIcon(Icons.play_arrow_rounded, size: 24),
+                  ),
           ),
         ),
       ),
@@ -668,10 +764,13 @@ class _MenuHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final quiet = theme.colorScheme.onSurfaceVariant;
+    final text = theme.textTheme;
+    final at = _HeaderSize.of(context);
+    final small = SheetPageFrame.of(context) == SheetPageForm.panel;
     Widget line(String? text, TextStyle? style) => text == null || text.isEmpty
         ? const SizedBox.shrink()
         : Padding(
-            padding: const EdgeInsets.only(top: 2),
+            padding: EdgeInsets.only(top: small ? 0 : 2),
             child: Text(
               text,
               style: style?.copyWith(color: quiet),
@@ -680,19 +779,16 @@ class _MenuHeader extends StatelessWidget {
             ),
           );
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        _Header.start,
-        8,
-        _Header.start,
-        16,
-      ),
+      padding: small
+          ? EdgeInsetsDirectional.fromSTEB(pictured ? 4 : 12, 4, 10, 12)
+          : EdgeInsetsDirectional.fromSTEB(at.start, 8, at.start, 16),
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: pictured ? _Header.size : 0),
+        constraints: BoxConstraints(minHeight: pictured ? at.size : 0),
         child: Row(
           children: [
             if (pictured)
               // The badge reaches past the cover.
-              SizedBox(width: _Header.size + context.tokens.gapXl - 4),
+              SizedBox(width: at.size + (small ? 14 : 20)),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -701,12 +797,20 @@ class _MenuHeader extends StatelessWidget {
                   ExplicitTrackTitle(
                     title: subject.title,
                     explicit: subject.explicit,
-                    style: theme.textTheme.titleLarge,
+                    style: small
+                        ? text.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                          )
+                        : text.titleLarge,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  line(subject.subtitle, theme.textTheme.bodyLarge),
-                  line(subject.note, theme.textTheme.bodySmall),
+                  line(
+                    subject.subtitle,
+                    small ? text.bodyMedium : text.bodyLarge,
+                  ),
+                  line(subject.note, text.bodySmall),
                 ],
               ),
             ),

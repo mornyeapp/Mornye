@@ -1015,9 +1015,26 @@ class _LibraryTracksFolderScreenState
     ];
     // Sync may have removed or replaced a song while the menu was open.
     // The menu and its resolved files belong to the same selection.
+    final only = count == 1 ? request.tracks.first : null;
     return showContextMenu(
       context,
       position: position,
+      subject: MenuSubject(
+        title: only?.name ?? l10n.queueTrackCount(count),
+        subtitle:
+            only?.artistName ??
+            {
+              for (final track in request.tracks) track.artistName,
+            }.take(3).join(', '),
+        note: only?.albumName,
+        art: only?.coverUrl,
+        arts: only != null
+            ? const []
+            : {
+                for (final track in request.tracks) ?track.coverUrl,
+              }.take(3).toList(),
+        icon: only == null ? Icons.library_music_outlined : Icons.music_note,
+      ),
       groups: [
         for (final group in groups)
           [

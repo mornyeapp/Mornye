@@ -67,10 +67,10 @@ class MenuButtonRow extends StatelessWidget {
             : (rest - 2 * (buttons.length - 1)) / buttons.length;
         final style = Theme.of(context).textTheme.labelMedium!;
         final lines = math.max(
-          _lines(context, style, [
+          menuLabelLines(context, style, [
             for (final button in buttons) menuButtonLabel(context, button),
           ], each - 2 * _MenuButton.side),
-          _lines(context, style, [
+          menuLabelLines(context, style, [
             if (strong != null) menuButtonLabel(context, strong),
           ], strongWidth - 2 * _MenuButton.side),
         );
@@ -114,28 +114,28 @@ class MenuButtonRow extends StatelessWidget {
       },
     );
   }
+}
 
-  /// One line for every label, or two for all where one of them needs it, so
-  /// the icons keep one height.
-  static int _lines(
-    BuildContext context,
-    TextStyle style,
-    List<String> labels,
-    double width,
-  ) {
-    for (final label in labels) {
-      final text = TextPainter(
-        text: TextSpan(text: label, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: 1,
-      )..layout();
-      final wide = text.width > width;
-      text.dispose();
-      if (wide) return 2;
-    }
-    return 1;
+/// One line for each of the [labels] side by side, or two for all where one
+/// of them needs it, so the icons over them keep one height.
+int menuLabelLines(
+  BuildContext context,
+  TextStyle style,
+  List<String> labels,
+  double width,
+) {
+  for (final label in labels) {
+    final text = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final wide = text.width > width;
+    text.dispose();
+    if (wide) return 2;
   }
+  return 1;
 }
 
 class _MenuButton extends StatefulWidget {
@@ -213,7 +213,7 @@ class _MenuButtonState extends State<_MenuButton>
         fit: StackFit.expand,
         children: [
           if (action.progress case final progress?)
-            _Fill(progress: progress, color: foreground),
+            MenuFill(progress: progress, color: foreground),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: _MenuButton.side),
             child: Column(
@@ -266,8 +266,8 @@ class _MenuButtonState extends State<_MenuButton>
 }
 
 /// How far a download is, as a darker part of its button.
-class _Fill extends StatelessWidget {
-  const _Fill({required this.progress, required this.color});
+class MenuFill extends StatelessWidget {
+  const MenuFill({super.key, required this.progress, required this.color});
 
   final double progress;
   final Color color;

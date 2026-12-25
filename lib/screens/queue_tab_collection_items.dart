@@ -448,7 +448,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         onLongPress: onLongPress,
         onContextMenu:
             onContextMenu ??
-            (position) => _showOpenMenu(context, position, onTap),
+            (position) => _showOpenMenu(context, position, title, onTap),
       );
     }
     final cover =
@@ -518,7 +518,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     return DesktopContextMenuRegion(
       onContextMenu:
           onContextMenu ??
-          (position) => _showOpenMenu(context, position, onTap),
+          (position) => _showOpenMenu(context, position, title, onTap),
       child: card,
     );
   }
@@ -527,10 +527,12 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
   void _showOpenMenu(
     BuildContext context,
     Offset position,
+    String name,
     VoidCallback onOpen,
   ) => showContextMenu(
     context,
     position: position,
+    title: name,
     groups: [
       [
         ContextMenuAction(
@@ -615,7 +617,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     return DesktopContextMenuRegion(
       onContextMenu:
           onContextMenu ??
-          (position) => _showOpenMenu(context, position, onTap),
+          (position) => _showOpenMenu(context, position, title, onTap),
       child: _buildCollectionGridCell(
         context: context,
         colorScheme: colorScheme,

@@ -443,7 +443,8 @@ Widget menuScrollbar(
 
 /// Opens a Material 3 Expressive menu popup anchored to [context]'s render
 /// box, falling back to [showMenu] when expressive motion is off. A Material
-/// phone opens [items] as a bottom sheet instead, as the menu of [subject].
+/// phone opens [items] as a bottom sheet instead, and with a [subject] they
+/// are the menu of it at every size.
 Future<T?> showAppMenuPopup<T extends Object>({
   required BuildContext context,
   required List<AppMenuItem<T>> items,
@@ -453,8 +454,15 @@ Future<T?> showAppMenuPopup<T extends Object>({
   MenuSubject? subject,
 }) {
   if (items.isEmpty) return Future<T?>.value();
-  if (materialPhoneLayout(context)) {
-    return showAppMenuSheet<T>(context, items: items, subject: subject);
+  if (materialPhoneLayout(context) ||
+      subject != null && materialWideLayout(context)) {
+    return showAppMenuSheet<T>(
+      context,
+      items: items,
+      subject: subject,
+      preferAbove: preferAbove,
+      anchor: fallbackAnchor,
+    );
   }
   if (!materialExpressiveEnabled(context)) {
     final colorScheme = Theme.of(context).colorScheme;

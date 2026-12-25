@@ -55,8 +55,8 @@ class ContextMenuAction {
   /// Runs after the menu has closed. Null shows the row disabled.
   final VoidCallback? onSelected;
 
-  /// What the row does, which places it on a phone's sheet. The fields under
-  /// it are for that sheet too; other menus leave them out.
+  /// What the row does, which places it on Material's song menu. The fields
+  /// under it are for that menu too; other menus leave them out.
   final MenuKind? kind;
 
   /// The label where the row is a button, when [label] is a sentence.
@@ -114,11 +114,13 @@ const double _mornyeMenuWidth = 280;
 
 /// Shows [groups] as a context menu at [position], in global coordinates.
 ///
-/// A Material phone opens the rows as a bottom sheet ([showSongMenu]), each
-/// in the place its kind asks for, where [position] plays no part. A Material
-/// tablet or computer opens the M3E menu popup of More buttons, or under
-/// reduced motion a [MenuAnchor] with the M3 Expressive menu container;
-/// Mornye opens the dense [MornyeContextMenu]. Empty groups are dropped and a
+/// Material opens the rows with [showSongMenu], each in the place its kind
+/// asks for: a bottom sheet on a phone, where [position] plays no part, a
+/// card on a tablet and a menu with pages beside it on a computer. Rows that
+/// have no kind, about nothing with a [subject], open on a tablet or a
+/// computer as the M3E menu popup of More buttons, or under reduced motion a
+/// [MenuAnchor] with the M3 Expressive menu container. Mornye opens the dense
+/// [MornyeContextMenu]. Empty groups are dropped and a
 /// divider sets the remaining ones apart, inside the one menu surface. The
 /// chosen action runs once the menu has been dismissed, so it can open its
 /// own dialog or sheet. The future completes after that action has started,
@@ -135,9 +137,8 @@ const double _mornyeMenuWidth = 280;
 /// trailing edge there, as a docked bar's More does, whatever its height.
 ///
 /// [title] and [subtitle] name the item a held finger chose, one of many on
-/// its page; only the phone's sheet shows them, as it covers the item.
-/// [subject] says more about it for that sheet: its cover, which comes out of
-/// the row [context] or [coverFrom] is in, and a third line. [flat] is as in
+/// its page. [subject] says more about it: its cover, which comes out of the
+/// row [context] or [coverFrom] is in, and a third line. [flat] is as in
 /// [MenuLayout.of].
 /// [keepAnchored] keeps the menu at [position] on a phone too, for a row of
 /// an editor whose keyboard a sheet would close.
@@ -213,15 +214,22 @@ Future<bool> showContextMenu(
     chosen?.onSelected?.call();
     return chosen != null;
   }
-  // A phone has no pointer to anchor a menu to: its rows come up as a sheet.
-  if (!keepAnchored && materialPhoneLayout(context)) {
-    final named =
-        subject ??
-        (title == null || title.isEmpty
-            ? null
-            : MenuSubject(title: title, subtitle: subtitle));
+  final named =
+      subject ??
+      (title == null || title.isEmpty
+          ? null
+          : MenuSubject(title: title, subtitle: subtitle));
+  // A wide menu of plain rows about nothing named, such as a sort order,
+  // stays the popup of More.
+  final placed =
+      named != null ||
+      visible.any((group) => group.any((action) => action.kind != null));
+  if (!keepAnchored &&
+      (materialPhoneLayout(context) || placed && materialWideLayout(context))) {
     return showSongMenu(
       context,
+      at: position,
+      aboveEnd: aboveEnd,
       from: coverFrom,
       lifts: named != null && named.arts.length < 2,
       menu: (_, ref) => SongMenu(
@@ -339,7 +347,7 @@ Future<bool> _showExpressiveContextMenu(
           menuTheme,
           Directionality.of(context),
           aboveEnd: aboveEnd,
-          topRow: _windowButtonRow(context),
+          topRow: menuWindowButtonRow(context),
         )
       : (position: M3EMenuAnchorPosition.bottomStart, anchor: point);
   late final OverlayEntry entry;
@@ -408,7 +416,7 @@ Future<bool> _showExpressiveContextMenu(
 
 /// The row a menu leaves to the app's own window buttons, which stay above
 /// every menu.
-double _windowButtonRow(BuildContext context) =>
+double menuWindowButtonRow(BuildContext context) =>
     desktopOwnTitleBarFor(context) ? desktopTitleBarHeightFor(context) : 0;
 
 /// Height of a row of a Material menu on a computer, sized for a pointer.
@@ -443,7 +451,7 @@ M3EMenuTheme? wideMaterialMenuTheme(
         base.maxHeight,
         MediaQuery.sizeOf(context).height -
             2 * edge -
-            _windowButtonRow(context),
+            menuWindowButtonRow(context),
       ),
       screenEdgePadding: edge,
       // The package's own opening stretches the text; WideMenuTransition

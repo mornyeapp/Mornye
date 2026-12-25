@@ -200,7 +200,7 @@ void main() {
     );
   });
 
-  testWidgets('a Material tablet keeps the menu at the button', (tester) async {
+  testWidgets('a Material tablet shows a card at the button', (tester) async {
     await pumpMenu(
       tester,
       size: _tablet,
@@ -209,10 +209,11 @@ void main() {
         [action('Play next')],
       ],
     );
-    expect(find.byType(SongActionSheet), findsNothing);
-    expect(find.text('An Album'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byKey(const ValueKey('song-menu')), findsOneWidget);
+    expect(find.text('An Album'), findsOneWidget);
     expect(find.text('Play next'), findsOneWidget);
-    // The menu hangs near the button, not at the bottom edge.
+    // The card stands near the button, not at the bottom edge.
     expect(
       tester.getCenter(find.text('Play next')).dy,
       lessThan(_tablet.height / 2),

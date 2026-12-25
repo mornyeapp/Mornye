@@ -428,6 +428,12 @@ extension _HomeTabExploreUI on _HomeTabState {
     showContextMenu(
       itemContext,
       position: position,
+      subject: MenuSubject(
+        title: item.name,
+        subtitle: item.artists.isEmpty ? null : item.artists,
+        art: item.coverUrl,
+        round: item.type == 'artist',
+      ),
       groups: _openMenuGroups(
         itemContext,
         onOpen: () => _navigateToExploreItem(
@@ -556,11 +562,15 @@ extension _HomeTabExploreUI on _HomeTabState {
     void openAlbum() =>
         _navigateToTrackAlbum(item, previewCacheWidth: previewCacheWidth);
 
-    if (materialPhoneLayout(context)) {
+    final origin =
+        position ??
+        contextMenuPositionBelow(itemContext) ??
+        MediaQuery.sizeOf(context).center(Offset.zero);
+    if (materialRefreshedLayout(context)) {
       final l10n = context.l10n;
       showContextMenu(
         itemContext,
-        position: Offset.zero,
+        position: origin,
         subject: MenuSubject(
           title: item.name,
           subtitle: item.artists,
@@ -622,11 +632,6 @@ extension _HomeTabExploreUI on _HomeTabState {
     }
 
     if (isDesktopPlatform) {
-      final origin =
-          position ??
-          contextMenuPositionBelow(itemContext) ??
-          contextMenuOriginOf(itemContext) ??
-          MediaQuery.sizeOf(context).center(Offset.zero);
       showContextMenu(
         itemContext,
         position: origin,
@@ -693,54 +698,6 @@ extension _HomeTabExploreUI on _HomeTabState {
     }
 
     final colorScheme = Theme.of(context).colorScheme;
-
-    if (materialRefreshedLayout(context)) {
-      // The song menu's frame: the song, then its two actions as rows.
-      showAppModalBottomSheet<void>(
-        context: context,
-        useRootNavigator: true,
-        builder: (context) => SongActionSheet(
-          header: SongSheetHeader(
-            title: item.name,
-            explicit: item.explicit == true,
-            coverUrl: item.coverUrl,
-            wrapCover: (cover) => DownloadableCover(
-              coverUrl: item.coverUrl,
-              baseName: '${item.artists} - ${item.name}',
-              child: cover,
-            ),
-            artist: ClickableArtistName(
-              artistName: item.artists,
-              coverUrl: item.coverUrl,
-              extensionId: item.providerId,
-            ),
-          ),
-          groups: [
-            [
-              SettingsItem(
-                icon: Icons.download_outlined,
-                title: context.l10n.downloadTitle,
-                showChevron: false,
-                onTap: () {
-                  Navigator.pop(context);
-                  _handleExploreTrackPrimaryAction(item);
-                },
-              ),
-              SettingsItem(
-                icon: Icons.album_outlined,
-                title: context.l10n.homeGoToAlbum,
-                showChevron: false,
-                onTap: () {
-                  Navigator.pop(context);
-                  openAlbum();
-                },
-              ),
-            ],
-          ],
-        ),
-      );
-      return;
-    }
 
     showAppModalBottomSheet<void>(
       context: context,

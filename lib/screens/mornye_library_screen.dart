@@ -1938,12 +1938,14 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           ContextMenuAction(
             icon: Icons.play_arrow,
             label: l10n.tooltipPlay,
+            kind: MenuKind.play,
             onSelected: () => _playAlbum(entry),
           ),
           if (player)
             ContextMenuAction(
               icon: Icons.shuffle,
               label: l10n.actionShuffle,
+              kind: MenuKind.shuffle,
               onSelected: () => entry.source == 'mixed'
                   ? playMixedAlbum(ref, entry.key, shuffle: true)
                   : shuffleLocalAlbum(ref, songs),
@@ -1959,6 +1961,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             ContextMenuAction(
               icon: Icons.playlist_add,
               label: l10n.collectionAddToPlaylist,
+              kind: MenuKind.addToPlaylist,
               onSelected: () => showAddTracksToPlaylistSheet(
                 root,
                 ref,
@@ -1975,11 +1978,13 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             ContextMenuAction(
               icon: Icons.playlist_play,
               label: l10n.trackPlayNext,
+              kind: MenuKind.playNext,
               onSelected: () => enqueue(playNext: true),
             ),
             ContextMenuAction(
               icon: Icons.queue_music,
               label: l10n.trackAddToQueue,
+              kind: MenuKind.addToQueue,
               onSelected: () => enqueue(playNext: false),
             ),
           ],
@@ -1988,6 +1993,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           ContextMenuAction(
             icon: Icons.ios_share,
             label: l10n.trackMetadataShare,
+            kind: MenuKind.share,
             onSelected: () => showSongShare(
               root,
               title: entry.name,

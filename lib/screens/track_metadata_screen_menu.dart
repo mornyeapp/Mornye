@@ -360,12 +360,8 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
     ColorScheme colorScheme, {
     Rect? anchor,
   }) {
-    if (isDesktopPlatform && !screenContext.isMornye) {
-      _showDesktopOptionsMenu(screenContext, ref, colorScheme, anchor: anchor);
-      return;
-    }
-    if (materialPhoneLayout(screenContext)) {
-      _showPhoneOptionsMenu(screenContext, ref, colorScheme);
+    if (materialRefreshedLayout(screenContext)) {
+      _showSongOptionsMenu(screenContext, ref, colorScheme, anchor: anchor);
       return;
     }
     Widget buildMenu(
@@ -514,25 +510,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
     );
   }
 
-  /// Material desktop opens the items as a menu anchored under the More
-  /// button, like the Library's right-click menus, instead of a phone sheet.
-  void _showDesktopOptionsMenu(
-    BuildContext screenContext,
-    WidgetRef ref,
-    ColorScheme colorScheme, {
-    Rect? anchor,
-  }) {
-    showContextMenu(
-      screenContext,
-      position:
-          anchor?.bottomLeft ??
-          contextMenuOriginOf(screenContext) ??
-          MediaQuery.sizeOf(screenContext).center(Offset.zero),
-      groups: _desktopMenuGroups(screenContext, ref, colorScheme),
-    );
-  }
-
-  /// The More items as desktop menu groups, a group per divider.
+  /// The More items as menu groups of a Mornye computer, a group per divider.
   List<List<ContextMenuAction>> _desktopMenuGroups(
     BuildContext screenContext,
     WidgetRef ref,
@@ -578,13 +556,14 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
     format: _storedAudioFormat,
   );
 
-  /// A phone's menu: each item in the place of its kind. The ways to copy
+  /// Material's menu: each item in the place of its kind. The ways to copy
   /// start with the song's names and end with the file's path.
-  void _showPhoneOptionsMenu(
+  void _showSongOptionsMenu(
     BuildContext screenContext,
     WidgetRef ref,
-    ColorScheme colorScheme,
-  ) {
+    ColorScheme colorScheme, {
+    Rect? anchor,
+  }) {
     final l10n = screenContext.l10n;
     final options = _menuOptions(screenContext, ref, colorScheme, l10n);
     final album = albumName.trim();
@@ -622,7 +601,10 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
     unawaited(
       showContextMenu(
         screenContext,
-        position: Offset.zero,
+        position:
+            anchor?.bottomLeft ??
+            contextMenuOriginOf(screenContext) ??
+            MediaQuery.sizeOf(screenContext).center(Offset.zero),
         subject: MenuSubject(
           title: trackName,
           subtitle: artistName,

@@ -80,17 +80,25 @@ void showDesktopPlaylistMenu(
   showContextMenu(
     context,
     position: position,
+    subject: MenuSubject(
+      title: playlist.name,
+      subtitle: l10n.tracksCount(playlist.trackCount),
+      art: playlist.coverImagePath ?? playlist.firstSongCover,
+      icon: Icons.queue_music,
+    ),
     groups: [
       [
         ContextMenuAction(
           icon: Icons.play_arrow_rounded,
           label: l10n.tooltipPlay,
+          kind: MenuKind.play,
           onSelected: () => play(shuffle: false),
         ),
         if (ref.read(playerUiEnabledProvider))
           ContextMenuAction(
             icon: Icons.shuffle,
             label: l10n.actionShuffle,
+            kind: MenuKind.shuffle,
             onSelected: () => play(shuffle: true),
           ),
         ...trackListQueueActions(
@@ -108,6 +116,7 @@ void showDesktopPlaylistMenu(
         ContextMenuAction(
           icon: Icons.edit_outlined,
           label: l10n.collectionRenamePlaylist,
+          kind: MenuKind.rename,
           onSelected: () async {
             final name = await promptPlaylistName(
               root,
@@ -128,6 +137,7 @@ void showDesktopPlaylistMenu(
         ContextMenuAction(
           icon: Icons.delete_outline,
           label: l10n.collectionDeletePlaylist,
+          kind: MenuKind.asks,
           destructive: true,
           onSelected: onDelete,
         ),

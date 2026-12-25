@@ -123,12 +123,14 @@ List<ContextMenuAction> _actions(
       ContextMenuAction(
         icon: Icons.phone_android,
         label: l10n.linkTransferDesktopSendTo(_phoneName(l10n, phone)),
+        kind: MenuKind.send,
         onSelected: () => send(phone),
       ),
     if (save)
       ContextMenuAction(
         icon: Icons.computer,
         label: l10n.linkTransferDesktopSaveHere,
+        kind: MenuKind.send,
         onSelected: saveHere,
       ),
   ];

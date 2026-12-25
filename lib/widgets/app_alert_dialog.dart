@@ -96,9 +96,10 @@ Future<bool> showAppConfirmDialog(
 }) async {
   assert(message == null || content == null, 'Pass message or content.');
   assert(!errorConfirm || confirmStyle == null, 'Pass one confirm style.');
-  // Asked by a row of a phone's menu, it is a page of the menu's sheet.
-  if (SheetPagesController.takeOver<bool>(
-        (context) => SheetQuestionPage(
+  // Asked by a row of a menu, it is a page of the menu or takes the row's
+  // place in it.
+  if (SheetPagesController.takeQuestion(
+        SheetQuestionPage(
           title: title,
           content: content ?? (message == null ? null : Text(message)),
           confirmLabel: confirmLabel,

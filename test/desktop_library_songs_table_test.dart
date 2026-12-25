@@ -653,7 +653,9 @@ void main() {
       );
       final toolbar = find.byType(LibraryTrackSelectionBar);
       Finder menuRow(String label) => find.descendant(
-        of: find.byType(mornye ? MornyeContextMenu : M3EMenuPopup<int>),
+        of: mornye
+            ? find.byType(MornyeContextMenu)
+            : find.byKey(const ValueKey('song-menu')),
         matching: find.text(label),
       );
 
@@ -671,7 +673,9 @@ void main() {
       expect(toolbar, findsNothing);
 
       await _rightClick(tester, find.text('Alpha'));
-      await tester.tap(menuRow('Play'));
+      await tester.tap(
+        mornye ? menuRow('Play') : find.byKey(const ValueKey('song-menu-play')),
+      );
       await _settle(tester);
       expect(playback.paths, ['/music/Alpha.flac']);
       expect(toolbar, findsNothing);
@@ -683,6 +687,14 @@ void main() {
       await _settle(tester);
       await tester.tap(menuRow('Delete 1 track'));
       await _settle(tester);
+      if (!mornye) {
+        // The question stands in the menu: back out of it, then close.
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _settle(tester);
+        expect(menuRow('Play next'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _settle(tester);
+      }
       expect(toolbar, findsOneWidget);
     });
   }

@@ -6,11 +6,9 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/theme/page_transitions.dart' show SteadyPageRoute;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton, DesktopTextAction;
@@ -32,12 +30,9 @@ import 'package:mornye/widgets/selection_quick_actions.dart'
     show splitSelectionActions;
 import 'package:mornye/widgets/sheet_drag.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialPhoneLayout, materialRefreshedLayout;
+    show materialRefreshedLayout;
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/widgets/desktop/context_menu.dart'
-    show ContextMenuAction;
-import 'package:mornye/widgets/song_menu/menu_kind.dart';
-import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
+import 'package:mornye/widgets/selection_menu.dart';
 
 /// Hosts selection bars above the shell navigation while keeping modal routes
 /// above the bar. A raw entry in the root [Overlay] stays above routes pushed
@@ -91,6 +86,10 @@ class SelectionOverlayHost extends StatefulWidget {
     return bar.localToGlobal(Offset.zero).dy;
   }
 
+  /// Keeps the bar around [context] in view until its own [menu] closes.
+  static Future<void> keepFor(BuildContext context, Future<void> menu) =>
+      _maybeOf(context)?._keepFor(menu) ?? menu;
+
   @override
   State<SelectionOverlayHost> createState() => _SelectionOverlayHostState();
 }
@@ -107,6 +106,20 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
   Widget? _lastBar;
   bool _exits = false;
   bool _routeIsCurrent = true;
+
+  /// The bar's own open menu.
+  Future<void>? _menu;
+
+  Future<void> _keepFor(Future<void> menu) async {
+    setState(() {
+      _menu = menu;
+    });
+    try {
+      await menu;
+    } finally {
+      if (mounted && identical(_menu, menu)) setState(() => _menu = null);
+    }
+  }
 
   double _messageLift() {
     // The owner is cleared at once; the bar's box lives one frame longer.
@@ -180,7 +193,8 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     // while that route is covered both prevents visual overlap and avoids the
     // hidden toolbar intercepting taps during the modal transition. The stored
     // builder is kept so the selection returns if the modal is dismissed.
-    final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final routeIsCurrent =
+        (ModalRoute.of(context)?.isCurrent ?? true) || _menu != null;
     // The refreshed Material bar stays mounted, hidden, under its own More
     // sheet, so the action picked there still runs with a live context.
     final keepCovered = materialRefreshedLayout(context);
@@ -585,7 +599,7 @@ class SelectionBottomBar extends StatelessWidget {
   /// Overrides the default "Tap tracks to select" subtitle.
   final String? tapToSelectLabel;
 
-  /// Covers of the selected songs, for the header of the phone's menu.
+  /// Covers of the selected songs, for the header of More's menu.
   final List<String> covers;
 
   @override
@@ -599,6 +613,7 @@ class SelectionBottomBar extends StatelessWidget {
           onClose: onClose,
           onToggleSelectAll: onToggleSelectAll,
           entries: entries,
+          covers: covers,
         );
       }
       if (entries != null && entries.isNotEmpty) {
@@ -954,6 +969,7 @@ class _MaterialPhoneSelectionBarState
   /// download sheet on a computer.
   static const _wideMaxWidth = 640.0;
 
+  final _bar = GlobalKey();
   bool _sheetOpen = false;
 
   /// Drops a "(n)" that repeats the selection count, which the title shows.
@@ -1093,6 +1109,7 @@ class _MaterialPhoneSelectionBarState
     );
 
     final bar = FloatingChromeSurface(
+      key: _bar,
       borderRadius: BorderRadius.circular(tokens.radiusSheet),
       blur: false,
       child: MediaQuery.removePadding(
@@ -1172,126 +1189,25 @@ class _MaterialPhoneSelectionBarState
     List<List<SelectionActionButton>> groups,
     List<SelectionActionButton> actions,
   ) async {
-    final scheme = Theme.of(context).colorScheme;
+    final bar = _bar.currentContext?.findRenderObject();
     setState(() => _sheetOpen = true);
-    if (materialPhoneLayout(context)) {
-      await showSongMenu(
-        context,
-        lifts: false,
-        menu: (sheet, _) => SongMenu(
-          flat: true,
-          subject: MenuSubject(
-            title: sheet.l10n.selectionSelected(widget.selectedCount),
-            arts: widget.covers,
-          ),
-          groups: [
-            for (final group in groups)
-              [
-                for (final action in group)
-                  ContextMenuAction(
-                    icon: action.icon,
-                    label: _plain(action.label),
-                    kind: _kindOf(action),
-                    destructive: action.destructive,
-                    onSelected: action.onPressed,
-                  ),
-              ],
-            // The bar's buttons are the person's to choose.
-            [
-              ContextMenuAction(
-                icon: Icons.tune,
-                label: sheet.l10n.selectionButtonsCustomize,
-                onSelected: () => _customize(actions),
-              ),
-            ],
-          ],
-        ),
-      );
-      if (mounted) setState(() => _sheetOpen = false);
-      return;
-    }
-    final picked = await showAppBottomSheet<VoidCallback>(
-      context: context,
-      useRootNavigator: true,
-      title: context.l10n.selectionSelected(widget.selectedCount),
-      builder: (sheetContext) => SingleChildScrollView(
-        padding: EdgeInsets.only(bottom: sheetContext.tokens.gapLg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (index, group) in groups.indexed) ...[
-              if (index > 0) SizedBox(height: sheetContext.tokens.gapSm),
-              AppSheetOptions(
-                children: [
-                  for (final action in group)
-                    () {
-                      final onPressed = action.onPressed;
-                      final danger = action.destructive && onPressed != null;
-                      return AppSheetOption(
-                        leading: Icon(
-                          action.icon,
-                          color: danger ? scheme.error : null,
-                        ),
-                        title: Text(
-                          _plain(action.label),
-                          style: danger ? TextStyle(color: scheme.error) : null,
-                        ),
-                        enabled: onPressed != null,
-                        onTap: onPressed == null
-                            ? null
-                            : () => Navigator.pop(sheetContext, onPressed),
-                      );
-                    }(),
-                ],
-              ),
-            ],
-            // The bar's buttons are the person's to choose.
-            SizedBox(height: sheetContext.tokens.gapSm),
-            AppSheetOptions(
-              children: [
-                AppSheetOption(
-                  key: const ValueKey('selection-buttons-customize'),
-                  leading: const Icon(Icons.tune),
-                  title: Text(sheetContext.l10n.selectionButtonsCustomize),
-                  onTap: () =>
-                      Navigator.pop(sheetContext, () => _customize(actions)),
-                ),
-              ],
+    // A tablet's card stands where the bar was, which hides for it.
+    await showSelectionMoreMenu(
+      context,
+      at: bar is! RenderBox || !bar.hasSize
+          ? null
+          : bar.localToGlobal(
+              Directionality.of(context) == TextDirection.rtl
+                  ? bar.size.bottomLeft(Offset.zero)
+                  : bar.size.bottomRight(Offset.zero),
             ),
-          ],
-        ),
-      ),
+      count: widget.selectedCount,
+      covers: widget.covers,
+      groups: groups,
+      offered: actions,
     );
-    if (!mounted) return;
-    setState(() => _sheetOpen = false);
-    picked?.call();
+    if (mounted) setState(() => _sheetOpen = false);
   }
-
-  /// Where [action] stands on the phone's menu.
-  static MenuKind? _kindOf(SelectionActionButton action) => switch (action.id) {
-    SelectionActionId.playNext => MenuKind.playNext,
-    SelectionActionId.addToQueue => MenuKind.addToQueue,
-    SelectionActionId.addToPlaylist => MenuKind.addToPlaylist,
-    SelectionActionId.download => MenuKind.download,
-    SelectionActionId.editDetails => MenuKind.editDetails,
-    SelectionActionId.findLyrics => MenuKind.findLyrics,
-    SelectionActionId.reEnrich => MenuKind.findDetails,
-    SelectionActionId.convert => MenuKind.convert,
-    SelectionActionId.removeReplayGain ||
-    SelectionActionId.removeFromList ||
-    SelectionActionId.delete ||
-    SelectionActionId.removeDownload => MenuKind.asks,
-    _ => null,
-  };
-
-  /// The page that chooses the bar's buttons, over the whole app; it draws
-  /// this bar with [actions], what it offers now.
-  void _customize(List<SelectionActionButton> actions) =>
-      Navigator.of(context, rootNavigator: true).push(
-        SteadyPageRoute<void>(
-          builder: (_) => SelectionButtonsPage(offered: actions),
-        ),
-      );
 }
 
 /// One action of the phone bar: a tonal pill with the icon over a short

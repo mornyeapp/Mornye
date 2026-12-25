@@ -175,8 +175,12 @@ class _AppSheetHandleState extends State<AppSheetHandle>
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    // Desktop shows sheets as dialogs, which nothing drags.
-    if (isDesktopPlatform) return SizedBox(height: tokens.gapMd);
+    // Desktop shows sheets as dialogs, and a tablet's menu is a card, which
+    // nothing drags.
+    if (isDesktopPlatform ||
+        SheetPageFrame.of(context) != SheetPageForm.sheet) {
+      return SizedBox(height: tokens.gapMd);
+    }
     final color = Theme.of(
       context,
     ).colorScheme.onSurfaceVariant.withValues(alpha: 0.4);
@@ -288,9 +292,13 @@ class AppBottomSheet extends StatelessWidget {
     final tokens = context.tokens;
     final theme = Theme.of(context);
     // Material desktop dialogs end their header with a close button for the
-    // pointer; Esc and a click outside close them too.
+    // pointer; Esc and a click outside close them too. In a menu's panel the
+    // way back does.
     final closes =
-        titleTrailing == null && isDesktopPlatform && !context.isMornye;
+        titleTrailing == null &&
+        isDesktopPlatform &&
+        !context.isMornye &&
+        SheetPageFrame.of(context) != SheetPageForm.panel;
     final trailing = closes ? const _SheetDialogCloseButton() : titleTrailing;
     // A page of a menu's sheet has the way back beside its title.
     final inner = title != null && SheetPageScope.innerOf(context) != null;
@@ -470,39 +478,6 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
     return false;
   }
 
-  /// The height a list leaves empty when it fills the sheet with fewer rows
-  /// than fit; a shrink-wrapped or single-child body leaves none.
-  double _unusedViewport(ScrollController scroll) {
-    if (scroll.positions.length != 1) return 0;
-    final position = scroll.position;
-    if (position.axis != Axis.vertical) return 0;
-    // The first viewport under the scrollable is its own.
-    RenderAbstractViewport? viewport;
-    void visit(RenderObject object) {
-      if (viewport != null) return;
-      if (object is RenderAbstractViewport) {
-        viewport = object;
-        return;
-      }
-      object.visitChildren(visit);
-    }
-
-    position.context.notificationContext?.findRenderObject()?.visitChildren(
-      visit,
-    );
-    final list = viewport;
-    if (list is! RenderViewport || !list.hasSize) return 0;
-    var content = 0.0;
-    for (
-      var sliver = list.firstChild;
-      sliver != null;
-      sliver = list.childAfter(sliver)
-    ) {
-      content += sliver.geometry?.scrollExtent ?? 0;
-    }
-    return (list.size.height - content).clamp(0.0, double.infinity);
-  }
-
   void _followResize() {
     if (!_sheetController.isAttached || _userDragging) {
       _resize.stop();
@@ -599,7 +574,12 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) =>
+      SheetPageFrame.of(context) == SheetPageForm.sheet
+      ? _draggable()
+      : _FittedScroll(builder: widget.builder);
+
+  Widget _draggable() => LayoutBuilder(
     builder: (context, constraints) {
       _availableHeight = constraints.maxHeight;
       _scheduleFit();
@@ -649,6 +629,107 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
       );
     },
   );
+}
+
+/// The height a list leaves empty when it fills the sheet with fewer rows
+/// than fit; a shrink-wrapped or single-child body leaves none.
+double _unusedViewport(ScrollController scroll) {
+  if (scroll.positions.length != 1) return 0;
+  final position = scroll.position;
+  if (position.axis != Axis.vertical) return 0;
+  // The first viewport under the scrollable is its own.
+  RenderAbstractViewport? viewport;
+  void visit(RenderObject object) {
+    if (viewport != null) return;
+    if (object is RenderAbstractViewport) {
+      viewport = object;
+      return;
+    }
+    object.visitChildren(visit);
+  }
+
+  position.context.notificationContext?.findRenderObject()?.visitChildren(
+    visit,
+  );
+  final list = viewport;
+  if (list is! RenderViewport || !list.hasSize) return 0;
+  var content = 0.0;
+  for (
+    var sliver = list.firstChild;
+    sliver != null;
+    sliver = list.childAfter(sliver)
+  ) {
+    content += sliver.geometry?.scrollExtent ?? 0;
+  }
+  return (list.size.height - content).clamp(0.0, double.infinity);
+}
+
+/// An [AppScrollableSheet] on a page of a card or a panel, which nothing
+/// drags: as tall as its content, and scrolling past the room there is.
+class _FittedScroll extends StatefulWidget {
+  const _FittedScroll({required this.builder});
+
+  final ScrollableWidgetBuilder builder;
+
+  @override
+  State<_FittedScroll> createState() => _FittedScrollState();
+}
+
+class _FittedScrollState extends State<_FittedScroll> {
+  final _scroll = ScrollController();
+  final _contentKey = GlobalKey();
+
+  /// The height of a list that would else fill all the room.
+  double? _fit;
+  int _frames = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(_look);
+  }
+
+  void _look(Duration _) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback(_look);
+    // Later changes of height ease; the first ones find the page's own.
+    if (_frames < 3 && ++_frames == 3) setState(() {});
+    final box = _contentKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !_scroll.hasClients) return;
+    final unused = _unusedViewport(_scroll);
+    if (_fit == null && unused < 1) return;
+    final position = _scroll.position;
+    final over = position.hasContentDimensions
+        ? position.maxScrollExtent - position.minScrollExtent
+        : 0.0;
+    final fit = box.size.height + over - unused;
+    if (_fit case final was? when (was - fit).abs() < 1) return;
+    setState(() => _fit = fit);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.surface(context);
+    final content = ConstrainedBox(
+      key: _contentKey,
+      constraints: BoxConstraints(maxHeight: _fit ?? double.infinity),
+      child: widget.builder(context, _scroll),
+    );
+    // Without a duration AnimatedSize would end inside its own layout.
+    if (_frames < 3 || motion.duration == Duration.zero) return content;
+    return AnimatedSize(
+      alignment: Alignment.topCenter,
+      duration: motion.duration,
+      curve: motion.curve,
+      child: content,
+    );
+  }
 }
 
 /// A fixed handle/header above a body that scrolls and drags the same sheet.

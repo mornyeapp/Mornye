@@ -213,7 +213,11 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
         onPressed: _convert,
         icon: const Icon(Icons.swap_horiz),
         style: FilledButton.styleFrom(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: EdgeInsets.symmetric(
+            vertical: SheetPageFrame.of(context) == SheetPageForm.panel
+                ? 10
+                : 16,
+          ),
         ),
         label: Text(_confirmLabel()),
       ),
@@ -405,12 +409,8 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                tokens.gapLg,
-                tokens.gapMd,
-                tokens.gapLg,
-                tokens.gapLg,
-              ),
+              // As wide as the boxes, which keep this edge in a panel too.
+              padding: EdgeInsets.fromLTRB(16, tokens.gapMd, 16, 16),
               child: convertButton,
             ),
           ],
@@ -433,7 +433,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
         ),
         child: desktopInfoLayout(context)
             ? desktopSheet
-            : materialPhoneLayout(context)
+            : phoneSheetLayout(context)
             ? phoneSheet
             : sheet,
       ),
@@ -895,7 +895,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
     Widget? footer,
   }) {
     // A phone puts the label over the box, as its other sheet groups do.
-    final phone = materialPhoneLayout(context);
+    final phone = phoneSheetLayout(context);
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -786,6 +786,12 @@ class _CollectionItemWidget extends StatelessWidget {
       onContextMenu: (position) => showContextMenu(
         context,
         position: position,
+        subject: MenuSubject(
+          title: item.name,
+          subtitle: subtitleOf(context, item),
+          art: item.coverUrl,
+          round: item.isArtistItem,
+        ),
         groups: _openMenuGroups(
           context,
           onOpen: onTap,

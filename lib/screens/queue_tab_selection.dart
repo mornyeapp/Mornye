@@ -219,6 +219,10 @@ extension _QueueTabSelectionActions on _QueueTabState {
     final chosen = await showContextMenu(
       context,
       position: position,
+      subject: libraryTrackMenuSubject(
+        context,
+        _selectedItemsFromAll(libraryItems),
+      ),
       groups: libraryTrackMenuGroups(
         context,
         ref,

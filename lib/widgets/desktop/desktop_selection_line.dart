@@ -4,16 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
-import 'package:mornye/theme/page_transitions.dart' show SteadyPageRoute;
-import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart'
+    show SelectionOverlayHost;
+import 'package:mornye/widgets/selection_menu.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart';
 
 /// A Material computer's selection bar: one toolbar floating above the
@@ -27,6 +27,7 @@ class DesktopSelectionLine extends ConsumerWidget {
     required this.onClose,
     required this.onToggleSelectAll,
     required this.entries,
+    this.covers = const [],
   });
 
   final int selectedCount;
@@ -36,6 +37,9 @@ class DesktopSelectionLine extends ConsumerWidget {
 
   /// Each a [SelectionActionButton] or a [SelectionActionSource].
   final List<Object> entries;
+
+  /// Covers of the selected songs, for the header of More's menu.
+  final List<String> covers;
 
   static const double buttonHeight = 40;
 
@@ -269,35 +273,16 @@ class DesktopSelectionLine extends ConsumerWidget {
     final end = box.localToGlobal(
       rtl ? Offset.zero : box.size.topRight(Offset.zero),
     );
-    final corner = Offset(end.dx, bar.localToGlobal(Offset.zero).dy);
-    final navigator = Navigator.of(anchor, rootNavigator: true);
-    showContextMenu(
+    SelectionOverlayHost.keepFor(
       anchor,
-      position: corner,
-      aboveEnd: true,
-      groups: [
-        for (final group in groups)
-          [
-            for (final action in group)
-              ContextMenuAction(
-                icon: action.icon,
-                label: _plain(action.label),
-                onSelected: action.onPressed,
-                destructive: action.destructive,
-              ),
-          ],
-        [
-          ContextMenuAction(
-            icon: Icons.tune,
-            label: anchor.l10n.selectionButtonsCustomize,
-            onSelected: () => navigator.push(
-              SteadyPageRoute<void>(
-                builder: (_) => SelectionButtonsPage(offered: actions),
-              ),
-            ),
-          ),
-        ],
-      ],
+      showSelectionMoreMenu(
+        anchor,
+        at: Offset(end.dx, bar.localToGlobal(Offset.zero).dy),
+        count: selectedCount,
+        covers: covers,
+        groups: groups,
+        offered: actions,
+      ),
     );
   }
 }

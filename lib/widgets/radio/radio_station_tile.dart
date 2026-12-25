@@ -283,27 +283,27 @@ Future<void> showRadioStationMenu(
   bool inRecents = false,
 }) {
   final l10n = context.l10n;
-  // The phone's sheet stays open for the heart, whose own ref outlives a
-  // tile that leaves the favorites.
-  final phone = materialPhoneLayout(context);
-  ContextMenuAction favoriteAction(bool favorite, [WidgetRef? sheet]) =>
+  // Material's menu stays open for the heart, whose own ref outlives a tile
+  // that leaves the favorites.
+  final stays = materialRefreshedLayout(context);
+  ContextMenuAction favoriteAction(bool favorite, [WidgetRef? menu]) =>
       ContextMenuAction(
         icon: favorite ? Icons.favorite : Icons.favorite_border,
         label: favorite ? l10n.radioRemoveFavorite : l10n.radioAddFavorite,
         checked: favorite,
         kind: MenuKind.love,
-        stays: phone,
-        live: !phone
+        stays: stays,
+        live: !stays
             ? null
-            : (sheet) => favoriteAction(
-                sheet.watch(
+            : (menu) => favoriteAction(
+                menu.watch(
                   radioProvider.select((radio) => radio.isFavorite(station.id)),
                 ),
-                sheet,
+                menu,
               ),
-        onSelected: () => sheet == null
+        onSelected: () => menu == null
             ? toggleRadioFavorite(context, ref, station)
-            : sheet.read(radioProvider.notifier).toggleFavorite(station),
+            : menu.read(radioProvider.notifier).toggleFavorite(station),
       );
   final website = Uri.tryParse(station.homepage.trim());
   final hasWebsite =

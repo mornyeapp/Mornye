@@ -627,16 +627,19 @@ extension _QueueTabItemWidgets on _QueueTabState {
           ContextMenuAction(
             icon: Icons.skip_next,
             label: l10n.queueDownloadNext,
+            kind: MenuKind.downloadNext,
             onSelected: () => notifier.downloadNext(item.id),
           ),
         ContextMenuAction(
           icon: Icons.arrow_upward,
           label: l10n.queueMoveUp,
+          kind: MenuKind.moveUp,
           onSelected: () => notifier.moveQueuedItem(item.id, -1),
         ),
         ContextMenuAction(
           icon: Icons.arrow_downward,
           label: l10n.queueMoveDown,
+          kind: MenuKind.moveDown,
           onSelected: () => notifier.moveQueuedItem(item.id, 1),
         ),
       ],
@@ -645,6 +648,9 @@ extension _QueueTabItemWidgets on _QueueTabState {
       ContextMenuAction(
         icon: Icons.album_outlined,
         label: l10n.homeGoToAlbum,
+        kind: MenuKind.album,
+        value: track.albumName.isEmpty ? null : track.albumName,
+        art: track.coverUrl,
         onSelected: () => navigateToTrackAlbum(root, track),
       ),
       ContextMenuAction(
@@ -653,7 +659,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
         onSelected: () => copyTrackText(root, trackAndArtistText(track)),
       ),
     ];
-    if (position != null && isDesktopPlatform) {
+    if (materialRefreshedLayout(context) ||
+        position != null && isDesktopPlatform) {
       final history = item.status == DownloadStatus.completed
           ? completed ??
                 ref
@@ -662,7 +669,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
           : null;
       return showContextMenu(
         context,
-        position: position,
+        position: position ?? contextMenuPositionBelow(context) ?? Offset.zero,
+        subject: MenuSubject(
+          title: track.name,
+          subtitle: track.artistName,
+          art: track.coverUrl,
+          icon: Icons.music_note,
+        ),
         groups: [
           if (history != null)
             desktopLinkTransferActions(context, ref, [
@@ -670,7 +683,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
             ]),
           if (move.isNotEmpty) move,
           details,
-          if (isQueued)
+          // By touch the row has a button for it.
+          if (isQueued && isDesktopPlatform)
             [
               ContextMenuAction(
                 icon: Icons.close,

@@ -24,7 +24,8 @@ import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/services/network_offline_saver.dart';
@@ -58,7 +59,6 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
   if (items.isEmpty) return const [];
   final l10n = context.l10n;
   final root = Navigator.of(context, rootNavigator: true).context;
-  final phone = materialPhoneLayout(context);
   final count = items.length;
   final showPlayer = ref.read(playerUiEnabledProvider);
   final trackInfo = count == 1 && onDone != null
@@ -181,7 +181,8 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
             navigateToTrackAlbum(root, items.single.toTrack());
           },
         ),
-        if (phone && _named(items.single.artistName) != null)
+        if (materialRefreshedLayout(context) &&
+            _named(items.single.artistName) != null)
           ContextMenuAction(
             icon: Icons.person_outline_rounded,
             label: l10n.mornyeGoToArtist,
@@ -339,7 +340,7 @@ String? _coverOf(UnifiedLibraryItem item) {
   return cover == null || cover.trim().isEmpty ? null : cover;
 }
 
-/// What the phone's sheet of [libraryTrackMenuGroups] shows of its songs: one
+/// What the header of [libraryTrackMenuGroups] shows of its songs: one
 /// song with its quality, or how many there are with a few of their covers.
 /// A menu for a whole album or folder gives its own [title] and [subtitle].
 MenuSubject libraryTrackMenuSubject(
@@ -471,10 +472,10 @@ ContextMenuAction _favoriteAction(
   final l10n = context.l10n;
   final track = item.toTrack();
   final mornye = context.isMornye;
-  // A phone's sheet has a heart that fills, and stays open for it.
-  final phone = materialPhoneLayout(context);
-  ContextMenuAction action(bool loved, [WidgetRef? sheet]) => ContextMenuAction(
-    icon: phone
+  // Material's menu has a heart that fills, and stays open for it.
+  final heart = materialRefreshedLayout(context);
+  ContextMenuAction action(bool loved, [WidgetRef? menu]) => ContextMenuAction(
+    icon: heart
         ? (loved ? Icons.favorite : Icons.favorite_border)
         : (loved ? Icons.star_rounded : Icons.star_outline_rounded),
     label: mornye
@@ -483,19 +484,19 @@ ContextMenuAction _favoriteAction(
               ? l10n.trackOptionRemoveFromLoved
               : l10n.trackOptionAddToLoved),
     kind: MenuKind.love,
-    checked: phone && loved,
+    checked: heart && loved,
     stays: true,
-    live: !phone
+    live: !heart
         ? null
-        : (sheet) => action(
-            sheet.watch(
+        : (menu) => action(
+            menu.watch(
               libraryCollectionsProvider.select((all) => all.isLoved(track)),
             ),
-            sheet,
+            menu,
           ),
     onSelected: () {
-      if (!phone) onDone();
-      (sheet ?? ref)
+      if (!heart) onDone();
+      (menu ?? ref)
           .read(libraryCollectionsProvider.notifier)
           .toggleLoved(track);
     },

@@ -1142,6 +1142,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 showContextMenu(
                   context,
                   position: position,
+                  title: group.name,
                   groups: [
                     [
                       ContextMenuAction(
@@ -1224,6 +1225,12 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
               showContextMenu(
                 context,
                 position: position,
+                subject: libraryTrackMenuSubject(
+                  context,
+                  section.items,
+                  title: album.name,
+                  subtitle: album.artist,
+                ),
                 groups: [
                   [
                     ContextMenuAction(
@@ -1286,6 +1293,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
             () => showContextMenu(
               context,
               position: position,
+              subject: libraryTrackMenuSubject(context, _selectedItems),
               groups: libraryTrackMenuGroups(
                 context,
                 ref,
@@ -1410,6 +1418,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
             () => showContextMenu(
               context,
               position: position,
+              subject: libraryTrackMenuSubject(context, _selectedItems),
               groups: libraryTrackMenuGroups(
                 context,
                 ref,

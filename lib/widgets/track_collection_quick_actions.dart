@@ -57,12 +57,12 @@ class TrackCollectionQuickActions extends ConsumerWidget {
     this.dense = false,
   });
 
-  /// Track options: a bottom sheet (Material) or popover (Mornye) on phones
-  /// and tablets, a context menu at [position] or under [context] on
-  /// desktop. [onAction] hears the options that show interest in the song.
-  /// [held] is for a long press: Mornye then shows the song over its menu.
-  /// [onSaveCover] adds Save Cover Art to the desktop menu, for rows whose
-  /// cover saves on a long press.
+  /// Track options at [position] or on [context]: the song's menu
+  /// ([showSongMenu]) in Material, in Mornye a popover on phones and tablets
+  /// and a context menu on a computer. [onAction] hears the options that
+  /// show interest in the song. [held] is for a long press: Mornye then
+  /// shows the song over its menu. [onSaveCover] adds Save Cover Art on a
+  /// computer, for rows whose cover saves on a long press elsewhere.
   static void showTrackOptionsSheet(
     BuildContext context,
     WidgetRef ref,
@@ -73,32 +73,51 @@ class TrackCollectionQuickActions extends ConsumerWidget {
     ValueChanged<SuggestionAction>? onAction,
     VoidCallback? onSaveCover,
   }) {
-    if (isDesktopPlatform) {
-      final origin =
-          position ??
-          contextMenuOriginOf(context) ??
-          MediaQuery.sizeOf(context).center(Offset.zero);
-      showContextMenu(
+    final origin =
+        position ??
+        contextMenuOriginOf(context) ??
+        MediaQuery.sizeOf(context).center(Offset.zero);
+    List<List<ContextMenuAction>> groups(
+      BuildContext context, [
+      WidgetRef? live,
+    ]) => [
+      ...trackOptionMenuGroups(
         context,
-        position: origin,
-        groups: [
-          ...trackOptionMenuGroups(
-            context,
-            ref,
-            track,
-            hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
-            onAction: onAction,
+        ref,
+        track,
+        hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
+        onAction: onAction,
+        live: live,
+      ),
+      if (onSaveCover != null && isDesktopPlatform)
+        [
+          ContextMenuAction(
+            icon: Icons.image_outlined,
+            label: context.l10n.trackSaveCoverArt,
+            kind: MenuKind.saveCover,
+            onSelected: onSaveCover,
           ),
-          if (onSaveCover != null)
-            [
-              ContextMenuAction(
-                icon: Icons.image_outlined,
-                label: context.l10n.trackSaveCoverArt,
-                onSelected: onSaveCover,
-              ),
-            ],
         ],
+    ];
+    if (materialRefreshedLayout(context)) {
+      showSongMenu(
+        context,
+        at: origin,
+        menu: (menu, menuRef) => SongMenu(
+          subject: MenuSubject(
+            title: track.name,
+            subtitle: track.artistName,
+            note: AlbumTrackTime.compact.label(track.duration),
+            art: track.coverUrl,
+            explicit: track.explicit == true,
+          ),
+          groups: groups(menu, menuRef),
+        ),
       );
+      return;
+    }
+    if (isDesktopPlatform) {
+      showContextMenu(context, position: origin, groups: groups(context));
       return;
     }
     if (context.isMornye) {
@@ -128,29 +147,7 @@ class TrackCollectionQuickActions extends ConsumerWidget {
       );
       return;
     }
-    if (materialPhoneLayout(context)) {
-      showSongMenu(
-        context,
-        menu: (sheet, sheetRef) => SongMenu(
-          subject: MenuSubject(
-            title: track.name,
-            subtitle: track.artistName,
-            note: AlbumTrackTime.compact.label(track.duration),
-            art: track.coverUrl,
-            explicit: track.explicit == true,
-          ),
-          groups: trackOptionMenuGroups(
-            sheet,
-            ref,
-            track,
-            hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
-            onAction: onAction,
-            live: sheetRef,
-          ),
-        ),
-      );
-      return;
-    }
+    // A television's sheet, which a remote walks row by row.
     showAppModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -210,7 +207,7 @@ void copyTrackText(BuildContext context, String text) {
 
 /// The track options as menu groups: playback and download, collections,
 /// navigation, then copying. [onAction] hears the options that show interest
-/// in the song. [live] is the ref of a phone's sheet, which shows what it
+/// in the song. [live] is the ref of an open song menu, which shows what it
 /// changes in place and has some more options.
 List<List<ContextMenuAction>> trackOptionMenuGroups(
   BuildContext context,

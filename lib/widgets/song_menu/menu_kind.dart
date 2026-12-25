@@ -1,7 +1,7 @@
 import 'package:mornye/widgets/desktop/context_menu.dart'
     show ContextMenuAction;
 
-/// Where an action stands on a phone's menu sheet.
+/// Where an action stands on a song menu.
 enum MenuSpot {
   /// A labelled button under the header, while there is room for it.
   button,
@@ -18,7 +18,7 @@ enum MenuSpot {
   copy,
 }
 
-/// What a menu row does. A phone's sheet reads its place from it; the other
+/// What a menu row does. A song menu reads its place from it; the other
 /// menus ignore it, and a row without one keeps its place in the list.
 ///
 /// The buttons are in the order they get room; the rest take the order of
@@ -111,7 +111,7 @@ class MenuPageLine extends MenuLine {
   final MenuSpot page;
 }
 
-/// The actions of a menu in their places on a phone's sheet. Every action is
+/// The actions of a menu in their places on a song menu. Every action is
 /// in exactly one of them.
 class MenuLayout {
   const MenuLayout({

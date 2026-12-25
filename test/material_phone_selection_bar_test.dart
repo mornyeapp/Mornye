@@ -3,8 +3,6 @@ import 'package:flutter/services.dart'
     show FontLoader, LogicalKeyboardKey, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EMenuPopup;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
@@ -545,21 +543,23 @@ void main() {
         'Convert Format',
         'Rescan ReplayGain',
         'Remove ReplayGain',
-        'Delete',
         'Customize buttons',
+        'Delete',
       ];
       final tops = [
         for (final label in order) tester.getTopLeft(find.text(label)).dy,
       ];
       expect(tops, orderedEquals([...tops]..sort()));
       expect(
-        tester.getBottomLeft(find.text('Customize buttons')).dy,
+        tester.getBottomLeft(find.text('Delete')).dy,
         lessThan(tester.getTopLeft(_inBar('More')).dy),
       );
       await tester.tap(
         find.text('Convert Format'),
         kind: PointerDeviceKind.mouse,
       );
+      // This one opens no page, so the menu stops waiting for it.
+      await tester.pump(const Duration(milliseconds: 1200));
       await tester.pumpAndSettle();
       expect(converted, 1);
       expect(find.text('Rescan ReplayGain'), findsNothing);
@@ -631,6 +631,7 @@ void main() {
       // The menu takes focus on its first row, Transfer to device.
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 1200));
       await tester.pumpAndSettle();
       expect(converted, 1);
       expect(tester.takeException(), isNull);
@@ -710,12 +711,7 @@ void main() {
 
         expect(find.text('Five'), findsOneWidget);
         expect(find.text('Customize buttons'), findsOneWidget);
-        final menu = tester.getRect(
-          find.descendant(
-            of: find.byType(M3EMenuPopup<int>),
-            matching: find.byType(Scrollable),
-          ),
-        );
+        final menu = tester.getRect(find.byKey(const ValueKey('song-menu')));
         // It would fit below too: above is the rule, not the room.
         expect(button.top + menu.height, lessThan(800 - 20));
         expect(menu.bottom, lessThanOrEqualTo(button.top));

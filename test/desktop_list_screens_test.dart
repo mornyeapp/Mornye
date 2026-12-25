@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -261,7 +260,9 @@ void main() {
       // a menu on the row, without the bar under it.
       await _click(tester, find.text('Charlie'), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
-      final menu = find.byType(mornye ? MornyeContextMenu : M3EMenuPopup<int>);
+      final menu = mornye
+          ? find.byType(MornyeContextMenu)
+          : find.byKey(const ValueKey('song-menu'));
       expect(menu, findsOneWidget);
       expect(
         find.descendant(of: menu, matching: find.text('Play next')),
@@ -292,7 +293,11 @@ void main() {
 
       await _click(tester, find.text('Charlie'), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: menu, matching: find.text('Play')));
+      await tester.tap(
+        mornye
+            ? find.descendant(of: menu, matching: find.text('Play'))
+            : find.byKey(const ValueKey('song-menu-play')),
+      );
       await tester.pumpAndSettle();
       expect(playback.started, ['2', '3']);
       expect(find.byType(SelectionBottomBar), findsNothing);

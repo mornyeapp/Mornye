@@ -352,6 +352,8 @@ void main() {
       await _rightClick(tester, find.text('Found track 0'));
       expect(find.text('Download'), findsWidgets);
       expect(find.text('Save Cover Art'), findsOneWidget);
+      // The menu's colors stop waiting for a cover that never loads.
+      await tester.pump(const Duration(seconds: 5));
       expect(tester.takeException(), isNull);
     });
   }
@@ -471,6 +473,8 @@ void main() {
         }
         _expectCoverSaveStarted();
         await _dismissSnackBars(tester);
+        // The menu's colors stop waiting for a cover that never loads.
+        await tester.pump(const Duration(seconds: 5));
 
         // Sort orders the grid and each cell keeps its key.
         await tester.tap(find.text('Sort').hitTestable());
