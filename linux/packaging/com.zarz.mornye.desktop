@@ -3,7 +3,9 @@ Type=Application
 Version=1.4
 Name=Mornye
 GenericName=Music Player
+GenericName[zh_CN]=音乐播放器
 Comment=Play, organize and download your music library
+Comment[zh_CN]=播放、整理和下载你的乐库
 Exec=mornye %U
 Icon=com.zarz.mornye
 Terminal=false
@@ -16,16 +18,20 @@ Actions=shuffle;loved;recognize;search;
 
 [Desktop Action shuffle]
 Name=Shuffle library
+Name[zh_CN]=随机播放乐库
 Exec=mornye --action=shuffle
 
 [Desktop Action loved]
 Name=Play Loved
+Name[zh_CN]=播放喜爱
 Exec=mornye --action=loved
 
 [Desktop Action recognize]
 Name=Identify a song
+Name[zh_CN]=识别歌曲
 Exec=mornye --action=recognize
 
 [Desktop Action search]
 Name=Search
+Name[zh_CN]=搜索
 Exec=mornye --action=search

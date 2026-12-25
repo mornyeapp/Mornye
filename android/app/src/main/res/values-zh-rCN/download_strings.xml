@@ -1,0 +1,25 @@
+<resources>
+    <plurals name="download_notification_songs">
+        <item quantity="other">正在下载 %1$d 首歌曲</item>
+    </plurals>
+    <plurals name="download_notification_waiting">
+        <item quantity="other">%1$d 首歌曲等待中</item>
+    </plurals>
+    <plurals name="download_notification_done">
+        <item quantity="other">已下载 %1$d 首歌曲</item>
+    </plurals>
+    <string name="download_notification_finished">下载完成</string>
+    <string name="download_notification_failed">已下载 %1$d 首，%2$d 首失败</string>
+    <string name="download_notification_paused">下载已暂停</string>
+    <string name="download_notification_open">打开 Mornye 继续</string>
+    <string name="download_notification_pause">暂停</string>
+    <string name="download_notification_resume">继续</string>
+    <string name="download_notification_cancel">取消</string>
+    <string name="download_notification_preparing">正在准备…</string>
+    <string name="download_notification_finalizing">正在写入标签…</string>
+    <string name="download_notification_wifi">正在等待 Wi-Fi…</string>
+    <string name="download_notification_rate_limited">服务要求放慢速度，稍后重试…</string>
+    <string name="download_notification_verify">需要验证</string>
+    <string name="download_notification_verify_hint">打开 Mornye 完成验证并继续下载</string>
+    <string name="tile_recognize">识别歌曲</string>
+</resources>

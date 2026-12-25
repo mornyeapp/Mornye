@@ -1,0 +1,11 @@
+<resources>
+    <string name="download_widget_name">Mornye Downloads</string>
+    <string name="download_widget_description">当前下载曲目的进度。</string>
+    <string name="download_widget_downloading">正在下载…</string>
+    <string name="download_widget_idle">没有正在进行的下载</string>
+    <string name="download_widget_idle_title">全部完成</string>
+    <string name="download_widget_status_active">下载中</string>
+    <string name="download_widget_status_idle">已完成</string>
+    <string name="download_widget_percent">%1$d%%</string>
+    <string name="download_widget_queue">队列中有 %1$d 首</string>
+</resources>
