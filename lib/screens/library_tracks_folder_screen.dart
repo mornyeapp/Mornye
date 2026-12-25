@@ -1505,6 +1505,18 @@ class _LibraryTracksFolderScreenState
                     ),
                   ],
                 ),
+                // A computer's Play is as wide as its label.
+                _ when isDesktopPlatform => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 10,
+                  children: [
+                    _buildDownloadAllCenterButton(_folderData.tracks),
+                    Flexible(
+                      child: _buildPlayAllCenterButton(_folderData.tracks),
+                    ),
+                    _buildShuffleButton(),
+                  ],
+                ),
                 _ => ExpressiveButtonGroup(
                   flexible: const {1},
                   spacing: 8,

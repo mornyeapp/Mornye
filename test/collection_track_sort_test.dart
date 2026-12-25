@@ -15,6 +15,8 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart'
+    show HeaderFilledButton;
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
@@ -462,6 +464,11 @@ void main() {
       } else {
         expect(download, lessThan(play));
         expect(play, lessThan(shuffle));
+        // Play is as wide as its label, not as the window.
+        expect(
+          tester.getSize(find.byType(HeaderFilledButton)).width,
+          lessThan(160),
+        );
         expect(toolbarTitle.opacity, 1);
       }
       expect(tester.takeException(), isNull);
