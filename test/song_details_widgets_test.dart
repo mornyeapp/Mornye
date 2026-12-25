@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -84,6 +85,47 @@ void main() {
     expect(plain!.synced, isFalse);
     expect([for (final line in plain.lines) line.text], ['One', 'Two']);
     expect(SongLyrics.parse(null, ' '), isNull);
+  });
+
+  testWidgets('a loud and a quiet song are both drawn mostly faint', (
+    tester,
+  ) async {
+    for (final loudest in [255, 130]) {
+      late SoundMap map;
+      await tester.runAsync(() async {
+        // Louder towards the low tones, at the foot of the picture.
+        const width = 160, height = 100;
+        final pixels = Uint8List(width * height * 4);
+        for (var i = 0; i < width * height; i++) {
+          final down = (i ~/ width + 1) / height;
+          final shade = (loudest * down * down).round();
+          pixels.setAll(i * 4, [shade, shade, shade, 255]);
+        }
+        final decoded = Completer<ui.Image>();
+        ui.decodeImageFromPixels(
+          pixels,
+          width,
+          height,
+          ui.PixelFormat.rgba8888,
+          decoded.complete,
+        );
+        final image = await decoded.future;
+        map = (await SoundMap.of(image))!;
+        image.dispose();
+      });
+
+      final heard = map.levels.where((level) => level > 0).toList()..sort();
+      expect(heard[heard.length ~/ 2], closeTo(0.11, 0.02));
+      expect(heard.last, 1);
+      expect(map.levels.first, 1, reason: 'the lowest tone is the loudest');
+    }
+  });
+
+  test('a drawing with fewer dots averages the sound', () {
+    final map = SoundMap(4, 2, Float32List.fromList([1, 0, 0, 0, 1, 1, 1, 1]));
+
+    expect(map.levelsIn(2, 1), [0.25, 1]);
+    expect(map.levelsIn(4, 2), map.levels);
   });
 
   test('a frequency is said without needless digits', () {

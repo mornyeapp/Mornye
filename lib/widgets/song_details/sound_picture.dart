@@ -278,8 +278,8 @@ class _SoundPainter extends CustomPainter {
   static const _foot = 20.0;
   static const _head = 22.0;
 
-  /// The shades the drawing's dots are sorted into.
-  static const _shades = 12;
+  /// The sizes the drawing's dots are sorted into, each with its color.
+  static const _shades = 18;
   static const _wholeTurn = math.pi * 2;
 
   final Animation<double> dots;
@@ -300,13 +300,18 @@ class _SoundPainter extends CustomPainter {
   final TextDirection direction;
 
   late final List<Color> _colors = [
-    for (var i = 0; i < _shades; i++) _colorAt((i + 0.5) / _shades),
+    for (var i = 0; i < _shades; i++)
+      _colorAt(math.pow((i + 0.5) / _shades, 2).toDouble()),
   ];
+
+  /// The levels at the drawing's dots, kept while there are as many.
+  Float32List _levels = Float32List(0);
+  (int, int) _grid = (0, 0);
 
   /// Quiet tones sink into the card and loud ones stand out from it.
   Color _colorAt(double level) {
     if (level < 0.6) {
-      return Color.lerp(look.ground, look.accent, 0.30 + 0.70 * level / 0.6)!;
+      return Color.lerp(look.ground, look.accent, 0.36 + 0.64 * level / 0.6)!;
     }
     return Color.lerp(
       look.accent,
@@ -349,7 +354,7 @@ class _SoundPainter extends CustomPainter {
   ) {
     final count = dots.value;
     if (count <= 0) return;
-    final radius = (size.width / count * 0.3).clamp(2.1, 4.6);
+    final radius = (size.width / count * 0.25).clamp(1.7, 3.4);
     final tone = gone ? look.quiet : _colorAt(0.62);
     final paint = Paint();
     for (var i = 0; i < count.ceil(); i++) {
@@ -361,11 +366,11 @@ class _SoundPainter extends CustomPainter {
       if (!gone && lossy && i % 3 == 1) {
         canvas.drawCircle(
           at,
-          radius - 0.7,
+          radius - 0.6,
           Paint()
             ..color = look.quiet.withValues(alpha: alpha * 0.7)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.4,
+            ..strokeWidth = 1.2,
         );
         continue;
       }
@@ -387,6 +392,10 @@ class _SoundPainter extends CustomPainter {
     final rows = math.max(1, ((bottom - _head) / _step).floor());
     if (columns < 1) return;
     final inset = (size.width - columns * _step) / 2 + _step / 2;
+    if (_grid != (columns, rows)) {
+      _grid = (columns, rows);
+      _levels = map.levelsIn(columns, rows);
+    }
     final settled = List.generate(_shades, (_) => <double>[]);
     final paint = Paint();
     for (var column = 0; column < columns; column++) {
@@ -400,10 +409,13 @@ class _SoundPainter extends CustomPainter {
       final settling = (along * 1.6).clamp(0.0, 1.0);
       final left = inset + column * _step;
       for (var row = 0; row < rows; row++) {
-        final level = map.at(x, (row + 0.5) / rows);
-        if (level < 0.07) continue;
+        final level = _levels[column * rows + row];
+        if (level < 0.002) continue;
         final y = bottom - 3 - (row + 0.5) * _step;
-        final shade = (level * _shades).floor().clamp(0, _shades - 1);
+        final shade = (math.sqrt(level) * _shades).floor().clamp(
+          0,
+          _shades - 1,
+        );
         if (along == 1) {
           settled[shade]
             ..add(left)
@@ -431,8 +443,7 @@ class _SoundPainter extends CustomPainter {
     }
   }
 
-  static double _radiusOf(int shade) =>
-      math.min(2.5, 0.55 + 2.3 * math.sqrt((shade + 0.5) / _shades));
+  static double _radiusOf(int shade) => 0.75 + 1.7 * (shade + 0.5) / _shades;
 
   void _paintWords(Canvas canvas, Size size, double bottom) {
     final shown = words.value;

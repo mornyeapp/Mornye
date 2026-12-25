@@ -44,6 +44,16 @@ class SoundMap {
   /// 0 for silence to 1, row by row within each column.
   final Float32List levels;
 
+  /// Below this part of the heard range a place counts as silent.
+  static const _silent = 0.07;
+
+  /// What the middle of a song's sound becomes, so that a loud and a quiet
+  /// master both leave most of the picture faint and only its peaks bright.
+  static const _middle = 0.11;
+
+  /// The part of a song's sound below its brightest places.
+  static const _bright = 0.94;
+
   static Future<SoundMap?> of(ui.Image image) async {
     final data = await image.toByteData();
     if (data == null) return null;
@@ -70,17 +80,43 @@ class SoundMap {
     // The palette spans 120 dB; the lower part of it is not heard.
     final floor = math.max(0.0, loudest - 0.62);
     final span = math.max(0.05, loudest - floor);
+    final heard = <double>[];
     for (var i = 0; i < sums.length; i++) {
-      sums[i] = ((sums[i] - floor) / span).clamp(0.0, 1.0);
+      final level = ((sums[i] - floor) / span - _silent) / (1 - _silent);
+      sums[i] = level.clamp(0.0, 1.0);
+      if (sums[i] > 0) heard.add(sums[i]);
+    }
+    if (heard.isNotEmpty) {
+      heard.sort();
+      final bright = heard[(heard.length * _bright).floor()];
+      final middle = (heard[heard.length ~/ 2] / bright).clamp(0.01, 0.99);
+      final curve = (math.log(_middle) / math.log(middle)).clamp(1.0, 5.0);
+      for (var i = 0; i < sums.length; i++) {
+        sums[i] = math.pow(math.min(1, sums[i] / bright), curve).toDouble();
+      }
     }
     return SoundMap(mapColumns, mapRows, sums);
   }
 
-  /// The level around a place, both from 0 to 1.
-  double at(double time, double height) {
-    final column = (time * columns).floor().clamp(0, columns - 1);
-    final row = (height * rows).floor().clamp(0, rows - 1);
-    return levels[column * rows + row];
+  /// The levels averaged into [across] moments of [up] bands each.
+  Float32List levelsIn(int across, int up) {
+    final result = Float32List(across * up);
+    for (var column = 0; column < across; column++) {
+      final left = column * columns ~/ across;
+      final right = math.max(left + 1, (column + 1) * columns ~/ across);
+      for (var row = 0; row < up; row++) {
+        final low = row * rows ~/ up;
+        final high = math.max(low + 1, (row + 1) * rows ~/ up);
+        var sum = 0.0;
+        for (var x = left; x < right; x++) {
+          for (var y = low; y < high; y++) {
+            sum += levels[x * rows + y];
+          }
+        }
+        result[column * up + row] = sum / ((right - left) * (high - low));
+      }
+    }
+    return result;
   }
 }
 
