@@ -198,14 +198,17 @@ bool _sameLibraryItems(
 /// style's page is wide. A tap plays the song with the others after it. A
 /// Material computer has [_HomeQuickBoxes].
 class _HomeQuickPlay extends ConsumerWidget {
-  const _HomeQuickPlay({required this.inset});
+  const _HomeQuickPlay({required this.inset, this.expected = 0});
 
   final double inset;
+
+  /// How many songs the grid holds a place for while they are read; 0 for as
+  /// many as it shows at most.
+  final int expected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final songs = ref.watch(homeQuickSongsProvider.select((s) => s.value));
-    if (songs == null) return const SizedBox.shrink();
     final colorScheme = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -213,6 +216,9 @@ class _HomeQuickPlay extends ConsumerWidget {
           return _wideGrid(context, ref, songs, constraints.maxWidth);
         }
         if (constraints.maxWidth >= _homeQuickGridMaxWidth) {
+          if (songs == null) {
+            return _HomeShelfSkeleton(inset: inset, count: expected);
+          }
           return _HomeShelfSize(
             inset: inset,
             builder: (context, coverSize) => _HomeShelf(
@@ -244,13 +250,9 @@ class _HomeQuickPlay extends ConsumerWidget {
           );
         }
         if (_homeMaterialPhone(context)) {
-          return _phoneGrid(
-            context,
-            ref,
-            songs.take(_homePhoneQuickSongCount).toList(),
-            constraints.maxWidth,
-          );
+          return _phoneGrid(context, ref, songs, constraints.maxWidth);
         }
+        if (songs == null) return const SizedBox.shrink();
         final size =
             ((constraints.maxWidth - 2 * inset - 2 * _homeQuickGap) / 3)
                 .floorToDouble();
@@ -288,13 +290,13 @@ class _HomeQuickPlay extends ConsumerWidget {
     );
   }
 
-  /// A Material phone's grid: two columns of compact tiles, [shown] in
-  /// rows, all as tall as two lines of a title. A page too narrow to leave
-  /// a title its room beside two covers takes one column, title over artist.
+  /// A Material phone's grid: two columns of compact tiles, all as tall as
+  /// two lines of a title. A page too narrow to leave a title its room
+  /// beside two covers takes one column, title over artist.
   Widget _phoneGrid(
     BuildContext context,
     WidgetRef ref,
-    List<UnifiedLibraryItem> shown,
+    List<UnifiedLibraryItem>? songs,
     double width,
   ) {
     final tokens = context.tokens;
@@ -304,11 +306,13 @@ class _HomeQuickPlay extends ConsumerWidget {
     final single =
         textRoom <
         MediaQuery.textScalerOf(context).scale(_homePhoneQuickTextMinWidth);
+    final columns = single ? 1 : 2;
     return _grid(
       context,
       ref,
-      shown,
-      columns: single ? 1 : 2,
+      songs,
+      columns: columns,
+      rows: _homePhoneQuickSongCount ~/ columns,
       extent: extent,
       rest: single ? width - 2 * inset : tileWidth,
       showArtist: single,
@@ -317,18 +321,53 @@ class _HomeQuickPlay extends ConsumerWidget {
     );
   }
 
-  /// Rows of tiles; in each the song on air takes room from its neighbours.
+  /// Up to [rows] of tiles; in each the song on air takes room from its
+  /// neighbours. While the [songs] are read, boxes hold their places.
   Widget _grid(
     BuildContext context,
     WidgetRef ref,
-    List<UnifiedLibraryItem> shown, {
+    List<UnifiedLibraryItem>? songs, {
     required int columns,
+    required int rows,
     required double extent,
     required double rest,
     required bool showArtist,
     required double Function(double length) extra,
   }) {
     final gap = context.tokens.gapSm;
+    if (songs == null) {
+      final most = rows * columns;
+      final places = expected > 0 ? math.min(expected, most) : most;
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        child: ExcludeSemantics(
+          child: ShimmerLoading(
+            child: Column(
+              spacing: gap,
+              children: [
+                for (var row = 0; row < places; row += columns)
+                  Row(
+                    spacing: gap,
+                    children: [
+                      for (
+                        var index = row;
+                        index < row + columns && index < places;
+                        index++
+                      )
+                        SkeletonBox(
+                          width: rest,
+                          height: extent,
+                          borderRadius: _homePhoneTileRadius,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final shown = songs.take(rows * columns).toList();
     final current = _homeCurrentSong(ref, shown);
     return Padding(
       key: const ValueKey('home-quick-play-grid'),
@@ -372,7 +411,7 @@ class _HomeQuickPlay extends ConsumerWidget {
   Widget _wideGrid(
     BuildContext context,
     WidgetRef ref,
-    List<UnifiedLibraryItem> songs,
+    List<UnifiedLibraryItem>? songs,
     double width,
   ) {
     final gap = context.tokens.gapSm;
@@ -380,13 +419,13 @@ class _HomeQuickPlay extends ConsumerWidget {
         ((width - 2 * inset + gap) / (_homeWideQuickTileMinWidth + gap))
             .floor()
             .clamp(2, 4);
-    final rows = math.min(3, _homeQuickSongCount ~/ columns);
     final extent = _tileExtent(context);
     return _grid(
       context,
       ref,
-      songs.take(rows * columns).toList(),
+      songs,
       columns: columns,
+      rows: math.min(3, _homeQuickSongCount ~/ columns),
       extent: extent,
       rest: (width - 2 * inset - gap * (columns - 1)) / columns,
       showArtist: true,

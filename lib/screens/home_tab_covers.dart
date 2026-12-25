@@ -1717,11 +1717,18 @@ class _HomeNoteRowState extends State<_HomeNoteRow> {
 }
 
 /// Holds a section's place while its first read runs, in the sizes its
-/// content takes: a full shelf, or with [boxes] a full Quick play.
+/// content takes: a shelf, or with [boxes] a Quick play.
 class _HomeCoversSkeleton extends StatelessWidget {
-  const _HomeCoversSkeleton({required this.title, this.boxes = false});
+  const _HomeCoversSkeleton({
+    required this.title,
+    this.count = 0,
+    this.boxes = false,
+  });
 
   final String title;
+
+  /// How many covers or songs are expected; 0 for a full section.
+  final int count;
   final bool boxes;
 
   @override
@@ -1745,7 +1752,36 @@ class _HomeCoversSkeleton extends StatelessWidget {
   }
 
   Widget _covers(BuildContext context, double width) {
-    final (:count, :size) = homeCoverFit(width);
+    final fit = homeCoverFit(width);
+    final shown = count > 0 ? math.min(count, fit.count) : fit.count;
+    final size = _homeCoverShare(width, shown);
+    // A short shelf grows its covers, then turns them into wide cards.
+    if (size > _homeCoverMaxSize && shown < fit.count) {
+      return ShimmerLoading(
+        surface: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: Row(
+          spacing: _homeCoverGap,
+          children: [
+            for (var index = 0; index < shown; index++)
+              const Expanded(
+                child: _HomeCardSurface(
+                  lit: false,
+                  cover: SkeletonBox(
+                    width: _HomeCoverItemState._cardCoverSize,
+                    height: _HomeCoverItemState._cardCoverSize,
+                    borderRadius: _homeCoverRadius,
+                  ),
+                  children: [
+                    SkeletonBox(width: 120, height: 14, borderRadius: 7),
+                    SizedBox(height: 10),
+                    SkeletonBox(width: 72, height: 10, borderRadius: 5),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return SizedBox(
       height: size + _homeCaptionHeight(context),
       child: ShimmerLoading(
@@ -1753,7 +1789,7 @@ class _HomeCoversSkeleton extends StatelessWidget {
           spacing: _homeCoverGap,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (var index = 0; index < count; index++)
+            for (var index = 0; index < shown; index++)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1775,7 +1811,10 @@ class _HomeCoversSkeleton extends StatelessWidget {
   }
 
   Widget _boxes(BuildContext context, double width) {
-    final (:boxes, :rows) = homeQuickBoxes(width, _homeComputerQuickSongCount);
+    final (:boxes, :rows) = homeQuickBoxes(
+      width,
+      count > 0 ? count : _homeComputerQuickSongCount,
+    );
     return Row(
       spacing: _homeBoxGap,
       children: [

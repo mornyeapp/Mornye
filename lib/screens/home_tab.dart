@@ -175,6 +175,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/arrival_day.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/utils/string_utils.dart' show formatClock;
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show openDesktopNowPlaying;
@@ -330,7 +331,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
   /// The search field's microphone, which Identify Song grows out of.
   final _microphoneKey = GlobalKey();
   final _homeScrollController = ScrollController();
-  final _first = HomeFirstController();
+  final _first = HomeFirstController(hadMusic: _homeHadMusic());
   bool _firstHolds = false;
 
   /// The cover of the Top Pick in front, whose colours the page takes.

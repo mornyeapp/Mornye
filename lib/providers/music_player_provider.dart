@@ -159,6 +159,17 @@ final playbackResumeProvider = FutureProvider<PlaybackResumePreview?>((
   );
 });
 
+/// Answers once Home can tell whether a dismissed session leads it. A queue
+/// that goes back into the player leaves none, so its restore is not waited
+/// for.
+final playbackResumeKnownProvider = FutureProvider<bool>((ref) async {
+  final runtime = ref.watch(musicPlayerRuntimeProvider);
+  if (!await runtime.dependencies.sessionDatabase.hasPlaybackSession()) {
+    await ref.watch(playbackResumeProvider.future);
+  }
+  return true;
+});
+
 /// [libraryItemForMedia] with the download History the app has loaded.
 Future<UnifiedLibraryItem?> _libraryItemForMedia(
   Ref ref, {

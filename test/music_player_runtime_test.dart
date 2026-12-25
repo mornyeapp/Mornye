@@ -2447,6 +2447,8 @@ void main() {
     container.listen(playbackResumeProvider, (_, state) {
       offered.add(state.value?.media.id);
     }, fireImmediately: true);
+    // Home knows at once that no session leads it, restored or not.
+    await container.read(playbackResumeKnownProvider.future);
     await pumpEventQueue();
     await runtime.restoreSession();
     await pumpEventQueue();

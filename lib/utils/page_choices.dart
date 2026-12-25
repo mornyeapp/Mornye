@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Small choices made on a page itself and kept on this device. [restore]
-/// runs before the first frame, so a page opens with them; without it the
-/// pages use their defaults and keep nothing.
+/// Small choices made on a page itself, and how a page last stood, kept on
+/// this device. [restore] runs before the first frame, so a page opens with
+/// them; without it the pages use their defaults and keep nothing.
 abstract final class PageChoices {
+  static const _homeSectionsKey = 'home_sections_shown';
   static const _gridExtentKey = 'library_grid_extent';
   static const _columnsKey = 'library_columns_';
   static const _radioCountryKey = 'radio_popular_country';
@@ -19,6 +20,24 @@ abstract final class PageChoices {
 
   @visibleForTesting
   static void debugReset() => _prefs = null;
+
+  /// The sections Home had once everything was read, and how many songs or
+  /// covers each of them held; 0 for one that is not counted.
+  static Map<String, int>? get homeSections {
+    final kept = _prefs?.getStringList(_homeSectionsKey);
+    if (kept == null) return null;
+    return {
+      for (final [name, ...count] in kept.map((entry) => entry.split(':')))
+        name: int.tryParse(count.firstOrNull ?? '') ?? 0,
+    };
+  }
+
+  static set homeSections(Map<String, int> sections) => _save(
+    (prefs) => prefs.setStringList(_homeSectionsKey, [
+      for (final MapEntry(key: name, value: count) in sections.entries)
+        '$name:$count',
+    ]),
+  );
 
   /// The widest a cover of the Library's grids gets, in dp.
   static double? get libraryGridExtent => _prefs?.getDouble(_gridExtentKey);

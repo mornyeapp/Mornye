@@ -208,9 +208,12 @@ class _HomeRecommendedPage extends ConsumerWidget {
 
 /// A shelf of songs still loading, in the shape of its tiles.
 class _HomeShelfSkeleton extends StatelessWidget {
-  const _HomeShelfSkeleton({required this.inset});
+  const _HomeShelfSkeleton({required this.inset, this.count = 0});
 
   final double inset;
+
+  /// How many songs are expected; 0 while that is not known.
+  final int count;
 
   @override
   Widget build(BuildContext context) {
@@ -223,7 +226,12 @@ class _HomeShelfSkeleton extends StatelessWidget {
             inset: inset,
             coverSize: coverSize,
             wrap: true,
-            itemCount: 6,
+            // Without a count, enough to fill a tablet's width.
+            itemCount: count > 0
+                ? count
+                : context.isMornye
+                ? 6
+                : _homeShelfLimit,
             itemBuilder: (context, _) => SizedBox(
               width: coverSize,
               child: Column(

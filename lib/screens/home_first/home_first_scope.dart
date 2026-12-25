@@ -23,6 +23,9 @@ enum HomeFirstStage {
 /// Shared by the page and the places above it: the page keeps its sections
 /// back while the places show, and says where its covers are.
 class HomeFirstController extends ChangeNotifier {
+  /// With [hadMusic] the page had shelves last time, and shows at once.
+  HomeFirstController({bool hadMusic = false}) : _asked = hadMusic;
+
   HomeFirstStage _stage = HomeFirstStage.off;
   HomeFirstStage get stage => _stage;
   set stage(HomeFirstStage stage) {
@@ -57,7 +60,7 @@ class HomeFirstController extends ChangeNotifier {
   /// Whether it is still open which Home this will be. The page waits for a
   /// moment, so its shortcuts do not show and go again.
   bool get unsure => _stage == HomeFirstStage.off && _bare == null && !_asked;
-  bool _asked = false;
+  bool _asked;
 
   /// The page has waited long enough for an answer.
   void showAnyway() {

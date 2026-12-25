@@ -427,6 +427,33 @@ class _HomeSections extends ConsumerStatefulWidget {
 class _HomeSectionsState extends ConsumerState<_HomeSections> {
   bool _hasShownContent = false;
 
+  /// The sections the refreshed Home had before it opened, whose places it
+  /// holds while they are read again.
+  final _before = PageChoices.homeSections;
+
+  /// Those kept for the next time.
+  late Map<String, int>? _kept = _before;
+
+  /// How many songs or covers a section shows whose place may be held.
+  int _sizeOf(HomeSection section, {required bool recordsListening}) =>
+      switch (section) {
+        HomeSection.quickPlay => ref.read(homeQuickSongsProvider).value?.length,
+        HomeSection.recentlyAdded =>
+          ref.read(homeRecentlyAddedProvider).value?.items.length,
+        HomeSection.spokenContinue =>
+          ref.read(_homeSpokenContinueProvider).value?.length,
+        HomeSection.newEpisodes =>
+          ref
+              .read(podcastLatestProvider)
+              .value
+              ?.take(_homeSpokenShelfLimit)
+              .length,
+        HomeSection.onRepeat when recordsListening =>
+          ref.read(homeOnRepeatProvider).value?.length,
+        _ => null,
+      } ??
+      0;
+
   @override
   Widget build(BuildContext context) {
     final inset = widget.inset;
@@ -491,6 +518,31 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
 
     bool answered(ProviderListenable<AsyncValue<Object?>> provider) =>
         ref.watch(provider.select((s) => s.hasValue || s.hasError));
+    final lovedLoaded =
+        refreshed &&
+        ref.watch(libraryCollectionsProvider.select((s) => s.isLoaded));
+
+    // Whether the refreshed Home holds a section's place, so that nothing
+    // under it moves when its first read ends. [unknown] answers while the
+    // sections of the last time are not known.
+    final held = <HomeSection>{};
+    bool holds(
+      HomeSection section,
+      List<ProviderListenable<AsyncValue<Object?>>> providers, {
+      bool ready = true,
+      bool unknown = false,
+    }) {
+      if (!refreshed ||
+          !layout.shows(section) ||
+          !(_before?.containsKey(section.name) ?? unknown) ||
+          ready && providers.every(answered)) {
+        return false;
+      }
+      held.add(section);
+      return true;
+    }
+
+    int kept(HomeSection section) => _before?[section.name] ?? 0;
 
     // What each section has to show now, before the person's order and
     // their hidden sections apply. Only the sections [reads] names load
@@ -597,6 +649,17 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           homeRecognizedMissingProvider,
         ]);
       }
+      bool holdsSpoken() =>
+          showRadio &&
+          holds(HomeSection.spokenContinue, [_homeSpokenContinueProvider]);
+      bool holdsEpisodes() =>
+          showRadio && holds(HomeSection.newEpisodes, [podcastLatestProvider]);
+      bool holdsRepeat() => holds(HomeSection.onRepeat, [
+        recordsListening ? homeOnRepeatProvider : homeLibraryAlbumsProvider,
+      ]);
+      final repeatTitle = recordsListening
+          ? l10n.homeOnRepeat
+          : l10n.homeFromYourLibrary;
       // The stage, or its place while a Library known to have songs reads
       // the first picks of the day.
       Widget? stage;
@@ -610,18 +673,25 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             ref.watch(
               libraryCollectionsProvider.select((s) => s.lovedCount > 0),
             );
+        // In the place it had last time, the stage opens with all its picks.
+        final waits = holds(picks, [
+          libraryMixesProvider,
+          homeLibraryAlbumsProvider,
+          if (offersContinue) playbackResumeKnownProvider,
+        ], ready: lovedLoaded);
         // A mix comes to the front, unless the last session is there: until
         // the mixes are read, another pick would lose its place to one.
         final leads = showContinue || answered(libraryMixesProvider);
-        if (showContinue || hasPicks && leads) {
+        if (!waits && (showContinue || hasPicks && leads)) {
           stage = _HomeStageSection(
             padding: padding,
             albums: pickedAlbums,
             onFront: widget.onStageFront,
           );
-        } else if (layout.shows(picks) &&
-            (hasPicks || hasRecentlyAdded || hasQuickSongs) &&
-            !(leads && answered(homeLibraryAlbumsProvider))) {
+        } else if (waits ||
+            layout.shows(picks) &&
+                (hasPicks || hasRecentlyAdded || hasQuickSongs) &&
+                !(leads && answered(homeLibraryAlbumsProvider))) {
           stage = _HomeStageSkeleton(padding: padding);
         }
       }
@@ -644,11 +714,6 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         final onRepeat = readsRepeat
             ? shelf(loads, homeOnRepeatProvider) ?? const <HomeRepeatTrack>[]
             : const <HomeRepeatTrack>[];
-        // The first read of a shown section holds its place.
-        bool holds(
-          HomeSection section,
-          List<ProviderListenable<AsyncValue<Object?>>> providers,
-        ) => layout.shows(section) && !providers.every(answered);
         final readsAdded = reads(HomeSection.recentlyAdded);
         // Recently added already shows every song of a small Library.
         final few =
@@ -679,14 +744,20 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
                 for (final item in spoken)
                   _homeSpokenItemCover(context, ref, item),
               ],
+            )
+          else if (holdsSpoken())
+            HomeSection.spokenContinue: _HomeCoversSkeleton(
+              title: l10n.homeSectionSpokenContinue,
+              count: kept(HomeSection.spokenContinue),
             ),
           if (showPlayer &&
               holds(HomeSection.quickPlay, [
                 homeQuickSongsProvider,
                 if (readsAdded) homeRecentlyAddedProvider,
-              ]))
+              ], unknown: true))
             HomeSection.quickPlay: _HomeCoversSkeleton(
               title: l10n.homeQuickPlay,
+              count: kept(HomeSection.quickPlay),
               boxes: true,
             )
           else if (hasQuickSongs && !few)
@@ -704,9 +775,12 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           if (reads(HomeSection.hiRes) && _HomeHiResSection.hasContent(ref))
             HomeSection.hiRes: _HomeHiResSection(inset: inset),
           picks: ?stage,
-          if (holds(HomeSection.recentlyAdded, [homeRecentlyAddedProvider]))
+          if (holds(HomeSection.recentlyAdded, [
+            homeRecentlyAddedProvider,
+          ], unknown: true))
             HomeSection.recentlyAdded: _HomeCoversSkeleton(
               title: l10n.homeRecentlyAdded,
+              count: kept(HomeSection.recentlyAdded),
             )
           else if (hasRecentlyAdded)
             HomeSection.recentlyAdded: const _HomeRecentlyAddedCovers(),
@@ -719,6 +793,11 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
                 for (final view in newEpisodes.take(_homeSpokenShelfLimit))
                   _homeEpisodeCover(ref, view),
               ],
+            )
+          else if (holdsEpisodes())
+            HomeSection.newEpisodes: _HomeCoversSkeleton(
+              title: l10n.homeSectionNewEpisodes,
+              count: kept(HomeSection.newEpisodes),
             ),
           if (stations.isNotEmpty)
             HomeSection.stations: _HomeCoverSection(
@@ -759,6 +838,11 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
                 for (final album in libraryAlbums)
                   _homeAlbumCover(context, ref, album),
               ],
+            )
+          else if (holdsRepeat())
+            HomeSection.onRepeat: _HomeCoversSkeleton(
+              title: repeatTitle,
+              count: kept(HomeSection.onRepeat),
             ),
         };
       }
@@ -819,13 +903,28 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
               items: spoken,
               inset: mornye ? inset + 8 : inset,
             ),
+          )
+        else if (holdsSpoken())
+          HomeSection.spokenContinue: _HomeSection(
+            title: l10n.homeSectionSpokenContinue,
+            inset: inset,
+            shelf: true,
+            child: _HomeShelfSkeleton(
+              inset: inset,
+              count: kept(HomeSection.spokenContinue),
+            ),
           ),
-        if (hasQuickSongs)
+        if (hasQuickSongs ||
+            showPlayer &&
+                holds(HomeSection.quickPlay, [homeQuickSongsProvider]))
           HomeSection.quickPlay: _HomeSection(
             title: l10n.homeQuickPlay,
             inset: inset,
             shelf: true,
-            child: _HomeQuickPlay(inset: mornye ? inset + 8 : inset),
+            child: _HomeQuickPlay(
+              inset: mornye ? inset + 8 : inset,
+              expected: kept(HomeSection.quickPlay),
+            ),
           ),
         // On Material phones and tablets the pins sit among the Shortcuts.
         if (reads(HomeSection.pins) &&
@@ -847,7 +946,8 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             shelf: true,
             child: _HomeMixesShelf(inset: inset),
           ),
-        if (hasRecentlyAdded)
+        if (hasRecentlyAdded ||
+            holds(HomeSection.recentlyAdded, [homeRecentlyAddedProvider]))
           HomeSection.recentlyAdded: _HomeArrivals(
             builder: (context, day, onLead) => _HomeSection(
               title: l10n.homeRecentlyAdded,
@@ -870,6 +970,16 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             child: _HomeNewEpisodesShelf(
               episodes: newEpisodes.take(_homeSpokenShelfLimit).toList(),
               inset: mornye ? inset + 8 : inset,
+            ),
+          )
+        else if (holdsEpisodes())
+          HomeSection.newEpisodes: _HomeSection(
+            title: l10n.homeSectionNewEpisodes,
+            inset: inset,
+            shelf: true,
+            child: _HomeShelfSkeleton(
+              inset: inset,
+              count: kept(HomeSection.newEpisodes),
             ),
           ),
         if (stations.isNotEmpty)
@@ -933,6 +1043,16 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
               albums: libraryAlbums,
               inset: mornye ? inset + 8 : inset,
             ),
+          )
+        else if (holdsRepeat())
+          HomeSection.onRepeat: _HomeSection(
+            title: repeatTitle,
+            inset: inset,
+            shelf: true,
+            child: _HomeShelfSkeleton(
+              inset: inset,
+              count: kept(HomeSection.onRepeat),
+            ),
           ),
       };
     }
@@ -962,6 +1082,15 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         if (layout.shows(section)) section: ?built[section],
     };
     if (refreshed) {
+      if (held.isEmpty &&
+          lovedLoaded &&
+          shownLoads.difference(_homeNetworkLoads).every(answered)) {
+        final now = {
+          for (final section in sections.keys)
+            section.name: _sizeOf(section, recordsListening: recordsListening),
+        };
+        if (!mapEquals(now, _kept)) PageChoices.homeSections = _kept = now;
+      }
       final picks = sections[HomeSection.mixes];
       // The stage needs no name at the top of the page.
       if (picks != null && sections.keys.first != HomeSection.mixes) {
@@ -1005,7 +1134,10 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         settled && !hasCards && !sections.keys.any(_homeSpokenShelves.contains);
     if (first != null) {
       final known =
-          settled || !sections.keys.every(_homeStandingSections.contains);
+          settled ||
+          sections.keys.any(
+            (id) => !_homeStandingSections.contains(id) && !held.contains(id),
+          );
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         first.hasCards = hasCards;
@@ -1269,6 +1401,13 @@ const _homeStandingSections = {
   HomeSection.newEpisodes,
   HomeSection.stations,
 };
+
+/// Whether Home had music when it last stood complete.
+bool _homeHadMusic() {
+  final standing = {for (final section in _homeStandingSections) section.name};
+  final kept = PageChoices.homeSections ?? const {};
+  return !kept.keys.every(standing.contains);
+}
 
 /// Material phone sections that start without a heading.
 const _homePhoneHeadless = {HomeSection.shortcuts, HomeSection.link};
@@ -2387,7 +2526,7 @@ class _HomeRecentlyAddedShelf extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shelf = ref.watch(homeRecentlyAddedProvider.select((s) => s.value));
-    if (shelf == null) return const SizedBox.shrink();
+    if (shelf == null) return _HomeShelfSkeleton(inset: inset);
     final (:items, :trackCount) = shelf;
     final colorScheme = Theme.of(context).colorScheme;
     return _HomeShelfSize(
