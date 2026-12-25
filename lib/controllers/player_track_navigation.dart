@@ -18,10 +18,10 @@ Future<void> openPlayingArtist(
   final track = ref.read(playerCollectionTrackProvider(mediaItem)).value;
   // A downloaded track's source is the service its audio came from, not a
   // metadata catalog; the lookup follows the Metadata Priority list instead.
-  await navigateToArtist(
+  await navigateToArtistCredits(
     context,
-    artistName: mediaItem.artist ?? '',
-    artistId: track?.artistId,
+    artistNames: mediaItem.artist ?? '',
+    artistIds: track?.artistId,
   );
 }
 

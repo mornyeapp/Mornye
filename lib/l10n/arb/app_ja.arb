@@ -8152,6 +8152,10 @@
   },
   "mornyeFavorite": "お気に入り",
   "mornyeGoToArtist": "アーティストを開く",
+  "artistInYourLibrary": "あなたのライブラリ",
+  "artistOnline": "オンライン",
+  "artistOnlineHint": "すべてのアルバムと曲を検索",
+  "artistOnlineSavedHint": "最後に見たときのページ",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },

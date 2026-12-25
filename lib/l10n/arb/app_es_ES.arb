@@ -8493,6 +8493,10 @@
   },
   "mornyeFavorite": "Favorito",
   "mornyeGoToArtist": "Ir a Artista",
+  "artistInYourLibrary": "En tu biblioteca",
+  "artistOnline": "En línea",
+  "artistOnlineHint": "Buscar todos los álbumes y canciones",
+  "artistOnlineSavedHint": "La página tal como la viste por última vez",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },

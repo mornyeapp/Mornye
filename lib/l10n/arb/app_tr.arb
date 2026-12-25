@@ -8454,6 +8454,10 @@
   },
   "mornyeFavorite": "Favorilere ekle",
   "mornyeGoToArtist": "Sanatçıya git",
+  "artistInYourLibrary": "Kitaplığınızda",
+  "artistOnline": "Çevrimiçi",
+  "artistOnlineHint": "Tüm albümlere ve şarkılara bakın",
+  "artistOnlineSavedHint": "Sayfanın son gördüğünüz hâli",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },

@@ -8323,6 +8323,10 @@
   },
   "mornyeFavorite": "收藏",
   "mornyeGoToArtist": "前往艺术家",
+  "artistInYourLibrary": "在你的乐库中",
+  "artistOnline": "在线",
+  "artistOnlineHint": "查找所有专辑和歌曲",
+  "artistOnlineSavedHint": "你上次看到的页面",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },

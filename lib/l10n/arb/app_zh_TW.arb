@@ -8447,6 +8447,10 @@
   },
   "mornyeFavorite": "加入喜愛項目",
   "mornyeGoToArtist": "前往演唱者頁面",
+  "artistInYourLibrary": "在你的音樂庫中",
+  "artistOnline": "線上",
+  "artistOnlineHint": "查詢所有專輯和歌曲",
+  "artistOnlineSavedHint": "你上次看到的頁面",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },

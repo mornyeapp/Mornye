@@ -8276,6 +8276,10 @@
   },
   "mornyeFavorite": "즐겨찾기",
   "mornyeGoToArtist": "아티스트로 이동",
+  "artistInYourLibrary": "내 라이브러리",
+  "artistOnline": "온라인",
+  "artistOnlineHint": "모든 앨범과 노래 찾아보기",
+  "artistOnlineSavedHint": "마지막으로 본 페이지",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },

@@ -120,6 +120,7 @@ class CatalogAlbumRelatedShelves extends ConsumerWidget {
             artistName: artist.name,
             artistId: artist.id,
             extensionId: extensionId,
+            askFirst: false,
           ),
           items: [
             for (final album in albums)

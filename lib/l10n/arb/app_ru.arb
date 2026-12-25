@@ -8417,6 +8417,10 @@
   },
   "mornyeFavorite": "В избранное",
   "mornyeGoToArtist": "Перейти к исполнителю",
+  "artistInYourLibrary": "В вашей медиатеке",
+  "artistOnline": "Онлайн",
+  "artistOnlineHint": "Найти все альбомы и песни",
+  "artistOnlineSavedHint": "Страница, какой вы видели её в последний раз",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },

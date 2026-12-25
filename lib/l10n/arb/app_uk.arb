@@ -8483,6 +8483,10 @@
   },
   "mornyeFavorite": "Обране",
   "mornyeGoToArtist": "Перейти до виконавця",
+  "artistInYourLibrary": "У вашій бібліотеці",
+  "artistOnline": "Онлайн",
+  "artistOnlineHint": "Знайти всі альбоми й пісні",
+  "artistOnlineSavedHint": "Сторінка, якою ви бачили її востаннє",
   "@mornyeFavorite": {
     "description": "Compact context menu action that adds a track to Loved"
   },
