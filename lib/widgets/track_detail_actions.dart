@@ -209,6 +209,9 @@ Future<void> queueTracksSkippingDownloaded(
   String? playlistName,
   bool forceQualityPicker = false,
   VoidCallback? onQueued,
+
+  /// Off where the caller shows the downloads itself. Songs left out are said.
+  bool announce = true,
 }) async {
   if (tracks.isEmpty) return;
 
@@ -278,6 +281,12 @@ Future<void> queueTracksSkippingDownloaded(
     return;
   }
 
+  void notifyQueued() {
+    if (announce || skippedCount > 0) {
+      showQueuedSnackbar(context, tracksToQueue.length, skippedCount);
+    }
+  }
+
   if (shouldShowBatchDownloadPicker(
     forceQualityPicker: forceQualityPicker,
     askQualityBeforeDownload: settings.askQualityBeforeDownload,
@@ -298,7 +307,7 @@ Future<void> queueTracksSkippingDownloaded(
               playlistName: playlistName,
             );
         onQueued?.call();
-        showQueuedSnackbar(context, tracksToQueue.length, skippedCount);
+        notifyQueued();
       },
     );
     return;
@@ -319,7 +328,7 @@ Future<void> queueTracksSkippingDownloaded(
       .read(downloadQueueProvider.notifier)
       .addMultipleToQueue(tracksToQueue, service, playlistName: playlistName);
   onQueued?.call();
-  showQueuedSnackbar(context, tracksToQueue.length, skippedCount);
+  notifyQueued();
 }
 
 /// A backend release date as numbers in the app language's own order.

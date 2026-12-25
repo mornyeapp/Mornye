@@ -163,6 +163,8 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   checkForUpdates: json['checkForUpdates'] as bool? ?? true,
   updateChannel: json['updateChannel'] as String? ?? 'stable',
   hasSearchedBefore: json['hasSearchedBefore'] as bool? ?? false,
+  coverSearch: json['coverSearch'] as bool? ?? false,
+  searchStrokeHintSeen: json['searchStrokeHintSeen'] as bool? ?? false,
   folderOrganization: json['folderOrganization'] as String? ?? 'none',
   folderPathTemplate:
       json['folderPathTemplate'] as String? ?? '{artist}/{album}',
@@ -472,6 +474,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'checkForUpdates': instance.checkForUpdates,
   'updateChannel': instance.updateChannel,
   'hasSearchedBefore': instance.hasSearchedBefore,
+  'coverSearch': instance.coverSearch,
+  'searchStrokeHintSeen': instance.searchStrokeHintSeen,
   'folderOrganization': instance.folderOrganization,
   'folderPathTemplate': instance.folderPathTemplate,
   'createPlaylistFolder': instance.createPlaylistFolder,

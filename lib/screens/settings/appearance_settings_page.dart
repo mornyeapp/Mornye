@@ -75,6 +75,7 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.homeContinueListening: layout,
     l10n.homeRecommendedForYou: layout,
     l10n.homeEdit: layout,
+    l10n.appearanceCoverSearch: layout,
     l10n.appearancePlayerWidget: layout,
     l10n.appearanceUseSystemFont: textAndMotion,
     l10n.appearanceCustomFont: textAndMotion,
@@ -668,6 +669,7 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
           usesBuiltInPlayer: s.usesBuiltInPlayer,
           homeContinueListening: s.homeContinueListening,
           homeRecommendations: s.homeRecommendations,
+          coverSearch: s.coverSearch,
         ),
       ),
     );
@@ -797,6 +799,23 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
           ],
         ),
       ),
+      if (!context.isMornye && !isAndroidTv) ...[
+        _header(l10n.mornyeSearch),
+        _box(
+          SettingsRevealGroup(
+            children: [
+              SettingsSwitchItem(
+                key: const ValueKey('cover-search'),
+                icon: Icons.manage_search,
+                title: l10n.appearanceCoverSearch,
+                subtitle: l10n.appearanceCoverSearchHint,
+                value: settings.coverSearch,
+                onChanged: notifier.setCoverSearch,
+              ),
+            ],
+          ),
+        ),
+      ],
     ];
   }
 

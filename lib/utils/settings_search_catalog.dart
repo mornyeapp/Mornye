@@ -339,6 +339,21 @@ class SettingsSearchCatalog {
                'customize',
              ],
            ),
+           // Mornye and TV keep the Search they had.
+           if (mornye != true && !isAndroidTv)
+             SettingsSearchEntry(
+               icon: Icons.manage_search,
+               title: l10n.appearanceCoverSearch,
+               subtitle: l10n.appearanceCoverSearchHint,
+               keywords: [
+                 l10n.mornyeSearch,
+                 'search',
+                 'sleeves',
+                 'results',
+                 'covers',
+                 'stack',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.language,
              title: l10n.appearanceLanguage,

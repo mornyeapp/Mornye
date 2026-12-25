@@ -1192,6 +1192,15 @@ class SettingsNotifier extends Notifier<AppSettings> {
     }
   }
 
+  void setCoverSearch(bool enabled) =>
+      _commit(state.copyWith(coverSearch: enabled));
+
+  void setSearchStrokeHintSeen() {
+    if (!state.searchStrokeHintSeen) {
+      _commit(state.copyWith(searchStrokeHintSeen: true));
+    }
+  }
+
   void setFolderOrganization(String organization) =>
       _commit(state.copyWith(folderOrganization: organization));
 

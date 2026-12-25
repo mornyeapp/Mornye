@@ -56,6 +56,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/download_item.dart' show DownloadStatus;
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/track_provider.dart';
@@ -230,6 +231,12 @@ import 'package:mornye/widgets/album_detail_header.dart'
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/scroll_edge_fade.dart';
+import 'package:mornye/widgets/search_sleeves/field_travel.dart';
+import 'package:mornye/widgets/search_sleeves/sleeve_button.dart';
+import 'package:mornye/widgets/search_sleeves/sleeve_face.dart';
+import 'package:mornye/widgets/search_sleeves/sleeve_stack.dart';
+import 'package:mornye/widgets/search_sleeves/sleeve_tone.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/widgets/track_card.dart'
     show materialRowCoverRadius, materialRowCoverSize;
@@ -263,6 +270,7 @@ part 'home_tab_pins.dart';
 part 'home_tab_quick.dart';
 part 'home_tab_search_desktop.dart';
 part 'home_tab_search_results.dart';
+part 'home_tab_search_sleeves.dart';
 part 'home_tab_search_wide.dart';
 part 'home_tab_shelf_pages.dart';
 part 'home_tab_spoken.dart';
@@ -363,6 +371,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
   String _libraryQuery = '';
   Timer? _libraryQueryDebounce;
   bool get _searchingLibrary => _searchesLibrary && _offersLibraryScope;
+
+  /// Whether the page now shows the stack of sleeves, and whether it says
+  /// that typed words are still to be looked for.
+  bool _showsSleeves = false;
+  bool _sleevesPending = false;
 
   bool get _compactSearchField => context.isMornye && isDesktopPlatform;
 
@@ -750,6 +763,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
       _activeSearchInput = null;
     }
 
+    // The sleeves say at once that these words are being looked for.
+    if (_showsSleeves && _willSearch(text) != _sleevesPending) setState(() {});
+
     if (text.length >= _minLiveSearchChars && _isLiveSearchEnabled()) {
       if (looksLikeUrlOrSpotifyUri(text)) return;
 
@@ -850,7 +866,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
       _searchGeneration++;
       _lastSearchQuery = null;
       _activeSearchInput = null;
-      if (!isDesktopPlatform) FocusManager.instance.primaryFocus?.unfocus();
+      // Under the sleeves an emptied field still waits for other words.
+      if (!isDesktopPlatform && (clearText || !_showsSleeves)) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
       if (clearText && _urlController.text.isNotEmpty) {
         _urlController.clear();
       }
@@ -1063,8 +1082,12 @@ class _HomeTabState extends ConsumerState<HomeTab>
         _showsSearch &&
         !isLoading &&
         (hasShortSearchInput || !hasActiveSearchSurface);
+    final sleeves = _showsSleeves =
+        _showsSearch && _searchAsSleeves(context, ref);
     // A late feed changes the empty page or recents, never a submitted result.
-    final followFeed = _showsSearch && (!hasSearchInput || canShowRecentAccess);
+    // Under the sleeves the feed waits where it was.
+    final followFeed =
+        _showsSearch && (sleeves || !hasSearchInput || canShowRecentAccess);
     final hasExploreContent =
         followFeed &&
         ref.watch(exploreProvider.select((s) => s.sections.isNotEmpty));
@@ -1139,7 +1162,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
         !homeFeedDisabled &&
         !searchToolbar &&
         !hasExploreContent &&
-        !hasSearchInput &&
+        (sleeves || !hasSearchInput) &&
         ref.watch(
           exploreProvider.select((s) => s.error != null && !s.isLoading),
         );
@@ -1196,86 +1219,103 @@ class _HomeTabState extends ConsumerState<HomeTab>
         backgroundColor: _showsHome && _homeRefreshed(context)
             ? Colors.transparent
             : null,
-        body: folding(
-          AppRefreshIndicator(
-            onRefresh: () => ref.read(exploreProvider.notifier).refresh(),
-            notificationPredicate: (notification) =>
-                showExplore || showFeedError,
-            child: CustomScrollView(
-              controller: _homeScrollController,
-              physics: hasFirstHome && _firstHolds
-                  ? const NeverScrollableScrollPhysics()
-                  : null,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                if (searchToolbar)
-                  ..._buildDesktopSearchToolbarSlivers(searchExtension)
-                else if (greeting != null && _homeDesktop(context))
-                  _HomeCoversHeader(greeting: greeting)
-                else
-                  _buildHeaderSliver(greeting: greeting),
-                if (_showsHome)
-                  const SliverToBoxAdapter(child: _HomeStatusLine()),
-                AppRefreshIndicator.sliver(
-                  enabled: showExplore || showFeedError,
-                ),
-                if (_showsHome)
-                  const SliverToBoxAdapter(child: AppCrashBanner()),
-                if (_showsSearch && !searchToolbar) _buildSearchBarSliver(),
-                _buildHomeIntroSliver(
-                  sectionMotion: sectionMotion,
-                  colorScheme: colorScheme,
-                  screenHeight: screenHeight,
-                  showEmptyHomeState: showEmptyHomeState,
-                ),
-                if (hasActiveSearchSurface &&
-                    !showRecentAccess &&
-                    !showLibraryResults)
-                  _buildSearchFilterSliver(colorScheme),
-                if (showFeedError)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16 + homeContentInset(context),
-                        8,
-                        16 + homeContentInset(context),
-                        8,
+        body: sleeves
+            ? _buildSleevesPage(
+                sectionMotion: sectionMotion,
+                colorScheme: colorScheme,
+                searchText: searchText,
+                shortInput: hasShortSearchInput && !isLoading,
+                hasResults: hasActualResults,
+                isLoading: isLoading,
+                error: searchError,
+                feedExpected: feedExpected,
+                hasFeed: feedExpected && hasExploreContent,
+                nothingToSearch: nothingToSearch,
+                showFeedError: showFeedError,
+              )
+            : folding(
+                AppRefreshIndicator(
+                  onRefresh: () => ref.read(exploreProvider.notifier).refresh(),
+                  notificationPredicate: (notification) =>
+                      showExplore || showFeedError,
+                  child: CustomScrollView(
+                    controller: _homeScrollController,
+                    physics: hasFirstHome && _firstHolds
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      if (searchToolbar)
+                        ..._buildDesktopSearchToolbarSlivers(searchExtension)
+                      else if (greeting != null && _homeDesktop(context))
+                        _HomeCoversHeader(greeting: greeting)
+                      else
+                        _buildHeaderSliver(greeting: greeting),
+                      if (_showsHome)
+                        const SliverToBoxAdapter(child: _HomeStatusLine()),
+                      AppRefreshIndicator.sliver(
+                        enabled: showExplore || showFeedError,
                       ),
-                      child: ErrorCard(
-                        inline: true,
-                        error: context.l10n.searchFeedLoadFailed,
+                      if (_showsHome)
+                        const SliverToBoxAdapter(child: AppCrashBanner()),
+                      if (_showsSearch && !searchToolbar)
+                        _buildSearchBarSliver(),
+                      _buildHomeIntroSliver(
+                        sectionMotion: sectionMotion,
                         colorScheme: colorScheme,
-                        onRetry: () =>
-                            ref.read(exploreProvider.notifier).refresh(),
+                        screenHeight: screenHeight,
+                        showEmptyHomeState: showEmptyHomeState,
                       ),
-                    ),
+                      if (hasActiveSearchSurface &&
+                          !showRecentAccess &&
+                          !showLibraryResults)
+                        _buildSearchFilterSliver(colorScheme),
+                      if (showFeedError)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              16 + homeContentInset(context),
+                              8,
+                              16 + homeContentInset(context),
+                              8,
+                            ),
+                            child: ErrorCard(
+                              inline: true,
+                              error: context.l10n.searchFeedLoadFailed,
+                              colorScheme: colorScheme,
+                              onRetry: () =>
+                                  ref.read(exploreProvider.notifier).refresh(),
+                            ),
+                          ),
+                        ),
+                      if (showRecentAccess &&
+                          !showLibraryResults &&
+                          !showLibraryPrompt)
+                        _buildRecentAccessSliver(colorScheme: colorScheme),
+                      if (showLibraryResults) _buildLibrarySearchSliver(),
+                      if (showLibraryPrompt) _buildLibraryPromptSliver(),
+                      if (searchToolbar &&
+                          !hasSearchInput &&
+                          !_searchingLibrary &&
+                          !homeFeedDisabled)
+                        _buildBrowseSliver(),
+                      if (hasFirstHome) _HomeFirst(controller: _first),
+                      if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
+                      if (showExplore)
+                        _buildExploreSliver(colorScheme: colorScheme),
+                      if (showExploreLoading) _buildExploreLoadingSliver(),
+                      if (showsResultState && !showLibraryResults)
+                        _buildSearchResultsSliver(
+                          colorScheme: colorScheme,
+                          hasActiveSearchSurface: hasActiveSearchSurface,
+                          showEmptySearchResult: showEmptySearchResult,
+                        ),
+                      const NavBarSliverSpacer(),
+                    ],
                   ),
-                if (showRecentAccess &&
-                    !showLibraryResults &&
-                    !showLibraryPrompt)
-                  _buildRecentAccessSliver(colorScheme: colorScheme),
-                if (showLibraryResults) _buildLibrarySearchSliver(),
-                if (showLibraryPrompt) _buildLibraryPromptSliver(),
-                if (searchToolbar &&
-                    !hasSearchInput &&
-                    !_searchingLibrary &&
-                    !homeFeedDisabled)
-                  _buildBrowseSliver(),
-                if (hasFirstHome) _HomeFirst(controller: _first),
-                if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
-                if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
-                if (showExploreLoading) _buildExploreLoadingSliver(),
-                if (showsResultState && !showLibraryResults)
-                  _buildSearchResultsSliver(
-                    colorScheme: colorScheme,
-                    hasActiveSearchSurface: hasActiveSearchSurface,
-                    showEmptySearchResult: showEmptySearchResult,
-                  ),
-                const NavBarSliverSpacer(),
-              ],
-            ),
-          ),
-        ),
+                ),
+              ),
       ),
     );
     // A search request may arrive while another page still covers Search.

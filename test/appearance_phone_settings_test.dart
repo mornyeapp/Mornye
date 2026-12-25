@@ -532,6 +532,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Search can show its results as covers', (tester) async {
+    final container = await _open(tester);
+    await _openPart(tester, _l10n.appearancePartLayout);
+    final row = find.byKey(const ValueKey('cover-search'));
+    await _show(tester, row);
+    expect(container.read(settingsProvider).coverSearch, isFalse);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).coverSearch, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(loadBootstrapSettings(prefs).coverSearch, isTrue);
+
+    // Search in Settings leads to it, but not where the sleeves never show.
+    bool listed({bool mornye = false}) => SettingsSearchCatalog(
+      _l10n,
+      mornye: mornye,
+    ).appearance.any((e) => e.title == _l10n.appearanceCoverSearch);
+    expect(listed(), isTrue);
+    expect(listed(mornye: true), isFalse);
+    expect(
+      appearanceSectionFor(_l10n, _l10n.appearanceCoverSearch),
+      AppearanceSettingsSection.layout,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a Material computer can keep its player expanded', (
     tester,
   ) async {

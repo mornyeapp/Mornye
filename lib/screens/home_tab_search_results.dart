@@ -1274,6 +1274,16 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     _performSearch(text, filterOverride: filter);
   }
 
+  void _onSearchProviderChanged() {
+    _lastSearchQuery = null;
+    ref.read(trackProvider.notifier).setSearchFilter(null);
+    setState(() {});
+    final text = _urlController.text.trim();
+    if (text.isNotEmpty && text.length >= _HomeTabState._minLiveSearchChars) {
+      _performSearch(text);
+    }
+  }
+
   Widget _buildSearchBar() {
     final hasText = _urlController.text.isNotEmpty;
     // Material keeps the resting field clean; import and paste appear once
@@ -1297,16 +1307,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       prefixIcon: searchingLibrary
           ? null
           : _SearchProviderDropdown(
-              onProviderChanged: () {
-                _lastSearchQuery = null;
-                ref.read(trackProvider.notifier).setSearchFilter(null);
-                setState(() {});
-                final text = _urlController.text.trim();
-                if (text.isNotEmpty &&
-                    text.length >= _HomeTabState._minLiveSearchChars) {
-                  _performSearch(text);
-                }
-              },
+              onProviderChanged: _onSearchProviderChanged,
             ),
       suffixIcon: Row(
         mainAxisSize: MainAxisSize.min,

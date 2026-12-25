@@ -26,6 +26,14 @@ class PreviewButton extends ConsumerWidget {
   /// Called when a press starts this song's preview, not when it stops it.
   final VoidCallback? onPreview;
 
+  /// Draws the button in the caller's own shape, in place of the glyphs here.
+  final Widget Function(
+    BuildContext context,
+    PreviewStatus status,
+    VoidCallback onPressed,
+  )?
+  builder;
+
   const PreviewButton({
     super.key,
     required this.track,
@@ -33,6 +41,7 @@ class PreviewButton extends ConsumerWidget {
     this.dense = false,
     this.overArtwork = false,
     this.onPreview,
+    this.builder,
   });
 
   BoxConstraints get _constraints => dense
@@ -65,7 +74,7 @@ class PreviewButton extends ConsumerWidget {
   /// Loosely matches the built-in player's current item to this track so the
   /// per-track button stays in sync with the mini player instead of showing a
   /// conflicting preview state.
-  bool _isCurrentMainTrack(MediaItem? item) {
+  static bool plays(MediaItem? item, Track track) {
     if (item == null) return false;
     String norm(String? s) => (s ?? '').toLowerCase().trim();
     return norm(item.title) == norm(track.name) &&
@@ -80,12 +89,20 @@ class PreviewButton extends ConsumerWidget {
     // When the built-in player is currently on this track, mirror and control
     // it (consistent with the mini player) rather than the preview snippet.
     final isCurrentMainTrack = ref.watch(
-      currentMediaItemProvider.select(
-        (item) => _isCurrentMainTrack(item.value),
-      ),
+      currentMediaItemProvider.select((item) => plays(item.value, track)),
     );
+    final builder = this.builder;
     if (isCurrentMainTrack) {
       final isPlaying = ref.watch(playbackPlayingProvider);
+      if (builder != null) {
+        return builder(
+          context,
+          isPlaying ? PreviewStatus.playing : PreviewStatus.paused,
+          () => ref
+              .read(musicPlayerControllerProvider)
+              .togglePlayPause(isPlaying),
+        );
+      }
       if (filled) {
         return AppIconButton.filled(
           // Its own key: a song taking over from its preview is no swap.
@@ -145,6 +162,10 @@ class PreviewButton extends ConsumerWidget {
             : PreviewStatus.idle,
       ),
     );
+
+    if (builder != null) {
+      return builder(context, status, () => _onPressed(context, ref));
+    }
 
     if (filled) {
       return AppIconButton.filled(

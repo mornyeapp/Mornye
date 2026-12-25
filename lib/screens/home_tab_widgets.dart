@@ -129,7 +129,10 @@ class _PlainPreviewCover extends StatelessWidget {
 class _SearchProviderDropdown extends ConsumerWidget {
   final VoidCallback? onProviderChanged;
 
-  const _SearchProviderDropdown({this.onProviderChanged});
+  /// Sets the icon alone on a badge, which turns while this is true.
+  final bool? badgeBusy;
+
+  const _SearchProviderDropdown({this.onProviderChanged, this.badgeBusy});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -186,54 +189,79 @@ class _SearchProviderDropdown extends ConsumerWidget {
       }
     }
 
+    final badgeBusy = this.badgeBusy;
+    final badgeInk = colorScheme.onSecondaryContainer;
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 8),
+      padding: EdgeInsetsDirectional.only(start: badgeBusy == null ? 8 : 0),
       child: AppMenuButton<String>(
         fieldPicker: true,
-        icon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (iconPath != null && iconPath.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Image(
-                  image: ExtensionIconImage(
-                    FileImage(File(iconPath)),
-                    extent: (20 * MediaQuery.devicePixelRatioOf(context))
-                        .ceil(),
-                  ),
-                  width: 20,
-                  height: 20,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, e, st) => Icon(displayIcon, size: 20),
-                ),
+        icon: badgeBusy != null
+            ? _TurningBadge(
+                turning: badgeBusy,
+                color: colorScheme.secondaryContainer,
+                child: iconPath != null && iconPath.isNotEmpty
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image(
+                          image: ExtensionIconImage(
+                            FileImage(File(iconPath)),
+                            extent:
+                                (20 * MediaQuery.devicePixelRatioOf(context))
+                                    .ceil(),
+                          ),
+                          width: 20,
+                          height: 20,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, e, st) =>
+                              Icon(displayIcon, size: 20, color: badgeInk),
+                        ),
+                      )
+                    : Icon(displayIcon, size: 20, color: badgeInk),
               )
-            else if (desktopMornye)
-              AppIcon.adaptive(
-                displayIcon,
-                size: 16,
-                color: colorScheme.onSurfaceVariant,
-              )
-            else
-              Icon(displayIcon, size: 20),
-            // A computer marks the pop-up with a small chevron.
-            if (desktopMornye) ...[
-              const SizedBox(width: 3),
-              Icon(
-                CupertinoIcons.chevron_down,
-                size: 10,
-                color: colorScheme.onSurfaceVariant,
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (iconPath != null && iconPath.isNotEmpty)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Image(
+                        image: ExtensionIconImage(
+                          FileImage(File(iconPath)),
+                          extent: (20 * MediaQuery.devicePixelRatioOf(context))
+                              .ceil(),
+                        ),
+                        width: 20,
+                        height: 20,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, e, st) => Icon(displayIcon, size: 20),
+                      ),
+                    )
+                  else if (desktopMornye)
+                    AppIcon.adaptive(
+                      displayIcon,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    )
+                  else
+                    Icon(displayIcon, size: 20),
+                  // A computer marks the pop-up with a small chevron.
+                  if (desktopMornye) ...[
+                    const SizedBox(width: 3),
+                    Icon(
+                      CupertinoIcons.chevron_down,
+                      size: 10,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ] else ...[
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.arrow_drop_down,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ],
               ),
-            ] else ...[
-              const SizedBox(width: 2),
-              Icon(
-                Icons.arrow_drop_down,
-                size: 16,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ],
-        ),
         tooltip: context.l10n.homeChangeSearchProviderTooltip,
         offset: const Offset(0, 40),
         alignStart: true,
@@ -299,6 +327,86 @@ class _SearchProviderDropdown extends ConsumerWidget {
         return Icons.search;
     }
   }
+}
+
+/// A flower behind an extension's icon. It turns while the extension looks,
+/// and runs out to an upright petal when it is done.
+class _TurningBadge extends StatefulWidget {
+  const _TurningBadge({
+    required this.turning,
+    required this.color,
+    required this.child,
+  });
+
+  final bool turning;
+  final Color color;
+  final Widget child;
+
+  @override
+  State<_TurningBadge> createState() => _TurningBadgeState();
+}
+
+class _TurningBadgeState extends State<_TurningBadge>
+    with SingleTickerProviderStateMixin {
+  static const _turn = Duration(milliseconds: 4200);
+
+  late final _angle = AnimationController(vsync: this, duration: _turn);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(_TurningBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.turning != widget.turning) _follow();
+  }
+
+  void _follow() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _angle.value = 0;
+    } else if (widget.turning) {
+      if (!_angle.isAnimating) unawaited(_angle.repeat());
+    } else if (_angle.isAnimating) {
+      // Twelve petals: the next one is never far.
+      final next = ((_angle.value * 12).floor() + 2) / 12;
+      unawaited(
+        _angle.animateTo(
+          math.min(1, next),
+          duration: const Duration(milliseconds: 520),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _angle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 40,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Positioned.fill(
+          child: RotationTransition(
+            turns: _angle,
+            child: AppShapeClip(
+              kind: AppShapes.brand,
+              child: ColoredBox(color: widget.color),
+            ),
+          ),
+        ),
+        widget.child,
+      ],
+    ),
+  );
 }
 
 ({bool isInHistory, bool isQueued, bool isInLocalLibrary}) _watchSearchSong(

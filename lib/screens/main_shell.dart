@@ -950,6 +950,12 @@ class _MainShellState extends ConsumerState<MainShell>
     ];
   }
 
+  /// Search empties its field only once that has lost the focus, which on its
+  /// own happens after the results are gone.
+  void _leaveSearchField() => FocusManager.instance
+    ..primaryFocus?.unfocus()
+    ..applyFocusChangesIfNeeded();
+
   Future<void> _handleBackPress() async {
     final rootNavigator = Navigator.of(context, rootNavigator: true);
     final handledByRootNavigator = await rootNavigator.maybePop();
@@ -975,7 +981,7 @@ class _MainShellState extends ConsumerState<MainShell>
         trackState.isShowingRecentAccess &&
         !trackState.isLoading &&
         (trackState.hasSearchText || trackState.hasContent)) {
-      FocusManager.instance.primaryFocus?.unfocus();
+      _leaveSearchField();
       ref.read(previewPlayerProvider.notifier).stop();
       ref.read(trackProvider.notifier).clear();
       _lastBackPress = null;
@@ -992,9 +998,7 @@ class _MainShellState extends ConsumerState<MainShell>
     if (isSearchTab &&
         !trackState.isLoading &&
         (trackState.hasSearchText || trackState.hasContent)) {
-      // Unfocus BEFORE clear so _onTrackStateChanged can properly
-      // clear _urlController (it checks !_searchFocusNode.hasFocus)
-      FocusManager.instance.primaryFocus?.unfocus();
+      _leaveSearchField();
       ref.read(previewPlayerProvider.notifier).stop();
       ref.read(trackProvider.notifier).clear();
       _lastBackPress = null;
