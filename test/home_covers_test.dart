@@ -49,7 +49,9 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/home_stage/home_stage.dart';
 import 'package:mornye/widgets/preview_button.dart';
+import 'package:mornye/widgets/progress_wave.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/library_playback_recorder.dart';
@@ -80,7 +82,7 @@ LibraryMixView _mix(String genre) => LibraryMixView(
     artists: const ['Someone'],
     songIds: const [],
   ),
-  items: const [],
+  items: _songs('$genre song', 3),
 );
 
 LibraryBrowseEntry _album(String name) => LibraryBrowseEntry(
@@ -480,6 +482,12 @@ Future<_Home> _open(
 
 Finder _key(String key) => find.byKey(ValueKey(key));
 
+/// The picks the stage has, from its front.
+List<String> _picks(WidgetTester tester) => [
+  for (final pick in tester.widget<HomeStage>(find.byType(HomeStage)).picks)
+    pick.title,
+];
+
 /// The large line of the page's header.
 Finder _greeting() => find.descendant(
   of: find.byType(AppSliverHeader),
@@ -515,7 +523,8 @@ Future<void> _rightClick(WidgetTester tester, Finder target) async {
   await _settle(tester);
 }
 
-/// The headings of a computer's sections, from the top.
+/// The headings of a computer's sections, from the top. The stage of Top
+/// Picks has none.
 List<String> _headings(WidgetTester tester) {
   const known = {
     'Top Picks for You',
@@ -577,17 +586,17 @@ void main() {
         ) async {
           await _open(tester, width: width, scale: scale);
           expect(tester.takeException(), isNull);
-          expect(_headings(tester), [
-            'Top Picks for You',
-            'Quick play',
-            'Recently added',
-          ]);
+          expect(_headings(tester), ['Quick play', 'Recently added']);
 
           // Everything starts and ends on the same two edges.
           final edges = tester.getRect(_key('home-quick-play-grid'));
           final context = tester.element(_key('home-quick-play-grid'));
           final page = MediaQuery.sizeOf(context).width;
           final unit = width / page;
+          final stage = tester.getRect(find.byType(HomeStage));
+          expect(stage.left, moreOrLessEquals(12 * unit, epsilon: 0.01));
+          expect(stage.right, moreOrLessEquals(width - 24 * unit));
+          expect(stage.bottom, lessThan(edges.top));
           expect(edges.left, 0);
           expect(edges.width, moreOrLessEquals(width));
           for (final heading in _headings(tester)) {
@@ -744,13 +753,13 @@ void main() {
   });
 
   group('few items', () {
-    testWidgets('one mix is a card across the page', (tester) async {
+    testWidgets('one mix has the stage to itself', (tester) async {
       await _open(tester, content: const _Content(mixes: 1, recent: 3));
       expect(tester.takeException(), isNull);
-      final card = tester.getRect(_key('mix:genre:Genre 1'));
-      expect(card.left, 12);
-      expect(card.right, 1280 - 24);
-      expect(card.height, 112);
+      expect(_picks(tester), ['Genre 1 Mix']);
+      final picture = tester.getRect(_key('mix:genre:Genre 1'));
+      expect(picture.left, 12);
+      expect(picture.right, 1280 - 24);
 
       // Three songs share the row evenly, as cards of the same height.
       final songs = [
@@ -760,7 +769,7 @@ void main() {
       expect(songs.first.left, 12);
       expect(songs.last.right, moreOrLessEquals(1280 - 24));
       for (final song in songs) {
-        expect(song.height, 112);
+        expect(song.height, moreOrLessEquals(112));
         expect(song.width, moreOrLessEquals(songs.first.width));
       }
     });
@@ -826,9 +835,9 @@ void main() {
         layout: const HomeLayout(shown: {'onRepeat', 'unfinished'}),
       );
       expect(tester.takeException(), isNull);
+      // The last session leads the Top Picks, on the stage above them all.
+      expect(_picks(tester).first, 'Saved song');
       expect(_headings(tester), [
-        'Top Picks for You',
-        'Continue listening',
         'Pick up where you left off',
         'Quick play',
         'Pinned',
@@ -864,34 +873,44 @@ void main() {
     testWidgets('keep the order and choices saved before Top Picks', (
       tester,
     ) async {
-      // Mixes for you was moved under Recently added.
-      final order = [...HomeSection.values]..remove(HomeSection.mixes);
-      order.insert(
-        order.indexOf(HomeSection.recentlyAdded) + 1,
-        HomeSection.mixes,
-      );
+      // Both parts of Top Picks were moved under Recently added.
+      const parts = [HomeSection.continueListening, HomeSection.mixes];
+      final order = [
+        for (final section in HomeSection.values)
+          if (!parts.contains(section)) section,
+      ];
+      order.insertAll(order.indexOf(HomeSection.recentlyAdded) + 1, parts);
       final saved = const HomeLayout().withOrder(order);
       await _open(tester, layout: saved);
+      // Away from the top, the stage has a heading as the others do.
       expect(_headings(tester), [
         'Quick play',
         'Recently added',
         'Top Picks for You',
       ]);
+      expect(find.byType(HomeStage), findsOneWidget);
 
       // Turned off, it stays off, whatever it would hold now.
       await _open(tester, layout: saved.withVisible(HomeSection.mixes, false));
+      expect(find.byType(HomeStage), findsNothing);
       expect(_headings(tester), ['Quick play', 'Recently added']);
     });
 
-    testWidgets('Top Picks holds the mixes, Loved, then albums', (
-      tester,
-    ) async {
+    testWidgets('Top Picks starts with one of each kind', (tester) async {
       await _open(tester, width: 2200);
-      double left(String text) => tester.getTopLeft(find.text(text)).dx;
-      expect(left('Genre 4 Mix'), lessThan(left('Loved')));
-      expect(find.text('3 tracks'), findsOneWidget);
-      expect(left('Loved'), lessThan(left('Record 1')));
-      expect(left('Record 1'), lessThan(left('Record 4')));
+      final picks = _picks(tester);
+      expect(picks.take(6), [
+        'Genre 1 Mix',
+        'Loved',
+        'Record 1',
+        'Genre 2 Mix',
+        'Genre 3 Mix',
+        'Genre 4 Mix',
+      ]);
+      expect(picks[6], 'Record 2');
+      double left(String id) => tester.getTopLeft(_key(id)).dx;
+      expect(left('mix:genre:Genre 1'), lessThan(left('loved')));
+      expect(left('loved'), lessThan(left('album:downloaded:Record 1')));
       expect(_headings(tester), isNot(contains('Mixes for you')));
     });
 
@@ -907,9 +926,9 @@ void main() {
       );
       expect(_headings(tester).last, 'From your Library');
       final shelf = tester.getTopLeft(find.text('From your Library')).dy;
-      expect(tester.getTopLeft(find.text('Record 3')).dy, lessThan(shelf));
+      expect(_picks(tester), containsAll(['Record 1', 'Record 2', 'Record 3']));
       expect(tester.getTopLeft(find.text('Record 4')).dy, greaterThan(shelf));
-      expect(find.text('Record 1'), findsOneWidget);
+      expect(_picks(tester), isNot(contains('Record 4')));
     });
 
     testWidgets('hold their places while they load', (tester) async {
@@ -920,7 +939,8 @@ void main() {
         for (final heading in _headings(tester))
           tester.getTopLeft(find.text(heading)),
       ];
-      expect(places, hasLength(3));
+      expect(places, hasLength(2));
+      expect(find.byType(HomeStage), findsNothing);
       expect(_key('home-quick-play-grid'), findsNothing);
       expect(find.text('Edit Home'), findsNothing);
 
@@ -930,6 +950,7 @@ void main() {
         for (final heading in _headings(tester))
           tester.getTopLeft(find.text(heading)),
       ], places);
+      expect(find.byType(HomeStage), findsOneWidget);
       expect(_key('home-quick-play-grid'), findsOneWidget);
     });
 
@@ -1083,8 +1104,22 @@ void main() {
     testWidgets('a right click opens the menus', (tester) async {
       await _open(tester, width: 2200);
       final menu = find.byKey(const ValueKey('song-menu'));
-      Future<void> opens(String target, List<String> actions) async {
-        await _rightClick(tester, find.text(target));
+      Future<void> opens(
+        String target,
+        List<String> actions, {
+        String? at,
+      }) async {
+        if (at == null) {
+          await _rightClick(tester, find.text(target));
+        } else {
+          // A strip shows only the start of its picture.
+          await tester.tapAt(
+            tester.getTopLeft(_key(at)) + const Offset(24, 80),
+            buttons: kSecondaryButton,
+            kind: PointerDeviceKind.mouse,
+          );
+          await _settle(tester);
+        }
         for (final action in actions) {
           // Play on the cover and a button's short word name themselves.
           final row = find.descendant(of: menu, matching: find.text(action));
@@ -1112,9 +1147,18 @@ void main() {
         'Add to queue',
         'Open',
         'Save as playlist',
-      ]);
-      await opens('Loved', ['Play', 'Shuffle', 'Open', 'Pin to Home']);
-      await opens('Record 1', ['Play', 'Open', 'Pin to Home']);
+      ], at: 'mix:genre:Genre 1');
+      await opens('Loved', [
+        'Play',
+        'Shuffle',
+        'Open',
+        'Pin to Home',
+      ], at: 'loved');
+      await opens('Record 1', [
+        'Play',
+        'Open',
+        'Pin to Home',
+      ], at: 'album:downloaded:Record 1');
     });
 
     testWidgets('the song on air is marked, and its cover pauses it', (
@@ -1129,14 +1173,17 @@ void main() {
         ),
       );
       final row = _key('home-quick-play-local_Quick 2');
-      final scheme = Theme.of(tester.element(row)).colorScheme;
-      final fill = tester.widget<AnimatedContainer>(
-        find.descendant(of: row, matching: find.byType(AnimatedContainer)),
-      );
+      // It alone has a wave, and room for it from the others in its box.
       expect(
-        (fill.decoration! as BoxDecoration).color,
-        scheme.primaryContainer,
+        find.descendant(of: row, matching: find.byType(ProgressWave)),
+        findsOneWidget,
       );
+      expect(find.byType(ProgressWave), findsOneWidget);
+      double height(int index) =>
+          tester.getSize(_key('home-quick-play-local_Quick $index')).height;
+      expect(height(2), moreOrLessEquals(48 + 3 * 8));
+      expect(height(1), moreOrLessEquals(48 - 8));
+      expect(height(5), 48);
       await tester.tapAt(tester.getRect(row).centerLeft + const Offset(24, 0));
       await _settle(tester);
       expect(home.player.calls, ['pause']);
@@ -1189,7 +1236,13 @@ void main() {
       await _settle(tester);
       expect(focused(), 'local_New 1');
       // The focused cover offers Play as a pointed at one does.
-      expect(findByTooltip('Play'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: _key('local_New 1'),
+          matching: findByTooltip('Play'),
+        ),
+        findsOneWidget,
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await _settle(tester);
       expect(focused(), 'local_New 2');
@@ -1207,13 +1260,34 @@ void main() {
     ) async {
       final home = await _open(tester, content: saved);
       expect(tester.takeException(), isNull);
+      expect(_picks(tester), ['Saved song']);
       expect(find.text('Saved song'), findsOneWidget);
-      expect(find.text('1:05 / 4:00'), findsOneWidget);
+      expect(find.text('Saved artist, 2:55 left'), findsOneWidget);
       final play = findByTooltip('Play');
       expect(play, findsOneWidget);
       await tester.tap(play);
       await _settle(tester);
       expect(home.player.calls, ['resume']);
+    });
+
+    testWidgets('leads the Top Picks before the mixes are read', (
+      tester,
+    ) async {
+      final loads = Completer<void>();
+      await _open(
+        tester,
+        content: const _Content(mixes: 2, loved: 1, saved: true),
+        loads: loads.future,
+      );
+      expect(_picks(tester), ['Saved song', 'Loved']);
+      loads.complete();
+      await _settle(tester);
+      expect(_picks(tester), [
+        'Saved song',
+        'Genre 1 Mix',
+        'Loved',
+        'Genre 2 Mix',
+      ]);
     });
 
     testWidgets('folds away for the player and returns after it', (
@@ -1224,8 +1298,7 @@ void main() {
       home.playing.add(_saved);
       await _settle(tester);
       await _settle(tester);
-      expect(find.text('Continue listening'), findsNothing);
-      expect(find.text('Saved song'), findsNothing);
+      expect(find.byType(HomeStage), findsNothing);
       final closed = tester.getTopLeft(find.text('Quick play')).dy;
       expect(closed, lessThan(open));
 
@@ -1266,7 +1339,7 @@ void main() {
         expect(_key('home-shortcut-chips'), findsNothing);
         expect(find.text('Quick play'), findsOneWidget);
         expect(
-          find.text(mornye ? 'Top Picks for You' : 'Mixes for you'),
+          mornye ? find.text('Top Picks for You') : find.byType(HomeStage),
           findsOneWidget,
         );
       });

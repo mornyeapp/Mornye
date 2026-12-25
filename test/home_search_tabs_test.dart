@@ -42,6 +42,7 @@ import 'package:mornye/widgets/downloadable_cover.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/progress_wave.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 
 import 'support/album_cover.dart';
@@ -87,17 +88,25 @@ void main() {
           recentlyPlayed: Future.value(const <HomeRepeatTrack>[]),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Continue listening'), findsOneWidget);
         expect(find.text('Last session'), findsOneWidget);
-        expect(find.text('Saved artist'), findsOneWidget);
-        expect(
-          tester
-              .widget<LinearProgressIndicator>(
-                find.byType(LinearProgressIndicator),
-              )
-              .value,
-          closeTo(23 / 180, 0.001),
-        );
+        if (mornye) {
+          expect(find.text('Continue listening'), findsOneWidget);
+          expect(find.text('Saved artist'), findsOneWidget);
+          expect(
+            tester
+                .widget<LinearProgressIndicator>(
+                  find.byType(LinearProgressIndicator),
+                )
+                .value,
+            closeTo(23 / 180, 0.001),
+          );
+        } else {
+          expect(find.text('Saved artist, 2:37 left'), findsOneWidget);
+          expect(
+            tester.widget<ProgressWave>(find.byType(ProgressWave)).at,
+            const Duration(seconds: 23),
+          );
+        }
         // A Mornye computer labels the button instead of giving it a tooltip.
         await tester.tap(
           desktop && mornye ? find.text('Play') : findByTooltip('Play'),
@@ -153,7 +162,7 @@ void main() {
     });
   }
 
-  testWidgets('Home sections stay in place while Continue listening leaves', (
+  testWidgets('Home sections stay in place while the last session leaves', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(430, 932);
@@ -182,7 +191,7 @@ void main() {
     // Home keeps looping animations, so time passes in fixed steps.
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Continue listening'), findsOneWidget);
+    expect(find.text('Last session'), findsOneWidget);
 
     showPlayer.value = false;
     await tester.pump();
@@ -196,7 +205,7 @@ void main() {
       previous = top;
     }
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Continue listening'), findsNothing);
+    expect(find.text('Last session'), findsNothing);
     final resting = tester.getTopLeft(find.text('Network storage')).dy;
     expect(resting, lessThan(shown - 50));
     expect(previous, moreOrLessEquals(resting, epsilon: 0.5));
@@ -450,6 +459,8 @@ void main() {
       // The menu gives up on its cover's colors.
       await tester.pump(const Duration(seconds: 6));
       expect(tester.takeException(), isNull);
+      // The menu's cover cannot be read here; let its colors time out.
+      await tester.pump(const Duration(seconds: 5));
     });
   }
 

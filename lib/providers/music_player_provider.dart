@@ -139,6 +139,13 @@ final playbackResumeProvider = FutureProvider<PlaybackResumePreview?>((
   // The music card offers songs only; stations, episodes and audiobook
   // files are continued from their own pages.
   if (preview != null && !preview.media.kind.isSong) return null;
+  // As the app opens, a queue left open since then goes back into the player
+  // first. Offered before that, this one would only flash by.
+  if (preview != null &&
+      await runtime.dependencies.sessionDatabase.hasPlaybackSession()) {
+    await runtime.restoreSettled;
+    if (runtime.handler?.mediaItem.value != null) return null;
+  }
   return resumePreviewForLibrary(
     preview,
     localLibraryEnabled: localLibraryEnabled,

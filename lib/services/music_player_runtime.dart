@@ -466,6 +466,7 @@ class MusicPlayerRuntime {
   void Function()? _unsubscribeSourceMetadata;
   Future<MusicPlayerHandler>? _initFuture;
   Future<void>? _restoreFuture;
+  final _restoreSettled = Completer<void>();
   final _handlers = StreamController<MusicPlayerHandler?>.broadcast(sync: true);
   final _mutedPlaybackEvents = StreamController<void>.broadcast();
   final _unplayableSongs = StreamController<UnplayableSong>.broadcast();
@@ -886,8 +887,21 @@ class MusicPlayerRuntime {
   }
 
   Future<void> restoreSession() {
-    if (_settings.playerMode != 'internal') return Future.value();
-    return _restoreFuture ??= restorePlaybackSession(this).then<void>((_) {});
+    if (_settings.playerMode != 'internal') {
+      _settleRestore();
+      return Future.value();
+    }
+    return _restoreFuture ??= restorePlaybackSession(
+      this,
+    ).then<void>((_) => _settleRestore());
+  }
+
+  /// Done once [restoreSession] has run: the queue left open is in the player
+  /// again, or cannot be.
+  Future<void> get restoreSettled => _restoreSettled.future;
+
+  void _settleRestore() {
+    if (!_restoreSettled.isCompleted) _restoreSettled.complete();
   }
 
   /// [MusicPlayerHandler.recoverRestoredArtwork] after [restoreSession].

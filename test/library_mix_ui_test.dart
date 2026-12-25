@@ -11,6 +11,7 @@ import 'package:mornye/providers/artist_picture_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_mixes_provider.dart';
+import 'package:mornye/providers/playing_pick_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
@@ -23,6 +24,7 @@ import 'package:mornye/widgets/album_detail_header.dart' show HeaderMoreButton;
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/home_stage/home_stage.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
 import 'package:mornye/widgets/library_radio_art.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
@@ -128,10 +130,10 @@ void main() {
           expect(find.text('Shortcuts', skipOffstage: false), findsNothing);
         } else {
           expect(
-            find.text(desktop ? 'Top Picks for You' : 'Mixes for you'),
+            find.descendant(of: find.byType(HomeStage), matching: title),
             findsOneWidget,
           );
-          expect(find.byType(LibraryMixCover), findsOneWidget);
+          expect(find.text('Mixes for you'), findsNothing);
           expect(find.byType(MornyeMixBanner), findsNothing);
         }
 
@@ -246,8 +248,8 @@ void main() {
   }
 
   for (final mornye in [false, true]) {
-    testWidgets('a station shows three artists in circles, its name and '
-        '"Radio Station", and opens as a mix (Mornye: $mornye)', (
+    testWidgets('a station shows its name and "Radio Station", on Mornye with '
+        'three artists in circles, and opens as a mix (Mornye: $mornye)', (
       tester,
     ) async {
       debugDesktopPlatformOverride = false;
@@ -276,27 +278,26 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Radio Station'), findsOneWidget);
-      expect(
-        find.byType(mornye ? MornyeRadioPick : LibraryRadioCover),
-        findsOneWidget,
-      );
+      expect(find.byType(mornye ? MornyeRadioPick : HomeStage), findsOneWidget);
       expect(find.byType(MornyeMixBanner), findsNothing);
       expect(find.byType(LibraryMixCover), findsNothing);
-      // The station's artist large, two similar artists smaller; the fourth
-      // has no circle.
-      Size circle(String artist) =>
-          tester.getSize(find.byKey(ValueKey('radio-artist-$artist')));
-      final large = circle('Nova Lane');
-      final small = circle('Echo Harbor');
-      expect(circle('Paper Comet'), small);
-      expect(
-        find.byKey(const ValueKey('radio-artist-Dusk Relay')),
-        findsNothing,
-      );
-      expect(large.width / small.width, closeTo(0.58 / 0.3, 0.01));
-      final art = tester.getSize(find.byType(LibraryRadioCircles));
-      expect(large.width / art.width, closeTo(0.58, 0.01));
-      expect(asked, containsAll(['Nova Lane', 'Echo Harbor', 'Paper Comet']));
+      if (mornye) {
+        // The station's artist large, two similar artists smaller; the
+        // fourth has no circle.
+        Size circle(String artist) =>
+            tester.getSize(find.byKey(ValueKey('radio-artist-$artist')));
+        final large = circle('Nova Lane');
+        final small = circle('Echo Harbor');
+        expect(circle('Paper Comet'), small);
+        expect(
+          find.byKey(const ValueKey('radio-artist-Dusk Relay')),
+          findsNothing,
+        );
+        expect(large.width / small.width, closeTo(0.58 / 0.3, 0.01));
+        final art = tester.getSize(find.byType(LibraryRadioCircles));
+        expect(large.width / art.width, closeTo(0.58, 0.01));
+        expect(asked, containsAll(['Nova Lane', 'Echo Harbor', 'Paper Comet']));
+      }
 
       await tester.tap(title);
       await tester.pump();
@@ -308,6 +309,45 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the mix that plays stays on the stage when a new day brings '
+      'others', (tester) async {
+    debugDesktopPlatformOverride = false;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var mixes = [_mix];
+    late ProviderContainer container;
+    await _pumpHome(
+      tester,
+      mornye: false,
+      mixesProvider: (ref) async => mixes,
+      onContainer: (value) => container = value,
+      overrides: [playingPickProvider.overrideWith(_PlayingPick.new)],
+    );
+    await tester.pump(const Duration(seconds: 1));
+    List<String> stage() => [
+      for (final pick in tester.widget<HomeStage>(find.byType(HomeStage)).picks)
+        pick.title,
+    ];
+    expect(stage(), ['Hip-Hop Mix']);
+
+    mixes = [_radio];
+    container.invalidate(libraryMixesProvider);
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(stage(), ['Hip-Hop Mix', 'Nova Lane & Similar Artists']);
+
+    // Another queue takes its place.
+    (container.read(playingPickProvider.notifier) as _PlayingPick).leave();
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(stage(), ['Nova Lane & Similar Artists']);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final mornye in [false, true]) {
     testWidgets('an emptied mix says so without Play (Mornye: $mornye)', (
@@ -433,11 +473,11 @@ void main() {
     await _pumpHome(tester, mornye: false, mixes: const []);
     // The refreshed Home shows its shortcuts as pills, without a heading.
     expect(find.text('Equalizer'), findsOneWidget);
-    expect(find.text('Mixes for you'), findsNothing);
+    expect(find.byType(HomeStage), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mixes arriving later open below the shortcuts', (tester) async {
+  testWidgets('mixes arriving later open above the shortcuts', (tester) async {
     late ProviderContainer container;
     await _pumpHome(
       tester,
@@ -445,25 +485,22 @@ void main() {
       mixesProvider: (ref) async => ref.watch(_arrivingMixes),
       onContainer: (value) => container = value,
     );
-    expect(find.text('Mixes for you'), findsNothing);
-    final shortcutsBottom = tester.getBottomLeft(find.text('Equalizer')).dy;
+    final stage = find.byType(HomeStage);
+    expect(stage, findsNothing);
+    double pillTop() => tester.getTopLeft(find.text('Equalizer')).dy;
+    final before = pillTop();
 
     container.read(_arrivingMixes.notifier).arrive([_mix]);
-    await tester.pump();
-    await tester.pump();
-    final title = find.text('Mixes for you', skipOffstage: false);
-    expect(title, findsOneWidget);
-    final section = find.ancestor(
-      of: title,
-      matching: find.byType(AnimatedSize),
-    );
-    final opening = tester.getSize(section.first).height;
+    for (var frame = 0; frame < 20 && stage.evaluate().isEmpty; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(stage, findsOneWidget);
+    // The stage opens its space rather than letting it jump in.
+    expect(pillTop() - before, lessThan(100));
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
-    final open = tester.getSize(section.first).height;
-    // Home's sections open the space rather than letting it jump in.
-    expect(opening, lessThan(open));
-    expect(tester.getTopLeft(title).dy, greaterThan(shortcutsBottom));
+    expect(pillTop() - before, greaterThan(200));
+    expect(tester.getRect(stage).bottom, lessThan(pillTop()));
     expect(tester.takeException(), isNull);
   });
 
@@ -622,6 +659,14 @@ Future<void> _pumpMix(
   );
   await tester.pump();
   await tester.pump();
+}
+
+/// Home plays from [_mix].
+class _PlayingPick extends PlayingPick {
+  @override
+  String? build() => 'mix:${_mix.mix.kind.name}:${_mix.mix.key}';
+
+  void leave() => state = null;
 }
 
 Future<void> _pumpHome(

@@ -287,8 +287,6 @@ class _HomePinShortcutTile extends ConsumerWidget {
         position,
         more: more?.call() ?? const [],
       ),
-      layout: layout,
-      position: (index: 0, count: 1),
     );
   }
 

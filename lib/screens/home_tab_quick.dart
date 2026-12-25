@@ -304,44 +304,61 @@ class _HomeQuickPlay extends ConsumerWidget {
     final single =
         textRoom <
         MediaQuery.textScalerOf(context).scale(_homePhoneQuickTextMinWidth);
-    Widget tile(int index) => _HomeQuickRowTile(
-      key: ValueKey('home-quick-play-${shown[index].id}'),
-      slot: _homeFirstQuickSlot(index),
-      song: shown[index],
+    return _grid(
+      context,
+      ref,
+      shown,
+      columns: single ? 1 : 2,
       extent: extent,
+      rest: single ? width - 2 * inset : tileWidth,
       showArtist: single,
-      onTap: () => _homePlayLibraryItems(context, ref, shown, index),
+      // The song on air leaves its neighbour the cover.
+      extra: (length) => length - extent,
     );
-    if (single) {
-      return Padding(
-        key: const ValueKey('home-quick-play-grid'),
-        padding: EdgeInsets.symmetric(horizontal: inset),
-        child: Column(
-          children: [
-            for (var index = 0; index < shown.length; index++) ...[
-              if (index > 0) SizedBox(height: tokens.gapSm),
-              tile(index),
-            ],
-          ],
-        ),
-      );
-    }
+  }
+
+  /// Rows of tiles; in each the song on air takes room from its neighbours.
+  Widget _grid(
+    BuildContext context,
+    WidgetRef ref,
+    List<UnifiedLibraryItem> shown, {
+    required int columns,
+    required double extent,
+    required double rest,
+    required bool showArtist,
+    required double Function(double length) extra,
+  }) {
+    final gap = context.tokens.gapSm;
+    final current = _homeCurrentSong(ref, shown);
     return Padding(
       key: const ValueKey('home-quick-play-grid'),
       padding: EdgeInsets.symmetric(horizontal: inset),
       child: Column(
         children: [
-          for (var row = 0; row < shown.length; row += 2) ...[
-            if (row > 0) SizedBox(height: tokens.gapSm),
-            Row(
+          for (var row = 0; row < shown.length; row += columns) ...[
+            if (row > 0) SizedBox(height: gap),
+            SharedRun(
+              axis: Axis.horizontal,
+              height: extent,
+              gap: gap,
+              grown: current >= row && current < row + columns
+                  ? current - row
+                  : null,
+              extra: extra,
               children: [
-                Expanded(child: tile(row)),
-                SizedBox(width: tokens.gapSm),
-                Expanded(
-                  child: row + 1 < shown.length
-                      ? tile(row + 1)
+                for (var index = row; index < row + columns; index++)
+                  index < shown.length
+                      ? _HomeQuickRowTile(
+                          key: ValueKey('home-quick-play-${shown[index].id}'),
+                          index: index,
+                          song: shown[index],
+                          extent: extent,
+                          rest: rest,
+                          showArtist: showArtist,
+                          onTap: () =>
+                              _homePlayLibraryItems(context, ref, shown, index),
+                        )
                       : const SizedBox.shrink(),
-                ),
               ],
             ),
           ],
@@ -364,44 +381,16 @@ class _HomeQuickPlay extends ConsumerWidget {
             .floor()
             .clamp(2, 4);
     final rows = math.min(3, _homeQuickSongCount ~/ columns);
-    final shown = songs.take(rows * columns).toList();
     final extent = _tileExtent(context);
-    return Padding(
-      key: const ValueKey('home-quick-play-grid'),
-      padding: EdgeInsets.symmetric(horizontal: inset),
-      child: Column(
-        children: [
-          for (var row = 0; row < shown.length; row += columns) ...[
-            if (row > 0) SizedBox(height: gap),
-            Row(
-              children: [
-                for (var column = 0; column < columns; column++) ...[
-                  if (column > 0) SizedBox(width: gap),
-                  Expanded(
-                    child: row + column < shown.length
-                        ? _HomeQuickRowTile(
-                            key: ValueKey(
-                              'home-quick-play-${shown[row + column].id}',
-                            ),
-                            slot: _homeFirstQuickSlot(row + column),
-                            song: shown[row + column],
-                            extent: extent,
-                            showArtist: true,
-                            onTap: () => _homePlayLibraryItems(
-                              context,
-                              ref,
-                              shown,
-                              row + column,
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ],
-      ),
+    return _grid(
+      context,
+      ref,
+      songs.take(rows * columns).toList(),
+      columns: columns,
+      extent: extent,
+      rest: (width - 2 * inset - gap * (columns - 1)) / columns,
+      showArtist: true,
+      extra: (length) => columns == 2 ? length - extent : length * 0.46,
     );
   }
 
@@ -416,104 +405,252 @@ class _HomeQuickPlay extends ConsumerWidget {
 }
 
 /// A refreshed Quick play tile: the cover flush with the start edge of a
-/// quiet fill, and the song's title beside it.
-class _HomeQuickRowTile extends StatelessWidget {
+/// quiet fill, and the song's title beside it. The song on air takes its
+/// cover's colours and shows how far it is; a tap pauses it.
+class _HomeQuickRowTile extends ConsumerWidget {
   const _HomeQuickRowTile({
     super.key,
-    required this.slot,
+    required this.index,
     required this.song,
     required this.extent,
+    required this.rest,
     required this.onTap,
     this.showArtist = false,
   });
 
-  /// The first Home's slot this tile is, null for none.
-  final int? slot;
+  final int index;
   final UnifiedLibraryItem song;
 
   /// The tile's height and the cover's side.
   final double extent;
+
+  /// The tile's width while no song of its row is on air.
+  final double rest;
   final VoidCallback onTap;
 
   /// Sets the title on one line over the artist, for a wider tile.
   final bool showArtist;
 
-  Widget title(BuildContext context, int lines) => Text(
-    song.trackName,
-    maxLines: lines,
-    overflow: TextOverflow.ellipsis,
-    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-      color: Theme.of(context).colorScheme.onSurface,
-      fontWeight: FontWeight.w600,
-    ),
-  );
-
-  Widget artist(BuildContext context) => Text(
-    song.artistName,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-  );
+  static const _playingRadius = 22.0;
 
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final tokens = context.tokens;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playback = ref.watch(
+      mediaItemPlaybackUiProvider((id: song.id, path: song.filePath)),
+    );
+    final current = playback.isCurrent;
+    final slot = _homeFirstQuickSlot(index);
+    // The cover stays one widget while the tile around it moves.
+    final cover = _homeFirstCover(
+      context,
+      slot: slot,
+      song: song,
+      radius: const BorderRadiusDirectional.horizontal(
+        start: Radius.circular(_homePhoneTileRadius),
+      ).resolve(Directionality.of(context)),
+      child: _homeLibraryCover(
+        song,
+        Theme.of(context).colorScheme,
+        extent,
+        (extent * MediaQuery.devicePixelRatioOf(context)).round(),
+      ),
+    );
     final tile = Semantics(
       button: true,
+      selected: current ? true : null,
       label: context.l10n.a11yOpenTrackByArtist(
         song.trackName,
         song.artistName,
       ),
+      onTapHint: current
+          ? playingTileHint(context, playing: playback.isPlaying)
+          : null,
       excludeSemantics: true,
-      child: ExpressivePressable(
-        color: colorScheme.surfaceContainerLow,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(_homePhoneTileRadius)),
-        ),
-        onTap: onTap,
-        child: SizedBox(
-          height: extent,
-          child: Row(
-            children: [
-              SizedBox.square(
-                dimension: extent,
-                child: _homeFirstCover(
-                  context,
-                  slot: slot,
-                  song: song,
-                  radius: const BorderRadiusDirectional.horizontal(
-                    start: Radius.circular(_homePhoneTileRadius),
-                  ).resolve(Directionality.of(context)),
-                  child: _homeLibraryCover(
-                    song,
-                    colorScheme,
-                    extent,
-                    (extent * MediaQuery.devicePixelRatioOf(context)).round(),
+      child: PlayingTile(
+        current: current,
+        cover: _homeCoverSource(song),
+        builder: (context, on) {
+          final scheme = Theme.of(context).colorScheme;
+          final along = on.clamp(0.0, 1.0);
+          final shape = RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(
+              ui.lerpDouble(_homePhoneTileRadius, _playingRadius, along)!,
+            ),
+          );
+          return ExpressivePressable(
+            shape: shape,
+            underlay: (shape, surface) => DecoratedBox(
+              decoration: ShapeDecoration(
+                color: Color.lerp(
+                  scheme.surfaceContainerLow,
+                  scheme.primaryContainer,
+                  along,
+                ),
+                shape: shape,
+              ),
+              child: ClipPath(
+                clipper: ShapeBorderClipper(shape: shape),
+                child: surface,
+              ),
+            ),
+            onTap: current
+                ? () => ref
+                      .read(musicPlayerControllerProvider)
+                      .togglePlayPause(playback.isPlaying)
+                : onTap,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                PositionedDirectional(
+                  start: 4 * along,
+                  width: extent,
+                  height: extent,
+                  child: PlayingTileCover(
+                    on: on,
+                    playing: playback.isPlaying,
+                    loading: playback.isLoading,
+                    side: extent * 0.82,
+                    child: KickedCover(
+                      index: index,
+                      turn: 0.5,
+                      swell: 0.45,
+                      child: cover,
+                    ),
                   ),
                 ),
-              ),
-              SizedBox(width: tokens.gapMd),
-              Expanded(
-                child: showArtist
-                    ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [title(context, 1), artist(context)],
-                      )
-                    : title(context, 2),
-              ),
-              SizedBox(width: tokens.gapMd),
-            ],
-          ),
-        ),
+                LayoutBuilder(
+                  builder: (context, tile) =>
+                      _words(context, on, tile.maxWidth, playback),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
     return HomeFirstTile(slot: slot, child: tile);
   }
+
+  /// The title, over the artist or over how far the song is. They fade while
+  /// the tile has no room for them.
+  Widget _words(
+    BuildContext context,
+    double on,
+    double width,
+    MediaPlaybackUi playback,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final along = on.clamp(0.0, 1.0);
+    final gap = context.tokens.gapMd;
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      color: Color.lerp(scheme.onSurface, scheme.onPrimaryContainer, along),
+      fontWeight: FontWeight.w600,
+    );
+    final restRoom = math.max(0.0, rest - extent - 2 * gap);
+    // A title of two lines goes to one as the tile grows, unseen halfway.
+    final wraps =
+        !showArtist &&
+        along > 0 &&
+        _homeTextWidth(context, song.trackName, style) > restRoom;
+    final early = along < 0.5;
+    final room = math.max(0.0, width - extent - 2 * gap - 4 * along);
+    final time = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onPrimaryContainer,
+      fontWeight: FontWeight.w600,
+    );
+    Widget shut(double open, Widget child) => ClipRect(
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        heightFactor: open,
+        child: Opacity(opacity: open, child: child),
+      ),
+    );
+    final words = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Opacity(
+          opacity: wraps ? (2 * along - 1).abs() : 1,
+          child: Text(
+            song.trackName,
+            maxLines: showArtist || !early ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+        if (showArtist && along < 1)
+          shut(
+            1 - along,
+            Text(
+              song.artistName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        if (along > 0)
+          shut(
+            along,
+            ProgressWave(
+              duration: _homeSongLength(song),
+              playing: playback.isPlaying,
+              color: scheme.onPrimaryContainer,
+            ),
+          ),
+      ],
+    );
+    return Stack(
+      children: [
+        PositionedDirectional(
+          start: extent + gap + 4 * along,
+          top: 0,
+          bottom: 0,
+          width: showArtist || !early ? room : restRoom,
+          child: Opacity(
+            opacity: ((width - extent - 34) / 50).clamp(0.0, 1.0),
+            child: Row(
+              children: [
+                Expanded(child: words),
+                if (along > 0)
+                  ClipRect(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      widthFactor: along,
+                      child: Opacity(
+                        opacity: along,
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(start: gap),
+                          child: PlayingClock(style: time),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
+
+/// Which of [songs] is on air, or -1.
+int _homeCurrentSong(WidgetRef ref, List<UnifiedLibraryItem> songs) =>
+    songs.indexWhere(
+      (song) => ref.watch(
+        mediaItemPlaybackUiProvider((
+          id: song.id,
+          path: song.filePath,
+        )).select((s) => s.isCurrent),
+      ),
+    );
+
+Duration _homeSongLength(UnifiedLibraryItem song) => Duration(
+  seconds: song.historyItem?.duration ?? song.localItem?.duration ?? 0,
+);
 
 /// One square of the Quick play grid: the cover with the song's title
 /// inside it, over a darkened lower edge.

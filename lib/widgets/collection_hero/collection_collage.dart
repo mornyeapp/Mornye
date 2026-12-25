@@ -88,8 +88,11 @@ class TrackCollage extends StatelessWidget {
         ])
           CollageCover(
             collageTrackKey(track),
-            (context, size) =>
-                _TrackCover(track: track, size: size, placeholder: placeholder),
+            (context, size) => CollageTrackCover(
+              track: track,
+              size: size,
+              placeholder: placeholder,
+            ),
             onTap: onPlay == null ? null : () => onPlay(track),
           ),
       ],
@@ -106,8 +109,10 @@ String? watchTrackCover(WidgetRef ref, Track track) {
       : ref.watch(localLibraryCoverProvider(request)).value;
 }
 
-class _TrackCover extends ConsumerWidget {
-  const _TrackCover({
+/// The cover of one song of a playlist, filling a square of [size].
+class CollageTrackCover extends ConsumerWidget {
+  const CollageTrackCover({
+    super.key,
     required this.track,
     required this.size,
     required this.placeholder,

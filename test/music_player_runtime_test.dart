@@ -482,6 +482,8 @@ class _SessionStore implements AppStateDatabase {
   @override
   Future<Map<String, dynamic>?> getPlaybackSession() async => null;
   @override
+  Future<bool> hasPlaybackSession() async => await getPlaybackSession() != null;
+  @override
   Future<void> savePlaybackSession({
     required Uint8List mediaJson,
     required int index,
@@ -2407,6 +2409,58 @@ void main() {
       );
     },
   );
+
+  test('Home offers no dismissed queue while the open one goes back into the '
+      'player', () async {
+    final directory = await Directory.systemTemp.createTemp('resume-flash-');
+    addTearDown(() => directory.delete(recursive: true));
+    final media = [
+      for (final id in ['dismissed', 'open'])
+        PlayableMedia(
+          id: id,
+          source: (await File(
+            '${directory.path}/$id.flac',
+          ).writeAsString('audio')).path,
+          title: id,
+          artist: 'Artist',
+        ).toJson(),
+    ];
+    final store = _ResumeSessionStore()
+      ..preview = {'media': media.first, 'positionMs': 23000}
+      ..active = {
+        'version': 2,
+        'media': [media.last],
+        'index': 0,
+        'positionMs': 5000,
+        'shuffle': false,
+        'repeat': 'none',
+      };
+    final runtime = _runtime(sessionDatabase: store, decks: []);
+    final container = ProviderContainer(
+      overrides: [
+        musicPlayerRuntimeProvider.overrideWithValue(runtime),
+        _localLibraryOn,
+      ],
+    );
+    addTearDown(container.dispose);
+    final offered = <String?>[];
+    container.listen(playbackResumeProvider, (_, state) {
+      offered.add(state.value?.media.id);
+    }, fireImmediately: true);
+    await pumpEventQueue();
+    await runtime.restoreSession();
+    await pumpEventQueue();
+    expect(runtime.handler?.mediaItem.value?.id, 'open');
+    expect(offered, everyElement(isNull));
+
+    // Dismissed in turn, it is offered at once.
+    await MusicPlayerController(runtime: runtime).dismiss();
+    await pumpEventQueue();
+    expect(
+      (await container.read(playbackResumeProvider.future))?.media.id,
+      'open',
+    );
+  });
 
   test(
     'switching to external stops playback and keeps the saved session',

@@ -1,0 +1,238 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:mornye/screens/onboarding/onboarding_motion.dart' show mix;
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart'
+    show SoftShape;
+
+/// Where a picture of the stage stands, measured from the stage's leading
+/// edge. [front] is 1 for the large picture, and between while it turns.
+typedef StagePlace = ({double start, double width, double front});
+
+/// How the stage divides its width: one large picture and the next ones in
+/// their order as strips, smaller the farther they are from it.
+@immutable
+class StageForm {
+  const StageForm._({
+    required this.height,
+    required this.strips,
+    required this.over,
+  });
+
+  factory StageForm.of(double width, {double textScale = 1}) {
+    final grown = textScale.clamp(1.0, maxTextScale) - 1;
+    final over = width < _besideMinWidth;
+    final strips = width < 340
+        ? const [48.0]
+        : width < 560
+        ? const [64.0]
+        : over
+        ? const [96.0, 64.0]
+        : width < 900
+        ? const [104.0, 68.0, 48.0]
+        : width < 1100
+        ? const [136.0, 96.0, 68.0, 50.0]
+        : [
+            for (final strip in const [176.0, 124.0, 90.0, 68.0, 52.0])
+              strip * (width / 1128).clamp(1.0, 1.4),
+          ];
+    return StageForm._(
+      height: 256 + grown * (over ? 60 : 110),
+      strips: strips,
+      over: over,
+    );
+  }
+
+  /// The words beside the picture need this much; under it they lie over it.
+  static const _besideMinWidth = 740.0;
+
+  static const gap = 8.0;
+  static const corner = 30.0;
+
+  /// How much wider a strip gets under the pointer.
+  static const reach = 30.0;
+
+  /// The largest text the pictures make room for.
+  static const maxTextScale = 1.6;
+
+  final double height;
+  final List<double> strips;
+
+  /// The words lie over the picture rather than beside it.
+  final bool over;
+
+  double get playRadius => over ? 44 : 46;
+
+  /// The middle of Play, from the large picture's trailing edge and from the
+  /// stage's top.
+  double get playInset => playRadius * 0.84;
+  double get playTop => height - playRadius * 0.8;
+
+  /// The width of the large picture among [count] in all.
+  double frontWidth(double width, int count) {
+    final shown = math.min(strips.length, count - 1);
+    var front = width - gap * shown;
+    for (final strip in strips.take(shown)) {
+      front -= strip;
+    }
+    return front;
+  }
+
+  /// The first and the last picture seen while [front] is the large one.
+  (int, int) window(int front, int count) {
+    final shown = math.min(strips.length + 1, count);
+    final first = math.min(front, count - shown);
+    return (first, first + shown - 1);
+  }
+
+  List<StagePlace> _at(int front, int count, double width, int hovered) {
+    final (first, last) = window(front, count);
+    // Nearest first, and what comes next before what was there.
+    final others = [
+      for (var i = first; i <= last; i++)
+        if (i != front) i,
+    ];
+    others.sort((a, b) {
+      final near = (a - front).abs().compareTo((b - front).abs());
+      return near != 0 ? near : b.compareTo(a);
+    });
+    final widths = <int, double>{
+      for (final (rank, i) in others.indexed) i: strips[rank],
+    };
+    if (widths.containsKey(hovered)) {
+      // The strips beside it give the room, so the large picture and Play
+      // stay where they are.
+      final giving = [
+        for (final i in others)
+          if (i != hovered && (i > front) == (hovered > front)) i,
+      ];
+      final room = giving.fold(0.0, (sum, i) => sum + widths[i]!);
+      for (final i in giving) {
+        widths[i] = widths[i]! * (1 - reach / room);
+      }
+      if (giving.isNotEmpty) widths[hovered] = widths[hovered]! + reach;
+    }
+    var room = width - gap * others.length;
+    for (final taken in widths.values) {
+      room -= taken;
+    }
+    widths[front] = room;
+    var start = 0.0;
+    return [
+      for (var i = 0; i < count; i++)
+        if (i < first)
+          (start: -gap, width: 0, front: 0)
+        else if (i > last)
+          (start: width + gap, width: 0, front: 0)
+        else
+          () {
+            final place = (
+              start: start,
+              width: widths[i]!,
+              front: i == front ? 1.0 : 0.0,
+            );
+            start += widths[i]! + gap;
+            return place;
+          }(),
+    ];
+  }
+
+  /// Every picture's place while [along] is in front: a whole number at
+  /// rest, and between two while a finger turns them.
+  List<StagePlace> places(
+    double along,
+    int count,
+    double width, {
+    int hovered = -1,
+  }) {
+    if (count == 0) return const [];
+    final from = along.floor().clamp(0, count - 1);
+    final to = math.min(from + 1, count - 1);
+    final share = along - from;
+    final here = _at(from, count, width, hovered);
+    if (share < 0.001 || from == to) return here;
+    final next = _at(to, count, width, hovered);
+    return [
+      for (var i = 0; i < count; i++)
+        (
+          start: mix(here[i].start, next[i].start, share),
+          width: mix(here[i].width, next[i].width, share),
+          front: mix(here[i].front, next[i].front, share),
+        ),
+    ];
+  }
+
+  /// The trailing edge of the large picture while [along] is in front.
+  double frontEnd(double along, int count, double width) {
+    double end(int front) {
+      final place = _at(front, count, width, -1)[front];
+      return place.start + place.width;
+    }
+
+    final from = along.floor().clamp(0, count - 1);
+    final to = math.min(from + 1, count - 1);
+    return mix(end(from), end(to), along - from);
+  }
+}
+
+/// Where the covers of a picture's songs stand, as parts of its size: the
+/// middle, the radius and the shape.
+const stagePieces = <({double x, double y, double radius, SoftShape shape})>[
+  (x: 0.37, y: 0.37, radius: 0.3, shape: SoftShape.cookie9),
+  (x: 0.81, y: 0.17, radius: 0.145, shape: SoftShape.clover),
+  (x: 0.83, y: 0.5, radius: 0.125, shape: SoftShape.cookie4),
+  (x: 0.13, y: 0.8, radius: 0.1, shape: SoftShape.cookie6),
+];
+
+/// A picture's outline: [rect] with round corners, its bottom right one
+/// making room for a button at [notch].
+Path stageOutline(Rect rect, double corner, Offset notch, double notchRadius) {
+  final round = math.min(corner, math.min(rect.width, rect.height) / 2);
+  final radius = Radius.circular(round);
+  final path = Path()
+    ..moveTo(rect.left + round, rect.top)
+    ..lineTo(rect.right - round, rect.top)
+    ..arcToPoint(Offset(rect.right, rect.top + round), radius: radius);
+  final dx = rect.right - notch.dx;
+  final dy = rect.bottom - notch.dy;
+  final size = notchRadius;
+  if (size > 6 && dx.abs() < size && dy.abs() < size) {
+    final top = notch.dy - math.sqrt(size * size - dx * dx);
+    final side = notch.dx - math.sqrt(size * size - dy * dy);
+    final ease = math.min(20.0, size * 0.4);
+    final from = math.atan2(top - notch.dy, dx);
+    final to = math.atan2(dy, side - notch.dx);
+    final slip = ease / size * 1.1;
+    final start = from - slip;
+    path
+      ..lineTo(rect.right, math.max(rect.top + round, top - ease))
+      ..quadraticBezierTo(
+        rect.right,
+        top,
+        notch.dx + size * math.cos(start),
+        notch.dy + size * math.sin(start),
+      )
+      ..arcTo(
+        Rect.fromCircle(center: notch, radius: size),
+        start,
+        to + slip - (to > 0 ? 2 * math.pi : 0) - start,
+        false,
+      )
+      ..quadraticBezierTo(
+        side,
+        rect.bottom,
+        math.max(rect.left + round, side - ease),
+        rect.bottom,
+      );
+  } else {
+    path
+      ..lineTo(rect.right, rect.bottom - round)
+      ..arcToPoint(Offset(rect.right - round, rect.bottom), radius: radius);
+  }
+  return path
+    ..lineTo(rect.left + round, rect.bottom)
+    ..arcToPoint(Offset(rect.left, rect.bottom - round), radius: radius)
+    ..lineTo(rect.left, rect.top + round)
+    ..arcToPoint(Offset(rect.left + round, rect.top), radius: radius)
+    ..close();
+}

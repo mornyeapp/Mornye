@@ -35,6 +35,7 @@ import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart'
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart'
     show SkipSecondsIcon, watchSkipSeconds;
+import 'package:mornye/widgets/progress_wave.dart';
 import 'package:mornye/widgets/spoken/spoken_now.dart';
 
 /// Corner of the player in a song row.
@@ -108,26 +109,6 @@ double rowPlayerHeight(BuildContext context, {bool spoken = false}) {
   );
 }
 
-/// The phases every copy of the card shares, so its cover and wave go on
-/// where the last copy left them.
-abstract final class _Turning {
-  static final turn = DecorativePhase(const Duration(seconds: 21));
-  static final wave = DecorativePhase(const Duration(milliseconds: 770));
-  static int _users = 0;
-
-  static void retain() {
-    if (_users++ > 0) return;
-    turn.start();
-    wave.start();
-  }
-
-  static void release() {
-    if (--_users > 0) return;
-    turn.stop();
-    wave.stop();
-  }
-}
-
 /// What the player shows in a song row: the song's cover in a turning soft
 /// shape, its title, how far it is, and pause. Toward [look] 1 the cover and
 /// title take their places in the floating mini player.
@@ -177,7 +158,7 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
   void _setTurns(bool turns) {
     if (_turns == turns) return;
     _turns = turns;
-    turns ? _Turning.retain() : _Turning.release();
+    turns ? PlayingPhase.retain() : PlayingPhase.release();
   }
 
   @override
@@ -239,7 +220,7 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
         Opacity(opacity: opacity, child: child);
     Widget cover = ClipPath(
       key: widget.coverKey,
-      clipper: _CoverClipper(look, _Turning.turn),
+      clipper: _CoverClipper(look, PlayingPhase.turn),
       child: PlayerArtwork(
         artUri: item.artUri?.toString(),
         colorScheme: scheme,
@@ -838,7 +819,7 @@ class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
   void _setTurns(bool turns) {
     if (_turns == turns) return;
     _turns = turns;
-    turns ? _Turning.retain() : _Turning.release();
+    turns ? PlayingPhase.retain() : PlayingPhase.release();
   }
 
   @override
@@ -966,7 +947,7 @@ class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
         child: SizedBox.square(
           dimension: TableRowPlayer._side,
           child: ClipPath(
-            clipper: _CoverClipper(0, _Turning.turn),
+            clipper: _CoverClipper(0, PlayingPhase.turn),
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -1240,9 +1221,9 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
       curve: Curves.easeInOut,
       builder: (context, swell, _) => CustomPaint(
         size: const Size(double.infinity, _waveHeight),
-        painter: _WavePainter(
+        painter: ProgressWavePainter(
           progress: _shown,
-          phase: _Turning.wave,
+          phase: PlayingPhase.wave,
           swell: swell,
           color: widget.color,
           textDirection: Directionality.of(context),
@@ -1300,80 +1281,4 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
     );
     return widget.pointer ? spoken : _gestures(child: spoken);
   }
-}
-
-class _WavePainter extends CustomPainter {
-  _WavePainter({
-    required this.progress,
-    required this.phase,
-    required this.swell,
-    required this.color,
-    required this.textDirection,
-  }) : super(repaint: Listenable.merge([progress, phase]));
-
-  final ValueNotifier<double> progress;
-  final DecorativePhase phase;
-
-  /// 0 for a straight line, as while paused, to 1 for the whole wave.
-  final double swell;
-  final Color color;
-  final TextDirection textDirection;
-
-  static const _stroke = 4.0;
-  static const _amplitude = 3.4;
-  static const _length = 20.0;
-
-  /// Over how much of either end the wave dies down.
-  static const _taper = 9.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (textDirection == TextDirection.rtl) {
-      canvas
-        ..translate(size.width, 0)
-        ..scale(-1, 1);
-    }
-    final y = size.height / 2;
-    const left = _stroke / 2;
-    final right = size.width - _stroke / 2;
-    if (right <= left) return;
-    final end = mix(left, right, progress.value.clamp(0.0, 1.0));
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = _stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    if (end + _stroke * 2 < right) {
-      canvas.drawLine(
-        Offset(end + _stroke * 2, y),
-        Offset(right, y),
-        paint..color = color.withValues(alpha: color.a * 0.3),
-      );
-    }
-    paint.color = color;
-    final height = _amplitude * swell;
-    if (height < 0.05) {
-      canvas.drawLine(Offset(left, y), Offset(end, y), paint);
-      return;
-    }
-    final path = Path()..moveTo(left, y);
-    for (var x = left; x < end; x += 1.5) {
-      final near = math.min(1.0, math.min(x - left, end - x) / _taper);
-      path.lineTo(
-        x,
-        y +
-            math.sin(((x - left) / _length - phase.value) * math.pi * 2) *
-                height *
-                near,
-      );
-    }
-    canvas.drawPath(path..lineTo(end, y), paint);
-  }
-
-  @override
-  bool shouldRepaint(_WavePainter oldDelegate) =>
-      swell != oldDelegate.swell ||
-      color != oldDelegate.color ||
-      progress != oldDelegate.progress ||
-      textDirection != oldDelegate.textDirection;
 }

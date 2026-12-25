@@ -1,0 +1,1551 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/screens/onboarding/onboarding_motion.dart';
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/home_stage/cover_kick.dart';
+import 'package:mornye/widgets/home_stage/page_fold.dart'
+    show FoldCover, FoldPart;
+import 'package:mornye/widgets/home_stage/stage_layout.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/rolling_line.dart';
+import 'package:mornye/widgets/progress_wave.dart';
+
+/// Artwork filling a square this large.
+typedef StageCover = Widget Function(BuildContext context, double side);
+
+/// Where a pick's song stands: the one on air, or a saved session's.
+@immutable
+class StageNow {
+  const StageNow({
+    required this.duration,
+    required this.playing,
+    this.song,
+    this.artist,
+    this.at,
+  });
+
+  /// The song on air, said in place of the pick's own details.
+  final String? song;
+  final String? artist;
+  final Duration duration;
+  final bool playing;
+
+  /// A place that stands still; null follows the player.
+  final Duration? at;
+}
+
+/// The picture Play is pressed on, for a cover that flies from it.
+typedef StageLift = ({GlobalKey source, double radius, StageCover cover});
+
+/// One picture of the stage: something to play.
+@immutable
+class StagePick {
+  const StagePick({
+    required this.id,
+    required this.title,
+    required this.details,
+    required this.covers,
+    required this.onOpen,
+    required this.onPlay,
+    this.tint,
+    this.heart = false,
+    this.loading = false,
+    this.now,
+    this.onMenu,
+  });
+
+  final String id;
+  final String title;
+  final String details;
+
+  /// One cover shown whole, or those of a few of its songs as soft shapes.
+  final List<StageCover> covers;
+
+  /// The cover it takes its colours from.
+  final String? tint;
+
+  /// Its shapes and Play are hearts.
+  final bool heart;
+  final bool loading;
+
+  /// Set while the player is on it.
+  final StageNow? now;
+  final VoidCallback onOpen;
+
+  /// Plays it, or pauses it while it plays.
+  final ValueChanged<StageLift> onPlay;
+
+  /// Opens its menu at a place on the screen, or at the picture itself.
+  final void Function(BuildContext context, Offset? position)? onMenu;
+
+  bool get playing => now?.playing ?? false;
+
+  /// Shows its one cover to the edges.
+  bool get whole => covers.length == 1 && !heart;
+}
+
+/// What Home offers first: one large picture with the next ones beside it as
+/// strips, and one Play for whichever is in front. A swipe, a click or an
+/// arrow key turns to another picture; Play stays where it is.
+class HomeStage extends StatefulWidget {
+  const HomeStage({super.key, required this.picks, this.onFront});
+
+  final List<StagePick> picks;
+
+  /// Another picture has settled in front.
+  final ValueChanged<StagePick>? onFront;
+
+  /// How tall the stage is on a page [width] wide, with what Play hangs out
+  /// of it.
+  static double heightFor(BuildContext context, double width) {
+    final form = StageForm.of(width, textScale: _textScaleOf(context));
+    return form.height + _hangOf(form);
+  }
+
+  static double _hangOf(StageForm form) => form.playRadius * 0.24;
+
+  static double _textScaleOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(16) / 16;
+
+  @override
+  State<HomeStage> createState() => _HomeStageState();
+}
+
+/// An angle that follows the shared turn only while its picture plays, and
+/// stays where it was otherwise.
+class _HeldTurn {
+  double _held = 0;
+  double? _since;
+
+  double get angle {
+    final since = _since;
+    final turned = since == null
+        ? _held
+        : _held + (PlayingPhase.turn.value - since) % 1;
+    return turned * math.pi * 2;
+  }
+
+  void follow(bool turns) {
+    if (turns == (_since != null)) return;
+    if (turns) {
+      _since = PlayingPhase.turn.value;
+    } else {
+      _held = angle / (math.pi * 2) % 1;
+      _since = null;
+    }
+  }
+}
+
+/// One picture on the stage, and how it moves.
+class _Slot {
+  _Slot(this.pick);
+
+  StagePick pick;
+
+  /// No longer among the picks: it closes where it stood.
+  bool gone = false;
+
+  final start = StageSpring(0, stiffness: 230, damping: 0.84);
+  final width = StageSpring(0, stiffness: 230, damping: 0.84);
+  final front = StageSpring(0, stiffness: 230, damping: 0.84);
+  final hover = StageSpring(0, stiffness: 420, damping: 0.9);
+  final press = StageSpring(0, stiffness: 420, damping: 0.75);
+  final turn = _HeldTurn();
+
+  /// The square a cover flies from.
+  final lift = GlobalKey();
+
+  Iterable<StageSpring> get springs => [start, width, front, hover, press];
+}
+
+class _Stage extends ChangeNotifier {
+  List<_Slot> slots = const [];
+  double width = 0;
+  late StageForm form;
+
+  /// The large picture's trailing edge, which Play hangs from.
+  final play = StageSpring(0, stiffness: 230, damping: 0.84);
+
+  /// How far the notch around Play is open.
+  final notch = StageSpring(1, stiffness: 320, damping: 0.8);
+  final shape = ShapeMorph(SoftShape.cookie9, stiffness: 260, damping: 0.62);
+  final playTurn = _HeldTurn();
+
+  Iterable<_Slot> get live => slots.where((slot) => !slot.gone);
+
+  double get frontWidth => form.frontWidth(width, live.length);
+
+  double get playX => play.value - form.playInset;
+
+  double get notchRadius => (form.playRadius + 8) * notch.value.clamp(0.0, 1.0);
+
+  void changed() => notifyListeners();
+}
+
+class _HomeStageState extends State<HomeStage>
+    with SingleTickerProviderStateMixin {
+  /// A flick this fast turns to the next picture by itself.
+  static const _flick = 1400.0;
+
+  /// How long a picture stands in front before the page follows it.
+  static const _settling = 0.28;
+
+  /// Where the page keeps the picture the person turned to, for a stage that
+  /// scrolls out of view and comes back.
+  static const _place = 'home-stage';
+
+  final _stage = _Stage();
+  late final Ticker _ticker = createTicker(_tick);
+  final _focus = FocusNode(debugLabel: 'HomeStage');
+  Duration _last = Duration.zero;
+
+  /// The id of the picture in front.
+  String? _front;
+
+  /// The person has turned to it; until then the first pick leads.
+  bool _turned = false;
+
+  /// The place a finger holds the stage at, between two pictures.
+  double? _drag;
+  int _dragFrom = 0;
+
+  /// The pictures have caught up with the finger.
+  bool _caught = false;
+  String? _hovered;
+  bool _ringed = false;
+  double _since = 0;
+  String? _told;
+  double _wheel = 0;
+  Duration _wheelAt = Duration.zero;
+
+  /// The pictures built: the ones seen and those next to them.
+  List<_Slot> _built = const [];
+  bool _moving = false;
+
+  double get _direction =>
+      Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+
+  List<_Slot> get _live => _stage.live.toList();
+
+  int _indexOfFront(List<_Slot> live) =>
+      math.max(0, live.indexWhere((slot) => slot.pick.id == _front));
+
+  /// The picture Play plays: the one nearest to the front.
+  _Slot? get _nearest {
+    final live = _live;
+    if (live.isEmpty) return null;
+    final at = _drag?.round() ?? _indexOfFront(live);
+    return live[at.clamp(0, live.length - 1)];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final left = PageStorage.maybeOf(
+      context,
+    )?.readState(context, identifier: _place);
+    if (widget.picks.any((pick) => pick.id == left)) {
+      _front = left as String;
+      _turned = true;
+    }
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(HomeStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.picks, widget.picks)) return;
+    final before = [for (final slot in _live) slot.pick.id];
+    _sync();
+    if (!listEquals(before, [for (final slot in _live) slot.pick.id])) {
+      _drag = null;
+      _aim();
+      _run();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _follow();
+  }
+
+  /// Takes the picks over into slots. A picture that stays keeps its motion.
+  void _sync() {
+    final slots = _stage.slots;
+    final had = {for (final slot in slots) slot.pick.id: slot};
+    final live = _live;
+    final at = _indexOfFront(live);
+    final next = <_Slot>[
+      for (final pick in widget.picks)
+        (had.remove(pick.id) ?? _Slot(pick))
+          ..pick = pick
+          ..gone = false,
+    ];
+    for (final (index, slot) in slots.indexed) {
+      if (!had.containsKey(slot.pick.id) || slot.width.value < 1) continue;
+      next.insert(math.min(index, next.length), slot..gone = true);
+    }
+    _stage.slots = next;
+    for (var i = 1; i < next.length; i++) {
+      if (slots.contains(next[i])) continue;
+      // A new one opens beside the one before it.
+      final before = next[i - 1];
+      next[i].start.jump(before.start.value + before.width.value);
+    }
+    if (widget.picks.isEmpty) return;
+    final stays = widget.picks.any((pick) => pick.id == _front);
+    if (!_turned) {
+      _front = widget.picks.first.id;
+    } else if (!stays) {
+      _front = widget.picks[math.min(at, widget.picks.length - 1)].id;
+    }
+    _since = 0;
+  }
+
+  /// Turns the shapes of what plays.
+  void _follow() {
+    final still =
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled;
+    var moves = false;
+    for (final slot in _stage.slots) {
+      final turns = slot.pick.playing && !still;
+      slot.turn.follow(turns);
+      moves |= turns;
+    }
+    _stage.playTurn.follow((_nearest?.pick.playing ?? false) && !still);
+    _move(moves);
+  }
+
+  void _move(bool moves) {
+    if (_moving == moves) return;
+    _moving = moves;
+    moves ? PlayingPhase.retain() : PlayingPhase.release();
+  }
+
+  void _aim({bool snap = false}) {
+    final live = _live;
+    if (live.isEmpty || _stage.width <= 0) return;
+    final form = _stage.form;
+    final drag = _drag;
+    final along = drag ?? _indexOfFront(live).toDouble();
+    final places = form.places(
+      along,
+      live.length,
+      _stage.width,
+      hovered: drag == null
+          ? live.indexWhere((slot) => slot.pick.id == _hovered)
+          : -1,
+    );
+    var next = _stage.width;
+    for (var i = _stage.slots.length - 1, j = live.length - 1; i >= 0; i--) {
+      final slot = _stage.slots[i];
+      if (slot.gone) {
+        slot
+          ..start.target = next
+          ..width.target = 0
+          ..front.target = 0;
+        continue;
+      }
+      final place = places[j--];
+      next = place.start;
+      slot
+        ..start.target = place.start
+        ..width.target = place.width
+        ..front.target = place.front;
+    }
+    for (final slot in _stage.slots) {
+      final lit = slot.pick.id == _hovered || (_ringed && slot == _nearest);
+      slot.hover.target = lit ? 1 : 0;
+      if (snap || _caught) {
+        for (final spring in [slot.start, slot.width, slot.front]) {
+          spring.jump(spring.target);
+        }
+      }
+    }
+    _stage.play.target = form.frontEnd(along, live.length, _stage.width);
+    if (snap || _caught) _stage.play.jump(_stage.play.target);
+    _stage.notch.target = drag == null
+        ? 1
+        : 1 - math.min(1, (along - along.roundToDouble()).abs() * 5);
+    if (snap) _stage.notch.jump(_stage.notch.target);
+    _stage.shape.to(_nearest!.pick.heart ? SoftShape.heart : SoftShape.cookie9);
+    if (snap) _stage.shape.step(double.infinity);
+  }
+
+  void _tick(Duration elapsed) {
+    final seconds = (elapsed - _last).inMicroseconds / 1e6;
+    _last = elapsed;
+    _step(seconds.clamp(0, 0.05) / MotionPace.timeScale);
+  }
+
+  void _step(double seconds) {
+    var rests = true;
+    final drags = _drag != null;
+    for (final slot in _stage.slots) {
+      if (drags && !_caught) {
+        // The pictures reach the finger in a few frames, from wherever a
+        // turn it caught had them.
+        final share = 1 - math.exp(-28 * seconds);
+        for (final spring in [slot.start, slot.width, slot.front]) {
+          final to = spring.target;
+          spring
+            ..value = mix(spring.value, to, share)
+            ..velocity = 0;
+          if ((spring.value - to).abs() > 0.4) rests = false;
+        }
+      } else {
+        slot
+          ..start.step(seconds)
+          ..width.step(seconds)
+          ..front.step(seconds);
+        rests &=
+            slot.start.isResting &&
+            slot.width.isResting &&
+            slot.front.isResting;
+      }
+      slot
+        ..hover.step(seconds)
+        ..press.step(seconds);
+      rests &= slot.hover.isResting && slot.press.isResting;
+    }
+    if (drags && rests) _caught = true;
+    _stage.play.step(seconds);
+    _stage.notch.step(seconds);
+    _stage.shape.step(seconds);
+    rests &=
+        _stage.play.isResting &&
+        _stage.notch.isResting &&
+        _stage.shape.isResting;
+    _stage.slots = [
+      for (final slot in _stage.slots)
+        if (!slot.gone || slot.width.value > 0.5) slot,
+    ];
+    _since += seconds;
+    if (!drags && _since > _settling) _tell();
+    if (!listEquals(_window(), _built)) setState(() {});
+    _stage.changed();
+    if (rests && (drags || _told == _front)) _ticker.stop();
+  }
+
+  void _run() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _step(double.infinity);
+    } else if (!_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _tell() {
+    if (_told == _front) return;
+    _told = _front;
+    final pick = widget.picks.where((pick) => pick.id == _front).firstOrNull;
+    if (pick != null) widget.onFront?.call(pick);
+  }
+
+  List<_Slot> _window() {
+    final live = _live;
+    if (live.isEmpty || _stage.width <= 0) return _stage.slots;
+    final along = _drag ?? _indexOfFront(live).toDouble();
+    final (first, _) = _stage.form.window(along.floor(), live.length);
+    final (_, last) = _stage.form.window(
+      math.min(along.ceil(), live.length - 1),
+      live.length,
+    );
+    final near = {
+      for (var i = first - 1; i <= last + 1; i++)
+        if (i >= 0 && i < live.length) live[i],
+    };
+    return [
+      for (final slot in _stage.slots)
+        if (slot.gone || slot.width.value > 0.5 || near.contains(slot)) slot,
+    ];
+  }
+
+  void _tock() {
+    if (!isDesktopPlatform) HapticFeedback.selectionClick();
+  }
+
+  void _turnTo(String id) {
+    if (id == _front && _drag == null) return;
+    if (id != _front) {
+      _stage.notch.value = 0.2;
+      _tock();
+    }
+    _drag = null;
+    _caught = false;
+    _since = 0;
+    setState(() => _front = id);
+    _stay(id);
+    _follow();
+    _aim();
+    _run();
+  }
+
+  /// Keeps [id] in front, whatever picks come before it later.
+  void _stay(String id) {
+    _turned = true;
+    PageStorage.maybeOf(context)?.writeState(context, id, identifier: _place);
+  }
+
+  void _turnBy(int step) {
+    final live = _live;
+    final to = _indexOfFront(live) + step;
+    if (to >= 0 && to < live.length) _turnTo(live[to].pick.id);
+  }
+
+  double get _perPicture => math.min(_stage.frontWidth + StageForm.gap, 430);
+
+  void _dragStart(DragStartDetails details) {
+    final live = _live;
+    if (live.length < 2) return;
+    _dragFrom = _indexOfFront(live);
+    _caught = false;
+    setState(() => _drag = _dragFrom.toDouble());
+  }
+
+  void _dragUpdate(DragUpdateDetails details) {
+    final drag = _drag;
+    if (drag == null) return;
+    final was = _nearest;
+    _drag = (drag - details.delta.dx * _direction / _perPicture).clamp(
+      0.0,
+      _live.length - 1.0,
+    );
+    if (_nearest != was) {
+      _tock();
+      _follow();
+      setState(() {});
+    }
+    _aim();
+    _run();
+  }
+
+  void _dragEnd(double velocity) {
+    final drag = _drag;
+    if (drag == null) return;
+    final live = _live;
+    final thrown = (velocity * _direction / _flick).clamp(-0.75, 0.75);
+    final to = (drag - thrown)
+        .round()
+        .clamp(_dragFrom - 1, _dragFrom + 1)
+        .clamp(0, live.length - 1);
+    _turnTo(live[to].pick.id);
+  }
+
+  void _onSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final delta = event.scrollDelta;
+    if (_live.length < 2 || delta.dx.abs() <= delta.dy.abs()) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (event.timeStamp - _wheelAt < const Duration(milliseconds: 320)) {
+        return;
+      }
+      _wheel += delta.dx * _direction;
+      if (_wheel.abs() < 24) return;
+      _wheelAt = event.timeStamp;
+      _turnBy(_wheel.sign.toInt());
+      _wheel = 0;
+    });
+  }
+
+  void _hover(String id, bool on) {
+    final to = on
+        ? id
+        : _hovered == id
+        ? null
+        : _hovered;
+    if (to == _hovered) return;
+    _hovered = to;
+    _aim();
+    _run();
+  }
+
+  void _press(_Slot slot, bool pressed) {
+    if (!pressed && slot.press.value < 0.6 && slot.press.target == 1) {
+      slot.press.value = 0.6;
+    }
+    slot.press.target = pressed ? 1 : 0;
+    _run();
+  }
+
+  void _play(_Slot slot) {
+    if (slot.pick.id == _front) _stay(slot.pick.id);
+    slot.pick.onPlay((
+      source: slot.lift,
+      radius: slot.pick.whole ? StageForm.corner : _stage.form.height * 0.3,
+      cover: slot.pick.covers.first,
+    ));
+  }
+
+  @override
+  void dispose() {
+    _move(false);
+    _ticker.dispose();
+    _focus.dispose();
+    _stage.dispose();
+    super.dispose();
+  }
+
+  /// What shows of a picture as large as [size], without the words a wide one
+  /// has under or beside its cover.
+  FoldPart _coverOf(_Slot slot, Size size) {
+    final width = slot.width.value.clamp(0.0, size.width);
+    var whole = Rect.fromLTWH(0, 0, width, size.height);
+    var heart = whole;
+    if (width > size.height * 0.6) {
+      final over = _stage.form.over;
+      final side = math.min(width, size.height * (over ? 0.62 : 1));
+      heart = Rect.fromLTWH(over ? (width - side) / 2 : 0, 0, side, side);
+      // Play, which hangs out of the front one, goes along with it.
+      whole = Rect.fromLTRB(0, 0, width + 6, size.height + 14);
+    }
+    Rect placed(Rect part) => _direction > 0
+        ? part
+        : Rect.fromLTRB(
+            size.width - part.right,
+            part.top,
+            size.width - part.left,
+            part.bottom,
+          );
+    return (whole: placed(whole), heart: placed(heart));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_live.isEmpty) return const SizedBox.shrink();
+    _follow();
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: StageForm.maxTextScale,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final form = StageForm.of(
+            width,
+            textScale: HomeStage._textScaleOf(context),
+          );
+          if (width != _stage.width ||
+              form.height != _stage.form.height ||
+              _told == null) {
+            _stage
+              ..width = width
+              ..form = form;
+            _aim(snap: true);
+          }
+          if (_told != _front && !_ticker.isActive) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_ticker.isActive && _drag == null) _tell();
+            });
+          }
+          _built = _window();
+          return _surface(context, form);
+        },
+      ),
+    );
+  }
+
+  Widget _surface(BuildContext context, StageForm form) {
+    final l10n = context.l10n;
+    final kick = CoverKick.maybeOf(context);
+    final front = _nearest!;
+    final pick = front.pick;
+    return SizedBox(
+      height: form.height + HomeStage._hangOf(form),
+      child: Listener(
+        onPointerSignal: _onSignal,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // A computer's pointer clicks; its touch screen and trackpad swipe.
+          supportedDevices: isDesktopPlatform
+              ? const {
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.stylus,
+                  PointerDeviceKind.trackpad,
+                }
+              : null,
+          onHorizontalDragStart: _dragStart,
+          onHorizontalDragUpdate: _dragUpdate,
+          onHorizontalDragEnd: (details) =>
+              _dragEnd(details.primaryVelocity ?? 0),
+          onHorizontalDragCancel: () => _dragEnd(0),
+          child: FocusableActionDetector(
+            focusNode: _focus,
+            onShowFocusHighlight: (ringed) {
+              setState(() => _ringed = ringed);
+              _aim();
+              _run();
+            },
+            shortcuts: const {
+              SingleActivator(LogicalKeyboardKey.arrowRight): _TurnIntent(1),
+              SingleActivator(LogicalKeyboardKey.arrowLeft): _TurnIntent(-1),
+            },
+            actions: {
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) => pick.onOpen(),
+              ),
+              _TurnIntent: CallbackAction<_TurnIntent>(
+                onInvoke: (intent) => _turnBy(intent.step * _direction.toInt()),
+              ),
+            },
+            // Pictures come and go at the sides. Play hangs out below, and at
+            // the side of a last picture.
+            child: ClipRect(
+              clipper: SidesClipper(
+                sides: form.playRadius - form.playInset + 1,
+              ),
+              child: Flow(
+                clipBehavior: Clip.none,
+                delegate: _StageFlow(
+                  stage: _stage,
+                  slots: _built,
+                  direction: _direction,
+                ),
+                children: [
+                  for (final slot in _built)
+                    FoldCover(
+                      key: ValueKey(slot.pick.id),
+                      part: (size) => _coverOf(slot, size),
+                      child: _Picture(
+                        slot: slot,
+                        stage: _stage,
+                        kick: kick,
+                        ringed: _ringed && slot == front,
+                        seen: slot.width.target > 1,
+                        onTap: () => slot == front
+                            ? slot.pick.onOpen()
+                            : _turnTo(slot.pick.id),
+                        onHover: isDesktopPlatform
+                            ? (on) => _hover(slot.pick.id, on)
+                            : null,
+                        onPress: (pressed) => _press(slot, pressed),
+                      ),
+                    ),
+                  _StagePlay(
+                    stage: _stage,
+                    label: pick.playing ? l10n.actionPause : l10n.tooltipPlay,
+                    of: pick.title,
+                    playing: pick.playing,
+                    loading: pick.loading,
+                    turns: _moving && pick.playing,
+                    onPressed: pick.loading ? null : () => _play(front),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TurnIntent extends Intent {
+  const _TurnIntent(this.step);
+
+  /// One to the right, or to the left.
+  final int step;
+}
+
+class _StageFlow extends FlowDelegate {
+  _StageFlow({
+    required this.stage,
+    required this.slots,
+    required this.direction,
+  }) : super(repaint: stage);
+
+  final _Stage stage;
+  final List<_Slot> slots;
+  final double direction;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      BoxConstraints.tight(
+        i < slots.length
+            ? Size(stage.frontWidth, stage.form.height)
+            : Size.square(stage.form.playRadius * 2),
+      );
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final page = context.size.width;
+    final height = stage.form.height;
+    for (final (i, slot) in slots.indexed) {
+      final width = slot.width.value;
+      if (width < 1) continue;
+      final box = context.getChildSize(i)!.width;
+      final start = slot.start.value;
+      final x = direction > 0 ? start : page - start - box;
+      final middle = direction > 0 ? width / 2 : box - width / 2;
+      final scale = 1 - 0.014 * slot.press.value;
+      context.paintChild(
+        i,
+        transform: Matrix4.identity()
+          ..translateByDouble(x + middle, height / 2, 0, 1)
+          ..scaleByDouble(scale, scale, 1, 1)
+          ..translateByDouble(-middle, -height / 2, 0, 1),
+      );
+    }
+    final radius = stage.form.playRadius;
+    final scale = mix(0.84, 1, stage.notch.value.clamp(0.0, 1.2));
+    final x = direction > 0 ? stage.playX : page - stage.playX;
+    context.paintChild(
+      slots.length,
+      transform: Matrix4.identity()
+        ..translateByDouble(x, stage.form.playTop, 0, 1)
+        ..scaleByDouble(scale, scale, 1, 1)
+        ..translateByDouble(-radius, -radius, 0, 1),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_StageFlow oldDelegate) => true;
+
+  @override
+  bool shouldRelayout(_StageFlow oldDelegate) => true;
+}
+
+/// Mirrors [path] in a box this wide for a page read from the right.
+Path _facing(Path path, double width, bool mirrored) => mirrored
+    ? path.transform(
+        (Matrix4.translationValues(
+          width,
+          0,
+          0,
+        )..scaleByDouble(-1, 1, 1, 1)).storage,
+      )
+    : path;
+
+Path _outlineOf(_Stage stage, _Slot slot, double box, bool mirrored) {
+  final form = stage.form;
+  final path = stageOutline(
+    Rect.fromLTWH(0, 0, math.max(0, slot.width.value), form.height),
+    StageForm.corner,
+    Offset(stage.playX - slot.start.value, form.playTop),
+    stage.notchRadius * slot.front.value.clamp(0.0, 1.0),
+  );
+  return _facing(path, box, mirrored);
+}
+
+class _PictureClipper extends CustomClipper<Path> {
+  _PictureClipper({
+    required this.stage,
+    required this.slot,
+    required this.mirrored,
+  }) : super(reclip: stage);
+
+  final _Stage stage;
+  final _Slot slot;
+  final bool mirrored;
+
+  @override
+  Path getClip(Size size) => _outlineOf(stage, slot, size.width, mirrored);
+
+  @override
+  bool shouldReclip(_PictureClipper oldClipper) => true;
+}
+
+/// The mark of the keyboard on the picture in front.
+class _RingPainter extends CustomPainter {
+  _RingPainter({
+    required this.stage,
+    required this.slot,
+    required this.color,
+    required this.mirrored,
+  }) : super(repaint: stage);
+
+  final _Stage stage;
+  final _Slot slot;
+  final Color color;
+  final bool mirrored;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawPath(
+    _outlineOf(stage, slot, size.width, mirrored),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_RingPainter oldDelegate) => true;
+}
+
+class _Picture extends StatelessWidget {
+  const _Picture({
+    required this.slot,
+    required this.stage,
+    required this.kick,
+    required this.ringed,
+    required this.seen,
+    required this.onTap,
+    required this.onHover,
+    required this.onPress,
+  });
+
+  final _Slot slot;
+  final _Stage stage;
+  final CoverKick? kick;
+  final bool ringed;
+  final bool seen;
+  final VoidCallback onTap;
+  final ValueChanged<bool>? onHover;
+  final ValueChanged<bool> onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final pick = slot.pick;
+    final menu = pick.onMenu;
+    final mirrored = Directionality.of(context) == TextDirection.rtl;
+    final now = pick.now;
+    final details = now?.song == null
+        ? pick.details
+        : [now!.song!, ?now.artist].join(', ');
+    Widget picture = PlayerArtworkTheme(
+      artUri: pick.tint,
+      animates: false,
+      child: _PictureFace(
+        slot: slot,
+        stage: stage,
+        kick: kick,
+        ringed: ringed,
+        details: details,
+      ),
+    );
+    if (onHover case final onHover?) {
+      picture = MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => onHover(true),
+        onExit: (_) => onHover(false),
+        child: picture,
+      );
+    }
+    return ExcludeSemantics(
+      excluding: !seen,
+      child: Semantics(
+        container: true,
+        button: true,
+        label: pick.title,
+        value: details,
+        onTap: pick.onOpen,
+        onLongPress: menu == null ? null : () => menu(context, null),
+        excludeSemantics: true,
+        child: ClipPath(
+          clipper: _PictureClipper(
+            stage: stage,
+            slot: slot,
+            mirrored: mirrored,
+          ),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            onTapDown: (_) => onPress(true),
+            onTapUp: (_) => onPress(false),
+            onTapCancel: () => onPress(false),
+            onLongPress: menu == null || isDesktopPlatform
+                ? null
+                : () => menu(context, null),
+            onSecondaryTapUp: menu == null
+                ? null
+                : (details) => menu(context, details.globalPosition),
+            child: picture,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the shapes of a picture stand on: a little quieter than a cover's
+/// container. The two containers of a black and white cover are light and
+/// dark, and their middle leaves no text legible.
+@visibleForTesting
+Color stageField(ColorScheme scheme) {
+  final quiet = scheme.secondaryContainer;
+  final full = scheme.primaryContainer;
+  return ThemeData.estimateBrightnessForColor(quiet) ==
+          ThemeData.estimateBrightnessForColor(full)
+      ? Color.lerp(quiet, full, 0.5)!
+      : quiet;
+}
+
+class _PictureFace extends StatelessWidget {
+  const _PictureFace({
+    required this.slot,
+    required this.stage,
+    required this.kick,
+    required this.ringed,
+    required this.details,
+  });
+
+  final _Slot slot;
+  final _Stage stage;
+  final CoverKick? kick;
+  final bool ringed;
+  final String details;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final pick = slot.pick;
+    final form = stage.form;
+    final whole = pick.whole;
+    final mirrored = Directionality.of(context) == TextDirection.rtl;
+    final field = whole ? scheme.primaryContainer : stageField(scheme);
+    final sides = _sides(
+      form,
+      stage.frontWidth,
+      whole ? 0 : pick.covers.length,
+    );
+    final face = ColoredBox(
+      color: field,
+      child: Flow(
+        clipBehavior: Clip.none,
+        delegate: _PictureFlow(
+          slot: slot,
+          stage: stage,
+          sides: sides,
+          mirrored: mirrored,
+          kick: kick,
+        ),
+        children: [
+          for (final (index, side) in sides.indexed)
+            whole
+                ? pick.covers.first(context, side)
+                : ClipPath(
+                    clipper: _PieceClipper(
+                      index: index,
+                      turn: slot.turn,
+                      turns: pick.playing,
+                      heart: pick.heart,
+                      kick: kick,
+                    ),
+                    child: pick.covers[index](context, side),
+                  ),
+          SizedBox(key: slot.lift),
+          if (form.over) _Shade(field: field),
+          _Words(pick: pick, details: details, whole: whole, form: form),
+        ],
+      ),
+    );
+    if (!ringed) return face;
+    return CustomPaint(
+      foregroundPainter: _RingPainter(
+        stage: stage,
+        slot: slot,
+        color: scheme.primary,
+        mirrored: mirrored,
+      ),
+      child: face,
+    );
+  }
+}
+
+/// How wide the whole picture is taken for its pieces or its one cover.
+double _reach(StageForm form, double width, bool whole) {
+  final height = form.height;
+  if (!form.over) return height;
+  final reach = math.max(width, height);
+  return whole ? reach : math.min(reach, height * 1.2);
+}
+
+/// The sides the covers of a picture are laid out at, the largest they get:
+/// those of its [pieces], or its one whole cover with none.
+List<double> _sides(StageForm form, double frontWidth, int pieces) {
+  final reach = _reach(form, frontWidth, pieces == 0);
+  if (pieces == 0) return [reach];
+  // A phone has no room for the last piece beside its words.
+  final count = math.min(pieces, form.over ? 3 : 4);
+  return [
+    for (var i = 0; i < count; i++)
+      stagePieces[i].radius * reach * 2 * (i == 0 ? 1.18 : 1.05),
+  ];
+}
+
+class _PictureFlow extends FlowDelegate {
+  _PictureFlow({
+    required this.slot,
+    required this.stage,
+    required this.sides,
+    required this.mirrored,
+    required this.kick,
+  }) : super(repaint: Listenable.merge([stage, kick]));
+
+  final _Slot slot;
+  final _Stage stage;
+  final List<double> sides;
+  final bool mirrored;
+  final CoverKick? kick;
+
+  bool get _whole => slot.pick.whole;
+
+  int get _lift => sides.length;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) {
+    final form = stage.form;
+    final front = stage.frontWidth;
+    if (i < sides.length) return BoxConstraints.tight(Size.square(sides[i]));
+    if (i == _lift) return BoxConstraints.tight(Size.square(form.height));
+    if (!form.over) {
+      return BoxConstraints.tight(
+        Size(math.max(0, front - form.height - 52), form.height),
+      );
+    }
+    return BoxConstraints.tight(Size(front, form.height));
+  }
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final form = stage.form;
+    final box = context.size.width;
+    final height = form.height;
+    final width = slot.width.value;
+    final front = slot.front.value.clamp(0.0, 1.0);
+    final hover = slot.hover.value * (1 - front);
+
+    void put(int i, double x, double y, double side, {double opacity = 1}) {
+      final laid = context.getChildSize(i)!;
+      final scale = side / laid.width;
+      context.paintChild(
+        i,
+        opacity: opacity,
+        transform: Matrix4.identity()
+          ..translateByDouble(mirrored ? box - x - side : x, y, 0, 1)
+          ..scaleByDouble(scale, scale, 1, 1),
+      );
+    }
+
+    final reach = _reach(form, width, _whole);
+    if (_whole) {
+      final side = reach * (1 + 0.035 * hover);
+      final middle = width < reach ? width / 2 : reach / 2;
+      put(0, middle - side / 2, (height - side) / 2, side);
+      put(_lift, middle - height / 2, 0, height);
+    } else {
+      final open = smooth(
+        segment(width, 60, form.over ? height * 1.17 : height),
+      );
+      // Beside the words the pieces keep to the square before them.
+      final across = form.over ? math.max(width, reach) : reach;
+      final main = stagePieces.first;
+      final lead = mix(width / 2 - main.x * across, 0, open);
+      final shown = smooth(segment(width, reach * 0.72, reach * 1.02));
+      final drop = form.over ? 0.0 : 0.078;
+      for (var i = sides.length - 1; i >= 0; i--) {
+        final piece = stagePieces[i];
+        final grown = i > 0
+            ? shown
+            : form.over
+            ? mix(1.12, 1, open)
+            : 1.12;
+        final radius =
+            piece.radius *
+            reach *
+            grown *
+            (1 + 0.05 * hover + 0.12 * (kick?.of(i).abs() ?? 0));
+        if (radius < 1) continue;
+        final x = lead + piece.x * across;
+        final y =
+            (height - reach) / 2 + (piece.y + (i == 0 ? 0 : drop)) * reach;
+        put(i, x - radius, y - radius, radius * 2);
+      }
+      final radius = main.radius * reach;
+      put(
+        _lift,
+        lead + main.x * across - radius,
+        (height - reach) / 2 + main.y * reach - radius,
+        radius * 2,
+      );
+    }
+    final said = smooth(segment(front, 0.55, 1));
+    if (said < 0.01) return;
+    if (form.over) {
+      put(_lift + 1, 0, 0, box, opacity: said);
+      put(_lift + 2, 0, 0, box, opacity: said);
+    } else {
+      final words = context.getChildSize(_lift + 1)!.width;
+      if (words > 0) put(_lift + 1, height + 30, 0, words, opacity: said);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PictureFlow oldDelegate) => true;
+
+  @override
+  bool shouldRelayout(_PictureFlow oldDelegate) => true;
+}
+
+class _PieceClipper extends CustomClipper<Path> {
+  _PieceClipper({
+    required this.index,
+    required this.turn,
+    required this.turns,
+    required this.heart,
+    required this.kick,
+  }) : super(
+         reclip: Listenable.merge([
+           kick,
+           if (turns && !heart) PlayingPhase.turn,
+         ]),
+       );
+
+  final int index;
+  final _HeldTurn turn;
+  final bool turns;
+  final bool heart;
+  final CoverKick? kick;
+
+  @override
+  Path getClip(Size size) {
+    final kicked = kick?.of(index) ?? 0;
+    final double angle;
+    if (heart) {
+      angle = kicked + (index == 0 ? 0 : (index.isOdd ? 0.22 : -0.2));
+    } else {
+      angle = turn.angle * (index.isOdd ? -1 : 1) + kicked * 1.6;
+    }
+    final shape = heart ? SoftShape.heart : stagePieces[index].shape;
+    final middle = size.width / 2;
+    return placePath(shape.path, middle, middle, middle, angle);
+  }
+
+  @override
+  bool shouldReclip(_PieceClipper oldClipper) => true;
+}
+
+/// Quiets the picture under its words.
+class _Shade extends StatelessWidget {
+  const _Shade({required this.field});
+
+  final Color field;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ground = scheme.brightness == Brightness.dark
+        ? scheme.surface
+        : Color.lerp(field, Colors.white, 0.5)!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            ground.withValues(alpha: 0),
+            ground.withValues(alpha: 0.84),
+            ground.withValues(alpha: 0.95),
+          ],
+          stops: const [0.4, 0.78, 1],
+        ),
+      ),
+    );
+  }
+}
+
+class _Words extends StatelessWidget {
+  const _Words({
+    required this.pick,
+    required this.details,
+    required this.whole,
+    required this.form,
+  });
+
+  final StagePick pick;
+  final String details;
+  final bool whole;
+  final StageForm form;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final ink = form.over
+        ? scheme.onSurface
+        : whole
+        ? scheme.onPrimaryContainer
+        : scheme.onSecondaryContainer;
+    final note = form.over
+        ? scheme.onSurfaceVariant
+        : ink.withValues(alpha: 0.82);
+    final now = pick.now;
+    final wave = now == null
+        ? null
+        : ProgressWave(
+            duration: now.duration,
+            playing: now.playing,
+            at: now.at,
+            color: scheme.primary,
+          );
+    final title = theme.textTheme.headlineSmall!.copyWith(
+      color: ink,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.5,
+      height: 1.18,
+    );
+    return IgnorePointer(
+      child: form.over
+          ? _over(context, title, note, wave)
+          : _beside(context, title.copyWith(fontSize: 29), note, wave),
+    );
+  }
+
+  Widget _over(
+    BuildContext context,
+    TextStyle title,
+    Color note,
+    Widget? wave,
+  ) {
+    final motion = AppMotion.surface(context);
+    final play = form.playRadius * 2 + 16;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: 20, end: play),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _FittingTitle(pick.title, style: title, largest: 25, smallest: 19.5),
+          const SizedBox(height: 2),
+          RollingLine(
+            details,
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: note,
+            ),
+          ),
+          AnimatedSize(
+            duration: motion.duration,
+            curve: motion.curve,
+            alignment: Alignment.topCenter,
+            child: wave == null
+                ? const SizedBox(width: double.infinity, height: 17)
+                : Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      top: 4,
+                      bottom: 8,
+                      end: 10,
+                    ),
+                    child: wave,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _beside(
+    BuildContext context,
+    TextStyle title,
+    Color note,
+    Widget? wave,
+  ) {
+    final style = Theme.of(context).textTheme.bodyLarge!.copyWith(
+      fontSize: 15,
+      height: 1.4,
+      fontWeight: FontWeight.w500,
+      color: note,
+    );
+    final now = pick.now;
+    // Words end 22 before the picture does, and the wave before Play.
+    final beforePlay = form.playInset + form.playRadius + 8 + 16 - 22;
+    return Padding(
+      padding: const EdgeInsets.only(top: 26, bottom: 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            pick.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: title,
+          ),
+          const SizedBox(height: 6),
+          if (now?.song case final song?) ...[
+            RollingLine(
+              song,
+              style: style.copyWith(fontWeight: FontWeight.w600),
+            ),
+            if (now?.artist case final artist? when artist.isNotEmpty)
+              RollingLine(artist, style: style),
+          ] else
+            Text(
+              pick.details,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          const Spacer(),
+          if (wave != null)
+            Padding(
+              padding: EdgeInsetsDirectional.only(end: beforePlay),
+              child: wave,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A title on one line, set smaller before it takes a second one.
+class _FittingTitle extends StatelessWidget {
+  const _FittingTitle(
+    this.text, {
+    required this.style,
+    required this.largest,
+    required this.smallest,
+  });
+
+  final String text;
+  final TextStyle style;
+  final double largest;
+  final double smallest;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: style.copyWith(fontSize: largest),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final size = largest * math.min(1, constraints.maxWidth / painter.width);
+      painter.dispose();
+      return Text(
+        text,
+        maxLines: size < smallest ? 2 : 1,
+        overflow: TextOverflow.ellipsis,
+        style: style.copyWith(fontSize: math.max(smallest, size)),
+      );
+    },
+  );
+}
+
+/// The stage's one Play, in the corner the picture in front leaves for it.
+class _StagePlay extends StatelessWidget {
+  const _StagePlay({
+    required this.stage,
+    required this.label,
+    required this.of,
+    required this.playing,
+    required this.loading,
+    required this.turns,
+    required this.onPressed,
+  });
+
+  final _Stage stage;
+  final String label;
+
+  /// What it plays, for a screen reader.
+  final String of;
+  final bool playing;
+  final bool loading;
+  final bool turns;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final side = stage.form.playRadius * 2;
+    final ink = scheme.onPrimary;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        container: true,
+        button: true,
+        enabled: onPressed != null,
+        label: '$label, $of',
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: ExpressivePressable.tracking(
+          enabled: onPressed != null,
+          pressedScale: 0.92,
+          child: CustomPaint(
+            painter: _PlayPainter(
+              stage: stage,
+              color: scheme.primary,
+              turns: turns,
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: onPressed,
+                customBorder: const CircleBorder(),
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.focused)
+                      ? ink.withValues(alpha: 0.14)
+                      : states.contains(WidgetState.hovered)
+                      ? ink.withValues(alpha: 0.06)
+                      : Colors.transparent,
+                ),
+                child: Center(
+                  child: loading
+                      ? AppLoadingIndicator(size: side * 0.36, color: ink)
+                      : GlyphSwap(
+                          value: playing,
+                          child: AppIcon(
+                            playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            size: side * 0.43,
+                            color: ink,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayPainter extends CustomPainter {
+  _PlayPainter({required this.stage, required this.color, required this.turns})
+    : super(repaint: Listenable.merge([stage, if (turns) PlayingPhase.turn]));
+
+  final _Stage stage;
+  final Color color;
+  final bool turns;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final middle = size.width / 2;
+    final heart = stage.shape.shape == SoftShape.heart;
+    canvas.drawPath(
+      placePath(
+        stage.shape.path,
+        middle,
+        middle,
+        middle,
+        heart ? 0 : stage.playTurn.angle,
+      ),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PlayPainter oldDelegate) =>
+      color != oldDelegate.color || turns != oldDelegate.turns;
+}

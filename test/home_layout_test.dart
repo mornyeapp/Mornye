@@ -180,22 +180,45 @@ void main() {
       expect(older.shows(HomeSection.onRepeat), isFalse);
     });
 
-    test('a Material computer leads with the mixes until they are moved', () {
-      final shipped = const HomeLayout().computerSections;
-      expect(shipped.toSet(), HomeSection.values.toSet());
-      expect(shipped, hasLength(HomeSection.values.length));
-      expect(
-        shipped.indexOf(HomeSection.mixes),
-        lessThan(shipped.indexOf(HomeSection.continueListening)),
-      );
-      expect(
-        [...shipped]..remove(HomeSection.mixes),
-        [...HomeSection.values]..remove(HomeSection.mixes),
-      );
-      final saved = const HomeLayout().withOrder(HomeSection.values);
-      expect(saved.computerSections, HomeSection.values);
-      final hidden = const HomeLayout().withVisible(HomeSection.mixes, false);
-      expect(hidden.shows(HomeSection.mixes), isFalse);
+    group('the Material Home', () {
+      const picks = HomeSection.mixes;
+      const resume = HomeSection.continueListening;
+
+      List<HomeSection> others(List<HomeSection> sections) => [
+        for (final section in sections)
+          if (section != picks && section != resume) section,
+      ];
+
+      test('leads with its Top Picks until they are moved', () {
+        final shipped = const HomeLayout().stageSections;
+        expect(shipped, hasLength(HomeSection.values.length));
+        expect(others(shipped), others(HomeSection.values));
+        final at = shipped.indexOf(picks);
+        expect(at, lessThan(shipped.indexOf(HomeSection.quickPlay)));
+        expect(shipped[at + 1], resume);
+      });
+
+      test('keeps Continue listening with the Top Picks it is one of', () {
+        final moved = [...const HomeLayout().stageSections]
+          ..remove(picks)
+          ..insert(6, picks);
+        final layout = const HomeLayout().withStageOrder(moved);
+        final sections = layout.stageSections;
+        expect(sections.indexOf(resume), sections.indexOf(picks) + 1);
+        expect(others(sections), others(moved));
+        // The other styles find them there too.
+        expect(layout.sections, sections);
+      });
+
+      test('gives Continue listening its own place without Top Picks', () {
+        final moved = [...HomeSection.values]
+          ..remove(resume)
+          ..add(resume);
+        final layout = const HomeLayout()
+            .withVisible(picks, false)
+            .withStageOrder(moved);
+        expect(layout.stageSections, moved);
+      });
     });
 
     test('a saved order leads and the rest land where they ship', () {
@@ -444,7 +467,7 @@ void main() {
                     artists: const ['Artist'],
                     songIds: const [],
                   ),
-                  items: const [],
+                  items: [_song],
                 ),
               ],
             ),
@@ -534,14 +557,15 @@ void main() {
       expect(find.text('Edit Home'), findsOneWidget);
     });
 
-    testWidgets('the button under the sections opens Edit Home', (
+    testWidgets('the button under the sections folds Home into its list', (
       tester,
     ) async {
       await _open(tester, _home);
       await tester.tap(find.text('Edit Home'));
       await _settle(tester);
       expect(tester.takeException(), isNull);
-      expect(find.byType(HomeLayoutPage), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-edit-list')), findsOneWidget);
+      expect(find.byType(HomeLayoutPage), findsNothing);
     });
   });
 
@@ -563,9 +587,10 @@ void main() {
         settings: const AppSettings(homeRecommendations: false),
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('Mixes for you'), findsOneWidget);
-      // Mornye's banner shelf is not Material's to arrange.
-      expect(find.text('Top Picks for You'), findsNothing);
+      // The mixes are among the Top Picks, and so is the last session.
+      expect(find.text('Top Picks for You'), findsOneWidget);
+      expect(find.text('Mixes for you'), findsNothing);
+      expect(find.text('Continue listening'), findsNothing);
       expect(tester.widget<AppSwitch>(switchOf('Shortcuts')).value, isTrue);
       expect(
         tester.widget<AppSwitch>(switchOf('Recommended for you')).value,
@@ -586,10 +611,13 @@ void main() {
         'setting', (tester) async {
       await _open(tester, const HomeLayoutPage());
       await tester.tap(switchOf('Recently added'));
+      await tester.tap(switchOf('Top Picks for You'));
+      await _settle(tester);
+      // Without Top Picks, Continue listening stands on its own.
       await tester.tap(switchOf('Continue listening'));
       await _settle(tester);
       final settings = _settingsOf(tester, HomeLayoutPage);
-      expect(settings.homeLayout.hidden, {'recentlyAdded'});
+      expect(settings.homeLayout.hidden, {'recentlyAdded', 'mixes'});
       expect(settings.homeContinueListening, isFalse);
     });
 
@@ -598,7 +626,7 @@ void main() {
       final handles = find.byIcon(Icons.drag_handle);
       final neighbour = switchOf('Shortcuts');
       final original = tester.widget<AppSwitch>(neighbour);
-      // Continue listening is Material's first section; drag it under two.
+      // Top Picks is Material's first section; drag it under two.
       final gesture = await tester.startGesture(
         tester.getCenter(handles.first),
       );
@@ -730,8 +758,9 @@ void main() {
         // Shipped first, until the person moves a section.
         expect(
           top(tester, 'Top Picks for You'),
-          lessThan(top(tester, 'Continue listening')),
+          lessThan(top(tester, 'Quick play')),
         );
+        expect(find.text('Continue listening'), findsNothing);
         await tester.tap(switchOf('Top Picks for You'));
         await _settle(tester);
         expect(_settingsOf(tester, HomeLayoutPage).homeLayout.hidden, {
@@ -739,8 +768,16 @@ void main() {
         });
       });
 
-      testWidgets('a saved order keeps the mixes\' place', (tester) async {
-        final layout = const HomeLayout().withOrder(HomeSection.values);
+      testWidgets('a saved order keeps the place of what it has', (
+        tester,
+      ) async {
+        final order = [...HomeSection.values]
+          ..remove(HomeSection.continueListening);
+        order.insert(
+          order.indexOf(HomeSection.mixes),
+          HomeSection.continueListening,
+        );
+        final layout = const HomeLayout().withOrder(order);
         await _open(
           tester,
           const HomeLayoutPage(),
@@ -784,10 +821,10 @@ void main() {
         await _settle(tester);
         expect(tester.takeException(), isNull);
         final layout = _settingsOf(tester, HomeLayoutPage).homeLayout;
-        final places = layout.computerSections;
+        final places = layout.stageSections;
         expect(
           places.indexOf(HomeSection.mixes),
-          greaterThan(places.indexOf(HomeSection.continueListening)),
+          greaterThan(places.indexOf(HomeSection.spokenContinue)),
         );
         expect(layout.sections, places);
         expect(places.toSet(), HomeSection.values.toSet());

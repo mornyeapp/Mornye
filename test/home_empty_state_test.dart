@@ -333,8 +333,8 @@ void main() {
       expect(find.text('Recently added'), findsOneWidget);
       expect(reads, isNot(contains('onRepeat')));
       expect(reads, isNot(contains('unfinished')));
-      // Mornye's Top Picks still offer the day's albums.
-      expect(reads.contains('libraryAlbums'), mornye);
+      // Top Picks still offer the day's albums.
+      expect(reads, contains('libraryAlbums'));
     });
 
     testWidgets('sections the person hid load nothing ($style)', (
@@ -459,7 +459,7 @@ void main() {
             homeFeedProvider: off,
             listeningStatisticsEnabled: false,
             homeLayout: const HomeLayout().withVisible(
-              HomeSection.topPicks,
+              mornye ? HomeSection.topPicks : HomeSection.mixes,
               false,
             ),
           ),

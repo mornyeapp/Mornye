@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
@@ -92,6 +94,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/played_songs_provider.dart';
+import 'package:mornye/providers/playing_pick_provider.dart';
 import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/preview_player_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
@@ -122,6 +125,13 @@ import 'package:mornye/screens/favorite_artists_screen.dart';
 import 'package:mornye/screens/home_first/home_first_scope.dart';
 import 'package:mornye/screens/home_first/home_first_view.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
+import 'package:mornye/screens/onboarding/onboarding_motion.dart'
+    show mix, segment;
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart'
+    show SoftShape, placePath;
+import 'package:mornye/theme/player_artwork_theme.dart'
+    show PlayerArtworkSurface;
+import 'package:mornye/utils/home_sections.dart';
 import 'package:mornye/widgets/album_related_shelves.dart'
     show openLibraryAlbum;
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
@@ -144,6 +154,8 @@ import 'package:mornye/services/library_mixes.dart'
     show LibraryMixKind, stableTextHash;
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/media_kind.dart';
+import 'package:mornye/services/playback_session_restore.dart'
+    show PlaybackResumePreview;
 import 'package:mornye/services/playable_media.dart'
     show PlayableMedia, playableFromLibrary;
 import 'package:mornye/services/suggestion_outcomes.dart';
@@ -160,6 +172,7 @@ import 'package:mornye/services/cover_download_service.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/arrival_day.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/string_utils.dart' show formatClock;
@@ -184,20 +197,29 @@ import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/add_library_folder.dart';
 import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/collection_hero/collection_collage.dart';
+import 'package:mornye/widgets/collection_scaffold.dart' show CollectionTint;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/home_stage/cover_kick.dart';
+import 'package:mornye/widgets/home_stage/home_stage.dart';
+import 'package:mornye/widgets/home_stage/page_fold.dart';
+import 'package:mornye/widgets/home_stage/playing_tile.dart';
+import 'package:mornye/widgets/home_stage/shared_run.dart';
+import 'package:mornye/widgets/home_stage/stage_layout.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/extension_icon_image.dart';
+import 'package:mornye/widgets/motion/rolling_line.dart';
+import 'package:mornye/widgets/progress_wave.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
 import 'package:mornye/widgets/library_radio_art.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart'
     show enqueueLibraryItemsWithFeedback;
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
-import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart'
     show showAddTracksToPlaylistSheet;
 import 'package:mornye/widgets/player_artwork.dart';
@@ -229,6 +251,7 @@ export 'package:mornye/screens/extension_collection_screens.dart';
 part 'home_tab_context.dart';
 part 'home_tab_covers.dart';
 part 'home_tab_desktop.dart';
+part 'home_tab_edit.dart';
 part 'home_tab_helpers.dart';
 part 'home_tab_explore.dart';
 part 'home_tab_first.dart';
@@ -242,6 +265,7 @@ part 'home_tab_search_results.dart';
 part 'home_tab_search_wide.dart';
 part 'home_tab_shelf_pages.dart';
 part 'home_tab_spoken.dart';
+part 'home_tab_stage.dart';
 part 'home_tab_status.dart';
 part 'home_tab_unfinished.dart';
 part 'home_tab_widgets.dart';
@@ -308,6 +332,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
   final _homeScrollController = ScrollController();
   final _first = HomeFirstController();
   bool _firstHolds = false;
+
+  /// The cover of the Top Pick in front, whose colours the page takes.
+  final _stageCover = ValueNotifier<String?>(null);
   String _lastSearchText = '';
   String? _lastSearchQuery;
   String? _activeSearchInput;
@@ -556,6 +583,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
   void dispose() {
     if (_showsSearch) _stopListeningForSearch();
     _first.dispose();
+    _stageCover.dispose();
     _homeScrollController.dispose();
     _urlController.dispose();
     _searchFocusNode.dispose();
@@ -1147,6 +1175,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
     // Computers keep the plain message, as TV and Mornye do.
     final hasFirstHome =
         _showsHome && _homeRefreshed(context) && !isDesktopPlatform;
+    // The Material Home folds into the list that arranges it.
+    Widget folding(Widget child) => _showsHome && _homeRefreshed(context)
+        ? _HomeFoldHost(scroll: _homeScrollController, child: child)
+        : child;
     final page = GestureDetector(
       onTap: () {
         if (_searchFocusNode.hasFocus) {
@@ -1159,76 +1191,88 @@ class _HomeTabState extends ConsumerState<HomeTab>
       },
       behavior: HitTestBehavior.translucent,
       child: Scaffold(
-        body: AppRefreshIndicator(
-          onRefresh: () => ref.read(exploreProvider.notifier).refresh(),
-          notificationPredicate: (notification) => showExplore || showFeedError,
-          child: CustomScrollView(
-            controller: _homeScrollController,
-            physics: hasFirstHome && _firstHolds
-                ? const NeverScrollableScrollPhysics()
-                : null,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            slivers: [
-              if (searchToolbar)
-                ..._buildDesktopSearchToolbarSlivers(searchExtension)
-              else if (greeting != null && _homeDesktop(context))
-                _HomeCoversHeader(greeting: greeting)
-              else
-                _buildHeaderSliver(greeting: greeting),
-              if (_showsHome)
-                const SliverToBoxAdapter(child: _HomeStatusLine()),
-              AppRefreshIndicator.sliver(enabled: showExplore || showFeedError),
-              if (_showsHome) const SliverToBoxAdapter(child: AppCrashBanner()),
-              if (_showsSearch && !searchToolbar) _buildSearchBarSliver(),
-              _buildHomeIntroSliver(
-                sectionMotion: sectionMotion,
-                colorScheme: colorScheme,
-                screenHeight: screenHeight,
-                showEmptyHomeState: showEmptyHomeState,
-              ),
-              if (hasActiveSearchSurface &&
-                  !showRecentAccess &&
-                  !showLibraryResults)
-                _buildSearchFilterSliver(colorScheme),
-              if (showFeedError)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      16 + homeContentInset(context),
-                      8,
-                      16 + homeContentInset(context),
-                      8,
-                    ),
-                    child: ErrorCard(
-                      inline: true,
-                      error: context.l10n.searchFeedLoadFailed,
-                      colorScheme: colorScheme,
-                      onRetry: () =>
-                          ref.read(exploreProvider.notifier).refresh(),
+        // The stage's cover colours the page below it.
+        backgroundColor: _showsHome && _homeRefreshed(context)
+            ? Colors.transparent
+            : null,
+        body: folding(
+          AppRefreshIndicator(
+            onRefresh: () => ref.read(exploreProvider.notifier).refresh(),
+            notificationPredicate: (notification) =>
+                showExplore || showFeedError,
+            child: CustomScrollView(
+              controller: _homeScrollController,
+              physics: hasFirstHome && _firstHolds
+                  ? const NeverScrollableScrollPhysics()
+                  : null,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                if (searchToolbar)
+                  ..._buildDesktopSearchToolbarSlivers(searchExtension)
+                else if (greeting != null && _homeDesktop(context))
+                  _HomeCoversHeader(greeting: greeting)
+                else
+                  _buildHeaderSliver(greeting: greeting),
+                if (_showsHome)
+                  const SliverToBoxAdapter(child: _HomeStatusLine()),
+                AppRefreshIndicator.sliver(
+                  enabled: showExplore || showFeedError,
+                ),
+                if (_showsHome)
+                  const SliverToBoxAdapter(child: AppCrashBanner()),
+                if (_showsSearch && !searchToolbar) _buildSearchBarSliver(),
+                _buildHomeIntroSliver(
+                  sectionMotion: sectionMotion,
+                  colorScheme: colorScheme,
+                  screenHeight: screenHeight,
+                  showEmptyHomeState: showEmptyHomeState,
+                ),
+                if (hasActiveSearchSurface &&
+                    !showRecentAccess &&
+                    !showLibraryResults)
+                  _buildSearchFilterSliver(colorScheme),
+                if (showFeedError)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16 + homeContentInset(context),
+                        8,
+                        16 + homeContentInset(context),
+                        8,
+                      ),
+                      child: ErrorCard(
+                        inline: true,
+                        error: context.l10n.searchFeedLoadFailed,
+                        colorScheme: colorScheme,
+                        onRetry: () =>
+                            ref.read(exploreProvider.notifier).refresh(),
+                      ),
                     ),
                   ),
-                ),
-              if (showRecentAccess && !showLibraryResults && !showLibraryPrompt)
-                _buildRecentAccessSliver(colorScheme: colorScheme),
-              if (showLibraryResults) _buildLibrarySearchSliver(),
-              if (showLibraryPrompt) _buildLibraryPromptSliver(),
-              if (searchToolbar &&
-                  !hasSearchInput &&
-                  !_searchingLibrary &&
-                  !homeFeedDisabled)
-                _buildBrowseSliver(),
-              if (hasFirstHome) _HomeFirst(controller: _first),
-              if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
-              if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
-              if (showExploreLoading) _buildExploreLoadingSliver(),
-              if (showsResultState && !showLibraryResults)
-                _buildSearchResultsSliver(
-                  colorScheme: colorScheme,
-                  hasActiveSearchSurface: hasActiveSearchSurface,
-                  showEmptySearchResult: showEmptySearchResult,
-                ),
-              const NavBarSliverSpacer(),
-            ],
+                if (showRecentAccess &&
+                    !showLibraryResults &&
+                    !showLibraryPrompt)
+                  _buildRecentAccessSliver(colorScheme: colorScheme),
+                if (showLibraryResults) _buildLibrarySearchSliver(),
+                if (showLibraryPrompt) _buildLibraryPromptSliver(),
+                if (searchToolbar &&
+                    !hasSearchInput &&
+                    !_searchingLibrary &&
+                    !homeFeedDisabled)
+                  _buildBrowseSliver(),
+                if (hasFirstHome) _HomeFirst(controller: _first),
+                if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
+                if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
+                if (showExploreLoading) _buildExploreLoadingSliver(),
+                if (showsResultState && !showLibraryResults)
+                  _buildSearchResultsSliver(
+                    colorScheme: colorScheme,
+                    hasActiveSearchSurface: hasActiveSearchSurface,
+                    showEmptySearchResult: showEmptySearchResult,
+                  ),
+                const NavBarSliverSpacer(),
+              ],
+            ),
           ),
         ),
       ),
@@ -1246,9 +1290,18 @@ class _HomeTabState extends ConsumerState<HomeTab>
         return page;
       },
     );
-    return hasFirstHome
-        ? HomeFirstScope(controller: _first, child: content)
-        : content;
+    if (!_showsHome || !_homeRefreshed(context)) return content;
+    final home = CoverKickHost(
+      child: hasFirstHome
+          ? HomeFirstScope(controller: _first, child: content)
+          : content,
+    );
+    return ValueListenableBuilder(
+      valueListenable: _stageCover,
+      child: home,
+      builder: (context, cover, child) =>
+          CollectionTint(source: cover, child: child!),
+    );
   }
 
   void _setSearchScope({required bool library}) {
@@ -1598,6 +1651,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       return _HomeSections(
         inset: _homeCoversStart,
         sliverMotion: sectionMotion,
+        onStageFront: _followStage,
       );
     }
     final lazyShelves =
@@ -1606,22 +1660,16 @@ class _HomeTabState extends ConsumerState<HomeTab>
     final inset =
         (context.isMornye ? mornyePageMargin() - 8 : 16) +
         homeContentInset(context);
-    Widget home({bool expanded = false}) => _HomeSections(
+    final sections = _HomeSections(
       inset: inset,
       sliverMotion: lazyShelves ? sectionMotion : null,
-      expanded: expanded,
+      onStageFront: _followStage,
     );
-    // A Material tablet's top follows its pane's width.
-    if (lazyShelves && _homeMaterialWide(context)) {
-      return SliverLayoutInfoBuilder<bool>(
-        select: (constraints) =>
-            constraints.crossAxisExtent >= expandedLayoutBreakpoint,
-        builder: (context, expanded) => home(expanded: expanded),
-      );
-    }
-    if (lazyShelves) return home();
-    return SliverToBoxAdapter(child: _resizeSection(sectionMotion, home()));
+    if (lazyShelves) return sections;
+    return SliverToBoxAdapter(child: _resizeSection(sectionMotion, sections));
   }
+
+  void _followStage(String? cover) => _stageCover.value = cover;
 
   /// Opens or closes the space a Home section takes. Sections stay where
   /// they are while the space below them opens or closes; centered, they

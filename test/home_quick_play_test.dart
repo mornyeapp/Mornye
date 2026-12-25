@@ -181,6 +181,18 @@ Future<void> _open(
 double _top(WidgetTester tester, String text) =>
     tester.getTopLeft(find.text(text)).dy;
 
+/// The fill of the grid's song `Quick [index]` at rest.
+ShapeDecoration _fill(WidgetTester tester, int index) => tester
+    .widgetList<DecoratedBox>(
+      find.descendant(
+        of: find.byKey(ValueKey('home-quick-play-local_Quick $index')),
+        matching: find.byType(DecoratedBox),
+      ),
+    )
+    .map((box) => box.decoration)
+    .whereType<ShapeDecoration>()
+    .first;
+
 /// The box of the grid's song `Quick [index]`.
 Rect _box(WidgetTester tester, int index) =>
     tester.getRect(find.byKey(ValueKey('home-quick-play-local_Quick $index')));
@@ -588,7 +600,7 @@ void main() {
       await _open(tester, _home);
       expect(tester.takeException(), isNull);
       expect(
-        _top(tester, 'Continue listening'),
+        _top(tester, 'Saved song'),
         lessThan(_top(tester, 'Shuffle library')),
       );
       expect(
@@ -620,18 +632,11 @@ void main() {
       }
       expect(find.text('Artist of Quick 1'), findsNothing);
       // Quiet fills, rounded at 14.
-      final tile = tester.widget<Material>(
-        find
-            .descendant(
-              of: find.byKey(const ValueKey('home-quick-play-local_Quick 1')),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
+      final tile = _fill(tester, 1);
       final scheme = Theme.of(tester.element(find.byKey(_grid))).colorScheme;
       expect(tile.color, scheme.surfaceContainerLow);
       expect(
-        (tile.shape! as RoundedRectangleBorder).borderRadius,
+        (tile.shape as RoundedRectangleBorder).borderRadius,
         BorderRadius.circular(14),
       );
     });
@@ -780,18 +785,11 @@ void main() {
         // The phone's quiet tile, as tall as its cover, gains the artist.
         expect(_box(tester, 1).height, 56);
         expect(find.text('Artist of Quick 1'), findsOneWidget);
-        final tile = tester.widget<Material>(
-          find
-              .descendant(
-                of: find.byKey(const ValueKey('home-quick-play-local_Quick 1')),
-                matching: find.byType(Material),
-              )
-              .first,
-        );
+        final tile = _fill(tester, 1);
         final scheme = Theme.of(tester.element(find.byKey(_grid))).colorScheme;
         expect(tile.color, scheme.surfaceContainerLow);
         expect(
-          (tile.shape! as RoundedRectangleBorder).borderRadius,
+          (tile.shape as RoundedRectangleBorder).borderRadius,
           BorderRadius.circular(14),
         );
       });
@@ -815,14 +813,17 @@ void main() {
       await _open(tester, _home, width: 1280);
       expect(tester.takeException(), isNull);
       expect(
-        _top(tester, 'Continue listening'),
+        _top(tester, 'Saved song'),
+        lessThan(_top(tester, 'Shuffle library')),
+      );
+      expect(
+        _top(tester, 'Shuffle library'),
         lessThan(_top(tester, 'Quick play')),
       );
-      expect(_top(tester, 'Shortcuts'), lessThan(_top(tester, 'Quick play')));
     });
 
-    testWidgets('on a landscape tablet Shortcuts moved first take the top '
-        'with them', (tester) async {
+    testWidgets('on a landscape tablet each section keeps its own place in '
+        'the person\'s order', (tester) async {
       await _open(
         tester,
         _home,
@@ -833,14 +834,18 @@ void main() {
             HomeSection.quickPlay,
             HomeSection.shortcuts,
             HomeSection.continueListening,
+            HomeSection.mixes,
           ]),
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(_top(tester, 'Quick play'), lessThan(_top(tester, 'Shortcuts')));
       expect(
-        _top(tester, 'Shortcuts'),
-        moreOrLessEquals(_top(tester, 'Continue listening')),
+        _top(tester, 'Quick play'),
+        lessThan(_top(tester, 'Shuffle library')),
+      );
+      expect(
+        _top(tester, 'Shuffle library'),
+        lessThan(_top(tester, 'Saved song')),
       );
     });
   });
@@ -936,7 +941,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        _top(tester, 'Continue listening'),
+        _top(tester, 'Top Picks for You'),
         lessThan(_top(tester, 'Shortcuts')),
       );
       expect(_top(tester, 'Shortcuts'), lessThan(_top(tester, 'Quick play')));
