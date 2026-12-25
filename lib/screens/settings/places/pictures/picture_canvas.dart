@@ -2,10 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/screens/listening_rewind/rewind_covers.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
-import 'package:mornye/screens/settings/places/pictures/picture_covers.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_look.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_piece.dart';
@@ -31,11 +29,6 @@ class _RollingText {
 ///
 /// A spring is aimed while a picture is painted and moves on in [step].
 class PictureCanvas {
-  PictureCanvas(VoidCallback changed) {
-    covers = PictureCovers(changed);
-  }
-
-  late final PictureCovers covers;
   final type = PictureType();
 
   late Canvas canvas;
@@ -408,9 +401,8 @@ class PictureCanvas {
     return index >= 0 && index < songs.length ? songs[index] : null;
   }
 
-  String? coverAt(int index) => songAt(index)?.cover;
-
-  static const _stand = [
+  // Eight and seven, so that a pair only comes back after 56 covers.
+  static const _large = [
     SoftShape.flower,
     SoftShape.cookie9,
     SoftShape.arch,
@@ -420,20 +412,25 @@ class PictureCanvas {
     SoftShape.cookie4,
     SoftShape.hexagon,
   ];
-  static const _standSmall = [
+  static const _small = [
     SoftShape.circle,
     SoftShape.cookie12,
     SoftShape.roundSquare,
     SoftShape.clover,
     SoftShape.pill,
+    SoftShape.cookie9,
+    SoftShape.hexagon,
   ];
 
-  /// What stands in for the cover at [index]: a large shape that runs out of
-  /// the square and a small one before it, in the app's colours.
-  void _standIn(int index) {
+  /// The covers that differ from each other.
+  static final int coverCount = _large.length * _small.length;
+
+  /// Paints the cover at [index]: a large shape that runs out of the square
+  /// and a small one before it, in the app's colours.
+  void _paintCover(int index) {
     final surface = scheme.surface;
     Color soft(Color color, double share) => Color.lerp(surface, color, share)!;
-    final (back, front, small) = switch (index % 4) {
+    final (back, front, small) = switch (index % 7) {
       0 => (
         soft(scheme.primary, .24),
         scheme.primary,
@@ -444,32 +441,33 @@ class PictureCanvas {
         soft(scheme.tertiary, .16),
         scheme.primary,
       ),
-      2 => (
+      2 => (scheme.primary, scheme.primaryContainer, scheme.tertiary),
+      3 => (
         soft(scheme.secondary, .2),
         scheme.secondary,
         scheme.primaryContainer,
       ),
-      _ => (
+      4 => (
         soft(scheme.tertiary, .24),
         scheme.tertiary,
         scheme.primaryContainer,
       ),
+      5 => (
+        scheme.inverseSurface,
+        scheme.inversePrimary,
+        scheme.tertiaryContainer,
+      ),
+      _ => (scheme.tertiaryContainer, scheme.primary, scheme.tertiary),
     };
     canvas.drawRect(_whole.inflate(12), fillPaint(back));
     // One of them in four looks the other way.
     final side = index % 4 == 2 ? -1 : 1;
-    shape(_stand[index % _stand.length], side * 32, 6, 92, front, index * .7);
-    shape(
-      _standSmall[index % _standSmall.length],
-      side * -44,
-      46,
-      38,
-      small,
-      side * .3,
-    );
+    shape(_large[index % _large.length], side * 32, 6, 92, front, index * .7);
+    shape(_small[index % _small.length], side * -44, 46, 38, small, side * .3);
   }
 
-  /// The cover of the song at [index], or a quiet block in its place.
+  /// The cover at [index], which follows the theme. The covers of the
+  /// Library stay out: their colours have nothing to do with it.
   ///
   /// It is a rounded square of [half] to each side, a shape at [round] 1, or
   /// anything between them.
@@ -483,33 +481,8 @@ class PictureCanvas {
     SoftOutline outline = SoftShape.cookie9,
     double turn = 0,
     CoverBite? bite,
-  }) => picture(
-    coverAt(index),
-    index,
-    x,
-    y,
-    half,
-    corner: corner,
-    round: round,
-    outline: outline,
-    turn: turn,
-    bite: bite,
-  );
-
-  void picture(
-    String? uri,
-    int index,
-    double x,
-    double y,
-    double half, {
-    double corner = 0,
-    double round = 0,
-    SoftOutline outline = SoftShape.cookie9,
-    double turn = 0,
-    CoverBite? bite,
   }) {
     if (half < 1) return;
-    final cover = covers.paintOf(uri);
     final scale = half / 100;
     canvas
       ..save()
@@ -525,37 +498,62 @@ class PictureCanvas {
       y,
       scale,
     );
-    if (cover == null) {
-      cut == null
-          ? canvas.clipRRect(_rounded(corner / scale))
-          : canvas.clipPath(cut);
-      _standIn(index);
-    } else {
-      cover.color = Color.fromRGBO(0, 0, 0, _alpha);
-      cut == null
-          ? canvas.drawRRect(_rounded(corner / scale), cover)
-          : canvas.drawPath(cut, cover);
-    }
+    cut == null
+        ? canvas.clipRRect(_rounded(corner / scale))
+        : canvas.clipPath(cut);
+    _paintCover(index);
     canvas.restore();
   }
 
-  /// A cover from [PictureCovers.coarse] as a rounded square.
+  /// The cover at [index] in no more than [side] by [side] squares.
   void coarseCover(
-    Paint cover,
+    int index,
+    int side,
     double x,
     double y,
     double half,
     double corner,
   ) {
+    final image = _coarseImage(index, side);
     canvas
       ..save()
       ..translate(x, y)
       ..scale(half / 100)
-      ..drawRRect(
-        RRect.fromRectAndRadius(_whole, Radius.circular(corner / half * 100)),
-        cover..color = Color.fromRGBO(0, 0, 0, _alpha),
+      ..clipRRect(_rounded(corner / half * 100))
+      ..drawImageRect(
+        image,
+        Offset.zero & Size.square(side.toDouble()),
+        _whole,
+        Paint()..color = Color.fromRGBO(0, 0, 0, _alpha),
       )
       ..restore();
+  }
+
+  ({int index, int side, ColorScheme scheme, ui.Image image})? _coarse;
+
+  ui.Image _coarseImage(int index, int side) {
+    final known = _coarse;
+    if (known != null &&
+        known.index == index &&
+        known.side == side &&
+        known.scheme == scheme) {
+      return known.image;
+    }
+    final recorder = ui.PictureRecorder();
+    final (page, alpha) = (canvas, _alpha);
+    canvas = Canvas(recorder)
+      ..scale(side / 200)
+      ..translate(100, 100);
+    _alpha = 1;
+    _paintCover(index);
+    canvas = page;
+    _alpha = alpha;
+    final drawn = recorder.endRecording();
+    final image = drawn.toImageSync(side, side);
+    drawn.dispose();
+    known?.image.dispose();
+    _coarse = (index: index, side: side, scheme: scheme, image: image);
+    return image;
   }
 
   static const _whole = Rect.fromLTRB(-100, -100, 100, 100);
@@ -619,7 +617,6 @@ class PictureCanvas {
 
   /// Fills [box] with the cover at [index], cut to it.
   void coverIn(int index, Rect box, {double alpha = 1}) {
-    final paint = covers.paintOf(coverAt(index));
     final half = math.max(box.width, box.height) / 2;
     faded(alpha, () {
       canvas
@@ -627,11 +624,7 @@ class PictureCanvas {
         ..clipRect(box, doAntiAlias: false)
         ..translate(box.center.dx, box.center.dy)
         ..scale(half / 100);
-      if (paint != null) {
-        canvas.drawRect(_whole, paint..color = Color.fromRGBO(0, 0, 0, _alpha));
-      } else {
-        _standIn(index);
-      }
+      _paintCover(index);
       canvas.restore();
     });
   }
@@ -664,35 +657,6 @@ class PictureCanvas {
       height / 2,
       color.withValues(alpha: color.a * (artist ? .3 : .42)),
     );
-  }
-
-  // ---- schemes
-
-  ({CoverHue hue, Brightness brightness, ColorScheme scheme})? _coverScheme;
-
-  /// The colours a player takes from the cover at [index]. Until they are
-  /// worked out it has the app's, and then turns into them.
-  ColorScheme schemeOfCover(int index) {
-    final hue = covers.hueOf(coverAt(index));
-    final there = clamped(flag(('hue', index), hue != null));
-    if (hue == null) return scheme;
-    if (there < .999) return ColorScheme.lerp(scheme, _madeOf(hue), there);
-    return _madeOf(hue);
-  }
-
-  ColorScheme _madeOf(CoverHue hue) {
-    final known = _coverScheme;
-    if (known != null &&
-        identical(known.hue, hue) &&
-        known.brightness == scheme.brightness) {
-      return known.scheme;
-    }
-    final made = ColorScheme.fromSeed(
-      seedColor: hue.at(50),
-      brightness: scheme.brightness,
-    );
-    _coverScheme = (hue: hue, brightness: scheme.brightness, scheme: made);
-    return made;
   }
 
   /// A few words on what the head of a page shows, in its bottom corner.
@@ -773,7 +737,7 @@ class PictureCanvas {
   }
 
   void dispose() {
-    covers.dispose();
+    _coarse?.image.dispose();
     type.dispose();
   }
 }

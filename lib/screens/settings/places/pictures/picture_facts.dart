@@ -8,31 +8,28 @@ export 'package:mornye/screens/settings/places/pictures/picture_facts_provider.d
     show pictureFactsProvider;
 export 'package:mornye/screens/settings/places/pictures/picture_words.dart';
 
-/// A song of the person's Library whose cover the pictures show.
+/// A song of the person's Library that the pictures name.
 @immutable
 class PictureSong {
   const PictureSong({
     required this.title,
     required this.artist,
     this.album = '',
-    this.cover,
   });
 
   final String title;
   final String artist;
   final String album;
-  final String? cover;
 
   @override
   bool operator ==(Object other) =>
       other is PictureSong &&
       other.title == title &&
       other.artist == artist &&
-      other.album == album &&
-      other.cover == cover;
+      other.album == album;
 
   @override
-  int get hashCode => Object.hash(title, artist, album, cover);
+  int get hashCode => Object.hash(title, artist, album);
 }
 
 /// Something in the person's own order, such as an extension.
@@ -181,7 +178,7 @@ class PictureFacts {
     this.devices = 0,
     this.deviceConnected = false,
     this.deviceIsPhone = false,
-    this.spokenCovers = const [],
+    this.hasSpoken = false,
     this.looksForEpisodes = false,
     this.downloadsEpisodes = false,
     this.newEpisodes = 0,
@@ -214,7 +211,7 @@ class PictureFacts {
 
   final PictureWords words;
 
-  /// Up to sixteen songs with covers of their own, the newest first.
+  /// Up to sixteen songs of different albums, the newest first.
   final List<PictureSong> songs;
 
   /// The songs in the Library, null until they are counted.
@@ -290,8 +287,8 @@ class PictureFacts {
   final bool deviceConnected;
   final bool deviceIsPhone;
 
-  /// The covers of the shows and audiobooks followed, up to three.
-  final List<String> spokenCovers;
+  /// Whether a show is followed or a book is there.
+  final bool hasSpoken;
   final bool looksForEpisodes;
   final bool downloadsEpisodes;
   final int newEpisodes;
@@ -377,7 +374,7 @@ class PictureFacts {
         devices: devices,
         deviceConnected: deviceConnected,
         deviceIsPhone: deviceIsPhone,
-        spokenCovers: spokenCovers,
+        hasSpoken: hasSpoken,
         looksForEpisodes: looksForEpisodes,
         downloadsEpisodes: downloadsEpisodes,
         newEpisodes: newEpisodes,
@@ -447,6 +444,7 @@ class PictureFacts {
     devices,
     deviceConnected,
     deviceIsPhone,
+    hasSpoken,
     looksForEpisodes,
     downloadsEpisodes,
     newEpisodes,
@@ -478,7 +476,6 @@ class PictureFacts {
           listEquals(other.songs, songs) &&
           listEquals(other.equalizer, equalizer) &&
           listEquals(other.lyricsSources, lyricsSources) &&
-          listEquals(other.spokenCovers, spokenCovers) &&
           listEquals(other.extensions, extensions) &&
           listEquals(other.skippedTags, skippedTags);
 
@@ -488,7 +485,6 @@ class PictureFacts {
     Object.hashAll(songs),
     Object.hashAll(equalizer),
     Object.hashAll(lyricsSources),
-    Object.hashAll(spokenCovers),
     Object.hashAll(extensions),
     Object.hashAll(skippedTags),
   );

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/place_pictures.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 
@@ -128,6 +129,43 @@ void main() {
       }
     });
   }
+
+  test('covers have the colors of the theme', () async {
+    for (final seed in const [Color(0xFF6750A4), Color(0xFF2E7D32)]) {
+      final scheme = ColorScheme.fromSeed(seedColor: seed);
+      final kit = PictureCanvas()
+        ..look = PictureLook(
+          scheme: scheme,
+          fontFamily: null,
+          computer: false,
+          tablet: false,
+          still: true,
+          textDirection: TextDirection.ltr,
+        );
+      final recorder = ui.PictureRecorder();
+      kit
+        ..canvas = Canvas(recorder)
+        ..cover(0, 20, 20, 20)
+        ..coarseCover(0, 26, 60, 20, 20, 0);
+      final image = await recorder.endRecording().toImage(80, 40);
+      final pixels = (await image.toByteData())!;
+      // The middle of each lies on the large shape of the first cover.
+      for (final x in [24, 64]) {
+        final at = (20 * 80 + x) * 4;
+        expect(
+          Color.fromARGB(
+            pixels.getUint8(at + 3),
+            pixels.getUint8(at),
+            pixels.getUint8(at + 1),
+            pixels.getUint8(at + 2),
+          ).toARGB32(),
+          scheme.primary.toARGB32(),
+        );
+      }
+      image.dispose();
+      kit.dispose();
+    }
+  });
 
   test('every picture paints right to left', () {
     final pictures = PlacePictures()

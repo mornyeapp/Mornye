@@ -23,7 +23,6 @@ import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
-import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/folder_path_template.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
@@ -38,8 +37,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
 
-/// The newest songs with covers of their own, read once and again when the
-/// Library changes.
+/// The newest songs, one of an album, read again when the Library changes.
 final pictureSongsProvider = FutureProvider.autoDispose<List<PictureSong>>((
   ref,
 ) async {
@@ -51,32 +49,24 @@ final pictureSongsProvider = FutureProvider.autoDispose<List<PictureSong>>((
   final rows = await LibraryDatabase.instance.getQueueTrackPage(
     QueueLibraryDbQuery(includeLocal: includeLocal, limit: 80),
   );
-  final songs = <String, PictureSong>{};
+  final songs = <PictureSong>[];
   final albums = <(String, String)>{};
   for (final row in rows) {
     final item = UnifiedLibraryItem.fromQueueRow(row);
     if (item == null || !albums.add((item.albumName, item.artistName))) {
       continue;
     }
-    final cover = _coverOf(item);
-    if (cover == null || cover.isEmpty) continue;
-    songs[cover] ??= PictureSong(
-      title: item.trackName,
-      artist: item.artistName,
-      album: item.albumName,
-      cover: cover,
+    songs.add(
+      PictureSong(
+        title: item.trackName,
+        artist: item.artistName,
+        album: item.albumName,
+      ),
     );
     if (songs.length == 16) break;
   }
-  return songs.values.toList(growable: false);
+  return songs;
 });
-
-String? _coverOf(UnifiedLibraryItem item) {
-  final history = item.historyItem;
-  if (history == null) return item.localCoverPath;
-  return DownloadedEmbeddedCoverResolver.resolve(history.filePath) ??
-      history.coverUrl;
-}
 
 /// Where a song goes and what it is called there, by the app's own rules.
 final pictureFilesProvider = FutureProvider.autoDispose<PictureFiles>((
@@ -264,32 +254,6 @@ final _devicesProvider = Provider.autoDispose<_Devices>((ref) {
   );
 });
 
-typedef _Spoken = ({String covers, int episodes});
-
-/// The covers are joined, so that the same ones compare as equal.
-final _spokenProvider = Provider.autoDispose<_Spoken>((ref) {
-  final shows = ref.watch(
-    podcastsProvider.select((state) {
-      final followed = state.shows.where((show) => show.show.isFollowed);
-      return (
-        covers: followed
-            .map((show) => show.show.imageUrl)
-            .nonNulls
-            .take(3)
-            .join('\n'),
-        episodes: followed.fold(0, (sum, show) => sum + show.newEpisodes),
-      );
-    }),
-  );
-  final books = ref.watch(
-    audiobooksProvider.select(
-      (state) =>
-          state.books.map((book) => book.coverPath).nonNulls.take(3).join('\n'),
-    ),
-  );
-  return (covers: '${shows.covers}\n$books', episodes: shows.episodes);
-});
-
 typedef _Download = ({
   PictureQuality quality,
   String format,
@@ -436,7 +400,6 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     ).select((counts) => counts.value?.allTrackCount),
   );
   final devices = ref.watch(_devicesProvider);
-  final spoken = ref.watch(_spokenProvider);
   final download = _downloadFormat(settings);
   final desktop = isDesktopPlatform;
   final android = !desktop && defaultTargetPlatform == TargetPlatform.android;
@@ -502,13 +465,22 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     devices: devices.count,
     deviceConnected: devices.connected,
     deviceIsPhone: devices.isPhone,
-    spokenCovers: [
-      for (final cover in spoken.covers.split('\n').take(4))
-        if (cover.isNotEmpty) cover,
-    ],
+    hasSpoken:
+        ref.watch(
+          podcastsProvider.select(
+            (state) => state.shows.any((show) => show.show.isFollowed),
+          ),
+        ) ||
+        ref.watch(audiobooksProvider.select((state) => state.books.isNotEmpty)),
     looksForEpisodes: settings.podcastAutoRefresh,
     downloadsEpisodes: settings.podcastAutoDownload,
-    newEpisodes: spoken.episodes,
+    newEpisodes: ref.watch(
+      podcastsProvider.select(
+        (state) => state.shows
+            .where((show) => show.show.isFollowed)
+            .fold(0, (sum, show) => sum + show.newEpisodes),
+      ),
+    ),
     quality: download.quality,
     format: download.format,
     songMegabytes: download.megabytes,

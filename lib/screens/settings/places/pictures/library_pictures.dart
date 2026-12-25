@@ -48,7 +48,7 @@ class LibraryPictures {
         final wave = scanning * math.exp(-away * away);
         final pop = (column + row) % 3 == 0 ? added : 0;
         kit.cover(
-          (column * 5 + row * 7) % 16,
+          (column * 5 + row * 7) % PictureCanvas.coverCount,
           x,
           top + row * cell + size / 2,
           size / 2 * (1 + .1 * wave - .6 * pop),
@@ -254,9 +254,7 @@ class LibraryPictures {
     final badgeX = x + size * .8;
     final badgeY = y + size * .8;
     for (final (side, place) in const [(-1, 1), (1, 2), (0, 0)]) {
-      final covers = _facts.spokenCovers;
-      kit.picture(
-        place < covers.length ? covers[place] : null,
+      kit.cover(
         place + 4,
         x + side * size * 1.42,
         y + side.abs() * size * .1,

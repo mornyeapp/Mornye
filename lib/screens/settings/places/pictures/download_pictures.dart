@@ -537,12 +537,11 @@ class DownloadPictures {
       <= 1000 => 60,
       _ => 120,
     };
-    final coarse = side == 0 ? null : kit.covers.coarse(kit.coverAt(0), side);
     kit.faded(written, () {
-      if (coarse == null) {
+      if (side == 0) {
         kit.cover(0, x, y, half, corner: corner);
       } else {
-        kit.coarseCover(coarse, x, y, half, corner);
+        kit.coarseCover(0, side, x, y, half, corner);
       }
     });
   }

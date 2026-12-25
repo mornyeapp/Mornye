@@ -124,7 +124,7 @@ class AppearancePictures {
         final columns = computer ? 4 : 2;
         final size = computer ? 62.0 : 73.0;
         for (var i = 0; i < 10; i++) {
-          final song = i * 5 + 1;
+          final song = i + 1;
           final cell = size + 6;
           final x = mix(left, left + i % columns * cell, grid) * u;
           final y =
@@ -259,11 +259,11 @@ class AppearancePictures {
 
   // ---- the player
 
-  /// The player with its cover as a card or over the whole screen, in the
-  /// colours of the song's cover.
+  /// The player with its cover as a card or over the whole screen, in
+  /// colours that go with the cover.
   void player(Rect room, double open) {
     final app = SmallApp.of(kit, room, open, above: true);
-    final scheme = kit.schemeOfCover(SmallApp.song);
+    final scheme = kit.scheme;
     final page = Color.lerp(scheme.surface, scheme.primaryContainer, .55)!;
     final full = clamped(kit.flag('player full', _facts.fullScreenCover));
     final moving = clamped(kit.flag('player moving', _facts.movingBackground));

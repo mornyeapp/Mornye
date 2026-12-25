@@ -16,20 +16,14 @@ export 'package:mornye/screens/settings/places/pictures/picture_look.dart';
 /// All the pictures of Settings, with the springs, shapes, covers and words
 /// they share. One lives while Settings is on screen; it paints every tile
 /// and the page's head.
-///
-/// It tells its listeners when a cover has loaded, so that a still page can
-/// be painted again.
-class PlacePictures extends ChangeNotifier {
-  PlacePictures();
-
-  late final PictureCanvas _kit = PictureCanvas(_changed);
+class PlacePictures {
+  final PictureCanvas _kit = PictureCanvas();
   late final AppearancePictures _appearance = AppearancePictures(_kit);
   late final PlaybackPictures _playback = PlaybackPictures(_kit);
   late final LyricsPictures _lyrics = LyricsPictures(_kit);
   late final LibraryPictures _library = LibraryPictures(_kit);
   late final DownloadPictures _downloads = DownloadPictures(_kit);
   late final AppPictures _app = AppPictures(_kit);
-  bool _disposed = false;
 
   // Springs are aimed while painting, so a change needs a few more frames
   // before it is known whether anything moves.
@@ -49,15 +43,7 @@ class PlacePictures extends ChangeNotifier {
   set facts(PictureFacts value) {
     if (identical(value, _kit.facts) || value == _kit.facts) return;
     _kit.facts = value;
-    _kit.covers.keep([
-      for (final song in value.songs) ?song.cover,
-      ...value.spokenCovers,
-    ]);
     _awake = _look;
-  }
-
-  void _changed() {
-    if (!_disposed) notifyListeners();
   }
 
   /// Moves everything on by [seconds]. [drift] is how much of the endless
@@ -124,10 +110,5 @@ class PlacePictures extends ChangeNotifier {
         SettingsPart.about => _app.about,
       };
 
-  @override
-  void dispose() {
-    _disposed = true;
-    _kit.dispose();
-    super.dispose();
-  }
+  void dispose() => _kit.dispose();
 }

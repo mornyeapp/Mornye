@@ -128,9 +128,9 @@ String _factOf(
         ? l10n.linkStateConnected
         : l10n.linkStateDisconnected,
   SettingsPlace.spoken =>
-    facts.spokenCovers.isEmpty && facts.newEpisodes == 0
-        ? l10n.podcastEmptyTitle
-        : l10n.podcastNewEpisodesCount(facts.newEpisodes),
+    facts.hasSpoken
+        ? l10n.podcastNewEpisodesCount(facts.newEpisodes)
+        : l10n.podcastEmptyTitle,
   SettingsPlace.downloads => facts.format,
   SettingsPlace.files =>
     facts.files.name
