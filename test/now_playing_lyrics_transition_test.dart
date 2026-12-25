@@ -1117,6 +1117,7 @@ void main() {
     );
     mediaItems.add(queue[0]);
     await settlePlayer(tester);
+    await tester.pump(PlayerNextArtworkPrewarmer.settle);
     bool asked(String name) =>
         palette.asked.any((source) => source.endsWith(name));
     expect(asked('second.png'), isTrue);
