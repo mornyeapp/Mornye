@@ -98,8 +98,11 @@ void main() {
   testWidgets('album selection bar is mounted in front of the shell navbar', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(430, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // The page reads the size of the window, not that of the surface.
+    tester.view
+      ..physicalSize = const Size(430, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     var navbarTaps = 0;
 
     await tester.pumpWidget(

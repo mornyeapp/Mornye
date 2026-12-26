@@ -1161,11 +1161,13 @@ void main() {
         r'(?:const\s+)?BorderRadius\.vertical\(',
       );
       final offenders = _libSources()
-          .where(
-            (file) =>
-                shapeOverride.hasMatch(file.readAsStringSync()) &&
-                _basename(file) != 'app_theme.dart',
-          )
+          .where((file) {
+            final source = file.readAsStringSync();
+            // The ends of a list may have such corners, a sheet may not.
+            return source.contains('BottomSheet') &&
+                shapeOverride.hasMatch(source) &&
+                _basename(file) != 'app_theme.dart';
+          })
           .map(_basename)
           .toList();
 
