@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +43,8 @@ void main() {
     testWidgets('copies that stay say so inside the sheet ($mornye)', (
       tester,
     ) async {
+      var loads = 0;
+      final again = Completer<List<IsrcDuplicateGroup>>();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -48,7 +52,9 @@ void main() {
             localLibraryProvider.overrideWith(_Library.new),
             songLeftoversProvider.overrideWithValue(_StuckLeftovers()),
             duplicateReviewGroupsLoaderProvider.overrideWithValue(
-              () async => _groups(TargetPlatform.linux, count: 2),
+              () => ++loads == 1
+                  ? Future.value(_groups(TargetPlatform.linux, count: 2))
+                  : again.future,
             ),
           ],
           child: MaterialApp(
@@ -89,7 +95,16 @@ void main() {
         );
       }
       await tester.tap(find.text('Delete').last);
+      // The copies stay while they are read again, and cannot be tapped yet.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(loads, 2);
+      expect(find.text('Track 0').hitTestable(), findsOneWidget);
+      final keep = find.widgetWithText(ExpressiveButton, 'Keep best').first;
+      expect(tester.widget<ExpressiveButton>(keep).onPressed, isNull);
+      again.complete(_groups(TargetPlatform.linux, count: 2));
       await tester.pumpAndSettle();
+      expect(tester.widget<ExpressiveButton>(keep).onPressed, isNotNull);
       expect(
         find.text('2 copies could not be deleted').hitTestable(),
         findsOneWidget,
