@@ -120,7 +120,9 @@ from the upstream package are not vendored.
   recycling them, and `onDestroy` clears them. `publishMetadata` also skips
   its playback state refresh when the state already names the item's media
   ID, since the refresh only adds that ID. The notification is still
-  rebuilt, as its title changes.
+  rebuilt, as its title changes. The serial `mediaWorker` makes the copies
+  of a new cover before it posts the metadata, in a place of their own
+  (`ArtCopies.forSource`), so the main thread finds them ready.
 - Darwin: `setMediaItem` reuses the last `MPMediaItemArtwork` while its
   `artCacheFile` has the same path, device, inode, size and modification time
   (`artworkForFile:`), instead of reading the file into a new image and

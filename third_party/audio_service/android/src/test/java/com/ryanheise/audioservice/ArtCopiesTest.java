@@ -86,4 +86,30 @@ public class ArtCopiesTest {
         assertEquals(0, copies.size());
         assertNotSame(album, copy(cover, "album"));
     }
+
+    @Test
+    public void preparingTheNextCoverLeavesTheShownOneItsCopies() {
+        Art shown = new Art("shown");
+        Art album = copy(shown, "album");
+        assertSame(copies, copies.forSource(shown));
+
+        Art next = new Art("next");
+        ArtCopies<Art> prepared = copies.forSource(next);
+        assertNotSame(copies, prepared);
+        Art nextAlbum = prepared.get(next, "album", art -> new Art("next@album"));
+
+        assertSame(album, copy(shown, "album"));
+        assertEquals(1, copied.size());
+        assertSame(prepared, prepared.forSource(next));
+        assertSame(nextAlbum, prepared.get(next, "album", art -> null));
+    }
+
+    @Test
+    public void anItemWithoutACoverDropsThePreparedCopies() {
+        copy(new Art("cover"), "album");
+        ArtCopies<Art> none = copies.forSource(null);
+        assertNotSame(copies, none);
+        assertEquals(0, none.size());
+        assertSame(none, none.forSource(null));
+    }
 }
