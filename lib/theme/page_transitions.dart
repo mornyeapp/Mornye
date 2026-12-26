@@ -30,6 +30,9 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
     super.fullscreenDialog,
   });
 
+  @override
+  bool get smoothFrameGaps => !isAndroidTv && !navigator!.context.isMornye;
+
   // Heroes follow the route's actual clock even when the page builder
   // shows the final frame. Read the preference again for an ordinary pop.
   bool get _instant {

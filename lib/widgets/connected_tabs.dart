@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -34,6 +36,8 @@ class ConnectedTabs<T extends Object> extends StatefulWidget {
 class _ConnectedTabsState<T extends Object> extends State<ConnectedTabs<T>> {
   final _scroll = ScrollController();
   final _keys = <T, GlobalKey>{};
+  _RevealTab? _reveal;
+  bool _canMove = true;
 
   @override
   void initState() {
@@ -52,19 +56,55 @@ class _ConnectedTabsState<T extends Object> extends State<ConnectedTabs<T>> {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _canMove =
+        TickerMode.valuesOf(context).enabled &&
+        !MaterialMotionScope.reduced(context);
+    final reveal = _reveal;
+    if (_canMove || reveal == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // A manual drag since the change belongs to the finger.
+      if (!_canMove && _reveal == reveal) _show(moves: false);
+    });
+  }
+
   /// Moves only this strip, never the page it sits on.
   void _show({bool moves = true}) {
     if (!mounted || !_scroll.hasClients) return;
     final tab = _keys[widget.selected]?.currentContext?.findRenderObject();
-    if (tab == null) return;
+    final position = _scroll.position;
+    if (tab is! RenderBox) return;
+    final viewport = RenderAbstractViewport.maybeOf(tab);
+    if (viewport == null) return;
+    final left = tab.localToGlobal(Offset.zero, ancestor: viewport).dx;
+    if (!position.isScrollingNotifier.value &&
+        left >= 0 &&
+        left + tab.size.width <= position.viewportDimension) {
+      return;
+    }
+    final target = viewport
+        .getOffsetToReveal(tab, .5, axis: Axis.horizontal)
+        .offset
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
     final motion = AppMotion.surface(context);
+    // A pick can return to the start before the preceding reveal moves.
+    // Jumping there also stops the old scroll from taking the tab away.
+    if (!moves ||
+        !_canMove ||
+        target == position.pixels ||
+        motion.duration == Duration.zero ||
+        position is! ScrollPositionWithSingleContext) {
+      position.jumpTo(target);
+      return;
+    }
+    final reveal = _reveal = _RevealTab(position, target, motion);
+    position.beginActivity(reveal);
     unawaited(
-      _scroll.position.ensureVisible(
-        tab,
-        alignment: .5,
-        duration: moves ? motion.duration : Duration.zero,
-        curve: motion.curve,
-      ),
+      reveal.done.then((_) {
+        if (_reveal == reveal) _reveal = null;
+      }),
     );
   }
 
@@ -113,6 +153,25 @@ class _ConnectedTabsState<T extends Object> extends State<ConnectedTabs<T>> {
       ),
     );
   }
+}
+
+/// Unlike a fling, revealing the selection should leave all tabs tappable.
+/// Flutter's normal hold/drag gesture still interrupts the scroll.
+class _RevealTab extends DrivenScrollActivity {
+  _RevealTab(
+    ScrollPositionWithSingleContext super.position,
+    double target,
+    AppMotionSpec motion,
+  ) : super(
+        from: position.pixels,
+        to: target,
+        duration: motion.duration,
+        curve: motion.curve,
+        vsync: position.context.vsync,
+      );
+
+  @override
+  bool get shouldIgnorePointer => false;
 }
 
 class _Tab extends StatelessWidget {

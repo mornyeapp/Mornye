@@ -16,8 +16,167 @@ import 'package:mornye/widgets/lyric_scroll_motion.dart';
 import 'package:mornye/widgets/lyric_supplement_transition.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 
+Future<
+  ({
+    ValueNotifier<Duration?> preview,
+    void Function(int) report,
+    ScrollPosition scroll,
+  })
+>
+_materialLines(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(412, 892);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final playback = StreamController<PlaybackState>.broadcast();
+  final preview = ValueNotifier<Duration?>(null);
+  addTearDown(playback.close);
+  addTearDown(preview.dispose);
+  final theme = AppTheme.dark();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [playbackStateProvider.overrideWith((ref) => playback.stream)],
+      child: MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: SyncedLyricsView(
+            lyrics: ParsedLyrics(
+              synced: true,
+              wordSynced: false,
+              plainText: '',
+              lines: [
+                for (var i = 0; i < 40; i++)
+                  LyricLine(
+                    time: Duration(seconds: i),
+                    text: 'Line $i',
+                  ),
+              ],
+            ),
+            seekPreview: preview,
+            colorScheme: theme.colorScheme,
+            isActive: true,
+            showPronunciation: false,
+            showTranslation: false,
+          ),
+        ),
+      ),
+    ),
+  );
+  void report(int line) => playback.add(
+    PlaybackState(
+      processingState: AudioProcessingState.ready,
+      updatePosition: Duration(seconds: line),
+    ),
+  );
+  report(8);
+  await tester.pumpAndSettle();
+  final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+  return (preview: preview, report: report, scroll: scroll.position);
+}
+
 void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
+
+  testWidgets('Material lyric scrubbing follows a new line every frame', (
+    tester,
+  ) async {
+    final panel = await _materialLines(tester);
+    final scroll = panel.scroll;
+    final center = tester.getCenter(find.text('Line 8')).dy;
+    final step = tester.getCenter(find.text('Line 9')).dy - center;
+    final start = scroll.pixels;
+    var previous = start;
+    for (var i = 9; i <= 15; i++) {
+      panel.preview.value = Duration(seconds: i);
+      // One new slider position per frame, without a spare tick in between.
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(scroll.pixels, greaterThanOrEqualTo(previous));
+      previous = scroll.pixels;
+    }
+    expect(
+      scroll.pixels,
+      greaterThan(start + step),
+      reason: 'The lyrics must move before the finger stops',
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('Line 15')).dy, closeTo(center, 0.5));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final direction in [1, -1]) {
+    final way = direction == 1 ? 'forward' : 'backward';
+    testWidgets('Material lyric scrubbing at 120 Hz moves $way beyond cache', (
+      tester,
+    ) async {
+      final panel = await _materialLines(tester);
+      final center = tester.getCenter(find.text('Line 8')).dy;
+      final start = direction == 1 ? 8 : 35;
+      panel.preview.value = Duration(seconds: start);
+      await tester.pumpAndSettle();
+      var outsideCache = false;
+      var line = start;
+      for (var i = 0; i < 9; i++) {
+        line += 3 * direction;
+        outsideCache |= find.text('Line $line').evaluate().isEmpty;
+        final before = panel.scroll.pixels;
+        panel.preview.value = Duration(seconds: line);
+        await tester.pump(const Duration(microseconds: 8333));
+        if (i == 0) continue;
+        expect(
+          (panel.scroll.pixels - before) * direction,
+          greaterThan(0),
+          reason: 'The list stopped on the way to line $line',
+        );
+      }
+      expect(outsideCache, isTrue);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(find.text('Line $line')).dy,
+        closeTo(center, 0.5),
+      );
+      // A last seek may still be waiting for the next frame on dismissal.
+      panel.preview.value = Duration(seconds: start);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Material lyric drag takes over the stagger in place', (
+    tester,
+  ) async {
+    final panel = await _materialLines(tester);
+    panel.report(9);
+    // Deliver the stream event before laying out and starting the row clock.
+    await tester.idle();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final line = find.text('Line 12');
+    final row = find.ancestor(
+      of: line,
+      matching: find.byType(LyricScrollMotion),
+    );
+    double stagger() => tester.getCenter(line).dy - tester.getCenter(row).dy;
+    final before = stagger();
+    expect(before, greaterThan(5));
+    final start = panel.scroll.pixels;
+    final finger = await tester.startGesture(tester.getCenter(line));
+    await finger.moveBy(const Offset(0, -30));
+    await finger.moveBy(const Offset(0, -12));
+    await tester.pump();
+    expect(panel.scroll.pixels, greaterThan(start));
+    expect(
+      stagger(),
+      closeTo(before, 0.01),
+      reason: 'Taking the list must not snap a trailing line to its row',
+    );
+    final held = panel.scroll.pixels;
+    await tester.pump(const Duration(seconds: 1));
+    expect(stagger(), closeTo(0, 0.01));
+    expect(panel.scroll.pixels, held);
+    await finger.up();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   test('the line scroll eases in, arrives on time and never steps back', () {
     final curve = LyricScrollMotion.scrollCurve;

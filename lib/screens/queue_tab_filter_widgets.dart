@@ -1341,6 +1341,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           context: context,
           index: index,
           pictures: [album.coverUrl],
+          embeddedFile: album.sampleFilePath,
           albumKey:
               album.mixedAlbumKey ??
               LibraryDatabase.albumKeyFor(
@@ -1410,6 +1411,9 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         context: context,
         index: index,
         pictures: [album.coverPath],
+        embeddedFile: album.coverPath?.isNotEmpty == true
+            ? null
+            : album.sampleFilePath,
         albumKey: album.albumKey,
         albumName: album.albumName,
         artistName: album.artistName,
@@ -1463,6 +1467,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     required BuildContext context,
     required int index,
     required List<String?> pictures,
+    required String? embeddedFile,
     required String albumKey,
     required String albumName,
     required String artistName,
@@ -1547,6 +1552,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   albumName: albumName,
                   artistName: artistName,
                   pictures: pictures,
+                  // A grid sample need not be the album's first song.
+                  embeddedFile: trackCount == 1 ? embeddedFile : null,
                   coverUrl: coverUrl,
                   completeness: completeness,
                   cover: coverWidget ?? _albumPlaceholder(colorScheme),

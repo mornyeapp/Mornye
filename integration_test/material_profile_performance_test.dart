@@ -17,8 +17,10 @@ import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
 import 'package:mornye/screens/settings/places/place_parts.dart';
 import 'package:mornye/screens/settings/places/settings_places_root.dart';
+import 'package:mornye/screens/settings/places/settings_profile_card.dart';
 import 'package:mornye/screens/settings/profile/profile_figures.dart';
 import 'package:mornye/screens/settings/profile/profile_goals.dart';
+import 'package:mornye/screens/settings/profile/profile_page.dart';
 import 'package:mornye/screens/settings/profile/profile_stage.dart';
 import 'package:mornye/services/cache_overview.dart';
 import 'package:mornye/services/library_database.dart';
@@ -255,8 +257,42 @@ void main() {
           );
         }
       });
+      // Exercise the actual hit target on Android after the timed runs. A
+      // fixed delay could tap an already closed profile on a slow device.
+      final returns = <double>[];
+      if (const bool.fromEnvironment('MORNYE_PROFILE_RETAP') &&
+          tier.atLeast(MaterialMotionTier.mid)) {
+        final page = find.byType(ProfilePage);
+        for (final fraction in [.2, .04]) {
+          final old = tester.widget<ProfilePage>(page).route!;
+          old.navigator!.pop();
+          final clock = Stopwatch()..start();
+          while (old.opening.value > fraction) {
+            await binding.endOfFrame.timeout(const Duration(seconds: 2));
+            expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
+          }
+          expect(old.opening.value, greaterThan(0));
+          returns.add(old.opening.value);
+          await tester.tap(find.byType(SettingsProfileCard));
+          await probe.wait(const Duration(milliseconds: 1100));
+          expect(page, findsOneWidget);
+          final next = tester.widget<ProfilePage>(page).route!;
+          expect(next.isCurrent, isTrue);
+          expect(next.resume?.opening, closeTo(returns.last, .001));
+          expect(next.opening.value, 1);
+        }
+        await close();
+        final card = find.byType(SettingsProfileCard).hitTestable();
+        expect(tester.widget<SettingsProfileCard>(card).hidden, isFalse);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
-      await probe.finish(metadata: {'tier': name, 'tracks': 8000});
+      await probe.finish(
+        metadata: {
+          'tier': name,
+          'tracks': 8000,
+          if (returns.isNotEmpty) 'reopened_at': returns,
+        },
+      );
     });
   }
 }

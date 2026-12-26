@@ -43,42 +43,60 @@ class PlaybackPictures {
     return mix(_gains[i], _gains[i + 1], smooth(at - i));
   }
 
+  static const _spacing = 1.62;
+
+  static ({double count, double span}) _row(double room, double margin) {
+    final width = clamped(room / 40, 7, 10);
+    final step = width * _spacing;
+    final count = math.max(
+      3.0,
+      ((room - margin * 2 + step - width) / step).floorToDouble(),
+    );
+    return (count: count, span: (count - 1) * step + width);
+  }
+
   /// Three songs as one row of bars, shaped by the equalizer and as loud as
   /// each other when the app keeps them so.
-  void sound(Rect room, double open) {
+  void sound(Rect room, double open, {Size? tile, Size? head}) {
     _readEqualizer();
     final scheme = kit.scheme;
-    final margin = mix(18, 24, open);
-    final width = clamped(room.width / 40, 7, 10);
-    final step = width * 1.62;
-    final count = math.max(
-      3,
-      ((room.width - margin * 2 + step - width) / step).floor(),
-    );
-    final left = room.center.dx - (count * step - step + width) / 2;
+    // Centre the whole row continuously as another bar comes into view.
+    final sizing = tile != null && head != null && open > 0 && open < 1;
+    final from = sizing
+        ? _row(tile.width, 18)
+        : _row(room.width, mix(18, 24, open));
+    final to = sizing ? _row(head.width, 24) : from;
+    final count = mix(from.count, to.count, open);
+    final span = mix(from.span, to.span, open);
+    final width = span / ((count - 1) * _spacing + 1);
+    final step = width * _spacing;
+    final left = room.center.dx - span / 2;
     final pitch = kit.spring('pitch', _facts.pitch);
     final middle =
         room.top + room.height * mix(.56, .5, open) - pitch * 1.6 * open;
     final level = kit.flag('same loudness', _facts.sameLoudness);
     final spatial = clamped(kit.flag('spatial', _facts.spatial));
     final tall = math.min(room.height * .4, 150.0);
+    final whole = count.floor();
+    final extra = count - whole;
+    const levels = [1.0, .38, .68];
     for (var i = 0; i < count; i++) {
       final along = i / (count - 1);
-      final song = math.min(2, (along * 3).floor());
-      final own = switch (song) {
-        0 => 1.0,
-        1 => .38,
-        _ => .68,
-      };
+      // A bar at the join changes its song's colour and level together.
+      final a = math.min(2, i * 3 ~/ (whole - 1));
+      final b = math.min(2, i * 3 ~/ whole);
+      final own = mix(levels[a], levels[b], extra);
       final loud = mix(1, mix(own, 1, level), open);
       final height = math.max(
         width,
         tall * _gainAt(along) * _beat(i, kit.soundTime) * loud * 1.25,
       );
       final x = left + i * step;
-      final color = song == 1
-          ? Color.lerp(scheme.primary, scheme.tertiary, open)!
+      final tint = open * mix(a == 1 ? 1 : 0, b == 1 ? 1 : 0, extra);
+      final color = tint > 0
+          ? Color.lerp(scheme.primary, scheme.tertiary, tint)!
           : scheme.primary;
+      final shown = i == whole ? extra : 1.0;
       if (spatial > .01) {
         kit.box(
           x - 1,
@@ -86,10 +104,17 @@ class PlaybackPictures {
           width + 2,
           height * (1 + .44 * spatial),
           9,
-          color.withValues(alpha: .24 * spatial),
+          color.withValues(alpha: .24 * spatial * shown),
         );
       }
-      kit.box(x, middle - height / 2, width, height, width / 2, color);
+      kit.box(
+        x,
+        middle - height / 2,
+        width,
+        height,
+        width / 2,
+        shown == 1 ? color : color.withValues(alpha: shown),
+      );
     }
   }
 
@@ -97,7 +122,7 @@ class PlaybackPictures {
 
   /// The end of one song and the start of the next: apart, joined or mixed.
   /// Quiet bars after the last one are the songs autoplay adds.
-  void upNext(Rect room, double open) {
+  void upNext(Rect room, double open, {Size? tile, Size? head}) {
     final scheme = kit.scheme;
     const bar = 6.0;
     const step = 10.0;
@@ -107,17 +132,14 @@ class PlaybackPictures {
     final mixed = kit.spring('mix', _facts.mix);
     final mixing = clamped(kit.flag('mixing', _facts.mix > 0));
     final gap =
-        clamped(kit.flag('gap', !_facts.gapless && _facts.mix == 0)) *
-        width *
-        .07;
+        clamped(kit.flag('gap', !_facts.gapless && _facts.mix == 0)) * .07;
     final overlap = width * .34 * mixed;
     final blend = math.max(1, overlap);
     final more = clamped(kit.flag('autoplay', _facts.autoplay));
     final change = left + width * .5;
-    final end = left + width - width * .16 * more;
     final middle = room.top + room.height * .55;
     final half = math.min(room.height * .3, 88.0);
-    final head = mix(left + 10, left + width - 10, kit.now % every / every);
+    final cursor = mix(left + 10, left + width - 10, kit.now % every / every);
 
     double loud(int i) => mix(
       _beat(i, 3) * .85 + .1,
@@ -125,61 +147,105 @@ class PlaybackPictures {
       mixing * .8,
     );
 
-    void draw(double x, double share, double level, Color color, double near) {
-      if (share <= .02) return;
-      final height = math.max(bar, half * 2 * share * level * near);
-      kit.box(x - bar / 2, middle - height / 2, bar, height, 3, color);
+    // Count whole bars only at rest. Fractional boundaries let a bar
+    // enter the row or pass from one song to the next without blinking.
+    double between(double Function(double) measure) {
+      if (tile == null || head == null || open == 0 || open == 1) {
+        return measure(width);
+      }
+      return mix(measure(tile.width - 44), measure(head.width - 44), open);
     }
 
-    final count = ((width + 4) / step).floor();
+    // Keep the partly filled bar within one pixel of either song's edge.
+    double join(double w, {required bool after}) {
+      final edge = w * (.5 + (after ? gap : -gap) / 2) - bar / 2;
+      final index = (edge / step).floorToDouble();
+      final part = edge - index * step;
+      return after
+          ? index + 1 + clamped(part - step + 1)
+          : index + clamped(part);
+    }
+
+    final count = between((w) => ((w + 4) / step).floorToDouble());
+    double end(double w) => (w * (1 - .16 * more) - bar / 2) / step;
+    final last = more == 0 ? count : between((w) => end(w).ceilToDouble());
+    final autoplay = more == 0
+        ? count
+        : between((w) => (end(w) + .8).floorToDouble() + 1);
+    final stop = overlap > 0 ? 0.0 : between((w) => join(w, after: false));
+    final start = overlap > 0 ? 0.0 : between((w) => join(w, after: true));
+
     for (var i = 0; i < count; i++) {
-      final x = left + i * step + 3;
-      final away = (x - head) / 26;
+      final x = left + i * step + bar / 2;
+      final away = (x - cursor) / 26;
       final near = 1 + math.exp(-away * away) * .25;
-      final first = clamped((change - gap / 2 + overlap / 2 - x) / blend);
-      final second = clamped((x - change - gap / 2 + overlap / 2) / blend);
-      final both = overlap > 4 && first > 0 && second > 0;
-      draw(
-        x,
-        first,
-        loud(i),
-        scheme.primary.withValues(alpha: both ? .85 : 1),
-        near,
-      );
-      if (x < end) {
+      final first = overlap > 0
+          ? clamped((change - width * gap / 2 + overlap / 2 - x) / blend)
+          : clamped(stop - i);
+      final second = overlap > 0
+          ? clamped((x - change - width * gap / 2 + overlap / 2) / blend)
+          : clamped(i + 1 - start);
+      final shown = clamped(count - i);
+      void draw(double share, double level, Color color, double alpha) {
+        if (share <= .02 || alpha <= 0) return;
+        final height = math.max(bar, half * 2 * share * level * near);
+        final opacity = alpha * shown;
+        kit.box(
+          x - bar / 2,
+          middle - height / 2,
+          bar,
+          height,
+          3,
+          opacity == 1 ? color : color.withValues(alpha: opacity),
+        );
+      }
+
+      if (overlap <= 0 && first > 0 && second > 0) {
+        final next = second / (first + second);
         draw(
-          x,
+          first + second,
+          mix(loud(i), loud(i + 40), next),
+          Color.lerp(scheme.primary, scheme.tertiary, next)!,
+          1,
+        );
+        continue;
+      }
+      final both = overlap > 4 && first > 0 && second > 0;
+      if (first > 0) draw(first, loud(i), scheme.primary, both ? .85 : 1);
+      if (second > 0 && i < last) {
+        draw(
           second,
           loud(i + 40),
-          scheme.tertiary.withValues(alpha: both ? .8 : 1),
-          near,
+          scheme.tertiary,
+          (both ? .8 : 1) * (more == 0 ? 1 : clamped(last - i)),
         );
-      } else if (x > end + step * .8 && more > .02) {
+      }
+      if (more > .02 && i + 1 > autoplay) {
         draw(
-          x,
           1,
           loud(i + 80),
-          kit.onGround.withValues(alpha: .32 * more),
-          near,
+          kit.onGround,
+          .32 * more * clamped(i + 1 - autoplay),
         );
       }
     }
     kit
       ..line(
-        Offset(head, middle - half - 10),
-        Offset(head, middle + half + 10),
+        Offset(cursor, middle - half - 10),
+        Offset(cursor, middle + half + 10),
         2.5,
         kit.onGround,
       )
-      ..dot(head, middle - half - 10, 5, kit.onGround);
+      ..dot(cursor, middle - half - 10, 5, kit.onGround);
 
-    if (room.height <= 150) return;
+    final covers = smooth(segment(room.height, 128, 151));
+    if (covers == 0) return;
     final side = math.min(room.height * .085, 30.0);
     final top = math.max(
       room.top + 14 + side,
       middle - half * 1.25 - side - 22,
     );
-    final here = clamped((head - change) / 30 + .5);
+    final here = clamped((cursor - change) / 30 + .5);
     void song(int index, double x, double round) => kit.cover(
       index,
       x,
@@ -189,8 +255,10 @@ class PlaybackPictures {
       round: round,
       turn: kit.now * .3,
     );
-    song(0, left + side, 1 - here);
-    song(1, change + side + 4, here);
+    kit.faded(covers, () {
+      song(0, left + side, 1 - here);
+      song(1, change + side + 4, here);
+    });
   }
 
   // ---- controls

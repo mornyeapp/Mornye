@@ -192,8 +192,11 @@ class AppearancePictures {
   /// moves.
   void text(Rect room, double open) {
     final scheme = kit.scheme;
-    final tall = room.height > room.width * .8;
-    final size = math.min(room.height * (tall ? .34 : .5), room.width * .3);
+    // Move apart vertically before centring the letters and the track.
+    final aspect = room.height / room.width;
+    final stack = smooth(segment(aspect, .8, .88));
+    final center = smooth(segment(aspect, .88, .96));
+    final size = math.min(room.height * mix(.5, .34, stack), room.width * .3);
     final side = kit.isRtl ? -1 : 1;
     double across(double share) =>
         room.center.dx + side * room.width * (share - .5);
@@ -203,8 +206,8 @@ class AppearancePictures {
     if (_family != null && _family != family) kit.nudge('font', 1);
     _family = family;
     kit.placed(
-      tall ? room.center.dx : across(.3),
-      room.top + room.height * (tall ? .42 : .55),
+      across(mix(.3, .5, center)),
+      room.top + room.height * mix(.55, .42, stack),
       scale: 1 + pop * .1,
       () => kit.text(
         'Aa',
@@ -220,9 +223,9 @@ class AppearancePictures {
     final hop = kit.hopTime;
     final turn = hop.floor();
     final along = springAt((hop - turn) * 1.5, stiffness: 90);
-    final reach = room.width * (tall ? .26 : .13);
-    final cx = tall ? room.center.dx : across(.74);
-    final cy = room.top + room.height * (tall ? .74 : .5);
+    final reach = room.width * mix(.13, .26, center);
+    final cx = across(mix(.74, .5, center));
+    final cy = room.top + room.height * mix(.5, .74, stack);
     final radius = math.min(room.height * .13, 34.0);
     kit
       ..box(

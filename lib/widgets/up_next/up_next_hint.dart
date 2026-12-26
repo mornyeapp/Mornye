@@ -183,7 +183,9 @@ class _UpNextHintState extends ConsumerState<UpNextHint>
 
   /// Lets the player go; a finger on it takes over from here.
   void _end() {
-    if (_over || !_plays.isAnimating) return;
+    // After a long frame the clock may have stopped before its last
+    // notification. The hint still holds the player and intercepts taps.
+    if (_over || !_started) return;
     _over = true;
     _plays.stop();
     if (_lifted.value) widget.stage.release(0);

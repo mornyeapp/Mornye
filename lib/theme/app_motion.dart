@@ -77,17 +77,22 @@ class SpringCurve extends Curve {
   SpringCurve.of(SpringDescription spring)
     : this._(SpringSimulation(spring, 0, 1, 0));
 
-  SpringCurve._(this._simulation) : duration = _settleTime(_simulation);
+  SpringCurve._(this._simulation, {bool stopAtTarget = false})
+    : duration = _settleTime(_simulation, stopAtTarget);
 
   final SpringSimulation _simulation;
   final Duration duration;
 
-  static Duration _settleTime(SpringSimulation simulation) {
+  static Duration _settleTime(SpringSimulation simulation, bool stopAtTarget) {
     const step = 1 / 1000;
     var settledSince = 0.0;
     for (var t = 0.0; t < 2; t += step) {
+      final position = simulation.x(t);
+      if (stopAtTarget && position >= 1) {
+        return Duration(microseconds: (t * 1e6).round());
+      }
       final settled =
-          (simulation.x(t) - 1).abs() < 0.002 && simulation.dx(t).abs() < 0.02;
+          (position - 1).abs() < 0.002 && simulation.dx(t).abs() < 0.02;
       if (!settled) {
         settledSince = t + step;
       } else if (t - settledSince >= 0.05) {
@@ -126,7 +131,12 @@ double curveTimeFor(Curve curve, double value) {
 /// way. Here a late frame among a run's first counts as one frame, so the
 /// transition starts late and plays whole.
 class SteadyStartTicks implements TickerProvider {
-  const SteadyStartTicks(this.vsync, {this.held, this.enabled});
+  const SteadyStartTicks(
+    this.vsync, {
+    this.held,
+    this.enabled,
+    this.smoothGaps = false,
+  });
 
   final TickerProvider vsync;
 
@@ -137,6 +147,10 @@ class SteadyStartTicks implements TickerProvider {
   /// True while a run that has not moved yet should stay at its start. No
   /// run waits longer than [holdLimit].
   final bool Function()? held;
+
+  /// For an autonomous page transition, spread an occasional missed frame
+  /// over the next few ticks. Never use this to sample a finger or playback.
+  final bool smoothGaps;
 
   /// The longest a run stays at its start: past it, waiting reads as a
   /// touch that did nothing.
@@ -149,6 +163,10 @@ class SteadyStartTicks implements TickerProvider {
   /// rates. Count real time here so a slow device cannot prolong the window.
   static const int _first = 3;
   static const Duration _opening = Duration(milliseconds: 50);
+
+  // Catch up at once on resume. A missed frame as long as the opening
+  // window can still be smoothed during a running transition.
+  static const Duration _pause = Duration(milliseconds: 100);
 
   /// The lead for an entrance that must already show on its first frame.
   /// Keep the 60 Hz lead on a slow or missing display: a low idle rate
@@ -176,6 +194,8 @@ class SteadyStartTicks implements TickerProvider {
     var leftOut = Duration.zero;
     var frames = 0;
     var openingEnd = Duration.zero;
+    var onPace = false;
+    var pending = Duration.zero;
     return vsync.createTicker((elapsed) {
       if (!(enabled?.call() ?? true)) {
         startedAt = null;
@@ -192,6 +212,8 @@ class SteadyStartTicks implements TickerProvider {
         last = Duration.zero;
         leftOut = Duration.zero;
         frames = 0;
+        onPace = false;
+        pending = Duration.zero;
       }
       final previous = last;
       last = elapsed;
@@ -202,24 +224,71 @@ class SteadyStartTicks implements TickerProvider {
       }
       final step = elapsed - previous;
       if (step > Duration.zero) {
-        if (frames < _first || previous < openingEnd) {
-          // The display may switch to a higher rate just after the touch.
+        final opening = frames < _first || previous < openingEnd;
+        var trimmed = false;
+        var stepLimit = Duration.zero;
+        if (opening || smoothGaps) {
+          // The display may also slow down after the touch. Use its current
+          // interval when deciding which frames can make up lost time.
           final dispatcher = binding.platformDispatcher;
           final display =
               displayOf(dispatcher.implicitView) ??
               dispatcher.displays.firstOrNull;
           final frame = frameForRate(display?.refreshRate);
+          if (smoothGaps) stepLimit = frame * 1.5;
           if (frames == 0) {
             // Round to the nearest frame, excluding any hold before it.
             openingEnd = previous + _opening - frame * 0.5;
           }
-          if (step > frame * _late) leftOut += step - frame;
+          if (opening && step > frame * _late) {
+            leftOut += step - frame;
+            trimmed = true;
+          }
+        }
+        if (smoothGaps && !trimmed) {
+          // Only smooth a gap after seeing the display's normal cadence.
+          // Defer at most 24 ms. Catch up by at most a third of each
+          // regular interval. A long pause or a new run clears the delay.
+          if (step >= _pause) {
+            pending = Duration.zero;
+            onPace = false;
+          } else if (step <= stepLimit) {
+            onPace = true;
+            if (pending > Duration.zero) {
+              final extra = step ~/ 3;
+              pending = pending > extra ? pending - extra : Duration.zero;
+            }
+          } else if (onPace) {
+            const maximum = Duration(milliseconds: 24);
+            pending += step - stepLimit;
+            if (pending > maximum) pending = maximum;
+          }
         }
         frames++;
       }
-      onTick(elapsed - leftOut);
+      final time = elapsed - leftOut;
+      onTick(smoothGaps ? time - pending : time);
     });
   }
+}
+
+/// Start partway along a simulation, keeping its position and velocity
+/// on the same curve. A first paint can then already show a small movement.
+class TimeShiftedSimulation extends Simulation {
+  TimeShiftedSimulation(this.simulation, this.seconds)
+    : super(tolerance: simulation.tolerance);
+
+  final Simulation simulation;
+  final double seconds;
+
+  @override
+  double x(double time) => simulation.x(time + seconds);
+
+  @override
+  double dx(double time) => simulation.dx(time + seconds);
+
+  @override
+  bool isDone(double time) => simulation.isDone(time + seconds);
 }
 
 /// Finishing a pop can remove the route and release a Hero placeholder.
@@ -236,6 +305,9 @@ void settleRouteAfterBuild(AnimationController clock, bool Function() still) {
 /// [SteadyStartTicks].
 mixin SteadyStartRoute<T> on TransitionRoute<T> {
   int _holds = 0;
+
+  @protected
+  bool get smoothFrameGaps => false;
 
   @override
   void handleCancelBackGesture() {
@@ -279,6 +351,7 @@ mixin SteadyStartRoute<T> on TransitionRoute<T> {
     debugLabel: debugLabel,
     vsync: SteadyStartTicks(
       navigator!,
+      smoothGaps: smoothFrameGaps,
       held: () => _holds > 0 && controller?.status == AnimationStatus.forward,
     ),
   );
@@ -534,4 +607,22 @@ abstract final class AppMotion {
     }
     return null;
   }
+
+  // A sheet against the edge has nowhere to overshoot. Follow the same
+  // spring at the same speed and stop ticking as soon as it gets there.
+  static final _sheet = SpringCurve._(
+    _spatialSlow._simulation,
+    stopAtTarget: true,
+  );
+  static final _sheetExit =
+      const Duration(milliseconds: 200) *
+      (_sheet.duration.inMicroseconds / _spatialSlow.duration.inMicroseconds);
+
+  /// The sheet route handles Reduce Motion, including changes during a drag.
+  static AnimationStyle get materialSheet => AnimationStyle(
+    duration: MotionPace.duration(_sheet.duration),
+    curve: _sheet,
+    reverseDuration: MotionPace.duration(_sheetExit),
+    reverseCurve: _sheet.flipped,
+  );
 }

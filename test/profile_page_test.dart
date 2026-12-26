@@ -1203,6 +1203,30 @@ void main() {
     expect(find.text('Night owl'), findsOneWidget);
   });
 
+  testWidgets('the edge swipe catches the visible part of a growing page', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await _open(tester, tier: MaterialMotionTier.mid, settleMs: 100);
+      final opening = _stage(tester).opening;
+      final before = opening.value;
+      expect(before, inExclusiveRange(0, .8));
+      final finger = await tester.startGesture(const Offset(2, 260));
+      await finger.moveBy(const Offset(35, 0));
+      await tester.pump();
+      expect(opening.value, inExclusiveRange(0, before));
+      await finger.moveBy(const Offset(-35, 0));
+      await tester.pump();
+      expect(opening.value, closeTo(before, .001));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(opening.value, 1);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('the edge swipe keeps its distance through a resize', (
     tester,
   ) async {
@@ -1224,11 +1248,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
       final before = opening.value;
       expect(before, lessThan(1));
-      tester.view.physicalSize = const Size(422, 892);
+      tester.view.physicalSize = const Size(580, 892);
       await tester.pump();
       await finger.moveBy(const Offset(1, 0));
       await tester.pump(const Duration(milliseconds: 150));
       expect(opening.value, closeTo(before, .01));
+      expect(opening.value, lessThanOrEqualTo(before));
       await finger.up();
       await tester.pumpAndSettle();
       expect(find.byType(ProfileStage), findsNothing);

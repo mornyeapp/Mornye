@@ -216,6 +216,9 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     );
     final ranks = ref.watch(albumTrackRanksProvider(_sortKey));
     final order = tracksValue.maybeWhen(
+      // The index can change while this album is visible. Keep its header
+      // and the current scroll position until the next result is ready.
+      skipLoadingOnReload: true,
       data: (items) => _getAlbumOrder(items, ranks),
       orElse: () => null,
     );

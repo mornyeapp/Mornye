@@ -291,6 +291,62 @@ void main() {
     expect(find.text('Shuffle library'), findsOneWidget);
   });
 
+  testWidgets('the first saved session opens a previously empty stage', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_home());
+    // The sliver has laid out the closed slot, but it paints no pixels yet.
+    final stage = find.byKey(
+      const ValueKey(HomeSection.mixes),
+      skipOffstage: false,
+    );
+    final heights = [tester.getSize(stage).height];
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      heights.add(tester.getSize(stage).height);
+    }
+    expect(heights.first, 0);
+    expect(find.text('Saved song'), findsOneWidget);
+    expect(heights.last, greaterThan(100));
+    for (var i = 1; i < heights.length; i++) {
+      final step = heights[i] - heights[i - 1];
+      expect(step, inInclusiveRange(-.5, heights.last / 3), reason: 'Frame $i');
+    }
+  });
+
+  testWidgets('reducing motion settles a stage that is folding away', (
+    tester,
+  ) async {
+    final items = StreamController<MediaItem?>();
+    addTearDown(items.close);
+    items.add(null);
+    await _open(tester, desktop: false, width: 400, items: items.stream);
+    final card = find.byKey(
+      const ValueKey(HomeSection.mixes),
+      skipOffstage: false,
+    );
+    final height = tester.getSize(card).height;
+    items.add(const MediaItem(id: 'loaded', title: 'Loaded song'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(tester.getSize(card).height, inExclusiveRange(0, height));
+    final dispatcher = tester.platformDispatcher;
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      reduceMotion: true,
+    );
+    await tester.pump();
+    expect(tester.getSize(card).height, 0);
+    items.add(null);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getSize(card).height, height);
+  });
+
   testWidgets('a phone folds the stage away as a song loads and back as the '
       'player is cleared, moving what is under it', (tester) async {
     final items = StreamController<MediaItem?>();

@@ -51,6 +51,7 @@ Future<ProviderContainer> _pump(
   bool settle = true,
   MaterialMotionTier tier = MaterialMotionTier.flagship,
   double text = 1,
+  TextDirection? direction,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;
@@ -86,7 +87,12 @@ Future<ProviderContainer> _pump(
           locale: const Locale('en'),
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          builder: (_, child) => MaterialMotionScope(tier: tier, child: child!),
+          builder: (_, child) => MaterialMotionScope(
+            tier: tier,
+            child: direction == null
+                ? child!
+                : Directionality(textDirection: direction, child: child!),
+          ),
           home: const Scaffold(body: SettingsTab()),
         ),
       ),
@@ -163,6 +169,203 @@ SettingsSearchCatalog _catalog({bool computer = false}) =>
     );
 
 void main() {
+  for (final hz in [60.0, 120.0]) {
+    testWidgets('the first tile stays smooth after a late frame at $hz Hz', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = hz;
+      addTearDown(tester.view.display.resetRefreshRate);
+      await _pump(tester, still: false, settle: false);
+      await tester.pump();
+      final tile = _tile(SettingsPlace.appearance);
+      final from = tester.getTopLeft(tile).dy;
+      await tester.pump(const Duration(milliseconds: 96));
+      final step = from - tester.getTopLeft(tile).dy;
+      expect(step, inExclusiveRange(0, 5 * 60 / hz));
+      await _settle(tester);
+      expect(tester.getTopLeft(tile).dy, closeTo(from - 34, .01));
+    });
+  }
+
+  testWidgets('the grid stays built as its tiles arrive and move aside', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, settle: false);
+    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final cells = find.byWidgetPredicate(
+      (widget) =>
+          widget is PositionedDirectional &&
+          widget.key is ValueKey<SettingsPlace>,
+    );
+    List<Widget> grid() => tester.widgetList<Widget>(cells).toList();
+    Future<int> replacements() async {
+      var before = grid();
+      expect(before.length, SettingsPlace.values.length);
+      var count = 0;
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final after = grid();
+        expect(after.length, before.length);
+        for (final (index, cell) in after.indexed) {
+          if (!identical(cell, before[index])) count++;
+        }
+        before = after;
+      }
+      return count;
+    }
+
+    final other = _tile(SettingsPlace.playback);
+    final from = tester.getTopLeft(other);
+    final arriving = await replacements();
+    final to = tester.getTopLeft(other);
+    expect(to.dy, lessThan(from.dy));
+    await tester.tap(_tile(SettingsPlace.appearance));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final opening = await replacements();
+    expect(tester.getTopLeft(other), isNot(to));
+    await _settle(tester);
+    expect((arriving, opening), (0, 0));
+  });
+
+  testWidgets('a moving tile opens from its painted position', (tester) async {
+    await _pump(tester, still: false, settle: false);
+    await tester.pump();
+    for (var i = 0; i < 13; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final tile = _tile(SettingsPlace.playback);
+    final from = tester.getRect(tile);
+    await tester.tap(tile);
+    await tester.pump();
+    await tester.pump();
+    final page = find.byType(SettingsPlacePage);
+    final picture = find.descendant(
+      of: page,
+      matching: find.byType(PlaceTileBox),
+    );
+    expect(tester.getRect(picture), from);
+    await _settle(tester);
+  });
+
+  for (final ms in [65, 180]) {
+    testWidgets('a place starts at the pressed tile after $ms ms', (
+      tester,
+    ) async {
+      await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+      final tile = _tile(SettingsPlace.playback);
+      final surface = find.descendant(
+        of: tile,
+        matching: find.byType(PlaceTileBox),
+      );
+      final resting = tester.getRect(surface);
+      final finger = await tester.startGesture(resting.center);
+      await tester.pump();
+      for (var elapsed = 8; elapsed <= ms; elapsed += 8) {
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      final pressed = tester.getRect(surface);
+      expect(pressed.width, lessThan(resting.width));
+      await finger.up();
+      await tester.pump();
+      await tester.pump();
+      final picture = find.descendant(
+        of: find.byType(SettingsPlacePage),
+        matching: find.byType(PlaceTileBox),
+      );
+      expect(tester.getRect(picture), rectMoreOrLessEquals(pressed));
+      await _settle(tester);
+      final page = tester.widget<SettingsPlacePage>(
+        find.byType(SettingsPlacePage),
+      );
+      expect(
+        page.route.tileRect(SettingsPlace.playback),
+        rectMoreOrLessEquals(resting),
+      );
+    });
+  }
+
+  testWidgets('the Lyrics picture keeps its pressed type size on handoff', (
+    tester,
+  ) async {
+    await _pump(tester, size: const Size(360, 850), still: false);
+    final paint = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is PlaceTilePainter,
+    );
+    final source = find.descendant(
+      of: _tile(SettingsPlace.lyrics),
+      matching: paint,
+    );
+    await tester.ensureVisible(source);
+    await _settle(tester);
+    final rest = tester.getSize(source);
+    final finger = await tester.startGesture(tester.getCenter(source));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 85));
+
+    double firstWordScale(Finder picture) {
+      final size = tester.getSize(picture);
+      final canvas = TestRecordingCanvas();
+      tester.widget<CustomPaint>(picture).painter!.paint(canvas, size);
+      var scale = tester.getRect(picture).width / size.width;
+      for (final call in canvas.invocations) {
+        final op = call.invocation;
+        if (op.memberName == #drawParagraph) return scale;
+        if (op.memberName == #scale) {
+          scale *= op.positionalArguments.first as double;
+        }
+      }
+      fail('Missing preview text');
+    }
+
+    final pressed = firstWordScale(source);
+    expect(tester.getRect(source).width, lessThan(rest.width));
+    await finger.up();
+    await tester.pump();
+    await tester.pump();
+    final page = find.byType(SettingsPlacePage);
+    final moving = find.descendant(of: page, matching: paint);
+    expect(firstWordScale(moving), closeTo(pressed, .0001));
+    final route = tester.widget<SettingsPlacePage>(page).route;
+    for (final open in [.12, .51, .92, .51, .12]) {
+      route.holdAt(open);
+      await tester.pump();
+      final painter =
+          tester.widget<CustomPaint>(moving).painter! as PlaceTilePainter;
+      expect(painter.pose.tileSize, rest);
+    }
+    route.letGo(close: false);
+    await _settle(tester);
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('a wide place starts at its tile in $direction', (
+      tester,
+    ) async {
+      await _pump(tester, size: _tablet, direction: direction, still: false);
+      final tile = _tile(SettingsPlace.appearance);
+      final start = tester.getRect(tile);
+      expect((start.center.dx - _tablet.width / 2).abs(), greaterThan(10));
+      await tester.tap(tile);
+      await tester.pump();
+      await tester.pump();
+      final target = find.descendant(
+        of: find.byType(SettingsPlacePage),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is PlaceTileBox &&
+              widget.place == SettingsPlace.appearance,
+        ),
+      );
+      final from = tester.getRect(target);
+      await _settle(tester);
+      expect(from, rectMoreOrLessEquals(start));
+    });
+  }
+
   testWidgets('the entrance and scrolling keep the same tile contents', (
     tester,
   ) async {
@@ -542,6 +745,96 @@ void main() {
     });
   }
 
+  // The painter translates the outgoing picture before it draws its parts.
+  // Check that position across handoffs, even when the drag has ended.
+  double firstPictureShift(WidgetTester tester) {
+    final picture = find.descendant(
+      of: find.byType(SettingsPlacePage),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is PlaceTilePainter,
+      ),
+    );
+    final canvas = TestRecordingCanvas();
+    final painter = tester.widget<CustomPaint>(picture).painter!;
+    painter.paint(canvas, tester.getSize(picture));
+    final shift = canvas.invocations.firstWhere(
+      (call) => call.invocation.memberName == #translate,
+    );
+    return shift.invocation.positionalArguments.first as double;
+  }
+
+  for (final release in [true, false]) {
+    testWidgets('a picture swipe keeps its position on '
+        '${release ? 'release' : 'catching the spring'}', (tester) async {
+      await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+      await _open(tester, SettingsPlace.appearance);
+      final picture = find.descendant(
+        of: find.byType(SettingsPlacePage),
+        matching: find.byType(PlaceTileBox),
+      );
+      final centre = tester.getCenter(picture);
+      final finger = await tester.startGesture(centre);
+      await finger.moveBy(const Offset(-40, 0));
+      await tester.pump();
+      await finger.moveBy(const Offset(-85, 0));
+      await tester.pump(const Duration(milliseconds: 150));
+      final held = firstPictureShift(tester);
+      expect(held, lessThan(-60));
+      if (release) {
+        await finger.up();
+        await tester.pump();
+        expect(firstPictureShift(tester), closeTo(held, .001));
+      } else {
+        await finger.cancel();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final returning = firstPictureShift(tester);
+        expect(returning, inExclusiveRange(held, -44));
+        final next = await tester.startGesture(centre);
+        await next.moveBy(const Offset(40, 0));
+        await next.moveBy(const Offset(2, 0));
+        await tester.pump();
+        expect(
+          firstPictureShift(tester),
+          inExclusiveRange(returning, returning + 42),
+        );
+        await next.up();
+      }
+      await _settle(tester);
+      expect(firstPictureShift(tester), 0);
+      final tabs = tester.widget<PlaceTabs>(find.byType(PlaceTabs));
+      expect(tabs.selected, release ? SettingsPart.text : SettingsPart.theme);
+    });
+  }
+
+  testWidgets('Back during a tab change keeps the moving picture', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    await _open(tester, SettingsPlace.appearance);
+    final route = tester
+        .widget<SettingsPlacePage>(find.byType(SettingsPlacePage))
+        .route;
+    await tester.tap(_tab(SettingsPart.text));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 24));
+    final shift = firstPictureShift(tester);
+    expect(shift, lessThan(0));
+    // Cross the old .98 cutoff both ways without advancing the tab clock.
+    for (final open in [.979, .99]) {
+      route.holdAt(open);
+      await tester.pump();
+      expect(firstPictureShift(tester), closeTo(shift, .001));
+    }
+    route.letGo(close: false);
+    await _settle(tester);
+    expect(
+      tester.widget<PlaceTabs>(find.byType(PlaceTabs)).selected,
+      SettingsPart.text,
+    );
+    expect(firstPictureShift(tester), 0);
+  });
+
   for (final cancel in [true, false]) {
     testWidgets(
       'a picture swipe respects ${cancel ? 'cancellation' : 'a resize'}',
@@ -606,6 +899,208 @@ void main() {
       }
     });
   }
+
+  testWidgets('a quick tab return brings the same rows back in place', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    await _open(tester, SettingsPlace.appearance);
+    final rows = find.descendant(
+      of: find.byType(SettingsPlacePage),
+      matching: find.byType(SettingsRowEntrance),
+    );
+    final first = tester.element(rows.first);
+    final fades = find.ancestor(
+      of: rows.first,
+      matching: find.byType(SliverFadeTransition),
+    );
+    double opacity() =>
+        tester.widget<SliverFadeTransition>(fades.first).opacity.value;
+    await tester.tap(_tab(SettingsPart.text));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 24));
+    final partial = opacity();
+    expect(partial, inExclusiveRange(0, 1));
+    await tester.tap(_tab(SettingsPart.theme));
+    await tester.pump();
+    expect(opacity(), partial);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(opacity(), greaterThan(partial));
+    await _settle(tester);
+    expect(opacity(), 1);
+    expect(tester.element(rows.first), same(first));
+  });
+
+  for (final (gap, limit) in const [(41665, .10), (50000, .14), (83333, .29)]) {
+    testWidgets('a late frame during the rise of Appearance ($gap us)', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+      await tester.tap(_tile(SettingsPlace.appearance));
+      await tester.pump();
+      await tester.pump();
+      final route = tester
+          .widget<SettingsPlacePage>(find.byType(SettingsPlacePage))
+          .route;
+      const frame = Duration(microseconds: 8333);
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(frame);
+      }
+      final before = route.opening.value;
+      expect(before, inExclusiveRange(.30, .6));
+      await tester.pump(Duration(microseconds: gap));
+      expect(route.opening.value - before, inExclusiveRange(.01, limit));
+      // A direct drag remains exact even during the recovery.
+      route.holdAt(.27);
+      await tester.pump(frame);
+      expect(route.opening.value, .27);
+      route.letGo(close: false);
+      await _settle(tester);
+      expect(route.opening.value, 1);
+    });
+  }
+
+  testWidgets('the search buttons trade places without a double outline', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    final key = tester
+        .widget<SettingsSearchButton>(find.byType(SettingsSearchButton))
+        .key!;
+    final header = find.ancestor(
+      of: find.byKey(key),
+      matching: find.byType(SliverFadeTransition),
+    );
+    double opacity() =>
+        tester.widget<SliverFadeTransition>(header).opacity.value;
+    expect(opacity(), 1);
+    await tester.tap(_tile(SettingsPlace.appearance));
+    await tester.pump();
+    await tester.pump();
+    final route = tester
+        .widget<SettingsPlacePage>(find.byType(SettingsPlacePage))
+        .route;
+    route.holdAt(.65);
+    await tester.pump();
+    expect(find.byType(SettingsSearchButton), findsNWidgets(2));
+    expect(opacity(), 0);
+    route.holdAt(.25);
+    await tester.pump();
+    expect(opacity(), inExclusiveRange(0, 1));
+    route.letGo(close: true);
+    await _settle(tester);
+    expect(opacity(), 1);
+    expect(find.byKey(key).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('the Appearance tabs clear the growing picture as they fade in', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    await tester.tap(_tile(SettingsPlace.appearance));
+    await tester.pump();
+    await tester.pump();
+    final page = find.byType(SettingsPlacePage);
+    final opening = tester.widget<SettingsPlacePage>(page).route.opening;
+    final picture = find.descendant(
+      of: page,
+      matching: find.byType(PlaceTileBox),
+    );
+    final tabs = find.byType(PlaceTabs);
+    var samples = 0;
+    for (var i = 0; i < 90 && !opening.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 8));
+      if (opening.value < .55 || opening.value >= 1) continue;
+      final gap = tester.getTopLeft(tabs).dy - tester.getBottomLeft(picture).dy;
+      expect(gap, greaterThanOrEqualTo(0), reason: 'opening ${opening.value}');
+      samples++;
+    }
+    expect(samples, greaterThan(4));
+    await _settle(tester);
+    expect(tester.getTopLeft(tabs).dy - tester.getBottomLeft(picture).dy, 10);
+    expect(_tab(SettingsPart.text).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('the tab strip stays tappable when a visible tab is picked', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    await _open(tester, SettingsPlace.lyrics);
+    final last = _tab(SettingsPart.sources);
+    expect(last.hitTestable(), findsOneWidget);
+    await tester.tap(_tab(SettingsPart.language));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 24));
+    expect(last.hitTestable(), findsOneWidget);
+    await tester.tap(last);
+    await tester.pump();
+    expect(
+      tester.widget<PlaceTabs>(find.byType(PlaceTabs)).selected,
+      SettingsPart.sources,
+    );
+    await _settle(tester);
+  });
+
+  testWidgets('a third tab keeps both moving pictures where they were', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      still: false,
+      tier: MaterialMotionTier.mid,
+      size: const Size(540, 915),
+    );
+    await _open(tester, SettingsPlace.lyrics);
+    final picture = find.descendant(
+      of: find.byType(SettingsPlacePage),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is PlaceTilePainter,
+      ),
+    );
+    List<(double, Offset)> layers() {
+      final canvas = TestRecordingCanvas();
+      final painter = tester.widget<CustomPaint>(picture).painter!;
+      painter.paint(canvas, tester.getSize(picture));
+      final layers = <(double, Offset)>[];
+      final calls = canvas.invocations;
+      for (var i = 1; i < calls.length; i++) {
+        final layer = calls[i - 1].invocation;
+        final shift = calls[i].invocation;
+        if (layer.memberName != #saveLayer || shift.memberName != #translate) {
+          continue;
+        }
+        final alpha = (layer.positionalArguments.last as Paint).color.a;
+        final args = shift.positionalArguments;
+        layers.add((alpha, Offset(args.first as double, args.last as double)));
+      }
+      return layers;
+    }
+
+    await tester.tap(_tab(SettingsPart.language));
+    await tester.pump();
+    for (final next in [
+      SettingsPart.sources,
+      SettingsPart.language,
+      SettingsPart.reading,
+    ]) {
+      await tester.pump(const Duration(milliseconds: 24));
+      final before = layers();
+      expect(before.length, greaterThanOrEqualTo(2));
+      await tester.tap(_tab(next));
+      await tester.pump();
+      expect(tester.widget<PlaceTabs>(find.byType(PlaceTabs)).selected, next);
+      expect(layers(), before, reason: 'No time passed on the tap');
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(layers(), isNot(before));
+    }
+    await _settle(tester);
+    final tile = tester.widget<PlaceTileBox>(
+      find.ancestor(of: picture, matching: find.byType(PlaceTileBox)),
+    );
+    expect(tile.part, SettingsPart.reading);
+  });
 
   testWidgets('changing players during a tab switch keeps Controls visible', (
     tester,
@@ -694,6 +1189,67 @@ void main() {
     // It never opens the place it lies on.
     expect(find.byType(SettingsPlacePage), findsNothing);
   });
+
+  testWidgets('a place opened early continues the arriving tile fade', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, settle: false);
+    await tester.pump();
+    const frame = Duration(milliseconds: 16);
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(frame);
+    }
+    final tile = _tile(SettingsPlace.appearance);
+    await tester.tap(tile);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(frame);
+    final picture = find.descendant(
+      of: find.byType(SettingsPlacePage),
+      matching: find.byType(PlaceTileBox),
+    );
+    double exposure() => tester
+        .widget<Opacity>(
+          find.ancestor(of: picture, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    final first = exposure();
+    expect(first, inExclusiveRange(0, 1));
+    await tester.pump(frame);
+    expect(exposure(), greaterThan(first));
+    await _settle(tester);
+    expect(exposure(), 1);
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('the theme button follows the closing cutout in $direction', (
+      tester,
+    ) async {
+      await _pump(tester, still: false, direction: direction);
+      final button = findByTooltip(_l10n.settingsUseDark);
+      final before = tester.getRect(button);
+      await tester.tap(_tile(SettingsPlace.appearance));
+      await tester.pump();
+      await tester.pump();
+      const frame = Duration(milliseconds: 16);
+      await tester.pump(frame);
+      final first = tester.getRect(button);
+      expect(first.width, inExclusiveRange(before.width * .8, before.width));
+      await tester.pump(frame);
+      final second = tester.getRect(button);
+      expect(second.width, inExclusiveRange(0, first.width));
+      expect(second.bottom, closeTo(before.bottom, .01));
+      if (direction == TextDirection.rtl) {
+        expect(second.left, closeTo(before.left, .01));
+      } else {
+        expect(second.right, closeTo(before.right, .01));
+      }
+      await _settle(tester);
+      await pageBack(tester);
+      await _settle(tester);
+      expect(tester.getRect(button), rectMoreOrLessEquals(before));
+    });
+  }
 
   testWidgets('a wide page has every part of its place in one list', (
     tester,

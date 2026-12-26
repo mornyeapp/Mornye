@@ -5,14 +5,120 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _PendingImage extends OneFrameImageStreamCompleter {
+  _PendingImage(super.image);
+
+  int starts = 0;
+
+  @override
+  void addListener(ImageStreamListener listener) {
+    starts++;
+    super.addListener(listener);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   _desktopDecodeTests();
+  for (final hz in [60.0, 120.0]) {
+    testWidgets('a pending track cover releases navigation at $hz Hz', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = hz;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final frame = SteadyStartTicks.frameForRate(hz);
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+      final context = tester.element(find.byType(Scaffold));
+      const source = 'https://example.invalid/cover.png';
+      final provider = coverImageProvider(
+        source,
+        cacheWidth: detailHeaderCoverCacheWidth(context),
+      )!;
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      final cache = PaintingBinding.instance.imageCache;
+      final pending = Completer<ImageInfo>();
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(pending.future),
+      );
+      addTearDown(() => cache.evict(key));
+      var released = false;
+      final warmup = prepareTrackDetailsCover(
+        context,
+        'network://track',
+        fallback: source,
+      ).then((_) => released = true);
+      await tester.pump(frame);
+      expect(released, isFalse);
+      await tester.pump(frame);
+      final onTime = released;
+      // Let the separate colour sample time out on the fake clock.
+      await tester.pump(const Duration(seconds: 6));
+      await warmup;
+      expect(onTime, isTrue);
+    });
+  }
+
+  testWidgets('only a steady press starts the local album header decode', (
+    tester,
+  ) async {
+    const source = '/album-under-finger.png';
+    const center = Offset(50, 50);
+    const delay = Duration(milliseconds: 50);
+    Widget album(String path, {String? song}) => MaterialApp(
+      home: AlbumCoverPress(
+        source: path,
+        embeddedFile: song,
+        child: const ColoredBox(color: Colors.teal),
+      ),
+    );
+    await tester.pumpWidget(album(source));
+    final context = tester.element(find.byType(AlbumCoverPress));
+    final provider = coverImageProvider(
+      source,
+      cacheWidth: detailHeaderCoverCacheWidth(context),
+    )!;
+    final key = await provider.obtainKey(ImageConfiguration.empty);
+    final cache = PaintingBinding.instance.imageCache;
+    final pending = Completer<ImageInfo>();
+    final image = _PendingImage(pending.future);
+    cache.putIfAbsent(key, () => image);
+    addTearDown(() => cache.evict(key));
+    final starts = image.starts;
+    final scroll = await tester.startGesture(center);
+    await scroll.moveBy(const Offset(0, 48));
+    await tester.pump(delay);
+    await scroll.up();
+    await tester.tapAt(center);
+    await tester.pump(delay);
+    final cancelled = await tester.startGesture(center);
+    await cancelled.cancel();
+    await tester.pump(delay);
+    final replaced = await tester.startGesture(center);
+    await tester.pumpWidget(album('/another.png'));
+    await tester.pump(delay);
+    await replaced.up();
+    await tester.pumpWidget(album(source, song: '/song-one.flac'));
+    final recycled = await tester.startGesture(center);
+    await tester.pumpWidget(album(source, song: '/song-two.flac'));
+    await tester.pump(delay);
+    await recycled.up();
+    expect(image.starts, starts);
+    await tester.pumpWidget(album(source));
+    final press = await tester.startGesture(center);
+    await tester.pump(delay);
+    expect(image.starts, starts + 1);
+    await tester.pump(delay);
+    await press.up();
+    expect(image.starts, starts + 1);
+  });
+
   for (final override in [false, true]) {
     testWidgets('local thumbnail fade keeps its size in a row ($override)', (
       tester,

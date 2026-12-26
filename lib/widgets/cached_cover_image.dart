@@ -12,11 +12,14 @@ import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/song_file_ahead.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 
 class CachedCoverImage extends StatelessWidget {
   static const int _defaultMinCacheExtent = 64;
@@ -845,6 +848,13 @@ Future<void> precacheMetadataCover(
   } catch (_) {}
 }
 
+/// Two frames for a cached cover. A slower decode can finish while the
+/// Material page opens. Keep the existing allowance for other layouts.
+Duration detailCoverHeadStart(BuildContext context) =>
+    context.isMornye || isAndroidTv
+    ? const Duration(milliseconds: 80)
+    : SteadyStartTicks.frameFor(context) * 2;
+
 /// Give the file, the backdrop, its colours and the file's tags a single short
 /// head start.
 /// On a slow read the page uses the row's cover and joins the extraction
@@ -887,9 +897,79 @@ Future<void> prepareTrackDetailsCover(
     await said;
   }
 
-  await warm().timeout(
-    const Duration(milliseconds: 80),
-    onTimeout: () => expired = true,
+  final budget = detailCoverHeadStart(context);
+  await warm().timeout(budget, onTimeout: () => expired = true);
+}
+
+/// Start the large local cover after the finger has rested briefly. A fling,
+/// a cancelled touch or a recycled cell should never queue more artwork.
+/// A quick tap still opens immediately through the header's ordinary path.
+class AlbumCoverPress extends StatefulWidget {
+  const AlbumCoverPress({
+    super.key,
+    required this.source,
+    this.embeddedFile,
+    required this.child,
+  });
+
+  final String? source;
+  final String? embeddedFile;
+  final Widget child;
+
+  @override
+  State<AlbumCoverPress> createState() => _AlbumCoverPressState();
+}
+
+class _AlbumCoverPressState extends State<AlbumCoverPress> {
+  Timer? _rest;
+
+  void _pressed(bool down) {
+    _rest?.cancel();
+    if (!down || context.isMornye || isAndroidTv) return;
+    _rest = Timer(const Duration(milliseconds: 36), () {
+      if (context.isMornye || !TickerMode.valuesOf(context).enabled) return;
+      final path =
+          DownloadedEmbeddedCoverResolver.peekOriginal(widget.embeddedFile) ??
+          coverFilePath(widget.source);
+      if (path == null) return;
+      precacheCoverImage(
+        context,
+        path,
+        cacheWidth: detailHeaderCoverCacheWidth(context),
+      );
+      // Let the large image decode first on devices with less headroom.
+      if (!MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)) {
+        return;
+      }
+      final brightness = Theme.of(context).brightness;
+      if (CoverPalette.peek(path, brightness, neutralGrayscale: true) == null) {
+        CoverPalette.resolve(path, brightness, neutralGrayscale: true).ignore();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(AlbumCoverPress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.source != widget.source ||
+        oldWidget.embeddedFile != widget.embeddedFile) {
+      _rest?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _rest?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PressTracker(
+    enabled:
+        (widget.source != null && !isHttpCoverUrl(widget.source)) ||
+        widget.embeddedFile?.isNotEmpty == true,
+    onHighlightChanged: _pressed,
+    child: widget.child,
   );
 }
 

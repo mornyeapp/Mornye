@@ -410,17 +410,16 @@ class UpNextScene extends ChangeNotifier {
   static const _noTimer = -2;
 
   bool _spreadOut = false;
-  bool _spreading = false;
 
-  /// Where the list is with the played songs away, and with them shown.
-  double _gathered = 0;
-  double _shownAt = 0;
+  /// The list can start partway through the queue or the played songs.
+  /// Keep its position and velocity in pixels when the button is tapped again.
+  StageSpring? _spreadScroll;
 
   /// Whether the played songs show over the card.
   bool get showsPlayed => _spreadOut;
 
   /// Whether the list has room for them.
-  bool get holdsPlayed => _spreadOut || _spreading;
+  bool get holdsPlayed => _spreadOut || _spreadScroll != null;
 
   UpNextSong? get playing =>
       current >= 0 && current < songs.length ? songs[current] : null;
@@ -447,7 +446,7 @@ class UpNextScene extends ChangeNotifier {
     final media = MediaQuery.of(context);
     _dpr = media.devicePixelRatio;
     _rtl = Directionality.of(context) == TextDirection.rtl;
-    _still = media.disableAnimations;
+    _still = media.disableAnimations || media.reduceMotion;
     final tier = MaterialMotionScope.of(context);
     _turns = !_still && tier.atLeast(MaterialMotionTier.high);
     _turnTimer = !_still && tier == MaterialMotionTier.flagship;
@@ -601,7 +600,8 @@ class UpNextScene extends ChangeNotifier {
       for (final spring in [_pause, _waves, _lock]) {
         spring.jump(spring.target);
       }
-      _spreadOut = _spreading = false;
+      _spreadOut = false;
+      _spreadScroll = null;
       _spread.jump(0);
       _along.jump(_fraction);
     }
@@ -1048,8 +1048,9 @@ class UpNextScene extends ChangeNotifier {
   bool get holds => _held != null;
 
   void press(UpNextSong song, {required bool down}) {
-    if (!down && song.motion == null) return;
-    _move(song).press.target = down ? 1 : 0;
+    final target = down ? 1.0 : 0.0;
+    if ((song.motion?.press.target ?? 0) == target) return;
+    _move(song).press.target = target;
     stage.wake();
   }
 
@@ -1308,15 +1309,13 @@ class UpNextScene extends ChangeNotifier {
   void spread(bool out) {
     if (out == _spreadOut || out && current <= 0) return;
     _spreadOut = out;
-    _spreading = true;
     _glide = null;
-    if (out) {
-      _gathered = _spread.value < .01 ? math.max(0, scrolled()) : 0;
-      _shownAt = -_spreadHeight;
-    } else {
-      _gathered = 0;
-      _shownAt = math.min(0, scrolled());
-    }
+    final scroll = _spreadScroll ??= StageSpring(
+      scrolled(),
+      stiffness: _spread.stiffness,
+      damping: _spread.damping,
+    );
+    scroll.target = out ? -_spreadHeight : 0;
     _spread.target = out ? 1 : 0;
     _sayWords();
     arranged.value++;
@@ -1326,14 +1325,14 @@ class UpNextScene extends ChangeNotifier {
   /// A finger took the list: it goes on from where it is.
   void tookList() {
     _glide = null;
-    if (!_spreading) return;
-    _spreading = false;
+    if (_spreadScroll == null) return;
+    _spreadScroll = null;
     _spread.jump(_spread.target);
   }
 
   /// The list was scrolled past the card: the played songs are away again.
   void settleList() {
-    if (_spreadOut && !_spreading && scrolled() >= 0) {
+    if (_spreadOut && _spreadScroll == null && scrolled() >= 0) {
       _spreadOut = false;
       _spread.target = 0;
       _sayWords();
@@ -1352,8 +1351,8 @@ class UpNextScene extends ChangeNotifier {
 
   // --- one moment
 
-  bool _step(double seconds) {
-    if (_still) seconds = double.infinity;
+  bool _step(double elapsed) {
+    final seconds = _still ? double.infinity : elapsed;
     final some = seconds.isFinite;
     if (some) _clock += seconds;
     if (_due.isNotEmpty) {
@@ -1385,11 +1384,15 @@ class UpNextScene extends ChangeNotifier {
       text.step(seconds);
       moves = moves || !text.isResting;
     }
-    if (_spreading) {
-      scrollTo(mix(_gathered, _shownAt, _spread.value));
-      if (_spread.isResting) {
-        _spreading = false;
+    if (_spreadScroll case final scroll?) {
+      final next = scroll.step(seconds);
+      if (_spread.isResting && (next - scroll.target).abs() < .1) {
+        scrollTo(scroll.target);
+        _spreadScroll = null;
         arranged.value++;
+      } else {
+        scrollTo(next);
+        moves = true;
       }
     } else if (_glide case final to?) {
       final from = scrolled();
@@ -1401,7 +1404,8 @@ class UpNextScene extends ChangeNotifier {
       if (done) _glide = null;
       moves = true;
     }
-    _carry(seconds);
+    // Scrolling at the edge follows a held finger even with motion off.
+    _carry(elapsed);
     final corner = some ? 1 - math.exp(-seconds * 14) : 1.0;
     final fade = some ? 1 - math.exp(-seconds * 8) : 1.0;
     for (final song in _moving.followedBy(_leaving)) {
@@ -1432,7 +1436,8 @@ class UpNextScene extends ChangeNotifier {
       if (motion.past.target == 0 && song.past < .01) song.home = false;
       if (!motion.isResting) {
         moves = true;
-      } else if (!identical(song, _held) &&
+      } else if (motion.press.target == 0 &&
+          !identical(song, _held) &&
           !identical(song, _swept) &&
           !song.gone) {
         song.motion = null;

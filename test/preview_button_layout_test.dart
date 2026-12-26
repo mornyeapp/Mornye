@@ -36,6 +36,7 @@ void main() {
   Future<void> pumpButton(
     WidgetTester tester, {
     MediaItem? currentItem,
+    _TestPreviewPlayer? player,
     bool overArtwork = false,
     ThemeData? theme,
   }) async {
@@ -46,6 +47,7 @@ void main() {
             (ref, notifier) => Stream.value(currentItem),
           ),
           playbackPlayingProvider.overrideWith((ref) => false),
+          if (player != null) previewPlayerProvider.overrideWith(() => player),
         ],
         child: MaterialApp(
           theme: theme,
@@ -164,6 +166,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(findAppIcon(Icons.play_circle_outline_rounded), findsNothing);
     expect(findAppIcon(Icons.pause_circle_filled_rounded), findsOneWidget);
+  });
+
+  testWidgets('a one-frame loading state keeps Play visible under Pause', (
+    tester,
+  ) async {
+    final player = _TestPreviewPlayer();
+    await pumpButton(tester, player: player);
+    await tester.pumpAndSettle();
+    final play = findAppIcon(Icons.play_circle_outline_rounded);
+    final pause = findAppIcon(Icons.pause_circle_filled_rounded);
+    player.emit(
+      PreviewPlayerState(
+        activeUrl: track.previewUrl,
+        status: PreviewStatus.loading,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final before = tester.getRect(play);
+    player.emit(
+      PreviewPlayerState(
+        activeUrl: track.previewUrl,
+        status: PreviewStatus.playing,
+      ),
+    );
+    await tester.pump();
+    expect(play, findsOneWidget);
+    expect(tester.getRect(play), before);
+    expect(pause, findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(play, findsNothing);
+    expectCenteredHitbox(tester, Icons.pause_circle_filled_rounded);
+    expect(tester.binding.transientCallbackCount, 0);
   });
 
   testWidgets('preview progress does not rebuild track buttons', (

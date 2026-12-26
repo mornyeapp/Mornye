@@ -260,6 +260,22 @@ class _Stage extends ChangeNotifier {
 
   double get notchRadius => (form.playRadius + 8) * notch.value.clamp(0.0, 1.0);
 
+  /// Keep the proportions of an unfinished turn as the pane changes size.
+  /// The next aim sets the new targets, including any new strip widths.
+  void resizeTurn(double nextWidth) {
+    final ratio = nextWidth / width;
+    void resize(StageSpring spring) {
+      spring.value *= ratio;
+      spring.velocity *= ratio;
+    }
+
+    for (final slot in slots) {
+      resize(slot.start);
+      resize(slot.width);
+    }
+    resize(play);
+  }
+
   void changed() => notifyListeners();
 }
 
@@ -340,7 +356,7 @@ class _HomeStageState extends State<HomeStage>
       _caught = false;
       _aim(snap: true);
     }
-    if (MediaQuery.disableAnimationsOf(context) && _ticker.isActive) {
+    if (MaterialMotionScope.reduced(context) && _ticker.isActive) {
       _step(double.infinity, rebuilding: true);
     }
   }
@@ -558,7 +574,7 @@ class _HomeStageState extends State<HomeStage>
   }
 
   void _run({bool rebuilding = false}) {
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MaterialMotionScope.reduced(context)) {
       _step(double.infinity, rebuilding: rebuilding);
     } else if (!_ticker.isActive) {
       _last = Duration.zero;
@@ -790,10 +806,19 @@ class _HomeStageState extends State<HomeStage>
               form.height != _stage.form.height ||
               !listEquals(form.strips, _stage.form.strips) ||
               _told == null) {
+            // A press alone also runs the ticker. Keep an actual turn in
+            // step, but lay out a new set of strips with its new hit boxes.
+            final turning =
+                _ticker.isActive &&
+                _stage.width > 0 &&
+                width > 0 &&
+                _stage.form.strips.length == form.strips.length &&
+                _stage.slots.any((slot) => !slot.width.isResting);
+            if (turning && width != _stage.width) _stage.resizeTurn(width);
             _stage
               ..width = width
               ..form = form;
-            _aim(snap: true);
+            _aim(snap: !turning);
           }
           if (_told != _front && !_ticker.isActive) {
             WidgetsBinding.instance.addPostFrameCallback((_) {

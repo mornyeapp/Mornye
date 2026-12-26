@@ -135,6 +135,7 @@ class _SettingsProfileCardState extends ConsumerState<SettingsProfileCard> {
         child: ExpressivePressable(
           color: settingsGroupColor(context),
           shape: const StadiumBorder(),
+          tapBounce: false,
           onTap: profile == null ? null : widget.onPressed,
           child: Padding(
             padding: EdgeInsetsDirectional.fromSTEB(

@@ -206,6 +206,7 @@ class CollectionTint extends StatelessWidget {
     previewUri: previewSource,
     color: color,
     fadesSurfaceOnly: true,
+    deferLocalPalette: true,
     child: Builder(
       builder: (context) {
         final scheme = Theme.of(context).colorScheme;

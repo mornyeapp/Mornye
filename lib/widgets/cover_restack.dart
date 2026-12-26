@@ -166,8 +166,15 @@ typedef _Shown = (RenderRestackCover, Rect, List<String>);
 
 /// A cover as it was on screen when a change began.
 class _Held {
-  _Held(this.image, this.place, this.corner, this.outline, this.names)
-    : shader = _coverShader(image);
+  _Held(
+    this.image,
+    this.place,
+    this.corner,
+    this.outline,
+    this.names, {
+    this.below,
+    this.opacity = 1,
+  }) : shader = _coverShader(image);
 
   final ui.Image image;
   final ui.ImageShader shader;
@@ -175,6 +182,27 @@ class _Held {
   final double corner;
   final SoftOutline? outline;
   final List<String> names;
+  final _Below? below;
+  final double opacity;
+
+  void dispose() {
+    below?.dispose();
+    shader.dispose();
+    image.dispose();
+  }
+}
+
+/// The part of the old picture still visible at an interrupted dissolve.
+/// Its share reaches zero before the next picture starts coming in.
+class _Below {
+  _Below(this.image, this.share) : shader = _coverShader(image);
+
+  final ui.Image image;
+  final ui.ImageShader shader;
+  final double share;
+
+  _Below? copy([double remaining = 1]) =>
+      remaining <= 0 ? null : _Below(image.clone(), share * remaining);
 
   void dispose() {
     shader.dispose();
@@ -217,6 +245,8 @@ class _Flight {
   _Flight(
     this.part,
     this.image, {
+    this.below,
+    this.fromOpacity = 1,
     required this.from,
     required this.fromCorner,
     this.fromOutline,
@@ -227,9 +257,11 @@ class _Flight {
   }) : shader = _coverShader(image);
 
   final _Part part;
+  final _Below? below;
   final ui.Image image;
   final ui.ImageShader shader;
   final Rect from;
+  final double fromOpacity;
   final double fromCorner;
   final SoftOutline? fromOutline;
   final RenderRestackCover? target;
@@ -242,12 +274,13 @@ class _Flight {
   /// The target's own picture, which takes over on the way.
   ui.Image? arriving;
   ui.ImageShader? arrivingShader;
+  double availableAt = 0;
   bool _samePicture = false;
 
   /// Seconds since it arrived, or null on its way.
   double? landed;
 
-  void takeArriving() {
+  void takeArriving(double now) {
     if (arriving != null || _samePicture || part != _Part.main) return;
     final picture = target?.picture;
     if (picture == null) return;
@@ -259,9 +292,11 @@ class _Flight {
     }
     arriving = picture.clone();
     arrivingShader = _coverShader(arriving!);
+    availableAt = now;
   }
 
   void dispose() {
+    below?.dispose();
     shader.dispose();
     image.dispose();
     arrivingShader?.dispose();
@@ -336,7 +371,8 @@ class CoverRestackState extends State<CoverRestack>
       if (mounted && isRunning) _finish();
       change();
       _afterLayout(laidOut);
-      if (mounted && _motion == MaterialMotionTier.mid) {
+      // A second selection during the fade should not dim the page again.
+      if (mounted && _motion == MaterialMotionTier.mid && !_page.isAnimating) {
         final fade = AppMotion.effectsFast(
           context,
           const AppMotionSpec(Duration.zero, Curves.linear),
@@ -346,16 +382,15 @@ class CoverRestackState extends State<CoverRestack>
       }
       return;
     }
-    // A change made while one is still on its way out replaces it.
-    if (_phase == _Phase.leaving) {
-      _change = change;
-    } else {
+    if (_phase != _Phase.leaving) {
       final shown = _shown();
-      _hold(shown);
-      _change = change;
+      // While waiting the page is transparent. Only the held covers show,
+      // even if the next grid has already been laid out underneath them.
+      if (_phase != _Phase.waiting) _hold(shown);
       _before = _layout(shown);
       _phase = _Phase.leaving;
     }
+    _change = change;
     _expectsChange = expectsChange;
     _laidOut = laidOut;
     _patience = patience.inMicroseconds / Duration.microsecondsPerSecond;
@@ -430,15 +465,26 @@ class CoverRestackState extends State<CoverRestack>
   void _hold(List<_Shown> shown) {
     final held = <_Held>[];
     for (final flight in _flights) {
-      if (flight.part == _Part.gone || flight.landed != null) continue;
-      final (place, corner, _, _) = _frame(flight);
+      if (flight.landed != null) continue;
+      final (place, corner, _, opacity) = _frame(flight);
+      // A fading copy can still be the only visible cover. Its replacement
+      // may be waiting out a stagger and have no pixels on screen yet.
+      if (opacity <= 0) continue;
+      final mix = _mix(flight);
+      final incoming = mix > 0 ? flight.arriving : null;
       held.add(
         _Held(
-          (flight.arriving ?? flight.image).clone(),
+          (incoming ?? flight.image).clone(),
           place,
           corner,
           flight.target?.outline ?? flight.fromOutline,
           {...?flight.target?.names, ...flight.names}.toList(),
+          opacity: opacity,
+          below: incoming == null
+              ? flight.below?.copy(_remaining(flight))
+              : mix < 1
+              ? _Below(flight.image.clone(), 1 - mix)
+              : null,
         ),
       );
     }
@@ -566,6 +612,8 @@ class CoverRestackState extends State<CoverRestack>
           _Flight(
             index == 0 ? _Part.main : _Part.under,
             source.image.clone(),
+            below: source.below?.copy(),
+            fromOpacity: source.opacity,
             from: source.place.shift(drift),
             fromCorner: source.corner,
             fromOutline: source.outline,
@@ -584,6 +632,8 @@ class CoverRestackState extends State<CoverRestack>
         _Flight(
           _Part.gone,
           held.image.clone(),
+          below: held.below?.copy(),
+          fromOpacity: held.opacity,
           from: place,
           fromCorner: held.corner,
           fromOutline: held.outline,
@@ -657,6 +707,19 @@ class CoverRestackState extends State<CoverRestack>
   double _along(_Flight flight) =>
       _spring.x(math.max(0, _time - flight.delay)).clamp(0.0, 1.2);
 
+  static const _mixStart = .35;
+
+  double _remaining(_Flight flight) =>
+      1 - (_along(flight) / _mixStart).clamp(0.0, 1.0);
+
+  // A late picture gets a full dissolve even if the spring is nearly done.
+  double _mix(_Flight flight) => flight.arriving == null
+      ? 0
+      : math.min(
+          ((_along(flight) - _mixStart) / .4).clamp(0.0, 1.0),
+          (_time - flight.availableAt) / _handOver,
+        );
+
   void _land(double seconds) {
     final canvas = _canvas;
     final done = <_Flight>{};
@@ -667,11 +730,11 @@ class CoverRestackState extends State<CoverRestack>
       final own = _time - flight.delay;
       switch (flight.part) {
         case _Part.gone:
-          if (own > 0.18) done.add(flight);
+          if (own >= 0.18 * flight.fromOpacity) done.add(flight);
         case _Part.under:
           if (_along(flight) > 0.9) done.add(flight);
         case _Part.main || _Part.fresh:
-          flight.takeArriving();
+          flight.takeArriving(_time);
           final landed = flight.landed;
           if (landed != null) {
             flight.landed = landed + seconds;
@@ -679,7 +742,8 @@ class CoverRestackState extends State<CoverRestack>
           } else if (own > 0 && _arrives(flight, own)) {
             final target = flight.target!;
             // Its picture may still load; the copy stands in until then.
-            if (target.picture != null ||
+            if ((target.picture != null &&
+                    (flight.arriving == null || _mix(flight) == 1)) ||
                 !target.attached ||
                 own > _longestStay) {
               target.away = false;
@@ -711,7 +775,8 @@ class CoverRestackState extends State<CoverRestack>
         Rect.lerp(flight.from, flight.to, t)!,
         flight.fromCorner,
         flight.fromOutline == null ? 0 : 1,
-        1 - t,
+        // Retargeting never gives an outgoing cover a fresh fade.
+        math.max(0, flight.fromOpacity - t),
       );
     }
     final steady = along.clamp(0.0, 1.0);
@@ -731,7 +796,7 @@ class CoverRestackState extends State<CoverRestack>
           ? (1 - landed / _handOver).clamp(0.0, 1.0)
           : flight.part == _Part.fresh
           ? (steady * 1.7).clamp(0.0, 1.0)
-          : 1,
+          : flight.fromOpacity + (1 - flight.fromOpacity) * steady,
     );
   }
 
@@ -807,16 +872,49 @@ class CoverRestackState extends State<CoverRestack>
     for (final held in _held) {
       final shape = held.outline == null ? 0.0 : 1.0;
       final place = held.place.shift(drift);
-      cover(held.shader, place, held.corner, held.outline, shape, 1);
+      final below = held.below;
+      if (below != null) {
+        cover(
+          below.shader,
+          place,
+          held.corner,
+          held.outline,
+          shape,
+          held.opacity,
+        );
+      }
+      cover(
+        held.shader,
+        place,
+        held.corner,
+        held.outline,
+        shape,
+        held.opacity * (1 - (below?.share ?? 0)),
+      );
     }
     final bounds = (Offset.zero & size).inflate(8);
     for (final flight in _flights) {
       final (place, corner, shape, opacity) = _frame(flight);
       if (!place.overlaps(bounds)) continue;
       final outline = flight.target?.outline ?? flight.fromOutline;
-      cover(flight.shader, place, corner, outline, shape, opacity);
-      if (flight.arrivingShader case final arriving?) {
-        final mix = ((_along(flight) - 0.35) / 0.4).clamp(0.0, 1.0);
+      final arriving = flight.arrivingShader;
+      final mix = _mix(flight);
+      if (arriving != null && mix == 1) {
+        // Fading both copies would let the old picture show through again
+        // while the overlay gives way to the live cover.
+        cover(arriving, place, corner, outline, shape, opacity);
+        continue;
+      }
+      var top = opacity;
+      if (flight.below case final below?) {
+        final share = below.share * _remaining(flight);
+        if (share > 0) {
+          cover(below.shader, place, corner, outline, shape, opacity);
+          top *= 1 - share;
+        }
+      }
+      cover(flight.shader, place, corner, outline, shape, top);
+      if (arriving != null) {
         cover(arriving, place, corner, outline, shape, opacity * mix);
       }
     }
@@ -828,7 +926,7 @@ class CoverRestackState extends State<CoverRestack>
     final previous = _motion;
     _motion =
         TickerMode.valuesOf(context).enabled &&
-            !MediaQuery.disableAnimationsOf(context)
+            !MaterialMotionScope.reduced(context)
         ? MaterialMotionScope.of(context)
         : MaterialMotionTier.low;
     if (previous == _motion ||

@@ -17,6 +17,7 @@ import 'package:mornye/widgets/search_sleeves/sleeve_face.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_stack.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../test/support/fixed_motion_profile.dart';
 import '../test/support/fixed_settings.dart';
 import 'performance_probe.dart';
 
@@ -48,6 +49,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fixedMotionProfile,
             settingsProvider.overrideWith(FixedSettingsNotifier.new),
             settingsLinkInUseProvider.overrideWithValue(false),
             pictureFactsProvider.overrideWithValue(const PictureFacts()),

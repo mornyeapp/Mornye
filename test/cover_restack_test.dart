@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/material_motion.dart';
@@ -27,6 +28,7 @@ void main() {
   // Songs, or the albums they are from: two pages of one pile.
   Widget pages({
     bool reduceMotion = false,
+    bool reduceOnly = false,
     VoidCallback? onTap,
     ValueChanged<String>? onNames,
     MaterialMotionTier tier = MaterialMotionTier.flagship,
@@ -55,6 +57,7 @@ void main() {
         data: MediaQueryData(
           size: const Size(400, 600),
           disableAnimations: reduceMotion,
+          reduceMotion: reduceOnly,
         ),
         child: CoverRestack(
           key: pile,
@@ -144,11 +147,177 @@ void main() {
     expect(pile.currentState!.isRunning, isFalse);
   });
 
+  // One song, then its album. The page and the artwork can arrive separately.
+  const frame = ValueKey('cover-frame');
+  Widget singleCover(
+    ui.Image? image, {
+    bool waiting = false,
+    String name = 'album-a',
+  }) => MaterialApp(
+    home: Center(
+      child: RepaintBoundary(
+        key: frame,
+        child: SizedBox.square(
+          dimension: 64,
+          child: CoverRestack(
+            key: pile,
+            child: waiting
+                ? const SizedBox.expand()
+                : RestackCover(
+                    names: () => [name],
+                    child: RawImage(image: image, fit: BoxFit.cover),
+                  ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  testWidgets('a second restack keeps the visible cover while waiting', (
+    tester,
+  ) async {
+    await tester.pumpWidget(singleCover(picture));
+    pile.currentState!.run(() {}, leave: false);
+    await tester.pumpWidget(singleCover(null, waiting: true));
+    await frames(tester, 3);
+    // A new choice replaces the pending page. Its artwork is still loading.
+    pile.currentState!.run(() {}, leave: false);
+    await tester.pumpWidget(singleCover(null));
+    await frames(tester, 3);
+    final target = tester.renderObject<RenderRestackCover>(
+      find.byType(RestackCover),
+    );
+    expect(target.away, isTrue);
+    await tester.pumpWidget(singleCover(picture));
+    await tester.pumpAndSettle();
+    expect(target.away, isFalse);
+  });
+
+  ui.Image redCover() {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawPaint(Paint()..color = const Color(0xFFF03020));
+    final drawing = recorder.endRecording();
+    final album = drawing.toImageSync(8, 8);
+    drawing.dispose();
+    addTearDown(album.dispose);
+    return album;
+  }
+
+  Future<int> red(WidgetTester tester) async =>
+      (await tester.runAsync(() async {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(frame),
+        );
+        final image = await boundary.toImage();
+        try {
+          final pixels = await image.toByteData();
+          return pixels!.getUint8(4 * (32 * image.width + 32));
+        } finally {
+          image.dispose();
+        }
+      }))!;
+
+  testWidgets('the old cover never flashes back during handover', (
+    tester,
+  ) async {
+    final album = redCover();
+    await tester.pumpWidget(singleCover(picture));
+    pile.currentState!.run(() {}, leave: false);
+    await tester.pumpWidget(singleCover(null));
+    await frames(tester, 24);
+    await tester.pumpWidget(singleCover(album));
+    var last = await red(tester);
+    for (var i = 0; i < 42; i++) {
+      await frames(tester, 1);
+      final current = await red(tester);
+      expect(current, greaterThanOrEqualTo(last - 1), reason: 'frame $i');
+      last = current;
+    }
+    expect(last, closeTo(0xF0, 1));
+    expect(pile.currentState!.isRunning, isFalse);
+  });
+
+  for (final elapsed in [2, 9]) {
+    testWidgets(
+      'an interrupted change keeps unmatched covers at frame $elapsed',
+      (tester) async {
+        final album = redCover();
+        await tester.pumpWidget(singleCover(picture));
+        pile.currentState!.run(() {}, leave: false);
+        await tester.pumpWidget(singleCover(album, name: 'album-b'));
+        await frames(tester, elapsed);
+        final visible = await red(tester);
+        expect(visible, lessThan(0xF0));
+        pile.currentState!.run(() {}, leave: false);
+        await tester.pumpWidget(singleCover(null, waiting: true));
+        expect(await red(tester), closeTo(visible, 1));
+        await tester.pumpWidget(singleCover(album, name: 'album-b'));
+        await frames(tester, 1);
+        expect(await red(tester), closeTo(visible, 1));
+        await tester.pumpAndSettle();
+        expect(await red(tester), closeTo(0xF0, 1));
+      },
+    );
+  }
+
+  testWidgets('a late restack picture starts its own blend', (tester) async {
+    final album = redCover();
+
+    await tester.pumpWidget(singleCover(picture));
+    pile.currentState!.run(() {}, leave: false);
+    await tester.pumpWidget(singleCover(null));
+    await frames(tester, 24);
+    expect(await red(tester), closeTo(0x30, 1));
+    await tester.pumpWidget(singleCover(album));
+    await frames(tester, 2);
+    final midway = await red(tester);
+    expect(midway, inExclusiveRange(0x30, 0xF0));
+    // A second choice between frames must not finish the dissolve in a
+    // single step, even if the next page needs more time to lay out.
+    pile.currentState!.run(() {}, leave: false);
+    await tester.pumpWidget(singleCover(null, waiting: true));
+    expect(await red(tester), closeTo(midway, 1));
+    await tester.pumpWidget(singleCover(album));
+    await tester.pumpAndSettle();
+    expect(await red(tester), closeTo(0xF0, 1));
+  });
+
   testWidgets('reduced motion changes the page at once', (tester) async {
     await tester.pumpWidget(pages(reduceMotion: true));
     pile.currentState!.run(() => albums.value = true);
     expect(albums.value, isTrue);
     expect(pile.currentState!.isRunning, isFalse);
+  });
+
+  testWidgets('Reduce Motion alone skips the cover flight', (tester) async {
+    await tester.pumpWidget(pages(reduceOnly: true));
+    pile.currentState!.run(() => albums.value = true);
+    expect(albums.value, isTrue);
+    expect(pile.currentState!.isRunning, isFalse);
+  });
+
+  testWidgets('a quick return on mid keeps the fade already in progress', (
+    tester,
+  ) async {
+    await tester.pumpWidget(pages(tier: MaterialMotionTier.mid));
+    final fade = tester
+        .widget<FadeTransition>(
+          find.descendant(
+            of: find.byKey(pile),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .opacity;
+    pile.currentState!.run(() => albums.value = true);
+    await tester.pump();
+    await frames(tester, 2);
+    final visible = fade.value;
+    expect(visible, inExclusiveRange(.8, 1));
+    pile.currentState!.run(() => albums.value = false);
+    expect(fade.value, visible);
+    await tester.pumpAndSettle();
+    expect(fade.value, 1);
+    expect(albums.value, isFalse);
   });
 
   testWidgets('a restack reads each visible cover once on each page', (

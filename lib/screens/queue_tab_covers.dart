@@ -756,6 +756,7 @@ extension _QueueTabCovers on _QueueTabState {
     required String albumName,
     required String artistName,
     required List<String?> pictures,
+    required String? embeddedFile,
     required String? coverUrl,
     required AlbumCompleteness? completeness,
     required Widget cover,
@@ -818,9 +819,13 @@ extension _QueueTabCovers on _QueueTabState {
         );
       },
       // The tile is there at once; its cover fades in over it.
-      child: ColoredBox(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        child: SizedBox.expand(child: cover),
+      child: AlbumCoverPress(
+        source: pictures.firstOrNull,
+        embeddedFile: embeddedFile,
+        child: ColoredBox(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          child: SizedBox.expand(child: cover),
+        ),
       ),
     );
   }

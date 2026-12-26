@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 
 /// Where the song is on its line, 0 to 1. It follows playback as reported,
@@ -69,8 +70,7 @@ class PlaceGlide extends ChangeNotifier {
         _media != null &&
         media != null &&
         !_held &&
-        now >= _quietUntil &&
-        !context.isMornye;
+        now >= _quietUntil;
     _media = media;
     _position = position;
     _seen = now;
@@ -78,6 +78,13 @@ class PlaceGlide extends ChangeNotifier {
     _place = duration > Duration.zero
         ? (position.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0)
         : 0;
+    // A line can be hidden or motion reduced between position reports.
+    // Discard the old offset before the line is shown again.
+    if (!glides && !_clock.isAnimating) return;
+    if (!live || MaterialMotionScope.reduced(context) || context.isMornye) {
+      _clock.stop();
+      return;
+    }
     if (!jumped) return;
     _clock.stop();
     if (!glides || (shown - _place).abs() < 0.004) return;

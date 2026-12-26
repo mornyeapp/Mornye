@@ -865,12 +865,14 @@ class _HomeCoverItemState extends ConsumerState<_HomeCoverItem> {
                 fit: StackFit.expand,
                 children: [
                   cover.art(context, size),
-                  AnimatedOpacity(
-                    opacity: lit ? 1 : 0,
-                    duration: motion.duration,
-                    curve: motion.curve,
-                    child: ColoredBox(
-                      color: Colors.black.withValues(alpha: 0.18),
+                  IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: lit ? 1 : 0,
+                      duration: motion.duration,
+                      curve: motion.curve,
+                      child: ColoredBox(
+                        color: Colors.black.withValues(alpha: 0.18),
+                      ),
                     ),
                   ),
                 ],
@@ -2097,27 +2099,7 @@ _HomeCover _homeAlbumCover(
     title: album.name,
     subtitle: album.artist,
     label: context.l10n.a11yOpenAlbum(album.name),
-    art: (context, size) => album.source == 'local'
-        ? LocalLibraryArtworkBuilder(
-            coverPath: album.cover,
-            filePath: album.samplePath,
-            builder: (context, cover) => PlayerArtwork(
-              artUri: cover,
-              colorScheme: Theme.of(context).colorScheme,
-              cacheWidth: _homeCacheWidth(context, size),
-              iconSize: 32,
-            ),
-          )
-        : _DownloadedOrRemoteCover(
-            downloadedFilePath: album.samplePath,
-            imageUrl: album.cover,
-            width: size,
-            height: size,
-            borderRadius: BorderRadius.zero,
-            fallbackIcon: Icons.album_outlined,
-            fallbackIconSize: 32,
-            colorScheme: Theme.of(context).colorScheme,
-          ),
+    art: (context, size) => _homeAlbumArtwork(context, album, size),
     onTap: open,
     onPlay: play,
     onMenu: (tile, position) => showContextMenu(

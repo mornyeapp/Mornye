@@ -27,7 +27,9 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/motion/grown_page_route.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/theme_reveal.dart';
@@ -51,7 +53,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
 
   /// The tiles coming in when Settings opens.
   late final _entrance = AnimationController(
-    vsync: this,
+    vsync: SteadyStartTicks(this, smoothGaps: true),
     duration: MotionPace.duration(const Duration(milliseconds: 1000)),
   );
   Timer? _measuring;
@@ -127,12 +129,22 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
   @override
   Rect? rectOf(SettingsPlace place, RenderObject within) {
     final box = _keys[place]?.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    return box.localToGlobal(Offset.zero, ancestor: within) & box.size;
+    return GrownPageRoute.boundsOf(box, within: within);
   }
 
   @override
+  Size? sizeOf(SettingsPlace place) => _grid?[place]?.size;
+
+  @override
   bool isBroad(SettingsPlace place) => _grid?.isBroad(place) ?? place.leads;
+
+  @override
+  double arrivalOf(SettingsPlace place) {
+    final grid = _grid;
+    if (_entrance.isCompleted || grid == null) return 1;
+    final index = grid.tiles.keys.takeWhile((key) => key != place).length;
+    return _TileOpacity.arrival(_rise(index).transform(_entrance.value));
+  }
 
   @override
   void opened(SettingsPlaceRoute route) {
@@ -180,31 +192,47 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
         ),
       );
 
-  Future<void> _search() =>
-      openSettingsSearch(context, from: _searchFrom, onOpen: _open);
+  Future<void> _search() async {
+    if (!_inFront) return;
+    await openSettingsSearch(context, from: _searchFrom, onOpen: _open);
+  }
 
   final _photo = GlobalKey();
 
-  /// Whether the profile is open, which has the small photo then.
-  Animation<double>? _profileOpening;
-  bool get _profileOpen => _profileOpening != null;
+  ProfileRoute? _profile;
+  bool get _profileOpen => _profile != null;
 
-  /// A profile that slides in brings a photo of its own.
-  bool get _photoTaken =>
-      _profileOpen && _profileOpening != kAlwaysDismissedAnimation;
+  void _followProfile(ProfileRoute route) {
+    setState(() => _profile = route);
+    void restore() {
+      if (mounted && _profile == route) setState(() => _profile = null);
+    }
 
-  void _openProfile() {
+    // The card must paint its photo in the very frame that removes the
+    // overlay. Waiting for completed alone leaves the slot empty for a frame.
+    route.entranceAnimation!.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed && !route.isActive) restore();
+    });
+    // Removing a route outright can skip the closing animation.
+    unawaited(route.completed.whenComplete(restore));
+  }
+
+  void _openProfile({Animation<double>? opacity}) {
+    if (!_inFront) return;
     final profile = ref.read(userProfileProvider).value;
-    if (profile == null || _profileOpen) return;
+    if (profile == null) return;
+    final previous = _profile;
+    final resume = previous?.takeReturn();
+    if (previous != null && resume == null) return;
     unawaited(
       openProfile(
         context,
         profile,
         from: _photo,
-        onOpening: (opening) => setState(() => _profileOpening = opening),
-      ).whenComplete(() {
-        if (mounted) setState(() => _profileOpening = null);
-      }),
+        sourceOpacity: opacity?.value == 1 ? null : opacity,
+        resume: resume,
+        onOpening: _followProfile,
+      ),
     );
   }
 
@@ -218,17 +246,33 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     // names it in its sidebar.
     final roomy = MediaQuery.widthOf(context) >= 600;
     final overPlaces = !isDesktopPlatform && !roomy;
+    final taken = _route?.taken ?? kAlwaysDismissedAnimation;
+    final cardFade = overPlaces
+        ? _TileOpacity(
+            _entrance.drive(CurveTween(curve: _rise(0))),
+            taken,
+            false,
+          )
+        : null;
+    // On low, Back can slide even if Reduce Motion cut the opening.
+    // Keep both the original photo and the grid behind that slide.
+    final opening = _profile?.taken;
+    final growing =
+        opening != kAlwaysDismissedAnimation &&
+            MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid)
+        ? opening
+        : null;
     final profile = isDesktopPlatform
         ? _ProfileButton(
             photo: _photo,
-            hidden: _photoTaken,
+            hidden: growing != null,
             onPressed: _openProfile,
           )
         : SettingsProfileCard(
             photo: _photo,
-            hidden: _photoTaken,
+            hidden: growing != null,
             small: roomy,
-            onPressed: _openProfile,
+            onPressed: () => _openProfile(opacity: cardFade),
           );
     // The corner of the bar lies this far outside the tiles.
     final aside = placeMargin(phone: phone) - 8;
@@ -261,28 +305,31 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
       look: placeLookOf(context),
       child: CustomScrollView(
         slivers: [
-          if (widget.asPage)
-            AppSliverHeader.page(
-              title: title,
-              actions: overPlaces || isDesktopPlatform
-                  ? [search, if (!overPlaces) profile]
-                  : [search, profile, SizedBox(width: aside)],
-            )
-          else
-            AppSliverHeader.tabRoot(
-              title: title,
-              titleTrailing: trailing,
-              titleTrailingWidth: isDesktopPlatform
-                  ? SettingsSearchField.widthIn(context) + 8 + 56
-                  : overPlaces
-                  ? null
-                  : 60 + SettingsProfileCard.cornerWidth + aside,
-            ),
-          if (overPlaces)
+          // The two bars place Search a few pixels apart. Let the first
+          // leave with the tiles before the new controls become visible.
+          SliverFadeTransition(
+            opacity: _TileOpacity(kAlwaysCompleteAnimation, taken, false),
+            sliver: widget.asPage
+                ? AppSliverHeader.page(
+                    title: title,
+                    actions: overPlaces || isDesktopPlatform
+                        ? [search, if (!overPlaces) profile]
+                        : [search, profile, SizedBox(width: aside)],
+                  )
+                : AppSliverHeader.tabRoot(
+                    title: title,
+                    titleTrailing: trailing,
+                    titleTrailingWidth: isDesktopPlatform
+                        ? SettingsSearchField.widthIn(context) + 8 + 56
+                        : overPlaces
+                        ? null
+                        : 60 + SettingsProfileCard.cornerWidth + aside,
+                  ),
+          ),
+          if (cardFade != null)
             SliverToBoxAdapter(
               child: _OverPlaces(
-                entrance: _entrance,
-                opening: _route?.taken ?? kAlwaysDismissedAnimation,
+                opacity: cardFade,
                 margin: placeMargin(phone: phone),
                 child: profile,
               ),
@@ -323,7 +370,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
                         start: room.before + top,
                         wide: beside,
                         profile: Theme.of(context).colorScheme.surface.a == 1
-                            ? _profileOpening
+                            ? growing
                             : null,
                       ),
                     ),
@@ -339,6 +386,12 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
       ),
     );
   }
+}
+
+// Those further down are past the edge of the page as it opens.
+Interval _rise(int index) {
+  final start = math.min(index, 10) * .045;
+  return Interval(start, start + .5, curve: Curves.easeOutCubic);
 }
 
 /// The tiles, which make room for the one that opens.
@@ -371,21 +424,25 @@ class _Tiles extends ConsumerWidget {
     final tiles = [
       for (final place in places)
         _Tile(
+          anchor: root._keys[place]!,
           place: place,
           fact: facts[place]!,
           broad: grid.isBroad(place),
           wide: wide,
           bounds: grid[place]!.translate(0, start),
           onTap: () {
+            // A second finger can change tabs while this tile is held.
+            if (!root._inFront) return;
             HapticFeedback.selectionClick();
             root._open(place);
           },
         ),
     ];
-    return AnimatedBuilder(
-      animation: Listenable.merge([opening, root._entrance, ?route?.place]),
+    // Only a different destination changes the layout of the group. The
+    // entrance and the push both run on the render boxes, even if they overlap.
+    return ListenableBuilder(
+      listenable: route?.place ?? kAlwaysDismissedAnimation,
       builder: (context, _) {
-        final open = opening.value;
         final opened = route?.place.value;
         return Stack(
           clipBehavior: Clip.none,
@@ -397,7 +454,7 @@ class _Tiles extends ConsumerWidget {
                 tiles[index],
                 index: index,
                 opened: opened,
-                open: open,
+                opening: opening,
               ),
           ],
         );
@@ -411,30 +468,63 @@ class _Tiles extends ConsumerWidget {
     Widget tile, {
     required int index,
     required SettingsPlace? opened,
-    required double open,
+    required Animation<double> opening,
   }) {
     final rect = grid[place]!;
-    var opacity = 1.0;
-    var shift = Offset.zero;
-    if (opened != null && open > 0) {
-      if (wide || place == opened) {
-        // The open page draws it from here on.
-        opacity = 0;
-      } else {
-        opacity = (1 - open * 1.7).clamp(0.0, 1.0);
-        final away = rect.center - (grid[opened] ?? rect).center;
-        shift = away / math.max(1, away.distance) * _aside * open;
-      }
+    final entrance = root._entrance.isCompleted
+        ? kAlwaysCompleteAnimation
+        : root._entrance.drive(CurveTween(curve: _rise(index)));
+    final taken = wide || place == opened;
+    Animation<double> opacity = _TileOpacity(entrance, opening, taken);
+    final photo = profile;
+    if (photo != null) {
+      opacity = AnimationMin(opacity, photo.drive(_BelowProfile(photo, index)));
     }
-    // Those further down are past the edge of the page as it opens.
-    final age = root._entrance.value - math.min(index, 10) * .045;
-    if (root._entrance.value < 1) {
-      final along = Curves.easeOutCubic.transform((age / .5).clamp(0.0, 1.0));
-      opacity *= (along * 1.6).clamp(0.0, 1.0);
-      shift += Offset(0, (1 - along) * 34);
+    Animation<Offset> shift = entrance.drive(
+      Tween(begin: Offset(0, 34 / rect.height), end: Offset.zero),
+    );
+    if (opened != null && !taken) {
+      final away = rect.center - (grid[opened] ?? rect).center;
+      final side = away / math.max(1, away.distance) * _aside;
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      final end = Offset(
+        (rtl ? -side.dx : side.dx) / math.max(1, rect.width),
+        side.dy / rect.height,
+      );
+      shift = _TileShift(
+        shift,
+        opening.drive(Tween(begin: Offset.zero, end: end)),
+      );
     }
-    if (Directionality.of(context) == TextDirection.rtl) {
-      shift = Offset(-shift.dx, shift.dy);
+    Widget face = FadeTransition(opacity: opacity, child: tile);
+    if (place == SettingsPlace.appearance) {
+      // The button stays in the grid while the page takes the picture.
+      // Let it shrink into its corner as the cutout closes.
+      final scale = taken
+          ? opening.drive(const _ButtonScale())
+          : kAlwaysCompleteAnimation;
+      face = Stack(
+        fit: StackFit.expand,
+        children: [
+          face,
+          PositionedDirectional(
+            end: 0,
+            bottom: 0,
+            child: FadeTransition(
+              opacity: taken && opened != null
+                  ? AnimationMin(_TileOpacity(entrance, opening, false), scale)
+                  : opacity,
+              child: ScaleTransition(
+                scale: scale,
+                alignment: AlignmentDirectional.bottomEnd.resolve(
+                  Directionality.of(context),
+                ),
+                child: const _DayAndNight(),
+              ),
+            ),
+          ),
+        ],
+      );
     }
     return PositionedDirectional(
       key: ValueKey(place),
@@ -442,28 +532,40 @@ class _Tiles extends ConsumerWidget {
       top: rect.top,
       width: rect.width,
       height: rect.height,
-      child: SizedBox(
-        key: root._keys[place],
-        child: Transform.translate(
-          offset: shift,
-          child: FadeTransition(
-            opacity: _tileOpacity(index, opacity),
-            child: tile,
-          ),
-        ),
-      ),
+      child: RepaintingSlideTransition(position: shift, child: face),
     );
   }
+}
 
-  Animation<double> _tileOpacity(int index, double opacity) {
-    final opening = profile;
-    if (opening == null) {
-      return opacity == 1
-          ? kAlwaysCompleteAnimation
-          : AlwaysStoppedAnimation(opacity);
-    }
-    return opening.drive(_BelowProfile(opening, index, opacity));
+class _ButtonScale extends Animatable<double> {
+  const _ButtonScale();
+
+  @override
+  double transform(double t) => PlaceTilePainter.buttonScale(t);
+}
+
+class _TileOpacity extends CompoundAnimation<double> {
+  _TileOpacity(Animation<double> arrival, Animation<double> opening, this.taken)
+    : super(first: arrival, next: opening);
+
+  final bool taken;
+
+  static double arrival(double t) => (t * 1.6).clamp(0.0, 1.0);
+
+  @override
+  double get value {
+    final open = next.value;
+    if (taken && open > 0) return 0;
+    return arrival(first.value) * (1 - open * 1.7).clamp(0.0, 1.0);
   }
+}
+
+class _TileShift extends CompoundAnimation<Offset> {
+  _TileShift(Animation<Offset> arrival, Animation<Offset> opening)
+    : super(first: arrival, next: opening);
+
+  @override
+  Offset get value => first.value + next.value;
 }
 
 // A cold grid can take several frames to rasterize at once. On the way
@@ -471,25 +573,25 @@ class _Tiles extends ConsumerWidget {
 // The foreground supplies the fade. Every tile must be there as soon as
 // that surface turns translucent, even on an interrupted swipe.
 class _BelowProfile extends Animatable<double> {
-  const _BelowProfile(this.opening, this.index, this.opacity);
+  const _BelowProfile(this.opening, this.index);
 
   final Animation<double> opening;
   final int index;
-  final double opacity;
 
   @override
   double transform(double t) {
     const bands = 7;
     const covered = ProfileRoute.coveredAt;
-    if (t < covered) return opacity;
+    if (t < covered) return 1;
     if (opening.status != AnimationStatus.reverse) return 0;
     final step = (index % bands + 1) / bands;
-    return t < 1 - (1 - covered) * step ? opacity : 0;
+    return t < 1 - (1 - covered) * step ? 1 : 0;
   }
 }
 
 class _Tile extends ConsumerStatefulWidget {
   const _Tile({
+    required this.anchor,
     required this.place,
     required this.fact,
     required this.broad,
@@ -498,6 +600,7 @@ class _Tile extends ConsumerStatefulWidget {
     required this.onTap,
   });
 
+  final GlobalKey anchor;
   final SettingsPlace place;
   final String fact;
   final bool broad;
@@ -530,6 +633,9 @@ class _TileState extends ConsumerState<_Tile>
       _list = list?..addListener(_look);
     }
     _seen = _nearby;
+    if (MaterialMotionScope.reduced(context) && !_hover.isDismissed) {
+      _hover.value = 0;
+    }
   }
 
   @override
@@ -555,7 +661,7 @@ class _TileState extends ConsumerState<_Tile>
   }
 
   void _hovered(bool on) {
-    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (MaterialMotionScope.reduced(context)) return;
     if (on) ref.read(placeMotionProvider).wake();
     unawaited(_hover.animateTo(on ? 1 : 0, curve: Curves.easeOutCubic));
   }
@@ -570,52 +676,48 @@ class _TileState extends ConsumerState<_Tile>
   @override
   Widget build(BuildContext context) {
     final title = widget.place.title(context.l10n);
-    final appearance = widget.place == SettingsPlace.appearance;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Semantics(
-          button: true,
-          label: widget.fact.isEmpty ? title : '$title, ${widget.fact}',
-          excludeSemantics: true,
-          onTap: widget.onTap,
-          child: FocusableActionDetector(
-            mouseCursor: SystemMouseCursors.click,
-            onShowHoverHighlight: _hovered,
-            onShowFocusHighlight: _hovered,
-            actions: {
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) => widget.onTap(),
-              ),
-            },
-            child: ExpressivePressable.tracking(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onTap,
-                child: AnimatedBuilder(
-                  animation: _hover,
-                  builder: (context, _) => PlaceTileBox(
-                    motion: ref.read(placeMotionProvider),
-                    place: widget.place,
-                    part: widget.place.parts.first,
-                    pose: PlaceTilePose(
-                      hover: _hover.value,
-                      labelRoom: placeLabelRoom(context),
-                    ),
-                    title: title,
-                    fact: widget.fact,
-                    broad: widget.broad,
-                    wide: widget.wide,
-                    seen: _seen,
-                  ),
+    return Semantics(
+      button: true,
+      label: widget.fact.isEmpty ? title : '$title, ${widget.fact}',
+      excludeSemantics: true,
+      onTap: widget.onTap,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: _hovered,
+        onShowFocusHighlight: _hovered,
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) => widget.onTap(),
+          ),
+        },
+        child: ExpressivePressable.tracking(
+          // The growing page takes over the release. A separate tap
+          // bounce would pull it back into the grid as it opens.
+          tapBounce: false,
+          child: GestureDetector(
+            key: widget.anchor,
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedBuilder(
+              animation: _hover,
+              builder: (context, _) => PlaceTileBox(
+                motion: ref.read(placeMotionProvider),
+                place: widget.place,
+                part: widget.place.parts.first,
+                pose: PlaceTilePose(
+                  hover: _hover.value,
+                  labelRoom: placeLabelRoom(context),
                 ),
+                title: title,
+                fact: widget.fact,
+                broad: widget.broad,
+                wide: widget.wide,
+                seen: _seen,
               ),
             ),
           ),
         ),
-        if (appearance)
-          const PositionedDirectional(end: 0, bottom: 0, child: _DayAndNight()),
-      ],
+      ),
     );
   }
 }
@@ -640,6 +742,7 @@ class _DayAndNight extends ConsumerWidget {
         color: scheme.primary,
         shape: const CircleBorder(),
         onTap: () {
+          if (!TickerMode.getValuesNotifier(context).value.enabled) return;
           HapticFeedback.selectionClick();
           final box = context.findRenderObject()! as RenderBox;
           ThemeReveal.from(
@@ -685,40 +788,36 @@ class _DayAndNight extends ConsumerWidget {
 /// The card above the tiles, which comes and goes with them.
 class _OverPlaces extends StatelessWidget {
   const _OverPlaces({
-    required this.entrance,
-    required this.opening,
+    required this.opacity,
     required this.margin,
     required this.child,
   });
 
-  final Animation<double> entrance, opening;
+  final _TileOpacity opacity;
   final double margin;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge([entrance, opening]),
-    builder: (context, child) {
-      final come = Curves.easeOutCubic.transform(
-        (entrance.value / .5).clamp(0.0, 1.0),
-      );
-      final open = opening.value;
-      return Transform.translate(
-        offset: Offset(0, (1 - come) * 34 - _Tiles._aside * open),
-        child: Opacity(
-          opacity: ((come * 1.6).clamp(0.0, 1.0) * (1 - open * 1.7)).clamp(
-            0.0,
-            1.0,
-          ),
+  Widget build(BuildContext context) {
+    return RepaintingTranslation(
+      distance: _ProfileShift(opacity.first, opacity.next),
+      child: FadeTransition(
+        opacity: opacity,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(margin, 8, margin, 0),
           child: child,
         ),
-      );
-    },
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(margin, 8, margin, 0),
-      child: child,
-    ),
-  );
+      ),
+    );
+  }
+}
+
+class _ProfileShift extends CompoundAnimation<double> {
+  _ProfileShift(Animation<double> arrival, Animation<double> opening)
+    : super(first: arrival, next: opening);
+
+  @override
+  double get value => (1 - first.value) * 34 - _Tiles._aside * next.value;
 }
 
 /// The listener's picture, which opens the profile.

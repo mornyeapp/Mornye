@@ -118,6 +118,22 @@ Widget _targets(UpNextScene scene, ScrollController scroll) => Directionality(
 );
 
 void main() {
+  testWidgets('a held row stays highlighted after its spring comes to rest', (
+    tester,
+  ) async {
+    final scene = await _scene(tester);
+    scene.show(_queue(15), snap: true);
+    final row = scene.waiting.first;
+    scene.press(row, down: true);
+    await tester.pumpAndSettle();
+    expect(row.press, 1);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    scene.press(row, down: false);
+    await tester.pumpAndSettle();
+    expect(row.press, 0);
+    expect(row.motion, isNull);
+  });
+
   testWidgets('sleep marker follows playback speed and a seek', (tester) async {
     final scene = await _scene(tester);
     final stop = DateTime.now().add(const Duration(seconds: 240));
@@ -370,6 +386,42 @@ void main() {
       closeTo(total, .01),
     );
   });
+
+  for (final start in [0.0, 144.0, -600.0]) {
+    testWidgets('played songs reverse smoothly from $start', (tester) async {
+      final scene = await _scene(tester);
+      scene.show(_queue(30), snap: true);
+      final opening = start >= 0;
+      if (!opening) {
+        scene.spread(true);
+        await tester.pumpAndSettle();
+      }
+      // The listener can have scrolled into either the queue or its history.
+      var pixels = start;
+      scene.scrolled = () => pixels;
+      scene.scrollTo = (value) => pixels = value;
+      final step = scene.stage.mover!;
+      scene.spread(opening);
+      step(.05);
+      step(.049);
+      final previous = pixels;
+      step(.001);
+      final before = pixels;
+      final lastMove = before - previous;
+      expect(lastMove.abs(), greaterThan(.2));
+
+      scene.spread(!opening);
+      step(0);
+      expect(pixels, closeTo(before, .001));
+      step(.001);
+      expect(pixels - before, closeTo(lastMove, lastMove.abs() * .1));
+      await tester.pumpAndSettle();
+      final shownAt = -4 * (scene.metrics.playedRow + UpNextMetrics.gap) - 8;
+      expect(pixels, closeTo(opening ? 0 : shownAt, .01));
+      expect(scene.showsPlayed, !opening);
+      expect(scene.holdsPlayed, !opening);
+    });
+  }
 
   testWidgets('scrolling back through played songs draws only nearby rows', (
     tester,

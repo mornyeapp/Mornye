@@ -653,7 +653,7 @@ class _FoundPartState extends State<_FoundPart>
     with SingleTickerProviderStateMixin {
   final _rows = SettingsFoundRows();
   late final _entrance = AnimationController(
-    vsync: this,
+    vsync: SteadyStartTicks(this),
     upperBound: SettingsRowEntrance.seconds,
     duration: MotionPace.duration(const Duration(milliseconds: 900)),
   );

@@ -253,6 +253,36 @@ void main() {
   });
 
   for (final direction in TextDirection.values) {
+    testWidgets('a nearer pick keeps the edge facing it ahead ($direction)', (
+      tester,
+    ) async {
+      final index = ValueNotifier(0);
+      addTearDown(index.dispose);
+      await tester.pumpWidget(_bar(index, direction: direction));
+      await tester.pumpAndSettle();
+      index.value = 4;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final partial = tester.getRect(_pill());
+      // Store is before Search in the list, but still ahead of the pill.
+      index.value = 3;
+      await tester.pump();
+      expect(tester.getRect(_pill()), partial);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final moving = tester.getRect(_pill());
+      await tester.pumpAndSettle();
+      final end = tester.getRect(_pill());
+      final left = (moving.left - partial.left) / (end.left - partial.left);
+      final right =
+          (moving.right - partial.right) / (end.right - partial.right);
+      expect(
+        direction == TextDirection.ltr ? right : left,
+        greaterThan(direction == TextDirection.ltr ? left : right),
+      );
+    });
+
     testWidgets('a quick return starts at the visible pill ($direction)', (
       tester,
     ) async {

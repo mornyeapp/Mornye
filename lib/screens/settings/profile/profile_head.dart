@@ -18,6 +18,8 @@ class ProfileHead extends StatefulWidget {
     required this.scrolled,
     required this.opening,
     required this.source,
+    this.sourceOpacity,
+    this.sourceFillsCircle = false,
     required this.name,
     required this.asks,
     required this.ringName,
@@ -34,6 +36,8 @@ class ProfileHead extends StatefulWidget {
 
   /// Where the photo comes from, while there is such a place.
   final Rect? Function() source;
+  final Animation<double>? sourceOpacity;
+  final bool sourceFillsCircle;
   final String name;
 
   /// Whether [name] only asks for one.
@@ -183,10 +187,20 @@ class _ProfileHeadState extends State<ProfileHead> {
                 child: AnimatedBuilder(
                   animation: Listenable.merge([
                     widget.motion.outline,
+                    ?widget.sourceOpacity,
                     ...moves,
                   ]),
                   builder: (context, child) {
                     final (:at, :radius, :clear) = place();
+                    // An unshaped avatar fills the card's circle. The
+                    // profile's circle leaves space between it and the ring.
+                    final crop = widget.sourceFillsCircle
+                        ? mix(
+                            1 / SoftShape.circle.radii.first,
+                            1,
+                            widget.opening.value.clamp(0.0, 1.0),
+                          )
+                        : 1.0;
                     return Transform(
                       transform: Matrix4.translationValues(
                         at.dx - radius,
@@ -196,7 +210,10 @@ class _ProfileHeadState extends State<ProfileHead> {
                       child: Opacity(
                         opacity: clear,
                         child: ClipPath(
-                          clipper: _OutlineClipper(widget.motion.outline.value),
+                          clipper: _OutlineClipper(
+                            widget.motion.outline.value,
+                            crop,
+                          ),
                           child: child,
                         ),
                       ),
@@ -231,28 +248,29 @@ class _ProfileHeadState extends State<ProfileHead> {
     return (
       at: Offset.lerp(from.center, at, open)!,
       radius: math.max(1, mix(from.shortestSide / 2, radius, open)),
-      clear: 1,
+      clear: mix(widget.sourceOpacity?.value ?? 1, 1, open.clamp(0.0, 1.0)),
     );
   }
 }
 
 class _OutlineClipper extends CustomClipper<Path> {
-  const _OutlineClipper(this.outline);
+  const _OutlineClipper(this.outline, this.crop);
 
   /// One the [ShapeMorph] keeps until it moves.
   final Path outline;
+  final double crop;
 
   @override
   Path getClip(Size size) => placePath(
     outline,
     size.width / 2,
     size.height / 2,
-    size.shortestSide / 2,
+    size.shortestSide / 2 * crop,
   );
 
   @override
   bool shouldReclip(_OutlineClipper oldClipper) =>
-      !identical(oldClipper.outline, outline);
+      oldClipper.crop != crop || !identical(oldClipper.outline, outline);
 }
 
 class _HeadPainter extends CustomPainter {

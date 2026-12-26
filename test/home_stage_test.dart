@@ -359,6 +359,49 @@ void main() {
       expect(asked.played, ['0']);
     });
 
+    testWidgets('a width change keeps the moving pictures in step', (
+      tester,
+    ) async {
+      final asked = await _open(tester);
+      final bounds = tester.getRect(find.byType(HomeStage));
+      await tester.tapAt(Offset(bounds.right - 20, bounds.top + 80));
+      await pumpFrames(tester, 2);
+      final before = tester.getTopLeft(_picture(1)).dx;
+      expect(before, greaterThan(40));
+      tester.view.physicalSize = const Size(401, 700);
+      await tester.pump();
+      expect(tester.getTopLeft(_picture(1)).dx, closeTo(before, 1));
+      await pumpFrames(tester, 2);
+      expect(tester.getTopLeft(_picture(1)).dx, lessThan(before));
+      await pumpFrames(tester, 40);
+      expect(asked.fronts, ['0', '1']);
+      expect(tester.getTopLeft(_picture(1)).dx, closeTo(0, .01));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    for (final (from, to) in [(559.0, 560.0), (560.0, 559.0)]) {
+      testWidgets('a strip change keeps the tap in place at $to', (
+        tester,
+      ) async {
+        final asked = await _open(tester, width: from);
+        // Resize while the front picture is still springing back from a tap.
+        await tester.tapAt(const Offset(80, 80));
+        await tester.pump();
+        expect(asked.opened, ['0']);
+        tester.view.physicalSize = Size(to, 700);
+        await tester.pump();
+        final strip = tester.getTopLeft(_picture(1)).dx;
+
+        // The same point is on the first strip at 560, on the front at 559.
+        await tester.tapAt(const Offset(430, 80));
+        await pumpFrames(tester);
+        expect(asked.fronts.last, to == 560 ? '1' : '0');
+        expect(asked.opened, to == 560 ? ['0'] : ['0', '0']);
+        final front = StageForm.of(to).frontWidth(to, 5);
+        expect(strip, closeTo(front + StageForm.gap, 0.01));
+      });
+    }
+
     testWidgets('reduced motion finishes a turn already under way', (
       tester,
     ) async {

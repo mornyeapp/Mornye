@@ -77,31 +77,41 @@ class AppPictures {
     };
     final at = math.max(0, tabs.indexOf(start));
     final height = clamped(room.height * .24, 42, 70);
-    final width = math.min(room.width - (room.width < 200 ? 24 : 36), 460.0);
+    final margin = clamped(room.width * .12, 24, 36);
+    final width = math.min(room.width - margin, 460.0);
+    if (width <= 20) return;
     final left = room.center.dx - width / 2;
     final y = room.center.dy;
-    // Places are shares of the bar, so they hold while it grows.
-    final most = math.min(.33, 126 / width);
-    final textRoom = width * most - height * .4 - 26;
-    // Without room for its name the open tab is only its icon.
-    final named =
-        textRoom >= math.min(64, kit.widthOf(_nameOf(tabs[at]), 15, 660));
-    final wide = named ? most : math.min(most, height * .82 / width);
-    final edge = 10 / width;
-    final step = (1 - wide - edge * 2) / math.max(1, tabs.length - 1);
+    double along(double x) => kit.isRtl ? left + width - x : left + x;
+
+    // Grow the pill and reveal its name together as the room opens.
+    // Only changing the startup tab moves the target of the spring.
+    final most = math.min(width * .33, 126.0);
+    final textRoom = math.max(0.0, most - height * .4 - 26);
+    const maxLabel = 64.0;
+    final needed = kit.spring(
+      'start tab label',
+      math.min(maxLabel, kit.widthOf(_nameOf(tabs[at]), 15, 660)),
+    );
+    final named = smooth(1 + (textRoom - needed) / 18);
+    // Scale the whole word with the pill. Fitting it to the partial
+    // width would add and remove an ellipsis during the reveal.
+    final labelRoom = math.max(maxLabel, textRoom);
+    final wide = mix(math.min(most, height * .82), most, named);
+    final free = math.max(0.0, width - 20 - wide);
+    final others = tabs.length - 1;
+    final selected = kit.spring(
+      'start tab',
+      at / others,
+      stiffness: 190,
+      damping: .74,
+    );
     kit
       ..box(left, y - height / 2, width, height, height / 2, scheme.surface)
       ..box(
-        left +
-            width *
-                kit.spring(
-                  'start tab',
-                  edge + at * step,
-                  stiffness: 190,
-                  damping: .74,
-                ),
+        along(10 + free * selected + wide / 2) - wide / 2,
         y - height * .38,
-        width * wide,
+        wide,
         height * .76,
         height * .38,
         scheme.primary,
@@ -110,44 +120,51 @@ class AppPictures {
     for (final tab in _Tab.values) {
       final i = tabs.indexOf(tab);
       final here = i == at;
-      final place =
-          edge +
-          i * step +
-          (i > at ? wide - step : 0) +
-          (here ? wide : step) / 2;
+      // Two shares locate each icon: how much of the unselected space
+      // and how much of the pill are before it. Neither depends on size.
+      final pill = here
+          ? .5
+          : i > at
+          ? 1.0
+          : 0.0;
+      final place = (i + .5 - pill) / others;
       final piece = _tabs[tab] ??= PicturePiece(
         place,
-        0,
+        pill,
         there: fresh && i >= 0,
       );
-      kit.aim(piece, i >= 0, i >= 0 ? place : null);
+      kit.aim(piece, i >= 0, i >= 0 ? place : null, i >= 0 ? pill : null);
       final shown = piece.shown.value;
       if (shown < .02) continue;
       final front = clamped(
         kit.spring(('tab', tab), here ? 1 : 0, stiffness: 260, damping: .9),
       );
-      final x = left + width * piece.x.value;
+      final x = 10 + free * piece.x.value + wide * piece.y.value;
       final name = _nameOf(tab);
-      final icon = math.min(height * .4, width * step * .7);
-      final long = named ? math.min(kit.widthOf(name, 15, 660), textRoom) : 0;
+      final icon = math.min(height * .4, free / others * .7);
+      final label = named * front;
+      final long = label > 0
+          ? math.min(kit.widthOf(name, 15, 660), labelRoom)
+          : 0;
       kit.glyph(
         _iconOf(tab),
-        named ? x - (long / 2 + 3) * front : x,
+        along(x - (long / 2 + 3) * label),
         y,
         icon * shown,
         Color.lerp(scheme.onSurfaceVariant, scheme.onPrimary, front)!,
       );
-      if (named) {
+      if (label > 0) {
         kit.faded(
-          front,
+          label,
           () => kit.text(
             name,
-            x + icon / 2 + 4 - long / 2,
-            y + 5.3,
-            15,
+            along(x + icon / 2 + 4 * named),
+            y + 5.3 * named,
+            15 * named,
             660,
             scheme.onPrimary,
-            maxWidth: textRoom + 1,
+            centered: true,
+            maxWidth: (labelRoom + 1) * named,
           ),
         );
       }
@@ -172,7 +189,7 @@ class AppPictures {
   final _at = List<({Offset middle, double radius})?>.filled(4, null);
 
   /// The songs in the middle, and round them what can be cleared.
-  void storage(Rect room, double open) {
+  void storage(Rect room, double open, {Size? tile, Size? head}) {
     final scheme = kit.scheme;
     final storage = _facts.storage;
     final middle = room.center;
@@ -186,10 +203,19 @@ class AppPictures {
     final sizes = storage?.clearable;
     _burstFrom(sizes);
     final measure = math.max(1e9, songs?.toDouble() ?? _someSongs);
-    final unit = radius / math.pow(measure, _power) * 1.12;
-    // Where there is no room above and below, they stand at its sides.
-    final flat =
-        room.height < 150 || (open < .5 && room.width > room.height * 1.3);
+    final unit = 1.12 / math.pow(measure, _power);
+
+    // A short tile holds the bubbles at its sides. Follow the opening
+    // between the two layouts, leaving the springs to storage changes.
+    double tall(Size size) => smooth(segment(size.height, 128, 172));
+    double wide(Size size) => smooth(segment(size.aspectRatio, 1.2, 1.4));
+    final from = tile ?? head ?? room.size;
+    final to = head ?? room.size;
+    final startWide = wide(from);
+    final progress = smooth(open);
+    final ring = mix(tall(from) * (1 - startWide), tall(to), progress);
+    final spread = 1 + .12 * mix(startWide, wide(to), progress);
+    const sides = [-2.78, -.36, 2.78, .42];
     var angle = -2.5;
     for (var i = 0; i < _bubbles.length; i++) {
       final bytes = sizes?[i] ?? 0;
@@ -197,22 +223,22 @@ class AppPictures {
           ? const [.3, .25, .2, .16][i]
           : bytes == 0
           ? 0.0
-          : clamped(math.pow(bytes, _power) * unit / radius, .1, .6);
+          : clamped(math.pow(bytes, _power) * unit, .1, .6);
       final size =
           radius *
           kit.spring(('bubble', i), share, stiffness: 170, damping: .7);
-      final turn = kit.spring(
+      final around = kit.spring(
         ('bubble angle', i),
-        flat ? const [-2.78, -.36, 2.78, .42][i] : angle,
+        angle,
         stiffness: 60,
         damping: .9,
       );
       if (share > 0) angle += 1.32;
       if (size < 1) continue;
+      final turn = mix(sides[i], around, ring);
       final away = radius * .93 + size + 5;
       final at = Offset(
-        middle.dx +
-            math.cos(turn) * away * (room.width > room.height * 1.3 ? 1.12 : 1),
+        middle.dx + math.cos(turn) * away * spread,
         clamped(
           middle.dy +
               math.sin(turn) * away * .92 +
@@ -242,7 +268,6 @@ class AppPictures {
 
   void _songs(Offset middle, double radius, double open, int? bytes) {
     final scheme = kit.scheme;
-    final color = Color.lerp(scheme.onTertiary, scheme.onPrimary, open)!;
     kit.shape(
       SoftShape.cookie9,
       middle.dx,
@@ -252,49 +277,53 @@ class AppPictures {
       kit.now * .1,
     );
     if (radius <= 34) return;
+    final ink = Color.lerp(scheme.onTertiary, scheme.onPrimary, open)!;
+    final color = ink.withValues(
+      alpha: ink.a * smooth(segment(radius, 34, 42)),
+    );
+    final named = smooth(segment(radius, 52, 64));
     if (bytes == null) {
       final count = _facts.songCount;
-      final named = count != null && radius > 58;
+      final lift = count == null ? 0.0 : named;
       kit.glyph(
         Icons.music_note,
         middle.dx,
-        middle.dy - (named ? radius * .16 : 0),
-        radius * (named ? .56 : .72),
+        middle.dy - radius * .16 * lift,
+        radius * mix(.72, .56, lift),
         color,
       );
-      if (named) {
+      if (count != null && named > 0) {
         kit.text(
           _facts.words.songs(count),
           middle.dx,
           middle.dy + radius * .4,
           radius * .19,
           640,
-          color,
+          color.withValues(alpha: color.a * named),
           centered: true,
           maxWidth: radius * 1.4,
         );
       }
       return;
     }
-    final named = radius > 58;
     kit.text(
       _bytes(bytes),
       middle.dx,
-      middle.dy + radius * (named ? .08 : .12),
+      middle.dy + radius * mix(.12, .08, named),
       radius * .34,
       740,
       color,
       centered: true,
       maxWidth: radius * 1.6,
     );
-    if (named) {
+    if (named > 0) {
       kit.text(
         _facts.words.yourSongs,
         middle.dx,
         middle.dy + radius * .32,
         radius * .17,
         560,
-        color,
+        color.withValues(alpha: color.a * named),
         centered: true,
         maxWidth: radius * 1.4,
       );

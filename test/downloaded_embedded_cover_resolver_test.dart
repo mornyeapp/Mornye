@@ -940,6 +940,35 @@ void main() {
       backWith(pictures);
     }
 
+    test(
+      'an album press can borrow a known original without extraction',
+      () async {
+        final song = await createAudioFixture('album-press');
+        backWith((_) => [4, 5, 6]);
+        expect(DownloadedEmbeddedCoverResolver.peekOriginal(song), isNull);
+        expect(extracted, isEmpty);
+        final path = await listed(song);
+        expect(path, isNotNull);
+        expect(
+          DownloadedEmbeddedCoverResolver.peekOriginal('EXISTS:$song'),
+          path,
+        );
+        expect(extracted, hasLength(1));
+        await restart([song]);
+        // The small list copy can remain after the original has been evicted.
+        expect(await listed(song), isNot(path));
+        expect(DownloadedEmbeddedCoverResolver.peekOriginal(song), isNull);
+        expect(extracted, isEmpty);
+        expect(
+          await DownloadedEmbeddedCoverResolver.resolveOrExtract(song),
+          path,
+        );
+        expect(DownloadedEmbeddedCoverResolver.peekOriginal(song), path);
+        await DownloadedEmbeddedCoverResolver.invalidate(song);
+        expect(DownloadedEmbeddedCoverResolver.peekOriginal(song), isNull);
+      },
+    );
+
     test('songs with one picture share a copy the next time; the player '
         'keeps its original', () async {
       final songs = [

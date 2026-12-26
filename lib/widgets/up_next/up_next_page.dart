@@ -22,6 +22,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PressTracker;
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_playback_controls.dart'
     show PlayerPlaybackModeToolbar, playerControlScheme;
@@ -75,7 +76,7 @@ class UpNextHostState extends State<UpNextHost> with TickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     stage
-      ..still = MediaQuery.disableAnimationsOf(context)
+      ..still = MaterialMotionScope.reduced(context)
       ..travel = MediaQuery.sizeOf(context).height * .48;
   }
 
@@ -86,7 +87,11 @@ class UpNextHostState extends State<UpNextHost> with TickerProviderStateMixin {
       _back.interrupt();
       // Turning the phone puts the queue away; not while this one builds.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !widget.enabled) stage.reset();
+        if (!mounted || widget.enabled) return;
+        // The hint left with the page and cannot fade the modes back in.
+        stage
+          ..reset()
+          ..hint = 0;
       });
     }
   }
@@ -244,7 +249,9 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   /// scrolled.
   bool _onCard = false;
 
-  /// The song under a finger that may lift or swipe it.
+  /// Only the finger that chose the row can lift or swipe it. The song
+  /// itself may leave the queue before that finger lifts.
+  int? _rowPointer;
   UpNextSong? _pressed;
   UpNextSong? _swiped;
 
@@ -345,6 +352,16 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   }
 
   // --- what fingers do
+
+  void _releaseRow(PointerEvent event) {
+    if (event.pointer != _rowPointer) return;
+    _rowPointer = null;
+    _pressed = null;
+    // An accepted drag can report an end even on a pointer cancel.
+    if (event is PointerCancelEvent && mounted && _swiped != null) {
+      _cancelSwipe();
+    }
+  }
 
   Drag? _startLift(Offset position) {
     final song = _pressed;
@@ -639,6 +656,8 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                 key: _messages,
                 child: Listener(
                   onPointerDown: _noteFinger,
+                  onPointerUp: _releaseRow,
+                  onPointerCancel: _releaseRow,
                   child: Stack(
                     key: _page,
                     fit: StackFit.expand,
@@ -770,6 +789,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     final waits = song.wait >= 0;
     final moves = waits && !view.fixed;
     final last = _scene.songs.length - 1;
+    void press(bool down) => _scene.press(song, down: down);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         UpNextMetrics.side,
@@ -804,27 +824,28 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                 },
           child: Listener(
             onPointerDown: (event) {
-              _pressed = moves ? song : null;
-              if (!moves) return;
+              if (!moves || _rowPointer != null) return;
+              _rowPointer = event.pointer;
+              _pressed = song;
               _lift.addPointer(event);
               _swipe.addPointer(event);
-            },
-            // An accepted drag can report an end even on a pointer cancel.
-            onPointerCancel: (_) {
-              if (identical(_swiped, song)) _cancelSwipe();
             },
             child: Stack(
               fit: StackFit.expand,
               children: [
                 Material(
                   type: MaterialType.transparency,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(corner),
-                    splashFactory: NoSplash.splashFactory,
-                    highlightColor: Colors.transparent,
-                    onHighlightChanged: (down) =>
-                        _scene.press(song, down: down),
-                    onTap: () => controller.jumpTo(song.index),
+                  // Colour on contact while the gesture can still turn
+                  // into a scroll, lift or swipe. Only the ink can play.
+                  child: PressTracker(
+                    onHighlightChanged: press,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(corner),
+                      splashFactory: NoSplash.splashFactory,
+                      highlightColor: Colors.transparent,
+                      onHighlightChanged: press,
+                      onTap: () => controller.jumpTo(song.index),
+                    ),
                   ),
                 ),
                 if (moves)
@@ -847,7 +868,9 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   }
 
   /// The row's own listener runs after this one and names the song.
-  void _gripped(PointerDownEvent event) => _grip.addPointer(event);
+  void _gripped(PointerDownEvent event) {
+    if (_rowPointer == null) _grip.addPointer(event);
+  }
 
   Widget _empty(BuildContext context) => Flow(
     delegate: _FlowOf(_moved, (_, size) => BoxConstraints.loose(size), (flow) {

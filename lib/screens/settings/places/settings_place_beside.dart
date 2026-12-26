@@ -375,30 +375,45 @@ class _BesideTiles extends StatelessWidget {
             animation: moves(place) ? both : page._opening,
             builder: (_, _) {
               final open = page._opening.value;
-              final (rect, share) = _rect(place, open);
+              final share = page._shareOf(place);
               if (share <= .001 && !side.switches && open >= 1) {
                 return const SizedBox.shrink();
               }
+              // The tile is already in screen coordinates. Only the
+              // destination in the side rail needs mirroring for RTL.
+              final there = placed(
+                Rect.lerp(side.slot(place), side.picture, share)!,
+              );
+              final tile = open == 1 ? null : page._route.tileRect(place);
               return Positioned.fromRect(
-                rect: placed(rect),
+                rect: open == 1
+                    ? there
+                    : Rect.lerp(tile ?? there.translate(0, 40), there, open)!,
                 child: IgnorePointer(
-                  child: ExcludeSemantics(
-                    child: PlaceTileBox(
-                      motion: motion,
-                      place: place,
-                      part: place == page._place
-                          ? page._part
-                          : place.parts.first,
-                      pose: PlaceTilePose(
-                        open: open * share,
-                        small: open * (1 - share),
-                        labelRoom: labelRoom,
+                  child: Opacity(
+                    opacity: tile == null ? 1 : page._route.tileOpacity(place),
+                    child: ExcludeSemantics(
+                      child: PlaceTileBox(
+                        motion: motion,
+                        place: place,
+                        part: place == page._place
+                            ? page._part
+                            : place.parts.first,
+                        pose: PlaceTilePose(
+                          open: open * share,
+                          small: open * (1 - share),
+                          labelRoom: labelRoom,
+                          tileSize: tile == null
+                              ? null
+                              : page._route.tiles?.sizeOf(place),
+                          headSize: side.picture.size,
+                        ),
+                        title: place.title(l10n),
+                        fact: facts[place]!,
+                        broad: page._isBroad(place),
+                        wide: true,
+                        change: place == page._place ? page._change : null,
                       ),
-                      title: place.title(l10n),
-                      fact: facts[place]!,
-                      broad: page._isBroad(place),
-                      wide: true,
-                      change: place == page._place ? page._change : null,
                     ),
                   ),
                 ),
@@ -407,15 +422,6 @@ class _BesideTiles extends StatelessWidget {
           ),
       ],
     );
-  }
-
-  (Rect, double) _rect(SettingsPlace place, double open) {
-    final share = page._shareOf(place);
-    final there = Rect.lerp(side.slot(place), side.picture, share)!;
-    if (open == 1) return (there, share);
-    // Without a tile to come from, a place grows out of its own middle.
-    final tile = page._route.tileRect(place) ?? there.translate(0, 40);
-    return (Rect.lerp(tile, there, open)!, share);
   }
 }
 

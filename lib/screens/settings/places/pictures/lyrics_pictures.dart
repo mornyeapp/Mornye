@@ -22,46 +22,28 @@ class LyricsPictures {
 
   // ---- reading
 
-  ({double size, double width})? _wrappedAt;
-  final _wrapped = <int, List<List<String>>>{};
+  late final _tile = _ReadingLayout(kit);
+  late final _head = _ReadingLayout(kit);
 
-  /// The words of line [index] in rows no wider than [width].
-  List<List<String>> _rows(int index, double size, double width) {
-    final room = (size: size, width: width.roundToDouble());
-    if (_wrappedAt != room) {
-      _wrapped.clear();
-      _wrappedAt = room;
-    }
-    return _wrapped[index % _lines.length] ??= _wrap(
-      _lines[index % _lines.length],
-      size,
-      width,
-    );
-  }
-
-  List<List<String>> _wrap(String line, double size, double width) {
-    final rows = [<String>[]];
-    for (final word in line.split(' ')) {
-      final row = rows.last;
-      final longer = [...row, word].join(' ');
-      if (row.isNotEmpty && kit.widthOf(longer, size, 700) > width) {
-        rows.add([word]);
-      } else {
-        row.add(word);
-      }
-    }
-    return rows;
-  }
+  static double _size(Size room) =>
+      clamped(math.min(room.height * .15, room.width * .085), 15, 32);
 
   /// Lyrics sung word by word, at the size and time they are set to.
-  void reading(Rect room, double open) {
+  void reading(Rect room, double open, {Size? tile, Size? head}) {
     final large = kit.spring('lyrics size', _facts.lyricsScale);
-    final size =
-        (clamped(math.min(room.height * .15, room.width * .085), 15, 32) *
-                mix(1, large, open))
-            .roundToDouble();
+    final size = _size(room.size) * mix(1, large, open);
     final margin = mix(18, 24, open);
-    final width = room.width - margin * 2;
+    // Wrap only at the two resting sizes. The growing tile can cross the
+    // same line break several times, especially as the press releases.
+    final leave = smooth(segment(open, .04, .27));
+    final change = smooth(segment(open, .27, .68));
+    final arrive = smooth(segment(open, .68, .89));
+    final from = tile ?? head ?? room.size;
+    final to = head ?? room.size;
+    if (arrive < 1) _tile.fit((from.width - 36) / _size(from));
+    if (leave > 0) _head.fit((to.width - 48) / (_size(to) * large));
+    final start = arrive < 1 ? _tile : _head;
+    final end = leave > 0 ? _head : _tile;
     final time = kit.now / _beat;
     final sung = time.floor();
     final along = clamped(
@@ -71,10 +53,12 @@ class LyricsPictures {
     final card = clamped(
       kit.flag('lyrics card', _facts.lyricLine || _facts.lockScreenLyrics),
     );
-    final shaded = room.height > 170 ? card * open : 0.0;
+    final shaded = smooth(segment(room.height, 150, 190)) * card * open;
     final leading = size * 1.16;
     double heightOf(int i) =>
-        _rows(i, size, width).length * leading + size * .62;
+        (1 + mix(start.line(i).last.row, end.line(i).last.row, change)) *
+            leading +
+        size * .62;
 
     final scrolled = kit.spring(
       'lyrics line',
@@ -85,28 +69,44 @@ class LyricsPictures {
     final top = scrolled.floor();
     var y = room.top + room.height * mix(.24, .36, open) + size * .3;
     y -= (scrolled - top) * heightOf(top);
+    // Keep native text at both resting sizes and on low density screens,
+    // where downsampling a mask can thin out the small letters.
+    final atlas = open > 0 && open < 1 && kit.look.pixelRatio >= 2
+        ? kit.type.movingWords(_lines, 700)
+        : null;
     for (var i = top; i < top + 6 && y < room.bottom + size; i++) {
-      final rows = _rows(i, size, width);
-      final words = rows.fold(0, (sum, row) => sum + row.length);
-      var word = 0;
-      for (var r = 0; r < rows.length; r++) {
-        final base = y + r * leading;
+      final words = start.line(i);
+      final next = end.line(i);
+      for (final (index, word) in words.indexed) {
+        final alpha = i == sung
+            ? mix(.36, 1, clamped(along * words.length - index))
+            : i < sung
+            ? mix(1, .2, smooth(scrolled - i))
+            : .36;
+        final target = next[index];
+        // Make room before bringing a word onto a different row. Words
+        // staying on the row slide together, with just one copy in ink.
+        final sameRow = word.row == target.row;
+        final shown = sameRow ? 1.0 : 1 - leave + arrive;
+        if (shown == 0) continue;
+        final base = y + (arrive > 0 ? target.row : word.row) * leading;
+        // A wrapped line may extend several rows below the clip. Leave
+        // room for tall ascenders and the one-pixel inset of the tile.
+        if (base > room.bottom + size * 1.5 + 1) continue;
         final edges =
             clamped((base - room.top - size * .75) / (size * .9)) *
             (1 - shaded * clamped((base - room.bottom + 96) / 30));
-        var x = room.left + margin;
-        for (final text in rows[r]) {
-          final alpha = i == sung
-              ? mix(.36, 1, clamped(along * words - word))
-              : (i < sung ? .2 : .36);
-          final color = kit.onGround.withValues(alpha: alpha * edges);
-          kit.text(text, x, base, size, 700, color);
-          x += kit.widthOf(text, size, 700) + size * .24;
-          word++;
+        final color = kit.onGround.withValues(alpha: alpha * edges * shown);
+        final x = room.left + margin + mix(word.x, target.x, change) * size;
+        if (atlas == null) {
+          kit.text(word.text, x, base, size, 700, color);
+        } else {
+          atlas.add(word.text, x, base, size, kit.wordInk(color));
         }
       }
       y += heightOf(i);
     }
+    atlas?.paint(kit.canvas);
     if (shaded > 0) {
       kit.faded(
         shaded,
@@ -154,8 +154,10 @@ class LyricsPictures {
   /// A line in another script, how it is sung and what it means.
   void language(Rect room, double open) {
     final scheme = kit.scheme;
-    final tall = room.height > 260 && room.width < 560;
-    final size = clamped(room.height * (tall ? .062 : .1), 15, 28);
+    final tall =
+        smooth(segment(room.height, 226, 320)) *
+        (1 - smooth(segment(room.width, 480, 640)));
+    final size = clamped(room.height * mix(.1, .062, tall), 15, 28);
     final longest = PictureWords.foreignLyrics
         .map((line) => kit.widthOf(_meaningOf(line), 1, 560))
         .reduce(math.max);
@@ -170,11 +172,10 @@ class LyricsPictures {
     final lines = PictureWords.foreignLyrics;
     final block =
         size * (1.25 + 1.02 * romanized + 1.02 * translated) + size * .9;
-    final shown = clamped(
-      ((room.height - 20) / block).floorToDouble(),
-      1,
-      3,
-    ).toInt();
+    // Centre the block continuously as a new line comes into view.
+    final space = (room.height - 20) / block;
+    final shown =
+        1 + smooth(segment(space, 1.7, 2)) + smooth(segment(space, 2.7, 3));
     final now = (kit.now / _beat).floor() % lines.length;
     final x = room.left + 24;
     final width = room.width - 36;
@@ -182,7 +183,7 @@ class LyricsPictures {
         room.top + (room.height - block * shown + size * .9) / 2 + size * .9;
     for (var i = 0; i < shown; i++) {
       final line = lines[(now + i) % lines.length];
-      final alpha = i == 0 ? 1.0 : .4;
+      final alpha = i == 0 ? 1.0 : .4 * clamped(shown - i);
       void words(String text, double y, double size, int weight, double share) {
         kit.faded(
           share * alpha,
@@ -273,5 +274,50 @@ class LyricsPictures {
       return;
     }
     _row.paint(sources, room, y, radius, bump: (i) => i == 0 ? push : 0);
+  }
+}
+
+typedef _ReadingWord = ({String text, double row, double x});
+
+/// Positions in em so the same words can follow the type size every frame.
+class _ReadingLayout {
+  _ReadingLayout(this._kit);
+
+  final PictureCanvas _kit;
+  final _lines = <int, List<_ReadingWord>>{};
+  (String?, TextDirection)? _font;
+  double _width = 0;
+
+  void fit(double width) {
+    final font = (_kit.look.fontFamily, _kit.look.textDirection);
+    if (_font == font && _width == width) return;
+    _font = font;
+    _width = width;
+    _lines.clear();
+  }
+
+  List<_ReadingWord> line(int index) {
+    final i = index % PictureWords.lyrics.length;
+    return _lines[i] ??= _wrap(PictureWords.lyrics[i]);
+  }
+
+  List<_ReadingWord> _wrap(String line) {
+    final words = <_ReadingWord>[];
+    var x = 0.0;
+    var row = 0.0;
+    var phrase = '';
+    for (final text in line.split(' ')) {
+      final longer = phrase.isEmpty ? text : '$phrase $text';
+      if (phrase.isNotEmpty && _kit.widthOf(longer, 1, 700) > _width) {
+        row++;
+        x = 0;
+        phrase = text;
+      } else {
+        phrase = longer;
+      }
+      words.add((text: text, row: row, x: x));
+      x += _kit.widthOf(text, 1, 700) + .24;
+    }
+    return words;
   }
 }

@@ -59,7 +59,7 @@ class _GlyphSwapState extends State<GlyphSwap>
   static final _markFade = SpringCurve.effectsDefault;
 
   AnimationController? _controller;
-  _Swap? _swap;
+  List<_Glyph>? _swap;
 
   // A touch still gets a response on every tier. A whole grid's checks
   // changing together can create dozens of simultaneous transitions.
@@ -94,7 +94,7 @@ class _GlyphSwapState extends State<GlyphSwap>
     }
     final controller = _controller ??= AnimationController(vsync: this)
       ..addStatusListener(_onStatus);
-    final running = _swap != null && controller.isAnimating;
+    final previous = controller.isAnimating ? _swap : null;
     final kind = widget.kind;
     final spring = switch (kind) {
       GlyphSwapKind.love => _love,
@@ -107,21 +107,63 @@ class _GlyphSwapState extends State<GlyphSwap>
         : fade.duration;
     double part(Duration duration) =>
         duration.inMicroseconds / length.inMicroseconds;
-    // The glyph on screen leaves from where it is.
-    _swap = _Swap(
-      controller,
-      outgoing: oldWidget.child,
-      fromScale: switch (kind) {
+    final grow = Interval(0, part(spring.duration), curve: spring);
+    final dim = Interval(0, part(fade.duration), curve: fade);
+    final shrink = kind == GlyphSwapKind.love ? 1.0 : 0.6;
+    // Carry the visible layers in paint order. For example, Play can still
+    // be more visible than the spinner when a preview starts playing.
+    final glyphs = <_Glyph>[];
+    void add(Object? value, Widget child, double scale, double opacity) {
+      final current = value == widget.value;
+      if (!current && opacity <= 0) return;
+      glyphs.add((
+        value: value,
+        child: child,
+        scale: controller.drive(
+          Tween<double>(
+            begin: scale,
+            end: current ? 1 : shrink,
+          ).chain(CurveTween(curve: current ? grow : dim)),
+        ),
+        opacity: controller.drive(
+          Tween<double>(
+            begin: opacity,
+            end: current ? 1 : 0,
+          ).chain(CurveTween(curve: dim)),
+        ),
+      ));
+    }
+
+    final returning =
+        previous?.any((glyph) => glyph.value == widget.value) ?? false;
+    if (previous == null) {
+      add(oldWidget.value, oldWidget.child, 1, 1);
+    } else {
+      // A long burst needs at most two departing layers and one arrival.
+      final faintest = !returning && previous.length == 3
+          ? previous.reduce(
+              (a, b) => a.opacity.value <= b.opacity.value ? a : b,
+            )
+          : null;
+      for (final glyph in previous) {
+        if (glyph == faintest) continue;
+        add(
+          glyph.value,
+          glyph.value == oldWidget.value ? oldWidget.child : glyph.child,
+          glyph.scale.value,
+          glyph.opacity.value,
+        );
+      }
+    }
+    if (!returning) {
+      final start = switch (kind) {
         GlyphSwapKind.pop || GlyphSwapKind.mark => 0.6,
         GlyphSwapKind.love => 0.4,
         GlyphSwapKind.settle => 1.12,
-      },
-      outScale: running ? _swap!.scaleIn.value : 1,
-      outOpacity: running ? _swap!.opacityIn.value : 1,
-      outTo: kind == GlyphSwapKind.love ? 1 : 0.6,
-      spring: Interval(0, part(spring.duration), curve: spring),
-      fade: Interval(0, part(fade.duration), curve: fade),
-    );
+      };
+      add(widget.value, widget.child, start, 0);
+    }
+    _swap = glyphs;
     controller
       ..duration = MotionPace.duration(length)
       ..forward(from: 0);
@@ -146,59 +188,28 @@ class _GlyphSwapState extends State<GlyphSwap>
     return Stack(
       alignment: Alignment.center,
       children: [
-        FadeTransition(
-          opacity: swap.opacityOut,
-          child: RepaintingScaleTransition(
-            scale: swap.scaleOut,
-            child: ExcludeSemantics(child: swap.outgoing),
+        for (final glyph in swap)
+          FadeTransition(
+            key: ValueKey(glyph.value),
+            opacity: glyph.opacity,
+            alwaysIncludeSemantics: glyph.value == widget.value,
+            child: RepaintingScaleTransition(
+              scale: glyph.scale,
+              child: ExcludeSemantics(
+                excluding: glyph.value != widget.value,
+                child: glyph.value == widget.value ? widget.child : glyph.child,
+              ),
+            ),
           ),
-        ),
-        FadeTransition(
-          opacity: swap.opacityIn,
-          child: RepaintingScaleTransition(
-            scale: swap.scaleIn,
-            child: widget.child,
-          ),
-        ),
       ],
     );
   }
 }
 
-/// One swap's values, all read from the same run.
-class _Swap {
-  _Swap(
-    Animation<double> run, {
-    required this.outgoing,
-    required double fromScale,
-    required double outScale,
-    required double outOpacity,
-    required double outTo,
-    required Curve spring,
-    required Curve fade,
-  }) : scaleIn = run.drive(
-         Tween<double>(
-           begin: fromScale,
-           end: 1,
-         ).chain(CurveTween(curve: spring)),
-       ),
-       opacityIn = run.drive(CurveTween(curve: fade)),
-       scaleOut = run.drive(
-         Tween<double>(
-           begin: outScale,
-           end: outTo,
-         ).chain(CurveTween(curve: fade)),
-       ),
-       opacityOut = run.drive(
-         Tween<double>(
-           begin: outOpacity,
-           end: 0,
-         ).chain(CurveTween(curve: fade)),
-       );
-
-  final Widget outgoing;
-  final Animation<double> scaleIn;
-  final Animation<double> opacityIn;
-  final Animation<double> scaleOut;
-  final Animation<double> opacityOut;
-}
+/// All visible glyphs read from the same controller.
+typedef _Glyph = ({
+  Object? value,
+  Widget child,
+  Animation<double> scale,
+  Animation<double> opacity,
+});

@@ -280,6 +280,116 @@ void main() {
       }
     });
 
+    for (final hz in [60, 90, 120]) {
+      testWidgets('a missed frame is spread without lasting drift at $hz Hz', (
+        tester,
+      ) async {
+        tester.view.display.refreshRate = hz.toDouble();
+        addTearDown(tester.view.display.resetRefreshRate);
+        final frame = SteadyStartTicks.frameForRate(hz.toDouble());
+        final clock = AnimationController(
+          vsync: SteadyStartTicks(tester, smoothGaps: true),
+          duration: const Duration(seconds: 1),
+        );
+        clock.forward();
+        await tester.pump();
+        var elapsed = Duration.zero;
+        Future<double> advance(int count) async {
+          final before = clock.value;
+          elapsed += frame * count;
+          await tester.pump(frame * count);
+          return (clock.value - before) * 1e6 / frame.inMicroseconds;
+        }
+
+        for (var i = 0; i < 12; i++) {
+          expect(await advance(1), closeTo(1, .001));
+        }
+        // A 33 to 42 ms gap while the page is travelling fastest.
+        expect(
+          await advance(hz == 120 ? 5 : hz ~/ 30),
+          inInclusiveRange(1.49, 2.13),
+        );
+        for (var i = 0; i < 10; i++) {
+          expect(await advance(1), inInclusiveRange(.999, 1.34));
+        }
+        expect(clock.value, near(elapsed.inMicroseconds / 1e6));
+
+        await advance(2);
+        clock.reverse(from: .8);
+        await tester.pump();
+        expect(await advance(1), closeTo(-1, .001));
+        clock.dispose();
+      });
+    }
+
+    testWidgets('bounded gaps and a refresh rate switch share one clock', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      );
+      clock.forward();
+      await tester.pump();
+      var elapsed = Duration.zero;
+      Future<double> advance(int micros) async {
+        final before = clock.value;
+        final tick = Duration(microseconds: micros);
+        elapsed += tick;
+        await tester.pump(tick);
+        return (clock.value - before) * 1000;
+      }
+
+      for (var i = 0; i < 15; i++) {
+        await advance(8333);
+      }
+      // The first stall can defer 24 ms. A second cannot add more.
+      expect(await advance(50000), closeTo(26, .001));
+      expect(await advance(83333), closeTo(83.333, .001));
+      for (var i = 0; i < 9; i++) {
+        await advance(8333);
+      }
+      expect(clock.value, near(elapsed.inMicroseconds / 1e6));
+
+      expect(await advance(83333), closeTo(59.333, .001));
+      // The next ticks arrive on time at 60 Hz, even though they would
+      // count as missed frames at the rate when the route opened.
+      tester.view.display.refreshRate = 60;
+      for (var i = 0; i < 5; i++) {
+        await advance(16667);
+      }
+      expect(clock.value, near(elapsed.inMicroseconds / 1e6));
+      expect(await advance(50000), closeTo(26, .001));
+      await advance(100000);
+      expect(clock.value, near(elapsed.inMicroseconds / 1e6));
+      clock.dispose();
+    });
+
+    testWidgets('a slower steady rate and resuming do not build up delay', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      );
+      clock.forward();
+      await tester.pump();
+      await onTime(tester, 10);
+      expect(clock.value, near(.16));
+      await tester.pump(const Duration(milliseconds: 8));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 32));
+      }
+      expect(clock.value, inInclusiveRange(.464 - 1e-6, .488));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(clock.value, near(.688));
+      clock.dispose();
+    });
+
     testWidgets('each run counts from its own start', (tester) async {
       final controller = run(tester)..forward();
       await tester.pump();

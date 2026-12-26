@@ -2335,6 +2335,38 @@ void main() {
     double page(WidgetTester tester) =>
         tester.widget<PageView>(pagerOf()).controller!.page!;
 
+    testWidgets('a repeated Library pick keeps the page interactive', (
+      tester,
+    ) async {
+      await pumpLibrary(tester);
+      await tester.tap(find.byKey(const ValueKey('library-page-pill-0')));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(page(tester), 0);
+      final pile = tester.state<CoverRestackState>(find.byType(CoverRestack));
+      expect(pile.isRunning, isFalse);
+    });
+
+    testWidgets('Folders accepts taps without waiting for covers', (
+      tester,
+    ) async {
+      await pumpLibrary(tester);
+      final folders = find.byKey(const ValueKey('library-page-pill-5'));
+      await tester.ensureVisible(folders);
+      await tester.pump();
+      await tester.tap(folders);
+      // Past the short exit and the first layout of the directory.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(page(tester), 5);
+      final pile = find.byType(CoverRestack);
+      final fade = find
+          .descendant(of: pile, matching: find.byType(FadeTransition))
+          .first;
+      expect(tester.widget<FadeTransition>(fade).opacity.value, greaterThan(0));
+      expect(find.byType(LibraryDirectoryView).hitTestable(), findsOneWidget);
+    });
+
     testWidgets('settling a swipe between grids keeps the Library in place', (
       tester,
     ) async {

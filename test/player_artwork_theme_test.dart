@@ -18,8 +18,10 @@ import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
@@ -246,6 +248,95 @@ void main() {
       palette.complete(_coverB, null);
       await tester.pumpAndSettle();
       expect(shown(tester), theme.colorScheme);
+    });
+
+    Future<SteadyPageRoute<void>> openCollection(
+      WidgetTester tester, {
+      MaterialMotionTier tier = MaterialMotionTier.mid,
+      String source = _coverA,
+    }) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialMotionScope(
+          tier: tier,
+          child: MaterialApp(
+            navigatorKey: navigator,
+            theme: AppTheme.light(),
+            home: const SizedBox(),
+          ),
+        ),
+      );
+      final route = SteadyPageRoute<void>(
+        builder: (_) => CollectionTint(
+          source: source,
+          previewSource: _coverB,
+          child: const SizedBox(key: probe),
+        ),
+      );
+      unawaited(navigator.currentState!.push(route));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(route.entranceAnimation!.isAnimating, isTrue);
+      return route;
+    }
+
+    for (final tier in [MaterialMotionTier.low, MaterialMotionTier.mid]) {
+      testWidgets(
+        'a cold collection on ${tier.name} keeps its preview and starts '
+        'one palette job after the real entrance',
+        (tester) async {
+          palette.cached[_coverB] = green;
+          await openCollection(tester, tier: tier);
+          expect(palette.requests, isEmpty);
+          expect(shown(tester), green);
+          await tester.pumpAndSettle();
+          expect(palette.requests, [_coverA]);
+          palette.complete(_coverA, red);
+          await tester.pumpAndSettle();
+          expect(shown(tester), red);
+        },
+      );
+    }
+
+    testWidgets('leaving a cold collection cancels its deferred palette', (
+      tester,
+    ) async {
+      final route = await openCollection(tester);
+      route.navigator!.pop();
+      await tester.pumpAndSettle();
+      expect(palette.requests, isEmpty);
+    });
+
+    testWidgets('a warm collection uses its scheme during the entrance', (
+      tester,
+    ) async {
+      palette.cached[_coverA] = red;
+      await openCollection(tester);
+      expect(shown(tester), red);
+      await tester.pumpAndSettle();
+      expect(palette.requests, [_coverA]);
+    });
+
+    testWidgets('a fast device starts the collection palette immediately', (
+      tester,
+    ) async {
+      await openCollection(tester, tier: MaterialMotionTier.high);
+      expect(palette.requests, [_coverA]);
+      palette.complete(_coverA, red);
+      await tester.pump();
+      expect(shown(tester), red);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a remote collection starts fetching its palette at once', (
+      tester,
+    ) async {
+      const image = 'https://example.invalid/cover.jpg';
+      await openCollection(tester, source: image);
+      expect(palette.requests, [image]);
+      palette.complete(image, red);
+      await tester.pumpAndSettle();
+      expect(shown(tester), red);
     });
 
     for (final tier in [MaterialMotionTier.low, MaterialMotionTier.high]) {

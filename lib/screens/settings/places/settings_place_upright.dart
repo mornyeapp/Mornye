@@ -101,6 +101,12 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
     final width = MediaQuery.widthOf(context);
     final room = head.picture(width, shrunk);
     final margin = room.left;
+    // Keep the tabs with the bottom of the growing picture. A distant
+    // tile should not carry the tabs all the way across the list.
+    final tabTravel = head.tabs
+        ? ((route.tileRect(place)?.bottom ?? room.bottom + 48) - room.bottom)
+              .clamp(0.0, head.travel + PlaceTabs.height)
+        : 0.0;
     final under = ((shrunk - head.travel) / 24).clamp(0.0, 1.0);
     final ground = overlaps || under > 0 ? 1.0 : 0.0;
     return Stack(
@@ -142,14 +148,19 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
             top: room.bottom + 10,
             child: FadeTransition(
               opacity: page._opening.drive(_rowsRamp),
-              child: PlaceTabs(
-                parts: parts,
-                selected: page._part,
-                onSelected: (part) {
-                  HapticFeedback.selectionClick();
-                  unawaited(page._openPart(part));
-                },
-                padding: EdgeInsets.symmetric(horizontal: margin),
+              child: RepaintingTranslation(
+                distance: page._opening.drive(
+                  Tween(begin: tabTravel, end: 0.0),
+                ),
+                child: PlaceTabs(
+                  parts: parts,
+                  selected: page._part,
+                  onSelected: (part) {
+                    HapticFeedback.selectionClick();
+                    unawaited(page._openPart(part));
+                  },
+                  padding: EdgeInsets.symmetric(horizontal: margin),
+                ),
               ),
             ),
           ),
@@ -172,7 +183,9 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
             return Positioned.fromRect(
               rect: rect,
               child: Opacity(
-                opacity: tile == null ? open.clamp(0.0, 1.0) : 1,
+                opacity: tile == null
+                    ? open.clamp(0.0, 1.0)
+                    : route.tileOpacity(place),
                 child: PlaceTileBox(
                   motion: page.ref.read(placeMotionProvider),
                   place: place,
@@ -180,6 +193,8 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
                   pose: PlaceTilePose(
                     open: open,
                     labelRoom: placeLabelRoom(context),
+                    tileSize: tile == null ? null : route.tiles?.sizeOf(place),
+                    headSize: room.size,
                   ),
                   title: place.title(l10n),
                   fact: facts[place]!,
@@ -272,8 +287,10 @@ class _PictureSwipe extends StatelessWidget {
         final before = page._swipe;
         if (before == null) return;
         final moved = page._swipe = before + details.primaryDelta!;
-        // Past the first or the last part the picture holds back.
-        page._drag.value = moved * (beside(moved) == null ? .3 : .8);
+        // Catch a returning picture where it stopped. Only this finger's
+        // travel counts toward changing parts, including at either edge.
+        page._drag.value =
+            page._dragBack.value + moved * (beside(moved) == null ? .3 : .8);
       },
       onHorizontalDragEnd: (details) {
         final moved = page._swipe;
@@ -283,12 +300,12 @@ class _PictureSwipe extends StatelessWidget {
         final part = moved.abs() > 60 || fast.abs() > 500
             ? beside(moved)
             : null;
-        if (part == null) {
+        if (part == null || part == page._part) {
           page._settleDrag(page._drag.value);
           return;
         }
         HapticFeedback.selectionClick();
-        unawaited(page._openPart(part, from: -moved.sign * 70));
+        unawaited(page._openPart(part, swipe: page._drag.value));
       },
       onHorizontalDragCancel: page._cancelSwipe,
     );

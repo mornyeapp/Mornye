@@ -30,6 +30,7 @@ import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/motion/grown_page_route.dart';
 import 'package:mornye/widgets/motion/material_motion_route.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
 
@@ -70,7 +71,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
 
   /// The seconds since the rows came in.
   late final _entrance = AnimationController(
-    vsync: this,
+    vsync: SteadyStartTicks(this, smoothGaps: true),
     upperBound: SettingsRowEntrance.seconds,
     duration: const Duration(milliseconds: 900),
   );
@@ -84,14 +85,17 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
 
   /// One part's picture taking the place of another's.
   late final _changing = AnimationController(
-    vsync: this,
+    vsync: SteadyStartTicks(this, smoothGaps: true),
     value: 1,
     duration: const Duration(milliseconds: 260),
   );
   PartChange? _change;
 
   /// One place taking the place of another beside the navigation.
-  late final _switching = AnimationController.unbounded(vsync: this, value: 1);
+  late final _switching = AnimationController.unbounded(
+    vsync: SteadyStartTicks(this, smoothGaps: true),
+    value: 1,
+  );
   final _shareFrom = <SettingsPlace, double>{};
 
   /// How far a finger holds the picture to the side.
@@ -149,7 +153,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
     if (_changing.isAnimating) _changing.value = 1;
     if (_switching.isAnimating) _switching.value = 1;
     if (_dragBack.isAnimating) _dragBack.value = 0;
-    if (_shown.isAnimating) _shown.value = 0;
+    if (_shown.isAnimating) _shown.value = _listed == _part ? 1 : 0;
     if (_leading case final leading?) _finishLeading(leading);
   }
 
@@ -185,6 +189,8 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
 
   bool _onKey(KeyEvent event) {
     if (!mounted || !_route.isCurrent) return false;
+    // A nested navigator can keep this route current on a parked tab.
+    if (!TickerMode.getValuesNotifier(context).value.enabled) return false;
     if (!settingsPlaceBeside(context)) return false;
     final place = placeForKey(event, settingsPlaces(ref));
     if (place == null) return false;
@@ -210,20 +216,32 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   }
 
   /// Shows the picture of [part] in place of the one before it.
-  void _setPart(SettingsPart part) {
+  void _setPart(SettingsPart part, {double? swipe}) {
     if (part == _part) return;
     final parts = _place.parts;
-    _change = PartChange(
+    // Capture the visible pictures before resetting the shared clock.
+    // Each change also owns the callbacks that show the corresponding rows.
+    final step = (parts.indexOf(part) - parts.indexOf(_part)).sign;
+    final rtl =
+        _beside != true && Directionality.of(context) == TextDirection.rtl;
+    final change = PartChange(
       _part,
-      (parts.indexOf(part) - parts.indexOf(_part)).sign,
+      part,
+      rtl ? -step : step,
       _changing.view,
+      interrupted: _changing.isAnimating ? _change : null,
+      drag: swipe ?? 0,
     );
+    // The outgoing pictures now carry the drag. A new one comes in from
+    // its own side, independent of how far the finger travelled.
+    if (swipe != null) _dragBack.value = 0;
+    _change = change;
     setState(() => _part = part);
     if (_still) {
       _changing.value = 1;
     } else {
       _changing.duration = MotionPace.duration(
-        const Duration(milliseconds: 260),
+        const Duration(milliseconds: 260) * change.remaining,
       );
       unawaited(_changing.forward(from: 0));
     }
@@ -243,13 +261,23 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   /// Opens [part] alone, as an upright page shows it.
   Future<void> _openPart(
     SettingsPart part, {
-    double from = 0,
+    double? swipe,
     String? target,
   }) async {
     if (part == _part) return;
-    _setPart(part);
+    _setPart(part, swipe: swipe);
     final change = _change;
-    if (from != 0) _settleDrag(from);
+    if (_listed == part && target == null) {
+      // The requested rows are still on screen. Let their fade turn back
+      // without losing the scroll position or replaying their entrance.
+      if (_still) {
+        _shown.value = 1;
+      } else {
+        unawaited(_shown.forward());
+        if (_entrance.isDismissed) _enterRows();
+      }
+      return;
+    }
     if (!_still) {
       _shown.duration = MotionPace.duration(const Duration(milliseconds: 90));
       await _shown.reverse().orCancel.catchError((_) {});

@@ -1171,7 +1171,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     _dragUp -= details.primaryDelta ?? 0;
     _openHaptic.update(_dragUp > 48);
-    if (isDesktopPlatform || MediaQuery.disableAnimationsOf(context)) return;
+    if (isDesktopPlatform || MaterialMotionScope.reduced(context)) return;
     if (_dragUp > 0) {
       _dragSettleGen++;
       _ensureDragPreview();
@@ -1189,9 +1189,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   }
 
   void _openNowPlaying() {
-    // A tap while a let-go preview still settles: the player opens alone.
-    _removeDragPreview(resetMoving: false);
-    Navigator.of(context, rootNavigator: true).push(_createNowPlayingRoute());
+    // A tap can catch a returning preview. Keep the Material surface in
+    // place, including the full player already mounted on a phone.
+    if (_dragOverlay != null &&
+        (context.isMornye || MaterialMotionScope.reduced(context))) {
+      _removeDragPreview(resetMoving: false);
+    }
+    _pushPlayer(0);
   }
 
   /// Takes the preview away one frame after the push. The pushed route is
@@ -1214,35 +1218,38 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final velocity = -(details.primaryVelocity ?? 0);
     if (velocity > NowPlayingRoute.flickSpeed ||
         (velocity >= 0 && travel > 48)) {
-      final progress = _dragOverlay != null
-          ? (_dragController?.value ?? 0).clamp(
-              0.0,
-              NowPlayingRoute.maxHandoffProgress,
-            )
-          : 0.0;
-      final handoffVelocity = _dragOverlay != null
-          ? velocity / _dragRange
-          : 0.0;
-      // The player the preview showed carries on from where it was let go.
-      final route = _dragRoute
-        ?..continueFromDrag(
-          progress: progress,
-          velocity: handoffVelocity,
-          onDone: () {
-            if (mounted) _removeDragPreview(resetMoving: false);
-          },
-        );
-      Navigator.of(context, rootNavigator: true).push(
-        route ??
-            _createNowPlayingRoute(
-              initialOpenProgress: progress,
-              initialOpenVelocity: handoffVelocity,
-            ),
-      );
-      _handOffDragPreview();
+      _pushPlayer(velocity);
       return;
     }
     _settleDragPreviewClosed(velocity: velocity / _dragRange);
+  }
+
+  void _pushPlayer(double velocity) {
+    if (_dragRoute?.navigator != null) return;
+    final preview = _dragOverlay != null;
+    final progress = preview
+        ? (_dragController?.value ?? 0).clamp(
+            0.0,
+            NowPlayingRoute.maxHandoffProgress,
+          )
+        : 0.0;
+    final handoffVelocity = preview ? velocity / _dragRange : 0.0;
+    final route = _dragRoute
+      ?..continueFromDrag(
+        progress: progress,
+        velocity: handoffVelocity,
+        onDone: () {
+          if (mounted) _removeDragPreview(resetMoving: false);
+        },
+      );
+    Navigator.of(context, rootNavigator: true).push(
+      route ??
+          _createNowPlayingRoute(
+            initialOpenProgress: progress,
+            initialOpenVelocity: handoffVelocity,
+          ),
+    );
+    _handOffDragPreview();
   }
 
   /// Skips or dismisses for a sideways swipe; true when another song comes.
@@ -1373,7 +1380,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       _leaving = null;
     } else if (_lastShown != null &&
         widget.floating &&
-        !MediaQuery.disableAnimationsOf(context)) {
+        !MaterialMotionScope.reduced(context)) {
       _leaving = _lastShown;
     }
     _builtOnce = true;
@@ -1522,7 +1529,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                   children: [
                     _floatingRow(
                       cover: nudged,
-                      titles: titles,
+                      // The marquee scrolls itself. Its viewport is not a
+                      // button and the whole title belongs to the card.
+                      titles: IgnorePointer(child: titles),
                       buttons: _floatingButtons(
                         context,
                         colorScheme: colorScheme,
@@ -1712,7 +1721,17 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 _dragUp = 0;
                 _settleDragPreviewClosed();
               },
-              child: PlayerTrackSwipeRegion(child: surface),
+              child: PlayerTrackSwipeRegion(
+                // The two drag recognizers can delay InkWell's highlight.
+                // Let the card give on contact, leaving Play and Next alone.
+                child: floating
+                    ? PressTracker(
+                        yieldToInnerControls: true,
+                        onHighlightChanged: (down) => _pressCard?.call(down),
+                        child: surface,
+                      )
+                    : surface,
+              ),
             ),
           );
     return mornye
@@ -1973,7 +1992,10 @@ class _FloatingPresenceState extends State<_FloatingPresence>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
+    if (_started) {
+      if (_room.isAnimating && MaterialMotionScope.reduced(context)) _move();
+      return;
+    }
     _started = true;
     if (widget.arriving) {
       _room.value = 0;
@@ -1999,7 +2021,7 @@ class _FloatingPresenceState extends State<_FloatingPresence>
   /// and at its speed when it turns back.
   void _move() {
     final shown = widget.shown;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MaterialMotionScope.reduced(context)) {
       _room.value = shown ? 1 : 0;
       if (!shown) {
         WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -195,6 +195,14 @@ class DownloadedEmbeddedCoverResolver {
     }
   }
 
+  /// Lets an album press borrow a known original without starting extraction,
+  /// pinning a preview or mistaking a shared list copy for the original.
+  static String? peekOriginal(String? filePath) {
+    final path = cleanFilePath(filePath);
+    if (!isLocalSource(path) || _pendingRefresh.contains(path)) return null;
+    return _cache[path]?.previewPath;
+  }
+
   /// The embedded cover of [filePath] when it is known, else null until
   /// [onChanged]. A list gives the [width] in pixels it decodes: up to
   /// [listCoverSize] it gets the small copy that songs with the same picture

@@ -39,8 +39,14 @@ abstract interface class PlaceTiles {
   /// Where the tile of [place] is in [within], or null while it has no place.
   Rect? rectOf(SettingsPlace place, RenderObject within);
 
+  /// The tile's layout size, unaffected by the press and release transform.
+  Size? sizeOf(SettingsPlace place);
+
   /// Whether the tile of [place] has its picture beside its words.
   bool isBroad(SettingsPlace place);
+
+  /// How much of the tile is visible during the grid's entrance.
+  double arrivalOf(SettingsPlace place);
 
   /// [route] opens, for the tiles to make room as it does.
   void opened(SettingsPlaceRoute route);
@@ -140,6 +146,16 @@ class SettingsPlaceRoute extends GrownPageRoute {
   Rect? tileRect(SettingsPlace place) {
     final within = navigator?.context.findRenderObject();
     return within == null ? null : tiles?.rectOf(place, within);
+  }
+
+  /// At zero the grid still paints the original. A tap during its entrance
+  /// hands over the partial fade along with the position and size.
+  double tileOpacity(SettingsPlace place) {
+    final open = opening.value;
+    if (open <= 0) return 0;
+    if (open >= 1) return 1;
+    final arrived = tiles?.arrivalOf(place) ?? 1;
+    return arrived + (1 - arrived) * open;
   }
 
   @override

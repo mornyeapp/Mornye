@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 /// A row of header actions laid out as a Material 3 Expressive button group.
 ///
@@ -58,16 +60,81 @@ mixin ExpressivePressSquish<T extends StatefulWidget> on State<T> {
   double get squishRatio => 0.15;
 
   /// M3 Expressive fast spatial spring, paced by [MotionPace].
-  AppMotionSpec get pressMotion => AppMotion.spatialFast(context, _still);
+  AppMotionSpec get pressMotion => MaterialMotionScope.reduced(context)
+      ? _still
+      : AppMotion.spatialFast(context, _still);
 
   int? pressedIndex;
+  int? _pointer;
+  Duration? _firstFrame;
+
+  bool slotEnabled(int index) => true;
+
+  // A slot can disappear or become unavailable while its finger is down.
+  // These changes already schedule a build, including the return to rest.
+  void _forgetPress() {
+    _pointer = null;
+    pressedIndex = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled ||
+        MaterialMotionScope.reduced(context)) {
+      _forgetPress();
+    }
+  }
+
+  @override
+  void didUpdateWidget(T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final index = pressedIndex;
+    if (index != null && !slotEnabled(index)) _forgetPress();
+  }
 
   Widget pressSlot(int index, Widget child) => Listener(
-    onPointerDown: (_) => _press(index),
-    onPointerUp: (_) => _press(null),
-    onPointerCancel: (_) => _press(null),
+    onPointerDown: (event) {
+      if (!slotEnabled(index) ||
+          event.buttons != kPrimaryButton ||
+          pressMotion.duration == Duration.zero) {
+        return;
+      }
+      final pointer = _pointer = event.pointer;
+      _firstFrame = null;
+      _press(index);
+      WidgetsBinding.instance.addPostFrameCallback((time) {
+        if (_pointer == pointer) _firstFrame = time;
+      });
+    },
+    onPointerUp: (event) => _release(event.pointer),
+    onPointerCancel: (event) => _clear(event.pointer),
     child: child,
   );
+
+  // A down and up between frames otherwise cancel out before the width
+  // tween even starts. Only the visual release waits, never the action.
+  void _release(int pointer) {
+    if (_pointer != pointer) return;
+    final hold = MotionPace.duration(const Duration(milliseconds: 32));
+    void lift(Duration time) {
+      if (!mounted || _pointer != pointer) return;
+      final first = _firstFrame ??= time;
+      if (time - first < hold) {
+        WidgetsBinding.instance.scheduleFrameCallback(lift);
+      } else {
+        _clear(pointer);
+      }
+    }
+
+    WidgetsBinding.instance.scheduleFrameCallback(lift);
+  }
+
+  void _clear(int pointer) {
+    if (!mounted || pointer != _pointer) return;
+    _pointer = null;
+    _press(null);
+  }
 
   void _press(int? index) {
     if (pressedIndex != index) setState(() => pressedIndex = index);
@@ -76,6 +143,9 @@ mixin ExpressivePressSquish<T extends StatefulWidget> on State<T> {
 
 class _ExpressiveButtonGroupState extends State<ExpressiveButtonGroup>
     with ExpressivePressSquish {
+  @override
+  bool slotEnabled(int index) => index < widget.children.length;
+
   @override
   Widget build(BuildContext context) {
     final children = widget.children;

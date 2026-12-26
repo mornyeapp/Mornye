@@ -11,6 +11,9 @@ abstract class MaterialMotionRoute<T> extends PageRoute<T>
     with MaterialRouteTransitionMixin<T>, SteadyStartRoute<T> {
   MaterialMotionRoute({super.fullscreenDialog});
 
+  @override
+  bool get smoothFrameGaps => true;
+
   /// Whether these pages slide in for [context].
   static bool slidesIn(BuildContext context) =>
       MaterialMotionScope.of(context) == MaterialMotionTier.low &&

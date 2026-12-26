@@ -13,6 +13,7 @@ class _FileRow {
   final PicturePiece piece;
   String name;
   IconData icon;
+  double labelWidth = 0;
 }
 
 /// How good downloads are, who is asked for them, where they go and what is
@@ -29,38 +30,47 @@ class DownloadPictures {
 
   static const _most = 3;
 
+  // A tablet header also changes height while its page scrolls.
+  static double _tall(Size size) => smooth(segment(size.height, 226, 294));
+
   /// Covers that fill up as they are downloaded, as many as go at once, over
   /// a sound wave as fine as the files are.
-  void quality(Rect room, double open) {
-    final tall = room.height > 260;
+  void quality(Rect room, double open, {Size? tile, Size? head}) {
+    // Choose each layout at rest. A growing card can cross both breakpoints.
+    final from = tile ?? head ?? room.size;
+    final to = head ?? room.size;
+    final tall = _tall(to);
     final count = clamped(
       _facts.downloadsAtOnce.toDouble(),
       1,
       _most.toDouble(),
     ).toInt();
-    final line = room.top + room.height * mix(.54, tall ? .34 : .31, open);
+    final line = room.top + room.height * mix(.54, mix(.31, .34, tall), open);
 
     // The tile: one large cover and two small ones beside it.
     final large = math.min(
-      room.height * (room.height < 120 ? .41 : .35),
+      room.height * (from.height < 120 ? .41 : .35),
       room.width * .26,
     );
     final small = large * .45;
     final tileLeft = room.center.dx - large * 1.1 - small;
 
-    // The page: one row of equal covers.
-    final half = kit.spring(
-      'download size',
-      math.min(
-        math.min(
-          room.height * .225,
-          (room.width - 44 - (count - 1) * 10) / count / 2,
-        ),
-        56,
-      ),
-      stiffness: 200,
-      damping: .85,
-    );
+    // The page: one row of equal covers. Spring the space given up for
+    // each extra cover, so resizing the card itself has no delay.
+    final limit = math.min(room.height * .225, 56.0);
+    double halfFor(int n) =>
+        math.min(limit, (room.width - 44 - (n - 1) * 10) / n / 2);
+    var half = halfFor(1);
+    for (var n = 2; n <= _most; n++) {
+      half +=
+          (halfFor(n) - halfFor(n - 1)) *
+          kit.spring(
+            ('download size', n),
+            count >= n ? 1 : 0,
+            stiffness: 200,
+            damping: .85,
+          );
+    }
     final there = [
       for (var i = 0; i < _most; i++)
         clamped(
@@ -98,13 +108,12 @@ class DownloadPictures {
       PictureQuality.cd => 3.2,
       PictureQuality.hiRes => 0,
     });
-    if (open > .05 && room.height > 150) {
-      final wave = _wave(
-        room,
-        room.top + room.height * (tall ? .62 : .655),
-        step,
-      );
-      kit.faded(open, () => kit.stroke(wave, 5, kit.scheme.primary));
+    if (open > 0 && room.height > 150) {
+      final fade = smooth(segment(room.height, 150, 180));
+      kit.faded(open * fade, () {
+        final y = room.top + room.height * mix(.655, .62, tall);
+        kit.stroke(_wave(room, y, step), 5, kit.scheme.primary);
+      });
     }
     final facts = _facts;
     kit.caption(
@@ -265,7 +274,7 @@ class DownloadPictures {
   final _rows = <String, _FileRow>{};
 
   /// The folders a song goes into and its file, as they are named now.
-  void files(Rect room, double open) {
+  void files(Rect room, double open, {Size? tile, Size? head}) {
     final wanted = _wantedFiles();
     final depth = _facts.files.folders.length;
     for (final MapEntry(key: id, value: row) in _rows.entries) {
@@ -283,26 +292,40 @@ class DownloadPictures {
       );
       row
         ..name = file.name
-        ..icon = file.icon;
+        ..icon = file.icon
+        ..labelWidth = kit.spring(
+          ('file', id),
+          kit.widthOf(file.name, .45, 640),
+          stiffness: 240,
+          damping: .85,
+        );
       kit.aim(row.piece, true, indent, at);
       index++;
     }
 
-    final tall = room.height > 260;
+    final from = tile ?? head ?? room.size;
+    final to = head ?? room.size;
+    double least(Size size) => size.height < 120 ? 11 : 18;
+    double most(Size size) => mix(34, 46, _tall(size));
     final lines = math.max(mix(2.4, 5, open), wanted.length);
     final roomy = clamped(
       (room.height - 24) / lines - 5,
-      room.height < 120 ? 11 : 18,
-      tall ? 46 : 34,
+      mix(least(from), least(to), open),
+      mix(most(from), most(to), open),
     );
-    double widestAt(double height) {
+    // Fit the final names, but centre the rows as drawn. Measuring names
+    // in row heights keeps the springs independent of the opening card.
+    double widestAt(double height, {bool moving = false}) {
       var widest = 0.0;
       for (final row in _rows.values) {
-        if (row.piece.shown.target == 0) continue;
+        final piece = row.piece;
+        final share = moving ? clamped(piece.shown.value) : piece.shown.target;
+        if (share == 0) continue;
+        final x = moving ? piece.x.value : piece.x.target;
+        final label = moving ? row.labelWidth : kit.widthOf(row.name, .45, 640);
         widest = math.max(
           widest,
-          row.piece.x.target * math.min(height * .82, 30) +
-              _fileWidth(row.name, height),
+          share * (x * math.min(height * .82, 30) + _fileWidth(label, height)),
         );
       }
       return widest;
@@ -319,7 +342,7 @@ class DownloadPictures {
       damping: .8,
     );
     final top = room.top + (room.height - count * step + step - height) / 2;
-    final widest = kit.spring('file width', widestAt(height) / height) * height;
+    final widest = widestAt(height, moving: true);
     final left = room.left + math.max(14, (room.width - widest) / 2);
     for (final MapEntry(key: id, value: row) in _rows.entries) {
       final shown = row.piece.shown.value;
@@ -366,8 +389,8 @@ class DownloadPictures {
         .replaceAll(PictureFiles.playlist, words.examplePlaylist);
   }
 
-  double _fileWidth(String name, double height) =>
-      math.min(kit.widthOf(name, height * .45, 640), 400) + height * 1.55;
+  double _fileWidth(double label, double height) =>
+      clamped(label * height, 0, 400) + height * 1.55;
 
   void _file(
     String id,
@@ -380,12 +403,7 @@ class DownloadPictures {
     final scheme = kit.scheme;
     final song = id == 'song';
     final size = height * .45;
-    final width = kit.spring(
-      ('file', id),
-      math.min(_fileWidth(row.name, height), most),
-      stiffness: 240,
-      damping: .85,
-    );
+    final width = math.min(_fileWidth(row.labelWidth, height), most);
     kit.faded(shown, () {
       kit.placed(at.dx, at.dy, scale: mix(.8, 1, shown), () {
         kit
@@ -424,26 +442,44 @@ class DownloadPictures {
 
   /// The cover and the words written into a file. A small cover shows its
   /// squares.
-  void tags(Rect room, double open) {
+  void tags(Rect room, double open, {Size? head}) {
+    // Tags is the second tab. Back fades it into Files, so keep its page
+    // layout together until it is gone, including the breaks between words.
+    if (head == null || head.isEmpty || open == 1) {
+      _drawTags(room, open);
+      return;
+    }
+    final fit = math.min(room.width / head.width, room.height / head.height);
+    kit.placed(
+      room.center.dx - head.width * fit / 2,
+      room.center.dy - head.height * fit / 2,
+      scale: fit,
+      () => _drawTags(Offset.zero & head, 1),
+    );
+  }
+
+  void _drawTags(Rect room, double open) {
     final scheme = kit.scheme;
     final written = clamped(kit.flag('tags', _facts.writesTags));
-    final tall = room.height > 260 && room.width < 560;
-    final half = tall
-        ? math.min(room.height * .24, 100.0)
-        : math.min(
-            math.min(
-              room.height * .34,
-              room.width * (room.width < 200 ? .17 : .2),
-            ),
-            100.0,
-          );
+    final tall = room.width < 560 ? _tall(room.size) : 0.0;
+    final half = mix(
+      math.min(
+        math.min(room.height * .34, room.width * (room.width < 200 ? .17 : .2)),
+        100,
+      ),
+      math.min(room.height * .24, 100),
+      tall,
+    );
     // A wide head keeps the two together in its middle.
     final side = math.max(mix(18, 26, open), (room.width - 560) / 2);
-    final x = tall ? room.center.dx : room.left + side + half;
-    final y = tall ? room.top + room.height * .33 : room.center.dy;
+    final x = mix(room.left + side + half, room.center.dx, tall);
+    final y = room.top + room.height * mix(.5, .33, tall);
     _tagCover(x, y, half, written);
 
-    final start = tall ? room.left + 24 : x + half + mix(12, 20, open);
+    // As a narrow header expands, pass below the cover before moving left.
+    final down = smooth(segment(tall, 0, .5));
+    final across = smooth(segment(tall, .5, 1));
+    final start = mix(x + half + mix(12, 20, open), room.left + 24, across);
     final width = room.right - math.max(12, side - 8) - start;
     // A tile's words shrink with it, a wide head's grow.
     final scale = clamped(
@@ -453,7 +489,7 @@ class DownloadPictures {
     );
     final height = 32 * scale;
     final step = height + 7 * scale;
-    final top = tall ? y + half + 26 : room.top + 10;
+    final top = mix(room.top + 10, y + half + 26, down);
     final rows = ((room.bottom - 10 - top + 7 * scale) / step).floor();
 
     final words = _tagWords();
@@ -473,10 +509,12 @@ class DownloadPictures {
       places[id] = (x: along, row: row.toDouble(), width: wide);
       along += wide + 7 * scale;
     }
-    final used = kit.spring('tag rows', row + 1.0);
-    final first = tall
-        ? top
-        : room.center.dy - (math.min(used, rows) * step - 7 * scale) / 2;
+    final used = kit.spring('tag rows', math.min(row + 1, rows).toDouble());
+    final first = mix(
+      room.center.dy - (used * step - 7 * scale) / 2,
+      y + half + 26,
+      down,
+    );
 
     final fresh = _tags.isEmpty;
     for (final MapEntry(key: id, value: word) in _allTags().entries) {

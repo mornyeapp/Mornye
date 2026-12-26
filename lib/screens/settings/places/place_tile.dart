@@ -22,6 +22,7 @@ PictureLook placeLookOf(BuildContext context) {
     tablet: materialWideLayout(context) && !isDesktopPlatform,
     still: !MaterialMotionScope.allows(context, MaterialMotionTier.mid),
     textDirection: Directionality.of(context),
+    pixelRatio: MediaQuery.devicePixelRatioOf(context),
   );
 }
 
@@ -34,6 +35,8 @@ class PlaceTilePose {
     this.small = 0,
     this.hover = 0,
     this.labelRoom = 0,
+    this.tileSize,
+    this.headSize,
   });
 
   /// 1 as the picture of its page.
@@ -46,6 +49,10 @@ class PlaceTilePose {
   /// The room its name takes at the bottom while it is a tile.
   final double labelRoom;
 
+  /// The resting sizes for pictures whose content can reflow on the way.
+  final Size? tileSize;
+  final Size? headSize;
+
   double get rest => 1 - open.clamp(0.0, 1.0) - small.clamp(0.0, 1.0);
 
   @override
@@ -54,10 +61,13 @@ class PlaceTilePose {
       other.open == open &&
       other.small == small &&
       other.hover == hover &&
-      other.labelRoom == labelRoom;
+      other.labelRoom == labelRoom &&
+      other.tileSize == tileSize &&
+      other.headSize == headSize;
 
   @override
-  int get hashCode => Object.hash(open, small, hover, labelRoom);
+  int get hashCode =>
+      Object.hash(open, small, hover, labelRoom, tileSize, headSize);
 }
 
 /// The ground of a tile and the colour of what stands on it.
@@ -92,15 +102,65 @@ class PlaceTilePose {
   );
 }
 
-/// The part on its way out of a picture as another one comes in.
+typedef _PicturePose = ({SettingsPart part, double alpha, double shift});
+
+/// Each part visible when the selection changed, in paint order. A rapid
+/// third pick can catch two pictures partway through their crossfade.
 class PartChange {
-  const PartChange(this.from, this.direction, this.progress);
+  PartChange(
+    SettingsPart from,
+    this.to,
+    this.direction,
+    this.progress, {
+    PartChange? interrupted,
+    double drag = 0,
+  }) : _start =
+           interrupted?._capture(drag) ??
+           [(part: from, alpha: 1.0, shift: drag)];
 
-  final SettingsPart from;
+  final List<_PicturePose> _start;
+  final SettingsPart to;
 
-  /// 1 toward a later part, -1 toward an earlier one.
+  /// The side the next picture enters from, along its axis.
   final int direction;
   final Animation<double> progress;
+
+  /// A picture still on screen has less of the way left on a quick return.
+  double get remaining {
+    for (final pose in _start) {
+      if (pose.part == to) return (1 - pose.alpha).clamp(.35, 1);
+    }
+    return 1;
+  }
+
+  // Sample only on interruption. Keep at most one entry per part and
+  // never retain the previous change or a rendered image.
+  List<_PicturePose> _capture(double drag) {
+    final poses = <_PicturePose>[];
+    _draw((part, alpha, shift) {
+      if (alpha > .01) {
+        poses.add((part: part, alpha: alpha, shift: shift + drag));
+      }
+    });
+    return poses;
+  }
+
+  void _draw(void Function(SettingsPart, double, double) draw) {
+    final t = progress.value;
+    final distance = direction * 40.0;
+    final left = 1 - t;
+    final shift = left * left * left;
+    var returning = false;
+    for (final pose in _start) {
+      if (pose.part == to) {
+        returning = true;
+        draw(to, pose.alpha + (1 - pose.alpha) * t, pose.shift * shift);
+      } else {
+        draw(pose.part, pose.alpha * (1 - t * 1.8), pose.shift - distance * t);
+      }
+    }
+    if (!returning) draw(to, t, distance * shift);
+  }
 }
 
 /// Paints the ground of a tile and its picture.
@@ -136,6 +196,8 @@ class PlaceTilePainter extends CustomPainter {
   /// The round button in the corner of the first tile.
   static const double buttonRadius = 29;
   static const double _bite = 37;
+
+  static double buttonScale(double open) => (1 - open * 2.2).clamp(0.0, 1.0);
 
   final PlaceMotion motion;
   final SettingsPlace place;
@@ -177,16 +239,40 @@ class PlaceTilePainter extends CustomPainter {
     final colors = placeTileColors(scheme, place, row, pose);
     final ground = Paint()..color = colors.ground;
     final notch = place == SettingsPlace.appearance
-        ? (1 - (open + small) * 2.2).clamp(0.0, 1.0)
+        ? buttonScale(open + small)
         : 0.0;
     canvas.save();
     if (notch > .02) {
-      final outline = stageOutline(
+      // Move the centre with the button. A fixed centre would lose the
+      // entire arc as soon as its radius no longer reached the edges.
+      final inset = buttonRadius * notch;
+      var outline = stageOutline(
         box,
         radius,
-        Offset(size.width - buttonRadius, size.height - buttonRadius),
+        Offset(size.width - inset, size.height - inset),
         _bite * notch,
       );
+      final rtl = motion.pictures.look.textDirection == TextDirection.rtl;
+      if (rtl) {
+        outline = outline.transform(
+          (Matrix4.translationValues(
+            size.width,
+            0,
+            0,
+          )..scaleByDouble(-1, 1, 1, 1)).storage,
+        );
+      }
+      // The last part of the arc retreats behind the ordinary corner.
+      if (_bite * notch < radius) {
+        final curve = Radius.circular(radius);
+        canvas.clipRRect(
+          RRect.fromRectAndCorners(
+            box,
+            bottomLeft: rtl ? curve : Radius.zero,
+            bottomRight: rtl ? Radius.zero : curve,
+          ),
+        );
+      }
       canvas
         ..drawPath(outline, ground)
         ..clipPath(outline);
@@ -197,7 +283,20 @@ class PlaceTilePainter extends CustomPainter {
         ..clipRRect(outline);
     }
     if (seen) {
-      _paintPicture(canvas, size, open, colors.ground, colors.on);
+      // Pressing scales the already laid out tile. Keep that scale when
+      // the page takes over so its first paint uses the same type and icons.
+      final tile = pose.tileSize;
+      final head = pose.headSize;
+      var pictureSize = size;
+      if (tile != null && head != null && small == 0 && size.width > 0) {
+        final width = lerpDouble(tile.width, head.width, open)!;
+        if (width > 0 && (width - size.width).abs() > .001) {
+          final scale = size.width / width;
+          canvas.scale(scale);
+          pictureSize = size / scale;
+        }
+      }
+      _paintPicture(canvas, pictureSize, open, colors.ground, colors.on);
       if (moving) motion.painted();
     }
     canvas.restore();
@@ -218,14 +317,20 @@ class PlaceTilePainter extends CustomPainter {
     if (shown <= .01) return;
     // The app on Appearance stands on the tile's own edge.
     final free = place == SettingsPlace.appearance;
-    final words = broad && !free ? size.width * _wordsShare * (1 - open) : 0.0;
     final mirrored = motion.pictures.look.textDirection == TextDirection.rtl;
-    final room = Rect.fromLTRB(
-      mirrored ? 0 : words,
-      0,
-      size.width - (mirrored ? words : 0),
-      size.height - (broad ? 0 : pose.labelRoom * (1 - open)),
-    );
+    Rect roomAt(Size size, double open) {
+      final words = broad && !free
+          ? size.width * _wordsShare * (1 - open)
+          : 0.0;
+      return Rect.fromLTRB(
+        mirrored ? 0 : words,
+        0,
+        size.width - (mirrored ? words : 0),
+        size.height - (broad ? 0 : pose.labelRoom * (1 - open)),
+      );
+    }
+
+    final room = roomAt(size, open);
     canvas.save();
     if (!free) canvas.clipRect(room.inflate(1));
     if (pose.hover > .01) {
@@ -256,6 +361,8 @@ class PlaceTilePainter extends CustomPainter {
         part,
         room,
         open: open,
+        tile: pose.tileSize == null ? null : roomAt(pose.tileSize!, 0).size,
+        head: pose.headSize,
         ground: ground,
         onGround: on,
       );
@@ -265,23 +372,36 @@ class PlaceTilePainter extends CustomPainter {
     final first = place.parts.first;
     final held = Offset(drag?.value ?? 0, 0);
     final change = this.change;
-    final along = change?.progress.value ?? 1;
-    if (part != first && open < .98) {
-      // The tile shows the place's first part, its page may open on another.
-      picture(first, shown * (1 - _smooth((open - .25) / .35)));
-      picture(part, shown * _smooth((open - .3) / .4));
-    } else if (change != null && along < 1) {
-      final step = change.direction.toDouble();
-      final eased = 1 - math.pow(1 - along, 3).toDouble();
-      Offset shift(double by) => wide ? Offset(0, by * .85) : Offset(by, 0);
-      picture(
-        change.from,
-        shown * (1 - along * 1.8),
-        shift(-step * 40 * along) + held,
-      );
-      picture(part, shown * along, shift(step * 40 * (1 - eased)) + held);
-    } else {
+    final changing = change != null && change.progress.value < 1;
+    if (!changing && (part == first || open >= .7)) {
       picture(part, shown, held);
+    } else {
+      // Back brings the tile's first picture out of the current mix. If
+      // it is already there, let that same picture return to its place.
+      final tile = 1 - _smooth((open - .25) / .35);
+      final page = _smooth((open - .3) / .4);
+      if (tile > 0 &&
+          part != first &&
+          (!changing || !change._start.any((pose) => pose.part == first))) {
+        picture(first, shown * tile);
+      }
+      if (changing) {
+        change._draw((part, alpha, by) {
+          final shift = (wide ? Offset(0, by * .85) : Offset(by, 0)) + held;
+          if (part == first && page < 1) {
+            // When its share of the tab change fades away, only the
+            // stationary tile remains, even if Back is still held.
+            final active = math.max(0.0, alpha);
+            final amount = tile + (1 - tile) * active;
+            if (amount <= .01) return;
+            picture(part, shown * amount, shift * (page * active / amount));
+          } else {
+            picture(part, shown * page * alpha, shift * page);
+          }
+        });
+      } else {
+        picture(part, shown * page, held * page);
+      }
     }
     canvas.restore();
     // What is larger than its room runs out toward the words.

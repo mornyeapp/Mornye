@@ -32,6 +32,8 @@ import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/screens/settings/places/settings_place_page.dart';
+import 'package:mornye/screens/settings/places/settings_profile_card.dart';
+import 'package:mornye/screens/settings/profile/profile_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/share_intent_service.dart';
@@ -926,6 +928,67 @@ void main() {
     });
   }
 
+  for (final profile in [false, true]) {
+    testWidgets(
+      'a hidden Settings tab ignores a held tap (profile: $profile)',
+      (tester) async {
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: false,
+          settings: _radioOff,
+        );
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        await settle(tester);
+        final target = profile
+            ? find.byType(SettingsProfileCard)
+            : find.text('Appearance');
+        final hand = await tester.startGesture(
+          tester.getCenter(target.hitTestable()),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+        ShellNavigationService.requestTab(ShellTab.home);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+        await hand.up();
+        await settle(tester);
+        await settle(tester);
+        expect(find.byType(ProfilePage), findsNothing);
+        expect(
+          find.byType(SettingsPlacePage, skipOffstage: false),
+          findsNothing,
+        );
+        expect(find.byType(HomeTab).hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('a hidden Settings tab ignores number shortcuts', (tester) async {
+    await pumpShell(tester, desktop: true, mornye: false);
+    ShellNavigationService.requestTab(ShellTab.settings);
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await settle(tester);
+    final page = tester.widget<SettingsPlacePage>(
+      find.byType(SettingsPlacePage),
+    );
+    final place = page.route.place.value;
+    ShellNavigationService.requestTab(ShellTab.home);
+    await settle(tester);
+    expect(find.byType(HomeTab).hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit6);
+    await settle(tester);
+    expect(page.route.place.value, place);
+    ShellNavigationService.requestTab(ShellTab.settings);
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit6);
+    await settle(tester);
+    expect(page.route.place.value, isNot(place));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a desktop style change keeps the page of the marked '
       'destination', (tester) async {
     final style = ValueNotifier(true);
@@ -1008,6 +1071,28 @@ void main() {
       expect(tabOpacity(tester), greaterThan(entering));
       await settle(tester);
       expect(tabPage(tester), 1.0);
+      expect(tabOpacity(tester), 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('returning mid-exit restores the visible tab ($platform)', (
+      tester,
+    ) async {
+      await pumpShell(tester, desktop: desktop, mornye: false);
+      ShellNavigationService.requestTab(ShellTab.library);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final dimmed = tabOpacity(tester);
+      expect(dimmed, inExclusiveRange(0, 1));
+      ShellNavigationService.requestTab(ShellTab.home);
+      await tester.pump();
+      expect(tabOpacity(tester), closeTo(dimmed, 0.001));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tabPage(tester), 0);
+        expect(tabOpacity(tester), greaterThan(dimmed));
+      }
+      await settle(tester);
       expect(tabOpacity(tester), 1);
       expect(tester.takeException(), isNull);
     });

@@ -376,13 +376,19 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _scrollMotion.value = 1;
   }
 
-  void _startScrollMotion(int row, double distance) {
-    if (!_animateRows ||
-        distance.abs() < 0.5 ||
-        widget.seekPreview.value != null) {
+  void _takeOverScrollMotion() {
+    final target = _staggerTarget.value;
+    if (!_scrollMotion.isAnimating || target.distance == 0) return;
+    if (context.isMornye || MaterialMotionScope.reduced(context)) {
       _stopScrollMotion();
       return;
     }
+    // Carry each row's current offset into a move with no new stagger.
+    // The finger controls the list immediately as the offsets settle.
+    _startScrollMotion(target.focus, 0, _lineEmphasis);
+  }
+
+  void _startScrollMotion(int row, double distance, Duration duration) {
     _staggerTarget.value = (
       focus: row,
       distance: distance,
@@ -390,7 +396,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       previous: _scrollMotion.value,
     );
     _scrollMotion
-      ..duration = LyricScrollMotion.duration * _pace
+      ..duration = duration
       ..forward(from: 0);
   }
 
@@ -724,7 +730,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _snapToFocus |= immediate;
     if (_scrollQueued) return;
     _scrollQueued = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    Future<void> move(Duration _) async {
       _scrollQueued = false;
       final snap = _snapToFocus;
       _snapToFocus = false;
@@ -734,8 +740,33 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       if (mounted && request == _scrollRequest && _awaitingFirstScroll) {
         setState(() => _awaitingFirstScroll = false);
       }
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
+    }
+
+    // A slider can cross a line on every frame. A scroll started after
+    // layout would spend its next tick at zero, then be replaced. Start
+    // on vsync once the viewport is stable, even for an estimated row.
+    final binding = WidgetsBinding.instance;
+    if (!immediate &&
+        widget.seekPreview.value != null &&
+        !context.isMornye &&
+        !MaterialMotionScope.reduced(context)) {
+      binding.scheduleFrameCallback((frame) {
+        if (!mounted) return;
+        if (!_snapToFocus &&
+            widget.seekPreview.value != null &&
+            !_rowReveal.isAnimating &&
+            _scroll.hasClients &&
+            _scroll.position.haveDimensions) {
+          unawaited(move(frame));
+        } else {
+          binding.addPostFrameCallback(move);
+        }
+      });
+    } else {
+      binding
+        ..addPostFrameCallback(move)
+        ..ensureVisualUpdate();
+    }
   }
 
   /// Where line [index] is sung in the track, before the lyrics timing
@@ -1209,7 +1240,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         _userScrolling ||
         index < 0 ||
         index >= _lines.length ||
-        !_scroll.hasClients) {
+        !_scroll.hasClients ||
+        !_scroll.position.haveDimensions) {
       return;
     }
     index = index == _active && _focus >= 0
@@ -1282,7 +1314,14 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         _scroll.jumpTo(clamped);
       }
     } else {
-      _startScrollMotion(row, clamped - position.pixels);
+      final distance = clamped - position.pixels;
+      if (seeking) {
+        _takeOverScrollMotion();
+      } else if (_animateRows && distance.abs() >= 0.5) {
+        _startScrollMotion(row, distance, LyricScrollMotion.duration * _pace);
+      } else {
+        _stopScrollMotion();
+      }
       await _scroll.animateTo(clamped, duration: duration, curve: curve);
     }
     if (nearest?.$1 == row || !_canContinueScroll(index, request)) return;
@@ -1388,7 +1427,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             (notification is UserScrollNotification &&
                 notification.direction != ScrollDirection.idle);
         if (dragging) {
-          _stopScrollMotion();
+          _takeOverScrollMotion();
           _userScrolling = true;
           _userScrollIdleTimer?.cancel();
         } else if (notification is ScrollEndNotification && _userScrolling) {

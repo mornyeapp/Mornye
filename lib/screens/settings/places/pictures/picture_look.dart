@@ -10,6 +10,7 @@ class PictureLook {
     required this.tablet,
     required this.still,
     required this.textDirection,
+    this.pixelRatio = 1,
   });
 
   final ColorScheme scheme;
@@ -24,6 +25,7 @@ class PictureLook {
   /// Reduced motion: everything is at its target and nothing drifts.
   final bool still;
   final TextDirection textDirection;
+  final double pixelRatio;
 
   bool get isDark => scheme.brightness == Brightness.dark;
 
@@ -35,9 +37,17 @@ class PictureLook {
       other.computer == computer &&
       other.tablet == tablet &&
       other.still == still &&
-      other.textDirection == textDirection;
+      other.textDirection == textDirection &&
+      other.pixelRatio == pixelRatio;
 
   @override
-  int get hashCode =>
-      Object.hash(scheme, fontFamily, computer, tablet, still, textDirection);
+  int get hashCode => Object.hash(
+    scheme,
+    fontFamily,
+    computer,
+    tablet,
+    still,
+    textDirection,
+    pixelRatio,
+  );
 }

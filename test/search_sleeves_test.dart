@@ -13,6 +13,7 @@ import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
@@ -247,6 +248,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final clear in [false, true]) {
+    testWidgets('Back cancels a held history action (clear: $clear)', (
+      tester,
+    ) async {
+      await _pump(tester, search: false);
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      final control = clear
+          ? find.text(_l10n.dialogClearAll)
+          : findByTooltip(_l10n.actionDismiss).hitTestable().first;
+      await tester.ensureVisible(control);
+      await tester.pumpAndSettle();
+      final hand = await tester.startGesture(tester.getCenter(control));
+      await tester.tap(findByTooltip('Back'));
+      await tester.pump(const Duration(milliseconds: 30));
+      await hand.up();
+      await tester.pumpAndSettle();
+      expect(find.text(_l10n.recentClearAllMessage), findsNothing);
+      expect(find.text('First visit'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('one sleeve stands open, and a touch opens another', (
     tester,
   ) async {
@@ -420,22 +444,24 @@ void main() {
     );
   }
 
-  testWidgets('reducing motion during Back finishes leaving the results', (
-    tester,
-  ) async {
-    await _pump(tester);
-    await tester.tap(findByTooltip('Back'));
-    await tester.pump(const Duration(milliseconds: 30));
-    final dispatcher = tester.platformDispatcher;
-    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
-    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
-      disableAnimations: true,
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 64));
-    expect(_answers, findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+  for (final reduceOnly in [false, true]) {
+    testWidgets('reducing motion during Back finishes leaving the results '
+        '(reduce only: $reduceOnly)', (tester) async {
+      await _pump(tester);
+      await tester.tap(findByTooltip('Back'));
+      await tester.pump(const Duration(milliseconds: 30));
+      final dispatcher = tester.platformDispatcher;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      dispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(
+        disableAnimations: !reduceOnly,
+        reduceMotion: reduceOnly,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 64));
+      expect(_answers, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('says once that a stroke takes several', (tester) async {
     await _pump(
@@ -462,15 +488,63 @@ void main() {
     await _pump(tester, results: SearchFixtureResults(count: 30));
     await tester.drag(_answers, const Offset(0, -500));
     await tester.pumpAndSettle();
+    final before = tester.getRect(_answers);
     await tester.tap(findByTooltip('Back'));
+    await tester.pump();
+    expect(tester.getRect(_answers), before);
+    var top = before.top;
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 30));
+      final now = tester.getTopLeft(_answers).dy;
+      expect(now, greaterThan(top));
+      top = now;
       expect(tester.takeException(), isNull);
     }
     expect(_answers, findsOneWidget);
     await tester.pumpAndSettle();
     expect(_answers, findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Back retires the chips and results while the stack fades', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pump(tester);
+    final container = _container(tester);
+    final keys = Focus.of(tester.element(_answers));
+    final label = find.semantics.byLabel(RegExp('Found track 1'));
+    expect(keys.canRequestFocus, isTrue);
+    expect(label, findsWidgets);
+    final before = tester.getTopLeft(_answers);
+    final filter = find.byType(AppChoiceChip).hitTestable().at(1);
+    final hand = await tester.startGesture(tester.getCenter(filter));
+    await tester.tap(findByTooltip('Back'));
+    await tester.pump();
+    expect(tester.getTopLeft(_answers), before);
+    expect(keys.canRequestFocus, isFalse);
+    expect(label, findsNothing);
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(container.read(trackProvider).selectedSearchFilter, isNull);
+    expect(_answers, findsNothing);
+  });
+
+  testWidgets('Back cancels a held suggestion to switch provider', (
+    tester,
+  ) async {
+    await _pump(tester, results: SearchFixtureResults(count: 0, songCount: 0));
+    final state = _container(tester);
+    final provider = state.read(settingsProvider).searchProvider;
+    final button = find.text(_l10n.searchTryProvider('Other example'));
+    final finger = await tester.startGesture(tester.getCenter(button));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(findByTooltip('Back'));
+    await tester.pump(const Duration(milliseconds: 30));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(state.read(settingsProvider).searchProvider, provider);
   });
 
   testWidgets('nothing found leads to the other extension', (tester) async {
@@ -637,6 +711,9 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(_stack(tester).open, 1);
+    await tester.tap(findByTooltip('Back'));
+    await tester.pump();
+    expect(_answers, findsNothing);
     expect(tester.takeException(), isNull);
   });
 

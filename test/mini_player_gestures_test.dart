@@ -750,6 +750,38 @@ void main() {
     });
 
     if (configuration.floating) {
+      testWidgets('the floating title reacts before the drag decision', (
+        tester,
+      ) async {
+        final controller = await pumpPlayer(tester);
+        final card = find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.byType(FloatingChromeSurface),
+        );
+        final resting = tester.getRect(card);
+        final title = await tester.startGesture(
+          tester.getCenter(find.text('Song')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 48));
+        expect(tester.getRect(card).width, lessThan(resting.width - .1));
+        await title.cancel();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(card), rectMoreOrLessEquals(resting));
+        for (final label in ['Play', 'Next track']) {
+          final finger = await tester.startGesture(
+            tester.getCenter(findByTooltip(label)),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 48));
+          expect(tester.getRect(card), rectMoreOrLessEquals(resting));
+          await finger.cancel();
+          await tester.pumpAndSettle();
+        }
+        expect(controller.calls, isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('the landscape drag preview follows a new cover and title', (
         tester,
       ) async {
@@ -863,7 +895,7 @@ void main() {
     });
 
     testWidgets('${configuration.name}: a tap while a preview settles opens '
-        'the player without it', (tester) async {
+        'the player only once', (tester) async {
       const previewKey = ValueKey('mini-player-drag-preview');
       final observer = _PushObserver();
       await pumpPlayer(tester, observer: observer);
@@ -878,12 +910,78 @@ void main() {
 
       await tester.tapAt(bar);
       await tester.pump();
-      expect(observer.pushed.whereType<NowPlayingRoute>(), hasLength(1));
+      final routes = observer.pushed.whereType<NowPlayingRoute>();
+      expect(routes, hasLength(1));
+      if (!configuration.mornye) {
+        expect(routes.single.initialOpenProgress, greaterThan(0));
+        // The preview covers the offstage measurement of the pushed page.
+        expect(find.byKey(previewKey), findsOneWidget);
+        await tester.pump();
+      }
       expect(find.byKey(previewKey), findsNothing);
       await tester.pumpAndSettle();
       expect(NowPlayingRoute.moving.value, isFalse);
       expect(tester.takeException(), isNull);
     });
+
+    if (configuration.floating) {
+      testWidgets('reduced motion skips both the drag preview and opening', (
+        tester,
+      ) async {
+        final dispatcher = tester.platformDispatcher;
+        addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+        dispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(reduceMotion: true);
+        final observer = _PushObserver();
+        await pumpPlayer(tester, observer: observer);
+        final drag = await tester.startGesture(
+          tester.getCenter(find.text('Song')),
+        );
+        await drag.moveBy(const Offset(0, -90));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('mini-player-drag-preview')),
+          findsNothing,
+        );
+        await drag.up();
+        await tester.pump();
+        await tester.pump();
+        final route = observer.pushed.whereType<NowPlayingRoute>().single;
+        expect(route.animation!.isCompleted, isTrue);
+        observer.navigator!.pop();
+        await tester.pump();
+        await tester.pump();
+        expect(route.isActive, isFalse);
+      });
+
+      testWidgets('a tap takes over the returning phone player in place', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.reset);
+        final observer = _PushObserver();
+        await pumpPlayer(tester, observer: observer);
+        final bar = tester.getCenter(find.text('Song'));
+        final drag = await tester.startGesture(bar);
+        await drag.moveBy(const Offset(0, -40));
+        await tester.pump();
+        await drag.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final before = NowPlayingRoute.growth.value;
+        expect(before, greaterThan(.02));
+        await tester.tapAt(bar);
+        await tester.pump();
+        expect(observer.pushed.whereType<NowPlayingRoute>(), hasLength(1));
+        expect(NowPlayingRoute.growth.value, closeTo(before, .001));
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(NowPlayingRoute.growth.value, greaterThan(before));
+        await tester.pumpAndSettle();
+        expect(NowPlayingRoute.moving.value, isFalse);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     if (configuration.mornye) {
       testWidgets('${configuration.name}: a drag up lifts the cover off toward '

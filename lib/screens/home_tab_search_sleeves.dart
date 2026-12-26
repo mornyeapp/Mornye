@@ -165,6 +165,7 @@ class _SleevesPage extends ConsumerStatefulWidget {
 class _SleevesPageState extends ConsumerState<_SleevesPage>
     with TickerProviderStateMixin {
   final _fieldKey = GlobalKey(debugLabel: 'search-sleeves-field');
+  final _chipsKey = GlobalKey(debugLabel: 'search-sleeves-chips');
 
   /// Takes the field from where it was to where it is now.
   late final _travel = AnimationController(vsync: this, value: 1);
@@ -196,6 +197,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
 
   /// The page as it was when Search was left.
   Widget? _leaving;
+  double _leavingChipHeight = 0;
   Widget? _body;
   Timer? _hint;
 
@@ -204,7 +206,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
 
   _HomeTabState get home => widget.home;
   bool get _active => widget.stage != _SleeveStage.idle;
-  bool get _still => MediaQuery.disableAnimationsOf(context);
+  bool get _still => MaterialMotionScope.reduced(context);
 
   @override
   void initState() {
@@ -265,6 +267,12 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
         _shown.value = 0;
         _leaving = null;
       } else {
+        // Retire the controls immediately, but leave the stack where it
+        // stood. A larger label can make this row taller than Sort.
+        final chips = _chipsKey.currentContext?.findRenderObject();
+        _leavingChipHeight = chips is RenderBox && chips.hasSize
+            ? chips.size.height
+            : 0;
         unawaited(_shown.reverse());
       }
       _tracks = const [];
@@ -703,11 +711,11 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
     final side = wide ? 24.0 : 16.0;
     final field = active ? _buildField() : SizedBox(height: _fieldHeight);
     final controls = _chips;
-    final chips = _FollowTone(
-      cover: _openCover,
-      child: controls ?? const SizedBox(),
-    );
-    final hasChips = controls != null;
+    final chips = controls != null
+        ? _FollowTone(cover: _openCover, child: controls)
+        : !active && _leavingChipHeight > 0
+        ? SizedBox(height: _leavingChipHeight)
+        : null;
     // A row for both once the chips keep most of it.
     final beside = wide || width >= 640;
     final leaves = IgnorePointer(
@@ -721,7 +729,13 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
             child: child,
           ),
         ),
-        child: TickerMode(enabled: active, child: body),
+        child: ExcludeSemantics(
+          excluding: !active,
+          child: ExcludeFocus(
+            excluding: !active,
+            child: TickerMode(enabled: active, child: body),
+          ),
+        ),
       ),
     );
     return Column(
@@ -735,10 +749,13 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
               spacing: 16,
               children: [
                 SizedBox(
-                  width: math.min(480, hasChips ? width * .42 : width * .6),
+                  width: math.min(
+                    480,
+                    chips != null ? width * .42 : width * .6,
+                  ),
                   child: field,
                 ),
-                if (hasChips && active) Expanded(child: chips),
+                if (chips != null) Expanded(child: chips),
               ],
             ),
           )
@@ -747,7 +764,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
             padding: EdgeInsets.symmetric(horizontal: side),
             child: field,
           ),
-          if (hasChips && active) ...[
+          if (chips != null) ...[
             const SizedBox(height: 10),
             Padding(
               padding: EdgeInsetsDirectional.only(start: side, end: 8),
@@ -773,6 +790,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
     ];
     if (chips.isEmpty && _entries.length < 2) return null;
     return Row(
+      key: _chipsKey,
       children: [
         // As tall as Sort, so nothing moves when that joins.
         const SizedBox(height: 48),
@@ -870,6 +888,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
                     ExpressiveButton(
                       tonal: true,
                       onPressed: () {
+                        if (!_active || _stage != _SleeveStage.empty) return;
                         ref
                             .read(settingsProvider.notifier)
                             .setSearchProvider(extension.id);
@@ -1466,6 +1485,11 @@ class _SongSleeveState extends ConsumerState<_SongSleeve> {
   );
 }
 
+// Back keeps the last layer alive for the fade. IgnorePointer stops new
+// touches, but a button pressed before Back can still receive the release.
+bool _historyVisible(BuildContext context) =>
+    context.mounted && TickerMode.getValuesNotifier(context).value.enabled;
+
 /// What was opened last, as narrow sleeves with a name each.
 class _SleeveHistory extends ConsumerWidget {
   const _SleeveHistory({
@@ -1510,7 +1534,9 @@ class _SleeveHistory extends ConsumerWidget {
               : null,
           onHeld: isDesktopPlatform
               ? null
-              : (index, _) => _saveCover(items[index]),
+              : (index, _) {
+                  if (_historyVisible(context)) _saveCover(items[index]);
+                },
           itemBuilder: (context, index, sleeve) =>
               _buildItem(context, view, items[index], sleeve, index),
         );
@@ -1548,8 +1574,15 @@ class _SleeveHistory extends ConsumerWidget {
   ) {
     final (icon, type) = home._recentAccessType(item);
     final path = view.downloadFilePathByRecentKey[item.recentKey];
-    void remove() => home._removeRecentAccessItem(item);
-    void open() => unawaited(home._navigateToRecentItem(item, filePath: path));
+    void remove() {
+      if (_historyVisible(context)) home._removeRecentAccessItem(item);
+    }
+
+    void open() {
+      if (!_historyVisible(context)) return;
+      unawaited(home._navigateToRecentItem(item, filePath: path));
+    }
+
     final face = _DownloadedCoverSource(
       downloadedFilePath: item.providerId == 'download' ? path : null,
       remoteUrl: item.imageUrl,
@@ -1630,9 +1663,12 @@ class _SleeveHistory extends ConsumerWidget {
         action: view.hasHiddenDownloads
             ? ExpressiveButton(
                 tonal: true,
-                onPressed: () => ref
-                    .read(recentAccessProvider.notifier)
-                    .clearHiddenDownloads(),
+                onPressed: () {
+                  if (!_historyVisible(context)) return;
+                  ref
+                      .read(recentAccessProvider.notifier)
+                      .clearHiddenDownloads();
+                },
                 icon: const Icon(Icons.visibility, size: 18),
                 child: Text(context.l10n.recentShowAllDownloads),
               )
@@ -1663,7 +1699,11 @@ class _HistoryActions extends ConsumerWidget {
           pressedShape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          onTap: onTap,
+          onTap: onTap == null
+              ? null
+              : () {
+                  if (_historyVisible(context)) onTap();
+                },
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
@@ -1722,7 +1762,7 @@ class _Arriving extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) return child;
+    if (MaterialMotionScope.reduced(context)) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: MotionPace.duration(const Duration(milliseconds: 420)),
@@ -1753,7 +1793,7 @@ class _FollowTone extends StatelessWidget {
           ? null
           : SleeveTone.of(scheme, source);
       return AnimatedTheme(
-        duration: MediaQuery.disableAnimationsOf(context)
+        duration: MaterialMotionScope.reduced(context)
             ? Duration.zero
             : MotionPace.duration(const Duration(milliseconds: 260)),
         data: tone == null

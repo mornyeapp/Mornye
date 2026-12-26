@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart'
     show PageScalePolicy, canFinishBackSwipe;
@@ -940,15 +941,14 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   bool get _reduceMotion {
     final context = navigator?.context;
-    return context != null &&
-        (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    return context != null && MaterialMotionScope.reduced(context);
   }
 
   bool _captureDismiss() {
     final context = subtreeContext;
     if (context == null ||
         !(context.isMornye || morph != null) ||
-        MediaQuery.disableAnimationsOf(context) ||
+        MaterialMotionScope.reduced(context) ||
         (controller?.value ?? 0) <= 0) {
       return false;
     }

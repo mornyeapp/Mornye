@@ -67,6 +67,7 @@ class PlacePictures {
 
   /// Draws [part]'s picture in [room], a tile at [open] 0 and a page's head
   /// at 1. The caller has clipped to its own box and painted the [ground].
+  /// [tile] and [head] give the unpressed sizes for pictures that reflow.
   void paint(
     Canvas canvas,
     SettingsPart part,
@@ -74,6 +75,8 @@ class PlacePictures {
     required double open,
     required Color ground,
     required Color onGround,
+    Size? tile,
+    Size? head,
     double opacity = 1,
   }) {
     if (room.width < 24 || room.height < 24 || opacity < .01) return;
@@ -82,37 +85,43 @@ class PlacePictures {
       ..onGround = onGround
       ..type.dress(look);
     canvas.save();
-    _kit.faded(opacity, () => _pictureOf(part)(room, open.clamp(0.0, 1.0)));
+    final t = open.clamp(0.0, 1.0);
+    _kit.faded(opacity, () => _draw(part, room, t, tile, head));
     canvas.restore();
   }
 
-  void Function(Rect room, double open) _pictureOf(SettingsPart part) =>
-      switch (part) {
-        SettingsPart.theme => _appearance.theme,
-        SettingsPart.layout => _appearance.layout,
-        SettingsPart.text => _appearance.text,
-        SettingsPart.player => _appearance.player,
-        SettingsPart.sound => _playback.sound,
-        SettingsPart.upNext => _playback.upNext,
-        SettingsPart.controls => _playback.controls,
-        SettingsPart.output => _playback.output,
-        SettingsPart.reading => _lyrics.reading,
-        SettingsPart.language => _lyrics.language,
-        SettingsPart.sources => _lyrics.sources,
-        SettingsPart.folders => _library.folders,
-        SettingsPart.network => _library.network,
-        SettingsPart.devices => _library.devices,
-        SettingsPart.spoken => _library.spoken,
-        SettingsPart.quality => _downloads.quality,
-        SettingsPart.extensions => _downloads.extensions,
-        SettingsPart.files => _downloads.files,
-        SettingsPart.tags => _downloads.tags,
-        SettingsPart.storage => _app.storage,
-        SettingsPart.general => _app.general,
-        SettingsPart.backup => _app.backup,
-        SettingsPart.accounts => _app.accounts,
-        SettingsPart.about => _app.about,
-      };
+  void _draw(
+    SettingsPart part,
+    Rect room,
+    double t,
+    Size? tile,
+    Size? head,
+  ) => switch (part) {
+    SettingsPart.theme => _appearance.theme(room, t),
+    SettingsPart.layout => _appearance.layout(room, t),
+    SettingsPart.text => _appearance.text(room, t),
+    SettingsPart.player => _appearance.player(room, t),
+    SettingsPart.sound => _playback.sound(room, t, tile: tile, head: head),
+    SettingsPart.upNext => _playback.upNext(room, t, tile: tile, head: head),
+    SettingsPart.controls => _playback.controls(room, t),
+    SettingsPart.output => _playback.output(room, t),
+    SettingsPart.reading => _lyrics.reading(room, t, tile: tile, head: head),
+    SettingsPart.language => _lyrics.language(room, t),
+    SettingsPart.sources => _lyrics.sources(room, t),
+    SettingsPart.folders => _library.folders(room, t),
+    SettingsPart.network => _library.network(room, t),
+    SettingsPart.devices => _library.devices(room, t),
+    SettingsPart.spoken => _library.spoken(room, t),
+    SettingsPart.quality => _downloads.quality(room, t, tile: tile, head: head),
+    SettingsPart.extensions => _downloads.extensions(room, t),
+    SettingsPart.files => _downloads.files(room, t, tile: tile, head: head),
+    SettingsPart.tags => _downloads.tags(room, t, head: head),
+    SettingsPart.storage => _app.storage(room, t, tile: tile, head: head),
+    SettingsPart.general => _app.general(room, t),
+    SettingsPart.backup => _app.backup(room, t),
+    SettingsPart.accounts => _app.accounts(room, t),
+    SettingsPart.about => _app.about(room, t),
+  };
 
   void dispose() => _kit.dispose();
 }

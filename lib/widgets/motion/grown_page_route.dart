@@ -95,12 +95,19 @@ abstract class GrownPageRoute extends MaterialMotionRoute<void>
       : 1 - .42 * Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
 
   /// Where [box] is in the page's own room, or null while it has no place.
-  Rect? placeOf(RenderObject? box) {
-    final within = navigator?.context.findRenderObject();
+  Rect? placeOf(RenderObject? box) =>
+      boundsOf(box, within: navigator?.context.findRenderObject());
+
+  /// A press can scale the source as well as moving its top left corner.
+  static Rect? boundsOf(RenderObject? box, {required RenderObject? within}) {
     if (within == null || box is! RenderBox || !box.attached || !box.hasSize) {
       return null;
     }
-    return box.localToGlobal(Offset.zero, ancestor: within) & box.size;
+    final rect = MatrixUtils.transformRect(
+      box.getTransformTo(within),
+      Offset.zero & box.size,
+    );
+    return rect.isFinite && !rect.isEmpty ? rect : null;
   }
 }
 
@@ -118,6 +125,8 @@ class GrownPageEdgeBack extends StatefulWidget {
 class _GrownPageEdgeBackState extends State<GrownPageEdgeBack> {
   static const double _width = 22;
   double _drawn = 0;
+  double _from = 1;
+  double _reach = 1;
 
   @override
   void dispose() {
@@ -144,11 +153,16 @@ class _GrownPageEdgeBackState extends State<GrownPageEdgeBack> {
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: (_) => _drawn = 0,
+          onHorizontalDragStart: (_) {
+            // Catch an opening page where it is. A resize during the drag
+            // must not reinterpret the distance the finger already drew.
+            _drawn = 0;
+            _from = route.opening.value;
+            _reach = math.max(1, MediaQuery.widthOf(context) * .9);
+          },
           onHorizontalDragUpdate: (details) {
             _drawn = math.max(0, _drawn + details.primaryDelta! * forward);
-            final width = MediaQuery.widthOf(context);
-            route.holdAt(route.backSwipeValue(_drawn / (width * .9)));
+            route.holdAt(_from * route.backSwipeValue(_drawn / _reach));
           },
           onHorizontalDragEnd: (details) => route.letGo(
             close: _drawn > 100 || details.primaryVelocity! * forward > 550,

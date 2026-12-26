@@ -105,6 +105,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final loads = <Completer<List<DownloadHistoryItem>>>[];
+      var revision = 0;
+      final index = Provider<int>((_) => revision);
       final provider = downloadedAlbumTracksProvider(
         const DownloadedAlbumTracksRequest(
           albumName: 'Album',
@@ -116,6 +118,7 @@ void main() {
           overrides: [
             libraryAlbumGapProvider.overrideWith((_, _) async => null),
             provider.overrideWith((ref) {
+              ref.watch(index);
               final load = Completer<List<DownloadHistoryItem>>();
               loads.add(load);
               return load.future;
@@ -170,8 +173,14 @@ void main() {
             find.byType(DownloadedAlbumScreen),
           );
       expect(page.albumActions.items, hasLength(2));
-      container.invalidate(provider);
+      final first = tester.element(find.byType(AlbumTrackTile).first);
+      // A new index is a dependency change, not a manual refresh.
+      revision++;
+      container.invalidate(index);
       await tester.pump();
+      expect(loads, hasLength(3));
+      expect(find.byType(AppLoadingIndicator), findsNothing);
+      expect(tester.element(find.byType(AlbumTrackTile).first), same(first));
       loads.last.complete([]);
       await tester.pumpAndSettle();
       expect(find.byType(AlbumTrackTile), findsNothing);

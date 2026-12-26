@@ -42,7 +42,8 @@ void main() {
     WidgetTester tester,
     String media,
     int seconds, {
-    bool reducedMotion = false,
+    bool disableAnimations = false,
+    bool reduceMotion = false,
     bool shown = true,
   }) async {
     await tester.pumpWidget(
@@ -50,9 +51,10 @@ void main() {
         theme: theme,
         home: Builder(
           builder: (context) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(disableAnimations: reducedMotion),
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: disableAnimations,
+              reduceMotion: reduceMotion,
+            ),
             child: TickerMode(enabled: shown, child: _Line(media, seconds)),
           ),
         ),
@@ -108,11 +110,40 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
+  for (final (reason, shown, disabled, reduced) in [
+    ('hidden', false, false, false),
+    ('animations disabled', true, true, false),
+    ('motion reduced', true, false, true),
+  ]) {
+    testWidgets('an active glide settles immediately when $reason', (
+      tester,
+    ) async {
+      await pump(tester, 'a', 100);
+      final place = await pump(tester, 'a', 0);
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(place.value, inExclusiveRange(0, .5));
+      // The audio position has not changed since the restart.
+      final line = await pump(
+        tester,
+        'a',
+        0,
+        shown: shown,
+        disableAnimations: disabled,
+        reduceMotion: reduced,
+      );
+      expect(line, same(place));
+      expect(place.value, 0);
+      await pump(tester, 'a', 0);
+      expect(place.value, 0);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+  }
+
   testWidgets('reduced motion and a hidden player go there at once', (
     tester,
   ) async {
     await play(tester, 'a', 100);
-    var place = await pump(tester, 'a', 0, reducedMotion: true);
+    var place = await pump(tester, 'a', 0, disableAnimations: true);
     expect(place.value, 0);
     await play(tester, 'a', 100);
     place = await pump(tester, 'a', 0, shown: false);

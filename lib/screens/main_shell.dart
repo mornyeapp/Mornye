@@ -304,13 +304,15 @@ class _MainShellState extends ConsumerState<MainShell>
     super.didChangeDependencies();
     _keepTabAcrossStyles();
     if (MediaQuery.disableAnimationsOf(context) &&
-        (_tabLeaving || _tabJumpTransitionController.isAnimating)) {
+        (_tabExitController.isAnimating ||
+            _tabJumpTransitionController.isAnimating)) {
       // A page jump can notify the tab's navigator. Finish after layout.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !MediaQuery.disableAnimationsOf(context)) return;
         if (_tabLeaving) {
           _showCurrentTabPage();
         } else {
+          _tabExitController.value = 1;
           _tabJumpTransitionController.value = 1;
         }
       });
@@ -850,14 +852,33 @@ class _MainShellState extends ConsumerState<MainShell>
   /// Material fade through to the page of [_currentIndex]: the page shown
   /// fades out, then the new one fades in ([_playTabFadeThrough]). A change
   /// made while a page is still fading in starts from the opacity it has,
-  /// and one made during the fade out only renames where it ends, so quick
-  /// taps never flash a page in from nothing. Reduced motion jumps.
+  /// and another destination during the fade out changes where it ends.
+  /// Returning to the page still on screen cancels the exit in place.
   void _fadeThroughToCurrentTab() {
     if (!materialExpressiveEnabled(context)) {
       _showCurrentTabPage();
       return;
     }
-    if (_tabLeaving) return;
+    if (_tabLeaving) {
+      if (_pageController.hasClients && _pageController.page == _currentIndex) {
+        _tabLeaving = false;
+        final restore = AppMotion.effectsFast(
+          context,
+          const AppMotionSpec(_tabExitDuration, Easing.standardDecelerate),
+        );
+        _tabExitController.animateTo(
+          1,
+          duration: restore.duration,
+          curve: restore.curve,
+        );
+        // The outgoing tab might itself have been partway through arriving.
+        // Resume its zoom without jumping back to the entrance scale.
+        if (!_tabJumpTransitionController.isCompleted) {
+          _tabJumpTransitionController.forward();
+        }
+      }
+      return;
+    }
     final shown = _tabOpacity.value;
     _tabJumpTransitionController.stop();
     if (shown <= 0.01) {

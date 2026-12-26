@@ -171,8 +171,8 @@ class PictureCanvas {
   Color _ink(Color color) =>
       _alpha >= 1 ? color : color.withValues(alpha: color.a * _alpha);
 
-  // Words are laid out per colour, so theirs moves in steps.
-  Color _wordInk(Color color) {
+  /// The same ink for paragraphs and word masks, including the tile's fade.
+  Color wordInk(Color color) {
     final alpha = clamped(color.a * _alpha);
     return color.withValues(alpha: (alpha * 32).round() / 32);
   }
@@ -279,7 +279,7 @@ class PictureCanvas {
       ..translate(x, y)
       ..rotate(turn);
     if (mirrored) canvas.scale(-1, 1);
-    type.paintGlyph(canvas, icon, size, _wordInk(color));
+    type.paintGlyph(canvas, icon, size, wordInk(color));
     canvas.restore();
   }
 
@@ -331,7 +331,7 @@ class PictureCanvas {
     y,
     size,
     weight,
-    _wordInk(color),
+    wordInk(color),
     centered: centered,
     maxWidth: maxWidth,
   );

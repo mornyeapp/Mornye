@@ -47,9 +47,11 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/home_feed/feed_preview.dart';
+import 'package:mornye/widgets/home_stage/cover_kick.dart';
 import 'package:mornye/widgets/home_stage/home_stage.dart';
 import 'package:mornye/widgets/progress_wave.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -85,14 +87,16 @@ LibraryMixView _mix(String genre) => LibraryMixView(
   items: _songs('$genre song', 3),
 );
 
-LibraryBrowseEntry _album(String name) => LibraryBrowseEntry(
-  source: 'downloaded',
-  key: name,
-  name: name,
-  artist: 'Artist of $name',
-  samplePath: '',
-  trackCount: 10,
-);
+LibraryBrowseEntry _album(String name, {required bool local}) =>
+    LibraryBrowseEntry(
+      source: local ? 'local' : 'downloaded',
+      cover: local ? '/missing/cover.png' : null,
+      key: name,
+      name: name,
+      artist: 'Artist of $name',
+      samplePath: '',
+      trackCount: 10,
+    );
 
 const _show = PodcastShow(
   id: 'podcast:show',
@@ -288,6 +292,7 @@ Future<void> _settle(WidgetTester tester) async {
 Future<_Home> _open(
   WidgetTester tester, {
   _Content content = _full,
+  bool localAlbums = false,
   double width = 1280,
   double height = 2400,
   double scale = 1,
@@ -349,7 +354,7 @@ Future<_Home> _open(
         homeLibraryAlbumsProvider.overrideWith(
           (ref) async => [
             for (var index = 1; index <= content.albums; index++)
-              _album('Record $index'),
+              _album('Record $index', local: localAlbums),
           ],
         ),
         homeQuickSongsProvider.overrideWith((ref) async {
@@ -1047,6 +1052,43 @@ void main() {
   });
 
   group('the pointer', () {
+    for (final local in [false, true]) {
+      testWidgets(
+        'the hover shade lets contact reach album art (local: $local)',
+        (tester) async {
+          await _open(
+            tester,
+            content: const _Content(albums: 6),
+            localAlbums: local,
+            settings: const AppSettings(listeningStatisticsEnabled: false),
+            layout: const HomeLayout(shown: {'onRepeat'}),
+          );
+          final artwork = find
+              .descendant(
+                of: find.byType(KickedCover),
+                matching: find.byType(AlbumCoverPress),
+              )
+              .first;
+          // In this ten-track album the sample need not be the first song.
+          // Only the explicit local cover identifies the header image.
+          final press = tester.widget<AlbumCoverPress>(artwork);
+          expect(press.embeddedFile, isNull);
+          expect(press.source, local ? '/missing/cover.png' : null);
+          void reachesArt() {
+            final result = tester.hitTestOnBinding(tester.getCenter(artwork));
+            expect(
+              result.path.map((entry) => entry.target),
+              contains(tester.renderObject(artwork)),
+            );
+          }
+
+          reachesArt();
+          await _hover(tester, artwork);
+          reachesArt();
+        },
+      );
+    }
+
     testWidgets('a click plays a song with the others after it', (
       tester,
     ) async {

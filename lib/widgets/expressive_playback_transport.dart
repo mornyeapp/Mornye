@@ -260,6 +260,13 @@ class _ExpressivePlaybackTransportState
     );
   }
 
+  @override
+  bool slotEnabled(int index) => switch (index) {
+    0 => !widget.mini && widget.onPrevious != null,
+    1 => !widget.loading && widget.onPlayPause != null,
+    _ => (!widget.mini || widget.showNext) && widget.onNext != null,
+  };
+
   Widget _slot(int index, double width, double height, Widget child) =>
       pressSlot(
         index,

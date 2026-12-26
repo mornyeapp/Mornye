@@ -11,6 +11,7 @@ import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/material_expressive.dart';
@@ -142,9 +143,8 @@ class AlbumDetailHeader extends StatelessWidget {
   /// Desktop only: a compact field set in the toolbar before its buttons.
   final Widget? toolbarSearch;
 
-  /// Whether a Material phone page with a cover in a file holds its entrance
-  /// until the cover, backdrop and colours are ready. Off where the opener
-  /// readies them before the push.
+  /// Whether a Material phone page gives a local cover a short head start.
+  /// Off where the opener readies the artwork before the push.
   final bool awaitArtwork;
 
   /// Mornye on a computer: a smaller header with the cover at this side.
@@ -905,11 +905,10 @@ class AlbumDetailHeader extends StatelessWidget {
   }
 }
 
-/// Holds a Material page's entrance at its start until its header can
-/// show whole: the cover (at [detailHeaderCoverCacheWidth]), its blurred
-/// backdrop (at [metadataBackdropCacheExtent]) and the colours from it.
-/// Otherwise the page slides in empty and they pop in together a moment
-/// later. Bounded by [SteadyStartTicks.holdLimit]; only a cover in a file.
+/// Join any local cover work begun under the finger. A cache hit gives the
+/// header its picture and colours together. A collection on a lower tier
+/// leaves fresh colours to the page after its entrance. A cold file gets at most
+/// [detailCoverHeadStart] to avoid stalling the whole entrance.
 class _CoverEntranceHold extends StatefulWidget {
   const _CoverEntranceHold({
     required this.source,
@@ -952,12 +951,16 @@ class _CoverEntranceHoldState extends State<_CoverEntranceHold> {
     ];
     route.holdStart(
       Future.wait<void>([
-        if (CoverPalette.peek(source, brightness, neutralGrayscale: true) ==
-            null)
+        if ((widget.child is! CollectionHero ||
+                MaterialMotionScope.of(
+                  context,
+                ).atLeast(MaterialMotionTier.high)) &&
+            CoverPalette.peek(source, brightness, neutralGrayscale: true) ==
+                null)
           CoverPalette.resolve(source, brightness, neutralGrayscale: true),
         for (final image in images)
           if (image != null) precacheImage(image, context, onError: (_, _) {}),
-      ]),
+      ]).timeout(detailCoverHeadStart(context), onTimeout: () => const []),
     );
   }
 

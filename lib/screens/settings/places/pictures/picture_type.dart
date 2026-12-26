@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_look.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_symbols.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 
 /// Words and glyphs laid out once and drawn in any size.
 ///
@@ -15,6 +16,7 @@ class PictureType {
 
   final _painters = <Object, TextPainter>{};
   final _widths = <(String, int), double>{};
+  PictureWordAtlas? _atlas;
   String? _family;
   TextDirection _direction = TextDirection.ltr;
 
@@ -36,8 +38,10 @@ class PictureType {
     return _painters[key] = create();
   }
 
+  // The tile blends colours at floating-point precision. Reuse a paragraph
+  // while its actual text colour (eight bits per channel) stays the same.
   TextPainter _word(String text, int weight, Color color, double maxWidth) =>
-      _kept((text, weight, color, maxWidth), () {
+      _kept((text, weight, color.toARGB32(), maxWidth), () {
         return TextPainter(
           text: TextSpan(
             text: text,
@@ -69,6 +73,20 @@ class PictureType {
       double.infinity,
     ).width;
     return width * size / _size;
+  }
+
+  /// Starts a frame of moving words. Keep only one small, fixed vocabulary
+  /// per Settings view. If a font does not fit, keep drawing paragraphs.
+  PictureWordAtlas? movingWords(List<String> lines, int weight) {
+    if (!RasterSnapshots.ready) return null;
+    if (_atlas?.lines != lines || _atlas?.weight != weight) {
+      _atlas?._image?.dispose();
+      _atlas = PictureWordAtlas._(this, lines, weight);
+    }
+    final atlas = _atlas!;
+    if (atlas._image == null) return null;
+    atlas._reset();
+    return atlas;
   }
 
   /// Draws [text] on the baseline at [y]. [x] is its start, or its middle
@@ -114,7 +132,7 @@ class PictureType {
   /// Draws [icon] around the origin of [canvas], [size] wide.
   void paintGlyph(Canvas canvas, IconData icon, double size, Color color) {
     if (size < .5 || color.a <= 0) return;
-    final painter = _kept((icon, color), () {
+    final painter = _kept((icon, color.toARGB32()), () {
       final glyph = materialSymbolFor(icon)?.icon ?? icon;
       return TextPainter(
         text: TextSpan(
@@ -140,6 +158,8 @@ class PictureType {
   }
 
   void _clear() {
+    _atlas?._image?.dispose();
+    _atlas = null;
     for (final painter in _painters.values) {
       painter.dispose();
     }
@@ -147,4 +167,109 @@ class PictureType {
   }
 
   void dispose() => _clear();
+}
+
+/// Rasterizing the same glyphs at dozens of fractional sizes stalls a
+/// growing tile. Draw its words once in white, then position and tint each
+/// independently. The masks are bounded to 4 MiB and never contain user text.
+class PictureWordAtlas {
+  PictureWordAtlas._(PictureType type, this.lines, this.weight) {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    var x = 0;
+    var y = 0;
+    var rowHeight = 0;
+    var width = 0;
+    for (final text in lines.expand((line) => line.split(' ')).toSet()) {
+      final painter = type._word(
+        text,
+        weight,
+        const Color(0xffffffff),
+        double.infinity,
+      );
+      final w = (painter.width * _zoom).ceil() + _pad * 2;
+      final h = (painter.height * _zoom).ceil() + _pad * 2;
+      if (x + w > _limit) {
+        x = 0;
+        y += rowHeight;
+        rowHeight = 0;
+      }
+      if (w > _limit || y + h > _limit) {
+        recorder.endRecording().dispose();
+        return;
+      }
+      canvas
+        ..save()
+        ..translate((x + _pad).toDouble(), (y + _pad).toDouble())
+        ..scale(_zoom);
+      painter.paint(canvas, Offset.zero);
+      canvas.restore();
+      _words[text] = (
+        rect: Rect.fromLTWH(
+          x.toDouble(),
+          y.toDouble(),
+          w.toDouble(),
+          h.toDouble(),
+        ),
+        base:
+            _pad +
+            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic) *
+                _zoom,
+      );
+      x += w;
+      if (x > width) width = x;
+      if (h > rowHeight) rowHeight = h;
+    }
+    final picture = recorder.endRecording();
+    try {
+      if (width > 0 && rowHeight > 0) {
+        _image = picture.toImageSync(width, y + rowHeight);
+      }
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  static const _limit = 1024;
+  static const _zoom = 2.0;
+  // Leave space for overhangs and the filter at the edge of each word.
+  static const _pad = 7;
+  final List<String> lines;
+  final int weight;
+  ui.Image? _image;
+  final _words = <String, ({Rect rect, double base})>{};
+  final _transforms = <ui.RSTransform>[];
+  final _sources = <Rect>[];
+  final _colors = <Color>[];
+  final _paint = Paint()..filterQuality = FilterQuality.low;
+
+  void _reset() {
+    _sources.clear();
+    _transforms.clear();
+    _colors.clear();
+  }
+
+  void add(String text, double x, double y, double size, Color ink) {
+    if (ink.a <= 0) return;
+    final word = _words[text]!;
+    final scale = size / (PictureType._size * _zoom);
+    _transforms.add(
+      ui.RSTransform(scale, 0, x - _pad * scale, y - word.base * scale),
+    );
+    _sources.add(word.rect);
+    _colors.add(ink);
+  }
+
+  void paint(Canvas canvas) {
+    if (_sources.isEmpty) return;
+    canvas.drawAtlas(
+      _image!,
+      _transforms,
+      _sources,
+      _colors,
+      BlendMode.modulate,
+      null,
+      _paint,
+    );
+  }
 }

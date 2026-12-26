@@ -489,6 +489,27 @@ void main() {
     });
   }
 
+  testWidgets(
+    'a queue row responds before the tap wins and lets go on scroll',
+    (tester) async {
+      final player = _player();
+      await pumpQueuePlayer(tester, player);
+      await openUpNext(tester);
+      final (scene, _) = _list(tester);
+      final song = scene.songs[3];
+      final finger = await tester.startGesture(tester.getCenter(_row('Four')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(song.press, greaterThan(0));
+      expect(player.log, isEmpty);
+      await finger.moveBy(const Offset(0, -38));
+      await finger.up();
+      await queueFrames(tester);
+      expect(song.press, 0);
+      expect(player.log, isEmpty);
+    },
+  );
+
   testWidgets('tapping a song plays it and it takes the card', (tester) async {
     final player = _player();
     await pumpQueuePlayer(tester, player);
@@ -502,6 +523,65 @@ void main() {
       tester.getRect(find.bySemanticsLabel('Five, Artist')).top,
       lessThan(tester.getRect(_row('Six')).top),
     );
+  });
+
+  for (final action in ['swipe', 'lift']) {
+    testWidgets('a second finger cannot retarget a queue $action', (
+      tester,
+    ) async {
+      final player = _player();
+      await pumpQueuePlayer(tester, player);
+      await openUpNext(tester);
+      final (scene, _) = _list(tester);
+      final five = scene.songs[4];
+      final six = scene.songs[5];
+      final first = await tester.startGesture(
+        tester.getCenter(_row('Five')),
+        pointer: 1,
+      );
+      // The first finger has not crossed the drag or hold threshold yet.
+      final other = await tester.startGesture(
+        tester.getCenter(_row('Six')),
+        pointer: 2,
+      );
+      await other.cancel();
+      if (action == 'swipe') {
+        await first.moveBy(const Offset(-24, 0));
+        await first.moveBy(const Offset(-130, 0));
+        await first.up();
+        await queueFrames(tester);
+        expect(player.log, ['remove 4']);
+        expect(player.titles[4], 'Six');
+      } else {
+        await queueFrames(tester, 30);
+        expect(five.lift, greaterThan(0));
+        expect(six.lift, 0);
+        await first.cancel();
+        await queueFrames(tester);
+        expect(player.log, isEmpty);
+      }
+    });
+  }
+
+  testWidgets('reduced motion keeps edge scrolling while reordering', (
+    tester,
+  ) async {
+    final player = QueuePlayer(List.generate(40, (i) => queueSong('Song $i')));
+    await pumpQueuePlayer(tester, player, still: true);
+    await openUpNext(tester);
+    final (scene, scroll) = _list(tester);
+    final row = tester.getCenter(_row('Song 2'));
+    final finger = await tester.startGesture(row);
+    await queueFrames(tester, 30);
+    expect(scene.holds, isTrue);
+    expect(scroll.offset, 0);
+    await finger.moveTo(Offset(row.dx, scene.metrics.size.height - 10));
+    await queueFrames(tester, 24);
+    expect(scroll.offset, greaterThan(0));
+    await finger.cancel();
+    await queueFrames(tester);
+    expect(scene.holds, isFalse);
+    expect(player.log, isEmpty);
   });
 
   testWidgets('a held song moves with the finger', (tester) async {
@@ -965,6 +1045,24 @@ void main() {
     await tester.pump();
     expect(stage.fold, 0);
   });
+
+  testWidgets(
+    'Up Next honors reduced motion independently of disabled animations',
+    (tester) async {
+      await pumpQueuePlayer(tester, _player());
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      await tester.pump();
+      final host = upNextHost(tester);
+      host.open();
+      await tester.pump();
+      expect(host.stage.fold, 1);
+      expect(_row('Four'), findsOneWidget);
+      await tester.tap(_key('up-next-close'));
+      await tester.pump();
+      expect(host.stage.fold, 0);
+    },
+  );
 
   testWidgets('an episode has no shuffle, Autoplay or Library offer', (
     tester,

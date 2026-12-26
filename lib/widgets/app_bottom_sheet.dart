@@ -13,7 +13,8 @@ import 'package:flutter/rendering.dart'
         RenderProxyBox,
         RenderViewport,
         TransformLayer;
-import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
+import 'package:flutter/scheduler.dart'
+    show SchedulerBinding, SchedulerPhase, TickerFuture;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoDynamicColor, kCupertinoModalBarrierColor;
@@ -931,6 +932,8 @@ Future<T?> showAppModalBottomSheet<T>({
     final recedes =
         stacks &&
         MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high);
+    final motion = AppMotion.materialSheet;
+    final position = _SheetPosition(navigator, motion);
     late final _AppSheetRoute<T> route;
     route = _AppSheetRoute<T>(
       recedes: recedes,
@@ -943,6 +946,8 @@ Future<T?> showAppModalBottomSheet<T>({
           context,
           sheetColor,
           ModalSheetDragSource(
+            entrance: enableDrag ? position : null,
+            onPullCancelled: route._cancelPull,
             sheetOpen: route.sheetOpen,
             child: sizesItself ? content : _SheetResize(child: content),
           ),
@@ -975,7 +980,11 @@ Future<T?> showAppModalBottomSheet<T>({
       enableDrag: enableDrag,
       showDragHandle: sharedHandle ? false : showDragHandle,
       useSafeArea: useSafeArea,
-      sheetAnimationStyle: AppMotion.surfaceEntrance(context),
+      transitionAnimationController: position,
+      sheetAnimationStyle: motion.copyWith(
+        curve: Curves.linear,
+        reverseCurve: Curves.linear,
+      ),
     );
     return navigator.push(route);
   }
@@ -1077,6 +1086,36 @@ class _MornyeSheetRoute<T> extends ModalBottomSheetRoute<T> {
       super.createAnimationController()..resync(SteadyStartTicks(navigator!));
 }
 
+/// Flutter switches a modal sheet from curved motion to the raw controller
+/// on drag start. Keep the spring on the controller itself so the finger,
+/// the sheet and the page behind it all see the same distance. Its bounds
+/// also keep the bottom edge on screen when the spring overshoots.
+class _SheetPosition extends AnimationController {
+  _SheetPosition(TickerProvider vsync, AnimationStyle motion)
+    : enter = motion.curve ?? Curves.linear,
+      leave = motion.reverseCurve?.flipped ?? Curves.linear,
+      super(
+        vsync: SteadyStartTicks(vsync, smoothGaps: true),
+        duration: motion.duration,
+        reverseDuration: motion.reverseDuration,
+      );
+
+  final Curve enter;
+  final Curve leave;
+
+  @override
+  TickerFuture forward({double? from}) {
+    if (from != null) value = from;
+    return animateTo(upperBound, curve: enter);
+  }
+
+  @override
+  TickerFuture reverse({double? from}) {
+    if (from != null) value = from;
+    return animateBack(lowerBound, curve: leave);
+  }
+}
+
 /// The refreshed Material sheet's route. Its scrim follows a scrolling
 /// sheet inside being pulled toward closing as it follows the route's drag.
 class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
@@ -1096,11 +1135,27 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
     super.enableDrag,
     super.showDragHandle,
     super.useSafeArea,
-    super.sheetAnimationStyle,
+    required super.sheetAnimationStyle,
+    required super.transitionAnimationController,
   });
 
   /// See [ModalSheetDragSource.sheetOpen].
   final sheetOpen = ValueNotifier<double>(1);
+
+  // A vertical drag that already won can report a drag end even on pointer
+  // cancellation. Let the sheet settle back up instead of dismissing it.
+  bool _interrupted = false;
+
+  void _cancelPull() {
+    final clock = controller!;
+    if (!isCurrent || clock.isAnimating || clock.isCompleted) return;
+    _interrupted = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) => _interrupted = false);
+  }
+
+  @override
+  RoutePopDisposition get popDisposition =>
+      _interrupted ? RoutePopDisposition.doNotPop : super.popDisposition;
 
   /// Whether the page under it recedes as it opens, as under the player.
   final bool recedes;
@@ -1118,11 +1173,23 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
   Object? _page;
   double _share = 0;
 
-  // Keep the controller that ModalBottomSheetRoute also uses for dragging.
-  // A slow first layout should not skip the start of the sheet's rise.
+  // MaterialPopupMotion can temporarily set both controller durations to
+  // zero. Read the original timing when Reduce Motion is turned off again.
   @override
-  AnimationController createAnimationController() =>
-      super.createAnimationController()..resync(SteadyStartTicks(navigator!));
+  Duration get transitionDuration =>
+      sheetAnimationStyle?.duration ?? super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      sheetAnimationStyle?.reverseDuration ?? super.reverseTransitionDuration;
+
+  @override
+  AnimationController createAnimationController() {
+    final clock = super.createAnimationController();
+    // The controller supplied above belongs to this route alone.
+    willDisposeAnimationController = true;
+    return clock;
+  }
 
   @override
   void install() {
@@ -1240,8 +1307,14 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
   }
 
   void _stackStatus(AnimationStatus status) {
+    // Pulling to the bottom can reach zero before release. The finger can
+    // still move back up, or a PopScope can keep both sheets open.
+    if (status == AnimationStatus.dismissed && !isActive) _unlinkBelow();
+  }
+
+  void _unlinkBelow() {
     final below = _below;
-    if (status != AnimationStatus.dismissed || below == null) return;
+    if (below == null) return;
     _below = null;
     if (!identical(below._above, this)) return;
     below._above = null;
@@ -1317,7 +1390,7 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
       animation
         ?..removeListener(_stackMoved)
         ..removeStatusListener(_stackStatus);
-      _stackStatus(AnimationStatus.dismissed);
+      _unlinkBelow();
       if (identical(_above?._below, this)) _above?._below = null;
     }
     if (recedes) {

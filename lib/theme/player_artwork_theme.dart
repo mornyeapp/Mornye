@@ -40,6 +40,7 @@ class PlayerArtworkTheme extends StatefulWidget {
     this.previewUri,
     this.color,
     this.fadesSurfaceOnly = false,
+    this.deferLocalPalette = false,
     this.background = _surfaceOf,
     this.animates = true,
   });
@@ -61,6 +62,10 @@ class PlayerArtworkTheme extends StatefulWidget {
   /// the next track's surface colour. The page paints that background with
   /// [PlayerArtworkSurface] instead of the scheme's surface.
   final bool fadesSurfaceOnly;
+
+  /// Let a collection's first large file decode without a competing palette
+  /// decode during its entrance on lower tiers. Cached colours show at once.
+  final bool deferLocalPalette;
 
   /// The scheme colour the moving background follows with
   /// [fadesSurfaceOnly]: a page's surface, or a bar's container.
@@ -173,6 +178,7 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
     // The first frame and a brightness change have no scheme worth keeping.
     final keepPrevious = brightness == _brightness;
     final animate = keepPrevious && _onScreen;
+    _stopWaiting();
     _source = source;
     _brightness = brightness;
     final generation = ++_generation;
@@ -185,12 +191,23 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
     if (cached != null || !keepPrevious) {
       _moveTo(cached ?? _preview, animate: animate);
     }
-    palette
-        .resolve(source, brightness)
-        .then(
-          (scheme) => _resolved(generation, scheme ?? _preview),
-          onError: (Object _) => _resolved(generation, _preview),
-        );
+    void resolve() {
+      if (!mounted || generation != _generation) return;
+      palette
+          .resolve(source, brightness)
+          .then(
+            (scheme) => _resolved(generation, scheme ?? _preview),
+            onError: (Object _) => _resolved(generation, _preview),
+          );
+    }
+
+    if (widget.deferLocalPalette &&
+        cached == null &&
+        !isHttpCoverUrl(source) &&
+        _waits(resolve)) {
+      return;
+    }
+    resolve();
   }
 
   /// The scheme of [PlayerArtworkTheme.color], for a page without a cover.
@@ -226,7 +243,12 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
         MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)) {
       return false;
     }
-    final entrance = ModalRoute.of(context)?.animation;
+    // The offstage layout for Hero can report a completed animation while
+    // the route's own clock is still at the start.
+    final TransitionRoute<dynamic>? route = ModalRoute.of(context);
+    final entrance = route is SteadyStartRoute<dynamic>
+        ? route.entranceAnimation
+        : route?.animation;
     if (entrance == null || !entrance.status.isAnimating) return false;
     _stopWaiting();
     _entrance = entrance..addStatusListener(_onEntrance);

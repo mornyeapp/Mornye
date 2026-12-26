@@ -1027,19 +1027,31 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   }
 
   void _animateToFilterPage(int index) {
-    if (index >= 0 && index < _filterModes.length) {
-      final filterMode = _modeForPage(index);
-      if (ref.read(settingsProvider).historyFilterMode != filterMode) {
-        if (_isSelectionMode) _exitSelectionMode();
-        if (_isPlaylistSelectionMode) _exitPlaylistSelectionMode();
-        ref.read(settingsProvider.notifier).setHistoryFilterMode(filterMode);
-      }
+    if (index < 0 || index >= _filterModes.length) return;
+    final filterMode = _modeForPage(index);
+    final covers = _coverLibrary(context);
+    if (ref.read(settingsProvider).historyFilterMode != filterMode) {
+      if (_isSelectionMode) _exitSelectionMode();
+      if (_isPlaylistSelectionMode) _exitPlaylistSelectionMode();
+      ref.read(settingsProvider.notifier).setHistoryFilterMode(filterMode);
+    } else if (covers) {
+      // The selected pill can be ahead of a swipe or a pending change.
+      final pager = _filterPageController;
+      if (pager != null && pager.hasClients && pager.page == index) return;
     }
-    if (_coverLibrary(context)) {
-      _restackCovers(() {
+    if (covers) {
+      void showPage() {
         final controller = _filterPageController;
         if (controller?.hasClients ?? false) controller!.jumpToPage(index);
-      });
+      }
+
+      // Folder rows have no flying covers. Start their fade on first layout.
+      final pile = _restack.currentState;
+      if (filterMode == 'folders' && pile != null) {
+        pile.run(showPage, patience: Duration.zero);
+      } else {
+        _restackCovers(showPage);
+      }
       return;
     }
     final motion = AppMotion.spatialSlow(

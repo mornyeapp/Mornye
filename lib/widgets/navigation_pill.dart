@@ -30,7 +30,6 @@ class NavigationPillMotion {
   late final _weight = Animation<double>.fromValueListenable(_leadProgress);
   Curve _leadCurve = Curves.linear;
   Curve _trailCurve = Curves.linear;
-  bool _forward = true;
 
   /// The selection weights the move started from, one per place.
   List<double> _from;
@@ -56,9 +55,12 @@ class NavigationPillMotion {
     final to = rest;
     final from = _fromPill;
     if (to == null || from == null) return to;
+    // A second tap may choose an earlier tab that is still ahead of us.
+    // Compare the visible and destination centres along the bar.
+    final forward = to.$1 + to.$2 > from.$1 + from.$2;
     return (
-      lerpDouble(from.$1, to.$1, _forward ? _trail : _lead)!,
-      lerpDouble(from.$2, to.$2, _forward ? _lead : _trail)!,
+      lerpDouble(from.$1, to.$1, forward ? _trail : _lead)!,
+      lerpDouble(from.$2, to.$2, forward ? _lead : _trail)!,
     );
   }
 
@@ -85,7 +87,6 @@ class NavigationPillMotion {
         lerpDouble(from, i == previous ? 1 : 0, _lead)!,
     ];
     _fromPill = pill;
-    _forward = selected > previous;
     final lead = AppMotion.surface(context);
     final trail = AppMotion.spatial(context, _still);
     final total = lead.duration > trail.duration

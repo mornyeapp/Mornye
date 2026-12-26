@@ -61,13 +61,14 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   );
   // A turned tablet scrolls another view, from its own start.
   late final _scroll = ScrollController(
+    initialScrollOffset: _scrolled.value,
     onAttach: (_) =>
         WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll()),
   );
   // Keep the inner scrollable and the focused editor when the window
   // crosses the height where the editor needs its own viewport.
   final _content = GlobalKey();
-  final _scrolled = ValueNotifier<double>(0);
+  late final _scrolled = ValueNotifier(widget.route?.resume?.scroll ?? 0.0);
   late ProfilePlan _plan;
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
@@ -80,6 +81,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
 
   Animation<double> get _opening =>
       widget.route?.opening ?? kAlwaysCompleteAnimation;
+
+  static const _barFade = OpeningRamp(.5, .9);
+  late final _barVisible = ValueNotifier(
+    _barFade.transform(_opening.value) > 0,
+  );
 
   static SoftShape _shapeOf(String? name) =>
       SoftShape.values.asNameMap()[name] ?? SoftShape.circle;
@@ -113,6 +119,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
       ..removeStatusListener(_onOpeningStatus);
     _scroll.dispose();
     _scrolled.dispose();
+    _barVisible.dispose();
     _name.dispose();
     _nameFocus.dispose();
     _motion.dispose();
@@ -121,6 +128,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
 
   /// The ring comes out once the photo is well on its way.
   void _followOpening() {
+    _barVisible.value = _barFade.transform(_opening.value) > 0;
     if (_opening.value < .34 ||
         _opening.status == AnimationStatus.reverse ||
         _editing ||
@@ -141,6 +149,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   void _onScroll() {
     if (!mounted || _scroll.positions.length != 1) return;
     final offset = _scroll.offset;
+    widget.route?.scrollOffset = offset;
     _motion.dockRing(_plan.docked(offset));
     _scrolled.value = offset;
   }
@@ -530,6 +539,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                   scrolled: _scrolled,
                   opening: _opening,
                   source: () => widget.route?.source,
+                  sourceOpacity: widget.route?.sourceOpacity,
+                  sourceFillsCircle:
+                      widget.route?.from != null &&
+                      profileShape(context, profile.shape) == null,
                   name: name,
                   asks: asks,
                   ringName: (face, slice) => words?.ringName(face, slice) ?? '',
@@ -594,9 +607,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
           width: beside ? plan.width + 16 : plan.size.width,
           top: plan.bar - kToolbarHeight / 2,
           height: kToolbarHeight,
-          child: FadeTransition(
-            opacity: _opening.drive(const OpeningRamp(.5, .9)),
-            child: _Bar(
+          child: _toolbar(
+            _Bar(
               editing: _editing,
               busy: _busy,
               // Beside the parts it ends far from the window's buttons.
@@ -630,6 +642,17 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
       ],
     );
   }
+
+  // On a tablet the card can sit directly over Edit. A second tap there
+  // belongs to the opening, until the buttons can actually be seen.
+  Widget _toolbar(Widget child) => ValueListenableBuilder(
+    valueListenable: _barVisible,
+    builder: (_, visible, bar) => ExcludeFocus(
+      excluding: !visible,
+      child: IgnorePointer(ignoring: !visible, child: bar),
+    ),
+    child: FadeTransition(opacity: _opening.drive(_barFade), child: child),
+  );
 
   Widget _photoOf(UserProfile profile, double size) {
     final motion = ProfileMotion.fade(context);

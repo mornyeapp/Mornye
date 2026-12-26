@@ -1442,11 +1442,34 @@ class _HomeFoldState extends State<_HomeFold>
   /// turned back goes on from where it stands.
   late final _time = AnimationController(vsync: this, value: 1);
   Curve _curve = Curves.linear;
-  late double _to = widget.child == null ? 0 : 1;
-  late double _from = _to;
+  late double _to;
+  late double _from;
 
   /// The section shown, kept while it folds away.
-  late Widget? _held = widget.child;
+  Widget? _held;
+
+  @override
+  void initState() {
+    super.initState();
+    // An empty slot paints nothing. Remember its height before the first
+    // answer can replace the widget in didUpdateWidget.
+    _held = widget.child;
+    _from = _to = _held == null ? 0 : 1;
+  }
+
+  void _finishFold() {
+    _from = _to;
+    _time.value = 1;
+    if (widget.child == null) _held = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MaterialMotionScope.reduced(context) && _time.isAnimating) {
+      _finishFold();
+    }
+  }
 
   @override
   void didUpdateWidget(_HomeFold oldWidget) {
@@ -1457,10 +1480,9 @@ class _HomeFoldState extends State<_HomeFold>
     _from = _open(_time.value);
     _to = open ? 1 : 0;
     final motion = AppMotion.surface(context);
-    if (motion.duration == Duration.zero) {
-      _from = _to;
-      _time.value = 1;
-      if (!open) _held = null;
+    if (motion.duration == Duration.zero ||
+        MaterialMotionScope.reduced(context)) {
+      _finishFold();
       return;
     }
     _curve = motion.curve;
@@ -2857,11 +2879,9 @@ class _HomeLibraryAlbumsShelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return _HomeShelfSize(
       inset: inset,
       builder: (context, coverSize) {
-        final cacheWidth = _homeCacheWidth(context, coverSize);
         return _HomeShelf(
           inset: inset,
           coverSize: coverSize,
@@ -2873,27 +2893,7 @@ class _HomeLibraryAlbumsShelf extends StatelessWidget {
               title: album.name,
               subtitle: album.artist,
               semanticLabel: context.l10n.a11yOpenAlbum(album.name),
-              cover: album.source == 'local'
-                  ? LocalLibraryArtworkBuilder(
-                      coverPath: album.cover,
-                      filePath: album.samplePath,
-                      builder: (context, cover) => PlayerArtwork(
-                        artUri: cover,
-                        colorScheme: colorScheme,
-                        cacheWidth: cacheWidth,
-                        iconSize: 32,
-                      ),
-                    )
-                  : _DownloadedOrRemoteCover(
-                      downloadedFilePath: album.samplePath,
-                      imageUrl: album.cover,
-                      width: coverSize,
-                      height: coverSize,
-                      borderRadius: BorderRadius.zero,
-                      fallbackIcon: Icons.album_outlined,
-                      fallbackIconSize: 32,
-                      colorScheme: colorScheme,
-                    ),
+              cover: _homeAlbumArtwork(context, album, coverSize),
               onTap: () => _openHomeLibraryAlbum(context, album),
             );
           },
@@ -2901,6 +2901,44 @@ class _HomeLibraryAlbumsShelf extends StatelessWidget {
       },
     );
   }
+}
+
+Widget _homeAlbumArtwork(
+  BuildContext context,
+  LibraryBrowseEntry album,
+  double size,
+) {
+  final colors = Theme.of(context).colorScheme;
+  final local = album.source == 'local';
+  return AlbumCoverPress(
+    source: album.cover,
+    // On a multi-track album the sample file can differ from the header's.
+    embeddedFile:
+        album.trackCount != 1 || (local && album.cover?.isNotEmpty == true)
+        ? null
+        : album.samplePath,
+    child: local
+        ? LocalLibraryArtworkBuilder(
+            coverPath: album.cover,
+            filePath: album.samplePath,
+            builder: (context, cover) => PlayerArtwork(
+              artUri: cover,
+              colorScheme: colors,
+              cacheWidth: _homeCacheWidth(context, size),
+              iconSize: 32,
+            ),
+          )
+        : _DownloadedOrRemoteCover(
+            downloadedFilePath: album.samplePath,
+            imageUrl: album.cover,
+            width: size,
+            height: size,
+            borderRadius: BorderRadius.zero,
+            fallbackIcon: Icons.album_outlined,
+            fallbackIconSize: 32,
+            colorScheme: colors,
+          ),
+  );
 }
 
 void _openHomeLibraryAlbum(BuildContext context, LibraryBrowseEntry album) {
@@ -3136,7 +3174,7 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _motion =
-        !MediaQuery.disableAnimationsOf(context) &&
+        !MaterialMotionScope.reduced(context) &&
         TickerMode.valuesOf(context).enabled;
     _syncDrift();
   }

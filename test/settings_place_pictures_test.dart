@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
+import 'package:mornye/screens/settings/places/pictures/picture_type.dart';
 import 'package:mornye/screens/settings/places/pictures/place_pictures.dart';
 import 'package:mornye/screens/settings/places/place_motion.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
@@ -13,6 +14,7 @@ PictureLook _look({
   Brightness brightness = Brightness.dark,
   bool computer = false,
   bool still = false,
+  double pixelRatio = 1,
   TextDirection direction = TextDirection.ltr,
 }) => PictureLook(
   scheme: ColorScheme.fromSeed(
@@ -24,6 +26,7 @@ PictureLook _look({
   tablet: false,
   still: still,
   textDirection: direction,
+  pixelRatio: pixelRatio,
 );
 
 // Not const, so that two of them are equal by value only.
@@ -99,6 +102,128 @@ void main() {
 
   const sizes = [Size(160, 86), Size(380, 226), Size(764, 340), Size(440, 460)];
 
+  test('word masks follow the ink and only draw the current frame', () async {
+    final type = PictureType()..dress(_look());
+    addTearDown(type.dispose);
+    const lines = ['A B'];
+    final first = type.movingWords(lines, 700)!;
+    first.add('A', 0, 24, 20, Colors.red);
+    final next = type.movingWords(lines, 700)!;
+    expect(next, same(first));
+    const color = Color(0x8000ff00);
+    next.add('B', 48, 24, 20, color);
+    final recorder = ui.PictureRecorder();
+    next.paint(Canvas(recorder));
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(96, 36);
+    picture.dispose();
+    final data = (await image.toByteData())!.buffer.asUint8List();
+    image.dispose();
+    var green = 0;
+    var outside = 0;
+    for (var i = 0; i < data.length; i += 4) {
+      if (i ~/ 4 % 96 < 40) outside += data[i + 3];
+      if (data[i + 1] > green) green = data[i + 1];
+    }
+    expect(outside, 0);
+    expect(green, closeTo(128, 1));
+    type.dress(_look(direction: TextDirection.rtl));
+    expect(type.movingWords(lines, 700), isNot(same(first)));
+    expect(type.movingWords(['W' * 100], 700), isNull);
+  });
+
+  test('the lyrics preview keeps native text at rest and at low density', () {
+    final pictures = PlacePictures();
+    addTearDown(pictures.dispose);
+    List<Symbol> draw(double ratio, double open) {
+      pictures.look = _look(pixelRatio: ratio);
+      final canvas = TestRecordingCanvas();
+      pictures.paint(
+        canvas,
+        SettingsPart.reading,
+        const Rect.fromLTWH(0, 0, 320, 200),
+        open: open,
+        tile: const Size(160, 106),
+        head: const Size(380, 226),
+        ground: Colors.black,
+        onGround: Colors.white,
+      );
+      return [
+        for (final entry in canvas.invocations) entry.invocation.memberName,
+      ];
+    }
+
+    for (final value in [0.0, 1.0]) {
+      expect(draw(3, value), contains(#drawParagraph));
+      expect(draw(3, value), isNot(contains(#drawAtlas)));
+    }
+    expect(draw(1, .5), contains(#drawParagraph));
+    expect(draw(1, .5), isNot(contains(#drawAtlas)));
+    expect(draw(2.625, .5).where((op) => op == #drawAtlas), hasLength(1));
+  });
+
+  test('pictures reuse paragraphs while the painted colour stays the same', () {
+    final type = PictureType()..dress(_look());
+    addTearDown(type.dispose);
+    for (final icon in [false, true]) {
+      Object paragraph(double alpha) {
+        final canvas = TestRecordingCanvas();
+        final color = Colors.black.withValues(alpha: alpha);
+        if (icon) {
+          type.paintGlyph(canvas, Icons.home_outlined, 36, color);
+        } else {
+          type.paint(canvas, 'Sample', 1, 2, 32, 700, color);
+        }
+        return canvas.invocations
+                .singleWhere(
+                  (entry) => entry.invocation.memberName == #drawParagraph,
+                )
+                .invocation
+                .positionalArguments
+                .first
+            as Object;
+      }
+
+      final first = paragraph(1);
+      expect(paragraph(.9999), same(first));
+      expect(paragraph(.99), isNot(same(first)));
+    }
+  });
+
+  for (final (part, before, after) in [
+    (SettingsPart.text, const Size(350, 279.99), const Size(350, 280.01)),
+    (SettingsPart.language, const Size(270, 145.69), const Size(270, 145.71)),
+    (SettingsPart.language, const Size(400, 259.99), const Size(400, 260.01)),
+    (SettingsPart.language, const Size(559.99, 330), const Size(560.01, 330)),
+  ]) {
+    test('the first words of ${part.name} stay in place across $before', () {
+      final pictures = PlacePictures()
+        ..look = _look()
+        ..facts = _facts();
+      addTearDown(pictures.dispose);
+      Offset first(Size size) {
+        final canvas = TestRecordingCanvas();
+        pictures.paint(
+          canvas,
+          part,
+          Offset.zero & size,
+          open: .52,
+          ground: pictures.look.scheme.primaryContainer,
+          onGround: pictures.look.scheme.onPrimaryContainer,
+        );
+        final move = canvas.invocations.firstWhere(
+          (entry) => entry.invocation.memberName == #translate,
+        );
+        final args = move.invocation.positionalArguments;
+        return Offset(args.first as double, args.last as double);
+      }
+
+      final start = first(before);
+      expect((first(after) - start).distance, lessThan(.25));
+      expect(first(before), start);
+    });
+  }
+
   for (final (name, facts) in [
     ('an empty library', const PictureFacts()),
     ('a full one', _facts()),
@@ -133,7 +258,7 @@ void main() {
     });
   }
 
-  testWidgets('the small download cover waits for a surface to rasterize', (
+  testWidgets('covers and moving words wait for a surface to rasterize', (
     tester,
   ) async {
     const surface = MethodChannel('com.zarz.mornye/surface');
@@ -161,6 +286,8 @@ void main() {
     }
 
     final waiting = draw();
+    const lines = ['A B'];
+    expect(kit.type.movingWords(lines, 700), isNull);
     expect(waiting, isNot(contains(#drawImageRect)));
     expect(waiting, contains(#drawPath));
     await messenger.handlePlatformMessage(
@@ -170,6 +297,7 @@ void main() {
     );
     expect(repaints, 1);
     expect(draw(), contains(#drawImageRect));
+    expect(kit.type.movingWords(lines, 700), isNotNull);
   });
 
   test('covers have the colors of the theme', () async {

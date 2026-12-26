@@ -310,6 +310,54 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('returning mid-exit brings the same page back from its pose', (
+    tester,
+  ) async {
+    await pump(tester);
+    go(2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    final dimmed = opacity(tester);
+    final left = shift(tester);
+    expect(dimmed, inExclusiveRange(0, 1));
+    expect(left, lessThan(0));
+    go(0);
+    await tester.pump();
+    expect(opacity(tester), closeTo(dimmed, 0.001));
+    expect(shift(tester), closeTo(left, 0.001));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(opacity(tester), greaterThan(dimmed));
+    expect(shift(tester), greaterThan(left));
+    await settle(tester);
+    expect(opacity(tester), 1);
+    expect(shift(tester), 0);
+    expect(controller.page, 0);
+    expect(built, isNot(contains(2)));
+  });
+
+  testWidgets('a new pick can interrupt a return without a jump', (
+    tester,
+  ) async {
+    await pump(tester, direction: TextDirection.rtl);
+    go(1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 44));
+    final farthest = shift(tester);
+    go(0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    final during = shift(tester);
+    expect(during, inExclusiveRange(0, farthest));
+    go(3);
+    await tester.pump();
+    expect(shift(tester), closeTo(during, 0.001));
+    await settle(tester);
+    expect(controller.page, 3);
+    expect(shift(tester), 0);
+    expect(opacity(tester), 1);
+    expect(built, isNot(contains(1)));
+  });
+
   testWidgets('a finger on the pages while one comes in takes them as is', (
     tester,
   ) async {
@@ -320,13 +368,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('page 1'), findsOneWidget);
     expect(opacity(tester), lessThan(1));
+    final visible = opacity(tester);
+    final x = shift(tester);
     final gesture = await tester.startGesture(const Offset(200, 400));
     await gesture.moveBy(const Offset(-40, 0));
     await tester.pump();
-    expect(opacity(tester), 1);
-    expect(shift(tester), 0);
+    expect(opacity(tester), visible);
+    expect(shift(tester), x);
+    await gesture.moveBy(const Offset(-120, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(controller.page, inExclusiveRange(1, 2));
+    expect(opacity(tester), greaterThan(visible));
+    expect(shift(tester), lessThan(x));
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(opacity(tester), 1);
+    expect(shift(tester), 0);
   });
 
   testWidgets('a low tier picks directly and keeps an interactive swipe', (

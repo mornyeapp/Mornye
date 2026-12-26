@@ -70,6 +70,44 @@ void main() {
     expect(await _shown(), 1);
   });
 
+  testWidgets('an interrupted queue hint lets go after a long frame', (
+    tester,
+  ) async {
+    final player = _player();
+    final stage = await _open(tester, player);
+    await _lift(tester);
+    expect(stage.pulling, isTrue);
+    // The first frame back can be later than the entire hint.
+    await tester.pump(const Duration(seconds: 5));
+    await queueFrames(tester);
+    expect(stage.pulling, isFalse);
+    expect(stage.awake.value, isFalse);
+    expect(stage.fold, 0);
+    expect(stage.hint, 0);
+    await tester.tapAt(const Offset(206, 731));
+    expect(player.log, ['pause']);
+  });
+
+  testWidgets('an interrupted queue hint gives the modes back on rotation', (
+    tester,
+  ) async {
+    // On the last showing no later hint can restore shuffle and repeat.
+    final stage = await _open(tester, _player(), shown: UpNextHint.most - 1);
+    await _lift(tester);
+    expect(stage.hint, 1);
+    expect(await _shown(), UpNextHint.most);
+    final upright = tester.view.physicalSize;
+    tester.view.physicalSize = Size(upright.height, upright.width);
+    await queueFrames(tester, 3);
+    expect(stage.awake.value, isFalse);
+    tester.view.physicalSize = upright;
+    await queueFrames(tester, 3);
+    stage.open();
+    await queueFrames(tester);
+    expect(stage.opened.value, isTrue);
+    expect(stage.hint, 0);
+  });
+
   testWidgets('it stays away after three openings', (tester) async {
     final stage = await _open(tester, _player(), shown: UpNextHint.most);
     await _lift(tester);

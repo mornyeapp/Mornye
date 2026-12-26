@@ -87,7 +87,10 @@ class SettingsRowEntrance extends SingleChildRenderObjectWidget {
     final entrance = SettingsPartScope.maybeOf(context)?.entrance;
     return entrance == null
         ? child
-        : SettingsRowEntrance(entrance: entrance, child: child);
+        : SettingsRowEntrance(
+            entrance: entrance,
+            child: RepaintBoundary(child: child),
+          );
   }
 
   /// The seconds in which every row on the screen has come in.
@@ -115,15 +118,43 @@ class _RenderRowEntrance extends RenderProxyBox {
   static const double _rowHeight = 64;
   static const int _lastRow = 13;
 
+  double? _delay;
+  double _last = 0;
+  double _shift = 0;
+  bool _visible = false;
+
   Animation<double> _entrance;
   set entrance(Animation<double> value) {
     if (value == _entrance) return;
     if (attached) {
-      _entrance.removeListener(markNeedsPaint);
-      value.addListener(markNeedsPaint);
+      _entrance.removeListener(_tick);
+      value.addListener(_tick);
     }
+    _delay = null;
     _entrance = value;
+    _tick();
+  }
+
+  void _tick() {
+    final now = _entrance.value;
+    if (now < _last) _delay = null;
+    _last = now;
+    // The viewport can keep a row in its accessibility cache without
+    // painting it at either end of the entrance.
+    if (now >= SettingsRowEntrance.seconds) {
+      _setPose(true, 0);
+    } else if (now <= (_delay ?? 0)) {
+      if (!_visible) return;
+      _setPose(false, 0);
+    }
     markNeedsPaint();
+  }
+
+  void _setPose(bool visible, double shift) {
+    if (_visible == visible && (!visible || _shift == shift)) return;
+    _visible = visible;
+    _shift = shift;
+    markNeedsSemanticsUpdate();
   }
 
   final _layer = LayerHandle<OpacityLayer>();
@@ -131,12 +162,13 @@ class _RenderRowEntrance extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _entrance.addListener(markNeedsPaint);
+    _entrance.addListener(_tick);
+    _tick();
   }
 
   @override
   void detach() {
-    _entrance.removeListener(markNeedsPaint);
+    _entrance.removeListener(_tick);
     super.detach();
   }
 
@@ -157,27 +189,57 @@ class _RenderRowEntrance extends RenderProxyBox {
             (math.cos(wave * t) + ratio * rate / wave * math.sin(wave * t));
   }
 
-  double get _shown {
-    if (_entrance.value >= SettingsRowEntrance.seconds) return 1;
+  // Pick the row's beat only once per entrance. The header can expand and
+  // the list can scroll underneath it while the row is still coming in.
+  double _start() {
     final top = localToGlobal(Offset.zero).dy;
     final row = (top / _rowHeight - 4).clamp(0, _lastRow);
-    return _spring(_entrance.value - row * _stagger);
+    return row * _stagger;
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_visible) super.visitChildrenForSemantics(visitor);
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!_visible) return false;
+    if (_shift == 0) return super.hitTest(result, position: position);
+    return result.addWithPaintOffset(
+      offset: Offset(0, _shift),
+      position: position,
+      hitTest: (result, transformed) =>
+          super.hitTest(result, position: transformed),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    if (_shift != 0) transform.translateByDouble(0, _shift, 0, 1);
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final shown = _shown;
-    final opacity = (shown * 1.3).clamp(0.0, 1.0);
-    if (opacity == 0) return;
-    final moved = offset + Offset(0, (1 - shown) * _travel);
-    if (opacity == 1) {
+    final time = _entrance.value;
+    final shown = time >= SettingsRowEntrance.seconds
+        ? 1.0
+        : _spring(time - (_delay ??= _start()));
+    final alpha = ((shown * 1.3).clamp(0.0, 1.0) * 255).round();
+    _setPose(alpha > 0, (1 - shown) * _travel);
+    if (!_visible) {
       _layer.layer = null;
-      super.paint(context, shown == 1 ? offset : moved);
+      return;
+    }
+    final moved = _shift == 0 ? offset : offset + Offset(0, _shift);
+    if (alpha == 255) {
+      _layer.layer = null;
+      super.paint(context, moved);
       return;
     }
     _layer.layer = context.pushOpacity(
       moved,
-      (opacity * 255).round(),
+      alpha,
       super.paint,
       oldLayer: _layer.layer,
     );

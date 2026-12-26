@@ -1,5 +1,7 @@
+import 'dart:async' show scheduleMicrotask, unawaited;
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show computeHitSlop;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
@@ -67,9 +69,21 @@ class SheetDragScope extends InheritedWidget {
 ///   body scrolled to the top, which changes its size: letting go closes it
 ///   once it would settle at its smallest size.
 ///
-/// What a release does is the sheet's own; this only reads it.
+/// The sheet still chooses what a release does.
 class ModalSheetDragSource extends StatefulWidget {
-  const ModalSheetDragSource({super.key, this.sheetOpen, required this.child});
+  const ModalSheetDragSource({
+    super.key,
+    this.entrance,
+    this.onPullCancelled,
+    this.sheetOpen,
+    required this.child,
+  });
+
+  /// A rising modal that follows a finger, even before its first drag update.
+  final AnimationController? entrance;
+
+  /// The host can distinguish a system cancellation from a real release.
+  final VoidCallback? onPullCancelled;
 
   /// Set, while a finger pulls a scrolling sheet and it settles after, to
   /// how open it is as the route's value would be: 1 at its opening size,
@@ -89,6 +103,8 @@ class _ModalSheetDragSourceState extends State<ModalSheetDragSource> {
   final _drag = SheetDrag();
   Animation<double>? _route;
   int? _pointer;
+  Offset? _origin;
+  bool _caught = false;
 
   // The sheet was open and still when the finger came down.
   bool _fromRest = false;
@@ -118,15 +134,61 @@ class _ModalSheetDragSourceState extends State<ModalSheetDragSource> {
     if (_pointer != null) return;
     _pointer = event.pointer;
     _fromRest = _route?.isCompleted ?? true;
+    if (!_fromRest && widget.entrance?.isAnimating == true) {
+      _origin = event.position;
+    }
     _restExtent = _extent;
+  }
+
+  // BottomSheet hands over on drag start but waits for a second move to
+  // stop its controller. Hold the visible position if the finger rests
+  // after crossing slop. Let a scrolling child claim the same event first.
+  void _move(PointerMoveEvent event) {
+    final origin = _origin;
+    if (origin == null || event.pointer != _pointer) return;
+    final offset = event.position - origin;
+    final slop = computeHitSlop(
+      event.kind,
+      MediaQuery.maybeGestureSettingsOf(context),
+    );
+    if (offset.dy.abs() <= slop) return;
+    scheduleMicrotask(() {
+      if (!mounted || _origin == null || _pointer != event.pointer) return;
+      _origin = null;
+      final clock = widget.entrance;
+      if (clock == null ||
+          !clock.isAnimating ||
+          clock.status != AnimationStatus.forward ||
+          clock.value >= 1) {
+        return;
+      }
+      _caught = true;
+      clock.stop();
+    });
   }
 
   void _up(PointerEvent event) {
     if (event.pointer != _pointer) return;
     _pointer = null;
+    _origin = null;
     _restExtent = null;
+    if (event is PointerCancelEvent) widget.onPullCancelled?.call();
     _drag.release();
     if ((widget.sheetOpen?.value ?? 1) >= 1) _openFollows = false;
+    if (_caught) {
+      _caught = false;
+      // A cancel or an inner control can leave no drag end to settle it.
+      scheduleMicrotask(() {
+        if (!mounted || _pointer != null) return;
+        final clock = widget.entrance;
+        if (clock != null &&
+            !clock.isAnimating &&
+            clock.status == AnimationStatus.forward &&
+            ModalRoute.of(context)?.isActive == true) {
+          unawaited(clock.forward());
+        }
+      });
+    }
   }
 
   void _routeMoved() {
@@ -214,11 +276,18 @@ class _ModalSheetDragSourceState extends State<ModalSheetDragSource> {
   Widget build(BuildContext context) => Listener(
     behavior: HitTestBehavior.translucent,
     onPointerDown: _down,
+    onPointerMove: _move,
     onPointerUp: _up,
     onPointerCancel: _up,
     child: NotificationListener<DraggableScrollableNotification>(
       onNotification: _sized,
-      child: SheetDragScope(drag: _drag, child: widget.child),
+      child: NotificationListener<ScrollStartNotification>(
+        onNotification: (notice) {
+          if (notice.dragDetails != null) _origin = null;
+          return false;
+        },
+        child: SheetDragScope(drag: _drag, child: widget.child),
+      ),
     ),
   );
 }

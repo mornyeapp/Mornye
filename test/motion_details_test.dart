@@ -105,6 +105,140 @@ Widget _playGlyph(bool on) =>
 
 void main() {
   group('GlyphSwap', () {
+    testWidgets('a quick reversal keeps both play and pause in place', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, _playGlyph);
+      final fades = find.descendant(
+        of: find.byType(GlyphSwap),
+        matching: find.byType(FadeTransition),
+      );
+      ({double opacity, double width}) face(IconData glyph) {
+        final icon = find.byIcon(glyph);
+        final fade = find.ancestor(of: icon, matching: fades);
+        return (
+          opacity: tester.widget<FadeTransition>(fade).opacity.value,
+          width: tester.getRect(icon).width,
+        );
+      }
+
+      flag.value = true;
+      await tester.pump();
+      for (final ms in [16, 32, 24]) {
+        await tester.pump(Duration(milliseconds: ms));
+        final play = face(Icons.play_arrow);
+        final pause = face(Icons.pause);
+        expect(play.opacity, inExclusiveRange(0, 1));
+        expect(pause.opacity, inExclusiveRange(0, 1));
+        flag.value = !flag.value;
+        // The same two glyphs should still be painted at this instant.
+        await tester.pump();
+        expect(find.byType(Icon), findsNWidgets(2));
+        expect(face(Icons.play_arrow), play);
+        expect(face(Icons.pause), pause);
+      }
+      await _settle(tester);
+      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+      expect(find.byIcon(Icons.pause), findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a third action continues both visible glyphs with one clock', (
+      tester,
+    ) async {
+      final state = ValueNotifier<IconData?>(Icons.play_arrow);
+      addTearDown(state.dispose);
+      await _pump(
+        tester,
+        (_) => ValueListenableBuilder(
+          valueListenable: state,
+          builder: (_, icon, _) => GlyphSwap(
+            value: icon,
+            child: Icon(icon ?? Icons.more_horiz, semanticLabel: 'Now $icon'),
+          ),
+        ),
+      );
+      final icons = find.descendant(
+        of: find.byType(GlyphSwap),
+        matching: find.byType(Icon),
+      );
+      List<(IconData?, double, Rect)> poses() => [
+        for (final icon in tester.widgetList<Icon>(icons))
+          (
+            icon.icon,
+            tester
+                .widget<FadeTransition>(
+                  find
+                      .ancestor(
+                        of: find.byWidget(icon),
+                        matching: find.byType(FadeTransition),
+                      )
+                      .first,
+                )
+                .opacity
+                .value,
+            tester.getRect(find.byWidget(icon)),
+          ),
+      ];
+
+      state.value = null;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final before = poses();
+      expect(before, hasLength(2));
+      state.value = Icons.pause;
+      await tester.pump();
+      expect(poses().where((pose) => pose.$2 > 0), before);
+      for (final value in [
+        null,
+        Icons.pause,
+        Icons.play_arrow,
+        Icons.stop,
+        Icons.shuffle,
+        Icons.pause,
+      ]) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final was = poses();
+        state.value = value;
+        await tester.pump();
+        if (was.any((pose) => pose.$1 == (value ?? Icons.more_horiz))) {
+          expect(poses(), was);
+        }
+        expect(icons.evaluate().length, lessThanOrEqualTo(3));
+        expect(find.semantics.byLabel(RegExp('^Now ')), findsOne);
+        expect(find.semantics.byLabel('Now $value'), findsOne);
+        expect(tester.binding.transientCallbackCount, 1);
+      }
+      await _settle(tester);
+      expect(icons, findsOneWidget);
+      expect(find.byIcon(Icons.pause), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a quick reversal announces only the current action', (
+      tester,
+    ) async {
+      final flag = await _pump(
+        tester,
+        (on) => GlyphSwap(
+          value: on,
+          child: Icon(
+            on ? Icons.pause : Icons.play_arrow,
+            semanticLabel: on ? 'Pause' : 'Play',
+          ),
+        ),
+      );
+      for (final on in [true, false, true]) {
+        flag.value = on;
+        await tester.pump();
+        expect(find.semantics.byLabel(on ? 'Pause' : 'Play'), findsOne);
+        expect(find.semantics.byLabel(on ? 'Play' : 'Pause'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await _settle(tester);
+      expect(find.semantics.byLabel('Pause'), findsOne);
+    });
+
     testWidgets('a low-tier play button still reacts to the tap', (
       tester,
     ) async {

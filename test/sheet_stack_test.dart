@@ -69,6 +69,7 @@ Future<void> _open(
   double share, {
   BuildContext? from,
   Widget Function(BuildContext context, double height)? body,
+  bool settle = true,
 }) async {
   unawaited(
     showAppModalBottomSheet<void>(
@@ -85,7 +86,11 @@ Future<void> _open(
       },
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 BuildContext _in(WidgetTester tester, int level) =>
@@ -116,7 +121,226 @@ double _shown(WidgetTester tester, int level) =>
     (_screen - tester.getTopLeft(find.byKey(_key(level))).dy) /
     tester.getSize(find.byKey(_key(level))).height;
 
+Future<void> _rise(WidgetTester tester, int level) async {
+  for (var i = 0; i < 60 && _shown(tester, level) < .70; i++) {
+    await tester.pump(const Duration(milliseconds: 8));
+  }
+  expect(_shown(tester, level), inExclusiveRange(.68, .82));
+}
+
 void main() {
+  testWidgets('a rising sheet stays against the bottom of the display', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    await _open(tester, 0, .85, settle: false);
+    var previous = 0.0;
+    for (var i = 0; i < 90; i++) {
+      await tester.pump(const Duration(milliseconds: 8));
+      final shown = _shown(tester, 0);
+      expect(shown, inInclusiveRange(previous - 1e-6, 1.000001));
+      if (shown >= 1 - 1e-6) {
+        // A clamped controller can otherwise keep ticking for the whole
+        // second half of the spring although the panel already stands still.
+        expect(ModalRoute.of(_in(tester, 0))!.animation!.isCompleted, isTrue);
+      }
+      previous = shown;
+    }
+    expect(previous, closeTo(1, 1e-6));
+  });
+
+  for (final stacked in [false, true]) {
+    testWidgets('a finger catches a rising sheet in place (stacked $stacked)', (
+      tester,
+    ) async {
+      await _pumpShell(tester);
+      if (stacked) await _open(tester, 0, .85);
+      await _open(tester, 1, .85, settle: false);
+      await _rise(tester, 1);
+      final sheet = find.byKey(_key(1));
+      final from = tester.getTopLeft(sheet);
+      final finger = await tester.startGesture(from + const Offset(100, 48));
+      // Cross touch slop, with a pause in one case before moving again.
+      await finger.moveBy(Offset(stacked ? 40 : 0, 32));
+      if (stacked) await tester.pump(const Duration(milliseconds: 80));
+      await finger.moveBy(const Offset(0, 8));
+      await tester.pump();
+      final held = tester.getTopLeft(sheet).dy;
+      expect(held - from.dy, inInclusiveRange(7.99, 40.01));
+      await finger.moveBy(const Offset(0, -6));
+      await tester.pump();
+      expect(tester.getTopLeft(sheet).dy, closeTo(held - 6, .01));
+      await finger.up();
+      await tester.pump();
+      expect(tester.getTopLeft(sheet).dy, closeTo(held - 6, .01));
+      await tester.pumpAndSettle();
+      expect(_shown(tester, 1), closeTo(1, 1e-6));
+      if (stacked) expect(_drawn(tester, 0).scale, closeTo(.95, 1e-6));
+    });
+  }
+
+  testWidgets('an open sheet immediately moves away on Back', (tester) async {
+    await _pumpShell(tester);
+    await _open(tester, 0, .85);
+    Navigator.of(_in(tester, 0)).pop();
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(_shown(tester, 0), inExclusiveRange(.1, .75));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_key(0)), findsNothing);
+  });
+
+  testWidgets('a scroll inside a rising sheet leaves its entrance running', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    await _open(
+      tester,
+      0,
+      .85,
+      settle: false,
+      body: (context, height) => SizedBox(
+        height: height,
+        child: ListView.builder(
+          itemCount: 60,
+          itemExtent: 68,
+          itemBuilder: (_, index) => Text('Row $index'),
+        ),
+      ),
+    );
+    await _rise(tester, 0);
+    final before = _shown(tester, 0);
+    final finger = await tester.startGesture(
+      tester.getTopLeft(find.byKey(_key(0))) + const Offset(100, 180),
+    );
+    await finger.moveBy(const Offset(0, -32));
+    await finger.moveBy(const Offset(0, -20));
+    await tester.pump(const Duration(milliseconds: 64));
+    expect(_shown(tester, 0), greaterThan(before));
+    expect(
+      tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+      greaterThan(0),
+    );
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(_shown(tester, 0), closeTo(1, 1e-6));
+  });
+
+  testWidgets('a drag that opens a dialog lets the panel finish rising', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    await _open(
+      tester,
+      0,
+      .85,
+      settle: false,
+      body: (context, height) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragEnd: (_) => showDialog<void>(
+          context: context,
+          builder: (_) => const Dialog(child: Text('Details')),
+        ),
+        child: SizedBox(width: double.infinity, height: height),
+      ),
+    );
+    await _rise(tester, 0);
+    final finger = await tester.startGesture(
+      tester.getTopLeft(find.byKey(_key(0))) + const Offset(90, 40),
+    );
+    await finger.moveBy(const Offset(0, 32));
+    await tester.pump(const Duration(milliseconds: 80));
+    await finger.up();
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('Details'))).pop();
+    await tester.pumpAndSettle();
+    expect(_shown(tester, 0), closeTo(1, 1e-6));
+  });
+
+  testWidgets('cancelling a catch lets the sheet finish opening', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    await _open(tester, 0, .85, settle: false);
+    await _rise(tester, 0);
+    final before = _drawn(tester, 0).top;
+    final finger = await tester.startGesture(Offset(100, before + 72));
+    await finger.moveBy(const Offset(0, 32));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(_drawn(tester, 0).top, closeTo(before, .01));
+    await finger.moveBy(
+      Offset(0, .3 * tester.getSize(find.byKey(_key(0))).height),
+    );
+    await tester.pump();
+    expect(_shown(tester, 0), lessThan(.5));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(_shown(tester, 0), closeTo(1, 1e-6));
+    expect(await Navigator.of(_in(tester, 0)).maybePop(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_key(0)), findsNothing);
+  });
+
+  testWidgets('an interrupted dismissal keeps a settled sheet on screen', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    await _open(tester, 0, .85);
+    final finger = await tester.startGesture(
+      tester.getTopLeft(find.byKey(_key(0))) + const Offset(90, 48),
+    );
+    await finger.moveBy(const Offset(0, 32));
+    await finger.moveBy(const Offset(0, 440));
+    await tester.pump();
+    expect(_shown(tester, 0), lessThan(.5));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(_shown(tester, 0), closeTo(1, 1e-6));
+  });
+
+  for (final blocked in [false, true]) {
+    testWidgets('a full pull keeps the stack linked (pop blocked $blocked)', (
+      tester,
+    ) async {
+      await _pumpShell(tester);
+      await _open(tester, 0, .85);
+      await _open(
+        tester,
+        1,
+        .85,
+        from: _in(tester, 0),
+        body: (context, height) => PopScope<void>(
+          canPop: !blocked,
+          child: SizedBox(width: double.infinity, height: height),
+        ),
+      );
+      final sheet = find.byKey(_key(1));
+      final height = tester.getSize(sheet).height;
+      final finger = await tester.startGesture(
+        tester.getTopLeft(sheet) + const Offset(100, 48),
+      );
+      await finger.moveBy(const Offset(0, 32));
+      await finger.moveBy(Offset(0, height + 1));
+      await tester.pump();
+      expect(_shown(tester, 1), closeTo(0, 1e-6));
+      expect(_drawn(tester, 0).scale, 1);
+      if (!blocked) {
+        await finger.moveBy(Offset(0, -height * .8));
+        await tester.pump();
+        expect(_shown(tester, 1), closeTo(.8, 1e-6));
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(_shown(tester, 1), closeTo(1, 1e-6));
+      expect(_drawn(tester, 0).scale, closeTo(.95, 1e-6));
+      Navigator.of(_in(tester, 1)).pop();
+      await tester.pumpAndSettle();
+      expect(_drawn(tester, 0).scale, 1);
+    });
+  }
+
   for (final tier in MaterialMotionTier.values) {
     testWidgets('the ${tier.name} budget keeps sheet controls and drag', (
       tester,
@@ -316,6 +540,23 @@ void main() {
       Navigator.of(_in(tester, 0)).pop();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('a sheet opened still can slide out once motion returns', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    await _reduceMotion(tester);
+    await _open(tester, 0, .85, settle: false);
+    expect(_shown(tester, 0), closeTo(1, 1e-6));
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    Navigator.of(_in(tester, 0)).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_shown(tester, 0), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_key(0)), findsNothing);
   });
 
   testWidgets('Reduce Motion while sheets are stacked keeps the draft and '
