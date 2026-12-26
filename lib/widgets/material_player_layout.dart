@@ -566,14 +566,16 @@ class MaterialPlayerLayout extends StatelessWidget {
   }) => PlayerMorphPart(
     role: PlayerMorphRole.title,
     fontSize: fontSize,
-    child: motion.duration == Duration.zero
-        ? child
-        : AnimatedSize(
-            duration: motion.duration,
-            curve: motion.curve,
-            alignment: AlignmentDirectional.topStart,
-            child: child,
-          ),
+    child: RepaintBoundary(
+      child: motion.duration == Duration.zero
+          ? child
+          : AnimatedSize(
+              duration: motion.duration,
+              curve: motion.curve,
+              alignment: AlignmentDirectional.topStart,
+              child: child,
+            ),
+    ),
   );
 
   /// Title/artist, seek slider, transport buttons and volume, shared by the
@@ -760,9 +762,12 @@ class MaterialPlayerLayout extends StatelessWidget {
     ];
   }
 
-  /// A part of the controls, which rise with a phone's surface.
-  static Widget _band(Widget child) =>
-      PlayerMorphPart(role: PlayerMorphRole.band, child: child);
+  /// A part of the controls, which rise with a phone's surface. Its picture
+  /// only moves, so the buttons are not painted again on every frame.
+  static Widget _band(Widget child) => PlayerMorphPart(
+    role: PlayerMorphRole.band,
+    child: RepaintBoundary(child: child),
+  );
 }
 
 /// The player has just two panels. Reversing their fade can keep the same

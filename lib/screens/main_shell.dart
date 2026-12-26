@@ -30,6 +30,7 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/providers/preview_player_provider.dart';
+import 'package:mornye/routes/player_morph.dart' show playerMorphsParts;
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
@@ -1613,8 +1614,9 @@ class _MainShellState extends ConsumerState<MainShell>
         ),
       ),
     );
-    // Mornye holds its glass bar still. Material keeps the page live
-    // beneath the player, including covers and playback progress.
+    // Mornye holds its glass bar still. Material does the same only under a
+    // player that grows part by part: a larger one flies its cover out of
+    // the live page. Its sheets keep the page live.
     final filterUnderlay =
         !context.isMornye &&
         Theme.of(context).platform == TargetPlatform.android;
@@ -1628,12 +1630,16 @@ class _MainShellState extends ConsumerState<MainShell>
               : MornyeSheetBackdropClipper(context, slide),
           child: child,
         ),
-        child: PlayerUnderlay(
-          enabled: context.isMornye,
-          motionFilterQuality: filterUnderlay
-              ? PageScalePolicy.filterFor(context)
-              : null,
-          child: shell,
+        // Follows the window's size alone, without building the shell again.
+        child: Builder(
+          builder: (context) => PlayerUnderlay(
+            enabled: context.isMornye,
+            picturesPlayer: playerMorphsParts(context),
+            motionFilterQuality: filterUnderlay
+                ? PageScalePolicy.filterFor(context)
+                : null,
+            child: shell,
+          ),
         ),
       ),
     );

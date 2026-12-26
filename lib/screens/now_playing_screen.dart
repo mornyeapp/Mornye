@@ -199,9 +199,11 @@ class _FadingAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) => PlayerMorphPart(
     role: PlayerMorphRole.topBar,
-    child: FadeTransition(
-      opacity: opacity,
-      child: PlayerLyricsControlsVisibility(hidden: hidden, child: child),
+    child: RepaintBoundary(
+      child: FadeTransition(
+        opacity: opacity,
+        child: PlayerLyricsControlsVisibility(hidden: hidden, child: child),
+      ),
     ),
   );
 }
@@ -401,15 +403,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       next,
     ) {
       _nextColoursTimer?.cancel();
-      if (next == null) return;
-      _nextColoursTimer = Timer(
-        PlayerNextArtworkPrewarmer.settle,
-        _warmNextColours,
-      );
+      if (next != null) _warmNextColoursSoon();
     });
+    // Not while the player still opens: the colours are worked out here.
+    _warmNextColoursSoon();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _warmNextColours();
       unawaited(
         _loadMetadata(
           ref.read(currentMediaItemProvider).value,
@@ -444,6 +443,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
   void _onInspectorChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _warmNextColoursSoon() {
+    _nextColoursTimer = Timer(
+      PlayerNextArtworkPrewarmer.settle,
+      _warmNextColours,
+    );
   }
 
   void _warmNextColours() {

@@ -66,6 +66,13 @@ class TransitionSnapshotController extends SnapshotController
 class NativeSnapshotPainter extends SnapshotPainter {
   final _paint = Paint()..filterQuality = FilterQuality.none;
 
+  /// How the picture is sampled where its page also changes size.
+  set filterQuality(FilterQuality value) {
+    if (_paint.filterQuality == value) return;
+    _paint.filterQuality = value;
+    notifyListeners();
+  }
+
   @override
   void paint(
     PaintingContext context,

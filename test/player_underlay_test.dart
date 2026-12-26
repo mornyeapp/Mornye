@@ -292,6 +292,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a page pictured only for the player scales without a filter', (
+    tester,
+  ) async {
+    Widget shell({required bool pictures}) => MaterialMotionScope(
+      tier: MaterialMotionTier.flagship,
+      child: PlayerUnderlay(
+        enabled: false,
+        picturesPlayer: pictures,
+        motionFilterQuality: FilterQuality.low,
+        child: const ColoredBox(color: Colors.blue),
+      ),
+    );
+    await tester.pumpWidget(shell(pictures: true));
+    final page = tester.renderObject<RenderTransform>(
+      find.byType(PlayerUnderlay),
+    );
+
+    // A sheet leaves the page live.
+    final release = PlayerUnderlay.beginOverlayMotion();
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+    release();
+
+    NowPlayingRoute.moving.value = true;
+    NowPlayingRoute.growth.value = 0.5;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+    expect(page.filterQuality, isNull);
+
+    // Touched, it is live again and moves as before.
+    final touch = await tester.startGesture(const Offset(100, 100));
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+    expect(page.filterQuality, FilterQuality.low);
+    await touch.up();
+
+    NowPlayingRoute.moving.value = false;
+    NowPlayingRoute.moving.value = true;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+    await tester.pumpWidget(shell(pictures: false));
+    expect(picture(tester).allowSnapshotting, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('overlapping overlay motions keep the underlay snapshotted until '
       'every overlay settles', (tester) async {
     await tester.pumpWidget(

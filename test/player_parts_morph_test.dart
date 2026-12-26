@@ -337,47 +337,60 @@ double _inside(WidgetTester tester, Finder finder, Rect screen) {
 }
 
 void main() {
-  testWidgets(
-    'a portrait player moves its square cover without repainting it',
-    (tester) async {
-      tester.view.physicalSize = const Size(1080, 2424);
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
-      final routes = _Routes();
-      await tester.pumpWidget(_app(routes, square: true));
-      await _arrive(tester);
-      final mini = tester.getRect(find.byType(MiniPlayer));
-      await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
+  testWidgets('a portrait player moves its square cover and buttons without '
+      'repainting them', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final routes = _Routes();
+    await tester.pumpWidget(_app(routes, square: true));
+    await _arrive(tester);
+    final mini = tester.getRect(find.byType(MiniPlayer));
+    await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
 
-      Future<void> follow({required int leadFrames}) async {
-        await tester.pump();
-        for (var i = 0; i < leadFrames; i++) {
+    Future<void> follow({required int leadFrames}) async {
+      await tester.pump();
+      for (var i = 0; i < leadFrames; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final cover = tester.renderObject(
+        find.descendant(
+          of: find.byType(MaterialPlayerLayout),
+          matching: find.byType(PlayerArtwork),
+        ),
+      );
+      final still = {
+        cover,
+        for (final button
+            in find
+                .descendant(
+                  of: find.byType(NowPlayingScreen),
+                  matching: find.byType(IconButton),
+                )
+                .evaluate())
+          button.renderObject,
+      };
+      expect(still.length, greaterThan(5));
+      final width = _coverWidth(tester);
+      final painted = await paintedObjects(() async {
+        for (var i = 0; i < 4; i++) {
           await tester.pump(const Duration(milliseconds: 16));
         }
-        final cover = tester.renderObject(
-          find.descendant(
-            of: find.byType(MaterialPlayerLayout),
-            matching: find.byType(PlayerArtwork),
-          ),
-        );
-        final width = _coverWidth(tester);
-        final painted = await paintedObjects(() async {
-          for (var i = 0; i < 4; i++) {
-            await tester.pump(const Duration(milliseconds: 16));
-          }
-        });
-        expect(_coverWidth(tester), isNot(width));
-        expect(painted, isNotEmpty);
-        expect(painted, isNot(contains(cover)));
-        await tester.pumpAndSettle();
-      }
+      });
+      expect(_coverWidth(tester), isNot(width));
+      expect(painted, isNotEmpty);
+      expect(painted, isNot(contains(cover)));
+      // A button may appear in these frames, but is then only moved.
+      final once = painted.where(still.contains).toList();
+      expect(once, hasLength(once.toSet().length));
+      await tester.pumpAndSettle();
+    }
 
-      // After the handover on opening, before it on the faster return.
-      await follow(leadFrames: 5);
-      routes.last!.navigator!.pop();
-      await follow(leadFrames: 2);
-    },
-  );
+    // After the handover on opening, before it on the faster return.
+    await follow(leadFrames: 5);
+    routes.last!.navigator!.pop();
+    await follow(leadFrames: 2);
+  });
 
   for (final square in [false, true]) {
     testWidgets('a phone player opens and closes with its title and play '
