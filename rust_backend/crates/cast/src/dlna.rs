@@ -431,12 +431,15 @@ struct Playback {
     /// none or a frozen one.
     clock: f64,
     clock_at: Option<Instant>,
+    /// A real reading near the end, never the estimated clock or a seek target.
+    end_seen: Option<Instant>,
 }
 
 /// What a status poll asks to do next.
 enum Follow {
     Pause,
     Seek(f64),
+    StopReplay,
 }
 
 struct Actor {
@@ -585,19 +588,24 @@ impl Actor {
         let transport_state = value(&info, "CurrentTransportState").to_ascii_uppercase();
         let healthy =
             !value(&info, "CurrentTransportStatus").eq_ignore_ascii_case("ERROR_OCCURRED");
-        let (position, length) = if self.item.is_some() {
+        let (position, length, same_item) = if let Some(item) = &self.item {
             match self
                 .call(transport, "GetPositionInfo", &[INSTANCE], timeout)
                 .await
             {
-                Ok(answer) => (
-                    soap::seconds(value(&answer, "RelTime")),
-                    soap::seconds(value(&answer, "TrackDuration")).filter(|length| *length > 0.0),
-                ),
-                Err(_) => (None, None),
+                Ok(answer) => {
+                    let uri = value(&answer, "TrackURI");
+                    (
+                        soap::seconds(value(&answer, "RelTime")),
+                        soap::seconds(value(&answer, "TrackDuration"))
+                            .filter(|length| *length > 0.0),
+                        uri.is_empty() || uri == "NOT_IMPLEMENTED" || uri == item.url,
+                    )
+                }
+                Err(_) => (None, None, false),
             }
         } else {
-            (None, None)
+            (None, None, false)
         };
         // The volume can change on the device's own remote.
         if ticks.is_multiple_of(5)
@@ -622,7 +630,7 @@ impl Actor {
             );
             self.logged_transport = reported;
         }
-        let follow = self.observe(&transport_state, healthy, position, length);
+        let follow = self.observe(&transport_state, healthy, position, length, same_item);
         self.transport = transport_state;
         match follow {
             Some(Follow::Pause) => {
@@ -642,6 +650,17 @@ impl Actor {
             }
             Some(Follow::Seek(seconds)) => {
                 let _ = self.send_seek(seconds).await;
+            }
+            Some(Follow::StopReplay) => {
+                // The receiver is still playing, even at the end of the queue.
+                let transport = &self.renderer.transport;
+                if self
+                    .call(transport, "Stop", &[INSTANCE], timeout)
+                    .await
+                    .is_ok()
+                {
+                    self.transport = "STOPPED".into();
+                }
             }
             None => {}
         }
@@ -670,6 +689,7 @@ impl Actor {
         healthy: bool,
         position: Option<f64>,
         length: Option<f64>,
+        same_item: bool,
     ) -> Option<Follow> {
         let shared = Arc::clone(&self.status);
         let mut status = shared.lock().expect("cast status");
@@ -685,6 +705,36 @@ impl Actor {
         // Where a playing song got to by now, by the renderer or the clock.
         let reached = play.clock + play.clock_at.map_or(0.0, |at| at.elapsed().as_secs_f64());
         let duration = status.duration;
+        // Some renderers loop a single URI without ever reporting STOPPED.
+        // Wait for a positive reading after the wrap: zero alone is often a
+        // placeholder. The wider tolerance for STOPPED would misread rewinds.
+        if !healthy
+            || !same_item
+            || play.asked_play.is_none()
+            || play.pending_seek.is_some()
+            || !matches!(transport, "PLAYING" | "TRANSITIONING")
+            || duration <= 0.0
+        {
+            play.end_seen = None;
+        } else if transport == "PLAYING"
+            && let Some(seconds) = trusted
+        {
+            let edge = (duration * 0.2).min(4.0);
+            if seconds <= edge
+                && play
+                    .end_seen
+                    .is_some_and(|at| at.elapsed() < Duration::from_secs(8))
+            {
+                finish(&mut status, play);
+                sender::log(
+                    &self.emit,
+                    "info",
+                    "DLNA song finished: receiver restarted it",
+                );
+                return Some(Follow::StopReplay);
+            }
+            play.end_seen = ((duration - seconds).abs() <= edge).then(Instant::now);
+        }
         // Lengths of variable bit rate songs are estimates.
         let slack = (duration * 0.1).max(10.0);
         let near_end = move |at: f64| duration <= 0.0 || at >= duration - slack;
@@ -856,6 +906,17 @@ impl Actor {
                 None => format!("{} did not answer", self.name),
             });
         }
+        // Mornye owns repeat and queue order. Ask once per session, after
+        // loading our own URI. SetPlayMode is optional on AVTransport.
+        if self.item.is_none() && left() > Duration::from_millis(100) {
+            let _ = soap::call(
+                transport,
+                "SetPlayMode",
+                &[INSTANCE, ("NewPlayMode", "NORMAL")],
+                left().min(self.timing.call).min(Duration::from_secs(1)),
+            )
+            .await;
+        }
         {
             let mut status = self.status.lock().expect("cast status");
             status.begin_item(item.token, item.duration_seconds());
@@ -886,6 +947,7 @@ impl Actor {
             }
         }
         play.asked_play = Some(Instant::now());
+        play.end_seen = None;
         play.asked_pause = false;
         play.asked_stop = false;
         play.held_autoplay = true;
@@ -961,6 +1023,7 @@ impl Actor {
             self.play.pending_seek = Some(seconds);
         }
         self.play.clock = seconds;
+        self.play.end_seen = None;
         if self.play.clock_at.is_some() {
             self.play.clock_at = Some(Instant::now());
         }
