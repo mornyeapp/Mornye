@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' show PictureRecorder, lerpDouble;
+
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +17,7 @@ import 'package:mornye/widgets/collection_hero/collection_hero.dart';
 import 'package:mornye/widgets/collection_hero/cover_collage.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
+import 'package:mornye/widgets/collection_hero/hero_sliver.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/soft_cover_path.dart';
 
@@ -80,6 +84,61 @@ void main() {
         }
       });
     }
+
+    test('the points left out do not show', () async {
+      const side = 206.0;
+      const scale = 3.0;
+      Future<Uint8List> paint(double tolerance, int step) async {
+        final along = step / 10;
+        final recorder = PictureRecorder();
+        final half = lerpDouble(side / 2, 22, along)!;
+        Canvas(recorder)
+          ..scale(scale)
+          ..clipPath(
+            heroOutline(
+              center: const Offset(side / 2 + 2.3, side / 2 + 1.7),
+              half: half,
+              top: step == 0 ? 0 : 12,
+              bottom: half * .27,
+              melt: ((along - .5) * 2).clamp(0, 1),
+              shape: SoftShape.cookie9.radii,
+              turn: along * 1.4,
+              biteCenter: Offset(side * (.84 + along * .2), side * .95),
+              biteRadius: 34,
+              tolerance: tolerance,
+            ),
+          )
+          ..drawPaint(Paint()..color = const Color(0xffffffff));
+        const pixels = 640;
+        final image = await recorder.endRecording().toImage(pixels, pixels);
+        final bytes = await image.toByteData();
+        image.dispose();
+        return bytes!.buffer.asUint8List();
+      }
+
+      // From .5 on it melts, with every point.
+      for (var step = 0; step <= 5; step++) {
+        final all = await paint(0, step);
+        final fewer = await paint(.002, step);
+        var worst = 0;
+        for (var i = 3; i < all.length; i += 4) {
+          worst = math.max(worst, (all[i] - fewer[i]).abs());
+        }
+        expect(worst, lessThanOrEqualTo(6), reason: 'step $step');
+      }
+    });
+
+    test('a square with straight edges needs few points', () {
+      final square = [
+        for (var i = 0; i < 360; i++)
+          100 /
+              math.max(
+                math.sin(i * math.pi / 180).abs(),
+                math.cos(i * math.pi / 180).abs(),
+              ),
+      ];
+      expect(outlineCorners(square, .002).length, lessThan(8));
+    });
   });
 
   testWidgets('the play disc turns only when visible with enough motion', (
@@ -217,6 +276,29 @@ void main() {
       expect(tester.getRect(find.byKey(_cover)), cover);
       expect(tester.getRect(find.text('Album')), title);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('keeps its outline while the songs scroll under the bar', (
+      tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(_app(page()));
+      await tester.pumpAndSettle();
+      final hero = tester.renderObject<RenderHeroSliver>(
+        find.byWidgetPredicate((w) => w is HeroSliver),
+      );
+      final whole = hero.picturePath;
+      scroll.jumpTo(700);
+      await tester.pump();
+      final docked = hero.picturePath;
+      expect(docked, isNotNull);
+      expect(docked, isNot(same(whole)));
+      scroll.jumpTo(760);
+      await tester.pump();
+      expect(hero.picturePath, same(docked));
+      scroll.jumpTo(300);
+      await tester.pump();
+      expect(hero.picturePath, isNot(same(docked)));
     });
 
     testWidgets('gives the clock back its color after a page that changed it', (

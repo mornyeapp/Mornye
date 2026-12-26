@@ -346,6 +346,12 @@ class RenderHeroSliver extends RenderSliver
   double _along = 0;
   double _ride = 0;
   Path? _picturePath;
+
+  /// What [_picturePath] was made from.
+  Object? _outline;
+
+  @visibleForTesting
+  Path? get picturePath => _picturePath;
   Rect _pictureRect = Rect.zero;
 
   RenderBox? _part(HeroSlot slot) => childForSlot(slot);
@@ -831,16 +837,29 @@ class RenderHeroSliver extends RenderSliver
     final cover = kind == HeroPictureKind.cover;
     final corner = math.min(HeroMetrics.corner, side * 0.27);
     final narrow = m.side < _width - 1;
-    _picturePath = heroOutline(
+    final outline = (
       center: _pictureRect.center,
       half: cover ? side / 2 : side * 0.476,
       top: narrow ? corner : corner * segment(along, 0, 0.12),
       bottom: corner,
-      melt: cover ? smooth(segment(along, 0.55, 1)) : 1,
-      shape: SoftShape.cookie9.radii,
+      melt: cover ? smooth(segment(along, 0.55, 1)) : 1.0,
       turn: along * (cover ? 1.4 : 1.6) + pull * 0.004,
       biteCenter: Offset(_mirror(center.dx, 0), center.dy),
       biteRadius: bite,
+    );
+    // In the bar, or beside the songs, a scroll asks for the same one again.
+    if (_picturePath != null && outline == _outline) return;
+    _outline = outline;
+    _picturePath = heroOutline(
+      center: outline.center,
+      half: outline.half,
+      top: outline.top,
+      bottom: outline.bottom,
+      melt: outline.melt,
+      shape: SoftShape.cookie9.radii,
+      turn: outline.turn,
+      biteCenter: outline.biteCenter,
+      biteRadius: outline.biteRadius,
     );
   }
 

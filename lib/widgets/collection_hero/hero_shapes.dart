@@ -17,7 +17,8 @@ final List<Offset> _ring = [
 /// [half] is half the picture's side, [top] and [bottom] the corner radii of
 /// its upper and lower edge. [melt] goes from the square at 0 to [shape] at
 /// 1, which is turned by [turn]. [bite] is a circle around the button, whose
-/// edges the outline rounds.
+/// edges the outline rounds. Before it melts, points within [tolerance] of a
+/// straight line, as those along an edge, are left out.
 Path heroOutline({
   required Offset center,
   required double half,
@@ -28,6 +29,7 @@ Path heroOutline({
   double turn = 0,
   Offset biteCenter = Offset.zero,
   double biteRadius = 0,
+  double tolerance = 0.002,
 }) {
   final topRadius = math.max(0.0, math.min(top, half));
   final bottomRadius = math.max(0.0, math.min(bottom, half));
@@ -71,19 +73,47 @@ Path heroOutline({
     radii[i] = radius;
   }
   if (biteRadius > 1) _bite(radii, biteCenter - center, biteRadius);
-  final path = Path()
-    ..moveTo(
-      center.dx + _ring[0].dx * radii[0],
-      center.dy + _ring[0].dy * radii[0],
-    );
-  for (var i = 1; i < _count; i++) {
-    path.lineTo(
-      center.dx + _ring[i].dx * radii[i],
-      center.dy + _ring[i].dy * radii[i],
-    );
-  }
-  return path..close();
+  return Path()..addPolygon([
+    if (melt > 0 || tolerance <= 0)
+      for (var i = 0; i < _count; i++) center + _ring[i] * radii[i]
+    else
+      for (final point in outlineCorners(radii, tolerance)) center + point,
+  ], true);
 }
+
+/// The points of a ring reaching out by [radii] whose lines pass all the
+/// others within [tolerance].
+@visibleForTesting
+List<Offset> outlineCorners(List<double> radii, double tolerance) {
+  var from = _ring[0] * radii[0];
+  final corners = [from];
+  var last = from;
+  // The directions out of the last corner that pass every point since.
+  var low = Offset.zero;
+  var high = Offset.zero;
+  var open = false;
+  for (var i = 1; i < _count; i++) {
+    final point = _ring[i] * radii[i];
+    var way = point - from;
+    if (open && (_cross(low, way) < 0 || _cross(way, high) < 0)) {
+      corners.add(from = last);
+      way = point - from;
+      open = false;
+    }
+    last = point;
+    final length = way.distance;
+    if (length == 0) continue;
+    final aside = Offset(-way.dy, way.dx) * (tolerance / length);
+    final right = way - aside;
+    final left = way + aside;
+    if (!open || _cross(low, right) > 0) low = right;
+    if (!open || _cross(left, high) > 0) high = left;
+    open = true;
+  }
+  return corners..add(last);
+}
+
+double _cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
 
 /// How far a rounded square reaches along [toward].
 double _squareRadius(Offset toward, double half, double corner) {
