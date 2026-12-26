@@ -7139,6 +7139,10 @@
   },
   "nowPlayingHidePronunciation": "Hide Pronunciation",
   "nowPlayingShowPronunciation": "Show Pronunciation",
+  "lyricsRomanizedMainLine": "ローマ字をメイン行に表示",
+  "lyricsOriginalMainLine": "原文をメイン行に表示",
+  "nowPlayingHideOriginal": "原文を隠す",
+  "nowPlayingShowOriginal": "原文を表示",
   "nowPlayingHideTranslation": "Hide Translation",
   "nowPlayingShowTranslation": "Show Translation",
   "@nowPlayingNoLyrics": {

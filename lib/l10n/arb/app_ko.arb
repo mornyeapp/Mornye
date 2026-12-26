@@ -7263,6 +7263,10 @@
   },
   "nowPlayingHidePronunciation": "발음 숨기기",
   "nowPlayingShowPronunciation": "발음 보기",
+  "lyricsRomanizedMainLine": "로마자 표기를 기본 줄로",
+  "lyricsOriginalMainLine": "원문을 기본 줄로",
+  "nowPlayingHideOriginal": "원문 숨기기",
+  "nowPlayingShowOriginal": "원문 보기",
   "nowPlayingHideTranslation": "번역 숨기기",
   "nowPlayingShowTranslation": "번역 보기",
   "@nowPlayingNoLyrics": {

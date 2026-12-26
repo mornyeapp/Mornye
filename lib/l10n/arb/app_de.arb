@@ -7185,6 +7185,10 @@
   },
   "nowPlayingHidePronunciation": "Hide Pronunciation",
   "nowPlayingShowPronunciation": "Show Pronunciation",
+  "lyricsRomanizedMainLine": "Romanisierung als Hauptzeile",
+  "lyricsOriginalMainLine": "Original als Hauptzeile",
+  "nowPlayingHideOriginal": "Original ausblenden",
+  "nowPlayingShowOriginal": "Original einblenden",
   "nowPlayingHideTranslation": "Hide Translation",
   "nowPlayingShowTranslation": "Show Translation",
   "@nowPlayingNoLyrics": {

@@ -7434,6 +7434,10 @@
   },
   "nowPlayingHidePronunciation": "隱藏發音標示",
   "nowPlayingShowPronunciation": "顯示發音標示",
+  "lyricsRomanizedMainLine": "羅馬字作為主行",
+  "lyricsOriginalMainLine": "原文作為主行",
+  "nowPlayingHideOriginal": "隱藏原文",
+  "nowPlayingShowOriginal": "顯示原文",
   "nowPlayingHideTranslation": "隱藏翻譯",
   "nowPlayingShowTranslation": "顯示翻譯",
   "@nowPlayingNoLyrics": {

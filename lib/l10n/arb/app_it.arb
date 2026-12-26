@@ -7437,6 +7437,10 @@
   },
   "nowPlayingHidePronunciation": "Nascondi pronuncia",
   "nowPlayingShowPronunciation": "Mostra pronuncia",
+  "lyricsRomanizedMainLine": "Romanizzazione come riga principale",
+  "lyricsOriginalMainLine": "Originale come riga principale",
+  "nowPlayingHideOriginal": "Nascondi originale",
+  "nowPlayingShowOriginal": "Mostra originale",
   "nowPlayingHideTranslation": "Nascondi traduzione",
   "nowPlayingShowTranslation": "Mostra traduzione",
   "@nowPlayingNoLyrics": {

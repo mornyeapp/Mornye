@@ -7404,6 +7404,10 @@
   },
   "nowPlayingHidePronunciation": "Скрыть произношение",
   "nowPlayingShowPronunciation": "Показать произношение",
+  "lyricsRomanizedMainLine": "Латиница основной строкой",
+  "lyricsOriginalMainLine": "Оригинал основной строкой",
+  "nowPlayingHideOriginal": "Скрыть оригинал",
+  "nowPlayingShowOriginal": "Показать оригинал",
   "nowPlayingHideTranslation": "Скрыть перевод",
   "nowPlayingShowTranslation": "Показать перевод",
   "@nowPlayingNoLyrics": {

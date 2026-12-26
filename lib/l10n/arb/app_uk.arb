@@ -7470,6 +7470,10 @@
   },
   "nowPlayingHidePronunciation": "Приховати вимову",
   "nowPlayingShowPronunciation": "Показати вимову",
+  "lyricsRomanizedMainLine": "Романізація основним рядком",
+  "lyricsOriginalMainLine": "Оригінал основним рядком",
+  "nowPlayingHideOriginal": "Приховати оригінал",
+  "nowPlayingShowOriginal": "Показати оригінал",
   "nowPlayingHideTranslation": "Приховати переклад",
   "nowPlayingShowTranslation": "Показати переклад",
   "@nowPlayingNoLyrics": {

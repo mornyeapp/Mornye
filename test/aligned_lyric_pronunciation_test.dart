@@ -76,6 +76,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('words with spaces between them stay a space apart', (
+    tester,
+  ) async {
+    final line = LyricLine(
+      time: Duration.zero,
+      text: 'Ya do утра',
+      words: [_word('Ya ', 0), _word('do ', 500), _word('утра', 900, 1500)],
+      romanization: 'Я довольно utra',
+      romanizationWords: [
+        _word('Я ', 0),
+        _word('довольно ', 500),
+        _word('utra', 900, 1500),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: AlignedLyricPronunciation(
+            layout: _layout(line, width: 800)!,
+            visibility: 1,
+            primaryStyle: _primaryStyle,
+            pronunciationStyle: _pronunciationStyle,
+            textBuilder: (text, words, style) => Text(text, style: style),
+          ),
+        ),
+      ),
+    );
+    // Every glyph of the test font is as wide as its size.
+    final first = tester.getTopLeft(find.text('Ya')).dx;
+    final second = tester.getTopLeft(find.text('do')).dx;
+    final third = tester.getTopLeft(find.text('утра')).dx;
+    expect(second - first, 3 * _primaryStyle.fontSize!);
+    // A longer reading leaves the room by itself, with the usual small gap.
+    expect(third - second, 8 * _pronunciationStyle.fontSize! + 4);
+    expect(tester.takeException(), isNull);
+  });
+
   test('does not guess alignment without matching word timing', () {
     expect(_layout(_line(pronunciationOffset: 100)), isNull);
     expect(

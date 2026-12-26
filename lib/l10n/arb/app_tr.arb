@@ -7441,6 +7441,10 @@
   },
   "nowPlayingHidePronunciation": "Telaffuzu gizle",
   "nowPlayingShowPronunciation": "Telaffuzu göster",
+  "lyricsRomanizedMainLine": "Ana satırda romanizasyon",
+  "lyricsOriginalMainLine": "Ana satırda orijinal",
+  "nowPlayingHideOriginal": "Orijinali gizle",
+  "nowPlayingShowOriginal": "Orijinali göster",
   "nowPlayingHideTranslation": "Çeviriyi gizle",
   "nowPlayingShowTranslation": "Çeviriyi göster",
   "@nowPlayingNoLyrics": {

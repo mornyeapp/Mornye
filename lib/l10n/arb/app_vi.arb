@@ -7450,6 +7450,10 @@
   },
   "nowPlayingHidePronunciation": "Ẩn phiên âm",
   "nowPlayingShowPronunciation": "Hiện phiên âm",
+  "lyricsRomanizedMainLine": "Phiên âm Latinh làm dòng chính",
+  "lyricsOriginalMainLine": "Lời gốc làm dòng chính",
+  "nowPlayingHideOriginal": "Ẩn lời gốc",
+  "nowPlayingShowOriginal": "Hiện lời gốc",
   "nowPlayingHideTranslation": "Ẩn bản dịch",
   "nowPlayingShowTranslation": "Hiện bản dịch",
   "@nowPlayingNoLyrics": {

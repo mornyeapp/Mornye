@@ -7310,6 +7310,9 @@
   },
   "nowPlayingHidePronunciation": "隐藏发音",
   "nowPlayingShowPronunciation": "显示发音",
+  "lyricsOriginalMainLine": "原文作为主行",
+  "nowPlayingHideOriginal": "隐藏原文",
+  "nowPlayingShowOriginal": "显示原文",
   "nowPlayingHideTranslation": "隐藏翻译",
   "nowPlayingShowTranslation": "显示翻译",
   "@nowPlayingNoLyrics": {

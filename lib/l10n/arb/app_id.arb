@@ -9261,6 +9261,9 @@
   },
   "nowPlayingHidePronunciation": "Sembunyikan Pengucapan",
   "nowPlayingShowPronunciation": "Tampilkan Pengucapan",
+  "lyricsOriginalMainLine": "Teks asli sebagai baris utama",
+  "nowPlayingHideOriginal": "Sembunyikan Teks Asli",
+  "nowPlayingShowOriginal": "Tampilkan Teks Asli",
   "nowPlayingHideTranslation": "Sembunyikan Terjemahan",
   "nowPlayingShowTranslation": "Tampilkan Terjemahan",
   "@nowPlayingNoLyrics": {

@@ -484,17 +484,36 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     final translations = ref.read(lyricsTranslationProvider.notifier);
     final target = translations.targetFor(original);
     final inTarget = translations.inTargetLanguage(original);
+    final showsBoth = settings.playerShowPronunciation;
+    final romanizedMain = settings.lyricsRomanizedMainLine;
     final actions = <(String, String, IconData)>[
-      if (pronunciation)
+      if (pronunciation) ...[
+        // The line under the main one: the original while they are swapped.
         (
           'pronunciation',
-          settings.playerShowPronunciation
-              ? l10n.nowPlayingHidePronunciation
-              : l10n.nowPlayingShowPronunciation,
-          settings.playerShowPronunciation
-              ? Icons.voice_over_off_outlined
-              : Icons.record_voice_over_outlined,
+          romanizedMain
+              ? (showsBoth
+                    ? l10n.nowPlayingHideOriginal
+                    : l10n.nowPlayingShowOriginal)
+              : (showsBoth
+                    ? l10n.nowPlayingHidePronunciation
+                    : l10n.nowPlayingShowPronunciation),
+          romanizedMain
+              ? (showsBoth
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined)
+              : (showsBoth
+                    ? Icons.voice_over_off_outlined
+                    : Icons.record_voice_over_outlined),
         ),
+        (
+          'mainLine',
+          romanizedMain
+              ? l10n.lyricsOriginalMainLine
+              : l10n.lyricsRomanizedMainLine,
+          Icons.swap_vert_rounded,
+        ),
+      ],
       if (translation)
         (
           'translation',
@@ -602,6 +621,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
                 leading: AppIcon(icon, size: 20),
                 kind: switch (value) {
                   'pronunciation' ||
+                  'mainLine' ||
                   'translation' ||
                   'timing' ||
                   'choose' => MenuKind.value,
@@ -618,6 +638,12 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           notifier.setPlayerShowPronunciation(
             !settings.playerShowPronunciation,
           );
+        case 'mainLine':
+          // The original moves under the romanization, so that line shows.
+          if (!romanizedMain && !showsBoth) {
+            notifier.setPlayerShowPronunciation(true);
+          }
+          notifier.setLyricsRomanizedMainLine(!romanizedMain);
         case 'translation':
           notifier.setPlayerShowTranslation(!settings.playerShowTranslation);
         case 'cancelTranslation':
