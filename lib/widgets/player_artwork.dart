@@ -9,6 +9,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -56,6 +57,10 @@ class PlayerArtwork extends StatelessWidget {
   static const _fullBleedHeight = 0.66;
   static const _transitionCacheMax = 2048;
 
+  /// Also the largest size covers are stored at: a larger decode reads the
+  /// original, often of 3000 pixels, for a barely sharper picture.
+  static const _transitionCacheMaxBelowHigh = 1280;
+
   /// Share one full-size decode while artwork moves between player panels.
   /// A full-bleed cover is scaled to its box's height and cropped at the
   /// sides, so the decode must cover that height, not only the width.
@@ -67,7 +72,9 @@ class PlayerArtwork extends StatelessWidget {
     );
     return (side * MediaQuery.devicePixelRatioOf(context)).round().clamp(
       1,
-      _transitionCacheMax,
+      MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)
+          ? _transitionCacheMax
+          : _transitionCacheMaxBelowHigh,
     );
   }
 
@@ -79,6 +86,24 @@ class PlayerArtwork extends StatelessWidget {
       color: colorScheme.onSurfaceVariant,
     ),
   );
+
+  /// The mini player's own small decode of [uri], where it is at hand, to
+  /// show until a large cover is decoded. Never fetched for this.
+  Widget? _small(String? uri) {
+    final width = cacheWidth;
+    if (width == null || width <= miniCacheWidth) return null;
+    final small = coverImageProvider(uri, cacheWidth: miniCacheWidth);
+    // The key of a cover in memory is known at once.
+    Object? key;
+    unawaited(
+      small
+          ?.obtainKey(ImageConfiguration.empty)
+          .then<void>((value) => key = value),
+    );
+    final cache = PaintingBinding.instance.imageCache;
+    if (key == null || !cache.containsKey(key!)) return null;
+    return Image(image: small!, fit: BoxFit.cover);
+  }
 
   /// What shows when the cover cannot load: the artwork inside [songFile]
   /// when there is one, otherwise the placeholder.
@@ -147,7 +172,7 @@ class PlayerArtwork extends StatelessWidget {
         fadeInDuration: Duration.zero,
         fadeOutDuration: const Duration(milliseconds: 0),
         useOldImageOnUrlChange: true,
-        placeholder: (_, _) => placeholder,
+        placeholder: (_, _) => _small(uri) ?? placeholder,
         errorWidget: (_, _, _) => _unavailable(placeholder),
       );
     }
@@ -161,6 +186,12 @@ class PlayerArtwork extends StatelessWidget {
       image: image,
       fit: BoxFit.cover,
       gaplessPlayback: true,
+      // The previous cover stays over it where there is one.
+      frameBuilder: (_, child, frame, synchronous) {
+        final small = frame == null && !synchronous ? _small(uri) : null;
+        if (small == null) return child;
+        return Stack(fit: StackFit.passthrough, children: [small, child]);
+      },
       errorBuilder: (_, _, _) => _unavailable(placeholder),
     );
   }
@@ -183,7 +214,7 @@ class PlayerArtwork extends StatelessWidget {
       fit: BoxFit.cover,
       gaplessPlayback: true,
       frameBuilder: (_, child, frame, synchronous) {
-        if (frame == null && !synchronous) return placeholder;
+        if (frame == null && !synchronous) return _small(uri) ?? placeholder;
         onShown();
         return child;
       },

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
@@ -69,21 +70,92 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a large cover waits behind the small one already decoded', (
+    tester,
+  ) async {
+    final path = await tester.runAsync(() async {
+      final folder = await Directory.systemTemp.createTemp('player-cover-');
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
+      final image = await recorder.endRecording().toImage(400, 400);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      final file = File('${folder.path}/cover.png');
+      await file.writeAsBytes(bytes!.buffer.asUint8List());
+      return file.path;
+    });
+    addTearDown(() => File(path!).parent.delete(recursive: true));
+    addTearDown(PaintingBinding.instance.imageCache.clear);
+    Widget cover({int? width, AppMotionSpec? crossfade}) => MediaQuery(
+      data: const MediaQueryData(),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: PlayerArtwork(
+          artUri: path,
+          colorScheme: const ColorScheme.light(),
+          cacheWidth: width,
+          crossfade: crossfade,
+        ),
+      ),
+    );
+    const fade = AppMotionSpec(Duration(milliseconds: 200), Curves.linear);
+
+    // Nothing at hand: the note, and no decode of a second size.
+    await tester.pumpWidget(cover(width: 300));
+    expect(find.byType(Image), findsOneWidget);
+    await tester.pumpWidget(cover(width: 300, crossfade: fade));
+    expect(find.byType(AppIcon), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+
+    await tester.runAsync(() async {
+      await precacheImage(
+        ResizeImage(
+          FileImage(File(path!)),
+          width: PlayerArtwork.miniCacheWidth,
+        ),
+        tester.element(find.byType(SizedBox)),
+      );
+    });
+    for (final crossfade in [null, fade]) {
+      await tester.pumpWidget(cover(width: 300, crossfade: crossfade));
+      expect(find.byType(AppIcon), findsNothing);
+      expect(
+        tester.widgetList<RawImage>(find.byType(RawImage)).first.image?.width,
+        PlayerArtwork.miniCacheWidth,
+      );
+      await tester.pumpWidget(const SizedBox());
+      PaintingBinding.instance.imageCache.evict(
+        await ResizeImage(
+          FileImage(File(path!)),
+          width: 300,
+        ).obtainKey(ImageConfiguration.empty),
+      );
+    }
+  });
+
   Future<List<int>> transitionWidths(
     WidgetTester tester,
     List<Size> sizes,
-    double devicePixelRatio,
-  ) async {
+    double devicePixelRatio, {
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
+  }) async {
     final widths = <int>[];
     for (final size in sizes) {
       await tester.pumpWidget(
         MediaQuery(
           data: MediaQueryData(size: size, devicePixelRatio: devicePixelRatio),
-          child: Builder(
-            builder: (context) {
-              widths.add(PlayerArtwork.transitionCacheWidth(context));
-              return const SizedBox.shrink();
-            },
+          child: MaterialMotionScope(
+            tier: tier,
+            child: Builder(
+              builder: (context) {
+                widths.add(PlayerArtwork.transitionCacheWidth(context));
+                return const SizedBox.shrink();
+              },
+            ),
           ),
         ),
       );
@@ -121,6 +193,14 @@ void main() {
   testWidgets('the artwork decode stops at 2048 pixels', (tester) async {
     final widths = await transitionWidths(tester, [const Size(400, 1000)], 4);
     expect(widths.single, 2048);
+    // A smaller budget stays at the largest size covers are stored at.
+    final small = await transitionWidths(
+      tester,
+      [const Size(400, 1000)],
+      4,
+      tier: MaterialMotionTier.mid,
+    );
+    expect(small.single, 1280);
   });
 
   testWidgets(

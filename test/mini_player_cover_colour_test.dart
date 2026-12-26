@@ -139,22 +139,34 @@ void main() {
         _player(Stream.value(item), mornye: false, coverStyle: coverStyle),
       );
       final key = await _fullCoverKey(tester, item);
-      for (
-        var i = 0;
-        i < 100 &&
-            (!cache.statusForKey(miniKey).keepAlive ||
-                (coverStyle == 'fullscreen' &&
-                    !cache.statusForKey(key).keepAlive));
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 5)),
-        );
-        await tester.pump();
+      Future<void> decoded() async {
+        for (
+          var i = 0;
+          i < 100 &&
+              (!cache.statusForKey(miniKey).keepAlive ||
+                  (coverStyle == 'fullscreen' &&
+                      !cache.statusForKey(key).keepAlive));
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+          await tester.pump();
+        }
       }
+
+      await decoded();
       expect(cache.statusForKey(miniKey).keepAlive, isTrue);
       expect(cache.statusForKey(key).keepAlive, coverStyle == 'fullscreen');
       if (coverStyle == 'fullscreen') {
+        // Pushed out by other covers, it is back once a finger comes down.
+        cache.evict(key);
+        final touch = await tester.startGesture(
+          tester.getCenter(find.byType(MiniPlayer)),
+        );
+        await decoded();
+        expect(cache.statusForKey(key).keepAlive, isTrue);
+        await touch.cancel();
         await tester.pumpWidget(
           MaterialApp(
             home: MaterialPlayerBackdrop(

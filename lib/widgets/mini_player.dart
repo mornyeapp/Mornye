@@ -112,7 +112,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   @override
   void initState() {
     super.initState();
-    RasterSnapshots.readiness.addListener(_warmCurrentArtwork);
+    RasterSnapshots.readiness.addListener(_warmAgain);
     ref.listenManual(
       currentMediaItemProvider.select((item) => item.value?.artUri),
       (_, _) => _warmCurrentArtwork(),
@@ -125,7 +125,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
 
   @override
   void dispose() {
-    RasterSnapshots.readiness.removeListener(_warmCurrentArtwork);
+    RasterSnapshots.readiness.removeListener(_warmAgain);
     super.dispose();
   }
 
@@ -133,6 +133,13 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _warmCurrentArtwork(includeMini: false);
+  }
+
+  // Leaving the app or many other covers can push the decode out of the
+  // cache. Asking again costs nothing while it is still there.
+  void _warmAgain() {
+    _warmedTransition = null;
+    _warmCurrentArtwork();
   }
 
   // Playback can advance many tracks with the screen off. Only prepare the
@@ -193,13 +200,16 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   Widget build(BuildContext context) {
     if (!ref.watch(playerUiEnabledProvider)) return const SizedBox.shrink();
     final floating = widget.floating && !context.isMornye;
-    final body = _MiniPlayerBody(
-      compact: widget.compact,
-      bottomPadding: widget.bottomPadding,
-      onGlassLiftChanged: widget.onGlassLiftChanged,
-      floating: floating,
-      beside: floating ? widget.beside : null,
-      showNext: widget.showNext,
+    final body = Listener(
+      onPointerDown: (_) => _warmAgain(),
+      child: _MiniPlayerBody(
+        compact: widget.compact,
+        bottomPadding: widget.bottomPadding,
+        onGlassLiftChanged: widget.onGlassLiftChanged,
+        floating: floating,
+        beside: floating ? widget.beside : null,
+        showNext: widget.showNext,
+      ),
     );
     // The floating card keeps the calm app scheme.
     if (context.isMornye || floating) return body;
