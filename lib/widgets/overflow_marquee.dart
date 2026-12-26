@@ -76,6 +76,12 @@ class _OverflowMarqueeState extends State<OverflowMarquee>
   @override
   void didUpdateWidget(OverflowMarquee oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.resetKey != oldWidget.resetKey) {
+      // The next line starts at its beginning and alone; the measuring after
+      // this frame says whether it needs its second copy.
+      if (!widget.revealOverflowOnly) _looping = false;
+      if (_scroll.hasClients && _scroll.offset != 0) _scroll.jumpTo(0);
+    }
     if (widget.resetKey != oldWidget.resetKey ||
         widget.maxCycles != oldWidget.maxCycles ||
         widget.revealOverflowOnly != oldWidget.revealOverflowOnly) {
