@@ -449,8 +449,10 @@ class _Add extends StatelessWidget {
           ),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
+            // Without keys the one that leaves is dropped at once.
             child: busy
                 ? Padding(
+                    key: const ValueKey('busy'),
                     padding: const EdgeInsets.all(10),
                     child: CircularProgressIndicator(
                       strokeWidth: 2.8,
@@ -458,7 +460,12 @@ class _Add extends StatelessWidget {
                       color: scheme.primary,
                     ),
                   )
-                : Icon(icon, size: 22, color: scheme.onSecondaryContainer),
+                : Icon(
+                    icon,
+                    key: ValueKey(icon),
+                    size: 22,
+                    color: scheme.onSecondaryContainer,
+                  ),
           ),
         ],
       ),

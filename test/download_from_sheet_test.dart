@@ -367,6 +367,28 @@ void main() {
     expect(picked, [('full', 'asleep')]);
   });
 
+  testWidgets('the plus fades out as the ring comes', (tester) async {
+    final (repo, _) = await page(
+      tester,
+      copies: const [],
+      repo: _repo.copyWith(
+        extensions: [
+          shelfOffer('Harbour', ['download']),
+        ],
+      ),
+    );
+    await open(tester);
+    expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+    repo.put(repo.initial.copyWith(busyIds: {'harbour'}));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byIcon(Icons.add_rounded), findsNothing);
+  });
+
   testWidgets('an extension that cannot be added says why', (tester) async {
     final (repo, _) = await page(
       tester,
