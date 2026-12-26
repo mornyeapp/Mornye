@@ -776,25 +776,27 @@ class _SongWordsSectionState extends State<SongWordsSection> {
               'words',
               KeyedSubtree(
                 key: _card,
-                child: lyrics == null
-                    ? Material(color: fill, shape: FactTile.shape, child: card)
-                    : Semantics(
-                        button: true,
-                        label: l10n.trackLyrics,
-                        expanded: widget.onOpen == null ? _open : null,
-                        excludeSemantics: !_open,
-                        onTap: _tap,
-                        child: Material(
-                          color: fill,
-                          shape: FactTile.shape,
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: _tap,
-                            excludeFromSemantics: true,
-                            child: card,
-                          ),
-                        ),
-                      ),
+                // The same card with and without words, or it would vanish and
+                // grow in again when they arrive.
+                child: Semantics(
+                  button: lyrics == null ? null : true,
+                  label: lyrics == null ? null : l10n.trackLyrics,
+                  expanded: lyrics != null && widget.onOpen == null
+                      ? _open
+                      : null,
+                  excludeSemantics: lyrics != null && !_open,
+                  onTap: lyrics == null ? null : _tap,
+                  child: Material(
+                    color: fill,
+                    shape: FactTile.shape,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: lyrics == null ? null : _tap,
+                      excludeFromSemantics: true,
+                      child: card,
+                    ),
+                  ),
+                ),
               ),
               wide: true,
               resizesItself: true,
