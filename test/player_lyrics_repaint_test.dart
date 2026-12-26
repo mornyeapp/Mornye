@@ -738,6 +738,65 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a rebuild with an older position leaves the sweep alone', (
+    tester,
+  ) async {
+    final playback = StreamController<PlaybackState>.broadcast();
+    final preview = ValueNotifier<Duration?>(null);
+    final held = ValueNotifier(const Duration(seconds: 2));
+    addTearDown(playback.close);
+    addTearDown(preview.dispose);
+    addTearDown(held.dispose);
+    final theme = ThemeData.dark();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackStateProvider.overrideWith((ref) => playback.stream),
+        ],
+        child: MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: held,
+              builder: (_, position, _) => WordTimedLyricLine(
+                line: _lyrics.lines.single,
+                initialPosition: position,
+                seekPreview: preview,
+                style: theme.textTheme.titleLarge!,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    playback.add(
+      PlaybackState(
+        playing: true,
+        processingState: AudioProcessingState.ready,
+        updatePosition: const Duration(seconds: 2),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    held.value = const Duration(milliseconds: 1500);
+    await tester.pump();
+    int position() {
+      final painter = tester.widget<CustomPaint>(_paint).painter!;
+      // ignore: avoid_dynamic_calls
+      return ((painter as dynamic).currentPosition() as Duration)
+          .inMicroseconds;
+    }
+
+    final before = position();
+    final elapsed = Stopwatch()..start();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    // Taken for a report, it would run the sweep a quarter slower.
+    expect(position() - before, closeTo(elapsed.elapsedMicroseconds, 20000));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Material keeps the word sweep on tiers without lift', (
     tester,
   ) async {

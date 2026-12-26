@@ -215,22 +215,17 @@ class _WordHighlightedLyricLineState
       widget.seekPreview.addListener(_previewChanged);
       _previewChanged();
     }
-    if (oldWidget.line != widget.line) {
-      _anchorAt(widget.initialPosition);
-    } else if (oldWidget.initialPosition != widget.initialPosition &&
-        widget.seekPreview.value == null) {
-      // A parent rebuilding passes the position again, like a playback
-      // report.
-      _follow(widget.initialPosition);
-    }
+    // The sweep hears every report itself. A parent rebuilt for another
+    // reason still holds an older position, which must not count as one.
+    if (oldWidget.line != widget.line) _anchorAt(widget.initialPosition);
     final before = oldWidget.supplementVisibility;
     final after = widget.supplementVisibility;
     final timingChanged =
         oldWidget.line != widget.line ||
         (before.dx > 0) != (after.dx > 0) ||
         (before.dy > 0) != (after.dy > 0);
-    if (timingChanged) _updateVisualEnd();
-    if (timingChanged || oldWidget.initialPosition != widget.initialPosition) {
+    if (timingChanged) {
+      _updateVisualEnd();
       _syncAnimationClock();
     }
     if (oldWidget.animate != widget.animate) {
