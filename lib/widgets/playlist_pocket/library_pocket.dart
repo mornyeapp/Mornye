@@ -116,7 +116,13 @@ class LibraryPocket extends StatefulWidget {
 
 class _LibraryPocketState extends State<LibraryPocket> {
   late final _motion = PocketMotion(widget.songs);
-  late bool _seen = widget.songs.isNotEmpty;
+  late bool _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    _seen = widget.songs.isNotEmpty;
+  }
 
   @override
   void didUpdateWidget(LibraryPocket oldWidget) {
@@ -125,8 +131,11 @@ class _LibraryPocketState extends State<LibraryPocket> {
       final had = oldWidget.songs.map((song) => song.id).toSet();
       _motion.follow(widget.songs);
       if (!_seen) {
-        // The first songs to arrive were there all along.
-        _motion.settle();
+        // The first songs were there all along: they stand up out of the
+        // pocket, which does not jump as it does for a new one.
+        _motion
+          ..settle()
+          ..rise();
       } else if (widget.songs.any((song) => !had.contains(song.id))) {
         _motion.jump();
       }

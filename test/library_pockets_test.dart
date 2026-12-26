@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/queue_tab.dart';
@@ -196,6 +197,43 @@ void main() {
     await finger.up();
     await pumpFrames(tester);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the first songs stand up out of a pocket that was empty', (
+    tester,
+  ) async {
+    final songs = ValueNotifier(<Track>[]);
+    addTearDown(songs.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: pocketOverrides(playlists),
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: Center(
+            child: SizedBox.square(
+              dimension: 120,
+              child: ValueListenableBuilder(
+                valueListenable: songs,
+                builder: (_, songs, _) => LibraryPocket(
+                  name: 'playlist',
+                  songs: songs,
+                  front: const ColoredBox(color: Color(0xFF3060C0)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final front = tester.getRect(find.byType(LibraryPocket)).top;
+    double over() =>
+        front - tester.getRect(find.byType(PocketSongCover).first).top;
+    songs.value = [pocketSong(1), pocketSong(2)];
+    await tester.pump();
+    expect(over(), lessThanOrEqualTo(1));
+    await tester.pumpAndSettle();
+    expect(over(), greaterThan(15));
   });
 
   testWidgets('a pocket that has come to its place lets its covers up', (
