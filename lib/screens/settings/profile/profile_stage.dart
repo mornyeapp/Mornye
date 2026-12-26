@@ -107,8 +107,14 @@ class ProfileStage extends StatelessWidget {
             order: 1,
             child: ValueListenableBuilder(
               valueListenable: motion.sight,
-              builder: (context, sight, _) =>
-                  _Headline(plan: plan, line: lineOf(_sightOf(sight))),
+              builder: (context, sight, _) {
+                final line = lineOf(_sightOf(sight));
+                return ProfileArrival(
+                  child: line == null
+                      ? null
+                      : _Headline(plan: plan, line: line),
+                );
+              },
             ),
           ),
         ),
@@ -124,7 +130,7 @@ class ProfileStage extends StatelessWidget {
               child: Center(child: action),
             ),
           )
-        else if (!figures.isEmpty)
+        else
           Positioned(
             left: left,
             width: plan.width,
@@ -134,15 +140,19 @@ class ProfileStage extends StatelessWidget {
               opening: opening,
               edited: motion.edited,
               order: 2,
-              child: _Faces(
-                plan: plan,
-                faces: figures.faces,
-                shown: motion.face,
-                onShow: (face) {
-                  if (!motion.browsing) return;
-                  HapticFeedback.selectionClick();
-                  motion.look((ring) => ring.show(face));
-                },
+              child: ProfileArrival(
+                child: figures.isEmpty
+                    ? null
+                    : _Faces(
+                        plan: plan,
+                        faces: figures.faces,
+                        shown: motion.face,
+                        onShow: (face) {
+                          if (!motion.browsing) return;
+                          HapticFeedback.selectionClick();
+                          motion.look((ring) => ring.show(face));
+                        },
+                      ),
               ),
             ),
           ),
@@ -396,12 +406,10 @@ class _Headline extends StatelessWidget {
   const _Headline({required this.plan, required this.line});
 
   final ProfilePlan plan;
-  final ProfileLine? line;
+  final ProfileLine line;
 
   @override
   Widget build(BuildContext context) {
-    final line = this.line;
-    if (line == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final motion = ProfileMotion.fade(context);

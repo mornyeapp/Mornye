@@ -71,39 +71,96 @@ class ProfileWays extends ConsumerWidget {
     final library = _LibraryWay(motion: motion);
     if (!player) return library;
     final statistics = _StatisticsWay(motion: motion, months: months);
-    final periods = months.isEmpty
-        ? const <ListeningRewindPeriod>[]
-        : ref.watch(listeningRewindPeriodsProvider).value ?? const [];
-    final rewind = periods.isEmpty
+    final stories = months.isEmpty
         ? null
-        : _RewindWay(motion: motion, period: periods.last);
-    if (wide) {
-      return Row(
-        children: [
-          Expanded(flex: 2, child: library),
-          const SizedBox(width: _gap),
-          Expanded(flex: rewind == null ? 2 : 1, child: statistics),
-          if (rewind != null) ...[
-            const SizedBox(width: _gap),
-            Expanded(child: rewind),
-          ],
-        ],
-      );
-    }
+        : ref.watch(listeningRewindPeriodsProvider);
+    final period = stories?.value?.lastOrNull;
+    // The periods are read once the page is up; whoever has listened almost
+    // always has one, so its room is there before it.
+    final rewind = _ShareOfRow(
+      room: period != null || (stories?.isLoading ?? false),
+      gap: _gap,
+      columns: wide ? 4 : 2,
+      before: [
+        if (wide) (columns: 2, child: library),
+        (columns: 1, child: statistics),
+      ],
+      child: ProfileArrival(
+        child: period == null
+            ? null
+            : _RewindWay(motion: motion, period: period),
+      ),
+    );
+    if (wide) return rewind;
     return Column(
       children: [
         library,
         const SizedBox(height: _gap),
-        Row(
-          children: [
-            Expanded(child: statistics),
-            if (rewind != null) ...[
-              const SizedBox(width: _gap),
-              Expanded(child: rewind),
-            ],
-          ],
-        ),
+        rewind,
       ],
+    );
+  }
+}
+
+/// A row that gives [child] its last column while there is [room] for it;
+/// the one before it takes the column otherwise.
+class _ShareOfRow extends StatelessWidget {
+  const _ShareOfRow({
+    required this.room,
+    required this.gap,
+    required this.columns,
+    required this.before,
+    required this.child,
+  });
+
+  final bool room;
+  final double gap;
+  final int columns;
+  final List<({int columns, Widget child})> before;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = ProfileMotion.shift(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final column = (width - gap * before.length) / columns;
+        return TweenAnimationBuilder<double>(
+          tween: Tween(end: room ? 1 : 0),
+          duration: motion.duration,
+          curve: motion.curve,
+          child: SizedBox(
+            width: gap + column,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(start: gap),
+              child: child,
+            ),
+          ),
+          builder: (context, value, child) {
+            final share = value.clamp(0.0, 1.0);
+            return Row(
+              children: [
+                for (final (:columns, :child) in before.take(
+                  before.length - 1,
+                )) ...[
+                  SizedBox(width: column * columns, child: child),
+                  SizedBox(width: gap),
+                ],
+                Expanded(child: before.last.child),
+                ClipRect(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: share,
+                    heightFactor: 1,
+                    child: child,
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

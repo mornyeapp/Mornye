@@ -31,11 +31,13 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/hires_report_view.dart' show HiResSongColors;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/tv_navigation.dart' show TvTapTarget;
 
 part 'profile_sections.dart';
@@ -82,58 +84,67 @@ class ProfileSettingsPage extends ConsumerWidget {
                       : const [],
                 ),
                 const _NowPlaying(),
-                if (!player)
-                  const SizedBox.shrink()
-                else if (!recording)
-                  SettingsInfoCard(
-                    message: l10n.profileListeningOff,
-                    icon: Icons.insights_outlined,
-                  )
-                else if (data == null)
-                  overview!.hasError
-                      ? SettingsInfoCard(message: l10n.listeningStatsLoadError)
-                      : const Padding(
-                          padding: EdgeInsets.all(32),
-                          child: Center(child: AppLoadingIndicator()),
-                        )
-                else if (!heard)
-                  SettingsInfoCard(
-                    message: l10n.listeningStatsEmpty,
-                    icon: Icons.insights_outlined,
-                  )
-                else
-                  ..._listening(context, ref, data),
-                SettingsSectionHeader(title: l10n.profileCollection),
-                const _Collection(),
-                if (player) const SizedBox(height: 16),
-                if (player)
-                  SettingsGroup(
-                    children: [
-                      SettingsItem(
-                        icon: Icons.insights_outlined,
-                        title: l10n.listeningStats,
-                        onTap: () => Navigator.of(context).push(
-                          slidePageRoute<void>(
-                            page: const ListeningStatisticsScreen(),
-                          ),
-                        ),
-                        showDivider: heard,
-                      ),
-                      if (heard)
-                        SettingsItem(
-                          icon: Icons.ios_share,
-                          title: l10n.profileShare,
-                          onTap: () => openProfileShare(
-                            context,
-                            profile: profile,
-                            overview: data,
-                            rhythm: ref.read(profileRhythmProvider).value,
-                          ),
-                          showDivider: false,
-                        ),
-                    ],
-                  ),
               ],
+            ),
+            LoadedSliverFadeIn(
+              loading: recording && data == null && !overview!.hasError,
+              sliver: SliverList.list(
+                children: [
+                  if (!player)
+                    const SizedBox.shrink()
+                  else if (!recording)
+                    SettingsInfoCard(
+                      message: l10n.profileListeningOff,
+                      icon: Icons.insights_outlined,
+                    )
+                  else if (data == null)
+                    overview!.hasError
+                        ? SettingsInfoCard(
+                            message: l10n.listeningStatsLoadError,
+                          )
+                        : const Padding(
+                            padding: EdgeInsets.all(32),
+                            child: Center(child: AppLoadingIndicator()),
+                          )
+                  else if (!heard)
+                    SettingsInfoCard(
+                      message: l10n.listeningStatsEmpty,
+                      icon: Icons.insights_outlined,
+                    )
+                  else
+                    ..._listening(context, ref, data),
+                  SettingsSectionHeader(title: l10n.profileCollection),
+                  const _Collection(),
+                  if (player) const SizedBox(height: 16),
+                  if (player)
+                    SettingsGroup(
+                      children: [
+                        SettingsItem(
+                          icon: Icons.insights_outlined,
+                          title: l10n.listeningStats,
+                          onTap: () => Navigator.of(context).push(
+                            slidePageRoute<void>(
+                              page: const ListeningStatisticsScreen(),
+                            ),
+                          ),
+                          showDivider: heard,
+                        ),
+                        if (heard)
+                          SettingsItem(
+                            icon: Icons.ios_share,
+                            title: l10n.profileShare,
+                            onTap: () => openProfileShare(
+                              context,
+                              profile: profile,
+                              overview: data,
+                              rhythm: ref.read(profileRhythmProvider).value,
+                            ),
+                            showDivider: false,
+                          ),
+                      ],
+                    ),
+                ],
+              ),
             ),
             const NavBarSliverSpacer(),
           ],
@@ -361,44 +372,63 @@ class _Header extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            if (type != null) ...[
-              const SizedBox(height: 4),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(
-                    profileTraitIcon(traits.first.trait),
-                    size: 16,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      type,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.primary,
+            // What was heard is read while the page is already up.
+            SettingsRevealSlot(
+              child: type == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AppIcon(
+                            profileTraitIcon(traits.first.trait),
+                            size: 16,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              type,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
-            if (taste != null) ...[
-              const SizedBox(height: 4),
-              Text(taste, textAlign: TextAlign.center, style: muted),
-            ],
-            if (since != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                l10n.profileListeningSince(
-                  DateFormat.yMMMM(_locale(context)).format(since),
-                ),
-                textAlign: TextAlign.center,
-                style: muted,
-              ),
-            ],
+            ),
+            SettingsRevealSlot(
+              child: taste == null && since == null
+                  ? null
+                  : Column(
+                      // The slot starts at the side; the lines are centered.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (taste != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            taste,
+                            textAlign: TextAlign.center,
+                            style: muted,
+                          ),
+                        ],
+                        if (since != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            l10n.profileListeningSince(
+                              DateFormat.yMMMM(_locale(context)).format(since),
+                            ),
+                            textAlign: TextAlign.center,
+                            style: muted,
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
             const SizedBox(height: 16),
             AppActionButton(
               onPressed: () => Navigator.of(context).push(

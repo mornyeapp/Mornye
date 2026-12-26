@@ -856,24 +856,27 @@ class _Bar extends StatelessWidget {
           ),
         ),
         const Spacer(),
-        if (onShare case final onShare?)
-          IgnorePointer(
-            ignoring: editing,
-            child: ExcludeSemantics(
-              excluding: editing,
-              child: AnimatedOpacity(
-                opacity: editing ? 0 : 1,
-                duration: motion.duration,
-                curve: motion.curve,
-                child: AppIconButton.filledTonal(
-                  tooltip: l10n.profileShare,
-                  icon: const AppIcon(Icons.ios_share),
-                  style: style,
-                  onPressed: editing ? null : onShare,
-                ),
+        IgnorePointer(
+          ignoring: editing,
+          child: ExcludeSemantics(
+            excluding: editing,
+            child: AnimatedOpacity(
+              opacity: editing ? 0 : 1,
+              duration: motion.duration,
+              curve: motion.curve,
+              child: ProfileArrival(
+                child: onShare == null
+                    ? null
+                    : AppIconButton.filledTonal(
+                        tooltip: l10n.profileShare,
+                        icon: const AppIcon(Icons.ios_share),
+                        style: style,
+                        onPressed: editing ? null : onShare,
+                      ),
               ),
             ),
           ),
+        ),
         AppIconButton.filledTonal(
           // A held Save must not turn into a tap on Edit after Cancel.
           key: ValueKey(editing),

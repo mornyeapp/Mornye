@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
@@ -33,6 +34,7 @@ import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/counting_list.dart';
@@ -190,6 +192,7 @@ Future<_Profile> _open(
   MaterialMotionTier tier = MaterialMotionTier.flagship,
   int settleMs = 2500,
   UserProfile stored = const UserProfile(name: 'Example Name'),
+  Future<List<ListeningRewindPeriod>>? periods,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;
@@ -210,7 +213,7 @@ Future<_Profile> _open(
           (ref) async => heard ? _rhythm : const ProfileRhythm(),
         ),
         listeningRewindPeriodsProvider.overrideWith(
-          (ref) async => [ListeningRewindPeriod.year],
+          (ref) async => await periods ?? [ListeningRewindPeriod.year],
         ),
         libraryCountsProvider.overrideWith(
           (ref, request) async => const QueueLibraryCounts(
@@ -1440,6 +1443,36 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the Rewind has its room before it is read', (tester) async {
+    final periods = Completer<List<ListeningRewindPeriod>>();
+    await _open(tester, size: const Size(1280, 1400), periods: periods.future);
+    double statistics() => tester
+        .getSize(
+          find.ancestor(
+            of: find.text('Listening statistics'),
+            matching: find.byType(ExpressivePressable),
+          ),
+        )
+        .width;
+    final before = statistics();
+    expect(find.text('Rewind'), findsNothing);
+    periods.complete([ListeningRewindPeriod.year]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(statistics(), before);
+    // It comes in with a fade.
+    final fade = find.ancestor(
+      of: find.text('Rewind'),
+      matching: find.byType(FadeTransition),
+    );
+    expect(
+      tester.widget<FadeTransition>(fade.first).opacity.value,
+      lessThan(1),
+    );
+    await _run(tester, 600);
+    expect(statistics(), before);
+  });
 
   testWidgets('a turned tablet starts with the ring', (tester) async {
     await _open(tester, size: const Size(1280, 800));

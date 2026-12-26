@@ -30,6 +30,28 @@ typedef RingSight = ({ProfileFace? face, int slice});
 /// the first two drift while they are.
 enum ProfilePart { goals, artists, songs, ways }
 
+/// Fades [child] in where it stands once it is known, and out again. What is
+/// there from the start comes with the page.
+class ProfileArrival extends StatelessWidget {
+  const ProfileArrival({super.key, required this.child});
+
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: ProfileMotion.fade(context).duration,
+    layoutBuilder: (current, previous) => Stack(
+      alignment: Alignment.topCenter,
+      fit: StackFit.passthrough,
+      children: [...previous, ?current],
+    ),
+    child: KeyedSubtree(
+      key: ValueKey(child != null),
+      child: child ?? const SizedBox.shrink(),
+    ),
+  );
+}
+
 /// The one clock of the profile: it draws every frame while something moves,
 /// calmly while the ring, the water and the covers only drift, and not at all
 /// once nobody has touched the page for a while.
