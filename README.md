@@ -533,6 +533,13 @@ or either value differs, do not install the APK.
 
 The hashes in `SHA256SUMS.txt` verify individual files and change with each build.
 
+### macOS keychain prompt
+
+Local and ad-hoc signed macOS builds change their code-signature hash on every
+build, so macOS may prompt for your login keychain password to access
+`flutter_secure_storage_service` on launch. Enter your macOS login password and
+click **Always Allow** to stop the prompt for that build.
+
 ---
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/sections/section-disclaimer-dark.svg"><img src="assets/readme/sections/section-disclaimer-light.svg" height="32" align="top" alt=""></picture> Disclaimer
