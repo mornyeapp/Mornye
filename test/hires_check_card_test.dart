@@ -127,10 +127,10 @@ void main() {
         expect(tester.getSize(button).width, greaterThan(300));
         expect(tester.getCenter(button).dx, closeTo(195, 1));
         expect(find.byType(M3ECard), mornye ? findsNothing : findsOneWidget);
-        // A Material card grows to its report rather than jumping.
+        // The card grows to its report rather than jumping.
         expect(
           find.ancestor(of: button, matching: find.byType(AnimatedSize)),
-          mornye ? findsNothing : findsOneWidget,
+          findsOneWidget,
         );
 
         await tester.tap(find.text('Check'));

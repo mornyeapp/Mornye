@@ -139,6 +139,8 @@ class _SongSoundSectionState extends State<SongSoundSection> {
           filePath: widget.facts.path,
           codecHint: widget.facts.codecHint,
           exportName: widget.facts.exportName,
+          data: widget.check.data,
+          image: widget.check.image,
         ),
       ],
     ),

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('plugins.flutter.io/path_provider');
+  const ffmpeg = MethodChannel('flutter.arthenica.com/ffmpeg_kit_event');
   late Directory root;
 
   setUp(() async {
@@ -22,10 +24,16 @@ void main() {
       channel,
       (_) async => '${root.path}/support',
     );
+    // A kept result without its picture has it drawn again.
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      ffmpeg,
+      (_) async => null,
+    );
   });
 
   tearDown(() async {
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(ffmpeg, null);
     await root.delete(recursive: true);
   });
 
@@ -85,6 +93,35 @@ void main() {
     expect(find.text('24-bit'), findsOneWidget);
   });
 
+  testWidgets('a result the page has is shown at once', (tester) async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawPaint(ui.Paint());
+    final image = recorder.endRecording().toImageSync(8, 4);
+    addTearDown(image.dispose);
+    final path = '${root.path}/song.flac';
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AudioAnalysisCard(
+                filePath: path,
+                data: data(path, bits: 24),
+                image: image,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Codec: '), findsOneWidget);
+    expect(find.text('-120 dBFS'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    expect(image.debugDisposed, isFalse);
+  });
+
   for (final mornye in [false, true]) {
     for (final phone in [true, false]) {
       testWidgets('the ${mornye ? 'Mornye' : 'Material'} entry box on '
@@ -105,14 +142,14 @@ void main() {
             ),
           ),
         );
+        // It is there before the kept results were looked through, and eases
+        // to whatever comes next.
         final title = find.text('Audio Quality Analysis');
-        for (var i = 0; i < 50 && title.evaluate().isEmpty; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump();
-        }
         expect(title, findsOneWidget);
+        expect(
+          find.ancestor(of: title, matching: find.byType(AnimatedSize)),
+          findsOneWidget,
+        );
         final shape =
             tester.widget<AppContentCard>(find.byType(AppContentCard)).shape
                 as RoundedRectangleBorder;
