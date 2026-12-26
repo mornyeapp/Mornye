@@ -88,6 +88,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     this.initialOpenVelocity = 0,
     this.miniPlayerHeader,
     this.openingCover,
+    this.dragPage,
     this.miniPlayerCard,
     this.miniPlayerTitle,
   }) : super(
@@ -136,6 +137,12 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   // The flight changes the clip and bounds, not the image. Let the cover
   // follow its own dependencies just like the handover header.
   late final _risingCover = Builder(builder: openingCover!);
+
+  /// The page a Mornye drag up drew, where no cover rises: it fades over
+  /// the player's own once let go, so the cover never leaves the screen.
+  final Widget? dragPage;
+  bool get _fadesDragPage =>
+      dragPage != null && _openLinear && _openFrom != null;
 
   /// The Material phone's floating card: the surface starts and ends in its
   /// corner and fill, and the flying cover lands in its cover's corner. Asked
@@ -1384,6 +1391,27 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
             opacity: headerOpacity,
           );
         }
+      } else if (_fadesDragPage) {
+        handover = Positioned.fromRect(
+          rect: bounds,
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: Opacity(
+                key: const ValueKey('player-drag-page'),
+                opacity: 1 - _handoffShown(animation.value),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  child: growingPage(
+                    context: context,
+                    size: size,
+                    width: bounds.width,
+                    child: dragPage!,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
       }
       if (_coverRises) {
         final corner = BorderRadius.circular(6 + 6 * open);
@@ -1834,8 +1862,11 @@ class _HandoffContent extends Animatable<double> {
 
   @override
   double transform(double t) =>
-      route._openLinear ? (t / 0.5).clamp(0.0, 1.0) : 1;
+      route._openLinear && !route._fadesDragPage ? _handoffShown(t) : 1;
 }
+
+/// How far the player has taken over from its drag preview at [t].
+double _handoffShown(double t) => (t / 0.5).clamp(0.0, 1.0);
 
 class _Landing extends Animatable<double> {
   _Landing(this.route);

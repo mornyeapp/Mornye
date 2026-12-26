@@ -378,6 +378,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   /// On a phone, the player the preview shows before it is pushed.
   NowPlayingRoute? _dragRoute;
+
+  /// The Mornye preview's own page, where no cover rises out of the bar.
+  Widget? _dragPage;
   final _draggingUp = ValueNotifier<bool>(false);
   late final _coverAway = Listenable.merge([
     NowPlayingRoute.coverLanding,
@@ -461,6 +464,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     // A pushed player takes its page over as the preview leaves.
     final route = _dragRoute;
     _dragRoute = null;
+    _dragPage = null;
     if (route?.navigator != null) {
       route!.takePageFromPreview();
     } else {
@@ -496,6 +500,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   NowPlayingRoute _createNowPlayingRoute({
     double initialOpenProgress = 0,
     double initialOpenVelocity = 0,
+    Widget? dragPage,
   }) {
     final mornye = context.isMornye;
     final mediaItem = ref.read(currentMediaItemProvider).value;
@@ -504,6 +509,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       child: const NowPlayingScreen(),
       initialOpenProgress: initialOpenProgress,
       initialOpenVelocity: initialOpenVelocity,
+      dragPage: dragPage,
       miniPlayerGeometry: () {
         if (!mounted || _leaving != null) return null;
         if (_rowCard case final row?) {
@@ -983,6 +989,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           ),
         ),
       );
+      if (mornye) _dragPage = content;
     }
     final entry = OverlayEntry(
       builder: (overlayContext) => _DragPreview(
@@ -1247,6 +1254,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           _createNowPlayingRoute(
             initialOpenProgress: progress,
             initialOpenVelocity: handoffVelocity,
+            dragPage: _dragPage,
           ),
     );
     _handOffDragPreview();

@@ -871,6 +871,44 @@ void main() {
       },
     );
 
+    if (configuration.mornye) {
+      testWidgets('${configuration.name}: the dragged page fades over the '
+          'player once let go', (tester) async {
+        NowPlayingRoute.debugRestingCover = null;
+        final observer = _PushObserver();
+        await pumpPlayer(tester, observer: observer);
+        final drag = await tester.startGesture(
+          tester.getCenter(find.text('Song')),
+        );
+        await drag.moveBy(const Offset(0, -150));
+        await tester.pump();
+        final cover = tester.getRect(find.byType(PlayerArtwork).last);
+        await drag.up();
+        await tester.pump();
+        await tester.pump();
+
+        // The same cover in the same place, over a player already whole.
+        final page = find.byKey(const ValueKey('player-drag-page'));
+        expect(tester.widget<Opacity>(page).opacity, greaterThan(0.9));
+        final carried = tester.getRect(
+          find.descendant(of: page, matching: find.byType(PlayerArtwork)),
+        );
+        expect(carried.top, closeTo(cover.top, 8));
+        final route = observer.pushed.whereType<NowPlayingRoute>().single;
+        expect(route.handoffContentOpacity.value, 1);
+
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final opacity = tester.widget<Opacity>(page).opacity;
+        expect(opacity, inExclusiveRange(0, 0.9));
+        await tester.pumpAndSettle();
+        expect(page, findsNothing);
+        expect(tester.takeException(), isNull);
+        NowPlayingRoute.debugRestingCover = null;
+      });
+    }
+
     testWidgets('${configuration.name}: a preview caught while it settles '
         'goes on from where it is drawn', (tester) async {
       const previewKey = ValueKey('mini-player-drag-preview');
