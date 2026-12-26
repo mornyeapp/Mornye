@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_album_pick.dart';
+import 'package:mornye/widgets/opening/opening_places.dart' show OpeningCard;
 
 const _width = 240.0;
 const _height = _width * 4 / 3;
@@ -73,7 +75,11 @@ void main() {
   });
 
   /// Shows the card and lets it decode its cover and read the soft copy.
-  Future<void> pumpPick(WidgetTester tester, {required String? artUri}) async {
+  Future<void> pumpPick(
+    WidgetTester tester, {
+    required String? artUri,
+    bool faded = true,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Align(
@@ -94,7 +100,7 @@ void main() {
       );
       await tester.pump();
     }
-    await tester.pump(const Duration(milliseconds: 400));
+    if (faded) await tester.pump(const Duration(milliseconds: 400));
   }
 
   double opacity(WidgetTester tester) => tester
@@ -208,6 +214,27 @@ void main() {
     expect(end[2], closeTo(0xc0, 6));
     // A dark cover is not darkened more than the least.
     expect(dim(tester), MornyeAlbumPick.leastDim);
+  });
+
+  testWidgets('a cover the opening waits for does not fade in', (tester) async {
+    double shown() => tester
+        .renderObject<RenderAnimatedOpacity>(
+          find.descendant(
+            of: find.byType(MornyeAlbumPick),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .opacity
+        .value;
+    addTearDown(() => OpeningCard.awaited = false);
+    final cover = await _cover(tester, directory, const Color(0xff2040c0));
+    for (final awaited in [false, true]) {
+      OpeningCard.awaited = awaited;
+      await tester.pumpWidget(const SizedBox());
+      await pumpPick(tester, artUri: cover, faded: false);
+      expect(opacity(tester), 1);
+      expect(shown(), awaited ? 1 : lessThan(1));
+    }
   });
 
   testWidgets('a light cover is darkened under the caption', (tester) async {

@@ -227,6 +227,7 @@ import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/extension_icon_image.dart';
 import 'package:mornye/widgets/motion/rolling_line.dart';
+import 'package:mornye/widgets/opening/opening_places.dart' show OpeningCard;
 import 'package:mornye/widgets/progress_wave.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';

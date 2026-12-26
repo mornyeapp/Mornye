@@ -45,6 +45,7 @@ import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/services/activity_attachment.dart';
 import 'package:mornye/services/app_crash_service.dart';
+import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/background_favorites.dart';
 import 'package:mornye/services/desktop_deep_links.dart';
 import 'package:mornye/services/desktop_diagnostics.dart';
@@ -310,6 +311,9 @@ void main() {
             initialDynamicColorsProvider.overrideWithValue(dynamicColors),
             openingIconProvider.overrideWithValue(
               AppIconVariant.fromId(prefs.getString(kOpeningIconKey)),
+            ),
+            openingShownProvider.overrideWithValue(
+              Platform.isAndroid ? AppIconService.instance.openingShown : null,
             ),
             // While the paired desktop plays in the phone's place, the
             // player screens show and drive it; on the desktop, the phone

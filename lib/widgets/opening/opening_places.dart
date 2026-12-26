@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart'
     show SoftShape;
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/app_icon_mark.dart';
 import 'package:mornye/widgets/home_stage/cover_kick.dart';
 import 'package:mornye/widgets/home_stage/page_fold.dart';
@@ -78,6 +79,40 @@ class _OpeningSpotState extends State<OpeningSpot> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// A card of Home that comes in as a whole, with the words on its picture.
+class OpeningCard extends SingleChildRenderObjectWidget {
+  const OpeningCard({
+    super.key,
+    required this.corner,
+    this.settled = true,
+    required super.child,
+  });
+
+  /// The radius of the card's corners.
+  final double corner;
+
+  /// Whether this place keeps the card it has: while its shelf still reads a
+  /// part of the cards, another one may take it.
+  final bool settled;
+
+  /// Whether the opening still hides the page and waits for its cards: one
+  /// that fades its cover in then shows it at once.
+  static bool awaited = false;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderOpeningCard();
+}
+
+class _RenderOpeningCard extends RenderRepaintBoundary {
+  /// Whether it has been drawn and can be taken a picture of.
+  bool get isDrawn => hasSize && layer != null && RasterSnapshots.ready;
+
+  ui.Image picture(double pixelRatio) => (layer! as OffsetLayer).toImageSync(
+    Offset.zero & size,
+    pixelRatio: pixelRatio,
+  );
+}
+
 /// Where [box] is in [root], or null once it has left the page.
 Rect? _rectIn(RenderBox root, RenderBox box, [Rect? part]) {
   if (!box.attached || !box.hasSize || !root.attached) return null;
@@ -99,7 +134,8 @@ class OpeningCover {
     required this.underBar,
   }) : _corner = corner;
 
-  final RenderImage _picture;
+  /// The picture itself, or the card it is on.
+  final RenderBox _picture;
   final RenderBox _marker;
 
   /// What the picture is cut to, in the box of a picture of the stage.
@@ -116,7 +152,8 @@ class OpeningCover {
   /// Whether the bar or the player at the bottom lies over a part of it.
   final bool underBar;
 
-  /// The square of the picture, and the box it is cut to.
+  /// The picture's place on the page, a square unless it is a card, and the
+  /// box it is cut to.
   Rect rect = Rect.zero;
   Rect? frame;
 
@@ -126,7 +163,15 @@ class OpeningCover {
       : _corner;
 
   /// Keeps the picture until [dispose], also when the page lets go of it.
-  void take() => image = _picture.image!.clone();
+  void take() => image = switch (_picture) {
+    final _RenderOpeningCard card => card.picture(
+      rect.width / card.size.width * _pixelRatio,
+    ),
+    final box => (box as RenderImage).image!.clone(),
+  };
+
+  static double get _pixelRatio =>
+      ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1;
 
   /// Reads where it is now, as the page may be scrolling.
   void follow(RenderBox root) {
@@ -161,7 +206,8 @@ class OpeningCover {
     if (found.length + waiting >= most) return;
     final widget = element.widget;
     if (widget is Offstage && widget.offstage) return;
-    if (widget is! FoldCover && widget is! KickedCover) {
+    final card = widget is OpeningCard;
+    if (!card && widget is! FoldCover && widget is! KickedCover) {
       element.visitChildren(visit);
       return;
     }
@@ -178,13 +224,19 @@ class OpeningCover {
     }
     if (part != null && ++large > stage) return;
     RenderImage? largest;
-    var corner = 14.0;
+    var corner = card ? widget.corner : 14.0;
+    var loaded = true;
     void look(Element inner) {
       final inside = inner.widget;
-      if (inside is ClipRRect && inside.borderRadius is BorderRadius) {
+      if (!card && inside is ClipRRect && inside.borderRadius is BorderRadius) {
         corner = (inside.borderRadius as BorderRadius).topLeft.x;
       }
       final render = inner is RenderObjectElement ? inner.renderObject : null;
+      if (render is RenderImage && render.image == null) loaded = false;
+      // Its cover is still to come or fades in.
+      if (render is RenderAnimatedOpacity && render.opacity.value < 1) {
+        loaded = false;
+      }
       if (render is RenderImage &&
           render.hasSize &&
           (largest == null || render.size.width > largest!.size.width)) {
@@ -194,8 +246,16 @@ class OpeningCover {
     }
 
     element.visitChildren(look);
-    final picture = largest;
-    if (picture == null || picture.image == null) {
+    final RenderBox? picture;
+    if (card) {
+      picture =
+          widget.settled && loaded && (marker as _RenderOpeningCard).isDrawn
+          ? marker
+          : null;
+    } else {
+      picture = largest?.image == null ? null : largest;
+    }
+    if (picture == null) {
       waiting++;
       return;
     }

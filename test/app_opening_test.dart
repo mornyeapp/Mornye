@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -136,6 +138,7 @@ Future<void> _open(
   bool reduceMotion = false,
   bool ticking = true,
   OpeningKeep? keep,
+  Future<void>? shown,
 }) async {
   tester.view.physicalSize = _phone;
   tester.view.devicePixelRatio = 1;
@@ -144,6 +147,7 @@ Future<void> _open(
     ProviderScope(
       overrides: [
         openingIconProvider.overrideWithValue(icon),
+        openingShownProvider.overrideWithValue(shown),
         openingKeepProvider.overrideWithValue(keep ?? _Keep()),
         lowEndDeviceProvider.overrideWithValue(lowEnd),
         settingsProvider.overrideWith(() => FixedSettingsNotifier(settings)),
@@ -217,6 +221,29 @@ void main() {
       AppIconVariant.purple.background,
     );
     await _frames(tester);
+  });
+
+  testWidgets('starts once the splash screen is off, or may be', (
+    tester,
+  ) async {
+    const early = Offset(200, 330);
+    final field = AppIconVariant.brand.background;
+    for (final tells in [true, false]) {
+      final shown = Completer<void>();
+      await tester.pumpWidget(const SizedBox());
+      await _open(
+        tester,
+        const _Home(hasMusic: false),
+        mornye: true,
+        shown: shown.future,
+      );
+      await _pass(tester, 400);
+      expect(await _colorAt(tester, early), field);
+      if (tells) shown.complete();
+      await _pass(tester, tells ? 420 : 560);
+      expect(await _colorAt(tester, early), isNot(field));
+      expect(await _frames(tester), isPositive);
+    }
   });
 
   testWidgets('covers come out, land and leave the page as it is', (
@@ -613,10 +640,6 @@ void main() {
       ),
     ),
     (
-      'the Mornye style',
-      (tester) => _open(tester, const _Home(covers: 9), mornye: true),
-    ),
-    (
       'a slow device',
       (tester) => _open(tester, const _Home(covers: 9), lowEnd: true),
     ),
@@ -630,6 +653,214 @@ void main() {
       expect(await _frames(tester) * 16, inInclusiveRange(300, 450));
     });
   }
+
+  group('the Mornye style', () {
+    const field = AppIconVariant.brand;
+    const red = Color(0xFFFF0000);
+    // The cover on either side of the icon in the middle.
+    const beside = [Offset(92, 400), Offset(308, 400)];
+
+    double pageWidth(WidgetTester tester) =>
+        tester.getRect(find.byType(Navigator)).width;
+
+    testWidgets('covers stand beside the icon and fly to the page', (
+      tester,
+    ) async {
+      final image = await _picture(tester);
+      final keep = _Keep();
+      var taps = 0;
+      await _open(
+        tester,
+        _Home(covers: 9, image: image, onTap: () => taps++),
+        mornye: true,
+        keep: keep,
+      );
+      await _pass(tester, 100);
+      await tester.tap(find.text('Tap'), warnIfMissed: false);
+      expect(taps, 0);
+
+      await _pass(tester, 330);
+      expect(await _colorAt(tester, const Offset(20, 20)), field.background);
+      for (final at in beside) {
+        final color = await _colorAt(tester, at);
+        expect(color.r, greaterThan(.8), reason: '$at');
+        expect(color.g, lessThan(.1), reason: '$at');
+      }
+
+      // The page takes a finger before the opening is over.
+      await _pass(tester, 560);
+      expect(find.byKey(_field), findsOneWidget);
+      expect(pageWidth(tester), _phone.width);
+      await tester.tap(find.text('Tap'));
+      expect(taps, 1);
+
+      expect(await _frames(tester), greaterThan(0));
+      expect(keep.saved, [6]);
+      expect(image.debugDisposed, isFalse);
+    });
+
+    testWidgets('the covers of the last start stand there until Home is', (
+      tester,
+    ) async {
+      final image = await _picture(tester);
+      final keep = _Keep(List.filled(6, image));
+      await _open(tester, const _Home(covers: 9), mornye: true, keep: keep);
+      await _pass(tester, 700);
+      for (final at in beside) {
+        expect((await _colorAt(tester, at)).r, greaterThan(.8), reason: '$at');
+      }
+      // Home never gets covers: at most 1.2 s, then the icon alone opens.
+      expect((await _frames(tester)) * 16, lessThan(1700));
+      expect(image.debugDisposed, isFalse);
+    });
+
+    testWidgets('the page grows out of the icon without covers', (
+      tester,
+    ) async {
+      await _open(tester, const _Home(hasMusic: false), mornye: true);
+      var width = 0.0;
+      var least = double.infinity;
+      for (var frame = 0; frame < 300; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (find.byKey(_field).evaluate().isEmpty) break;
+        final next = pageWidth(tester);
+        if (next == _phone.width && least == double.infinity) continue;
+        least = math.min(least, next);
+        expect(next, greaterThanOrEqualTo(width), reason: 'never swings back');
+        width = next;
+      }
+      expect(least, closeTo(144, 8));
+      expect(width, closeTo(_phone.width, 1));
+      expect(find.byKey(_field), findsNothing);
+      expect(pageWidth(tester), _phone.width);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a slower phone leaves the page in its place', (tester) async {
+      await _open(
+        tester,
+        const _Home(hasMusic: false),
+        mornye: true,
+        tier: MaterialMotionTier.mid,
+      );
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(pageWidth(tester), _phone.width);
+      }
+      expect(await _frames(tester), greaterThanOrEqualTo(0));
+    });
+
+    testWidgets('a card of Home comes in with its words', (tester) async {
+      final image = await _picture(tester);
+      Widget card(
+        double left, {
+        double top = 160,
+        bool loaded = true,
+        bool settled = true,
+      }) => Positioned(
+        left: left,
+        top: top,
+        child: OpeningCard(
+          corner: 12,
+          settled: settled,
+          child: SizedBox(
+            width: 120,
+            height: 160,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedOpacity(
+                  opacity: loaded ? 1 : 0,
+                  duration: const Duration(milliseconds: 150),
+                  child: loaded
+                      ? RawImage(image: image, fit: BoxFit.cover)
+                      : null,
+                ),
+                const Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SizedBox(
+                    width: 120,
+                    height: 40,
+                    child: ColoredBox(color: Color(0xFF0000FF)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      Widget home({bool loaded = true, bool settled = true}) => OpeningSpot(
+        place: OpeningPlace.home,
+        child: Scaffold(
+          body: Stack(
+            children: [
+              card(10),
+              card(140, loaded: loaded),
+              card(270, settled: settled),
+            ],
+          ),
+        ),
+      );
+      final keep = _Keep();
+      // One of the three has no picture yet, then another may still change.
+      await _open(tester, home(loaded: false), mornye: true, keep: keep);
+      await _pass(tester, 300);
+      expect((await _colorAt(tester, beside.first)).r, lessThan(.5));
+      await _open(tester, home(settled: false), mornye: true, keep: keep);
+      await _pass(tester, 200);
+      expect((await _colorAt(tester, beside.first)).r, lessThan(.5));
+      await _open(tester, home(), mornye: true, keep: keep);
+      await _pass(tester, 850);
+      // Landed, still drawn by the opening.
+      expect(find.byKey(_field), findsOneWidget);
+      expect(await _colorAt(tester, const Offset(70, 200)), red);
+      expect(
+        await _colorAt(tester, const Offset(70, 310)),
+        const Color(0xFF0000FF),
+      );
+      await _frames(tester);
+      expect(keep.saved, [3]);
+      expect(tester.takeException(), isNull);
+
+      // One that never gets a cover does not hold up the others.
+      // One that comes too late is there for the next start.
+      for (final (comes, saved) in [(false, 3), (true, 4)]) {
+        final keep = _Keep(List.filled(3, image));
+        Widget late({bool loaded = false}) => OpeningSpot(
+          place: OpeningPlace.home,
+          child: Scaffold(
+            body: Stack(
+              children: [
+                card(0),
+                card(130),
+                card(260),
+                card(0, top: 360, loaded: loaded),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpWidget(const SizedBox());
+        await _open(tester, late(), mornye: true, keep: keep);
+        expect(OpeningCard.awaited, isTrue);
+        await _pass(tester, 1200);
+        expect(OpeningCard.awaited, isFalse);
+        await _open(tester, late(loaded: comes), mornye: true, keep: keep);
+        expect(await _frames(tester) * 16, lessThan(850));
+        expect(keep.saved, [saved]);
+      }
+    });
+
+    testWidgets('another style during launch releases the page', (
+      tester,
+    ) async {
+      await _open(tester, const _Home(covers: 9), mornye: true);
+      await _pass(tester, 200);
+      expect(find.byKey(_field), findsOneWidget);
+      await _open(tester, const _Home(covers: 9));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(_field), findsNothing);
+    });
+  });
 
   testWidgets('the status bar follows the field until the page is there', (
     tester,

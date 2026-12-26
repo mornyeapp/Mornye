@@ -41,7 +41,12 @@ internal fun MainActivity.setOpeningTheme(icon: String) {
  * first frame, which looks the same.
  */
 internal fun MainActivity.handOverOpening(runs: Boolean) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) fadeSplashScreen(runs)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) fadeSplashScreen(runs) else openingShown()
+}
+
+/** Tells the Flutter side that nothing of the system covers it any longer. */
+private fun MainActivity.openingShown() {
+    appIconChannel?.invokeMethod("openingShown", null)
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
@@ -50,6 +55,7 @@ private fun MainActivity.fadeSplashScreen(runs: Boolean) {
     splashScreen.setOnExitAnimationListener { view ->
         // On Flutter's own field only the mark fades: a second field over it dims both marks.
         if (!runs) view.background = null
+        openingShown()
         var gone = false
         val remove = Runnable {
             if (!gone) {

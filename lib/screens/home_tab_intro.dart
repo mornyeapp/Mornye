@@ -850,6 +850,10 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             mixes: showPlayer,
             libraryAlbums: pickedAlbums,
             showReleases: hasReleases,
+            settled: [
+              homeLibraryAlbumsProvider,
+              if (showPlayer) libraryMixesProvider,
+            ].every(answered),
           ),
         if (hasRecentlyPlayed)
           HomeSection.recentlyPlayed: _HomeSection(
@@ -3091,12 +3095,16 @@ class _HomeTopPicksShelf extends StatefulWidget {
     required this.picks,
     required this.inset,
     required this.drift,
+    this.settled = true,
     this.wrap = false,
   });
 
   /// The cards in their order.
   final List<_TopPick> picks;
   final double inset;
+
+  /// See [OpeningCard.settled].
+  final bool settled;
 
   /// Whether the banners' color fields move.
   final bool drift;
@@ -3172,18 +3180,22 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
         button: true,
         label: label,
         excludeSemantics: true,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Stack(
-            children: [
-              child,
-              Positioned.fill(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(onTap: onTap),
+        child: OpeningCard(
+          corner: 12,
+          settled: widget.settled,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
+                child,
+                Positioned.fill(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(onTap: onTap),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -3454,9 +3466,13 @@ class _HomeTopPicksSection extends ConsumerWidget {
     required this.mixes,
     required this.libraryAlbums,
     required this.showReleases,
+    required this.settled,
   });
 
   final double inset;
+
+  /// Whether the mixes and the Library's albums are read.
+  final bool settled;
 
   /// Whether the day's mixes lead the shelf; they need the built-in player.
   final bool mixes;
@@ -3497,6 +3513,7 @@ class _HomeTopPicksSection extends ConsumerWidget {
         releases: _releases(ref),
       ),
       inset: inset + 8,
+      settled: settled,
       // A slow device keeps its frames for scrolling.
       drift: !ref.watch(lowEndDeviceProvider),
     ),

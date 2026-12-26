@@ -12,6 +12,7 @@ import 'package:mornye/widgets/mornye_artwork_contrast.dart'
     show artworkPixelLuminance, mornyeLabelBackgroundLuminance;
 import 'package:mornye/widgets/mornye_cover_effect.dart';
 import 'package:mornye/widgets/mornye_mix_banner.dart';
+import 'package:mornye/widgets/opening/opening_places.dart' show OpeningCard;
 
 /// A Top Pick that is an album: the cover fills the top of the card, turns
 /// soft toward its lower edge and goes on under the caption as one long blur
@@ -390,10 +391,12 @@ class _MornyeAlbumPickState extends MornyeCoverEffectState<MornyeAlbumPick> {
     }
     final soft = _soft;
     final dim = _dim;
-    final fade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
-    );
+    final fade = OpeningCard.awaited
+        ? const AppMotionSpec(Duration.zero, Curves.linear)
+        : AppMotion.effects(
+            context,
+            const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
+          );
     final textTheme = Theme.of(context).textTheme;
     // One small size for all three lines; pointer layouts go one smaller.
     final captionSize = isDesktopPlatform ? 12.0 : 13.0;

@@ -25,9 +25,15 @@ import 'package:mornye/widgets/opening/opening_keep.dart';
 import 'package:mornye/widgets/opening/opening_places.dart';
 import 'package:mornye/widgets/page_ground.dart';
 
+part 'mornye_opening.dart';
+
 /// The icon in whose colours the system started the app, for [AppOpening] to
 /// go on in. `main` sets it; without it the app is there at once.
 final openingIconProvider = Provider<AppIconVariant?>((ref) => null);
+
+/// Done once the system's splash screen no longer hides [AppOpening]. Null
+/// where nothing tells.
+final openingShownProvider = Provider<Future<void>?>((ref) => null);
 
 /// How the app opens. The splash screen's field and mark stay while Home
 /// loads and its covers, kept from the last start, come out from behind the
@@ -35,8 +41,9 @@ final openingIconProvider = Provider<AppIconVariant?>((ref) => null);
 /// go to their places on the page.
 ///
 /// A Home without covers, and any other tab the app starts on, opens through
-/// a soft shape that grows from behind the mark. The Mornye style, the first
-/// run, a TV, a slow device and reduced motion only fade.
+/// a soft shape that grows from behind the mark. The Mornye style has a way of
+/// its own ([_MornyeOpening]). The first run, a TV, a slow device and reduced
+/// motion only fade.
 class AppOpening extends ConsumerStatefulWidget {
   const AppOpening({super.key, required this.child});
 
@@ -50,6 +57,9 @@ class _AppOpeningState extends ConsumerState<AppOpening>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   // The splash screen's own fade is over by then.
   static const _least = 0.12;
+
+  /// How long the opening stays still for a splash screen that may be gone.
+  static const _hidden = 0.5;
 
   /// How long the opening waits for Home's covers, with some of them there
   /// and at the most, and at the most while kept ones circle.
@@ -69,10 +79,13 @@ class _AppOpeningState extends ConsumerState<AppOpening>
   bool _decided = false;
   bool _fetching = false;
   bool _overBar = true;
+  late final bool _mornye;
   late final MaterialMotionTier _tier;
-  final _pageScale = ValueNotifier<double>(1);
+  final _pageMove = ValueNotifier<_PageMove>(_pageRests);
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
+  bool _shown = false;
+  double? _shownAt;
   double _nextCheck = 0;
   OpeningKeep? _pendingKeep;
   Timer? _keeping;
@@ -90,23 +103,29 @@ class _AppOpeningState extends ConsumerState<AppOpening>
       final settings = ref.read(settingsProvider);
       _wrapped = true;
       _tier = MaterialMotionScope.of(context);
-      final opening = _opening = _Opening(
-        icon,
-        quiet:
-            isAndroidTv ||
-            context.isMornye ||
-            settings.isFirstLaunch ||
-            !settings.hasCompletedTutorial ||
-            ref.read(lowEndDeviceProvider) ||
-            _tier == MaterialMotionTier.low ||
-            MaterialMotionScope.reduced(context),
-      );
+      _mornye = context.isMornye;
+      final quiet =
+          isAndroidTv ||
+          settings.isFirstLaunch ||
+          !settings.hasCompletedTutorial ||
+          ref.read(lowEndDeviceProvider) ||
+          _tier == MaterialMotionTier.low ||
+          MaterialMotionScope.reduced(context);
+      final opening = _opening = _mornye && !quiet
+          ? _MornyeOpening(icon)
+          : _Opening(icon, quiet: quiet);
       if (!opening.quiet && _flies && settings.startupTab == StartupTab.home) {
         unawaited(_fetchKept(opening));
       }
+      OpeningCard.awaited = !quiet && _flies;
+      if (ref.read(openingShownProvider) case final shown?) {
+        unawaited(shown.then((_) => _shown = true));
+      } else {
+        _shownAt = 0;
+      }
       _ticker.start();
     } else if ((_opening != null || _pendingKeep != null) &&
-        (context.isMornye ||
+        (context.isMornye != _mornye ||
             MaterialMotionScope.reduced(context) ||
             !MaterialMotionScope.of(context).atLeast(_tier))) {
       // A late software rendering report can arrive during the flight or
@@ -123,8 +142,9 @@ class _AppOpeningState extends ConsumerState<AppOpening>
 
   @override
   void dispose() {
+    OpeningCard.awaited = false;
     _ticker.dispose();
-    _pageScale.dispose();
+    _pageMove.dispose();
     _cancelKeep();
     _opening?.dispose();
     super.dispose();
@@ -134,7 +154,7 @@ class _AppOpeningState extends ConsumerState<AppOpening>
     _fetching = true;
     final kept = await ref
         .read(openingKeepProvider)
-        .load(maxPictures: _coverLimit);
+        .load(maxPictures: _mornye ? math.min(_coverLimit, 8) : _coverLimit);
     _fetching = false;
     if (_opening == opening && opening.time == null && kept.length >= _fewest) {
       opening.kept = kept;
@@ -156,10 +176,12 @@ class _AppOpeningState extends ConsumerState<AppOpening>
     final root = context.findRenderObject();
     if (root is! RenderBox || !root.hasSize) return;
     final waited = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    if (_shown || waited >= _hidden) _shownAt ??= waited;
     if (opening.released) {
       opening.follow(root);
-    } else if (waited >= _least) {
+    } else if (waited - (_shownAt ?? waited) >= _least) {
       if (_ready(root, waited)) {
+        OpeningCard.awaited = false;
         opening.release(opening.quiet ? null : openingLanding(root));
       } else if (opening.kept.isNotEmpty) {
         opening.begin();
@@ -170,16 +192,19 @@ class _AppOpeningState extends ConsumerState<AppOpening>
       _keep(opening);
       return;
     }
-    if (_flies) _pageScale.value = opening.nearness;
+    if (_flies) {
+      _pageMove.value = opening.move(root.size, _OpeningPainter._markHeight);
+    }
     final overBar = opening.coversBar(root.size);
     if (overBar != _overBar) setState(() => _overBar = overBar);
     opening.changed();
   }
 
   void _finish(_Opening opening) {
+    OpeningCard.awaited = false;
     _ticker.stop();
     _opening = null;
-    _pageScale.value = 1;
+    _pageMove.value = _pageRests;
     // The painter still holds the pictures until the next frame.
     WidgetsBinding.instance.addPostFrameCallback((_) => opening.dispose());
   }
@@ -203,10 +228,12 @@ class _AppOpeningState extends ConsumerState<AppOpening>
     _nextCheck = waited + _checkEvery;
     final (:covers, :waiting) = _look(home.context, root);
     final count = covers.length;
-    final some = count >= _fewest + 2;
+    // The large cards of the Mornye style leave a phone room for four covers.
+    final some = count >= (_mornye ? _fewest : _fewest + 2);
     final enough =
         count == _most(root) ||
-        some && kept == 0 && waited >= _patience ||
+        // As many as last time will do: an album may have no cover at all.
+        some && count >= kept && waited >= _patience * (kept == 0 ? 1 : 2) ||
         some &&
             waiting == 0 &&
             (count >= kept || waited >= _patience * 2) &&
@@ -217,7 +244,10 @@ class _AppOpeningState extends ConsumerState<AppOpening>
   }
 
   static bool _isPhone(RenderBox root) => root.size.shortestSide < 600;
-  int _most(RenderBox root) => math.min(_coverLimit, _isPhone(root) ? 8 : 12);
+  int _most(RenderBox root) => math.min(_coverLimit, switch (_isPhone(root)) {
+    true => _mornye ? 6 : 8,
+    false => _mornye ? 8 : 12,
+  });
 
   ({List<OpeningCover> covers, int waiting}) _look(
     BuildContext home,
@@ -235,8 +265,19 @@ class _AppOpeningState extends ConsumerState<AppOpening>
     if (opening.quiet || !_flies) return;
     final keep = ref.read(openingKeepProvider);
     if (opening.covers.isNotEmpty) {
+      final home = OpeningSpot.of(OpeningPlace.home);
+      final root = context.findRenderObject();
+      final now = home == null || root is! RenderBox || !root.hasSize
+          ? const <OpeningCover>[]
+          : _look(home.context, root).covers;
       unawaited(
-        keep.save([for (final cover in opening.covers) cover.image.clone()]),
+        keep.save([
+          // The next start then waits for one that was late this time.
+          if (now.length > opening.covers.length)
+            for (final cover in now) (cover..take()).image
+          else
+            for (final cover in opening.covers) cover.image.clone(),
+        ]),
       );
       return;
     }
@@ -284,7 +325,11 @@ class _AppOpeningState extends ConsumerState<AppOpening>
     final opening = _opening;
     Widget? field;
     if (opening != null) {
-      field = CustomPaint(painter: _OpeningPainter(opening));
+      field = CustomPaint(
+        painter: opening is _MornyeOpening
+            ? _MornyeOpeningPainter(opening)
+            : _OpeningPainter(opening),
+      );
       if (_overBar) {
         field = AnnotatedRegion<SystemUiOverlayStyle>(
           value: opening.barStyle,
@@ -295,11 +340,19 @@ class _AppOpeningState extends ConsumerState<AppOpening>
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Through the shape the page comes to rest from a little closer.
-        ValueListenableBuilder<double>(
-          valueListenable: _pageScale,
-          builder: (context, scale, page) =>
-              Transform.scale(scale: scale, child: page),
+        // Through the shape the page comes to rest from a little closer, or
+        // from far away in the Mornye style.
+        ValueListenableBuilder<_PageMove>(
+          valueListenable: _pageMove,
+          builder: (context, move, page) => Transform(
+            alignment: Alignment.center,
+            // As one picture: drawing its words at a new size in every frame
+            // is slow.
+            filterQuality: move == _pageRests ? null : FilterQuality.medium,
+            transform: Matrix4.diagonal3Values(move.scale, move.scale, 1)
+              ..setEntry(1, 3, move.down),
+            child: page,
+          ),
           child: RepaintBoundary(child: widget.child),
         ),
         if (field != null)
@@ -312,6 +365,11 @@ class _AppOpeningState extends ConsumerState<AppOpening>
   }
 }
 
+/// How large the page is drawn, and how far below its place.
+typedef _PageMove = ({double scale, double down});
+
+const _PageMove _pageRests = (scale: 1, down: 0);
+
 /// The state of the opening at one moment.
 class _Opening extends ChangeNotifier {
   _Opening(this.icon, {required this.quiet});
@@ -319,7 +377,7 @@ class _Opening extends ChangeNotifier {
   static const _quietLength = 0.22;
 
   /// Where the covers circle until Home has them too.
-  static const _circle = 0.34;
+  double get _circle => 0.34;
 
   final AppIconVariant icon;
 
@@ -445,9 +503,10 @@ class _Opening extends ChangeNotifier {
   double get fieldTurn => at * (_bare ? .7 : .6);
   double get toneTurn => -.35 + at * (_bare ? .9 : .8);
 
-  /// How large the page is drawn.
-  double get nearness =>
-      _opens && _bare ? 1 + .07 * (1 - easeOut(segment(at, .25, .95))) : 1;
+  /// Where the page is drawn, around a mark [mark] tall.
+  _PageMove move(Size size, double mark) => _opens && _bare
+      ? (scale: 1 + .07 * (1 - easeOut(segment(at, .25, .95))), down: 0)
+      : _pageRests;
 
   /// When the mark leaves the middle, and how far it is on its way.
   double get leaves => _bare ? .24 : .4;

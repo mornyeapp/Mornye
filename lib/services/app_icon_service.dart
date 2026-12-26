@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/models/app_icon_variant.dart';
@@ -80,8 +82,16 @@ class AppIconService {
 
   Future<Object?> _handle(MethodCall call) async {
     if (call.method == 'taskRemovalAhead') _taskRemovalAheadAt = _now();
+    if (call.method == 'openingShown' && !_openingShown.isCompleted) {
+      _openingShown.complete();
+    }
     return null;
   }
+
+  final _openingShown = Completer<void>();
+
+  /// Done once Android starts to take its splash screen off the app.
+  Future<void> get openingShown => _openingShown.future;
 
   // Android removes the task started from the old launcher entry; the
   // playback service then hears of a task removal the person did not make.

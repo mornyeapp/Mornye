@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -471,6 +472,29 @@ void main() {
 
     test('a missing platform side means no choice', () async {
       expect((await AppIconService().state()).supported, isFalse);
+    });
+
+    test('Android tells when its splash screen goes', () async {
+      final service = AppIconService();
+      var shown = false;
+      unawaited(service.openingShown.then((_) => shown = true));
+      for (final method in ['taskRemovalAhead', 'openingShown']) {
+        await pumpEventQueue();
+        expect(shown, isFalse);
+        // The second one comes with a new window of the same app.
+        for (var i = 0; i < 2; i++) {
+          await TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .handlePlatformMessage(
+                _channel.name,
+                _channel.codec.encodeMethodCall(MethodCall(method)),
+                (_) {},
+              );
+        }
+      }
+      await pumpEventQueue();
+      expect(shown, isTrue);
     });
 
     test(
