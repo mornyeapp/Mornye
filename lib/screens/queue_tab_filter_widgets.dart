@@ -995,17 +995,22 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             child: _buildEmptyState(context, colorScheme, filterMode),
           )
         // A spinner would break the stripes; more rows simply follow.
-        else if (isPageLoading && !stripedTable)
+        else if (!stripedTable)
           SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(edge, 12, edge, 8),
-              child: Center(
-                child: AppLoadingIndicator(
-                  size: 22,
-                  strokeWidth: 2,
-                  color: colorScheme.primary,
-                ),
-              ),
+            child: ValueListenableBuilder(
+              valueListenable: _loadingMore,
+              builder: (_, loadingMore, _) => isPageLoading || loadingMore
+                  ? Padding(
+                      padding: EdgeInsets.fromLTRB(edge, 12, edge, 8),
+                      child: Center(
+                        child: AppLoadingIndicator(
+                          size: 22,
+                          strokeWidth: 2,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
           ),
 

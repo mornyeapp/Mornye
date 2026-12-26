@@ -333,5 +333,50 @@ void main() {
       await _settle(tester);
       expect(_rebuiltRows(relabeled, _tableRows(tester)), _songCount);
     });
+
+    testWidgets('a scroll rebuilds the tab once for each new page', (
+      tester,
+    ) async {
+      await pumpLibrary(tester);
+      await loadRows(tester, 600);
+      final tab = tester.element(find.byType(QueueTab));
+      var rebuilds = 0;
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (identical(element, tab)) rebuilds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = null);
+      await loadRows(tester, 900);
+      debugOnRebuildDirtyWidget = null;
+      expect(_tableRows(tester), hasLength(900));
+      expect(rebuilds, 1);
+    });
+
+    testWidgets('a batch of downloads leaves a long list alone for a while', (
+      tester,
+    ) async {
+      await pumpLibrary(tester);
+      await loadRows(tester, 900);
+      void batch({required bool runs}) =>
+          container(tester)
+              .read(downloadQueueProvider.notifier)
+              // ignore: invalid_use_of_protected_member
+              .state = DownloadQueueState(
+            isProcessing: runs,
+          );
+      batch(runs: true);
+      await _settle(tester);
+      _renamed[0] = 'First';
+      history.reloadIndex();
+      await _settle(tester);
+      expect(_tableRows(tester).first.title, 'First');
+      _renamed[0] = 'Second';
+      history.reloadIndex();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(_tableRows(tester).first.title, 'First');
+      batch(runs: false);
+      await _settle(tester);
+      expect(_tableRows(tester).first.title, 'Second');
+    });
   });
 }

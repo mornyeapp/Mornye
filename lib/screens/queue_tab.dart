@@ -366,6 +366,16 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
   /// Counts page refreshes, so a newer one or a reset drops an older read.
   int _pageRefresh = 0;
+  late final _refreshPace = QueueLibraryRefreshPace(
+    loadedPages: () => _pager.pagedOffsets.values.fold(
+      0,
+      (pages, offset) => pages + offset ~/ _libraryPageSize + 1,
+    ),
+    refresh: () => unawaited(_refreshLoadedPages()),
+  );
+
+  /// The next page is being read, which the end of the list shows.
+  final _loadingMore = ValueNotifier(false);
   String _searchQuery = '';
   Timer? _searchDebounce;
   final CompletionBridgeTracker _completionBridgeTracker =
@@ -597,6 +607,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     DownloadedEmbeddedCoverResolver.previewsCleared.removeListener(
       _onEmbeddedCoverChanged,
     );
+    _refreshPace.dispose();
+    _loadingMore.dispose();
     _slideSelect.dispose();
     _hideSelectionOverlay();
     _hidePlaylistSelectionOverlay();
@@ -954,9 +966,50 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       notification: notification,
       filterMode: filterMode,
       hasMoreLibrary: hasMoreLibrary,
-      isPageLoading: isPageLoading,
-      setState: setState,
+      isPageLoading: isPageLoading || _loadingMore.value,
+      setState: (turnPage) => unawaited(_loadNextPage(filterMode, turnPage)),
     );
+  }
+
+  /// Reads the page after the loaded ones, then shows it with [turnPage].
+  /// Until then only the end of the list tells of it, so that a scroll meets
+  /// one rebuild of the tab per page.
+  Future<void> _loadNextPage(String filterMode, VoidCallback turnPage) async {
+    final localLibraryEnabled = ref.read(settingsProvider).localLibraryEnabled;
+    _QueueLibraryPageRequest requestAt(
+      int offset, [
+      QueueLibraryDbCursor? cursor,
+    ]) => _pageRequestAt(
+      filterMode,
+      offset,
+      localLibraryEnabled: localLibraryEnabled,
+      cursor: cursor,
+    );
+    final loaded = _pager.pageOffsetFor(filterMode);
+    final last = requestAt(loaded);
+    final next = _queueLibraryPageProvider(
+      requestAt(
+        loaded + _libraryPageSize,
+        _pager.cachedPageAt(last, loaded)?.nextCursor,
+      ),
+    );
+    final page = ref.listenManual(next, (_, _) {});
+    _loadingMore.value = true;
+    try {
+      await ref.read(next.future);
+      if (!mounted) return;
+      // The list may have started over or changed its order since.
+      if (_pager.pageOffsetFor(filterMode) == loaded &&
+          requestAt(loaded).pageScope == last.pageScope) {
+        setState(turnPage);
+      }
+    } catch (_) {
+      // The next scroll near the end asks again.
+    } finally {
+      if (mounted) _loadingMore.value = false;
+      // The build of this frame takes the page over.
+      WidgetsBinding.instance.addPostFrameCallback((_) => page.close());
+    }
   }
 
   void _onFilterPageChanged(int index) {
@@ -1127,10 +1180,16 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         refreshPaths: _refreshCompletionBridgePaths,
       );
     });
-    ref.listen<int>(
-      downloadHistoryProvider.select((state) => state.loadedIndexVersion),
+    // What was removed leaves the list at once, also while a batch runs.
+    void libraryChanged(int before, int now) => _refreshPace.changed(
+      downloading: now >= before && ref.read(_batchRunsProvider),
+    );
+    ref.listen<(int, int)>(
+      downloadHistoryProvider.select(
+        (state) => (state.loadedIndexVersion, state.totalCount),
+      ),
       (previous, next) {
-        if (previous == null || previous == next) return;
+        if (previous == null || previous.$1 == next.$1) return;
         _refreshCompletionBridgePaths(
           _completionBridgeTracker.pathsToRefresh(
             ref.read(downloadHistoryProvider),
@@ -1139,16 +1198,21 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         // The family provider already reruns for the new revision. Retain its
         // last successful page while SQLite is loading so metadata backfills
         // and download completions cannot flash the Library as empty.
-        unawaited(_refreshLoadedPages());
+        libraryChanged(previous.$2, next.$2);
       },
     );
+    ref.listen(_batchRunsProvider, (_, runs) {
+      if (!runs) _refreshPace.batchEnded();
+    });
     if (localLibraryEnabled) {
-      ref.listen<int>(
-        localLibraryProvider.select((state) => state.loadedIndexVersion),
+      ref.listen<(int, int)>(
+        localLibraryProvider.select(
+          (state) => (state.loadedIndexVersion, state.totalCount),
+        ),
         (previous, next) {
-          if (previous == null || previous == next) return;
+          if (previous == null || previous.$1 == next.$1) return;
           // Keep stale rows visible until the refreshed query replaces them.
-          unawaited(_refreshLoadedPages());
+          libraryChanged(previous.$2, next.$2);
         },
       );
     }

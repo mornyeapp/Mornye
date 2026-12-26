@@ -271,6 +271,13 @@ QueueLibraryCounts _historySnapshotCounts(
   );
 }
 
+/// Downloads are running, each of which changes the Library.
+final _batchRunsProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(
+    downloadQueueProvider.select((s) => s.isProcessing && !s.isPaused),
+  ),
+);
+
 final _queueLibraryPageProvider = FutureProvider.autoDispose
     .family<_QueueLibraryPageData, _QueueLibraryPageRequest>((
       ref,

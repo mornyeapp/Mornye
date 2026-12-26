@@ -552,4 +552,60 @@ void main() {
     expect(bridgeSource, contains('TrackGridCard('));
     expect(bridgeSource, contains('TrackCard('));
   });
+
+  group('a long list during a batch of downloads', () {
+    late int pages;
+    late int reads;
+    late QueueLibraryRefreshPace pace;
+
+    setUp(() {
+      pages = 20;
+      reads = 0;
+      pace = QueueLibraryRefreshPace(
+        loadedPages: () => pages,
+        refresh: () => reads++,
+      );
+    });
+    tearDown(() => pace.dispose());
+
+    testWidgets('is read again less often, and right after the batch', (
+      tester,
+    ) async {
+      for (var i = 0; i < 20; i++) {
+        pace.changed(downloading: true);
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(reads, 3);
+      pace.batchEnded();
+      expect(reads, 4);
+      // Nothing new since.
+      await tester.pump(const Duration(seconds: 20));
+      pace.batchEnded();
+      expect(reads, 4);
+      // The last download can be told of after the end.
+      pace.changed(downloading: false);
+      expect(reads, 5);
+    });
+
+    testWidgets('reads the last change even when the batch goes on', (
+      tester,
+    ) async {
+      pace
+        ..changed(downloading: true)
+        ..changed(downloading: true);
+      expect(reads, 1);
+      await tester.pump(const Duration(seconds: 8));
+      expect(reads, 2);
+      await tester.pump(const Duration(seconds: 20));
+      expect(reads, 2);
+    });
+
+    test('a short one is always read at once', () {
+      pages = 2;
+      for (var i = 0; i < 5; i++) {
+        pace.changed(downloading: true);
+      }
+      expect(reads, 5);
+    });
+  });
 }
