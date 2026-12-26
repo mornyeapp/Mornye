@@ -790,7 +790,10 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           if (reads(HomeSection.pins) && _HomePinsSection.hasContent(ref))
             HomeSection.pins: const _HomePinCovers(),
           if (reads(HomeSection.link) && _HomeLinkSection.hasContent(ref))
-            HomeSection.link: _HomeLinkSection(inset: inset),
+            HomeSection.link: _HomeLinkSection(
+              inset: inset,
+              last: ref.read(homeLinkDeviceProvider),
+            ),
           if (reads(HomeSection.hiRes) && _HomeHiResSection.hasContent(ref))
             HomeSection.hiRes: _HomeHiResSection(inset: inset),
           picks: ?stage,
@@ -829,7 +832,10 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
               ],
             ),
           if (readsUnfinished && _HomeUnfinishedSection.hasContent(ref))
-            HomeSection.unfinished: _HomeUnfinishedSection(inset: inset),
+            HomeSection.unfinished: _HomeUnfinishedSection(
+              inset: inset,
+              last: ref.read(homeUnfinishedProvider),
+            ),
           if (recommended.isNotEmpty && !offline)
             HomeSection.recommended: _HomeRecommendedSection(
               tracks: recommended,
@@ -950,7 +956,10 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             _HomePinsSection.hasContent(ref))
           HomeSection.pins: _HomePinsSection(inset: inset),
         if (reads(HomeSection.link) && _HomeLinkSection.hasContent(ref))
-          HomeSection.link: _HomeLinkSection(inset: inset),
+          HomeSection.link: _HomeLinkSection(
+            inset: inset,
+            last: ref.read(homeLinkDeviceProvider),
+          ),
         if (reads(HomeSection.hiRes) && _HomeHiResSection.hasContent(ref))
           HomeSection.hiRes: _HomeHiResSection(inset: inset),
         // Built after startup settles when nothing is cached: the sections'
@@ -1013,7 +1022,10 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
             ),
           ),
         if (readsUnfinished && _HomeUnfinishedSection.hasContent(ref))
-          HomeSection.unfinished: _HomeUnfinishedSection(inset: inset),
+          HomeSection.unfinished: _HomeUnfinishedSection(
+            inset: inset,
+            last: ref.read(homeUnfinishedProvider),
+          ),
         if (readsRecommendations &&
             hasItems(homeRecommendationsProvider) &&
             !offline)
@@ -1118,22 +1130,27 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         if (!mapEquals(now, _kept)) PageChoices.homeSections = _kept = now;
       }
       final picks = sections[HomeSection.mixes];
-      // The stage needs no name at the top of the page.
-      if (picks != null && sections.keys.first != HomeSection.mixes) {
-        sections[HomeSection.mixes] = covers
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _HomeCoversHeading(title: l10n.homeTopPicks),
-                  picks,
-                ],
-              )
-            : _HomeSection(
-                title: l10n.homeTopPicks,
-                inset: inset,
-                shelf: true,
-                child: picks,
-              );
+      // The stage needs no name at the top of the page, and stays the same
+      // stage as its name comes and goes.
+      if (picks != null) {
+        sections[HomeSection.mixes] = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _HomeFold(
+              child: sections.keys.first == HomeSection.mixes
+                  ? null
+                  : covers
+                  ? _HomeCoversHeading(title: l10n.homeTopPicks)
+                  : _HomeSection(
+                      title: l10n.homeTopPicks,
+                      inset: inset,
+                      shelf: true,
+                      child: const SizedBox.shrink(),
+                    ),
+            ),
+            SkeletonCrossfade(part: true, child: picks),
+          ],
+        );
       }
       if (picks is! _HomeStageSection &&
           !sections.containsKey(HomeSection.continueListening)) {
@@ -1367,16 +1384,17 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
                   : entering(section, sections[section]!),
             )
           else
-            _HomeTabState._resizeSection(
-              motion,
+            _HomeFold(
               key: PageStorageKey(section),
-              sections[section] == null
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: EdgeInsets.only(
-                        top: section == topmost ? 0 : gapBefore(section),
-                      ),
-                      child: entering(section, sections[section]!),
+              fadesIn: false,
+              padding: EdgeInsets.only(
+                top: section == topmost ? 0 : gapBefore(section),
+              ),
+              child: sections[section] == null
+                  ? null
+                  : _HomeTabState._resizeSection(
+                      motion,
+                      entering(section, sections[section]!),
                     ),
             ),
         _HomeTabState._resizeSection(
@@ -1465,15 +1483,22 @@ bool homeMayHaveMusic() => PageChoices.homeSections == null || _homeHadMusic();
 /// Material phone sections that start without a heading.
 const _homePhoneHeadless = {HomeSection.shortcuts, HomeSection.link};
 
-/// A phone's or computer's Continue listening with its gap ([padding]),
-/// folding away when [child] goes null and back when it returns, on Home's
-/// resize spring. It fades out in the first half of the fold and in over the
-/// last half.
+/// A part of Home with its gap ([padding]), folding away when [child] goes
+/// null and back when it returns, on Home's resize spring. It fades out in
+/// the first half of the fold and in over the last half.
 class _HomeFold extends StatefulWidget {
-  const _HomeFold({super.key, required this.padding, required this.child});
+  const _HomeFold({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.fadesIn = true,
+    required this.child,
+  });
 
   final EdgeInsets padding;
   final Widget? child;
+
+  /// Whether it fades in too, rather than be uncovered from its top.
+  final bool fadesIn;
 
   @override
   State<_HomeFold> createState() => _HomeFoldState();
@@ -1487,9 +1512,11 @@ class _HomeFoldState extends State<_HomeFold>
   Curve _curve = Curves.linear;
   late double _to;
   late double _from;
+  bool _fades = true;
 
-  /// The section shown, kept while it folds away.
+  /// The section shown and its gap, kept while it folds away.
   Widget? _held;
+  late EdgeInsets _padding = widget.padding;
 
   @override
   void initState() {
@@ -1518,10 +1545,15 @@ class _HomeFoldState extends State<_HomeFold>
   void didUpdateWidget(_HomeFold oldWidget) {
     super.didUpdateWidget(oldWidget);
     final open = widget.child != null;
-    if (open) _held = widget.child;
+    if (open) {
+      _held = widget.child;
+      _padding = widget.padding;
+    }
     if (open == (_to == 1)) return;
     _from = _open(_time.value);
     _to = open ? 1 : 0;
+    // One turned back while it leaves goes on from the fade it has.
+    _fades = !open || widget.fadesIn || _from > 0;
     final motion = AppMotion.surface(context);
     if (motion.duration == Duration.zero ||
         MaterialMotionScope.reduced(context)) {
@@ -1549,21 +1581,30 @@ class _HomeFoldState extends State<_HomeFold>
     final held = _held;
     if (held == null) return const SizedBox.shrink();
     final open = widget.child != null;
+    final motion = AppMotion.surface(context);
     return IgnorePointer(
       ignoring: !open,
       child: ExcludeSemantics(
         excluding: !open,
         child: AnimatedBuilder(
           animation: _time,
-          child: Padding(padding: widget.padding, child: held),
+          // The gap changes as another section comes or goes above.
+          child: AnimatedPadding(
+            padding: _padding,
+            duration: motion.duration,
+            curve: motion.curve,
+            child: held,
+          ),
           builder: (context, child) {
             final open = _open(_time.value);
             return ClipRect(
+              // What hangs out of a section shows once it stands.
+              clipBehavior: open == 1 ? Clip.none : Clip.hardEdge,
               child: Align(
                 alignment: AlignmentDirectional.topStart,
                 heightFactor: open,
                 child: Opacity(
-                  opacity: (open * 2 - 1).clamp(0.0, 1.0),
+                  opacity: _fades ? (open * 2 - 1).clamp(0.0, 1.0) : 1,
                   child: child,
                 ),
               ),

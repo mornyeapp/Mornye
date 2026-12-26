@@ -49,19 +49,15 @@ class _HomeStatusLine extends ConsumerWidget {
         ? _homeCoversStart
         : (context.isMornye ? mornyePageMargin() : 24) +
               homeContentInset(context);
-    return _HomeTabState._resizeSection(
-      AppMotion.surface(context),
-      parts.isEmpty
-          ? const SizedBox.shrink()
-          : Padding(
-              // Each part's press area reaches 4 past its text.
-              padding: EdgeInsetsDirectional.fromSTEB(
-                inset - 4,
-                0,
-                inset - 4,
-                4,
-              ),
-              child: _HomeStatusParts(parts: parts),
+    return _HomeFold(
+      fadesIn: false,
+      // Each part's press area reaches 4 past its text.
+      padding: EdgeInsets.fromLTRB(inset - 4, 0, inset - 4, 4),
+      child: parts.isEmpty
+          ? null
+          : _HomeTabState._resizeSection(
+              AppMotion.surface(context),
+              _HomeStatusParts(parts: parts),
             ),
     );
   }
