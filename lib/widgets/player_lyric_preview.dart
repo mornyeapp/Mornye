@@ -374,6 +374,7 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
     final style = Theme.of(context).textTheme.bodyLarge!.copyWith(
       fontWeight: FontWeight.w500,
       color: textColor,
+      fontFeatures: lyricFontFeatures,
     );
     final translated = line?.translation?.trim() ?? '';
     // A shown translation is the line, with its own word timing if it has

@@ -694,6 +694,7 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
                           seekPreview: _seekPreview,
                           style: textTheme.titleLarge!.copyWith(
                             fontWeight: FontWeight.w700,
+                            fontFeatures: lyricFontFeatures,
                           ),
                           maxLines: 2,
                         )
