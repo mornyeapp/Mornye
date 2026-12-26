@@ -107,7 +107,7 @@ class PictureScaleTransition extends RepaintingScaleTransition {
 
 /// The two halves of a Material tab switch share the shell's flat background.
 /// Fading that color over the live page gives the same mix as fading the page
-/// over the color, without blending a second full-size layer on a small GPU.
+/// over the color, without blending a second full-size layer.
 class MaterialTabTransition extends StatelessWidget {
   const MaterialTabTransition({
     super.key,
@@ -136,11 +136,12 @@ class MaterialTabTransition extends StatelessWidget {
     final zoom = MaterialMotionScope.of(
       context,
     ).atLeast(MaterialMotionTier.mid);
-    final direct = PageScalePolicy._lowEndOf(context) && background.a == 1;
+    final veiled = background.a == 1;
+    final direct = veiled && PageScalePolicy._lowEndOf(context);
     return FadeTransition(
-      opacity: direct ? opacity.drive(_visible) : opacity,
+      opacity: veiled ? opacity.drive(_visible) : opacity,
       child: CustomPaint(
-        foregroundPainter: direct ? _TabFadePainter(opacity, background) : null,
+        foregroundPainter: veiled ? _TabFadePainter(opacity, background) : null,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final travel = constraints.maxWidth * (1 - enterScale);

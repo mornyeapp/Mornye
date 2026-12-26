@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show RenderTransform;
+import 'package:flutter/rendering.dart'
+    show RenderRepaintBoundary, RenderTransform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -719,12 +720,13 @@ void main() {
         _tabTransform(tester).filterQuality,
         basic ? null : FilterQuality.low,
       );
+      // The shell's colour fades over the page, which needs no layer.
       final layer = tester.widget<FadeTransition>(find.byType(FadeTransition));
-      expect(layer.opacity.value, basic ? 1 : .6);
+      expect(layer.opacity.value, 1);
     }
   });
 
-  testWidgets('low-end Material tabs fade through the solid shell color', (
+  testWidgets('Material tabs fade through the solid shell color', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -774,11 +776,100 @@ void main() {
     await show(color.withValues(alpha: 0.5));
     expect(layer(), 0.25);
     expect(scale().filterQuality, FilterQuality.low);
-    await show(color, lowEnd: false);
-    expect(layer(), 0.25);
-    expect(scale().filterQuality, FilterQuality.low);
     expect(tester.widget<CustomPaint>(tint).foregroundPainter, isNull);
+    await show(color, lowEnd: false);
+    expect(layer(), 1);
+    expect(scale().filterQuality, FilterQuality.low);
+    expect(
+      tester.renderObject(tint),
+      paints..rect(color: color.withValues(alpha: 0.75)),
+    );
     expect(find.byType(SnapshotWidget), findsNothing);
+  });
+
+  testWidgets('a tab under the shell color looks like a faded tab', (
+    tester,
+  ) async {
+    const size = Size(120, 200);
+    const scale = AlwaysStoppedAnimation(MaterialTabTransition.enterScale);
+    const shot = Key('shot');
+    // Covers, see-through shapes and bare ground, as on a real tab.
+    const page = Stack(
+      textDirection: TextDirection.ltr,
+      children: [
+        Positioned(
+          left: 10,
+          top: 12,
+          width: 60,
+          height: 60,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [Colors.red, Colors.blue]),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 40,
+          top: 50,
+          width: 70,
+          height: 90,
+          child: ColoredBox(color: Color(0x6600ff40)),
+        ),
+      ],
+    );
+    Future<List<int>> pixels(ThemeData theme, Widget tab) async {
+      await tester.pumpWidget(
+        Theme(
+          data: theme,
+          child: Center(
+            child: RepaintBoundary(
+              key: shot,
+              child: ColoredBox(
+                color: theme.scaffoldBackgroundColor,
+                child: SizedBox.fromSize(size: size, child: tab),
+              ),
+            ),
+          ),
+        ),
+      );
+      final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(shot));
+      return (await tester.runAsync(() async {
+        final image = await box.toImage();
+        final data = await image.toByteData();
+        image.dispose();
+        return data!.buffer.asUint8List().toList();
+      }))!;
+    }
+
+    for (final theme in [material, AppTheme.dark()]) {
+      for (final shown in [0.0, .1, .35, .6, .9, 1.0]) {
+        final opacity = AlwaysStoppedAnimation(shown);
+        final veiled = await pixels(
+          theme,
+          MaterialTabTransition(opacity: opacity, scale: scale, child: page),
+        );
+        final faded = await pixels(
+          theme,
+          FadeTransition(
+            opacity: opacity,
+            child: const PictureScaleTransition(
+              scale: scale,
+              filterQuality: FilterQuality.low,
+              child: page,
+            ),
+          ),
+        );
+        expect(veiled, hasLength(faded.length));
+        expect(veiled.toSet().length, greaterThan(shown == 0 ? 0 : 20));
+        var furthest = 0;
+        for (var i = 0; i < veiled.length; i++) {
+          final off = (veiled[i] - faded[i]).abs();
+          if (off > furthest) furthest = off;
+        }
+        // Two roundings of one mix.
+        expect(furthest, lessThanOrEqualTo(2), reason: 'at $shown');
+      }
+    }
   });
 
   testWidgets('the tab scale follows the active animation without rebuilding', (

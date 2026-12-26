@@ -550,12 +550,9 @@ void main() {
   /// The tab view's fade and the page it shows. The shell's PageView is the
   /// first in the tree; Library holds its own.
   Finder tabView() => find.byType(PageView).first;
+  // The shell's colour over the page shows it this far.
   double tabOpacity(WidgetTester tester) => tester
-      .widget<FadeTransition>(
-        find
-            .ancestor(of: tabView(), matching: find.byType(FadeTransition))
-            .first,
-      )
+      .widget<MaterialTabTransition>(find.byType(MaterialTabTransition))
       .opacity
       .value;
   double? tabPage(WidgetTester tester) =>
@@ -678,7 +675,6 @@ void main() {
       find.byType(MaterialTabTransition),
     );
     expect(transition.opacity.value, inExclusiveRange(0, 1));
-    expect(tabOpacity(tester), 1);
     ShellNavigationService.requestTab(ShellTab.home);
     await settle(tester);
     expect(tabPage(tester), 0);
