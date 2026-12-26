@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// The words a scrobbling service's settings use. Last.fm keeps its own
@@ -87,7 +88,14 @@ Widget accountRows(List<Widget> rows, {AccountRun? run}) => SettingsLeadSlot(
 );
 
 Widget _accountRows(List<Widget> rows, AccountRun? run) {
-  if (run == null) return SettingsGroup(children: rows);
+  if (run == null) return SettingsMovingGroup(children: rows);
+  return SettingsMovingRows(
+    rows: rows,
+    builder: (_, rows) => _accountRun(rows, run),
+  );
+}
+
+Widget _accountRun(List<Widget> rows, AccountRun run) {
   // A row stands before and after this account unless it starts or ends
   // the run, so only the run's ends round.
   final before = run.first ? 0 : 1;

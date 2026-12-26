@@ -24,6 +24,7 @@ import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_page_frame.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 /// The username third-party Subsonic apps enter; the server accepts any.
 const linkSubsonicUsername = 'mornye';
@@ -68,41 +69,48 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
             ],
           ),
         ),
-        if (host.phase == LinkHostPhase.failed)
-          SliverToBoxAdapter(
-            child: SettingsInfoCard(
-              tone: SettingsInfoTone.error,
-              icon: Icons.error_outline,
-              message: l10n.linkDesktopStatusFailed(
-                l10n.errorMessage(host.error),
-              ),
-              action: MornyeSettingsForm.of(context)
-                  ? SettingsFormPushButton(
-                      title: l10n.dialogRetry,
-                      onPressed: () => unawaited(notifier.retry()),
-                    )
-                  : TextButton(
-                      onPressed: () => unawaited(notifier.retry()),
-                      child: Text(l10n.dialogRetry),
+        SliverToBoxAdapter(
+          child: SettingsRevealSlot(
+            child: host.phase == LinkHostPhase.failed
+                ? SettingsInfoCard(
+                    tone: SettingsInfoTone.error,
+                    icon: Icons.error_outline,
+                    message: l10n.linkDesktopStatusFailed(
+                      l10n.errorMessage(host.error),
                     ),
-            ),
-          )
-        else if (host.enabled)
-          SliverToBoxAdapter(
-            child: SettingsInfoCard(
-              key: const ValueKey('link-firewall-hint'),
-              icon: Icons.security_outlined,
-              message: l10n.linkDesktopFirewallHint,
-            ),
+                    action: MornyeSettingsForm.of(context)
+                        ? SettingsFormPushButton(
+                            title: l10n.dialogRetry,
+                            onPressed: () => unawaited(notifier.retry()),
+                          )
+                        : TextButton(
+                            onPressed: () => unawaited(notifier.retry()),
+                            child: Text(l10n.dialogRetry),
+                          ),
+                  )
+                : null,
           ),
+        ),
+        SliverToBoxAdapter(
+          child: SettingsRevealSlot(
+            child: host.enabled && host.phase != LinkHostPhase.failed
+                ? SettingsInfoCard(
+                    key: const ValueKey('link-firewall-hint'),
+                    icon: Icons.security_outlined,
+                    message: l10n.linkDesktopFirewallHint,
+                  )
+                : null,
+          ),
+        ),
         ...settingsSectionSlivers(
           title: l10n.linkDesktopSectionComputer,
           children: linkHostInfoRows(context, ref, host),
         ),
         // Paired devices stay listed, and removable, while the server is
         // off; pairing and new keys need it running.
-        if (server != null || phones.isNotEmpty)
-          ...settingsSectionSlivers(
+        SliverToBoxAdapter(
+          child: SettingsRevealSlot.section(
+            visible: server != null || phones.isNotEmpty,
             title: l10n.linkDesktopSectionPhones,
             children: linkHostPhoneRows(
               context,
@@ -136,8 +144,10 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
               ],
             ),
           ),
-        if (server != null || apps.isNotEmpty)
-          ...settingsSectionSlivers(
+        ),
+        SliverToBoxAdapter(
+          child: SettingsRevealSlot.section(
+            visible: server != null || apps.isNotEmpty,
             title: l10n.linkDesktopSectionOtherApps,
             children: [
               if (server != null)
@@ -153,6 +163,7 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
                 _DeviceRow(device: device, showDivider: device != apps.last),
             ],
           ),
+        ),
       ],
     );
   }

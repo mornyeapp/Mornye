@@ -808,11 +808,11 @@ class SettingsGroup extends StatelessWidget {
         !MornyeSettingsForm.of(context) &&
         _SettingsSearchHighlightInherited.maybeOf(context) == null &&
         children.every(
-          (row) =>
-              row is SettingsItem &&
-              row.titleTrailing == null &&
-              row.trailing == null &&
-              row.footer == null,
+          (row) => switch (row) {
+            SettingsItem() => _isPlain(row),
+            KeyedSubtree(:final SettingsItem child) => _isPlain(child),
+            _ => false,
+          },
         );
     return inset(
       // A scrolled page moves the painted rows; other groups' rows have
@@ -830,6 +830,9 @@ class SettingsGroup extends StatelessWidget {
       ),
     );
   }
+
+  static bool _isPlain(SettingsItem row) =>
+      row.titleTrailing == null && row.trailing == null && row.footer == null;
 
   List<Widget> _roundedInk() {
     final last = children.length - 1;
@@ -910,7 +913,9 @@ List<Widget> settingsSectionSlivers({
 }) => [
   SliverToBoxAdapter(child: SettingsSectionHeader(title: title)),
   SliverToBoxAdapter(
-    child: SettingsGroup(
+    child: SettingsMovingGroup(
+      // A section that takes another's place starts with its own rows.
+      key: ValueKey(title),
       connected: connected,
       glass: glass,
       children: children,

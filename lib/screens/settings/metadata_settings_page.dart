@@ -60,13 +60,15 @@ class MetadataSettingsPage extends ConsumerWidget {
         ],
       ),
 
-      if (embed)
-        ...settingsSectionSlivers(
+      SliverToBoxAdapter(
+        child: SettingsRevealSlot.section(
+          visible: embed,
           title: context.l10n.downloadMetadataTags,
           children: [
             for (final tag in _downloadTags(context)) rows.downloadTag(tag),
           ],
         ),
+      ),
 
       ..._providerAndDuplicateSlivers(context, rows),
     ];

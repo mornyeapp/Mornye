@@ -28,6 +28,8 @@ class SettingsPageFrame extends StatelessWidget {
     SliverToBoxAdapter(:final child) =>
       child is SettingsGroup ||
           child is SettingsRevealGroup ||
+          child is SettingsMovingGroup ||
+          (child is SettingsRevealSlot && child.hasRows) ||
           child is Consumer ||
           child is ListenableBuilder,
     SliverPadding(:final child?) => _hasRows(child),

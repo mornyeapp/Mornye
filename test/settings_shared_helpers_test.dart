@@ -15,6 +15,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 // The legacy builders below are the hand-written dialogs and sheets the
 // shared helpers replaced, kept here to prove the helpers build the same UI.
@@ -648,12 +649,14 @@ void main() {
     );
     expect(slivers, hasLength(2));
     final header = (slivers[0] as SliverToBoxAdapter).child!;
-    final group = (slivers[1] as SliverToBoxAdapter).child! as SettingsGroup;
+    final group =
+        (slivers[1] as SliverToBoxAdapter).child! as SettingsMovingGroup;
     expect((header as SettingsSectionHeader).title, 'Section');
-    expect((group.connected, group.glass, group.margin), (true, true, null));
+    expect((group.connected, group.glass), (true, true));
     expect(group.children, same(rows));
     final plain = settingsSectionSlivers(title: 'Section', children: const []);
-    final plainGroup = (plain[1] as SliverToBoxAdapter).child! as SettingsGroup;
+    final plainGroup =
+        (plain[1] as SliverToBoxAdapter).child! as SettingsMovingGroup;
     expect((plainGroup.connected, plainGroup.glass), (null, false));
   });
 

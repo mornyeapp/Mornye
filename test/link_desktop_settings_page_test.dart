@@ -40,6 +40,8 @@ void main() {
       await tester.pump();
     }
     await tester.pump(const Duration(milliseconds: 500));
+    // A row that left goes a frame after its motion ends.
+    await tester.pump(const Duration(milliseconds: 100));
   }
 
   Future<void> pumpPage(

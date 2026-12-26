@@ -98,6 +98,9 @@ Future<void> _settle(WidgetTester tester) async {
   // Spinners never settle; pump past the dialog and snack bar transitions.
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
+  // Rows that come and go have settled a frame later.
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump();
 }
 
 void main() {

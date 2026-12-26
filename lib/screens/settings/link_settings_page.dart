@@ -363,6 +363,16 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     };
   }
 
+  Widget _noticesSliver(LinkClientState state) => SliverToBoxAdapter(
+    child: SettingsMovingRows(
+      rows: _notices(state),
+      builder: (_, cards) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: cards,
+      ),
+    ),
+  );
+
   List<Widget> _notices(LinkClientState state) {
     final l10n = context.l10n;
     final permissionDenied =
@@ -727,85 +737,83 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         ref.watch(linkPhoneClientProvider.select((client) => client != null));
     final paired = state.servers.isNotEmpty;
     final nearby = _unpaired(state);
-    Widget section(String title) =>
-        SliverToBoxAdapter(child: SettingsSectionHeader(title: title));
     return [
-      SliverList.list(children: _notices(state)),
+      _noticesSliver(state),
       LinkDevicesHero.sliver(onConnect: () => showLinkPairing(context)),
-      if (paired) ...[
-        section(l10n.linkPairedSection),
-        SliverToBoxAdapter(
-          child: SettingsRevealGroup(
-            children: [
-              for (final record in state.servers) ...[
-                KeyedSubtree(
-                  key: ValueKey('link-paired-${record.serverId}'),
-                  child: _pairedRow(state, record),
-                ),
-                // A phone host is reached at home, not at a public name.
-                if (!record.isPhone || record.publicAddress != null)
-                  _publicAddressRow(record),
-                // What a computer may do here, under it as its address is.
-                if (!record.isPhone)
-                  LinkComputerPermissionsItem(server: record),
-              ],
-              SettingsReveal(
-                visible: metadataUpdate,
-                child: const LinkMetadataUpdateSettingsItem(),
+      SliverToBoxAdapter(
+        child: SettingsRevealSlot.section(
+          visible: paired,
+          connected: true,
+          title: l10n.linkPairedSection,
+          children: [
+            for (final record in state.servers) ...[
+              KeyedSubtree(
+                key: ValueKey('link-paired-${record.serverId}'),
+                child: _pairedRow(state, record),
               ),
-              const LinkTransfersSettingsItem(),
+              // A phone host is reached at home, not at a public name.
+              if (!record.isPhone || record.publicAddress != null)
+                _publicAddressRow(record),
+              // What a computer may do here, under it as its address is.
+              if (!record.isPhone) LinkComputerPermissionsItem(server: record),
             ],
-          ),
+            if (metadataUpdate) const LinkMetadataUpdateSettingsItem(),
+            const LinkTransfersSettingsItem(),
+          ],
         ),
-        SliverPadding(
-          padding: const EdgeInsets.only(top: 16),
-          sliver: SliverToBoxAdapter(
-            child: SettingsGroup(
-              connected: true,
-              children: [
-                SettingsCategoryRow(
-                  icon: Icons.sync_alt,
-                  title: l10n.linkPartSharing,
-                  description: l10n.linkPartSharingHint,
-                  onTap: () => pushPage<void>(
-                    context,
-                    (_) => const LinkSettingsPage(
-                      section: LinkSettingsSection.sharing,
-                    ),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsRevealSlot(
+          child: paired
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: SettingsGroup(
+                    connected: true,
+                    children: [
+                      SettingsCategoryRow(
+                        icon: Icons.sync_alt,
+                        title: l10n.linkPartSharing,
+                        description: l10n.linkPartSharingHint,
+                        onTap: () => pushPage<void>(
+                          context,
+                          (_) => const LinkSettingsPage(
+                            section: LinkSettingsSection.sharing,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-          ),
+                )
+              : null,
         ),
-      ],
+      ),
       // With nothing paired or found, the button of the drawing is enough.
-      if (paired || nearby.isNotEmpty) ...[
-        section(l10n.linkNearbySection),
-        SliverToBoxAdapter(
-          child: SettingsRevealGroup(
-            children: [
-              for (final server in nearby)
-                _nearbyRow(
-                  server,
-                  onTap: () => showLinkPairing(
-                    context,
-                    place: LinkPairingPlace.found(server),
-                  ),
+      SliverToBoxAdapter(
+        child: SettingsRevealSlot.section(
+          visible: paired || nearby.isNotEmpty,
+          connected: true,
+          title: l10n.linkNearbySection,
+          children: [
+            for (final server in nearby)
+              _nearbyRow(
+                server,
+                onTap: () => showLinkPairing(
+                  context,
+                  place: LinkPairingPlace.found(server),
                 ),
-              if (paired)
-                SettingsItem(
-                  key: const ValueKey('link-connect-device'),
-                  icon: Icons.add_link,
-                  title: l10n.linkConnectDevice,
-                  subtitle: l10n.linkConnectDeviceSubtitle,
-                  onTap: () => showLinkPairing(context),
-                  showDivider: false,
-                ),
-            ],
-          ),
+              ),
+            if (paired)
+              SettingsItem(
+                key: const ValueKey('link-connect-device'),
+                icon: Icons.add_link,
+                title: l10n.linkConnectDevice,
+                subtitle: l10n.linkConnectDeviceSubtitle,
+                onTap: () => showLinkPairing(context),
+                showDivider: false,
+              ),
+          ],
         ),
-      ],
+      ),
       if (Platform.isAndroid) const SliverToBoxAdapter(child: DlnaSection()),
       const SliverToBoxAdapter(child: LinkPhoneHostSection()),
       const SliverToBoxAdapter(child: SizedBox(height: 32)),
@@ -912,13 +920,17 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                 child: Text(l10n.linkPageDescription, style: note),
               ),
             ),
-            if (_busy)
-              const SliverToBoxAdapter(
-                child: _LinkInset(child: AppProgressIndicator.linear()),
+            SliverToBoxAdapter(
+              child: SettingsRevealSlot(
+                child: _busy
+                    ? const _LinkInset(child: AppProgressIndicator.linear())
+                    : null,
               ),
-            SliverList.list(children: _notices(state)),
-            if (state.servers.isNotEmpty)
-              ...settingsSectionSlivers(
+            ),
+            _noticesSliver(state),
+            SliverToBoxAdapter(
+              child: SettingsRevealSlot.section(
+                visible: state.servers.isNotEmpty,
                 title: l10n.linkPairedSection,
                 // The Transfers row is its own widget, so mark the rows.
                 connected: true,
@@ -933,8 +945,10 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                   const LinkTransfersSettingsItem(),
                 ],
               ),
-            if (state.servers.isNotEmpty)
-              ...settingsSectionSlivers(
+            ),
+            SliverToBoxAdapter(
+              child: SettingsRevealSlot.section(
+                visible: state.servers.isNotEmpty,
                 title: l10n.linkPhoneSection,
                 children: [
                   for (final server in state.servers)
@@ -952,6 +966,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                   _followRow(showDivider: false),
                 ],
               ),
+            ),
             ...settingsSectionSlivers(
               title: l10n.linkNearbySection,
               children: _nearbyRows(state),

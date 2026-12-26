@@ -504,14 +504,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           _autoMixRow(),
         ],
       ),
-      if (autoMixActive) ...[
-        SliverToBoxAdapter(
-          child: SettingsSectionHeader(
-            title: context.l10n.autoMixSettingsTitle,
-          ),
-        ),
-        const SliverToBoxAdapter(child: AutoMixSettings()),
-      ],
+      _autoMixSection(),
       SliverToBoxAdapter(
         child: SettingsSectionHeader(title: context.l10n.autoplayFromLibrary),
       ),
@@ -734,20 +727,22 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     SliverToBoxAdapter(
       child: SettingsRevealGroup(children: [_gaplessRow(), _autoMixRow()]),
     ),
-    SliverToBoxAdapter(
-      child: SettingsReveal(
-        visible: autoMixActive,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SettingsSectionHeader(title: context.l10n.autoMixSettingsTitle),
-            const AutoMixSettings(),
-          ],
-        ),
+    _autoMixSection(),
+  ];
+
+  Widget _autoMixSection() => SliverToBoxAdapter(
+    child: SettingsReveal(
+      visible: autoMixActive,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsSectionHeader(title: context.l10n.autoMixSettingsTitle),
+          const AutoMixSettings(),
+        ],
       ),
     ),
-  ];
+  );
 
   // The last values, shown while their rows fold away.
   String? _lastSuggestions;
@@ -1165,7 +1160,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     builder: (context, _) {
       final analysis = _analysisProgress();
       final suggestions = _suggestions();
-      return SettingsGroup(
+      return SettingsMovingGroup(
         children: [
           _autoplayRow(),
           const AutoplayRandomnessSlider(),

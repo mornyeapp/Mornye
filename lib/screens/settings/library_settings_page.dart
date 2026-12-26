@@ -573,7 +573,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     ),
     SliverToBoxAdapter(child: _loadStatus()),
     SliverToBoxAdapter(
-      child: SettingsGroup(
+      child: SettingsMovingGroup(
         connected: true,
         children: [
           _enableRow(),
@@ -586,39 +586,11 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       ),
     ),
 
-    if (settings.localLibraryEnabled) ...[
-      SliverToBoxAdapter(
-        child: SettingsSectionHeader(title: context.l10n.libraryActions),
+    SliverToBoxAdapter(
+      child: SettingsRevealSlot(
+        child: settings.localLibraryEnabled ? _actions() : null,
       ),
-      if (ref.watch(localLibraryProvider.select((s) => s.scanWasCancelled)))
-        SliverToBoxAdapter(child: _scanCancelledBanner()),
-      SliverToBoxAdapter(
-        child: Consumer(
-          builder: (context, ref, _) {
-            final actions = _actionState(ref);
-            return SettingsGroup(
-              connected: true,
-              children: [
-                if (actions.isScanning)
-                  _scanProgress()
-                else ...[
-                  _scanRow(),
-                  _forceFullScanRow(),
-                  _reEnrichRow(actions),
-                  if (actions.bulkArtworkRunning)
-                    _artworkProgress()
-                  else
-                    _findArtworkRow(actions),
-                ],
-                _findMovedRow(actions),
-                _cleanupRow(actions),
-                _clearRow(actions),
-              ],
-            );
-          },
-        ),
-      ),
-    ],
+    ),
 
     SliverToBoxAdapter(
       child: SettingsInfoCard(
@@ -633,6 +605,43 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     const SliverToBoxAdapter(child: SizedBox(height: 32)),
     const NavBarSliverSpacer(),
   ];
+
+  Widget _actions() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SettingsSectionHeader(title: context.l10n.libraryActions),
+      SettingsRevealSlot(
+        child: ref.watch(localLibraryProvider.select((s) => s.scanWasCancelled))
+            ? _scanCancelledBanner()
+            : null,
+      ),
+      Consumer(
+        builder: (context, ref, _) {
+          final actions = _actionState(ref);
+          return SettingsMovingGroup(
+            connected: true,
+            children: [
+              if (actions.isScanning)
+                _scanProgress()
+              else ...[
+                _scanRow(),
+                _forceFullScanRow(),
+                _reEnrichRow(actions),
+                if (actions.bulkArtworkRunning)
+                  _artworkProgress()
+                else
+                  _findArtworkRow(actions),
+              ],
+              _findMovedRow(actions),
+              _cleanupRow(actions),
+              _clearRow(actions),
+            ],
+          );
+        },
+      ),
+    ],
+  );
 
   Widget _loadStatus() => Consumer(
     builder: (context, ref, _) {

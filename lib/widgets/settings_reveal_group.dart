@@ -1,5 +1,9 @@
+import 'dart:math' show max;
+
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
@@ -124,6 +128,56 @@ class _SettingsRevealState extends State<SettingsReveal>
   }
 }
 
+/// Room for a part a page only sometimes has, such as a notice or a whole
+/// section: it grows in when [child] comes, and the last one shrinks away
+/// when there is none.
+class SettingsRevealSlot extends StatefulWidget {
+  const SettingsRevealSlot({super.key, required this.child}) : hasRows = false;
+
+  /// A titled section of [children], or none unless it is [visible].
+  SettingsRevealSlot.section({
+    super.key,
+    required bool visible,
+    required String title,
+    bool? connected,
+    required List<Widget> children,
+  }) : hasRows = true,
+       child = visible
+           ? Column(
+               mainAxisSize: MainAxisSize.min,
+               crossAxisAlignment: CrossAxisAlignment.stretch,
+               children: [
+                 Builder(
+                   // A search lifts the rows out without their title.
+                   builder: (context) =>
+                       SettingsPartScope.maybeOf(context)?.only == null
+                       ? SettingsSectionHeader(title: title)
+                       : const SizedBox.shrink(),
+                 ),
+                 SettingsMovingGroup(connected: connected, children: children),
+               ],
+             )
+           : null;
+
+  final Widget? child;
+
+  /// Whether a Settings search can find rows in it.
+  final bool hasRows;
+
+  @override
+  State<SettingsRevealSlot> createState() => _SettingsRevealSlotState();
+}
+
+class _SettingsRevealSlotState extends State<SettingsRevealSlot> {
+  Widget _last = const SizedBox.shrink();
+
+  @override
+  Widget build(BuildContext context) => SettingsReveal(
+    visible: widget.child != null,
+    child: _last = widget.child ?? _last,
+  );
+}
+
 /// Moves [controller] to shown or hidden on the surface spring, which plays
 /// at the animation speed setting and jumps with reduced motion.
 void _animate(
@@ -143,7 +197,11 @@ void _animate(
 }
 
 class _RevealTransition extends StatelessWidget {
-  const _RevealTransition({required this.animation, required this.child});
+  const _RevealTransition({
+    super.key,
+    required this.animation,
+    required this.child,
+  });
 
   final AnimationController animation;
   final Widget child;
@@ -271,4 +329,198 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
     // A leading drawing heads the rows at every width, as on a phone.
     return SettingsGroup(connected: true, children: rows);
   }
+}
+
+/// A settings group whose rows come and go with motion: the page builds the
+/// list it wants, and a row it adds or leaves out grows or shrinks in its
+/// place. Television takes the rows as they are.
+class SettingsMovingGroup extends StatelessWidget {
+  const SettingsMovingGroup({
+    super.key,
+    this.connected,
+    this.glass = false,
+    required this.children,
+  });
+
+  final bool? connected;
+  final bool glass;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SettingsMovingRows(
+    rows: children,
+    builder: (context, rows) => SettingsGroup(
+      connected: connected ?? settingsGroupHasRows(children),
+      glass: glass,
+      children: rows,
+    ),
+  );
+}
+
+/// The [rows] of a page's group, with the ones that are coming or going, for
+/// a [builder] that draws the group.
+class SettingsMovingRows extends StatefulWidget {
+  const SettingsMovingRows({
+    super.key,
+    required this.rows,
+    required this.builder,
+  });
+
+  final List<Widget> rows;
+  final Widget Function(BuildContext context, List<Widget> rows) builder;
+
+  @override
+  State<SettingsMovingRows> createState() => _SettingsMovingRowsState();
+}
+
+class _MovingRow {
+  _MovingRow(this.child);
+
+  /// Keeps the row's state while its place in the group changes.
+  final key = GlobalKey();
+  Widget child;
+
+  /// Null for a row that never moved or has come in.
+  AnimationController? motion;
+  bool leaving = false;
+}
+
+class _SettingsMovingRowsState extends State<SettingsMovingRows>
+    with TickerProviderStateMixin {
+  late List<_MovingRow> _rows = [
+    for (final child in widget.rows) _MovingRow(child),
+  ];
+
+  /// Whether two rows are one: by title, or by mark where the title tells
+  /// the state, as an account's name does.
+  static bool _same(Widget a, Widget b) =>
+      a.runtimeType == b.runtimeType &&
+      a.key == b.key &&
+      (settingsRowLabel(a) == settingsRowLabel(b) || _sameMark(a, b));
+
+  static bool _sameMark(Widget a, Widget b) => switch ((a, b)) {
+    (final SettingsItem a, final SettingsItem b) =>
+      (a.icon != null || a.leading != null) &&
+          a.icon == b.icon &&
+          a.leading.runtimeType == b.leading.runtimeType,
+    _ => false,
+  };
+
+  @override
+  void didUpdateWidget(SettingsMovingRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.rows;
+    // A usual rebuild has the same rows in the same places.
+    if (!_rows.any((row) => row.leaving) &&
+        next.length == _rows.length &&
+        [
+          for (final (index, row) in _rows.indexed)
+            row.child.runtimeType == next[index].runtimeType,
+        ].every((same) => same)) {
+      for (final (index, row) in _rows.indexed) {
+        row.child = next[index];
+      }
+      return;
+    }
+    _merge(next);
+  }
+
+  /// Puts [next] in place, with the rows it leaves out where they were.
+  void _merge(List<Widget> next) {
+    final old = _rows;
+    // The longest run of rows both lists have, from each pair of places on.
+    final run = List.generate(
+      old.length + 1,
+      (_) => List.filled(next.length + 1, 0),
+    );
+    for (var i = old.length - 1; i >= 0; i--) {
+      for (var j = next.length - 1; j >= 0; j--) {
+        run[i][j] = _same(old[i].child, next[j])
+            ? run[i + 1][j + 1] + 1
+            : max(run[i + 1][j], run[i][j + 1]);
+      }
+    }
+    final rows = <_MovingRow>[];
+    var i = 0;
+    var j = 0;
+    while (i < old.length || j < next.length) {
+      if (i < old.length &&
+          j < next.length &&
+          _same(old[i].child, next[j]) &&
+          run[i][j] == run[i + 1][j + 1] + 1) {
+        final row = old[i++]..child = next[j++];
+        if (row.leaving) _move(row, visible: true);
+        rows.add(row);
+      } else if (j >= next.length ||
+          (i < old.length && run[i + 1][j] >= run[i][j + 1])) {
+        final row = old[i++];
+        if (!row.leaving) _move(row, visible: false);
+        rows.add(row);
+      } else {
+        final row = _MovingRow(next[j++]);
+        _move(row, visible: true);
+        rows.add(row);
+      }
+    }
+    _rows = rows;
+    _tidy();
+  }
+
+  void _move(_MovingRow row, {required bool visible}) {
+    row.leaving = !visible;
+    final motion = row.motion ??= AnimationController(
+      vsync: this,
+      value: visible ? 0 : 1,
+    )..addStatusListener((_) => _settled(row));
+    _animate(motion, context, visible);
+  }
+
+  void _settled(_MovingRow row) {
+    // Without motion the end comes during a build, which tidies by itself.
+    if (!mounted || row.motion!.isAnimating) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.transientCallbacks) {
+      setState(_tidy);
+    }
+  }
+
+  void _tidy() {
+    for (final row in _rows) {
+      final motion = row.motion;
+      if (motion == null || motion.isAnimating) continue;
+      if (row.leaving || motion.isCompleted) {
+        motion.dispose();
+        row.motion = null;
+      }
+    }
+    _rows.removeWhere((row) => row.leaving && row.motion == null);
+  }
+
+  @override
+  void dispose() {
+    for (final row in _rows) {
+      row.motion?.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(
+    context,
+    // Spacers and dividers belong to a hand-built form, which stays whole.
+    !(context.isMornye || materialRefreshedLayout(context)) ||
+            widget.rows.any((row) => row is SizedBox || row is Divider)
+        ? widget.rows
+        : [
+            for (final row in _rows)
+              if (row.motion case final motion?)
+                _RevealTransition(
+                  key: ObjectKey(row),
+                  animation: motion,
+                  child: KeyedSubtree(key: row.key, child: row.child),
+                )
+              else
+                KeyedSubtree(key: row.key, child: row.child),
+          ],
+  );
 }
