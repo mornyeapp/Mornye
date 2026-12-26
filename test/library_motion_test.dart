@@ -17,6 +17,7 @@ import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/genre_card.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
@@ -117,7 +118,12 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester, {String page = 'all'}) async {
+  /// [section] opens that page of the Mornye Library.
+  Future<void> open(
+    WidgetTester tester, {
+    String page = 'all',
+    String? section,
+  }) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -170,7 +176,19 @@ void main() {
             ),
           ),
           libraryCollectionsProvider.overrideWithBuild(
-            (ref, notifier) => LibraryCollectionsState(isLoaded: true),
+            (ref, notifier) => LibraryCollectionsState(
+              isLoaded: true,
+              playlists: [
+                if (section != null)
+                  UserPlaylistCollection(
+                    id: 'playlist',
+                    name: 'Playlist',
+                    createdAt: DateTime(2026),
+                    updatedAt: DateTime(2026),
+                    tracks: const [],
+                  ),
+              ],
+            ),
           ),
           downloadQueueProvider.overrideWithBuild(
             (ref, notifier) => DownloadQueueState(items: ref.watch(_downloads)),
@@ -180,7 +198,9 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          theme: AppTheme.dark(),
+          theme: section == null
+              ? AppTheme.dark()
+              : MornyeTheme.build(Brightness.dark),
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
@@ -188,7 +208,9 @@ void main() {
               valueListenable: shown,
               builder: (context, on, _) {
                 container = ProviderScope.containerOf(context);
-                return on ? const QueueTab() : const SizedBox.expand();
+                return on
+                    ? QueueTab(librarySection: section)
+                    : const SizedBox.expand();
               },
             ),
           ),
@@ -331,6 +353,25 @@ void main() {
       expect(empty, findsNothing);
     }
     expect(find.text('Album 0'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('playlists over the Mornye songs come in where they stay', (
+    tester,
+  ) async {
+    await open(tester, section: 'all');
+    final list = find.text('Playlist');
+    final tops = <double>{};
+    final shown = <double>[];
+    for (var i = 0; i < 90; i++) {
+      await live(tester);
+      if (list.evaluate().isEmpty) continue;
+      tops.add(tester.getTopLeft(list).dy);
+      shown.add(strength(tester, list));
+    }
+    expect(tops, hasLength(1));
+    expect(between(shown), greaterThan(3));
+    expect(shown.last, 1);
     await close(tester);
   });
 

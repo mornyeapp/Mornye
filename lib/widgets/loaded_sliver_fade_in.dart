@@ -43,7 +43,7 @@ List<Widget> fadeLoadedState(
       ]
     : slivers;
 
-/// How long a Material page waits before it shows a loading mark, so a
+/// How long a page waits before it shows a loading mark, so a
 /// load faster than this never shows one.
 const loadingMarkDelay = Duration(milliseconds: 150);
 
@@ -75,8 +75,8 @@ class LoadedSliverFadeIn extends StatefulWidget {
   /// form fades in as content that just loaded does.
   final Object? form;
 
-  /// Material only: how long the skeleton stays unpainted before it fades
-  /// in. Content that comes sooner fades in over nothing.
+  /// How long the skeleton stays unpainted before it fades in. Content that
+  /// comes sooner fades in over nothing.
   final Duration loadingDelay;
 
   static const _fallback = AppMotionSpec(
@@ -127,11 +127,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   }
 
   void _holdSkeleton() {
-    if (widget.loadingDelay == Duration.zero ||
-        !widget.enabled ||
-        !materialRefreshedLayout(context)) {
-      return;
-    }
+    if (widget.loadingDelay == Duration.zero || !widget.enabled) return;
     _controller.value = 0;
     _reveal = Timer(widget.loadingDelay, () {
       _reveal = null;

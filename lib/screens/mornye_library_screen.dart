@@ -62,6 +62,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_artist_picture.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/library_source_note.dart';
@@ -487,10 +488,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted || _query == value.trim()) return;
-      setState(() {
-        _query = value.trim();
-        _rows = const [];
-      });
+      setState(() => _query = value.trim());
     });
   }
 
@@ -504,10 +502,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     _search.clear();
     setState(() {
       _showSearch = false;
-      if (_query.isNotEmpty) {
-        _query = '';
-        _rows = const [];
-      }
+      _query = '';
     });
   }
 
@@ -1213,7 +1208,13 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         : ref.watch(libraryBrowseProvider(_request));
     _loading = result.isLoading || (result.value?.isLoadingMore ?? false);
     _hasMore = result.value?.hasMore ?? false;
-    if (result.hasValue) _rows = result.requireValue.entries;
+    // A new search keeps the last rows until it is read, so typing does not
+    // blink.
+    if (result.hasValue && !searchingLibrary) {
+      _rows = result.requireValue.entries;
+    } else if (result.hasError) {
+      _rows = const [];
+    }
     void reload() => _genres
         ? ref.invalidate(libraryGenresProvider)
         : ref.invalidate(libraryBrowseProvider(_request));
@@ -1304,6 +1305,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       ),
       child: _searchField(compact: false),
     );
+    final fieldMotion = AppMotion.surface(context);
     final scrollView = AppRefreshIndicator(
       onRefresh: () async {
         if (searchingLibrary) return;
@@ -1354,10 +1356,21 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             else
               pageHeader(title),
             AppRefreshIndicator.sliver(enabled: !searchingLibrary && !_editing),
-            if (_showSearch)
-              SliverToBoxAdapter(
-                // Editing folds the field away and keeps what it holds.
-                child: _phoneOverview
+            SliverToBoxAdapter(
+              // The field opens its room, so the page slides under it.
+              child: AnimatedSwitcher(
+                duration: fieldMotion.duration,
+                switchInCurve: fieldMotion.curve,
+                switchOutCurve: fieldMotion.curve.flipped,
+                transitionBuilder: (child, animation) => SizeTransition(
+                  sizeFactor: animation,
+                  alignment: Alignment.topCenter,
+                  child: FadeTransition(opacity: animation, child: child),
+                ),
+                child: !_showSearch
+                    ? const SizedBox(width: double.infinity)
+                    // Editing folds the field away and keeps what it holds.
+                    : _phoneOverview
                     ? SizeTransition(
                         sizeFactor: _restShown,
                         alignment: Alignment.topCenter,
@@ -1371,6 +1384,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                       )
                     : searchField,
               ),
+            ),
             // Artists has no Filters button to show a chosen source.
             if (_artists && _followsSource)
               SliverToBoxAdapter(
@@ -1383,408 +1397,471 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                   ),
                 ),
               ),
-            if (searchingLibrary)
-              LibrarySearchResults(
-                query: _query,
-                source: source,
-                // A played song continues into the Songs list in its saved
-                // sort and the Library's source; the Songs page's other
-                // filters last only while it is open.
-                songList: (
-                  filterMode: 'all',
-                  sortMode: ref.watch(
-                    settingsProvider.select((s) => s.historySortMode),
-                  ),
-                  source: source,
-                  quality: null,
-                  format: null,
-                  metadata: null,
-                  includeLocal: ref.watch(
-                    settingsProvider.select((s) => s.localLibraryEnabled),
-                  ),
-                ),
-                onOpenArtist: _openArtist,
-              ),
-            if (!searchingLibrary) ...[
-              if (_phoneOverview && (_query.isEmpty || _editShown))
-                ..._buildSectionSlivers(listInset)
-              else if (_overview && _query.isEmpty)
-                SliverPadding(
-                  // Rows center at the reading width on tablets.
-                  padding: EdgeInsets.fromLTRB(
-                    mornyePageMargin() + listInset,
-                    0,
-                    mornyePageMargin() + listInset,
-                    20,
-                  ),
-                  sliver: SliverList.list(
-                    children: [
-                      for (final category in [
-                        (
-                          Icons.queue_music,
-                          context.l10n.searchPlaylists,
-                          () => widget.onOpenSection('playlists'),
+            // The results and the page they cover fade in for each other.
+            LoadedSliverFadeIn(
+              key: const ValueKey('library-body'),
+              loading: false,
+              form: searchingLibrary,
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  if (searchingLibrary)
+                    LibrarySearchResults(
+                      query: _query,
+                      source: source,
+                      // A played song continues into the Songs list in its saved
+                      // sort and the Library's source; the Songs page's other
+                      // filters last only while it is open.
+                      songList: (
+                        filterMode: 'all',
+                        sortMode: ref.watch(
+                          settingsProvider.select((s) => s.historySortMode),
                         ),
-                        (
-                          Icons.mic_none,
-                          context.l10n.searchArtists,
-                          () => _openPage(MornyeLibraryPage.artists),
+                        source: source,
+                        quality: null,
+                        format: null,
+                        metadata: null,
+                        includeLocal: ref.watch(
+                          settingsProvider.select((s) => s.localLibraryEnabled),
                         ),
-                        (
-                          Icons.album_outlined,
-                          context.l10n.searchAlbums,
-                          () => _openPage(MornyeLibraryPage.albums),
+                      ),
+                      onOpenArtist: _openArtist,
+                    ),
+                  if (!searchingLibrary) ...[
+                    if (_phoneOverview && (_query.isEmpty || _editShown))
+                      ..._buildSectionSlivers(listInset)
+                    else if (_overview && _query.isEmpty)
+                      SliverPadding(
+                        // Rows center at the reading width on tablets.
+                        padding: EdgeInsets.fromLTRB(
+                          mornyePageMargin() + listInset,
+                          0,
+                          mornyePageMargin() + listInset,
+                          20,
                         ),
-                        (
-                          Icons.music_note_outlined,
-                          context.l10n.searchSongs,
-                          () => widget.onOpenSection('all'),
+                        sliver: SliverList.list(
+                          children: [
+                            for (final category in [
+                              (
+                                Icons.queue_music,
+                                context.l10n.searchPlaylists,
+                                () => widget.onOpenSection('playlists'),
+                              ),
+                              (
+                                Icons.mic_none,
+                                context.l10n.searchArtists,
+                                () => _openPage(MornyeLibraryPage.artists),
+                              ),
+                              (
+                                Icons.album_outlined,
+                                context.l10n.searchAlbums,
+                                () => _openPage(MornyeLibraryPage.albums),
+                              ),
+                              (
+                                Icons.music_note_outlined,
+                                context.l10n.searchSongs,
+                                () => widget.onOpenSection('all'),
+                              ),
+                              (
+                                Icons.category_outlined,
+                                context.l10n.libraryGenres,
+                                () => _openPage(MornyeLibraryPage.genres),
+                              ),
+                              (
+                                Icons.folder_outlined,
+                                context.l10n.libraryFolders,
+                                () => pushPage<void>(
+                                  context,
+                                  (_) => const LibraryDirectoryScreen(),
+                                ),
+                              ),
+                            ]) ...[
+                              // The desktop shell paints its background without a
+                              // Material, which would hide the row's ink.
+                              Material(
+                                type: MaterialType.transparency,
+                                child: ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  minVerticalPadding: 12,
+                                  leading: AppIcon.adaptive(
+                                    category.$1,
+                                    color: colors.primary,
+                                    size: 28,
+                                  ),
+                                  title: Text(
+                                    category.$2,
+                                    style: const TextStyle(fontSize: 22),
+                                  ),
+                                  trailing: AppIcon.adaptive(
+                                    Icons.chevron_right,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                  onTap: category.$3,
+                                ),
+                              ),
+                              const Divider(height: 1, indent: 48),
+                            ],
+                          ],
                         ),
-                        (
-                          Icons.category_outlined,
-                          context.l10n.libraryGenres,
-                          () => _openPage(MornyeLibraryPage.genres),
-                        ),
-                        (
-                          Icons.folder_outlined,
-                          context.l10n.libraryFolders,
-                          () => pushPage<void>(
-                            context,
-                            (_) => const LibraryDirectoryScreen(),
+                      ),
+                    // The seasonal Rewind, beside the listening history it replays.
+                    if (_overview &&
+                        !restHidden &&
+                        _query.isEmpty &&
+                        ref.watch(playerUiEnabledProvider) &&
+                        ref.watch(
+                          settingsProvider.select(
+                            (s) => s.listeningStatisticsEnabled,
+                          ),
+                        ))
+                      rest(
+                        SliverToBoxAdapter(
+                          child: ListeningRewindBanner(
+                            margin: EdgeInsets.fromLTRB(
+                              mornyePageMargin() + listInset,
+                              0,
+                              mornyePageMargin() + listInset,
+                              16,
+                            ),
                           ),
                         ),
-                      ]) ...[
-                        // The desktop shell paints its background without a
-                        // Material, which would hide the row's ink.
-                        Material(
-                          type: MaterialType.transparency,
-                          child: ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            minVerticalPadding: 12,
-                            leading: AppIcon.adaptive(
-                              category.$1,
-                              color: colors.primary,
-                              size: 28,
+                      ),
+                    if (_overview && !restHidden)
+                      rest(
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              mornyePageMargin() + listInset,
+                              8,
+                              mornyePageMargin() + listInset,
+                              16,
                             ),
-                            title: Text(
-                              category.$2,
-                              style: const TextStyle(fontSize: 22),
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                _query.isEmpty
+                                    ? context.l10n.libraryRecentlyAdded
+                                    : context.l10n.searchAlbums,
+                                style: Theme.of(context).textTheme.headlineSmall
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              ),
                             ),
-                            trailing: AppIcon.adaptive(
-                              Icons.chevron_right,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            onTap: category.$3,
                           ),
                         ),
-                        const Divider(height: 1, indent: 48),
-                      ],
-                    ],
-                  ),
-                ),
-              // The seasonal Rewind, beside the listening history it replays.
-              if (_overview &&
-                  !restHidden &&
-                  _query.isEmpty &&
-                  ref.watch(playerUiEnabledProvider) &&
-                  ref.watch(
-                    settingsProvider.select(
-                      (s) => s.listeningStatisticsEnabled,
-                    ),
-                  ))
-                rest(
-                  SliverToBoxAdapter(
-                    child: ListeningRewindBanner(
-                      margin: EdgeInsets.fromLTRB(
-                        mornyePageMargin() + listInset,
-                        0,
-                        mornyePageMargin() + listInset,
-                        16,
                       ),
-                    ),
-                  ),
-                ),
-              if (_overview && !restHidden)
-                rest(
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        mornyePageMargin() + listInset,
-                        8,
-                        mornyePageMargin() + listInset,
-                        16,
-                      ),
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          _query.isEmpty
-                              ? context.l10n.libraryRecentlyAdded
-                              : context.l10n.searchAlbums,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.bold),
+                    if (!_overview &&
+                        !_artists &&
+                        !_genres &&
+                        widget.artist == null &&
+                        _completeness == incompleteAlbumFilter &&
+                        _rows.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          // The button's own margin lines its text up with covers.
+                          padding: EdgeInsetsDirectional.only(
+                            start: isDesktopPlatform
+                                ? DesktopAlbumGrid.edge + listInset - 12
+                                : _touchMargin + listInset - 12,
+                            top: isDesktopPlatform ? 12 : 0,
+                            bottom: isDesktopPlatform ? 0 : 8,
+                          ),
+                          child: const Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: AlbumGapFillButton(),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
-              if (!_overview &&
-                  !_artists &&
-                  !_genres &&
-                  widget.artist == null &&
-                  _completeness == incompleteAlbumFilter &&
-                  _rows.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    // The button's own margin lines its text up with covers.
-                    padding: EdgeInsetsDirectional.only(
-                      start: isDesktopPlatform
-                          ? DesktopAlbumGrid.edge + listInset - 12
-                          : _touchMargin + listInset - 12,
-                      top: isDesktopPlatform ? 12 : 0,
-                      bottom: isDesktopPlatform ? 0 : 8,
-                    ),
-                    child: const Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: AlbumGapFillButton(),
-                    ),
-                  ),
-                ),
-              if (widget.toolbar case final toolbar?)
-                SliverToBoxAdapter(child: toolbar)
-              else if (widget.artist != null)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.only(start: 16 + listInset),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: ExpressiveButton(
-                        text: true,
-                        // A Library artist's page never opens itself.
-                        onPressed: () => navigateToArtist(
-                          context,
-                          artistName: widget.artist!,
-                          libraryFallback: false,
-                        ),
-                        child: Text(context.l10n.libraryArtistPage),
-                      ),
-                    ),
-                  ),
-                ),
-              if (_rows.isNotEmpty && !restHidden && _hasAllArtists(context))
-                SliverToBoxAdapter(child: _buildAllArtistsRow(context, colors)),
-              if (_rows.isNotEmpty && !restHidden)
-                if (_artists || _genres)
-                  SliverList.builder(
-                    itemCount: _rows.length,
-                    itemBuilder: (context, index) {
-                      final entry = _rows[index];
-                      void open() => _genres
-                          ? pushPage<void>(
-                              context,
-                              (_) => LibraryMixScreen.genre(genre: entry),
-                            )
-                          : _openArtist(entry.artist);
-                      final desktop = isDesktopPlatform;
-                      final side = desktop ? 36.0 : 56.0;
-                      final artwork = SizedBox.square(
-                        dimension: side,
-                        // An artist's own picture, over one of their covers.
-                        child: _genres
-                            ? LibraryBrowseArtwork(entry: entry)
-                            : LibraryArtistPicture(
-                                artist: entry.artist,
-                                cacheWidth:
-                                    (side *
-                                            MediaQuery.devicePixelRatioOf(
-                                              context,
-                                            ))
-                                        .ceil(),
-                                fallback: (_) =>
-                                    LibraryBrowseArtwork(entry: entry),
+                    if (widget.toolbar case final toolbar?)
+                      SliverToBoxAdapter(child: toolbar)
+                    else if (widget.artist != null)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: 16 + listInset,
+                          ),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: ExpressiveButton(
+                              text: true,
+                              // A Library artist's page never opens itself.
+                              onPressed: () => navigateToArtist(
+                                context,
+                                artistName: widget.artist!,
+                                libraryFallback: false,
                               ),
-                      );
-                      final leading = _genres
-                          ? ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                desktop ? 6 : 8,
-                              ),
-                              child: artwork,
-                            )
-                          : ClipOval(child: artwork);
-                      final name = _genres ? entry.name : entry.artist;
-                      // The split list marks its shown artist in the accent,
-                      // over the hairlines on both sides.
-                      final shown = _shownArtist(context);
-                      final selected = _artistSplit && entry.artist == shown;
-                      final beforeSelected =
-                          _artistSplit &&
-                          index + 1 < _rows.length &&
-                          _rows[index + 1].artist == shown;
-                      final rowColumn = Column(
-                        children: [
-                          DesktopContextMenuRegion(
-                            touch: true,
-                            onContextMenu: (position) => showContextMenu(
-                              context,
-                              position: position,
-                              title: name,
-                              groups: [
-                                [
-                                  ContextMenuAction(
-                                    icon: Icons.open_in_new,
-                                    label: context.l10n.desktopMenuOpen,
-                                    onSelected: open,
-                                  ),
-                                  homePinMenuAction(
-                                    context,
-                                    ref,
-                                    homePinOfBrowseEntry(
-                                      entry,
-                                      _genres
-                                          ? HomePinKind.genre
-                                          : HomePinKind.artist,
-                                    ),
-                                  ),
-                                ],
-                                if (!_genres)
-                                  artistPictureMenuActions(
-                                    context,
-                                    ref,
-                                    entry.artist,
-                                  ),
-                              ],
+                              child: Text(context.l10n.libraryArtistPage),
                             ),
-                            child: desktop
-                                // The reference app's source rows: 54pt, a
-                                // name only, no hover or press fill.
-                                ? InkWell(
-                                    onTap: _artistSplit
-                                        ? () => _pickArtist(entry.artist)
-                                        : open,
-                                    hoverColor: Colors.transparent,
-                                    highlightColor: Colors.transparent,
-                                    splashFactory: NoSplash.splashFactory,
-                                    child: SizedBox(
-                                      height: 53,
-                                      child: Row(
-                                        children: [
-                                          SizedBox(width: 19 + listInset),
-                                          leading,
-                                          const SizedBox(width: 9),
-                                          Expanded(
-                                            child: Text(
-                                              name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodyMedium
-                                                  ?.copyWith(
-                                                    fontSize: 13,
-                                                    color: selected
-                                                        ? _shownRowText(
-                                                            context,
-                                                            colors,
-                                                          )
-                                                        : colors.onSurface,
-                                                  ),
-                                            ),
+                          ),
+                        ),
+                      ),
+                    // The rows, or why there are none, fade in as one once read. A
+                    // quick read shows no mark first.
+                    LoadedSliverFadeIn(
+                      key: const ValueKey('library-rows'),
+                      loading: _loading && _rows.isEmpty,
+                      loadingDelay: loadingMarkDelay,
+                      form: _rows.isEmpty,
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          if (_rows.isNotEmpty &&
+                              !restHidden &&
+                              _hasAllArtists(context))
+                            SliverToBoxAdapter(
+                              child: _buildAllArtistsRow(context, colors),
+                            ),
+                          if (_rows.isNotEmpty && !restHidden)
+                            if (_artists || _genres)
+                              SliverList.builder(
+                                itemCount: _rows.length,
+                                itemBuilder: (context, index) {
+                                  final entry = _rows[index];
+                                  void open() => _genres
+                                      ? pushPage<void>(
+                                          context,
+                                          (_) => LibraryMixScreen.genre(
+                                            genre: entry,
                                           ),
-                                          SizedBox(width: 19 + listInset),
-                                        ],
+                                        )
+                                      : _openArtist(entry.artist);
+                                  final desktop = isDesktopPlatform;
+                                  final side = desktop ? 36.0 : 56.0;
+                                  final artwork = SizedBox.square(
+                                    dimension: side,
+                                    // An artist's own picture, over one of their covers.
+                                    child: _genres
+                                        ? LibraryBrowseArtwork(entry: entry)
+                                        : LibraryArtistPicture(
+                                            artist: entry.artist,
+                                            cacheWidth:
+                                                (side *
+                                                        MediaQuery.devicePixelRatioOf(
+                                                          context,
+                                                        ))
+                                                    .ceil(),
+                                            fallback: (_) =>
+                                                LibraryBrowseArtwork(
+                                                  entry: entry,
+                                                ),
+                                          ),
+                                  );
+                                  final leading = _genres
+                                      ? ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            desktop ? 6 : 8,
+                                          ),
+                                          child: artwork,
+                                        )
+                                      : ClipOval(child: artwork);
+                                  final name = _genres
+                                      ? entry.name
+                                      : entry.artist;
+                                  // The split list marks its shown artist in the accent,
+                                  // over the hairlines on both sides.
+                                  final shown = _shownArtist(context);
+                                  final selected =
+                                      _artistSplit && entry.artist == shown;
+                                  final beforeSelected =
+                                      _artistSplit &&
+                                      index + 1 < _rows.length &&
+                                      _rows[index + 1].artist == shown;
+                                  final rowColumn = Column(
+                                    children: [
+                                      DesktopContextMenuRegion(
+                                        touch: true,
+                                        onContextMenu: (position) =>
+                                            showContextMenu(
+                                              context,
+                                              position: position,
+                                              title: name,
+                                              groups: [
+                                                [
+                                                  ContextMenuAction(
+                                                    icon: Icons.open_in_new,
+                                                    label: context
+                                                        .l10n
+                                                        .desktopMenuOpen,
+                                                    onSelected: open,
+                                                  ),
+                                                  homePinMenuAction(
+                                                    context,
+                                                    ref,
+                                                    homePinOfBrowseEntry(
+                                                      entry,
+                                                      _genres
+                                                          ? HomePinKind.genre
+                                                          : HomePinKind.artist,
+                                                    ),
+                                                  ),
+                                                ],
+                                                if (!_genres)
+                                                  artistPictureMenuActions(
+                                                    context,
+                                                    ref,
+                                                    entry.artist,
+                                                  ),
+                                              ],
+                                            ),
+                                        child: desktop
+                                            // The reference app's source rows: 54pt, a
+                                            // name only, no hover or press fill.
+                                            ? InkWell(
+                                                onTap: _artistSplit
+                                                    ? () => _pickArtist(
+                                                        entry.artist,
+                                                      )
+                                                    : open,
+                                                hoverColor: Colors.transparent,
+                                                highlightColor:
+                                                    Colors.transparent,
+                                                splashFactory:
+                                                    NoSplash.splashFactory,
+                                                child: SizedBox(
+                                                  height: 53,
+                                                  child: Row(
+                                                    children: [
+                                                      SizedBox(
+                                                        width: 19 + listInset,
+                                                      ),
+                                                      leading,
+                                                      const SizedBox(width: 9),
+                                                      Expanded(
+                                                        child: Text(
+                                                          name,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: Theme.of(context)
+                                                              .textTheme
+                                                              .bodyMedium
+                                                              ?.copyWith(
+                                                                fontSize: 13,
+                                                                color: selected
+                                                                    ? _shownRowText(
+                                                                        context,
+                                                                        colors,
+                                                                      )
+                                                                    : colors
+                                                                          .onSurface,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                      SizedBox(
+                                                        width: 19 + listInset,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              )
+                                            : ListTile(
+                                                contentPadding:
+                                                    EdgeInsets.symmetric(
+                                                      horizontal:
+                                                          mornyePageMargin() +
+                                                          listInset,
+                                                      vertical: 8,
+                                                    ),
+                                                leading: leading,
+                                                title: Text(name),
+                                                subtitle: Text(
+                                                  context.l10n.queueTrackCount(
+                                                    entry.trackCount,
+                                                  ),
+                                                ),
+                                                trailing: const RowChevron(
+                                                  size: 24,
+                                                ),
+                                                onTap: open,
+                                              ),
                                       ),
-                                    ),
-                                  )
-                                : ListTile(
-                                    contentPadding: EdgeInsets.symmetric(
-                                      horizontal:
-                                          mornyePageMargin() + listInset,
-                                      vertical: 8,
-                                    ),
-                                    leading: leading,
-                                    title: Text(name),
-                                    subtitle: Text(
-                                      context.l10n.queueTrackCount(
-                                        entry.trackCount,
+                                      Divider(
+                                        height: 1,
+                                        thickness: desktop ? 1 : null,
+                                        color: selected || beforeSelected
+                                            ? Colors.transparent
+                                            : desktop
+                                            ? colors.onSurface.withValues(
+                                                alpha: 0.13,
+                                              )
+                                            : null,
+                                        indent: (desktop ? 64 : 92) + listInset,
+                                        endIndent:
+                                            (desktop
+                                                ? 19
+                                                : mornyePageMargin()) +
+                                            listInset,
                                       ),
+                                    ],
+                                  );
+                                  if (!selected) return rowColumn;
+                                  return _shownRowFill(
+                                    context,
+                                    colors,
+                                    rowColumn,
+                                  );
+                                },
+                              )
+                            else if (_recent)
+                              SliverMainAxisGroup(
+                                slivers: [
+                                  for (final (index, period)
+                                      in periods.indexed) ...[
+                                    if (index > 0)
+                                      SliverToBoxAdapter(
+                                        child: _buildPeriodHeading(
+                                          period.name,
+                                          listInset,
+                                          _periodKeys[index],
+                                        ),
+                                      ),
+                                    _buildAlbumGrid(
+                                      period.rows,
+                                      colors,
+                                      listInset,
+                                      top: index == 0 ? 30 : 0,
                                     ),
-                                    trailing: const RowChevron(size: 24),
-                                    onTap: open,
+                                  ],
+                                ],
+                              )
+                            else
+                              rest(_buildAlbumGrid(_rows, colors, listInset)),
+                          if (restHidden)
+                            const SliverToBoxAdapter()
+                          else if (result.hasError ||
+                              result.value?.loadMoreError != null)
+                            rest(
+                              SliverToBoxAdapter(
+                                child: Center(
+                                  child: ExpressiveButton(
+                                    text: true,
+                                    onPressed: reload,
+                                    icon: const AppIcon.adaptive(Icons.refresh),
+                                    child: Text(context.l10n.dialogRetry),
                                   ),
-                          ),
-                          Divider(
-                            height: 1,
-                            thickness: desktop ? 1 : null,
-                            color: selected || beforeSelected
-                                ? Colors.transparent
-                                : desktop
-                                ? colors.onSurface.withValues(alpha: 0.13)
-                                : null,
-                            indent: (desktop ? 64 : 92) + listInset,
-                            endIndent:
-                                (desktop ? 19 : mornyePageMargin()) + listInset,
-                          ),
-                        ],
-                      );
-                      if (!selected) return rowColumn;
-                      return _shownRowFill(context, colors, rowColumn);
-                    },
-                  )
-                else if (_recent)
-                  SliverMainAxisGroup(
-                    slivers: [
-                      for (final (index, period) in periods.indexed) ...[
-                        if (index > 0)
-                          SliverToBoxAdapter(
-                            child: _buildPeriodHeading(
-                              period.name,
-                              listInset,
-                              _periodKeys[index],
+                                ),
+                              ),
+                            )
+                          else if (_loading && (_rows.isEmpty || _hasMore))
+                            rest(
+                              const SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: EdgeInsets.all(24),
+                                  child: Center(child: AppLoadingIndicator()),
+                                ),
+                              ),
+                            )
+                          else if (_rows.isEmpty)
+                            rest(
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: _buildEmptyText(context, colors),
+                              ),
                             ),
-                          ),
-                        _buildAlbumGrid(
-                          period.rows,
-                          colors,
-                          listInset,
-                          top: index == 0 ? 30 : 0,
-                        ),
-                      ],
-                    ],
-                  )
-                else
-                  rest(_buildAlbumGrid(_rows, colors, listInset)),
-              if (restHidden)
-                const SliverToBoxAdapter()
-              else if (result.hasError || result.value?.loadMoreError != null)
-                rest(
-                  SliverToBoxAdapter(
-                    child: Center(
-                      child: ExpressiveButton(
-                        text: true,
-                        onPressed: reload,
-                        icon: const AppIcon.adaptive(Icons.refresh),
-                        child: Text(context.l10n.dialogRetry),
+                        ],
                       ),
                     ),
-                  ),
-                )
-              else if (_loading)
-                rest(
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: AppLoadingIndicator()),
-                    ),
-                  ),
-                )
-              else if (_rows.isEmpty)
-                rest(
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _buildEmptyText(context, colors),
-                  ),
-                ),
-            ],
+                  ],
+                ],
+              ),
+            ),
             const NavBarSliverSpacer(),
           ],
         ),
@@ -1793,6 +1870,10 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     if (_artistSplit) {
       final shown = _shownArtist(context);
       final search = _searchField(compact: true);
+      final paneFade = AppMotion.effects(
+        context,
+        const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+      );
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1811,25 +1892,31 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             color: colors.onSurface.withValues(alpha: 0.13),
           ),
           Expanded(
-            child: switch (shown) {
-              final artist? => SidebarRootPage(
-                child: LibraryArtistScreen(
-                  key: ValueKey(artist),
-                  artist: artist,
-                  embedded: true,
-                  toolbarSearch: search,
-                ),
-              ),
-              null when _hasAllArtists(context) && _rows.isNotEmpty =>
-                SidebarRootPage(
-                  child: LibraryMixScreen.allArtists(
-                    key: const ValueKey('library-all-artists'),
+            // Comes in with the list beside it.
+            child: AnimatedOpacity(
+              opacity: _rows.isEmpty ? 0 : 1,
+              duration: paneFade.duration,
+              curve: paneFade.curve,
+              child: switch (shown) {
+                final artist? => SidebarRootPage(
+                  child: LibraryArtistScreen(
+                    key: ValueKey(artist),
+                    artist: artist,
+                    embedded: true,
                     toolbarSearch: search,
-                    onOpenArtist: _showArtist,
                   ),
                 ),
-              null => const SizedBox.shrink(),
-            },
+                null when _hasAllArtists(context) && _rows.isNotEmpty =>
+                  SidebarRootPage(
+                    child: LibraryMixScreen.allArtists(
+                      key: const ValueKey('library-all-artists'),
+                      toolbarSearch: search,
+                      onOpenArtist: _showArtist,
+                    ),
+                  ),
+                null => const SizedBox.shrink(),
+              },
+            ),
           ),
         ],
       );

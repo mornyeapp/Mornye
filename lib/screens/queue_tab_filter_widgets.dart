@@ -663,10 +663,15 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           ),
         };
 
-    // The page's first read, or one in another order.
+    final shuffles =
+        totalTrackCount > 0 && showShuffle && context.isMornye && !songsTable;
+    final counted =
+        totalTrackCount > 0 && filterMode == 'all' && !songsTable && !covers;
+    // The page's first read, or one in another order. Collections over the
+    // songs wait for them, or the rows between would push them down.
     final reading =
         isPageLoading &&
-        leadCount + collectionCount + gridCount == 0 &&
+        leadCount + gridCount == 0 &&
         filteredUnifiedItems.isEmpty &&
         orderedAlbums.isEmpty;
     Widget loadingMark() => Padding(
@@ -714,30 +719,34 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
           ),
 
-        if (totalTrackCount > 0 &&
-            showShuffle &&
-            context.isMornye &&
-            !songsTable)
-          SliverToBoxAdapter(
-            child: _buildLibraryShuffleButton(context, onPressed: shuffleSongs),
-          ),
-
-        if (totalTrackCount > 0 &&
-            filterMode == 'all' &&
-            !songsTable &&
-            !covers)
-          trackCountHeader(),
-
-        if (albumsCountRow && !covers)
-          SliverToBoxAdapter(
-            child: _countHeaderRow(
-              context,
-              context.l10n.queueAlbumCount(counts.albumCount),
-              [
-                if (rootLibrary)
-                  ..._buildLibraryTools(context)
-                else
-                  _buildFilterButton(context),
+        // The rows over the list fade in with it.
+        if (!covers)
+          LoadedSliverFadeIn(
+            key: const ValueKey('library-head'),
+            loading: !shuffles && !counted && !albumsCountRow,
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                if (shuffles)
+                  SliverToBoxAdapter(
+                    child: _buildLibraryShuffleButton(
+                      context,
+                      onPressed: shuffleSongs,
+                    ),
+                  ),
+                if (counted) trackCountHeader(),
+                if (albumsCountRow)
+                  SliverToBoxAdapter(
+                    child: _countHeaderRow(
+                      context,
+                      context.l10n.queueAlbumCount(counts.albumCount),
+                      [
+                        if (rootLibrary)
+                          ..._buildLibraryTools(context)
+                        else
+                          _buildFilterButton(context),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
