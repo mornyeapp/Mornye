@@ -769,6 +769,11 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
   double _fadeEnd = 1;
   double _distance = 0;
 
+  // Where the entrance started, so opening it during the exit goes on from
+  // what is shown.
+  double _enterFrom = 0;
+  double _enterOpacity = 0;
+
   // Where the exit started, so Esc during the entrance fades out from
   // there instead of jumping to the exit's start.
   double _exitFrom = 1;
@@ -805,9 +810,16 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
       return;
     }
     if (widget.open) {
+      final leaving = _controller.value > 0;
+      _enterFrom = _controller.value;
+      _enterOpacity = leaving ? _leavingOpacity(_enterFrom) : 0;
       _fade = AppMotion.effects(context, _initialEntrance);
       _move = AppMotion.spatialSlow(context, _initialEntrance);
-      _distance = materialExpressiveEnabled(context) ? _rise : 0;
+      _distance = leaving
+          ? _exitOffset
+          : materialExpressiveEnabled(context)
+          ? _rise
+          : 0;
       // Mornye only fades, so its entrance ends with the fade.
       final entrance = _distance == 0 || _fade.duration > _move.duration
           ? _fade.duration
@@ -837,11 +849,21 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
     super.dispose();
   }
 
+  double _entered(double t) =>
+      _enterFrom >= 1 ? 1 : (t - _enterFrom) / (1 - _enterFrom);
+
   double _entranceOpacity(double t) =>
-      _fade.curve.transform((t / _fadeEnd).clamp(0.0, 1.0));
+      _enterOpacity +
+      (1 - _enterOpacity) *
+          _fade.curve.transform((_entered(t) / _fadeEnd).clamp(0.0, 1.0));
 
   double _entranceOffset(double t) =>
-      _distance * (1 - _move.curve.transform(t));
+      _distance * (1 - _move.curve.transform(_entered(t).clamp(0.0, 1.0)));
+
+  double _leavingOpacity(double t) => _exitFrom <= 0
+      ? 0
+      : _exitOpacity *
+            (1 - _exitCurve.transform((1 - t / _exitFrom).clamp(0.0, 1.0)));
 
   Widget _movePlayer(BuildContext context, Widget? child) {
     final t = _controller.value;
@@ -851,11 +873,7 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
         child: child,
       );
     }
-    final opacity = widget.open
-        ? _entranceOpacity(t)
-        : _exitFrom <= 0
-        ? 0.0
-        : _exitOpacity * (1 - _exitCurve.transform(1 - t / _exitFrom));
+    final opacity = widget.open ? _entranceOpacity(t) : _leavingOpacity(t);
     return Transform.translate(
       offset: Offset(0, widget.open ? _entranceOffset(t) : _exitOffset),
       child: Opacity(

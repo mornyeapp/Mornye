@@ -700,6 +700,36 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    if (!mornye) {
+      testWidgets('Now Playing opened again while it leaves goes on from '
+          'what shows', (tester) async {
+        addTearDown(() => desktopNowPlayingOpen.value = false);
+        await pumpShell(
+          tester,
+          mornye: mornye,
+          width: 1400,
+          nowPlaying: const ColoredBox(color: Colors.black),
+        );
+        desktopNowPlayingOpen.value = true;
+        await tester.pumpAndSettle();
+        desktopNowPlayingOpen.value = false;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        final opacity = nowPlayingOpacity(tester);
+        final rise = nowPlayingRise(tester);
+        expect(opacity, inExclusiveRange(0, 0.9));
+        desktopNowPlayingOpen.value = true;
+        await tester.pump();
+        expect(nowPlayingOpacity(tester), closeTo(opacity, 0.001));
+        expect(nowPlayingRise(tester), closeTo(rise, 0.01));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(nowPlayingOpacity(tester), greaterThan(opacity));
+        await tester.pumpAndSettle();
+        expect(nowPlayingOpacity(tester), 1);
+        expect(nowPlayingRise(tester), 0);
+      });
+    }
+
     testWidgets(
       'Now Playing keeps focus and visibility stable while moving ($mornye)',
       (tester) async {
