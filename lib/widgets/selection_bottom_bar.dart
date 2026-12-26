@@ -1068,7 +1068,9 @@ class _MaterialPhoneSelectionBarState
         // A lone action or a pair stays a button's width, centred.
         final width = math.min(
           112.0,
-          (constraints.maxWidth - spacing * (slots.length - 1)) / slots.length,
+          // With room for the spring of a released button.
+          (constraints.maxWidth - spacing * (slots.length - 1)) /
+              (slots.length + 0.02),
         );
         // Every label gets the tallest one's box so the pills line up, as
         // measured at the width a pressed neighbour squeezes it to.
