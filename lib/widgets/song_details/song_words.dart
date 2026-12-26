@@ -663,6 +663,9 @@ class _SongWordsSectionState extends State<SongWordsSection> {
   final _card = GlobalKey();
   bool _open = false;
 
+  /// Where the words are from, kept while the next song's words are read.
+  String? _source;
+
   @override
   void didUpdateWidget(SongWordsSection oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -685,6 +688,11 @@ class _SongWordsSectionState extends State<SongWordsSection> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final lyrics = widget.lyrics;
+    if (lyrics != null) {
+      _source = widget.source;
+    } else if (widget.notice != null) {
+      _source = null;
+    }
     final fill = FactTile.fill(context);
     final motion = MaterialMotionScope.allows(context, MaterialMotionTier.mid)
         ? MotionPace.duration(const Duration(milliseconds: 480))
@@ -766,10 +774,8 @@ class _SongWordsSectionState extends State<SongWordsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SongSectionHeading(
-          l10n.trackLyrics,
-          note: lyrics == null ? null : widget.source,
-        ),
+        // Its place is always there, so a note rolls in and out.
+        SongSectionHeading(l10n.trackLyrics, note: _source ?? ''),
         FactRun(
           cells: [
             FactCell(
@@ -815,7 +821,7 @@ class _SongWordsSectionState extends State<SongWordsSection> {
 }
 
 /// The lyrics as a column of their own beside the facts of a wide page.
-class SongWordsColumn extends StatelessWidget {
+class SongWordsColumn extends StatefulWidget {
   const SongWordsColumn({
     super.key,
     required this.lyrics,
@@ -836,23 +842,49 @@ class SongWordsColumn extends StatelessWidget {
   final double bottom;
 
   @override
+  State<SongWordsColumn> createState() => _SongWordsColumnState();
+}
+
+class _SongWordsColumnState extends State<SongWordsColumn> {
+  /// The tools in the heading, kept while the next song's words are read.
+  WordsTools? _tools;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final lyrics = this.lyrics;
-    final notice = this.notice;
+    final SongWordsColumn(:lyrics, :sung, :notice, :onLine, :bottom) = widget;
+    if (lyrics != null) {
+      _tools = widget.tools;
+    } else if (notice != null) {
+      _tools = null;
+    }
+    final tools = _tools;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SongSectionHeading(
           l10n.trackLyrics,
           tools: [
-            if (lyrics != null)
-              for (final button in tools.buttons(l10n))
-                SongRoundTool(
-                  icon: button.icon!,
-                  label: button.tooltip ?? button.label,
-                  onPressed: button.onPressed,
+            StepSwap(
+              value: tools != null,
+              step: 0,
+              alignment: AlignmentDirectional.centerEnd,
+              child: IgnorePointer(
+                ignoring: lyrics == null,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (tools != null)
+                      for (final button in tools.buttons(l10n))
+                        SongRoundTool(
+                          icon: button.icon!,
+                          label: button.tooltip ?? button.label,
+                          onPressed: button.onPressed,
+                        ),
+                  ],
                 ),
+              ),
+            ),
           ],
         ),
         Expanded(

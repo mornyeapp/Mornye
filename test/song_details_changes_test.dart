@@ -80,9 +80,13 @@ void main() {
     messenger.setMockMethodCallHandler(paths, null);
   });
 
-  Future<void> show(WidgetTester tester, {bool mornye = false}) async {
+  Future<void> show(
+    WidgetTester tester, {
+    bool mornye = false,
+    Size size = const Size(412, 3200),
+  }) async {
     tester.view
-      ..physicalSize = const Size(412, 3200)
+      ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -148,6 +152,29 @@ void main() {
     await settle(tester);
     expect(find.text('Words of the first'), findsOneWidget);
     expect(card(), same(waiting));
+  });
+
+  testWidgets('the lyric tools stay while the next words are read', (
+    tester,
+  ) async {
+    await show(tester, size: const Size(1280, 800));
+    await settle(tester);
+    final copy = find.descendant(
+      of: find.byType(SongWordsColumn),
+      matching: find.byTooltip('Copy lyrics'),
+    );
+    expect(copy.hitTestable(), findsOneWidget);
+
+    slow = Completer();
+    await turn(tester);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(_frame);
+      expect(copy, findsOneWidget);
+    }
+    expect(copy.hitTestable(), findsNothing);
+    slow!.complete();
+    await settle(tester);
+    expect(copy.hitTestable(), findsOneWidget);
   });
 
   for (final mornye in [false, true]) {
