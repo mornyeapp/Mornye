@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart' show RenderClipRRect;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +25,9 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/hero_flight.dart';
+import 'package:mornye/widgets/collection_hero/hero_sliver.dart'
+    show RenderHeroSliver;
 import 'package:mornye/widgets/cross_extension_share_sheet.dart'
     show shareOriginOf;
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -43,14 +47,16 @@ bool _opening = false;
 
 /// Opens [cover] full screen, at the largest size the app can get (see
 /// [resolveFullSizeCover]); [songFile] is a song on this device whose own
-/// picture wins. [origin] is the tapped cover in the root overlay's space.
+/// picture wins. [origin] finds the tapped cover, which [onAway] takes off its
+/// page while the viewer has it.
 Future<void> openCoverViewer(
   BuildContext context, {
   String? cover,
   String? songFile,
   required String title,
   String? artist,
-  Rect? origin,
+  CoverOrigin? Function()? origin,
+  ValueChanged<bool>? onAway,
 }) async {
   // A second tap while the cover decodes opens nothing more.
   if (_opening) return;
@@ -65,14 +71,18 @@ Future<void> openCoverViewer(
     cover?.trim(),
     cacheWidth: detailHeaderCoverCacheWidth(context),
   );
+  var ready = preview != null;
   if (preview != null) {
     _opening = true;
     try {
       await precacheImage(
         preview,
         context,
-        onError: (_, _) {},
-      ).timeout(const Duration(milliseconds: 250), onTimeout: () {});
+        onError: (_, _) => ready = false,
+      ).timeout(
+        const Duration(milliseconds: 250),
+        onTimeout: () => ready = false,
+      );
     } finally {
       _opening = false;
     }
@@ -86,26 +96,33 @@ Future<void> openCoverViewer(
           !TickerMode.getValuesNotifier(context).value.enabled)) {
     return;
   }
-  await navigator.push(
-    _CoverViewerRoute(
-      label: label,
-      enter: enter,
-      exit: exit,
-      builder: (_) => DesktopTopRowPage(
-        color: Colors.black,
-        child: CoverViewer(
-          cover: cover,
-          songFile: songFile,
-          preview: preview,
-          title: title,
-          artist: artist,
-          origin: origin,
-          enter: enter,
-          exit: exit,
-        ),
+  final from = context.mounted ? origin?.call() : null;
+  final lifts = ready && !reduceMotion && from != null;
+  final route = _CoverViewerRoute(
+    label: label,
+    enter: enter,
+    exit: exit,
+    builder: (_) => DesktopTopRowPage(
+      color: Colors.black,
+      child: CoverViewer(
+        cover: cover,
+        songFile: songFile,
+        preview: preview,
+        title: title,
+        artist: artist,
+        origin: from,
+        findOrigin: origin,
+        onLeft: lifts ? () => onAway?.call(false) : null,
+        enter: enter,
+        exit: exit,
       ),
     ),
   );
+  if (lifts) {
+    onAway?.call(true);
+    unawaited(route.completed.whenComplete(() => onAway?.call(false)));
+  }
+  await navigator.push(route);
 }
 
 /// Opens the cover of [item], the song a player menu belongs to.
@@ -118,23 +135,58 @@ Future<void> openPlayingCoverViewer(BuildContext context, MediaItem item) =>
       artist: item.artist,
     );
 
-/// The rectangle of [context]'s box in the root overlay, where the viewer
+typedef _CutCover = ({Rect rect, BorderRadius corners});
+
+/// Where a page shows a cover, the corners it cuts it with, and the header
+/// whose buttons stand on it.
+typedef CoverOrigin = ({
+  Rect rect,
+  BorderRadius corners,
+  RenderHeroSliver? header,
+});
+
+/// The place of [context]'s box in the root overlay, where the viewer
 /// draws, so its flight starts on the tapped cover at any interface size.
-Rect? coverViewerOriginOf(BuildContext context) {
+CoverOrigin? coverViewerOriginOf(BuildContext context) {
+  if (!context.mounted) return null;
   final box = context.findRenderObject();
   final overlay = Navigator.maybeOf(
     context,
     rootNavigator: true,
   )?.overlay?.context.findRenderObject();
   if (box is! RenderBox || !box.hasSize || overlay is! RenderBox) return null;
-  return MatrixUtils.transformRect(
+  if (!box.attached || box.size.isEmpty) return null;
+  final rect = MatrixUtils.transformRect(
     box.getTransformTo(overlay),
     Offset.zero & box.size,
+  );
+  // What clips the cover to its own size gives it its corners.
+  final size = box.size;
+  RenderObject? around = box;
+  while (around is RenderBox &&
+      around.hasSize &&
+      (around.size.width - size.width).abs() < 1 &&
+      (around.size.height - size.height).abs() < 1) {
+    if (around is RenderClipRRect) {
+      final corners = around.borderRadius.resolve(around.textDirection);
+      return (
+        rect: rect,
+        corners: corners * (rect.width / size.width),
+        header: null,
+      );
+    }
+    around = around.parent;
+  }
+  final header = around is RenderHeroSliver ? around : null;
+  return (
+    rect: rect,
+    corners: header?.pictureCorners ?? BorderRadius.zero,
+    header: header,
   );
 }
 
 /// A header cover that opens the cover viewer on a tap or click.
-class CoverViewerTap extends StatelessWidget {
+class CoverViewerTap extends StatefulWidget {
   const CoverViewerTap({
     super.key,
     required this.cover,
@@ -153,11 +205,24 @@ class CoverViewerTap extends StatelessWidget {
   final Widget child;
 
   @override
+  State<CoverViewerTap> createState() => _CoverViewerTapState();
+}
+
+class _CoverViewerTapState extends State<CoverViewerTap> {
+  /// Whether the viewer has the cover; the page leaves its place empty.
+  bool _away = false;
+
+  void _onAway(bool away) {
+    if (mounted && away != _away) setState(() => _away = away);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final CoverViewerTap(:cover, :songFile, :title, :artist, :child) = widget;
     final hasCover =
         (cover?.trim().isNotEmpty ?? false) ||
         (songFile?.trim().isNotEmpty ?? false);
-    if (!enabled || !hasCover) return child;
+    if (!widget.enabled || !hasCover) return child;
     void open() => unawaited(
       openCoverViewer(
         context,
@@ -165,7 +230,8 @@ class CoverViewerTap extends StatelessWidget {
         songFile: songFile,
         title: title,
         artist: artist,
-        origin: coverViewerOriginOf(context),
+        origin: () => coverViewerOriginOf(context),
+        onAway: _onAway,
       ),
     );
     return Semantics(
@@ -182,7 +248,7 @@ class CoverViewerTap extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
             onTap: open,
-            child: child,
+            child: Opacity(opacity: _away ? 0 : 1, child: child),
           ),
         ),
       ),
@@ -249,6 +315,8 @@ class CoverViewer extends ConsumerStatefulWidget {
     required this.title,
     this.artist,
     this.origin,
+    this.findOrigin,
+    this.onLeft,
     this.enter = const AppMotionSpec(Duration.zero, Curves.linear),
     this.exit = const AppMotionSpec(Duration.zero, Curves.linear),
     this.resolve = resolveFullSizeCover,
@@ -261,7 +329,13 @@ class CoverViewer extends ConsumerStatefulWidget {
   final ImageProvider? preview;
   final String title;
   final String? artist;
-  final Rect? origin;
+  final CoverOrigin? origin;
+
+  /// Finds the cover again for the way back, as the page may have turned.
+  final CoverOrigin? Function()? findOrigin;
+
+  /// Called when the viewer closes without flying back to its cover.
+  final VoidCallback? onLeft;
   final AppMotionSpec enter;
   final AppMotionSpec exit;
   final Future<String?> Function({String? cover, String? songFile}) resolve;
@@ -281,6 +355,9 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
   final _shareButton = GlobalKey();
   Animation<Matrix4>? _zoomTween;
   CurvedAnimation? _progress;
+
+  /// At 1 where the page has the cover.
+  Animation<double> _home = kAlwaysDismissedAnimation;
   Animation<double>? _route;
   Offset _settleFrom = Offset.zero;
   Offset? _doubleTapAt;
@@ -292,6 +369,8 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
   bool _chrome = true;
   bool _busy = false;
   bool _flyBack = true;
+
+  late CoverOrigin? _origin = widget.origin;
   String? _full;
   ImageProvider? _fullImage;
   double _aspect = 1;
@@ -328,6 +407,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
         curve: widget.enter.curve,
         reverseCurve: widget.exit.leaving,
       );
+      _home = ReverseAnimation(_progress!);
     }
     final preview = widget.preview;
     if (preview != null && _fullImage == null) {
@@ -652,65 +732,113 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
   static const _dragCorner = 28.0;
 
   /// Material rounds the picture's corners as a drag takes it toward
-  /// closing, fully where letting go would close it. One tree throughout.
-  Widget _rounded(Widget picture) {
-    if (!materialRefreshedLayout(context) || !_dragDismisses) return picture;
-    return ValueListenableBuilder<Offset>(
-      valueListenable: _drag,
-      child: picture,
-      builder: (context, drag, picture) {
-        final reach = _noReturn <= 0
-            ? 0.0
-            : (drag.dy.abs() / _noReturn).clamp(0.0, 1.0);
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(_dragCorner * reach),
-          clipBehavior: reach > 0 ? Clip.antiAlias : Clip.none,
-          child: picture,
-        );
-      },
+  /// closing, fully where letting go would close it.
+  double get _draggedCorner =>
+      !materialRefreshedLayout(context) || !_dragDismisses || _noReturn <= 0
+      ? 0
+      : _dragCorner * (_drag.value.dy.abs() / _noReturn).clamp(0.0, 1.0);
+
+  /// Cuts the picture as its page does where it leaves and lands. One tree
+  /// throughout.
+  Widget _cut(Widget picture) {
+    final cut = _cutCorners(picture);
+    final header = widget.origin?.header;
+    if (header == null || _reduceMotion) return cut;
+    // The header's buttons show through as it leaves and lands.
+    return HeroCoverFlight(
+      header: header,
+      along: _home,
+      corners: const AlwaysStoppedAnimation(null),
+      leaving: true,
+      child: cut,
     );
   }
+
+  Widget _cutCorners(Widget picture) => AnimatedBuilder(
+    animation: Listenable.merge([_progress, _drag]),
+    child: picture,
+    builder: (context, picture) {
+      final rest = _imageRect.size;
+      if (rest.isEmpty) {
+        return ClipRRect(clipBehavior: Clip.none, child: picture);
+      }
+      final (:rect, :corners) = _place;
+      final scale = _scaleIn(rect);
+      final size = rect.size / scale;
+      final whole =
+          corners == BorderRadius.zero &&
+          (size.width - rest.width).abs() < 0.01 &&
+          (size.height - rest.height).abs() < 0.01;
+      return ClipRRect(
+        clipper: _PictureCut(
+          (corners / scale).toRRect(
+            Rect.fromCenter(
+              center: rest.center(Offset.zero),
+              width: size.width,
+              height: size.height,
+            ),
+          ),
+        ),
+        clipBehavior: whole ? Clip.none : Clip.antiAlias,
+        child: picture,
+      );
+    },
+  );
 
   /// How far a drag has taken the picture toward closing, 0 to 1.
   double get _dragFraction => _viewport.height <= 0
       ? 0
       : (_drag.value.dy.abs() / (_viewport.height * 0.5)).clamp(0.0, 1.0);
 
-  /// The picture's place between [widget.origin] and its rest at route
-  /// progress [t], as a transform of its resting box.
-  Matrix4 _flight(double t, bool closing) {
+  bool get _closing => _route?.status == AnimationStatus.reverse;
+
+  /// Whether the picture moves between its page and its rest now.
+  bool get _flies =>
+      !_reduceMotion && _origin != null && (!_closing || _flyBack);
+
+  /// The picture's place now, between the page's cover and its rest.
+  _CutCover get _place {
     final rest = _imageRect;
-    if (rest.isEmpty) return Matrix4.identity();
+    final t = _progress?.value ?? 1;
     final shrink = 1 - 0.25 * _dragFraction;
     final resting = Rect.fromCenter(
       center: rest.center + _drag.value,
       width: rest.width * shrink,
       height: rest.height * shrink,
     );
-    final origin = widget.origin;
-    final Rect from;
-    if (_reduceMotion) {
-      from = resting;
-    } else if (origin != null && (!closing || _flyBack)) {
-      from = origin;
-    } else {
-      from = Rect.fromCenter(
-        center: resting.center,
-        width: resting.width * 0.92,
-        height: resting.height * 0.92,
+    final dragged = BorderRadius.circular(_draggedCorner * shrink);
+    if (_flies) {
+      final (rect: from, corners: cut, header: _) = _origin!;
+      return (
+        rect: Rect.lerp(from, resting, t)!,
+        corners: BorderRadius.lerp(cut, dragged, t.clamp(0.0, 1.0))!,
       );
     }
-    final current = Rect.lerp(from, resting, t)!;
-    final sx = current.width / rest.width;
-    final sy = current.height / rest.height;
+    final scale = _reduceMotion ? 1.0 : 0.92 + 0.08 * t;
+    return (
+      rect: Rect.fromCenter(
+        center: resting.center,
+        width: resting.width * scale,
+        height: resting.height * scale,
+      ),
+      corners: dragged * scale,
+    );
+  }
+
+  /// How large the picture is in [rect], which it fills without stretching.
+  double _scaleIn(Rect rect) =>
+      math.max(rect.width / _imageRect.width, rect.height / _imageRect.height);
+
+  /// [_place] as a transform of the picture's resting box.
+  Matrix4 _flight() {
+    final rest = _imageRect;
+    if (rest.isEmpty) return Matrix4.identity();
+    final rect = _place.rect;
+    final scale = _scaleIn(rect);
+    final corner = rect.center - rest.center * scale;
     return Matrix4.identity()
-      ..translateByDouble(
-        current.left - rest.left * sx,
-        current.top - rest.top * sy,
-        0,
-        1,
-      )
-      ..scaleByDouble(sx, sy, 1, 1);
+      ..translateByDouble(corner.dx, corner.dy, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1);
   }
 
   Widget _picture(ColorScheme scheme) {
@@ -835,11 +963,14 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
   Widget build(BuildContext context) {
     final theme = _darkTheme(context);
     final progress = _progress ?? kAlwaysCompleteAnimation;
-    final route = _route ?? kAlwaysCompleteAnimation;
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) return;
+        final find = widget.findOrigin;
+        if (find != null) _origin = find();
         // A zoomed picture would shrink as a cut-out: it fades instead.
-        if (didPop) _flyBack = !_zoomed;
+        _flyBack = !_zoomed && _origin != null;
+        if (!_flyBack) widget.onLeft?.call();
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
@@ -888,7 +1019,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
                                 label: _baseName,
                                 // Move and round the picture without painting
                                 // it again until a decoded frame changes.
-                                child: _rounded(
+                                child: _cut(
                                   RepaintBoundary(
                                     child: _picture(theme.colorScheme),
                                   ),
@@ -911,14 +1042,8 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
                       child: _chromeBar(context),
                     ),
                     builder: (context, toolbar) {
-                      final t = progress.value;
-                      final shown = t.clamp(0.0, 1.0);
-                      final closing = route.status == AnimationStatus.reverse;
+                      final shown = progress.value.clamp(0.0, 1.0);
                       final dragged = 1 - _dragFraction;
-                      final flies =
-                          !_reduceMotion &&
-                          widget.origin != null &&
-                          (!closing || _flyBack);
                       return Stack(
                         fit: StackFit.expand,
                         children: [
@@ -928,9 +1053,9 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
                             ),
                           ),
                           Opacity(
-                            opacity: flies ? 1 : shown,
+                            opacity: _flies ? 1 : shown,
                             child: Transform(
-                              transform: _flight(t, closing),
+                              transform: _flight(),
                               child: picture,
                             ),
                           ),
@@ -939,7 +1064,7 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
                             start: 0,
                             end: 0,
                             child: IgnorePointer(
-                              ignoring: !_chrome || closing,
+                              ignoring: !_chrome || _closing,
                               child: Opacity(
                                 opacity: shown * dragged,
                                 child: toolbar,
@@ -958,4 +1083,17 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
       ),
     );
   }
+}
+
+/// Cuts a picture to [cut] of its own box.
+class _PictureCut extends CustomClipper<RRect> {
+  const _PictureCut(this.cut);
+
+  final RRect cut;
+
+  @override
+  RRect getClip(Size size) => cut;
+
+  @override
+  bool shouldReclip(_PictureCut oldClipper) => cut != oldClipper.cut;
 }

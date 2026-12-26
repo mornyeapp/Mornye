@@ -356,6 +356,10 @@ class RenderHeroSliver extends RenderSliver
   @visibleForTesting
   Path? get picturePath => _picturePath;
 
+  /// The corners the picture is cut with now, on the screen.
+  BorderRadius get pictureCorners => _pictureCorners;
+  BorderRadius _pictureCorners = BorderRadius.zero;
+
   /// The circle cut out of the picture around the main button now.
   ({Offset center, double radius})? get bite => _bite;
   ({Offset center, double radius})? _bite;
@@ -872,6 +876,11 @@ class RenderHeroSliver extends RenderSliver
       turn: along * (cover ? 1.4 : 1.6) + pull * 0.004,
       biteCenter: Offset(_mirror(center.dx, 0), center.dy),
       biteRadius: bite,
+    );
+    double round(double corner) => mix(corner, outline.half, outline.melt);
+    _pictureCorners = BorderRadius.vertical(
+      top: Radius.circular(round(outline.top)),
+      bottom: Radius.circular(round(outline.bottom)),
     );
     _bite = (center: outline.biteCenter, radius: bite);
     // In the bar, or beside the songs, a scroll asks for the same one again.

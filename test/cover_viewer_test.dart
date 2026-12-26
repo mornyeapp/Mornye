@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/rendering.dart' show RenderClipRRect;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,8 +13,11 @@ import 'package:mornye/services/full_size_cover.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/image_cache_utils.dart'
+    show detailHeaderCoverCacheWidth;
 import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderCircleButton;
+import 'package:mornye/widgets/cached_cover_image.dart' show coverImageProvider;
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
@@ -40,7 +45,12 @@ class _Frames extends ImageStreamCompleter {
 }
 
 /// A page whose cover opens the viewer, as a collection header's does.
-Future<void> _pumpPage(WidgetTester tester, {required bool mornye}) async {
+Future<void> _pumpPage(
+  WidgetTester tester, {
+  required bool mornye,
+  String cover = '/no/such/folder/cover.jpg',
+  double corner = 0,
+}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(420, 900);
   tester.view.devicePixelRatio = 1;
@@ -54,15 +64,18 @@ Future<void> _pumpPage(WidgetTester tester, {required bool mornye}) async {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: Center(
-            child: CoverViewerTap(
-              cover: '/no/such/folder/cover.jpg',
-              title: 'Album',
-              artist: 'Artist',
-              child: Container(
-                key: _cover,
-                width: 200,
-                height: 200,
-                color: Colors.teal,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(corner),
+              child: CoverViewerTap(
+                cover: cover,
+                title: 'Album',
+                artist: 'Artist',
+                child: Container(
+                  key: _cover,
+                  width: 200,
+                  height: 200,
+                  color: Colors.teal,
+                ),
               ),
             ),
           ),
@@ -351,6 +364,71 @@ void main() {
     await checkFlight();
     await tester.pumpAndSettle();
     expect(find.byType(CoverViewer), findsNothing);
+  });
+
+  testWidgets('the cover leaves its place with its own corners, unstretched', (
+    tester,
+  ) async {
+    final folder = Directory.systemTemp.createTempSync('cover_flight_');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/cover.png');
+    // Wider than the square its page crops it to.
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
+      final image = await recorder.endRecording().toImage(80, 40);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      file.writeAsBytesSync(data!.buffer.asUint8List());
+    });
+    await _pumpPage(tester, mornye: false, cover: file.path, corner: 28);
+    final page = tester.element(find.byKey(_cover));
+    await tester.runAsync(
+      () => precacheImage(
+        coverImageProvider(
+          file.path,
+          cacheWidth: detailHeaderCoverCacheWidth(page),
+        )!,
+        page,
+      ),
+    );
+    double shown() => tester
+        .widget<Opacity>(
+          find.ancestor(
+            of: find.byKey(_cover, skipOffstage: false),
+            matching: find.byType(Opacity, skipOffstage: false),
+          ),
+        )
+        .opacity;
+    await tester.tap(find.byKey(_cover));
+    for (
+      var i = 0;
+      i < 40 && find.byType(CoverViewer).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(shown(), 0);
+    final viewer = find.byType(InteractiveViewer);
+    final clip = tester.renderObject<RenderClipRRect>(
+      find.descendant(of: viewer, matching: find.byType(ClipRRect)).first,
+    );
+    final cut = clip.clipper!.getClip(clip.size);
+    final place = clip.getTransformTo(null);
+    expect(place.entry(0, 0), moreOrLessEquals(place.entry(1, 1)));
+    expect(cut.tlRadiusX * place.entry(0, 0), moreOrLessEquals(28, epsilon: 1));
+    expect(
+      MatrixUtils.transformRect(place, cut.outerRect),
+      rectMoreOrLessEquals(
+        tester.getRect(find.byKey(_cover, skipOffstage: false)),
+        epsilon: 8,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(CoverViewer), findsNothing);
+    expect(shown(), 1);
   });
 
   for (final reduced in [false, true]) {
