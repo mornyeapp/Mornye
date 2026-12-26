@@ -337,13 +337,23 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   }
 
   void _showActions() {
-    if (_pages.length < 2 || _index != _pages.length - 1) return;
+    if (_pages.length < 2) return;
+    final last = _pages.length - 1;
+    if (_stage.still) {
+      _actionsShown.value = _index == last ? 1 : 0;
+      return;
+    }
+    // They leave with the page, and are gone before it is half turned.
+    final near = ((_position.value - last) / .4 + 1).clamp(0.0, 1.0);
     final t = _times.last;
-    _actionsShown.value = _stage.still || t >= 2.6
-        ? 1
-        : _stage
-              .rise(t, after: .9, stiffness: 150, damping: .8)
-              .clamp(0.0, 1.2);
+    _actionsShown.value = near == 0
+        ? 0
+        : near *
+              (t >= 2.6
+                  ? 1
+                  : _stage
+                        .rise(t, after: .9, stiffness: 150, damping: .8)
+                        .clamp(0.0, 1.2));
   }
 
   void _tick(Duration _) {
@@ -418,7 +428,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
 
   void _go(int index) {
     if (index < 0 || index >= _pages.length || index == _index) return;
-    _enter(index);
+    _enter(index, shown: (_position.value - index).abs() < .5);
     if (_stage.still) {
       _position.jump(index.toDouble());
       _stage.repaint();
@@ -429,13 +439,17 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _look();
   }
 
-  void _enter(int index) {
+  /// [shown] is a page let go before it had turned, which goes on where it
+  /// was instead of starting over in view.
+  void _enter(int index, {bool shown = false}) {
     final page = _pages[index];
     _forward = index > _index;
-    page.enter(index > 0 ? _pages[index - 1] : null);
-    // Going back finds a page as it was left.
-    _times[index] = _forward ? 0 : page.told;
-    _settling = _forward ? null : page;
+    if (!shown) {
+      page.enter(index > 0 ? _pages[index - 1] : null);
+      // Going back finds a page as it was left.
+      _times[index] = _forward ? 0 : page.told;
+    }
+    _settling = _forward || shown ? null : page;
     _shownFor = 0;
     _told.value = _bySelf ? 0 : 1;
     _music.page = index;
@@ -484,7 +498,9 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     final to = speed.abs() > 300
         ? (speed > 0 ? at.ceil() : at.floor())
         : at.round();
-    if (to != _index) _enter(to.clamp(0, _pages.length - 1));
+    if (to != _index) {
+      _enter(to.clamp(0, _pages.length - 1), shown: to == _dragPage);
+    }
     _forward = to >= at;
     if (_stage.still) {
       _position.jump(_index.toDouble());
@@ -766,7 +782,6 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     required bool lastPage,
   }) {
     final l10n = context.l10n;
-    final arrows = isDesktopPlatform && _pages.length > 1;
     final padding = MediaQuery.viewPaddingOf(context);
     final bar = RewindTopRow.heightOf(context);
     return LayoutBuilder(
@@ -826,17 +841,18 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
                 ),
               ),
             ),
-            if (lastPage) _actions(context),
-            if (arrows)
+            if (lastPage || _pages.length > 1 && _actionsShown.value > 0)
+              _actions(context, leaving: !lastPage),
+            if (isDesktopPlatform)
               for (final back in const [true, false])
-                if (back ? _index > 0 : !lastPage)
-                  RewindSideButton(
-                    back: back,
-                    color: back
-                        ? _pages[_index].backInk
-                        : _pages[_index].forwardInk,
-                    onPressed: () => _go(back ? _index - 1 : _index + 1),
-                  ),
+                RewindSideButton(
+                  back: back,
+                  shown: _pages.length > 1 && (back ? _index > 0 : !lastPage),
+                  color: back
+                      ? _pages[_index].backInk
+                      : _pages[_index].forwardInk,
+                  onPressed: () => _go(back ? _index - 1 : _index + 1),
+                ),
             Positioned(
               top: 0,
               left: 0,
@@ -855,7 +871,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   }
 
   /// Play, Save and Share under the last page's numbers.
-  Widget _actions(BuildContext context) {
+  Widget _actions(BuildContext context, {required bool leaving}) {
     final l10n = context.l10n;
     final closing = _pages.last as ClosingPage;
     final ink = closing.ink;
@@ -958,7 +974,13 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
             child: child,
           ),
         ),
-        child: buttons,
+        child: IgnorePointer(
+          ignoring: leaving,
+          child: ExcludeFocus(
+            excluding: leaving,
+            child: ExcludeSemantics(excluding: leaving, child: buttons),
+          ),
+        ),
       ),
     );
   }

@@ -274,11 +274,15 @@ class RewindSideButton extends StatelessWidget {
   const RewindSideButton({
     super.key,
     required this.back,
+    this.shown = true,
     required this.color,
     required this.onPressed,
   });
 
   final bool back;
+
+  /// Whether there is a page on this side; the button fades with it.
+  final bool shown;
   final Color color;
   final VoidCallback onPressed;
 
@@ -297,24 +301,31 @@ class RewindSideButton extends StatelessWidget {
       start: back ? 12 : null,
       end: back ? null : 12,
       child: Center(
-        child: context.isMornye
-            ? RewindGlyphButton(
-                icon: back
-                    ? CupertinoIcons.chevron_left
-                    : CupertinoIcons.chevron_right,
-                label: label,
-                color: color,
-                onPressed: onPressed,
-              )
-            : AppIconButton(
-                tooltip: label,
-                color: color,
-                icon: AppIcon(
-                  back ? Icons.chevron_left : Icons.chevron_right,
+        child: AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          child: !shown
+              ? const SizedBox.shrink()
+              : context.isMornye
+              ? RewindGlyphButton(
+                  icon: back
+                      ? CupertinoIcons.chevron_left
+                      : CupertinoIcons.chevron_right,
+                  label: label,
                   color: color,
+                  onPressed: onPressed,
+                )
+              : AppIconButton(
+                  tooltip: label,
+                  color: color,
+                  icon: AppIcon(
+                    back ? Icons.chevron_left : Icons.chevron_right,
+                    color: color,
+                  ),
+                  onPressed: onPressed,
                 ),
-                onPressed: onPressed,
-              ),
+        ),
       ),
     );
   }

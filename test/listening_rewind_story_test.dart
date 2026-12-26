@@ -692,6 +692,47 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the last page keeps its buttons until it is turned', (
+    tester,
+  ) async {
+    double seen() {
+      final share = find.ancestor(
+        of: find.text('Share'),
+        matching: find.byType(Opacity),
+      );
+      return share.evaluate().isEmpty
+          ? 0
+          : tester.widget<Opacity>(share.first).opacity;
+    }
+
+    await _open(tester, still: false);
+    await _toEnd(tester);
+    await _run(tester, 4);
+    expect(seen(), 1);
+
+    // Let go before it had turned, the page goes on where it was.
+    final finger = await tester.startGesture(const Offset(150, 450));
+    for (var i = 0; i < 6; i++) {
+      await finger.moveBy(const Offset(12, 0));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    final dragged = seen();
+    expect(dragged, inExclusiveRange(0, 1));
+    await finger.up();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(seen(), greaterThanOrEqualTo(dragged - .05));
+    }
+    expect(seen(), 1);
+
+    await _next(tester, back: true);
+    expect(seen(), greaterThan(.5));
+    await _run(tester, 1);
+    expect(find.text('Share'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Left and Right on a remote turn the pages', (tester) async {
     debugAndroidTvOverride = true;
     addTearDown(() => debugAndroidTvOverride = null);
