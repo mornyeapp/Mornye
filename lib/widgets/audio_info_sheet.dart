@@ -198,11 +198,14 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     final path = widget.metadata.filePath;
     if (!force && path == _loadedPath && (_loading || _route != null)) return;
     final generation = ++_loadGeneration;
+    // Reading the same song again keeps its rows until the new answer.
+    if (path != _loadedPath) {
+      _route = null;
+      _stream = null;
+      _fileSize = null;
+    }
     _loadedPath = path;
     _loading = true;
-    _route = null;
-    _stream = null;
-    _fileSize = null;
     final results = await Future.wait<Object?>([
       readAudioRouteInfo(path: path),
       _sizeOf(path),
