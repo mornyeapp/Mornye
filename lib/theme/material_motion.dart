@@ -24,7 +24,7 @@ enum MaterialMotionTier {
     final pixels = switch (this) {
       low => 1280 * 720,
       mid => 1600 * 900,
-      high => 1920 * 1080,
+      high => 2400 * 1080,
       flagship => 3840 * 2160,
     };
     final side = this == flagship ? 8192 : 4096;

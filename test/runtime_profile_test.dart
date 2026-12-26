@@ -34,7 +34,7 @@ void main() {
       _device(ram: 2500),
     ]) {
       expect(device.motion, MaterialMotionTier.low);
-      expect(device.imageCacheMaximumSize, 120);
+      expect(device.imageCacheMaximumSize, 500);
       expect(device.imageCacheMaximumSizeBytes, 24 << 20);
       expect(device.disableOverscrollEffects, isTrue);
       expect(device.enableBackdropBlur, isFalse);
@@ -45,12 +45,12 @@ void main() {
     expect(small.disableOverscrollEffects, isFalse);
     final standard = _device(ram: 5600);
     expect(standard.motion, MaterialMotionTier.mid);
-    expect(standard.imageCacheMaximumSize, 240);
+    expect(standard.imageCacheMaximumSize, 800);
     expect(standard.enableBackdropBlur, isFalse);
     final quad = _device(processors: 4);
     expect(quad.motion, MaterialMotionTier.low);
     expect(quad.enableBackdropBlur, isTrue);
-    expect(quad.imageCacheMaximumSize, 320);
+    expect(quad.imageCacheMaximumSize, 1000);
     expect(quad.imageCacheMaximumSizeBytes, 80 << 20);
   });
 

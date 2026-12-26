@@ -870,9 +870,9 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   void didHaveMemoryPressure() {
     // OS memory pressure: drop decoded bitmaps (disk caches stay intact) and
     // ask the native backend to release disposable runtimes and caches.
-    final imageCache = PaintingBinding.instance.imageCache;
-    imageCache.clear();
-    imageCache.clearLiveImages();
+    // Forgetting the live ones frees nothing: a shown cover keeps its pixels
+    // and the next request would decode a second copy.
+    PaintingBinding.instance.imageCache.clear();
     if (CoverCacheManager.isInitialized) {
       CoverCacheManager.instance.store.emptyMemoryCache();
     }

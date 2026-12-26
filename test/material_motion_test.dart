@@ -9,7 +9,7 @@ void main() {
     for (final (tier, pixels) in [
       (MaterialMotionTier.low, 1280 * 720),
       (MaterialMotionTier.mid, 1600 * 900),
-      (MaterialMotionTier.high, 1920 * 1080),
+      (MaterialMotionTier.high, 2400 * 1080),
       (MaterialMotionTier.flagship, 3840 * 2160),
     ]) {
       final ratio = tier.snapshotRatio(large, 3);

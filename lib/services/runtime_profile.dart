@@ -9,9 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Preserve the image cache and glass defaults independently of how much
 /// decorative motion the display can afford.
 enum _MemoryTier {
-  low(120, 24),
-  standard(240, 60),
-  high(320, 80);
+  // The bytes are the limit. A row's cover takes 36 KiB, so a low count
+  // would forget the player's cover after a short scroll.
+  low(500, 24),
+  standard(800, 60),
+  high(1000, 80);
 
   const _MemoryTier(this.images, this.mebibytes);
 
