@@ -348,81 +348,84 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker>
                 child: _hostButton(context, hostName),
               )
             else ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-              child: Text(
-                context.l10n.downloadFrom,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: hasProviders
-                  ? Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final ext in downloadExtensions)
-                          _ServiceChip(
-                            key: ValueKey(ext.id),
-                            label: ext.displayName,
-                            isRecommended: widget.recommendedService == ext.id,
-                            healthServiceId: ext.hasServiceHealth
-                                ? ext.id
-                                : null,
-                            isSelected: _selectedService == ext.id,
-                            onTap: () => _selectService(ext),
-                            iconPath: ext.iconPath,
-                          ),
-                      ],
-                    )
-                  : _NoDownloadProviderHint(
-                      primaryText: context.l10n.extensionsNoDownloadProvider,
-                      secondaryText: context.l10n.storeAddRepoDescription,
-                    ),
-            ),
-            if (hasProviders) ...[
               Padding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  context.isMornye ? 24 : 16,
-                  24,
-                  context.isMornye ? 12 : 8,
-                ),
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
                 child: Text(
-                  context.l10n.downloadSelectQuality,
+                  context.l10n.downloadFrom,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
-              if (context.isMornye)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: RepaintBoundary(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var i = 0; i < qualityRows.length; i++) ...[
-                          if (i > 0)
-                            Divider(
-                              height: 0.5,
-                              indent: 52,
-                              endIndent: 16,
-                              color: MornyeTheme.metadataDividerColor(context),
+
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: hasProviders
+                    ? Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final ext in downloadExtensions)
+                            _ServiceChip(
+                              key: ValueKey(ext.id),
+                              label: ext.displayName,
+                              isRecommended:
+                                  widget.recommendedService == ext.id,
+                              healthServiceId: ext.hasServiceHealth
+                                  ? ext.id
+                                  : null,
+                              isSelected: _selectedService == ext.id,
+                              onTap: () => _selectService(ext),
+                              iconPath: ext.iconPath,
                             ),
-                          qualityRows[i],
                         ],
-                      ],
+                      )
+                    : _NoDownloadProviderHint(
+                        primaryText: context.l10n.extensionsNoDownloadProvider,
+                        secondaryText: context.l10n.storeAddRepoDescription,
+                      ),
+              ),
+              if (hasProviders) ...[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    context.isMornye ? 24 : 16,
+                    24,
+                    context.isMornye ? 12 : 8,
+                  ),
+                  child: Text(
+                    context.l10n.downloadSelectQuality,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                )
-              else
-                SettingsGroup(connected: true, children: qualityRows),
-            ],
+                ),
+                if (context.isMornye)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: RepaintBoundary(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < qualityRows.length; i++) ...[
+                            if (i > 0)
+                              Divider(
+                                height: 0.5,
+                                indent: 52,
+                                endIndent: 16,
+                                color: MornyeTheme.metadataDividerColor(
+                                  context,
+                                ),
+                              ),
+                            qualityRows[i],
+                          ],
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  SettingsGroup(connected: true, children: qualityRows),
+              ],
             ],
 
             const SizedBox(height: 16),
@@ -539,53 +542,55 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker>
                     SizedBox(height: context.tokens.gapLg),
                     SheetGroupInset(child: _hostButton(context, hostName)),
                   ] else ...[
-                  SettingsSectionHeader(title: l10n.downloadFrom),
-                  if (downloadExtensions.isEmpty)
-                    SheetGroupInset(
-                      child: EmptyState(
-                        icon: Icons.extension_outlined,
-                        title: l10n.extensionsNoDownloadProvider,
-                        message: l10n.storeAddRepoDescription,
-                        inline: true,
-                      ),
-                    )
-                  else
-                    // The chips in one box, as the sheet's other choices are.
-                    SettingsGroup(
-                      connected: true,
-                      children: [
-                        SizedBox(
-                          width: double.infinity,
-                          child: Padding(
-                            padding: EdgeInsets.all(context.tokens.rowPaddingH),
-                            // The chosen fill travels to the new service.
-                            child: AppChoiceChipGroup(
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final ext in downloadExtensions)
-                                    AppChoiceChip(
-                                      key: ValueKey(ext.id),
-                                      label: Text(ext.displayName),
-                                      selected: _selectedService == ext.id,
-                                      singleChoice: true,
-                                      leading: _serviceMarks(ext),
-                                      recommended:
-                                          widget.recommendedService == ext.id,
-                                      onSelected: (_) => _selectService(ext),
-                                    ),
-                                ],
+                    SettingsSectionHeader(title: l10n.downloadFrom),
+                    if (downloadExtensions.isEmpty)
+                      SheetGroupInset(
+                        child: EmptyState(
+                          icon: Icons.extension_outlined,
+                          title: l10n.extensionsNoDownloadProvider,
+                          message: l10n.storeAddRepoDescription,
+                          inline: true,
+                        ),
+                      )
+                    else
+                      // The chips in one box, as the sheet's other choices are.
+                      SettingsGroup(
+                        connected: true,
+                        children: [
+                          SizedBox(
+                            width: double.infinity,
+                            child: Padding(
+                              padding: EdgeInsets.all(
+                                context.tokens.rowPaddingH,
+                              ),
+                              // The chosen fill travels to the new service.
+                              child: AppChoiceChipGroup(
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final ext in downloadExtensions)
+                                      AppChoiceChip(
+                                        key: ValueKey(ext.id),
+                                        label: Text(ext.displayName),
+                                        selected: _selectedService == ext.id,
+                                        singleChoice: true,
+                                        leading: _serviceMarks(ext),
+                                        recommended:
+                                            widget.recommendedService == ext.id,
+                                        onSelected: (_) => _selectService(ext),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  if (rows.isNotEmpty) ...[
-                    SettingsSectionHeader(title: l10n.downloadSelectQuality),
-                    qualities,
-                  ],
+                        ],
+                      ),
+                    if (rows.isNotEmpty) ...[
+                      SettingsSectionHeader(title: l10n.downloadSelectQuality),
+                      qualities,
+                    ],
                   ],
                   SizedBox(height: context.tokens.gapLg),
                 ],

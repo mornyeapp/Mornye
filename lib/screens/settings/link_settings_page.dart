@@ -23,6 +23,7 @@ import 'package:mornye/services/link/features/link_download_host.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_protocol.dart' show LinkHostFeatures;
 import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
 import 'package:mornye/services/link/sync/link_profile_sync.dart';
@@ -678,7 +679,9 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
       title: context.l10n.linkServerDownloadNoticesTitle,
       subtitle: context.l10n.linkServerDownloadNoticesSubtitle,
       value: ref.watch(linkDownloadNoticesOptionProvider),
-      onChanged: ref.read(linkDownloadNoticesOptionProvider.notifier).setEnabled,
+      onChanged: ref
+          .read(linkDownloadNoticesOptionProvider.notifier)
+          .setEnabled,
     );
   }
 

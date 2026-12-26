@@ -895,10 +895,3 @@ linkTransferSongsOfPlaying(
     ]),
   );
 }
-
-/// Reports a request to the paired desktop that failed.
-void linkReportFailure(
-  BuildContext context,
-  LinkClientApi client,
-  Object error,
-) => _failed(context, client, error);

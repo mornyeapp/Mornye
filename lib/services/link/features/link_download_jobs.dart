@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/link/features/link_download_host.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -383,10 +384,15 @@ class LinkDownloadJobs extends Notifier<LinkDownloadJobsState> {
       state = state.copyWith(connection: connection);
       if (connection == LinkConnectionState.connected) unawaited(refresh());
     });
+    // The queue the host held back comes again once its owner allows it.
+    final regranted = linkOnRegranted(client, const {
+      LinkPermission.transfers,
+    }, () => _client == client && ref.mounted ? unawaited(refresh()) : null);
     ref.onDispose(() {
       _generation++;
       unawaited(messages.cancel());
       unawaited(connections.cancel());
+      unawaited(regranted?.cancel());
       // The subscription stays: the host sends this phone one download
       // stream, and on this host the Devices sheet reads jobs as well
       // (linkDownloadsFromJobs).
