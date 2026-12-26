@@ -387,9 +387,6 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   Object? _phoneFactsKey;
   Widget? _phoneFacts;
 
-  /// Shared by the lyrics box and its scrollbar.
-  final _lyricsScrollController = ScrollController();
-
   /// The page's way in. What the file check finds waits for it to end: it
   /// rebuilds the whole page, frames the flying cover would miss.
   Animation<double>? _entrance;
@@ -402,6 +399,14 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   /// Keeps in the library what the file said over it, once the page stands.
   Future<void> Function()? _keepFileMetadata;
 
+  /// The files of the songs beside this one, read before the page turns.
+  final _beside = <String, SongFileAhead>{};
+
+  /// The file changed: the tags and the lyrics shown stay until it is read
+  /// again, which then replaces them.
+  bool _tagsChanged = false;
+  bool _lyricsChanged = false;
+
   @override
   void initState() {
     super.initState();
@@ -411,17 +416,15 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     _unsubscribeMetadata = SourceMetadataEvents.instance.subscribe((
       source,
     ) async {
+      _beside.remove(source);
       if (!mounted || source != cleanFilePath) return;
       setState(() {
         _metadataLoadGeneration++;
         _ahead = null;
         _keepFileMetadata = null;
         _hasLoadedResolvedAudioMetadata = false;
-        _editedMetadata = null;
-        _embeddedLyricsChecked = false;
-        _lyrics = null;
-        _rawLyrics = null;
-        _lyricsError = null;
+        _tagsChanged = true;
+        _lyricsChanged = true;
         _lyricsLoading = false;
       });
       await _checkFile(refreshCover: true);
@@ -429,6 +432,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     _unsubscribeDeletion = SourceDeletionEvents.instance.subscribe((
       source,
     ) async {
+      _beside.remove(source);
       if (!mounted || source != cleanFilePath) return;
       setState(() {
         _metadataLoadGeneration++;
@@ -497,7 +501,6 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     _unsubscribeMetadata();
     _unsubscribeDeletion();
     unawaited(_cleanupTempFileAndParentIfNotCached(_embeddedCoverPreviewPath));
-    _lyricsScrollController.dispose();
     super.dispose();
   }
 
@@ -544,6 +547,14 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       _log.e('Unable to inspect track file: $filePath', error, stack);
     }
     _showAhead();
+    if (_fileAccess case FileAccessFound(stat: final before)
+        when check is FileAccessFound &&
+            (before.size != check.stat.size ||
+                before.modified != check.stat.modified)) {
+      // The file was changed since it was read ahead.
+      _keepFileMetadata = null;
+      _hasLoadedResolvedAudioMetadata = false;
+    }
     if (_fileAccess != check || _networkFileDeletable != networkFileDeletable) {
       setState(() {
         _fileAccess = check;
@@ -556,21 +567,61 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
             (_fileExists && !_hasPath(_embeddedCoverPreviewPath)))) {
       unawaited(_refreshEmbeddedCoverPreview(force: refreshCover));
     }
-    if (!_fileExists) return;
+    _readBeside();
+    if (!_fileExists) return _dropChanged();
 
     // Either reader may need the full file. Share only this inspection so
     // a swipe or an edit always starts with fresh tags.
     late final tags = readPlaybackFileMetadataWithRetry(filePath);
     Future<Map<String, dynamic>> readTags() => tags;
-    if (_lyrics == null && !_lyricsLoading) {
+    if ((_lyrics == null || _lyricsChanged) && !_lyricsLoading) {
       unawaited(_checkEmbeddedLyrics(readTags));
     }
     if (_keepFileMetadata case final keep?) {
       _keepFileMetadata = null;
       unawaited(_keep(keep));
-    } else if (!_isCueVirtualTrack && !_hasLoadedResolvedAudioMetadata) {
+    } else if (_isCueVirtualTrack) {
+      _dropChanged(lyrics: false);
+    } else if (!_hasLoadedResolvedAudioMetadata) {
       unawaited(_refreshResolvedAudioMetadataFromFile(readTags));
     }
+  }
+
+  /// Reads the songs beside this one, so the page turns to all they say.
+  void _readBeside() {
+    final songs = {
+      for (final step in const [1, -1])
+        if (_neighborIndex(step) case final index?)
+          _filePathAt(index): SongFileAhead.fileOf(_filePathAt(index)),
+    };
+    _beside.removeWhere((file, _) => !songs.containsValue(file));
+    for (final MapEntry(key: song, value: file) in songs.entries) {
+      if (_beside.containsKey(file)) continue;
+      if (SongFileAhead.of(song) case final ahead?) _beside[file] = ahead;
+    }
+  }
+
+  /// The path of the song at a place in the list, as the library has it.
+  String _filePathAt(int index) =>
+      (_downloadedAgain[index] ?? widget.historyNavigationItems?[index])
+          ?.filePath ??
+      widget.localNavigationItems![index].filePath;
+
+  /// Lets go of what the file said before it changed, where nothing newer can
+  /// be read.
+  void _dropChanged({bool lyrics = true}) {
+    final words = lyrics && _lyricsChanged;
+    if (!mounted || (!_tagsChanged && !words)) return;
+    setState(() {
+      if (_tagsChanged) _editedMetadata = null;
+      _tagsChanged = false;
+      if (!words) return;
+      _lyricsChanged = false;
+      _embeddedLyricsChecked = false;
+      _lyrics = null;
+      _rawLyrics = null;
+      _lyricsError = null;
+    });
   }
 
   bool _hasPath(String? path) => path != null && path.trim().isNotEmpty;
@@ -618,9 +669,12 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
               fallback: readTags,
             );
       if (!_isCurrentSource(generation, sourcePath)) return;
-      await _showFileMetadata(metadata)?.call();
+      final keep = _showFileMetadata(metadata);
+      _dropChanged(lyrics: false);
+      await keep?.call();
     } catch (e) {
       _log.w('Failed to resolve audio metadata from file: $e');
+      if (_isCurrentSource(generation, sourcePath)) _dropChanged(lyrics: false);
     }
   }
 
@@ -640,6 +694,10 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     if (metadata['error'] != null || metadata['isVideo'] == true) {
       return null;
     }
+    // A tag taken out of the file does not stay behind.
+    final changed = _tagsChanged;
+    if (changed) _editedMetadata = null;
+    _tagsChanged = false;
 
     final resolvedBitDepth = readPositiveInt(metadata['bit_depth']);
     final resolvedSampleRate = readPositiveInt(metadata['sample_rate']);
@@ -774,7 +832,8 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
             (needsComposer && resolvedComposer != download.composer) ||
             (resolvedQuality != null && resolvedQuality != download.quality));
 
-    if (resolvedFormat != _resolvedAudioFormat ||
+    if (changed ||
+        resolvedFormat != _resolvedAudioFormat ||
         displayTags.entries.any(
           (entry) => _editedMetadata?[entry.key] != entry.value,
         )) {
@@ -916,8 +975,9 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       _currentDownloadItem = download;
       _currentLocalLibraryItem = download == null ? local : null;
       _fileAccess = null;
-      _ahead = null;
       _keepFileMetadata = null;
+      _tagsChanged = false;
+      _lyricsChanged = false;
       _networkFileDeletable = false;
       _lyrics = null;
       _rawLyrics = null;
@@ -934,7 +994,10 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       _embeddedCoverPreviewPath = null;
       _embeddedCoverDimensions = null;
       _reEnrichUndoAvailable = false;
+      final ahead = _beside.remove(cleanFilePath);
+      _ahead = ahead != null && ahead.isDone ? ahead : null;
     });
+    _showAhead();
     if (oldPreviewPath != null) {
       unawaited(_cleanupTempFileAndParentIfNotCached(oldPreviewPath));
     }

@@ -121,7 +121,11 @@ void main() {
   late Directory root;
   late Map<String, Object> tags;
 
+  /// The tags of files that differ from [tags].
+  final tagsOf = <String, Map<String, Object>>{};
+
   setUp(() async {
+    tagsOf.clear();
     SharedPreferences.setMockInitialValues({});
     debugDesktopPlatformOverride = false;
     root = await Directory.systemTemp.createTemp('metadata-edit-');
@@ -144,7 +148,9 @@ void main() {
       channel,
       (call) async => switch (call.method) {
         'safStat' => jsonEncode({'exists': true, 'size': 100}),
-        'readFileMetadata' || 'readAudioMetadata' => jsonEncode(tags),
+        'readFileMetadata' || 'readAudioMetadata' => jsonEncode(
+          tagsOf[(call.arguments as Map)['file_path']] ?? tags,
+        ),
         'extractCoverToFile' => jsonEncode({'error': 'No cover'}),
         'getLyricsLRCWithSource' => jsonEncode({'lyrics': ''}),
         'getSafFileModTimes' => '{}',
@@ -228,6 +234,8 @@ void main() {
     final save = Completer<void>();
     final history = _History(songs.first, holdAudio: save);
     tags = {'bit_depth': 24, 'sample_rate': 96000};
+    // With no audio measurements the second song keeps its saved label.
+    tagsOf[songs.last.filePath] = {'title': 'Second'};
     await showSong(
       tester,
       TrackMetadataScreen(
@@ -240,8 +248,6 @@ void main() {
     expect(history.audioWrites, ['First']);
     expect(find.text('24-bit, 96 kHz'), findsOneWidget);
 
-    // With no audio measurements the second song keeps its saved label.
-    tags = {'title': 'Second'};
     await tester.fling(
       find.byType(TrackMetadataScreen),
       const Offset(-400, 0),

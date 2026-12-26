@@ -51,9 +51,8 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
         );
       },
       transitionBuilder: (child, animation) {
-        if (_metadataTransitionDirection == 0) {
-          return child;
-        }
+        // The same widgets on every build: a page wrapped anew as it leaves
+        // would be built again, with the next song in it.
         final isIncoming = child.key == currentKey;
         final direction = _metadataTransitionDirection.toDouble();
         final begin = Offset(

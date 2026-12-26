@@ -13,7 +13,7 @@ class SongFileAhead {
         PlatformBridge.readAudioMetadata(
           path,
         ).then((read) => said = _usable(read)),
-    ]);
+    ]).then((_) => isDone = true);
   }
 
   final String path;
@@ -26,23 +26,31 @@ class SongFileAhead {
   /// Its tags, null until they are read and where they cannot be.
   Map<String, dynamic>? said;
 
+  /// Whether nothing is left to read.
+  bool isDone = false;
+
   static SongFileAhead? _latest;
 
-  /// Starts to read a song's file for the page about to open. A song on a
-  /// server waits for its page: reading it takes longer than opening that.
+  /// Starts to read a song's file for the page about to open.
   static Future<void> read(String filePath) async {
-    var path = filePath;
-    if (path.startsWith('EXISTS:')) path = path.substring(7);
-    if (path.isEmpty || path.startsWith('network://')) {
-      _latest = null;
-      return;
-    }
-    final ahead = _latest = SongFileAhead._(
-      stripCueTrackSuffix(path),
-      // A track of a CUE sheet has no file of its own.
-      tagged: !isCueVirtualPath(path),
-    );
-    await ahead.done;
+    await (_latest = of(filePath))?.done;
+  }
+
+  /// Starts to read a song's file. A song on a server waits for its page:
+  /// reading it takes longer than opening that.
+  static SongFileAhead? of(String filePath) {
+    final path = fileOf(filePath);
+    if (path.isEmpty || path.startsWith('network://')) return null;
+    // A track of a CUE sheet has no file of its own.
+    return SongFileAhead._(path, tagged: !isCueVirtualPath(filePath));
+  }
+
+  /// The file a song's path in the library stands for.
+  static String fileOf(String filePath) {
+    final path = filePath.startsWith('EXISTS:')
+        ? filePath.substring(7)
+        : filePath;
+    return isCueVirtualPath(path) ? stripCueTrackSuffix(path) : path;
   }
 
   /// Hands over, once, what a tap just now read of the file at [path].

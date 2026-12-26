@@ -60,6 +60,7 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
         final refreshedDisplayLyrics = cleanLyricsForDisplay(refreshedLyrics);
         _setState(() {
           _editedMetadata = refreshed;
+          _tagsChanged = false;
           _lyricsError = null;
           _isInstrumental = refreshedInstrumental;
           _embeddedLyricsChecked = true;

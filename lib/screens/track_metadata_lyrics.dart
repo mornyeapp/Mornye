@@ -1,6 +1,50 @@
 part of 'track_metadata_screen.dart';
 
 extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
+  /// Whether the file is still to say what lyrics it has. The page looks by
+  /// itself, so it asks nobody to load them yet.
+  bool get _awaitsLyrics =>
+      _lyricsLoading ||
+      (!_embeddedLyricsChecked &&
+          _lyrics == null &&
+          _lyricsError == null &&
+          (_fileExists || _fileAccess == null));
+
+  bool _movesLyrics(BuildContext context) =>
+      !MediaQuery.disableAnimationsOf(context) &&
+      (!materialRefreshedLayout(context) ||
+          MaterialMotionScope.allows(context, MaterialMotionTier.mid));
+
+  /// The lyrics come after the page: their box grows to them, so nothing
+  /// below jumps.
+  Widget _lyricsRoom(BuildContext context, Widget child) =>
+      !_movesLyrics(context)
+      ? child
+      : AnimatedSize(
+          duration: MotionPace.duration(const Duration(milliseconds: 320)),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: child,
+        );
+
+  /// Fades in what the lyrics section says next.
+  Widget _lyricsFade(BuildContext context, Widget child) =>
+      !_movesLyrics(context)
+      ? child
+      : TweenAnimationBuilder<double>(
+          key: ValueKey((
+            _awaitsLyrics,
+            _lyricsError,
+            _isInstrumental,
+            _lyrics,
+          )),
+          tween: Tween(begin: 0, end: 1),
+          duration: MotionPace.duration(const Duration(milliseconds: 240)),
+          builder: (context, shown, child) =>
+              Opacity(opacity: shown, child: child),
+          child: child,
+        );
+
   Widget _buildLyricsCard(BuildContext context, ColorScheme colorScheme) {
     final hasDisplayLyrics = _lyrics?.trim().isNotEmpty == true;
     final hasDisplaySource =
@@ -27,188 +71,192 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       colorScheme,
       child: Padding(
         padding: const EdgeInsets.all(_trackMetadataSectionPadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _buildSectionTitle(context, context.l10n.trackLyrics),
-                ),
-                if (hasDisplayLyrics)
-                  AppIconButton(
-                    icon: Icon(
-                      context.isMornye ? CupertinoIcons.doc_on_doc : Icons.copy,
-                      size: 20,
+        child: _lyricsRoom(
+          context,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildSectionTitle(
+                      context,
+                      context.l10n.trackLyrics,
                     ),
-                    onPressed: () => _copyToClipboard(context, _lyrics!),
-                    tooltip: context.l10n.trackCopyLyrics,
                   ),
-              ],
-            ),
-            if (hasDisplaySource)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  context.l10n.trackLyricsSource(_lyricsSource!),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  if (hasDisplayLyrics)
+                    _lyricsFade(
+                      context,
+                      AppIconButton(
+                        icon: Icon(
+                          context.isMornye
+                              ? CupertinoIcons.doc_on_doc
+                              : Icons.copy,
+                          size: 20,
+                        ),
+                        onPressed: () => _copyToClipboard(context, _lyrics!),
+                        tooltip: context.l10n.trackCopyLyrics,
+                      ),
+                    ),
+                ],
+              ),
+              _lyricsFade(
+                context,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (hasDisplaySource)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          context.l10n.trackLyricsSource(_lyricsSource!),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    _lyricsCardBody(context, colorScheme),
+                  ],
                 ),
               ),
-            const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-            if (_lyricsLoading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(20),
-                  child: AppLoadingIndicator(),
+  Widget _lyricsCardBody(BuildContext context, ColorScheme colorScheme) {
+    final hasDisplayLyrics = _lyrics?.trim().isNotEmpty == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_awaitsLyrics)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: AppLoadingIndicator(),
+            ),
+          )
+        // Status rows sit flat on the lyrics card instead of a second box.
+        else if (_lyricsError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline, color: colorScheme.error, size: 20),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _lyricsError!,
+                    style: TextStyle(color: colorScheme.onSurface),
+                  ),
                 ),
-              )
-            // Status rows sit flat on the lyrics card instead of a second box.
-            else if (_lyricsError != null)
+                ExpressiveButton(
+                  text: true,
+                  onPressed: _fetchLyrics,
+                  child: Text(context.l10n.dialogRetry),
+                ),
+              ],
+            ),
+          )
+        else if (_isInstrumental)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.music_note,
+                  color: colorScheme.onSurfaceVariant,
+                  size: 20,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  context.l10n.trackInstrumental,
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (hasDisplayLyrics)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // A visible scrollbar and a fade at the cut show that the
+              // box scrolls, instead of a line clipped in half. Full
+              // width keeps the scrollbar at the card's edge rather than
+              // after the longest line.
+              _LyricsBox(
+                _lyrics!,
+                fade: 48,
+                thumbVisibility: isDesktopPlatform,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurface,
+                  height: 1.6,
+                ),
+              ),
+              if (!_lyricsEmbedded && _canEditMetadataFile) ...[
+                const SizedBox(height: 16),
+                Center(
+                  child: ExpressiveButton(
+                    tonal: true,
+                    onPressed: _isEmbedding ? null : _embedLyrics,
+                    icon: _isEmbedding
+                        ? const AppLoadingIndicator(size: 18, strokeWidth: 2)
+                        : const Icon(Icons.save_alt),
+                    child: Text(context.l10n.trackEmbedLyrics),
+                  ),
+                ),
+              ],
+            ],
+          )
+        else if (_embeddedLyricsChecked && _fileExists)
+          Column(
+            children: [
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Row(
                   children: [
                     Icon(
-                      Icons.error_outline,
-                      color: colorScheme.error,
+                      Icons.lyrics_outlined,
+                      color: colorScheme.onSurfaceVariant,
                       size: 20,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        _lyricsError!,
-                        style: TextStyle(color: colorScheme.onSurface),
-                      ),
-                    ),
-                    ExpressiveButton(
-                      text: true,
-                      onPressed: _fetchLyrics,
-                      child: Text(context.l10n.dialogRetry),
-                    ),
-                  ],
-                ),
-              )
-            else if (_isInstrumental)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.music_note,
-                      color: colorScheme.onSurfaceVariant,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      context.l10n.trackInstrumental,
-                      style: TextStyle(
-                        color: colorScheme.onSurfaceVariant,
-                        fontStyle: FontStyle.italic,
+                        context.l10n.trackLyricsNotInFile,
+                        style: TextStyle(color: colorScheme.onSurfaceVariant),
                       ),
                     ),
                   ],
                 ),
-              )
-            else if (hasDisplayLyrics)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // A visible scrollbar and a fade at the cut show that the
-                  // box scrolls, instead of a line clipped in half. Full
-                  // width keeps the scrollbar at the card's edge rather than
-                  // after the longest line.
-                  Container(
-                    width: double.infinity,
-                    constraints: const BoxConstraints(maxHeight: 300),
-                    child: ScrollEdgeFade(
-                      size: 48,
-                      fadeContent: true,
-                      child: Scrollbar(
-                        controller: _lyricsScrollController,
-                        thumbVisibility: isDesktopPlatform,
-                        child: SingleChildScrollView(
-                          controller: _lyricsScrollController,
-                          child: Text(
-                            _lyrics!,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: colorScheme.onSurface,
-                                  height: 1.6,
-                                ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (!_lyricsEmbedded && _canEditMetadataFile) ...[
-                    const SizedBox(height: 16),
-                    Center(
-                      child: ExpressiveButton(
-                        tonal: true,
-                        onPressed: _isEmbedding ? null : _embedLyrics,
-                        icon: _isEmbedding
-                            ? const AppLoadingIndicator(
-                                size: 18,
-                                strokeWidth: 2,
-                              )
-                            : const Icon(Icons.save_alt),
-                        child: Text(context.l10n.trackEmbedLyrics),
-                      ),
-                    ),
-                  ],
-                ],
-              )
-            else if (_embeddedLyricsChecked && _fileExists)
-              Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.lyrics_outlined,
-                          color: colorScheme.onSurfaceVariant,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            context.l10n.trackLyricsNotInFile,
-                            style: TextStyle(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Center(
-                    child: ExpressiveButton(
-                      tonal: true,
-                      onPressed: _fetchLyrics,
-                      icon: const Icon(Icons.cloud_download_outlined),
-                      child: Text(context.l10n.trackFetchOnlineLyrics),
-                    ),
-                  ),
-                ],
-              )
-            else
+              ),
+              const SizedBox(height: 12),
               Center(
                 child: ExpressiveButton(
                   tonal: true,
-                  onPressed: () => _fetchLyrics(checkEmbedded: true),
-                  icon: const Icon(Icons.download),
-                  child: Text(context.l10n.trackLoadLyrics),
+                  onPressed: _fetchLyrics,
+                  icon: const Icon(Icons.cloud_download_outlined),
+                  child: Text(context.l10n.trackFetchOnlineLyrics),
                 ),
               ),
-          ],
-        ),
-      ),
+            ],
+          )
+        else
+          Center(
+            child: ExpressiveButton(
+              tonal: true,
+              onPressed: () => _fetchLyrics(checkEmbedded: true),
+              icon: const Icon(Icons.download),
+              child: Text(context.l10n.trackLoadLyrics),
+            ),
+          ),
+      ],
     );
   }
 
@@ -228,7 +276,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       vertical: tokens.rowPaddingV,
     );
     final rows = <Widget>[
-      if (_lyricsLoading)
+      if (_awaitsLyrics)
         Padding(
           padding: rowPadding,
           child: const Center(child: AppLoadingIndicator()),
@@ -267,26 +315,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
                   ),
                 ),
               // The fade at the cut and the scrollbar show that it scrolls.
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 300),
-                child: ScrollEdgeFade(
-                  size: 48,
-                  fadeContent: true,
-                  child: Scrollbar(
-                    controller: _lyricsScrollController,
-                    child: SingleChildScrollView(
-                      controller: _lyricsScrollController,
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: Text(
-                          _lyrics!,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurface,
-                            height: 1.6,
-                          ),
-                        ),
-                      ),
-                    ),
+              _lyricsFade(
+                context,
+                _LyricsBox(
+                  _lyrics!,
+                  fade: 48,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurface,
+                    height: 1.6,
                   ),
                 ),
               ),
@@ -328,7 +364,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           onTap: () => _fetchLyrics(checkEmbedded: true),
         ),
     ];
-    return _phoneSection(title: l10n.trackLyrics, rows: rows);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SettingsSectionHeader(title: l10n.trackLyrics),
+        _lyricsRoom(context, SettingsGroup(connected: true, children: rows)),
+      ],
+    );
   }
 
   /// The lyrics group of the desktop info layout: the same states and
@@ -360,52 +403,71 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
             )
           : null,
       children: [
-        if (hasDisplaySource)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(l10n.trackLyricsSource(_lyricsSource!), style: note),
-          ),
-        if (_lyricsLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: AppLoadingIndicator(size: 16, strokeWidth: 2),
+        _lyricsRoom(
+          context,
+          _lyricsFade(
+            context,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasDisplaySource)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      l10n.trackLyricsSource(_lyricsSource!),
+                      style: note,
+                    ),
+                  ),
+                if (_awaitsLyrics)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: AppLoadingIndicator(size: 16, strokeWidth: 2),
+                    ),
+                  )
+                else if (_lyricsError != null) ...[
+                  Text(
+                    _lyricsError!,
+                    style: body.copyWith(color: colorScheme.error),
+                  ),
+                  button(l10n.dialogRetry, _fetchLyrics),
+                ] else if (_isInstrumental)
+                  Text(
+                    l10n.trackInstrumental,
+                    style: note.copyWith(
+                      fontStyle: FontStyle.italic,
+                      fontSize: 13,
+                    ),
+                  )
+                else if (hasDisplayLyrics) ...[
+                  // The scrollbar and the fade at the cut show that the box scrolls.
+                  _LyricsBox(
+                    _lyrics!,
+                    fade: 40,
+                    thumbVisibility: true,
+                    style: body.copyWith(height: 1.6),
+                  ),
+                  if (!_lyricsEmbedded && _canEditMetadataFile)
+                    button(
+                      l10n.trackEmbedLyrics,
+                      _isEmbedding ? null : _embedLyrics,
+                    ),
+                ] else if (_embeddedLyricsChecked && _fileExists) ...[
+                  Text(
+                    l10n.trackLyricsNotInFile,
+                    style: note.copyWith(fontSize: 13),
+                  ),
+                  button(l10n.trackFetchOnlineLyrics, _fetchLyrics),
+                ] else
+                  button(
+                    l10n.trackLoadLyrics,
+                    () => _fetchLyrics(checkEmbedded: true),
+                  ),
+              ],
             ),
-          )
-        else if (_lyricsError != null) ...[
-          Text(_lyricsError!, style: body.copyWith(color: colorScheme.error)),
-          button(l10n.dialogRetry, _fetchLyrics),
-        ] else if (_isInstrumental)
-          Text(
-            l10n.trackInstrumental,
-            style: note.copyWith(fontStyle: FontStyle.italic, fontSize: 13),
-          )
-        else if (hasDisplayLyrics) ...[
-          // The scrollbar and the fade at the cut show that the box scrolls.
-          Container(
-            width: double.infinity,
-            constraints: const BoxConstraints(maxHeight: 300),
-            child: ScrollEdgeFade(
-              size: 40,
-              fadeContent: true,
-              child: Scrollbar(
-                controller: _lyricsScrollController,
-                thumbVisibility: true,
-                child: SingleChildScrollView(
-                  controller: _lyricsScrollController,
-                  child: Text(_lyrics!, style: body.copyWith(height: 1.6)),
-                ),
-              ),
-            ),
           ),
-          if (!_lyricsEmbedded && _canEditMetadataFile)
-            button(l10n.trackEmbedLyrics, _isEmbedding ? null : _embedLyrics),
-        ] else if (_embeddedLyricsChecked && _fileExists) ...[
-          Text(l10n.trackLyricsNotInFile, style: note.copyWith(fontSize: 13)),
-          button(l10n.trackFetchOnlineLyrics, _fetchLyrics),
-        ] else
-          button(l10n.trackLoadLyrics, () => _fetchLyrics(checkEmbedded: true)),
+        ),
       ],
     );
   }
@@ -462,12 +524,19 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     final sourcePath = cleanFilePath;
     if (!mounted) return;
 
-    _setState(() {
-      _lyricsLoading = true;
-      _lyricsError = null;
-      _isInstrumental = false;
-      _lyricsSource = null;
-    });
+    // After an edit the card keeps what it says until the file is read again.
+    final again = _embeddedLyricsChecked || _lyrics != null;
+    if (!again) {
+      _setState(() {
+        _lyricsLoading = true;
+        _lyricsError = null;
+        _isInstrumental = false;
+        _lyricsSource = null;
+      });
+    }
+    // An online search that started meanwhile has the last word.
+    bool isWanted() =>
+        _isCurrentSource(generation, sourcePath) && !(again && _lyricsLoading);
 
     try {
       final embeddedResult = await _readLocalLyrics(sourcePath, readTags);
@@ -475,7 +544,8 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       final embeddedLyrics = embeddedResult['lyrics']?.toString() ?? '';
       final embeddedSource = embeddedResult['source']?.toString() ?? '';
 
-      if (!_isCurrentSource(generation, sourcePath)) return;
+      if (!isWanted()) return;
+      _lyricsChanged = false;
       final instrumental = isInstrumentalLyricsMarker(embeddedLyrics);
       final cleanLyrics = instrumental
           ? ''
@@ -490,12 +560,17 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
             ? embeddedSource
             : context.l10n.trackLyricsEmbeddedSource;
         _isInstrumental = instrumental;
+        _lyricsError = null;
         _lyricsLoading = false;
         _embeddedLyricsChecked = true;
       });
     } catch (e) {
-      if (_isCurrentSource(generation, sourcePath)) {
+      if (isWanted()) {
+        _lyricsChanged = false;
         _setState(() {
+          _lyrics = null;
+          _rawLyrics = null;
+          _isInstrumental = false;
           _lyricsLoading = false;
           _embeddedLyricsChecked = true;
           _lyricsError = context.l10n.trackLyricsLoadFailed;
@@ -848,6 +923,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       if (!mounted || cleanFilePath != sourcePath) return;
       _setState(() {
         _editedMetadata = refreshed;
+        _tagsChanged = false;
         _rawLyrics = lyrics;
         _lyrics = cleanLyricsForDisplay(lyrics);
         _lyricsEmbedded = true;
@@ -1470,7 +1546,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       if (!_isCurrentSource(generation, sourcePath)) return;
       if (refreshed['error'] == null) {
         tags = refreshed;
-        _setState(() => _editedMetadata = refreshed);
+        _setState(() {
+          _editedMetadata = refreshed;
+          _tagsChanged = false;
+        });
         if (_isNetworkItem) await _syncNetworkLibraryMetadata(refreshed);
       }
     } catch (error) {
@@ -1648,4 +1727,53 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       _log.w('Failed to sync download history metadata: $e');
     }
   }
+}
+
+/// The lyrics in a box that scrolls. It scrolls on its own: while the page
+/// turns, the song before still shows its words.
+class _LyricsBox extends StatefulWidget {
+  const _LyricsBox(
+    this.words, {
+    required this.fade,
+    this.thumbVisibility,
+    this.style,
+  });
+
+  final String words;
+  final double fade;
+  final bool? thumbVisibility;
+  final TextStyle? style;
+
+  @override
+  State<_LyricsBox> createState() => _LyricsBoxState();
+}
+
+class _LyricsBoxState extends State<_LyricsBox> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 300),
+    child: ScrollEdgeFade(
+      size: widget.fade,
+      fadeContent: true,
+      child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: widget.thumbVisibility,
+        child: SingleChildScrollView(
+          controller: _scroll,
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(widget.words, style: widget.style),
+          ),
+        ),
+      ),
+    ),
+  );
 }
