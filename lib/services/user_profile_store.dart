@@ -60,12 +60,13 @@ class UserProfileStore {
 
   Future<UserProfile> read() async => readStored(await _preferences()).profile;
 
-  /// The name is already in memory at launch. Only a saved avatar needs I/O.
+  /// The name and the photo's shape are already in memory at launch. Only a
+  /// saved avatar needs I/O.
   /// Backups and sync always use the complete, verified profile.
-  ({String name, FutureOr<UserProfile> profile}) readStored(
+  ({String name, String? shape, FutureOr<UserProfile> profile}) readStored(
     SharedPreferences preferences,
   ) {
-    const empty = (name: '', profile: UserProfile());
+    const empty = (name: '', shape: null, profile: UserProfile());
     try {
       final raw = preferences.getString(_key);
       if (raw == null) return empty;
@@ -96,6 +97,7 @@ class UserProfileStore {
 
       return (
         name: name,
+        shape: data['shape'] as String?,
         profile: stamp == null ? resolved(null) : withPhoto(),
       );
     } on FormatException {

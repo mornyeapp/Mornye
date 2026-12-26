@@ -106,9 +106,24 @@ class ProfilePicture extends StatelessWidget {
     int decodeWidth(double size) =>
         (size * MediaQuery.devicePixelRatioOf(context)).ceil();
     // A verified file may still need a frame to decode. Keep the same
-    // initial in place until the photo can actually be painted.
+    // initial in place until the photo can be painted, then fade it in.
     ImageFrameBuilder showPhoto(Widget waiting) =>
-        (context, child, frame, sync) => frame == null ? waiting : child;
+        (context, child, frame, sync) => sync
+        ? child
+        : TweenAnimationBuilder<double>(
+            tween: Tween(end: frame == null ? 0 : 1),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            child: child,
+            builder: (context, shown, child) => Stack(
+              fit: StackFit.expand,
+              children: [
+                if (shown < 1) waiting,
+                Opacity(opacity: shown, child: child),
+              ],
+            ),
+          );
     final shownAt = this.shownAt;
     final waiting = photoPath == null || shownAt == null
         ? fallback
@@ -174,7 +189,7 @@ class HomeProfileButton extends ConsumerWidget {
         icon: ProfileAvatar(
           name: profile?.name ?? ref.watch(userProfileNameProvider),
           photoPath: profile?.photoPath,
-          shape: profile?.shape,
+          shape: ref.watch(userProfileShapeProvider),
           size: 44,
         ),
       ),

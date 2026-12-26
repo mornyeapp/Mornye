@@ -149,7 +149,11 @@ void main() {
     test(
       'the greeting does not wait for avatar I/O (missing: $missing)',
       () async {
-        final saved = await store.save(name: 'Listener', photo: Uint8List(1));
+        final saved = await store.save(
+          name: 'Listener',
+          photo: Uint8List(1),
+          shape: 'flower',
+        );
         if (missing) await File(saved.photoPath!).delete();
         final directoryReady = Completer<Directory>();
         var requests = 0;
@@ -176,6 +180,8 @@ void main() {
         expect(greetings, ['Listener']);
         expect(container.read(userProfileProvider).isLoading, isTrue);
         expect(container.read(userProfileProvider).hasValue, isFalse);
+        // The initial already stands in the photo's shape.
+        expect(container.read(userProfileShapeProvider), 'flower');
         final ready = container.read(userProfileProvider.future);
         directoryReady.complete(directory);
         final verified = await ready;
@@ -586,6 +592,16 @@ void main() {
     ))!;
     ready.complete(ImageInfo(image: image));
     await tester.pump();
+    await tester.pump();
+    // The photo comes in over the initial.
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('L'), findsOneWidget);
+    final fade = find.ancestor(
+      of: find.byType(RawImage),
+      matching: find.byType(Opacity),
+    );
+    expect(tester.widget<Opacity>(fade).opacity, inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 180));
     await tester.pump();
     expect(find.text('L'), findsNothing);
     expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);

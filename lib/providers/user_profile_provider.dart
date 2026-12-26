@@ -27,8 +27,17 @@ final userProfileNameProvider = Provider<String>((ref) {
   return name ?? ref.read(userProfileProvider.notifier)._storedName;
 });
 
+/// The photo's shape, known as early as the name.
+final userProfileShapeProvider = Provider<String?>((ref) {
+  final profile = ref.watch(userProfileProvider).value;
+  return profile == null
+      ? ref.read(userProfileProvider.notifier)._storedShape
+      : profile.shape;
+});
+
 class UserProfileNotifier extends AsyncNotifier<UserProfile> {
   String _storedName = '';
+  String? _storedShape;
 
   @override
   FutureOr<UserProfile> build() {
@@ -37,6 +46,7 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
     if (preferences == null) return store.read();
     final stored = store.readStored(preferences);
     _storedName = stored.name;
+    _storedShape = stored.shape;
     return stored.profile;
   }
 
