@@ -23,6 +23,7 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/floating_chrome_row.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/page_ground.dart';
+import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/progress_wave.dart';
 import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/row_player_face.dart';
@@ -758,5 +759,45 @@ void main() {
     navigator.currentState!.pop();
     await tester.pumpAndSettle();
     expect(painted, Colors.black);
+  });
+
+  testWidgets('a hand over only moves what it built', (tester) async {
+    final phone = await _open(tester, playing: 9);
+    await phone.bring(9);
+    await phone.rest();
+    phone.position.jumpTo(0);
+    final covers = Set<Widget>.identity();
+    final buttons = Set<Widget>.identity();
+    final places = <double>{};
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final card = find.byWidgetPredicate(
+        (widget) => '${widget.runtimeType}' == '_FlightCard',
+      );
+      if (card.evaluate().isEmpty) continue;
+      Iterable<Widget> under(String type) => tester.widgetList(
+        find.descendant(
+          of: card,
+          matching: find.byWidgetPredicate(
+            (widget) => '${widget.runtimeType}' == type,
+          ),
+        ),
+      );
+      covers.addAll(under('PlayerArtwork'));
+      buttons.addAll(under('_PauseButton'));
+      places.add(
+        tester
+            .getTopLeft(
+              find
+                  .descendant(of: card, matching: find.byType(PlayerArtwork))
+                  .first,
+            )
+            .dy,
+      );
+    }
+    expect(places.length, greaterThan(8));
+    expect(covers.length, lessThanOrEqualTo(3));
+    expect(buttons.length, lessThanOrEqualTo(3));
+    await phone.close();
   });
 }

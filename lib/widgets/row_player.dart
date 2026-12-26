@@ -324,15 +324,19 @@ class RowPlayer {
         _flight = null;
         return;
       }
+      _FlightCard? card;
       _entry = OverlayEntry(
         builder: (context) => ListenableBuilder(
           listenable: _frame,
           builder: (context, _) {
             final flight = _flight;
             final dock = _dock;
-            return flight == null || dock == null
-                ? const SizedBox.shrink()
-                : _FlightCard(flight: flight, dock: dock);
+            if (flight == null || dock == null) return const SizedBox.shrink();
+            // The card follows the frames of its flight by itself.
+            final shown = card;
+            return shown != null && identical(shown.flight, flight)
+                ? shown
+                : card = _FlightCard(flight: flight, dock: dock, frame: _frame);
           },
         ),
       );
@@ -488,17 +492,45 @@ Widget _pageColors(ThemeData? page, MediaItem item, Widget child) {
   return page == null ? themed : Theme(data: page, child: themed);
 }
 
-class _FlightCard extends ConsumerWidget {
-  const _FlightCard({required this.flight, required this.dock});
+class _FlightCard extends ConsumerStatefulWidget {
+  const _FlightCard({
+    required this.flight,
+    required this.dock,
+    required this.frame,
+  });
 
   final _Flight flight;
   final RowPlayerDock dock;
 
+  /// Tells of every step of [flight].
+  final Listenable frame;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FlightCard> createState() => _FlightCardState();
+}
+
+/// Builds what the card shows once per flight. A frame only moves, clips and
+/// fades it, and lays the song's title out anew.
+class _FlightCardState extends ConsumerState<_FlightCard> {
+  MediaItem? _item;
+
+  /// The floating card may take a new song over only later in this frame.
+  void _follow(MediaItem item) {
+    if (identical(item, _item)) return;
+    final changes = _item != null;
+    _item = item;
+    if (!changes) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final item = ref.watch(currentMediaItemProvider).value;
     if (item == null) return const SizedBox.shrink();
-    final look = flight.look;
+    _follow(item);
+    final flight = widget.flight;
     final app = Theme.of(context).colorScheme;
     final blur = ref.watch(backdropBlurEnabledProvider);
     final docked = blur
@@ -506,121 +538,143 @@ class _FlightCard extends ConsumerWidget {
             alpha: FloatingChromeSurface.frostedOpacity,
           )
         : app.surfaceContainerHigh;
-    final card = dock.restingCard;
-    final titles = dock.restingTitles;
-    final rowHeight = rowPlayerHeight(
-      context,
-      spoken: mediaKindOf(item).isSpoken,
-    );
-    final height = math.min(
-      flight.rect.height,
-      mix(rowHeight, card?.height ?? rowHeight, look),
-    );
-    final radius = BorderRadius.circular(
-      mix(rowPlayerRadius, floatingCardRadius, look),
-    );
-
-    // The card is as tall as its way for a moment. What it shows stays at
-    // the edge that leads.
-    Widget held(Widget child, {required bool leading}) => Positioned(
-      left: 0,
-      right: 0,
-      top: flight.down == leading ? null : 0,
-      bottom: flight.down == leading ? 0 : null,
-      height: height,
-      child: child,
-    );
-
     return Positioned.fill(
       child: IgnorePointer(
         child: ExcludeSemantics(
           child: ClipRect(
             clipper: _UnderBar(flight.topInset),
-            child: Stack(
-              children: [
-                Positioned.fromRect(
-                  rect: flight.rect,
-                  child: _pageColors(
-                    flight.theme,
-                    item,
-                    Builder(
-                      builder: (context) {
-                        final scheme = Theme.of(context).colorScheme;
-                        final fill = Color.lerp(
-                          flight.fromFill ??
-                              (flight.fromLook == 1
-                                  ? docked
-                                  : scheme.primaryContainer),
-                          flight.to == null ? docked : scheme.primaryContainer,
-                          flight.progress,
-                        )!;
-                        flight.fill = fill;
-                        final arrives = flight.was == null
-                            ? 1.0
-                            : segment(flight.progress, .2, .7);
-                        final face = ColoredBox(
-                          color: fill,
-                          child: Stack(
-                            children: [
-                              if (flight.was case final was? when arrives < 1)
-                                held(
-                                  leading: false,
-                                  Opacity(
-                                    opacity:
-                                        1 - segment(flight.progress, 0, .35),
-                                    child: RowPlayerFace(item: was),
-                                  ),
-                                ),
-                              held(
-                                leading: true,
-                                Opacity(
-                                  opacity: arrives,
-                                  child: RowPlayerFace(
-                                    item: item,
-                                    look: look,
-                                    dockTitles: card == null || titles == null
-                                        ? null
-                                        : titles.shift(-card.topLeft),
-                                    dockWidth: card?.width,
-                                  ),
-                                ),
-                              ),
-                              if (look > .4)
-                                held(
-                                  leading: true,
-                                  PlayerMorphCopy(
-                                    held: false,
-                                    fading: segment(look, .4, 1),
-                                    child: Theme(
-                                      data: Theme.of(dock.context),
-                                      child: Builder(builder: dock.buildCopy),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        );
-                        return ClipRRect(
-                          borderRadius: radius,
-                          child: blur && fill.a < 1
-                              ? BackdropFilter(
-                                  filter: ImageFilter.blur(
-                                    sigmaX: FloatingChromeSurface.blurSigma,
-                                    sigmaY: FloatingChromeSurface.blurSigma,
-                                  ),
-                                  child: face,
-                                )
-                              : face,
-                        );
-                      },
-                    ),
-                  ),
+            child: ListenableBuilder(
+              listenable: widget.frame,
+              builder: (_, child) => Stack(
+                children: [
+                  Positioned.fromRect(rect: flight.rect, child: child!),
+                ],
+              ),
+              child: _pageColors(
+                flight.theme,
+                item,
+                Builder(
+                  builder: (context) =>
+                      _face(context, item, docked: docked, blur: blur),
                 ),
-              ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _face(
+    BuildContext context,
+    MediaItem item, {
+    required Color docked,
+    required bool blur,
+  }) {
+    final flight = widget.flight;
+    final dock = widget.dock;
+    final scheme = Theme.of(context).colorScheme;
+    final rowHeight = rowPlayerHeight(
+      context,
+      spoken: mediaKindOf(item).isSpoken,
+    );
+    final last = flight.was == null ? null : RowPlayerFace(item: flight.was!);
+    final controls = PlayerMorphCopy(
+      held: false,
+      fading: 1,
+      child: Theme(
+        data: Theme.of(dock.context),
+        child: Builder(builder: dock.buildCopy),
+      ),
+    );
+    var song = RowPlayerFace(item: item);
+
+    return ListenableBuilder(
+      listenable: widget.frame,
+      builder: (context, _) {
+        final look = flight.look;
+        final card = dock.restingCard;
+        final titles = look == 0 ? null : dock.restingTitles;
+        final height = math.min(
+          flight.rect.height,
+          mix(rowHeight, card?.height ?? rowHeight, look),
+        );
+        // The card is as tall as its way for a moment. What it shows stays
+        // at the edge that leads.
+        Widget held(
+          String part, {
+          bool leading = true,
+          required double opacity,
+          required Widget child,
+        }) => Positioned(
+          key: ValueKey(part),
+          left: 0,
+          right: 0,
+          top: flight.down == leading ? null : 0,
+          bottom: flight.down == leading ? 0 : null,
+          height: height,
+          child: Opacity(opacity: opacity, child: child),
+        );
+
+        final fill = Color.lerp(
+          flight.fromFill ??
+              (flight.fromLook == 1 ? docked : scheme.primaryContainer),
+          flight.to == null ? docked : scheme.primaryContainer,
+          flight.progress,
+        )!;
+        flight.fill = fill;
+        final arrives = last == null ? 1.0 : segment(flight.progress, .2, .7);
+        final places = card == null || titles == null
+            ? null
+            : titles.shift(-card.topLeft);
+        final width = look == 0 ? null : card?.width;
+        // From row to row the same face only moves.
+        if (look != song.look ||
+            places != song.dockTitles ||
+            width != song.dockWidth) {
+          song = RowPlayerFace(
+            item: item,
+            look: look,
+            dockTitles: places,
+            dockWidth: width,
+          );
+        }
+        final face = ColoredBox(
+          color: fill,
+          child: Stack(
+            children: [
+              if (last != null && arrives < 1)
+                held(
+                  'last',
+                  leading: false,
+                  opacity: 1 - segment(flight.progress, 0, .35),
+                  child: last,
+                ),
+              held('song', opacity: arrives, child: song),
+              if (look > .4)
+                held(
+                  'controls',
+                  opacity: segment(look, .4, 1),
+                  child: controls,
+                ),
+            ],
+          ),
+        );
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(
+            mix(rowPlayerRadius, floatingCardRadius, look),
+          ),
+          child: blur && fill.a < 1
+              ? BackdropFilter(
+                  filter: ImageFilter.blur(
+                    sigmaX: FloatingChromeSurface.blurSigma,
+                    sigmaY: FloatingChromeSurface.blurSigma,
+                  ),
+                  child: face,
+                )
+              : face,
+        );
+      },
     );
   }
 }

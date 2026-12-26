@@ -155,10 +155,37 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
   /// Where a finger drags an episode or a chapter to, in seconds.
   final _scrub = ValueNotifier<int?>(null);
 
+  /// The parts that a flight, which only changes [RowPlayerFace.look], shows
+  /// again in every frame, each with what else it was built from.
+  final _parts = <_Part, (Object?, Widget)>{};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _parts.clear();
+  }
+
+  @override
+  void didUpdateWidget(RowPlayerFace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.item, oldWidget.item) ||
+        widget.live != oldWidget.live) {
+      _parts.clear();
+    }
+  }
+
   @override
   void dispose() {
     _scrub.dispose();
     super.dispose();
+  }
+
+  Widget _part(_Part part, Object? of, Widget Function() build) {
+    final kept = _parts[part];
+    if (kept != null && kept.$1 == of) return kept.$2;
+    final widget = build();
+    _parts[part] = (of, widget);
+    return widget;
   }
 
   @override
@@ -213,12 +240,16 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
       coverKey: widget.coverKey,
       look: look,
       playing: playing && !loading && widget.showsCover && held > 0,
-      child: PlayerArtwork(
-        artUri: item.artUri?.toString(),
-        colorScheme: scheme,
-        cacheWidth: PlayerArtwork.miniCacheWidth,
-        iconSize: 24,
-        crossfade: widget.live ? _coverFade(context) : null,
+      child: _part(
+        _Part.cover,
+        null,
+        () => PlayerArtwork(
+          artUri: item.artUri?.toString(),
+          colorScheme: scheme,
+          cacheWidth: PlayerArtwork.miniCacheWidth,
+          iconSize: 24,
+          crossfade: widget.live ? _coverFade(context) : null,
+        ),
       ),
     );
     if (widget.coverFlies) {
@@ -232,6 +263,7 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
     }
     // A tablet's row has the room for both buttons of the floating card.
     final wide = wideCollection(context);
+    final artist = look > 0 ? playerSubtitle(context, ref, item) : null;
 
     return CustomMultiChildLayout(
       delegate: _FaceLayout(
@@ -257,17 +289,21 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
             KeyedSubtree(key: widget.titleKey, child: title),
           ),
         ),
-        if (look > 0)
+        if (artist != null)
           LayoutId(
             id: _Part.artist,
             child: seen(
               segment(look, .4, 1),
-              Text(
-                playerSubtitle(context, ref, item),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+              _part(
+                _Part.artist,
+                artist,
+                () => Text(
+                  artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
@@ -277,14 +313,18 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
             id: _Part.progress,
             child: seen(
               own,
-              _RowProgress(
-                item: item,
-                live: widget.live,
-                playing: playing && !loading,
-                color: ink,
-                timeStyle: _timeStyle(textTheme).copyWith(color: ink),
-                window: window,
-                scrub: spoken ? _scrub : null,
+              _part(
+                _Part.progress,
+                (playing && !loading, window),
+                () => _RowProgress(
+                  item: item,
+                  live: widget.live,
+                  playing: playing && !loading,
+                  color: ink,
+                  timeStyle: _timeStyle(textTheme).copyWith(color: ink),
+                  window: window,
+                  scrub: spoken ? _scrub : null,
+                ),
               ),
             ),
           ),
@@ -292,11 +332,15 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
             id: _Part.button,
             child: seen(
               own,
-              _PauseButton(
-                live: widget.live,
-                playing: playing,
-                loading: loading,
-                width: spoken ? _spokenPauseWidth : _buttonSide,
+              _part(
+                _Part.button,
+                (playing, loading),
+                () => _PauseButton(
+                  live: widget.live,
+                  playing: playing,
+                  loading: loading,
+                  width: spoken ? _spokenPauseWidth : _buttonSide,
+                ),
               ),
             ),
           ),
@@ -305,26 +349,44 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
               id: _Part.left,
               child: seen(
                 own,
-                _SpokenLeft(
-                  scrub: _scrub,
-                  style: _leftStyle(
-                    textTheme,
-                  ).copyWith(color: ink.withValues(alpha: 0.86)),
+                _part(
+                  _Part.left,
+                  null,
+                  () => _SpokenLeft(
+                    scrub: _scrub,
+                    style: _leftStyle(
+                      textTheme,
+                    ).copyWith(color: ink.withValues(alpha: 0.86)),
+                  ),
                 ),
               ),
             ),
-            for (final forward in [false, true])
+            for (final (part, forward) in const [
+              (_Part.back, false),
+              (_Part.next, true),
+            ])
               LayoutId(
-                id: forward ? _Part.next : _Part.back,
+                id: part,
                 child: seen(
                   own,
-                  _SkipButton(live: widget.live, forward: forward, color: ink),
+                  _part(
+                    part,
+                    null,
+                    () => _SkipButton(
+                      live: widget.live,
+                      forward: forward,
+                      color: ink,
+                    ),
+                  ),
                 ),
               ),
           ] else if (wide)
             LayoutId(
               id: _Part.next,
-              child: seen(own, _NextButton(live: widget.live)),
+              child: seen(
+                own,
+                _part(_Part.next, null, () => _NextButton(live: widget.live)),
+              ),
             ),
         ],
       ],
