@@ -23,6 +23,7 @@ import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialWideLayout;
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 
@@ -369,6 +370,23 @@ class _UpdateDialogState extends State<UpdateDialog> {
     Navigator.pop(context);
   }
 
+  /// A column that moves to its new height when the prompt says something
+  /// else, instead of jumping there.
+  Widget _eased(List<Widget> children) {
+    final motion = AppMotion.surface(context);
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    );
+    return AnimatedSize(
+      duration: motion.duration,
+      curve: motion.curve,
+      alignment: Alignment.topCenter,
+      child: SizedBox(width: double.infinity, child: column),
+    );
+  }
+
   /// A Mornye computer shows the update as an alert panel: the app mark, a
   /// small title and note, the notes in a thin-bordered box and push buttons.
   Widget _buildDesktopPanel(BuildContext context) {
@@ -473,17 +491,19 @@ class _UpdateDialogState extends State<UpdateDialog> {
               Text(versions, style: small),
               const SizedBox(height: 12),
             ],
-            body,
-            if (!_isDownloading && _notice != null) ...[
-              const SizedBox(height: 8),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _notice!,
-                  style: small?.copyWith(color: colorScheme.error),
+            _eased([
+              body,
+              if (!_isDownloading && _notice != null) ...[
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _notice!,
+                    style: small?.copyWith(color: colorScheme.error),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ]),
           ],
         ),
         leadingActions: [
@@ -564,283 +584,277 @@ class _UpdateDialogState extends State<UpdateDialog> {
           constraints: const BoxConstraints(maxWidth: 480),
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer,
+            child: _eased([
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(
+                      Icons.system_update_rounded,
+                      color: colorScheme.onPrimaryContainer,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [title, const SizedBox(height: 2), notice],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                // Material's version chips carry their own containers, so
+                // the row is not boxed a second time.
+                decoration: context.isMornye
+                    ? BoxDecoration(
+                        color: MornyeTheme.controlFill(context),
                         borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Icon(
-                        Icons.system_update_rounded,
-                        color: colorScheme.onPrimaryContainer,
-                        size: 28,
+                      )
+                    : null,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: _VersionChip(
+                        version: AppInfo.displayVersion,
+                        label: context.l10n.updateCurrent,
+                        colorScheme: colorScheme,
                       ),
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [title, const SizedBox(height: 2), notice],
+                    const SizedBox(width: 12),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 20,
+                      color: colorScheme.primary,
+                    ),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: _VersionChip(
+                        version: widget.updateInfo.version,
+                        label: context.l10n.updateNew,
+                        colorScheme: colorScheme,
+                        isNew: true,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
+              ),
+              const SizedBox(height: 20),
 
+              if (_isDownloading) ...[
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  // Material's version chips carry their own containers, so
-                  // the row is not boxed a second time.
+                  padding: context.isMornye
+                      ? const EdgeInsets.all(16)
+                      : EdgeInsets.zero,
                   decoration: context.isMornye
                       ? BoxDecoration(
                           color: MornyeTheme.controlFill(context),
                           borderRadius: BorderRadius.circular(16),
                         )
                       : null,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Flexible(
-                        child: _VersionChip(
-                          version: AppInfo.displayVersion,
-                          label: context.l10n.updateCurrent,
-                          colorScheme: colorScheme,
+                      Row(
+                        children: [
+                          AppLoadingIndicator(
+                            size: 20,
+                            strokeWidth: 2,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            context.l10n.updateDownloading,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: AppProgressIndicator.linear(
+                          value: _progress,
+                          minHeight: 6,
+                          trackColor: colorScheme.surfaceContainerHighest,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 20,
-                        color: colorScheme.primary,
-                      ),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: _VersionChip(
-                          version: widget.updateInfo.version,
-                          label: context.l10n.updateNew,
-                          colorScheme: colorScheme,
-                          isNew: true,
-                        ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _statusText,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colorScheme.onSurfaceVariant),
+                          ),
+                          Text(
+                            '${(_progress * 100).toInt()}%',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
-
-                if (_isDownloading) ...[
-                  Container(
-                    padding: context.isMornye
-                        ? const EdgeInsets.all(16)
-                        : EdgeInsets.zero,
-                    decoration: context.isMornye
-                        ? BoxDecoration(
-                            color: MornyeTheme.controlFill(context),
-                            borderRadius: BorderRadius.circular(16),
-                          )
-                        : null,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            AppLoadingIndicator(
-                              size: 20,
-                              strokeWidth: 2,
-                              color: colorScheme.primary,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              context.l10n.updateDownloading,
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: AppProgressIndicator.linear(
-                            value: _progress,
-                            minHeight: 6,
-                            trackColor: colorScheme.surfaceContainerHighest,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              _statusText,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
-                            Text(
-                              '${(_progress * 100).toInt()}%',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: colorScheme.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+              ] else if (_desktopFinish != null) ...[
+                Text(
+                  _desktopFinish == _DesktopFinish.restart
+                      ? context.l10n.updateReadyToRestart
+                      : context.l10n.updateMacInstallHint,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ] else ...[
+                Text(
+                  context.l10n.updateWhatsNew,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  // The scroll well uses the next tonal step above the
+                  // dialog surface.
+                  decoration: BoxDecoration(
+                    color: context.isMornye
+                        ? MornyeTheme.controlFill(context)
+                        : colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(16),
                   ),
-                ] else if (_desktopFinish != null) ...[
-                  Text(
-                    _desktopFinish == _DesktopFinish.restart
-                        ? context.l10n.updateReadyToRestart
-                        : context.l10n.updateMacInstallHint,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ] else ...[
-                  Text(
-                    context.l10n.updateWhatsNew,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    constraints: const BoxConstraints(maxHeight: 180),
-                    // The scroll well uses the next tonal step above the
-                    // dialog surface.
-                    decoration: BoxDecoration(
-                      color: context.isMornye
-                          ? MornyeTheme.controlFill(context)
-                          : colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(
-                        _formatChangelog(
-                          widget.updateInfo.changelog,
-                          context.l10n.updateSeeReleaseNotes,
-                        ),
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(height: 1.5),
-                      ),
-                    ),
-                  ),
-                ],
-                if (!_isDownloading && _notice != null) ...[
-                  const SizedBox(height: 12),
-                  Semantics(
-                    liveRegion: true,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
                     child: Text(
-                      _notice!,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.error,
+                      _formatChangelog(
+                        widget.updateInfo.changelog,
+                        context.l10n.updateSeeReleaseNotes,
                       ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(height: 1.5),
                     ),
                   ),
-                ],
-                const SizedBox(height: 24),
+                ),
+              ],
+              if (!_isDownloading && _notice != null) ...[
+                const SizedBox(height: 12),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _notice!,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: colorScheme.error),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
 
-                if (_isDownloading)
-                  SizedBox(
-                    width: double.infinity,
-                    child: widget.forced
-                        ? const SizedBox.shrink()
-                        : AppDialogAction(
-                            outlined: true,
-                            onPressed: () => Navigator.pop(context),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                            ),
-                            child: Text(context.l10n.dialogCancel),
+              if (_isDownloading)
+                SizedBox(
+                  width: double.infinity,
+                  child: widget.forced
+                      ? const SizedBox.shrink()
+                      : AppDialogAction(
+                          outlined: true,
+                          onPressed: () => Navigator.pop(context),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
-                  )
-                else
-                  Column(
-                    children: [
-                      SizedBox(
-                        width: double.infinity,
-                        child: AppActionButton(
-                          onPressed: _desktopFinish != null
-                              ? _finishDesktopUpdate
-                              : _downloadAndInstall,
-                          icon: Icon(switch (_desktopFinish) {
-                            _DesktopFinish.restart => Icons.restart_alt_rounded,
-                            _DesktopFinish.quit => Icons.exit_to_app_rounded,
-                            null =>
-                              _opensReleasePage
-                                  ? Icons.open_in_new_rounded
-                                  : Icons.download_rounded,
-                          }, size: 20),
-                          label: Text(switch (_desktopFinish) {
-                            _DesktopFinish.restart =>
-                              context.l10n.updateRestartNow,
-                            _DesktopFinish.quit => context.l10n.updateQuitApp,
-                            null =>
-                              _opensReleasePage
-                                  ? context.l10n.updateViewRelease
-                                  : context.l10n.updateDownloadInstall,
-                          }),
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                          ),
+                          child: Text(context.l10n.dialogCancel),
+                        ),
+                )
+              else
+                Column(
+                  children: [
+                    SizedBox(
+                      width: double.infinity,
+                      child: AppActionButton(
+                        onPressed: _desktopFinish != null
+                            ? _finishDesktopUpdate
+                            : _downloadAndInstall,
+                        icon: Icon(switch (_desktopFinish) {
+                          _DesktopFinish.restart => Icons.restart_alt_rounded,
+                          _DesktopFinish.quit => Icons.exit_to_app_rounded,
+                          null =>
+                            _opensReleasePage
+                                ? Icons.open_in_new_rounded
+                                : Icons.download_rounded,
+                        }, size: 20),
+                        label: Text(switch (_desktopFinish) {
+                          _DesktopFinish.restart =>
+                            context.l10n.updateRestartNow,
+                          _DesktopFinish.quit => context.l10n.updateQuitApp,
+                          null =>
+                            _opensReleasePage
+                                ? context.l10n.updateViewRelease
+                                : context.l10n.updateDownloadInstall,
+                        }),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
                       ),
-                      if (!widget.forced) const SizedBox(height: 8),
-                      if (!widget.forced)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: AppDialogAction(
-                                onPressed: () {
-                                  widget.onDisableUpdates();
-                                  Navigator.pop(context);
-                                },
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
+                    ),
+                    if (!widget.forced) const SizedBox(height: 8),
+                    if (!widget.forced)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: AppDialogAction(
+                              onPressed: () {
+                                widget.onDisableUpdates();
+                                Navigator.pop(context);
+                              },
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
                                 ),
-                                child: Text(
-                                  context.l10n.updateDontRemind,
-                                  style: TextStyle(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
+                              ),
+                              child: Text(
+                                context.l10n.updateDontRemind,
+                                style: TextStyle(
+                                  color: colorScheme.onSurfaceVariant,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: AppDialogAction(
-                                outlined: true,
-                                onPressed: () {
-                                  widget.onDismiss();
-                                  Navigator.pop(context);
-                                },
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: AppDialogAction(
+                              outlined: true,
+                              onPressed: () {
+                                widget.onDismiss();
+                                Navigator.pop(context);
+                              },
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
                                 ),
-                                child: Text(context.l10n.updateLater),
                               ),
+                              child: Text(context.l10n.updateLater),
                             ),
-                          ],
-                        ),
-                    ],
-                  ),
-              ],
-            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+            ]),
           ),
         ),
       ),
@@ -872,13 +886,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
       );
     } else {
       // The notes scroll in their own room, so the actions stay in view.
-      body = Flexible(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 320),
-          child: SingleChildScrollView(
-            child: _ReleaseNotes(
-              sections: _changelogSections(widget.updateInfo.changelog),
-            ),
+      body = ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 320),
+        child: SingleChildScrollView(
+          child: _ReleaseNotes(
+            sections: _changelogSections(widget.updateInfo.changelog),
           ),
         ),
       );
@@ -910,11 +922,15 @@ class _UpdateDialogState extends State<UpdateDialog> {
               next: widget.updateInfo.version,
             ),
             SizedBox(height: tokens.gapXl),
-            body,
-            if (notice != null) ...[
-              SizedBox(height: tokens.gapLg),
-              PromptNotice(notice),
-            ],
+            Flexible(
+              child: _eased([
+                Flexible(child: body),
+                if (notice != null) ...[
+                  SizedBox(height: tokens.gapLg),
+                  PromptNotice(notice),
+                ],
+              ]),
+            ),
           ],
         ),
         actions: [
