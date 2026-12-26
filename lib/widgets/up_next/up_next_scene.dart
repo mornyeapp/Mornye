@@ -233,6 +233,16 @@ class UpNextMetrics {
     required this.scale,
   });
 
+  factory UpNextMetrics.of(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return UpNextMetrics(
+      size: media.size,
+      inset: media.padding.top,
+      // Large texts make the rows taller; beyond this they would not fit.
+      scale: (media.textScaler.scale(16) / 16).clamp(.85, 1.4),
+    );
+  }
+
   final Size size;
 
   /// The status bar.
@@ -261,6 +271,12 @@ class UpNextMetrics {
   double get timer => 50 + 12 * _more;
   double get empty => 196 + 30 * _more;
   double get listTop => cardTop + card + heading;
+
+  /// The lower edge of the player on its way to the card, and the first row
+  /// under it.
+  double footAt(double fold) => mix(size.height, cardTop + card, fold);
+  double listAt(double fold) =>
+      listTop + (1 - fold) * (size.height - listTop + 60);
 
   @override
   bool operator ==(Object other) =>
@@ -1457,7 +1473,7 @@ class UpNextScene extends ChangeNotifier {
   double get cardHeight => mix(metrics.card, metrics.small, _collapsed);
 
   double _lag(double y) =>
-      (1 - _open) * (metrics.size.height - metrics.listTop + 60 + y * .55);
+      metrics.listAt(_open) - metrics.listTop + (1 - _open) * y * .55;
 
   double _rowTop(UpNextSong song) =>
       metrics.listTop + song.y - scrolled() + _lag(song.y);

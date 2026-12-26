@@ -11026,6 +11026,7 @@
   "upNextMusicStopsAt": "音樂將於 {time} 停止",
   "upNextPlaysAt": "{time} 播放",
   "upNextStartsIn": "{time} 後",
+  "upNextSwipeHint": "向上滑動，查看接下來播放的歌曲",
   "upNextPlayed": "已播放",
   "upNextHidePlayed": "隱藏",
   "upNextEmptyTitle": "這是最後一首歌",

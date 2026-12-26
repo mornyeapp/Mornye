@@ -19900,6 +19900,10 @@
       }
     }
   },
+  "upNextSwipeHint": "Swipe up to see what plays next",
+  "@upNextSwipeHint": {
+    "description": "Player on a phone: shown for two seconds on the first openings, between the player that folds up a little and the next song's row; short, at most two lines"
+  },
   "upNextPlayed": "Played",
   "@upNextPlayed": {
     "description": "Up next page: small button beside the covers of the songs that already played; shows them"

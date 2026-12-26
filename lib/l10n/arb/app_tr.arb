@@ -11042,6 +11042,7 @@
   "upNextMusicStopsAt": "Müziğin duracağı saat: {time}",
   "upNextPlaysAt": "Çalacağı saat: {time}",
   "upNextStartsIn": "{time} sonra",
+  "upNextSwipeHint": "Sırada ne olduğunu görmek için yukarı kaydırın",
   "upNextPlayed": "Çalınanlar",
   "upNextHidePlayed": "Gizle",
   "upNextEmptyTitle": "Bu şarkıdan sonra bir şey yok",

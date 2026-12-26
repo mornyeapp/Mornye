@@ -10877,6 +10877,7 @@
   "upNextMusicStopsAt": "La musique s’arrête à {time}",
   "upNextPlaysAt": "Lecture à {time}",
   "upNextStartsIn": "dans {time}",
+  "upNextSwipeHint": "Balayez vers le haut pour voir la suite",
   "upNextPlayed": "Écoutés",
   "upNextHidePlayed": "Masquer",
   "upNextEmptyTitle": "Rien après ce titre",

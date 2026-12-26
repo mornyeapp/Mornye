@@ -13475,6 +13475,7 @@
   "upNextMusicStopsAt": "Musik berhenti pukul {time}",
   "upNextPlaysAt": "Diputar pukul {time}",
   "upNextStartsIn": "{time} lagi",
+  "upNextSwipeHint": "Usap ke atas untuk melihat lagu berikutnya",
   "upNextPlayed": "Sudah diputar",
   "upNextHidePlayed": "Sembunyikan",
   "upNextEmptyTitle": "Tidak ada lagu setelah ini",

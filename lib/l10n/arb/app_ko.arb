@@ -10860,6 +10860,7 @@
   "upNextMusicStopsAt": "{time}에 음악이 멈춤",
   "upNextPlaysAt": "{time}에 재생",
   "upNextStartsIn": "{time} 후",
+  "upNextSwipeHint": "위로 스와이프하면 다음 곡을 볼 수 있어요",
   "upNextPlayed": "재생한 곡",
   "upNextHidePlayed": "숨기기",
   "upNextEmptyTitle": "이 곡 다음에는 곡이 없습니다",

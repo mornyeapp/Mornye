@@ -11074,6 +11074,7 @@
   "upNextMusicStopsAt": "Музика зупиниться о {time}",
   "upNextPlaysAt": "Заграє о {time}",
   "upNextStartsIn": "через {time}",
+  "upNextSwipeHint": "Проведіть угору, щоб побачити, що далі",
   "upNextPlayed": "Прослухано",
   "upNextHidePlayed": "Сховати",
   "upNextEmptyTitle": "Після цієї пісні нічого немає",

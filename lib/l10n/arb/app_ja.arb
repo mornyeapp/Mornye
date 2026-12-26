@@ -10736,6 +10736,7 @@
   "upNextMusicStopsAt": "{time}に音楽が止まります",
   "upNextPlaysAt": "{time}に再生",
   "upNextStartsIn": "あと{time}",
+  "upNextSwipeHint": "上にスワイプすると次に再生する曲が見られます",
   "upNextPlayed": "再生済み",
   "upNextHidePlayed": "隠す",
   "upNextEmptyTitle": "この曲が最後です",

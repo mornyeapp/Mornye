@@ -10782,6 +10782,7 @@
   "upNextMusicStopsAt": "Musik stoppt um {time}",
   "upNextPlaysAt": "Läuft um {time}",
   "upNextStartsIn": "in {time}",
+  "upNextSwipeHint": "Nach oben wischen, um zu sehen, was als Nächstes läuft",
   "upNextPlayed": "Gespielt",
   "upNextHidePlayed": "Ausblenden",
   "upNextEmptyTitle": "Nichts nach diesem Titel",

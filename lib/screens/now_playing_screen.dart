@@ -578,6 +578,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       !widget.embedded &&
                       materialPhonePlayer(context) &&
                       !materialPlayerShort(context),
+                  hints: _currentPage == 0,
                   child: Builder(
                     builder: (context) => _buildPlayer(
                       context,

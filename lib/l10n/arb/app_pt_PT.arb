@@ -10803,6 +10803,7 @@
   "upNextMusicStopsAt": "A música para às {time}",
   "upNextPlaysAt": "Toca às {time}",
   "upNextStartsIn": "em {time}",
+  "upNextSwipeHint": "Deslize para cima para ver o que toca a seguir",
   "upNextPlayed": "Tocadas",
   "upNextHidePlayed": "Ocultar",
   "upNextEmptyTitle": "Nada depois desta música",

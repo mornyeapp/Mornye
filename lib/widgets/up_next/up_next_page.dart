@@ -30,16 +30,25 @@ import 'package:mornye/widgets/queue_menu.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_dim.dart';
 import 'package:mornye/widgets/swipe_progress_haptic.dart';
+import 'package:mornye/widgets/up_next/up_next_hint.dart';
 import 'package:mornye/widgets/up_next/up_next_scene.dart';
 import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
 /// Lets a phone's player fold into the first song of its queue. [child] is
 /// the player; the queue lies over it while any of it shows.
 class UpNextHost extends StatefulWidget {
-  const UpNextHost({super.key, required this.enabled, required this.child});
+  const UpNextHost({
+    super.key,
+    required this.enabled,
+    this.hints = false,
+    required this.child,
+  });
 
   /// False where the queue opens as a sheet or a panel instead.
   final bool enabled;
+
+  /// Whether the player may show how its queue opens.
+  final bool hints;
   final Widget child;
 
   @override
@@ -130,6 +139,8 @@ class UpNextHostState extends State<UpNextHost> with TickerProviderStateMixin {
                     )
                   : const SizedBox.shrink(),
             ),
+            if (widget.enabled)
+              UpNextHint(stage: stage, enabled: widget.hints && !opened),
           ],
         ),
       ),
@@ -512,14 +523,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     final clock24 = MediaQuery.alwaysUse24HourFormatOf(context);
     final material = MaterialLocalizations.of(context);
 
-    final media = MediaQuery.of(context);
-    final metrics = UpNextMetrics(
-      size: media.size,
-      inset: media.padding.top,
-      // Large texts make the rows taller; beyond this they would not fit.
-      scale: (media.textScaler.scale(16) / 16).clamp(.85, 1.4),
-    );
-    final resized = _scene.dress(context, metrics);
+    final resized = _scene.dress(context, UpNextMetrics.of(context));
     final key = (
       rows: (
         queue,
@@ -1019,7 +1023,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
             place.center.dy - size.height / 2,
             0,
           ),
-          opacity: from == null ? shown : 1,
+          opacity: (from == null ? shown : 1) * (1 - widget.stage.hint),
         );
       }),
       children: [

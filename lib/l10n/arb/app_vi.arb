@@ -11047,6 +11047,7 @@
   "upNextMusicStopsAt": "Nhạc dừng lúc {time}",
   "upNextPlaysAt": "Phát lúc {time}",
   "upNextStartsIn": "sau {time}",
+  "upNextSwipeHint": "Vuốt lên để xem bài tiếp theo",
   "upNextPlayed": "Đã phát",
   "upNextHidePlayed": "Ẩn",
   "upNextEmptyTitle": "Không có gì sau bài này",

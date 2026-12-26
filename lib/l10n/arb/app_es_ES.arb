@@ -11110,6 +11110,7 @@
   "upNextMusicStopsAt": "La música se detiene a las {time}",
   "upNextPlaysAt": "Suena a las {time}",
   "upNextStartsIn": "en {time}",
+  "upNextSwipeHint": "Desliza hacia arriba para ver qué suena después",
   "upNextPlayed": "Escuchadas",
   "upNextHidePlayed": "Ocultar",
   "upNextEmptyTitle": "Nada después de esta canción",

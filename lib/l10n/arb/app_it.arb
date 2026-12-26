@@ -11035,6 +11035,7 @@
   "upNextMusicStopsAt": "La musica si ferma alle {time}",
   "upNextPlaysAt": "Suona alle {time}",
   "upNextStartsIn": "tra {time}",
+  "upNextSwipeHint": "Scorri verso l'alto per vedere cosa viene dopo",
   "upNextPlayed": "Ascoltati",
   "upNextHidePlayed": "Nascondi",
   "upNextEmptyTitle": "Nulla dopo questo brano",

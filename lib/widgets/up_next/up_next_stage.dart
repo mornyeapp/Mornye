@@ -68,6 +68,19 @@ class UpNextStage extends ChangeNotifier {
 
   bool get pulling => _pulling;
 
+  /// How far the words of the hint that shows the swipe are in (0 to 1). They
+  /// stand where shuffle and repeat pass, which make room for them.
+  double get hint => _hint;
+  double _hint = 0;
+  set hint(double value) {
+    if (_hint == value || _disposed) return;
+    _hint = value;
+    notifyListeners();
+  }
+
+  /// Runs when a finger, not a button, has opened Up next.
+  VoidCallback? onSwipedOpen;
+
   /// Whether a pull has come back to where Up next is open.
   bool get pulledOut => _pulled >= 1;
 
@@ -105,14 +118,9 @@ class UpNextStage extends ChangeNotifier {
   void release(double velocity) {
     if (!_pulling) return;
     final speed = -velocity / travel;
-    _settle(
-      speed.abs() > 1
-          ? (speed > 0 ? 1 : 0)
-          : _pulled > .5
-          ? 1
-          : 0,
-      speed.clamp(-6.0, 6.0),
-    );
+    final opens = speed.abs() > 1 ? speed > 0 : _pulled > .5;
+    if (opens) onSwipedOpen?.call();
+    _settle(opens ? 1 : 0, speed.clamp(-6.0, 6.0));
   }
 
   /// Android's back gesture shows a little of the player.
