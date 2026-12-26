@@ -4,7 +4,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/rendering.dart'
-    show RenderAbstractViewport, RenderProxySliver;
+    show OverflowBoxFit, RenderAbstractViewport, RenderProxySliver;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1498,6 +1498,8 @@ class DesktopSidebar extends ConsumerWidget {
         ];
         return NoScrollbars(
           child: ListView.builder(
+            // The list and its icons scroll as one.
+            key: const PageStorageKey('desktop-sidebar-list'),
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
             itemCount: navigationRows.length + playlists.length,
             itemBuilder: (_, index) {
@@ -1567,30 +1569,44 @@ class DesktopSidebar extends ConsumerWidget {
           const _SidebarBackdrop(),
           Material(
             type: MaterialType.transparency,
-            child: _SidebarContent(
-              icons: icons,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SidebarHeader(icons: icons),
-                  Expanded(child: list),
-                  if (settings != null)
-                    _SidebarAccountRow(
-                      above: store == null ? null : destinationRow(store),
-                      icons: icons,
-                      settings: settings,
-                      settingsSelected: selected == ShellTab.settings,
-                      settingsTooltip: desktopDestinationTooltip(
-                        context,
-                        settings.label,
-                        _positionOf(destinations, ShellTab.settings),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _SidebarHeader(icons: icons),
+                Expanded(
+                  child: _SidebarContent(icons: icons, child: list),
+                ),
+                if (settings != null)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(
+                          color: MornyeTheme.metadataDividerColor(context),
+                          width: 0.5,
+                        ),
                       ),
-                      onOpenSettings: () => onSelected(ShellTab.settings),
-                      onOpenProfile:
-                          onOpenProfile ?? () => onSelected(ShellTab.settings),
                     ),
-                ],
-              ),
+                    child: _SidebarContent(
+                      icons: icons,
+                      fills: false,
+                      child: _SidebarAccountRow(
+                        above: store == null ? null : destinationRow(store),
+                        icons: icons,
+                        settings: settings,
+                        settingsSelected: selected == ShellTab.settings,
+                        settingsTooltip: desktopDestinationTooltip(
+                          context,
+                          settings.label,
+                          _positionOf(destinations, ShellTab.settings),
+                        ),
+                        onOpenSettings: () => onSelected(ShellTab.settings),
+                        onOpenProfile:
+                            onOpenProfile ??
+                            () => onSelected(ShellTab.settings),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -1837,30 +1853,20 @@ class _SidebarAccountRow extends ConsumerWidget {
         onPressed: onOpenSettings,
       ),
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(
-            color: MornyeTheme.metadataDividerColor(context),
-            width: 0.5,
-          ),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 5, 10, 12),
-        child: _withAbove(
-          icons
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [settingsButton, account],
-                )
-              : Row(
-                  children: [
-                    Expanded(child: account),
-                    settingsButton,
-                  ],
-                ),
-        ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 5, 10, 12),
+      child: _withAbove(
+        icons
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [settingsButton, account],
+              )
+            : Row(
+                children: [
+                  Expanded(child: account),
+                  settingsButton,
+                ],
+              ),
       ),
     );
   }
@@ -1912,8 +1918,13 @@ class _SidebarHeader extends StatelessWidget {
     // The window's own buttons fill the row over the icons, so there it
     // comes under them.
     final below = icons && shared;
-    return SizedBox(
+    // It moves there as the panel folds.
+    final fold = _SidebarBackdrop.crossFade(context);
+    return AnimatedContainer(
+      duration: fold.duration,
+      curve: fold.curve,
       height: row + (below ? 34 : 0),
+      clipBehavior: Clip.none,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -1921,11 +1932,13 @@ class _SidebarHeader extends StatelessWidget {
             zoomOnDoubleClick: true,
             child: SizedBox.expand(),
           ),
-          PositionedDirectional(
+          AnimatedPositionedDirectional(
+            duration: fold.duration,
+            curve: fold.curve,
             top: below ? row : 0,
             bottom: 0,
-            start: icons ? 0 : null,
-            end: icons ? 0 : 8,
+            end: icons ? (DesktopSidebar.iconsWidth(context) - 30) / 2 : 8,
+            width: 30,
             child: Center(child: button),
           ),
         ],
@@ -2083,7 +2096,13 @@ class _SidebarRow extends ConsumerWidget {
                         child: cover != null
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(5),
-                                child: PlaylistCover(playlist: cover, size: 26),
+                                child: SizedBox.square(
+                                  dimension: 26,
+                                  child: PlaylistCover(
+                                    playlist: cover,
+                                    size: 26,
+                                  ),
+                                ),
                               )
                             : AppIcon(
                                 icon,

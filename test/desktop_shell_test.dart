@@ -3811,6 +3811,42 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('its names fade as it folds, and every icon stays', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1200,
+        libraryLinks: _libraryLinks,
+      );
+      final sidebar = find.byType(DesktopSidebar);
+      final home = find.descendant(of: sidebar, matching: find.text('home'));
+      double seen(Finder finder) => tester
+          .widgetList<FadeTransition>(
+            find.ancestor(of: finder, matching: find.byType(FadeTransition)),
+          )
+          .fold(1, (value, fade) => value * fade.opacity.value);
+
+      final icon = find.descendant(of: sidebar, matching: find.byType(AppIcon));
+      final left = tester.getCenter(icon.at(1)).dx;
+      await tester.tap(find.byKey(const ValueKey('desktop-sidebar-toggle')));
+      await tester.pump();
+      expect(home, findsOneWidget);
+      final steps = <double>[];
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (home.evaluate().isEmpty) break;
+        steps.add(seen(home));
+      }
+      expect(steps, isNotEmpty);
+      expect(steps.any((value) => value > 0.2 && value < 0.8), isTrue);
+      expect(steps.last, lessThan(0.2));
+      await tester.pumpAndSettle();
+      expect(home, findsNothing);
+      expect(tester.getCenter(icon.at(1)).dx, closeTo(left, 1));
+    });
+
     for (final direction in TextDirection.values) {
       testWidgets('its edge drags it wider and down to icons '
           '(${direction.name})', (tester) async {

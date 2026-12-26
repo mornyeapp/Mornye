@@ -2,15 +2,50 @@ part of 'desktop_navigation.dart';
 
 /// Lays the sidebar's rows out at a width that fits them while the panel
 /// folds or unfolds around them: the icons stay in place and no row is
-/// squeezed on the way.
+/// squeezed on the way. The names fade rather than go in one frame.
 class _SidebarContent extends StatelessWidget {
-  const _SidebarContent({required this.icons, required this.child});
+  const _SidebarContent({
+    required this.icons,
+    this.fills = true,
+    required this.child,
+  });
 
   final bool icons;
+
+  /// Whether it takes the height it is given, or its rows' own.
+  final bool fills;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) {
+    final fold = _SidebarBackdrop.crossFade(context);
+    final rows = AnimatedSwitcher(
+      duration: fold.duration,
+      switchInCurve: fold.curve,
+      switchOutCurve: fold.leaving,
+      layoutBuilder: (current, previous) => Stack(
+        children: [
+          for (final old in previous)
+            Positioned.fill(
+              key: old.key,
+              top: fills ? 0 : null,
+              child: IgnorePointer(child: old),
+            ),
+          ?current,
+        ],
+      ),
+      child: KeyedSubtree(key: ValueKey(icons), child: _rows(icons)),
+    );
+    if (fills || fold.duration == Duration.zero) return rows;
+    return AnimatedSize(
+      duration: fold.duration,
+      curve: fold.curve,
+      alignment: Alignment.bottomCenter,
+      child: rows,
+    );
+  }
+
+  Widget _rows(bool icons) => LayoutBuilder(
     builder: (context, constraints) {
       final width = icons
           ? DesktopSidebar.iconsWidth(context)
@@ -20,6 +55,7 @@ class _SidebarContent extends StatelessWidget {
           alignment: AlignmentDirectional.centerStart,
           minWidth: width,
           maxWidth: width,
+          fit: fills ? OverflowBoxFit.max : OverflowBoxFit.deferToChild,
           child: child,
         ),
       );
