@@ -37,7 +37,9 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_album_pick.dart';
 import 'package:mornye/widgets/mornye_mix_banner.dart';
 import 'package:mornye/widgets/mornye_radio_pick.dart';
+import 'package:mornye/widgets/motion/arriving_row.dart' show moveListRows;
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
@@ -405,6 +407,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   bool _embeddedCoverRefreshScheduled = false;
   int _recentOpenGeneration = 0;
+
+  /// Recents just dismissed, kept on screen while their rows close up.
+  final _leavingRecents = LeavingRows<String>();
   List<Extension>? _thumbnailSizesExtensionsCache;
   bool _isCsvImporting = false;
   final Set<String> _activeCoverDownloads = <String>{};

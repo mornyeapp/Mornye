@@ -222,6 +222,48 @@ void main() {
     expect(recent, findsNothing);
   });
 
+  testWidgets('a dismissed recent closes up on a Material phone', (
+    tester,
+  ) async {
+    await pumpSearchFixture(
+      tester,
+      size: const Size(390, 844),
+      mornye: false,
+      results: SearchFixtureResults(),
+      recent: [
+        for (var i = 0; i < 3; i++)
+          RecentAccessItem(
+            id: 'visit $i',
+            name: 'Visit $i',
+            type: RecentAccessType.album,
+            accessedAt: DateTime(2026, 1, 9 - i),
+            providerId: 'example',
+          ),
+      ],
+      search: false,
+    );
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    double top(int visit) => tester.getTopLeft(find.text('Visit $visit')).dy;
+    final (first, second) = (top(1), top(2));
+
+    await tester.tap(findByTooltip('Dismiss').at(1));
+    await tester.pump();
+    expect(top(2), second);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(top(2), inExclusiveRange(first, second));
+    expect(
+      findByTooltip('Dismiss').hitTestable().evaluate().length,
+      findByTooltip('Dismiss').evaluate().length - 1,
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Visit 1'), findsNothing);
+    expect(top(2), first);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a Mornye phone swaps the skeleton for the results at once', (
     tester,
   ) async {

@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_use_of_protected_member
 part of 'home_tab.dart';
 
 enum _RecentLayout { card, connected, row }
@@ -19,7 +20,12 @@ extension _HomeTabRecentUI on _HomeTabState {
     final plain = layout == _RecentLayout.connected;
     final runs = isDesktopPlatform && plain;
 
-    Widget entry(int index, [int columns = 1]) {
+    // A dismissed row of the one list closes up where it stood.
+    final slots = _leavingRecents.slots([
+      for (final item in items) item.recentKey,
+    ], animate: plain && !runs && items.isNotEmpty && moveListRows(context));
+
+    Widget entry(int index, [int columns = 1, int? slot]) {
       final item = items[index];
       final key = item.recentKey;
       final row = _buildRecentAccessItem(
@@ -32,9 +38,10 @@ extension _HomeTabRecentUI on _HomeTabState {
         key: ValueKey(key),
         child: plain
             ? ConnectedGroupRow(
-                index: index ~/ columns,
-                count:
-                    (items.length - index % columns + columns - 1) ~/ columns,
+                index: slot ?? index ~/ columns,
+                count: slot != null
+                    ? slots.length
+                    : (items.length - index % columns + columns - 1) ~/ columns,
                 pressable: true,
                 side: runs ? 8 : 16,
                 child: row,
@@ -75,8 +82,25 @@ extension _HomeTabRecentUI on _HomeTabState {
                     : const EdgeInsets.fromLTRB(16, 0, 16, 8)) +
                 EdgeInsets.symmetric(horizontal: homeContentInset(context)),
             sliver: SliverList.builder(
-              itemCount: items.length,
-              itemBuilder: (context, index) => entry(index),
+              itemCount: slots.length,
+              findChildIndexCallback: (key) =>
+                  _leavingRecents.slotOf(slots, key),
+              itemBuilder: (context, slot) {
+                final key = slots[slot];
+                final index = _leavingRecents.liveIndex(slot);
+                return index == null
+                    ? LeavingRow.gone(
+                        _leavingRecents,
+                        key,
+                        onGone: () => setState(() => _leavingRecents.gone(key)),
+                      )
+                    : LeavingRow.live(
+                        _leavingRecents,
+                        key,
+                        entry(index, 1, slot),
+                        slot: slot,
+                      );
+              },
             ),
           ),
       ],
