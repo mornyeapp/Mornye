@@ -200,9 +200,10 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
       title = OverflowMarquee(
         resetKey: (item.id, chapter ?? item.title),
         playing: playing,
-        maxCycles: MaterialMotionScope.of(context) == MaterialMotionTier.low
-            ? 2
-            : null,
+        maxCycles:
+            MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)
+            ? null
+            : 2,
         child: title,
       );
     }

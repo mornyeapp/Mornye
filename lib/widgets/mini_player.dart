@@ -1410,9 +1410,11 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         : controller.next;
     final compact = mornye && widget.compact;
     // Every marquee frame re-filters the glass chrome around it, so Mornye
-    // stops the title after a few passes on every glass level.
+    // stops the title after a few passes on every glass level. So does
+    // Material where the display would never come to rest otherwise.
     final marqueeCycles =
-        mornye || MaterialMotionScope.of(context) == MaterialMotionTier.low
+        mornye ||
+            !MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)
         ? 2
         : null;
     final floating = widget.floating;
