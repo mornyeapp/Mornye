@@ -1647,9 +1647,13 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 content = AnimatedSwitcher(
                   // The first word is already being sung as the line appears.
                   duration: Duration(milliseconds: timed ? 160 : 320),
-                  reverseDuration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeOutCubic.flipped,
+                  // The sung copy leaves as the plain one arrives. The plain
+                  // one stays longer, while the line is still brightening.
+                  reverseDuration: Duration(milliseconds: timed ? 320 : 260),
+                  switchInCurve: LyricHandOverCurve.arrival,
+                  switchOutCurve: LyricHandOverCurve(
+                    timed && mornye ? 0.9 : 0.5,
+                  ),
                   transitionBuilder: mornye
                       ? LyricBlur.fadeTransition
                       : AnimatedSwitcher.defaultTransitionBuilder,

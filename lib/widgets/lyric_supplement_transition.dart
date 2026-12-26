@@ -1,5 +1,23 @@
 import 'package:flutter/widgets.dart';
 
+/// Opacity of a line's old drawing while the same text arrives over it on
+/// [arrival]. Two plain fades let the background through, so a line dimmed
+/// and lit up again; here the pair moves evenly from one to the other.
+class LyricHandOverCurve extends Curve {
+  const LyricHandOverCurve(this.alpha) : assert(alpha >= 0 && alpha < 1);
+
+  static const arrival = Curves.easeOutCubic;
+
+  /// How opaque the arriving text is once it is alone.
+  final double alpha;
+
+  @override
+  double transformInternal(double t) {
+    final arrived = arrival.transform(1 - t);
+    return (1 - arrived) / (1 - arrived * alpha);
+  }
+}
+
 /// The painted text and its reserved height follow the same progress. Cropping
 /// full-size text while only shrinking its container makes toggles look jerky.
 class LyricSupplementTransition extends StatelessWidget {

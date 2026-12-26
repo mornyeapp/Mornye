@@ -74,6 +74,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Extensions that could not start**: On some phones the system loses the key that protects the settings of your extensions. After that, extensions that need a browser check stopped starting for good, with "device verification storage unavailable". They start again and ask you to sign in once more.
 - **Song titles on busy covers**: In the Material style with the full screen cover, the title and artist in the player could disappear into the picture behind them. The cover now blends into the page's color just above the title, so the text stays readable on any cover, in the light and dark theme.
+- **Lyrics without a flash**: With lyrics timed to each word, a line that had just been sung went dim, lit up again and only then faded, most visibly in the Mornye style and with a translation under it. It now fades in one go. Thanks @mattgit-stuff.
 - **Leaving a search with Back**: On Android, Back took you out of the results but left your words in the search field, with "No results" below them. Back now clears the field too.
 - **Downloads that left the History**: On Android, playing, sharing or exporting a list no longer takes songs out of *History* while Mornye has no access to your music files.
 - **Foldables at full speed**: After you fold or unfold the phone, or choose another screen resolution, Mornye asks for the fast refresh rate again. Before, its animations could stay at 60 Hz.
