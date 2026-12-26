@@ -919,15 +919,14 @@ class _DesktopCloseSetting extends ConsumerWidget {
       title: l10n.desktopCloseBehavior,
       description: l10n.desktopCloseHint,
       selected: ref.watch(
-        settingsProvider.select((s) => s.desktopCloseBehavior),
+        settingsProvider.select(
+          (s) => s.desktopCloseBehavior == DesktopCloseBehavior.quit
+              ? DesktopCloseBehavior.quit
+              : DesktopCloseBehavior.always,
+        ),
       ),
       choices: [
         AppChoice(DesktopCloseBehavior.quit, Icons.close, l10n.updateQuitApp),
-        AppChoice(
-          DesktopCloseBehavior.whileActive,
-          Icons.play_circle_outline,
-          l10n.desktopCloseWhileActive,
-        ),
         AppChoice(
           DesktopCloseBehavior.always,
           Icons.minimize,
