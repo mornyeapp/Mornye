@@ -106,6 +106,26 @@ extension _TrackMetadataCover on _TrackMetadataScreenState {
     return cached;
   }
 
+  /// The file's cover as this page shows it, for the editor's first frame.
+  MetadataCoverPreview? get _embeddedCoverForEditor {
+    final path = _embeddedCoverPreviewPath;
+    if (path == null) return null;
+    final file = File(path).statSync();
+    if (file.type != FileSystemEntityType.file) return null;
+    return MetadataCoverPreview(
+      path: path,
+      tempDir: '',
+      details: switch (_embeddedCoverDimensions) {
+        final size? => (
+          width: size.width,
+          height: size.height,
+          bytes: file.size,
+        ),
+        null => null,
+      },
+    );
+  }
+
   Future<void> _refreshEmbeddedCoverPreview({bool force = false}) async {
     final generation = _metadataLoadGeneration;
     final cacheKey = _coverCacheKey;

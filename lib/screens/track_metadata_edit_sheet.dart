@@ -64,6 +64,10 @@ class EditMetadataSheet extends StatefulWidget {
   /// and the online autofill, which work on the local file, are left out.
   final Future<String?> Function(Map<String, String> metadata)? saveTags;
 
+  /// The file's cover as the page behind has it, shown until the editor has
+  /// its own copy. It stays the page's to delete.
+  final MetadataCoverPreview? cover;
+
   const EditMetadataSheet({
     super.key,
     required this.colorScheme,
@@ -73,6 +77,7 @@ class EditMetadataSheet extends StatefulWidget {
     required this.durationMs,
     required this.artistTagMode,
     this.saveTags,
+    this.cover,
   });
 
   // The route asks for its content again as the keyboard moves. Keep the
@@ -325,7 +330,15 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
     super.initState();
     _form = MetadataEditorController(widget.initialValues);
     _textChanges = _form.textChanges..addListener(_syncFormChanges);
-    if (widget.saveTags == null) unawaited(_loadCurrentCoverPreview());
+    if (widget.saveTags == null) {
+      if (widget.cover case final cover?) {
+        _currentCoverPath = cover.path;
+        if (cover.details case final details?) {
+          _coverDetails[cover.path] = details;
+        }
+      }
+      unawaited(_loadCurrentCoverPreview());
+    }
   }
 
   @override

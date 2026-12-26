@@ -41,6 +41,7 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
       artistTagMode: artistTagModeForExistingTags(
         ref.read(settingsProvider).artistTagMode,
       ),
+      cover: _embeddedCoverForEditor,
     ).show(context);
 
     if (saved == true && mounted && sourcePath == cleanFilePath) {
