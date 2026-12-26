@@ -199,6 +199,24 @@ class _DownloadRun {
           actualQuality = quality;
           externalLrcWritten = prepared['externalLrcWritten'] == true;
           networkRelativeDir = prepared['relativeDir'] as String;
+          final liveFolder = settings.networkDownloadFolder;
+          if (liveFolder.isNotEmpty) {
+            final recovered = await NetworkDownloadStaging.instance
+                .recoverFolder(item.id, liveFolder);
+            if (recovered != item.networkDownloadFolder) {
+              item = item.copyWith(networkDownloadFolder: recovered);
+              n.state = n.state.copyWith(
+                items: [
+                  for (final existing in n.state.items)
+                    if (existing.id == item.id) item else existing,
+                ],
+                currentDownload: n.state.currentDownload?.id == item.id
+                    ? item
+                    : n.state.currentDownload,
+              );
+              n._saveQueueToStorage();
+            }
+          }
           await _persistCompletionAndNotify();
           return;
         }
@@ -1853,11 +1871,17 @@ class _DownloadRun {
       );
       return false;
     }
-    if (errorType == DownloadErrorType.rateLimit &&
-        failure.allowsQueueRetry &&
-        await n._handleRateLimitedDownload(
+    final transientRetry =
+        errorType == DownloadErrorType.rateLimit ||
+        ((errorType == DownloadErrorType.unknown ||
+                errorType == DownloadErrorType.network) &&
+            n._isTransientProviderFailure(errorMsg));
+    if (transientRetry &&
+        (failure.allowsQueueRetry || failure.allowsRateLimitBackoff) &&
+        await n._handleTransientRetry(
           item,
           errorMsg,
+          errorType: errorType,
           service: failure.service,
         )) {
       return false;
@@ -1943,8 +1967,12 @@ class _DownloadRun {
       await n._handleVerificationRequiredDownload(item, errorMsg, item.service);
       return;
     }
-    if (errorType == DownloadErrorType.rateLimit &&
-        await n._handleRateLimitedDownload(item, errorMsg)) {
+    final isTransientProvider =
+        (errorType == DownloadErrorType.unknown ||
+            errorType == DownloadErrorType.network) &&
+        n._isTransientProviderFailure(errorMsg);
+    if ((errorType == DownloadErrorType.rateLimit || isTransientProvider) &&
+        await n._handleTransientRetry(item, errorMsg, errorType: errorType)) {
       return;
     }
 

@@ -14,6 +14,11 @@ extension _DownloadQueueConnectivity on DownloadQueueNotifier {
   }
 
   void _stopConnectivityMonitoring() {
+    if (!ref.mounted) {
+      _connectivitySub?.cancel();
+      _connectivitySub = null;
+      return;
+    }
     _networkPausedByWifiOnly = false;
     // Keep listening while network-failed items remain so the reconnect
     // retry prompt can still fire when the queue is otherwise idle.
