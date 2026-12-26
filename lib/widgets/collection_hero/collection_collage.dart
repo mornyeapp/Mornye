@@ -7,6 +7,7 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show normalizeLookupText;
 import 'package:mornye/services/track_file_resolver.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/collection_hero/cover_collage.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
@@ -51,6 +52,45 @@ List<T> collagePicks<T>(
     for (final MapEntry(:key, :value) in bare.entries)
       if (!covered.containsKey(key)) value,
   ].take(CoverCollage.most).toList();
+}
+
+const _fade = AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut);
+
+/// A collage whose songs came after its page: it fades in over the single
+/// cover the page opened with, which [before] builds.
+class CollageArrival extends StatelessWidget {
+  const CollageArrival({super.key, this.before, required this.child});
+
+  final WidgetBuilder? before;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final before = this.before;
+    final motion = AppMotion.effects(context, _fade);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: before == null ? 1 : 0, end: 1),
+      duration: motion.duration,
+      curve: motion.curve,
+      child: child,
+      builder: (context, shown, child) => Stack(
+        fit: StackFit.expand,
+        children: [
+          if (before != null && shown < 1)
+            Opacity(
+              key: const ValueKey('before'),
+              opacity: 1 - shown * shown,
+              child: before(context),
+            ),
+          Opacity(
+            key: const ValueKey('after'),
+            opacity: shown.clamp(0, 1),
+            child: child,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// A playlist's collage from [picks], led by the cover of [lead].
@@ -110,7 +150,7 @@ String? watchTrackCover(WidgetRef ref, Track track) {
 }
 
 /// The cover of one song of a playlist, filling a square of [size].
-class CollageTrackCover extends ConsumerWidget {
+class CollageTrackCover extends ConsumerStatefulWidget {
   const CollageTrackCover({
     super.key,
     required this.track,
@@ -123,14 +163,26 @@ class CollageTrackCover extends ConsumerWidget {
   final WidgetBuilder placeholder;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CollageTrackCover> createState() => _CollageTrackCoverState();
+}
+
+class _CollageTrackCoverState extends ConsumerState<CollageTrackCover> {
+  String? _cover;
+
+  @override
+  Widget build(BuildContext context) {
+    final CollageTrackCover(:track, :size, :placeholder) = widget;
     final width = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    // Another song can stand for the same album after a sort: its cover
+    // stays until the lookup of that song answers.
+    final cover = _cover = watchTrackCover(ref, track) ?? _cover;
     return LocalOrNetworkCoverImage(
-      url: watchTrackCover(ref, track) ?? '',
+      url: cover ?? '',
       width: size,
       height: size,
       localCacheWidth: width,
       networkCacheWidth: width,
+      fadeInDuration: AppMotion.effectsFast(context, _fade).duration,
       placeholder: placeholder,
       findSongFile: () => firstTrackSongFile(
         [track],
