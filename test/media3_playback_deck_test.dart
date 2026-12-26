@@ -552,6 +552,31 @@ void main() {
     expect(playbackEqualizerError.value, isNull);
   });
 
+  test('a late output failure only affects the matching EQ revision', () async {
+    const saved = EqualizerSettings(enabled: true, preamp: -2);
+    playbackEqualizer.value = saved;
+    await deck.setFileSource('/song.flac');
+    await deck.resume();
+    final first = native.last('setEqualizer')['revision'];
+    expect(first, isA<int>());
+    playbackEqualizer.value = saved.copyWith(preamp: -1);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    final current = native.last('setEqualizer')['revision'];
+    expect(current, isNot(first));
+    await native.emit('one', {'event': 'equalizerError', 'revision': first});
+    expect(equalizerApplied(deck.playerId), isTrue);
+    expect(playbackEqualizerError.value, isNull);
+    await native.emit('one', {'event': 'equalizerError', 'revision': current});
+    expect(equalizerApplied(deck.playerId), isFalse);
+    expect(playbackEqualizerError.value, isNotNull);
+    expect(native.count('play'), 1);
+    expect(native.count('setSource'), 1);
+
+    await deck.setFileSource('/next.flac');
+    expect(equalizerApplied(deck.playerId), isTrue);
+    expect(playbackEqualizerError.value, isNull);
+  });
+
   test('skip silence reaches the player before its first source', () async {
     addTearDown(() => playbackSkipSilence.value = false);
     playbackSkipSilence.value = true;
@@ -761,6 +786,20 @@ void main() {
       expect(playbackEqualizerError.value, isNull);
       expect(volume(), 1);
       expect(deck.maximumAppliedGain, 1);
+    });
+
+    test('a delayed output failure also removes the volume offset', () async {
+      await deck.setFileSource('/song.flac');
+      await deck.setVolume(gain);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(volume(), closeTo(gain / raise, 1e-9));
+      await native.emit('one', {
+        'event': 'equalizerError',
+        'revision': native.last('setEqualizer')['revision'],
+      });
+      expect(volume(), 1);
+      expect(deck.maximumAppliedGain, 1);
+      expect(playbackEqualizerError.value, isNull);
     });
   });
 

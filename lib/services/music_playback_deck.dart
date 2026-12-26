@@ -295,6 +295,17 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
               _durations.add(event.duration!);
             case AudioEventType.complete:
               _completions.add(null);
+            case AudioEventType.log:
+              // The Android fork can only attach its effect once playback
+              // has a route. A delayed rejection must not fail the song.
+              final message = event.logMessage;
+              if (message == 'mornye.equalizerFailed:$_equalizerRevision') {
+                final revision = _equalizerRevision;
+                _equalizerWrite = _equalizerWrite.then((_) async {
+                  if (_direct || revision != _equalizerRevision) return;
+                  await _equalizerUnavailable();
+                });
+              }
             default:
               break;
           }
@@ -380,6 +391,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   // changing playback.
   static const _effects = MethodChannel('xyz.luan/audioplayers');
   bool _equalizerSent = false;
+  int _equalizerRevision = 0;
   bool get appliesEqualizer => !_direct && equalizerApplied(_ordinary.playerId);
   Timer? _equalizerTimer;
   Future<void> _equalizerWrite = Future.value();
@@ -417,6 +429,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     final asked = _boostWanted;
     _boostAsked = asked;
     final boosted = boostEqualizer(own, asked);
+    final revision = ++_equalizerRevision;
     if (!boosted.settings.enabled && !_equalizerSent) {
       reportEqualizerError(_ordinary.playerId, null);
       await _setBoost(0);
@@ -432,27 +445,42 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
           .invokeMethod<void>('setEqualizer', {
             'playerId': _ordinary.playerId,
             // Android's own equalizer has bands alone.
-            'configuration': boosted.settings.toNative(
-              bandsOnly: defaultTargetPlatform == TargetPlatform.android,
-            ),
+            'configuration': {
+              ...boosted.settings.toNative(
+                bandsOnly: defaultTargetPlatform == TargetPlatform.android,
+              ),
+              if (defaultTargetPlatform == TargetPlatform.android)
+                'revision': revision,
+            },
           })
           .timeout(const Duration(seconds: 3));
-      if (_disposed || _equalizerDisposed) return;
+      if (_disposed || _equalizerDisposed || revision != _equalizerRevision) {
+        return;
+      }
       _equalizerSent = true;
       reportAppliedEqualizer(_ordinary.playerId, own.enabled ? settings : null);
       reportEqualizerError(_ordinary.playerId, null);
       await _setBoost(boosted.boostDb);
     } catch (error) {
-      if (_disposed || _equalizerDisposed) return;
-      // Without the effect (before Android 9) the song stays at full volume.
-      if (boosted.boostDb > 0 && !own.enabled) _boostRefused = true;
+      if (revision == _equalizerRevision) await _equalizerUnavailable(error);
+    }
+  }
+
+  Future<void> _equalizerUnavailable([Object? error]) async {
+    if (_disposed || _equalizerDisposed) return;
+    final enabled = playbackEqualizer.value.enabled;
+    if (_boostAsked > 0 && !enabled) _boostRefused = true;
+    reportAppliedEqualizer(_ordinary.playerId, null);
+    if (enabled) {
+      reportEqualizerError(
+        _ordinary.playerId,
+        'Equalizer is unavailable on this output${error == null ? '.' : ': $error'}',
+      );
+    }
+    try {
       await _setBoost(0);
-      if (settings.enabled) {
-        reportEqualizerError(
-          _ordinary.playerId,
-          'Equalizer is unavailable on this output: $error',
-        );
-      }
+    } catch (error) {
+      _log.w('Output volume: $error');
     }
   }
 
@@ -859,6 +887,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   }
 
   Future<void> _setOrdinarySource(Source source) async {
+    ++_equalizerRevision;
     // stop mode retains the native source. Android can reuse the same
     // /proc/self/fd number for a different SAF file, so URL equality must not
     // reuse the previous MediaPlayer or its pending preparation callbacks.
@@ -882,7 +911,8 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     if (abandoned.isCompleted) return;
     // A refused raise is tried again once per song.
     _boostRefused = false;
-    await _syncEqualizer();
+    _equalizerWrite = _equalizerWrite.then((_) => _syncEqualizer());
+    await _equalizerWrite;
     // Sent again for each source with a shift: the fork answers whether
     // this one takes it (Darwin cannot shift protected audio or HLS).
     if (_pitchFailed || playbackPitch.value != PlaybackPitch.none) {

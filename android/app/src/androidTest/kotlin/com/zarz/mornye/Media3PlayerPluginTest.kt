@@ -1,5 +1,6 @@
 package com.zarz.mornye
 
+import android.media.audiofx.AudioEffect
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -14,6 +15,7 @@ import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
 import io.flutter.plugin.common.BinaryMessenger
@@ -36,6 +38,26 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+
+/** Both engines use a real session effect. Inspect that session only. */
+internal fun awaitSessionEffect(session: Int, expected: Boolean) {
+    val deadline = SystemClock.elapsedRealtime() + 2000
+    val effectType = AudioEffect.EFFECT_TYPE_DYNAMICS_PROCESSING.toString()
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    do {
+        val output = automation.executeShellCommand("dumpsys media.audio_flinger")
+        val dump = ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
+        var inSession = false
+        val present = dump.lineSequence().any { line ->
+            if ("effects for session" in line) inSession = line.trimEnd().endsWith(" $session")
+            if (line.startsWith("Output thread")) inSession = false
+            inSession && line.contains(effectType, ignoreCase = true)
+        }
+        if (present == expected) return
+        Thread.sleep(40)
+    } while (SystemClock.elapsedRealtime() < deadline)
+    fail("Expected session $session to have dynamics processing: $expected")
+}
 
 /** Drives the media3 channel the way the Dart deck does, with real audio. */
 @RunWith(AndroidJUnit4::class)
@@ -457,6 +479,38 @@ class Media3PlayerPluginTest {
         }
         assertEquals("superseded", third.failure().first)
         clear.success()
+    }
+
+    @SdkSuppress(minSdkVersion = 28)
+    @Test fun restoredEqualizerFollowsTheOutputAndFlatReleasesTheEffect() {
+        val session = create()
+        call("setVolume", mapOf("volume" to 0.0)).success()
+        val preset = mapOf(
+            "enabled" to true, "gains" to listOf(1.0, -2.0, 0.0, 0.0, 0.0),
+            "frequencies" to listOf(63.0, 250.0, 1000.0, 4000.0, 16000.0),
+        )
+        fun configure(settings: Map<String, Any?>) {
+            assertNull(call("setEqualizer", mapOf("configuration" to settings)).success())
+        }
+        fun awaitEffect(expected: Boolean) = awaitSessionEffect(session, expected)
+
+        configure(preset)
+        awaitEffect(false)
+        setSource(wav("saved-eq.wav", 10.0))
+        call("play").success()
+        awaitState("playing")
+        awaitEffect(true)
+        configure(preset + ("gains" to List(5) { 0.0 }))
+        awaitEffect(false)
+        configure(preset)
+        awaitEffect(true)
+        call("setSpatialAudio", mapOf("enabled" to false)).success()
+        setSource(wav("reopened-eq.wav", 5.0, rate = 48000, bits = 24))
+        call("play").success()
+        awaitState("playing")
+        awaitEffect(true)
+        configure(mapOf("enabled" to false))
+        awaitEffect(false)
     }
 
     @Test fun rateEqualizerAndHighResolutionOutput() {

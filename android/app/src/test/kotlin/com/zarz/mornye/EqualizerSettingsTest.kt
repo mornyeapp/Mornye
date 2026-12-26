@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import xyz.luan.audioplayers.player.EqualizerEffect
+import xyz.luan.audioplayers.player.EqualizerSettings
 
 class EqualizerSettingsTest {
     private val frequencies = listOf(60.0, 230.0, 910.0, 3600.0, 14000.0)
@@ -14,6 +16,88 @@ class EqualizerSettingsTest {
         "gains" to listOf(1.0, -2.0, 0.0, 3.5, 24.0),
         "frequencies" to frequencies,
     ) + extra
+
+    private class Effect(val session: Int) : EqualizerEffect {
+        var settings: EqualizerSettings? = null
+        var closed = false
+
+        override fun configure(settings: EqualizerSettings) {
+            check(!closed)
+            this.settings = settings
+        }
+
+        override fun close() {
+            check(!closed)
+            closed = true
+        }
+    }
+
+    @Test
+    fun restoredPresetWaitsForTheOutputAndUsesTheLatestSettings() {
+        val effects = mutableListOf<Effect>()
+        val eq = OutputEqualizer { Effect(it).also(effects::add) }
+        val settings = requireNotNull(EqualizerSettings.parse(configuration()))
+        eq.configure(settings)
+        eq.sessionChanged(9)
+        eq.configure(settings.copy(inputGain = -6f))
+        assertTrue(effects.isEmpty())
+        eq.opened(9)
+        assertEquals(9, effects.single().session)
+        assertEquals(-6f, effects.single().settings!!.inputGain, 0f)
+        eq.configure(settings)
+        assertEquals(settings, effects.single().settings)
+        eq.closed()
+        assertTrue(effects.single().closed)
+        eq.opened(9)
+        assertEquals(2, effects.size)
+        assertEquals(settings, effects.last().settings)
+    }
+
+    @Test
+    fun aLateReleaseDoesNotDetachTheNewOutputOrBindSessionZero() {
+        val effects = mutableListOf<Effect>()
+        val eq = OutputEqualizer { Effect(it).also(effects::add) }
+        eq.opened(0)
+        eq.configure(EqualizerSettings.parse(configuration()))
+        assertTrue(effects.isEmpty())
+        eq.sessionChanged(5)
+        eq.opened(5)
+        eq.closed()
+        assertFalse(effects.single().closed)
+        eq.sessionChanged(6)
+        assertEquals(listOf(5, 6), effects.map { it.session })
+        assertTrue(effects.first().closed)
+        assertFalse(effects.last().closed)
+        eq.configure(null)
+        assertTrue(effects.last().closed)
+        eq.closed()
+        eq.configure(EqualizerSettings.parse(configuration()))
+        eq.configure(null)
+        eq.opened(7)
+        assertEquals(2, effects.size)
+    }
+
+    @Test
+    fun onlyNeutralSettingsMayBypassTheSessionEffect() {
+        val flat = requireNotNull(EqualizerSettings.parse(configuration("gains" to List(5) { 0.0 })))
+        assertTrue(flat.flat)
+        assertTrue(flat.copy(limiter = false).flat)
+        assertFalse(flat.copy(inputGain = -1f).flat)
+        assertFalse(flat.copy(inputGain = 3f).flat)
+        assertFalse(flat.copy(balance = -0.1f).flat)
+        assertFalse(flat.copy(compressor = true).flat)
+        assertFalse(flat.copy(gains = listOf(0f, 0f, 0.1f, 0f, 0f)).flat)
+    }
+
+    @Test
+    fun mediaPlayerOnlyCapsTheTopHalfDecibelAndPreservesBalance() {
+        assertEquals(1f, EqualizerSettings.volumeScale(0f, 0f), 0f)
+        assertEquals(1f, EqualizerSettings.volumeScale(0.8f, 0.9f), 0f)
+        val scale = EqualizerSettings.volumeScale(1f, 0.5f)
+        assertEquals(0.9440609f, scale, 0.000001f)
+        assertEquals(scale, EqualizerSettings.volumeScale(0.5f, 1f), 0f)
+        assertEquals(0.9440609f, EqualizerSettings.volumeScale(0f, 0.97f) * 0.97f, 0.000001f)
+    }
 
     @Test
     fun disabledConfigurationTurnsTheEffectOff() {

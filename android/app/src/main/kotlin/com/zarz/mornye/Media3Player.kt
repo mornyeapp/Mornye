@@ -38,6 +38,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.IOException
+import xyz.luan.audioplayers.player.PlaybackEqualizer
 
 /**
  * Audio-only renderers for the media3 engine.
@@ -253,7 +254,11 @@ internal class Media3Player(
     private var lastState: String? = null
     private var lastDurationMs: Long? = null
     private var nextItem = 0L
-    private var equalizer: PlaybackEqualizer? = null
+    private val equalizer = OutputEqualizer { session ->
+        if (Build.VERSION.SDK_INT >= 28) PlaybackEqualizer(session)
+        else error("Equalizer requires Android 9 or later")
+    }
+    private var equalizerRevision: Int? = null
 
     /** The parametric filters, which the platform equalizer cannot hold. */
     private val parametric = ParametricEqualizerDsp()
@@ -289,7 +294,8 @@ internal class Media3Player(
             .build()
         exo.repeatMode = Player.REPEAT_MODE_OFF
         exo.shuffleModeEnabled = false
-        // Set before any source, so the equalizer can attach before playback.
+        // Reserve a stable session. Its mixer layout is known only once the
+        // AudioTrack opens, even if an equalizer preset is already saved.
         val generated = appContext.getSystemService(AudioManager::class.java)?.generateAudioSessionId()
             ?: AudioManager.ERROR
         if (generated != AudioManager.ERROR) exo.audioSessionId = generated
@@ -331,6 +337,7 @@ internal class Media3Player(
             eventTime: AnalyticsListener.EventTime,
             audioTrackConfig: AudioSink.AudioTrackConfig,
         ) {
+            updateEqualizerOutput { equalizer.opened(exo.audioSessionId) }
             underruns = 0
             val encoding = audioTrackConfig.encoding
             trace(
@@ -338,6 +345,13 @@ internal class Media3Player(
                     "${audioTrackConfig.sampleRate} Hz, ${Integer.bitCount(audioTrackConfig.channelConfig)} ch, " +
                     "buffer ${audioTrackConfig.bufferSize} bytes",
             )
+        }
+
+        override fun onAudioTrackReleased(
+            eventTime: AnalyticsListener.EventTime,
+            audioTrackConfig: AudioSink.AudioTrackConfig,
+        ) {
+            updateEqualizerOutput { equalizer.closed() }
         }
 
         override fun onAudioUnderrun(
@@ -426,6 +440,7 @@ internal class Media3Player(
                 val configuration = call.argument<Map<String, Any?>>("configuration")
                     ?: return invalid(result, "configuration is required")
                 try {
+                    equalizerRevision = call.argument<Int>("revision")
                     setEqualizer(configuration)
                     result.success(null)
                 } catch (error: Exception) {
@@ -440,8 +455,7 @@ internal class Media3Player(
         if (released) return
         released = true
         supersede()
-        if (Build.VERSION.SDK_INT >= 28) equalizer?.close()
-        equalizer = null
+        equalizer.configure(null)
         exo.removeListener(this)
         exo.release()
         retire(queue.clear())
@@ -571,25 +585,31 @@ internal class Media3Player(
                 parametric.disable()
                 return
             }
-            // A normalization raise stays out of the filters, whose integer
-            // PCM would clip it, and goes to the platform's limiter.
-            val boost = (configuration["boostGain"] as? Number)?.toDouble() ?: 0.0
-            val inputGain = (configuration["inputGain"] as? Number)?.toDouble() ?: 0.0
-            parametric.configure(configuration + ("inputGain" to inputGain - boost))
-            // Its filters take the input gain with them, ahead of the
-            // platform effect: a boost must not clip integer PCM first.
-            val platform = if (parametric.active) configuration + ("inputGain" to boost) else configuration
-            if (configuration["enabled"] == true && equalizer == null) {
-                equalizer = PlaybackEqualizer(sessionId)
-            }
-            equalizer?.configure(platform)
+            // The first decoded buffer already needs the PCM filters. Only
+            // the session effect has to wait for the output to open.
+            equalizer.configure(parametric.configure(configuration))
         } catch (error: Exception) {
             parametric.disable()
-            if (Build.VERSION.SDK_INT >= 28) equalizer?.close()
-            equalizer = null
+            equalizer.configure(null)
             throw error
         }
-        if (configuration["enabled"] != true) equalizer = null
+    }
+
+    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+        updateEqualizerOutput { equalizer.sessionChanged(audioSessionId) }
+    }
+
+    /** A deferred effect failure must not interrupt playback or a newer preset. */
+    private inline fun updateEqualizerOutput(update: () -> Unit) {
+        if (released) return
+        try {
+            update()
+        } catch (error: Exception) {
+            parametric.disable()
+            equalizer.configure(null)
+            reportFailure("Equalizer unavailable on output", error)
+            emit(mapOf("event" to "equalizerError", "revision" to equalizerRevision))
+        }
     }
 
     private fun applyVolume(volume: Double) {

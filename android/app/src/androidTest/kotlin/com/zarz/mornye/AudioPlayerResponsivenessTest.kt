@@ -4,6 +4,7 @@ import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
 import io.flutter.plugin.common.BinaryMessenger
@@ -13,6 +14,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
@@ -224,6 +226,98 @@ class AudioPlayerResponsivenessTest {
             assertTrue(failure.done.await(2, TimeUnit.SECONDS))
             assertNotNull(failure.failure)
             assertEquals(1, fixture.call("setVolume", mapOf("volume" to 0.5)).success())
+        } finally { fixture.detach() }
+    }
+
+    @SdkSuppress(minSdkVersion = 28)
+    @Test fun flatLimiterDoesNotStackOrForgetTheRequestedVolume() {
+        val fixture = Fixture()
+        try {
+            val check = FutureTask {
+                val players = field(fixture.plugin, "players") as Map<*, *>
+                val wrapped = players["test"] as WrappedPlayer
+                val native = object : MediaPlayer() {
+                    var latest = 1f to 1f
+                    override fun setVolume(leftVolume: Float, rightVolume: Float) {
+                        latest = leftVolume to rightVolume
+                    }
+                }
+                val output = MediaPlayerWrapper(wrapped, native)
+                val flat = mapOf(
+                    "enabled" to true, "gains" to List(5) { 0.0 },
+                    "frequencies" to listOf(63.0, 250.0, 1000.0, 4000.0, 16000.0),
+                )
+                try {
+                    output.setVolume(1f, 0.5f)
+                    repeat(3) { output.setEqualizer(flat) }
+                    assertEquals(0.9440609f, native.latest.first, 0.000001f)
+                    assertEquals(native.latest.first / 2f, native.latest.second, 0f)
+                    output.setEqualizer(flat + ("limiter" to false))
+                    assertEquals(1f to 0.5f, native.latest)
+                    output.setEqualizer(flat)
+                    output.setVolume(0.3f, 0.6f)
+                    assertEquals(0.3f to 0.6f, native.latest)
+                    output.setVolume(0.5f, 1f)
+                    output.setEqualizer(mapOf("enabled" to false))
+                    assertEquals(0.5f to 1f, native.latest)
+                } finally { output.release() }
+            }
+            fixture.plugin.playbackDispatcher().invoke { check.run() }
+            check.get(5, TimeUnit.SECONDS)
+        } finally { fixture.detach() }
+    }
+
+    @SdkSuppress(minSdkVersion = 28)
+    @Test fun restoredMediaPlayerEqualizerWaitsForTheRouteAndIgnoresFlat() {
+        val fixture = Fixture()
+        try {
+            fixture.call("listen", channel = "xyz.luan/audioplayers/events/test").success()
+            fixture.call("setAudioContext", mapOf(
+                "isSpeakerphoneOn" to false, "stayAwake" to false,
+                "contentType" to 2, "usageType" to 1, "audioFocus" to 0, "audioMode" to 0,
+            )).success()
+            fixture.call("setVolume", mapOf("volume" to 0.0)).success()
+            val size = 44100 * 4 * 10
+            val bytes = ByteBuffer.allocate(44 + size).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("RIFF".toByteArray()); putInt(36 + size); put("WAVEfmt ".toByteArray())
+                putInt(16); putShort(1); putShort(2); putInt(44100); putInt(176400)
+                putShort(4); putShort(16); put("data".toByteArray()); putInt(size)
+            }.array()
+            fixture.call("setSourceBytes", mapOf("bytes" to bytes)).success()
+            awaitEvent(fixture, "audio.onPrepared")
+            val nativeSession = FutureTask {
+                val players = field(fixture.plugin, "players") as Map<*, *>
+                val wrapper = field(requireNotNull(players["test"]), "player") as MediaPlayerWrapper
+                (field(wrapper, "mediaPlayer") as MediaPlayer).audioSessionId
+            }
+            fixture.plugin.playbackDispatcher().invoke { nativeSession.run() }
+            val session = nativeSession.get(2, TimeUnit.SECONDS)
+            assertTrue(session > 0)
+            val preset = mapOf(
+                "enabled" to true, "gains" to listOf(1.0, -2.0, 0.0, 0.0, 0.0),
+                "frequencies" to listOf(63.0, 250.0, 1000.0, 4000.0, 16000.0),
+                "limiter" to true,
+            )
+            fun configure(settings: Map<String, Any?>) {
+                fixture.call("setEqualizer", mapOf("configuration" to settings)).success()
+            }
+            configure(preset)
+            awaitSessionEffect(session, false)
+            fixture.call("resume").success()
+            awaitSessionEffect(session, true)
+            fixture.call("pause").success()
+            awaitSessionEffect(session, false)
+            configure(preset + ("gains" to List(5) { 0.0 }))
+            fixture.call("resume").success()
+            awaitSessionEffect(session, false)
+            configure(preset)
+            awaitSessionEffect(session, true)
+            configure(mapOf("enabled" to false))
+            awaitSessionEffect(session, false)
+            configure(preset)
+            awaitSessionEffect(session, true)
+            fixture.call("release").success()
+            awaitSessionEffect(session, false)
         } finally { fixture.detach() }
     }
 

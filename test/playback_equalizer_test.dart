@@ -246,6 +246,49 @@ void main() {
     },
   );
 
+  test('a deferred effect error only belongs to its own output', () async {
+    const id = 'eq-routed';
+    playbackEqualizer.value = const EqualizerSettings(enabled: true, bass: 3);
+    final deck = AudioplayersPlaybackDeck(
+      playerId: id,
+      equalizerAvailable: true,
+    );
+    addTearDown(deck.dispose);
+    int revision() {
+      final call = calls.lastWhere((c) => c.method == 'setEqualizer');
+      final configuration = (call.arguments as Map)['configuration'] as Map;
+      return configuration['revision'] as int;
+    }
+
+    Future<void> rejectEffect(int revision) async {
+      await messenger.handlePlatformMessage(
+        'xyz.luan/audioplayers/events/$id',
+        const StandardMethodCodec().encodeSuccessEnvelope({
+          'event': 'audio.onLog',
+          'value': 'mornye.equalizerFailed:$revision',
+        }),
+        (_) {},
+      );
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    await deck.setFileSource('/first.flac');
+    final first = revision();
+    await deck.setFileSource('/next.flac');
+    expect(revision(), isNot(first));
+    await rejectEffect(first);
+    expect(playbackEqualizerError.value, isNull);
+    expect(deck.appliesEqualizer, isTrue);
+    await rejectEffect(revision());
+    expect(playbackEqualizerError.value, contains('unavailable'));
+    expect(deck.appliesEqualizer, isFalse);
+    await deck.resume();
+    expect(calls.last.method, 'resume');
+    await deck.setFileSource('/retry.flac');
+    expect(playbackEqualizerError.value, isNull);
+    expect(deck.appliesEqualizer, isTrue);
+  });
+
   group('a volume above full', () {
     List<double> volumes() => [
       for (final call in calls)
@@ -357,6 +400,34 @@ void main() {
         hasLength(effects),
       );
       await deck.dispose();
+    });
+
+    test('a deferred refusal restores the uncompensated volume', () async {
+      const id = 'eq-boost-routed';
+      final deck = AudioplayersPlaybackDeck(
+        playerId: id,
+        equalizerAvailable: true,
+      );
+      addTearDown(deck.dispose);
+      await deck.setFileSource('/song.flac');
+      await deck.setVolume(gain);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(volumes().last, closeTo(gain / raise, 1e-9));
+      final revision = configuration(lastEffect())['revision'];
+      await messenger.handlePlatformMessage(
+        'xyz.luan/audioplayers/events/$id',
+        const StandardMethodCodec().encodeSuccessEnvelope({
+          'event': 'audio.onLog',
+          'value': 'mornye.equalizerFailed:$revision',
+        }),
+        (_) {},
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(deck.maximumAppliedGain, 1);
+      expect(volumes().last, 1);
+      expect(playbackEqualizerError.value, isNull);
+      await deck.setFileSource('/retry.flac');
+      expect(deck.maximumAppliedGain, closeTo(raise, 1e-9));
     });
 
     test('a deck without the equalizer stage plays at most full', () async {

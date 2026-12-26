@@ -95,6 +95,8 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
   double _gain = 1;
   ({double volume, double output, void Function() onStarted})? _next;
   bool _equalizerSent = false;
+  int _equalizerRevision = 0;
+  bool _equalizerFailed = false;
 
   /// The native player starts with silence skipping off; only a change from
   /// that is sent.
@@ -243,6 +245,14 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
       case 'completed':
         _next = null;
         completePlayback();
+      case 'equalizerError':
+        // The session effect may only be created after setEqualizer replied.
+        // Serialize its failure with slider changes and normalization writes.
+        final revision = event['revision'];
+        _equalizerWrite = _equalizerWrite.then((_) async {
+          if (disposed || revision != _equalizerRevision) return;
+          await _equalizerUnavailable();
+        });
       case 'error':
         _next = null;
         failPlayback(
@@ -310,7 +320,12 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
   void _resetBoost() {
     // A refused raise is tried again once per song.
     _boostRefused = false;
-    if (_boostWanted != _boostAsked) _equalizerChanged();
+    if (_equalizerFailed || _boostWanted != _boostAsked) {
+      // The next source can prepare faster than the slider debounce.
+      _equalizerTimer?.cancel();
+      _equalizerTimer = null;
+      _equalizerWrite = _equalizerWrite.then((_) => _syncEqualizer());
+    }
   }
 
   @override
@@ -397,20 +412,23 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
     final settings = playbackEqualizer.value;
     final asked = _boostWanted;
     final boosted = boostEqualizer(settings, asked);
+    _equalizerFailed = false;
     if (!boosted.settings.enabled && !_equalizerSent) {
       _boostAsked = asked;
       reportEqualizerError(playerId, null);
       await _setBoost(0);
       return;
     }
-    // Creating the player applies the equalizer.
+    // Creating the player sends the preset before the first decoded buffer.
     if (creation == null) return;
     _boostAsked = asked;
+    final revision = ++_equalizerRevision;
     try {
       // A higher raise lowers the player first and a lower one waits for the
       // equalizer, so the song never plays louder than asked.
       if (boosted.boostDb > _boostDb) await _setBoost(boosted.boostDb);
       await invoke<void>('setEqualizer', {
+        'revision': revision,
         'configuration': {
           ...boosted.settings.toNative(),
           // Kept out of the filters' integer PCM, ahead of the limiter.
@@ -423,16 +441,26 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
       reportEqualizerError(playerId, null);
       await _setBoost(boosted.boostDb);
     } catch (error) {
-      if (disposed) return;
-      // Without the effect (before Android 9) the song stays at full volume.
-      if (boosted.boostDb > 0 && !settings.enabled) _boostRefused = true;
+      await _equalizerUnavailable(error);
+    }
+  }
+
+  Future<void> _equalizerUnavailable([Object? error]) async {
+    if (disposed) return;
+    final enabled = playbackEqualizer.value.enabled;
+    _equalizerFailed = enabled;
+    if (_boostAsked > 0 && !enabled) _boostRefused = true;
+    reportAppliedEqualizer(playerId, null);
+    if (enabled) {
+      reportEqualizerError(
+        playerId,
+        'Equalizer is unavailable on this output${error == null ? '.' : ': $error'}',
+      );
+    }
+    try {
       await _setBoost(0);
-      if (settings.enabled) {
-        reportEqualizerError(
-          playerId,
-          'Equalizer is unavailable on this output: $error',
-        );
-      }
+    } catch (error) {
+      _log.w('Output volume: $error');
     }
   }
 

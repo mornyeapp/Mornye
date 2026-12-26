@@ -43,12 +43,20 @@ this path. The app opens these leases with `safOpenPlaybackLease` (see
 A `setEqualizer` method (argument `configuration`) on the per-player method
 channel, handled in AudioplayersPlugin.kt, WrappedPlayer.kt and
 MediaPlayerWrapper.kt, with the new player/PlaybackEqualizer.kt. On
-Android 9 (API 28) and later it attaches a `DynamicsProcessing` effect to the
-player's own nonzero audio session; it never attaches to session zero. It
-accepts 5, 10, 15 or 31 bands with gains from -24 to 24 dB. Below API 28,
-enabling it fails and disabling it is a no-op. The effect is closed on
-`reset` and `release`. `README.md` describes the user-facing behavior; the
-Dart caller is `lib/services/music_playback_deck.dart` in the app.
+Android 9 (API 28) and later it waits for the playing MediaPlayer to have
+an audio route before attaching `DynamicsProcessing` to its nonzero session.
+This keeps a restored preset from configuring a stereo effect before Android
+sets up a multichannel mixer. Pause and stop retire the effect, and reset
+and release also discard the preset. A deferred rejection uses the existing
+log event with the configuration revision so it cannot fail a later song.
+
+The Media3 deck shares the validated `EqualizerSettings` and session effect.
+Both accept 5, 10, 15 or 31 bands with gains from -24 to 24 dB. Flat at unity
+without balance or compression leaves the mixer alone. With the limiter on,
+MediaPlayer caps the louder channel at -0.5 dB and keeps the stereo balance.
+Media3 has access to decoded samples and limits peaks directly. Below API 28,
+enabling the MediaPlayer effect fails and disabling it is a no-op. The Dart
+caller is `lib/services/music_playback_deck.dart` in the app.
 
 ### Rate and start
 
