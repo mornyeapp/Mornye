@@ -36,6 +36,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/motion/grown_page_route.dart';
 import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 part 'shelf_extension_sections.dart';
 
@@ -272,11 +273,14 @@ class _ShelfExtensionPageState extends ConsumerState<ShelfExtensionPage>
       _Actions(page: this, item: item),
       _About(item: item),
       _Brings(page: this, item: item),
+      // What only an installed one has grows in with it, and goes with it.
+      for (final (name, installed) in [
+        ('songs', _songs(item.copy)),
+        ('options', _options(item.copy)),
+        ('connection', _connection(item)),
+      ])
+        SettingsRevealSlot(key: ValueKey(name), child: installed),
       if (item.copy case final copy?) ...[
-        if (copy.hasDownloadProvider) _Songs(copy: copy),
-        if (copy.settings.isNotEmpty) _Options(copy: copy),
-        if (copy.hasServiceHealth || copy.permissions.isNotEmpty)
-          _Connection(item: item, copy: copy),
         for (final (title, rows) in extensionExtras(context, copy))
           _Section(
             title: title,
@@ -290,12 +294,24 @@ class _ShelfExtensionPageState extends ConsumerState<ShelfExtensionPage>
       _Details(page: this, item: item, offer: _offerOf(item)),
     ].indexed)
       _Entering(
-        key: ValueKey(section.runtimeType),
+        key: section.key ?? ValueKey(section.runtimeType),
         entrance: _entrance,
         order: index,
         child: section,
       ),
   ];
+
+  Widget? _songs(Extension? copy) =>
+      copy == null || !copy.hasDownloadProvider ? null : _Songs(copy: copy);
+
+  Widget? _options(Extension? copy) =>
+      copy == null || copy.settings.isEmpty ? null : _Options(copy: copy);
+
+  Widget? _connection(ShelfItem item) => switch (item.copy) {
+    final copy? when copy.hasServiceHealth || copy.permissions.isNotEmpty =>
+      _Connection(item: item, copy: copy),
+    _ => null,
+  };
 }
 
 /// Nothing knows this extension: it was removed, or never here.

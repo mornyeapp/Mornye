@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoIcons, CupertinoTextField;
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -576,30 +577,43 @@ class _ExtensionOptionsState extends ConsumerState<ExtensionOptions> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.all(32),
-        child: Center(child: AppLoadingIndicator()),
-      );
-    }
     final extension = widget.extension;
-    return SettingsGroup(
-      margin: widget.margin,
-      glass: true,
-      connected: true,
-      children: [
-        for (final (index, setting) in extension.settings.indexed)
-          _SettingItem(
-            key: ValueKey(setting.key),
-            countryOptions: setting.key == extension.homeFeedRegionSetting?.key,
-            setting: setting,
-            value: _settings[setting.key] ?? setting.defaultValue,
-            showDivider: index < extension.settings.length - 1,
-            onChanged: (value) => _updateSetting(setting.key, value),
-            extensionId: extension.id,
-            onActionPayload: _handleExtensionActionPayload,
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+    // The rows keep their room while their values are read, unseen, so
+    // nothing below moves and no switch shows a value it does not have.
+    return IgnorePointer(
+      ignoring: _isLoading,
+      child: ExcludeFocus(
+        excluding: _isLoading,
+        child: AnimatedOpacity(
+          opacity: _isLoading ? 0 : 1,
+          duration: fade.duration,
+          curve: fade.curve,
+          child: SettingsGroup(
+            key: ValueKey(_isLoading),
+            margin: widget.margin,
+            glass: true,
+            connected: true,
+            children: [
+              for (final (index, setting) in extension.settings.indexed)
+                _SettingItem(
+                  key: ValueKey(setting.key),
+                  countryOptions:
+                      setting.key == extension.homeFeedRegionSetting?.key,
+                  setting: setting,
+                  value: _settings[setting.key] ?? setting.defaultValue,
+                  showDivider: index < extension.settings.length - 1,
+                  onChanged: (value) => _updateSetting(setting.key, value),
+                  extensionId: extension.id,
+                  onActionPayload: _handleExtensionActionPayload,
+                ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 

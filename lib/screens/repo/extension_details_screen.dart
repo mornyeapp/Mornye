@@ -651,7 +651,13 @@ class _OfferedExtensionPageState extends ConsumerState<_OfferedExtensionPage>
                 const SizedBox(height: 24),
 
                 if (isDownloading)
-                  Center(child: AppLoadingIndicator(color: colorScheme.primary))
+                  // As tall as the button, so nothing below moves.
+                  SizedBox(
+                    height: 52,
+                    child: Center(
+                      child: AppLoadingIndicator(color: colorScheme.primary),
+                    ),
+                  )
                 else ...[
                   if (ext.hasUpdate)
                     ExpressiveButton(

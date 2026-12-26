@@ -351,6 +351,17 @@ class RepoState {
 
   bool get hasRegistryUrls => registryUrls.isNotEmpty;
 
+  /// Whether the saved repositories were read. Until then an empty list says
+  /// nothing about them.
+  bool get knowsRepositories =>
+      hasRegistryUrls || isInitialized || isLoading || error != null;
+
+  /// The first catalog is on its way.
+  bool get awaitsExtensions =>
+      hasRegistryUrls &&
+      extensions.isEmpty &&
+      (isLoading || isAddingRepository);
+
   /// Store rows name their repository only when there is more than one.
   bool get hasMultipleRepositories => registryUrls.length > 1;
 

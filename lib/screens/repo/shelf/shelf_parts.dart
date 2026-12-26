@@ -333,7 +333,8 @@ class ShelfCaption extends StatelessWidget {
             child: switch (trailing) {
               null => const SizedBox.shrink(),
               final trailing => Padding(
-                key: trailing.key,
+                // Without a key the switcher drops what leaves at once.
+                key: trailing.key ?? const ValueKey('trailing'),
                 padding: const EdgeInsetsDirectional.only(start: 12),
                 child: ShelfSnug(child: trailing),
               ),

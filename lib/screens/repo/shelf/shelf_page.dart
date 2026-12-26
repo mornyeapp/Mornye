@@ -27,6 +27,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/connected_tabs.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
@@ -290,7 +291,8 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
       repoProvider.select(
         (state) => (
           ready: state.isInitialized,
-          loading: state.isLoading,
+          known: state.knowsRepositories,
+          awaits: state.awaitsExtensions,
           error: state.error,
           sourced: state.hasRegistryUrls,
           offers: state.extensions.isNotEmpty,
@@ -320,10 +322,9 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
       );
     }
     final waits =
-        !store.offers &&
-        items.isEmpty &&
-        (!store.ready || store.sourced && store.loading);
-    final invites = !waits && !store.sourced;
+        !store.offers && items.isEmpty && (!store.ready || store.awaits);
+    // Saved repositories that are still being read are not missing.
+    final invites = !waits && store.known && !store.sourced;
     final fails =
         !waits && store.sourced && !store.offers && store.error != null;
     final view = _View(
@@ -333,6 +334,7 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
       beside: beside,
       phone: phone,
       margin: beside || !phone ? (beside ? 24 : 28) : 16,
+      waits: waits,
       rows: !waits && items.isNotEmpty,
       below: [
         if (waits)
@@ -451,6 +453,7 @@ class _View {
     required this.beside,
     required this.phone,
     required this.margin,
+    required this.waits,
     required this.rows,
     required this.below,
   });
@@ -461,6 +464,9 @@ class _View {
   final bool beside;
   final bool phone;
   final double margin;
+
+  /// Whether what there is to list is still on its way.
+  final bool waits;
 
   /// Whether there are extensions to list.
   final bool rows;
@@ -519,24 +525,28 @@ class _View {
   );
 
   /// The rows and what is under them.
-  Widget list(BuildContext context, {double least = 0}) => SliverMainAxisGroup(
-    slivers: [
-      if (rows)
-        SliverLayoutInfoBuilder<double>(
-          select: (constraints) => constraints.crossAxisExtent,
-          builder: (context, width) => ShelfList(
-            items: items,
-            ability: page._ability,
-            query: page._asked,
-            width: width,
-            columns: beside || phone ? 1 : 2,
-            actions: page,
-            away: page._taker?.id.toLowerCase(),
-            least: least,
+  Widget list(BuildContext context, {double least = 0}) => LoadedSliverFadeIn(
+    key: const ValueKey('list'),
+    loading: waits,
+    sliver: SliverMainAxisGroup(
+      slivers: [
+        if (rows)
+          SliverLayoutInfoBuilder<double>(
+            select: (constraints) => constraints.crossAxisExtent,
+            builder: (context, width) => ShelfList(
+              items: items,
+              ability: page._ability,
+              query: page._asked,
+              width: width,
+              columns: beside || phone ? 1 : 2,
+              actions: page,
+              away: page._taker?.id.toLowerCase(),
+              least: least,
+            ),
           ),
-        ),
-      for (final child in below) SliverToBoxAdapter(child: child),
-    ],
+        for (final child in below) SliverToBoxAdapter(child: child),
+      ],
+    ),
   );
 }
 
@@ -689,6 +699,15 @@ class _Beside extends StatelessWidget {
     final inset = context.navBarBottomInset;
     final surface = Theme.of(context).colorScheme.surface;
     final fieldHeight = _View.fieldHeight(context);
+    final motion = AppMotion.surface(context);
+    // How much of the tabs is there: they come with the first extensions.
+    Widget tabbing(Widget Function(double tabbed) build) =>
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: view.hasTabs ? 1 : 0),
+          duration: motion.duration,
+          curve: motion.curve,
+          builder: (context, tabbed, _) => build(tabbed),
+        );
     return LayoutBuilder(
       builder: (context, constraints) => Padding(
         padding: EdgeInsets.symmetric(horizontal: view.margin),
@@ -726,8 +745,21 @@ class _Beside extends StatelessWidget {
                       );
                     },
                   ),
-                  if (view.hasTabs)
-                    ClipRect(clipper: const _SidesOnly(), child: view.tabs()),
+                  tabbing(
+                    (tabbed) => tabbed <= 0
+                        ? const SizedBox.shrink()
+                        : ClipRect(
+                            clipper: const _SidesOnly(),
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              heightFactor: tabbed,
+                              child: Opacity(
+                                opacity: tabbed.clamp(0.0, 1.0),
+                                child: view.tabs(),
+                              ),
+                            ),
+                          ),
+                  ),
                   Expanded(
                     child: Stack(
                       clipBehavior: Clip.none,
@@ -740,7 +772,11 @@ class _Beside extends StatelessWidget {
                             slivers: [
                               AppRefreshIndicator.sliver(),
                               SliverToBoxAdapter(
-                                child: SizedBox(height: view.hasTabs ? 10 : 0),
+                                child: tabbing(
+                                  (tabbed) => SizedBox(
+                                    height: math.max(0, 10 * tabbed),
+                                  ),
+                                ),
                               ),
                               view.list(context),
                               SliverToBoxAdapter(
@@ -806,7 +842,19 @@ class _PictureCard extends StatelessWidget {
     final caption = items.isEmpty
         ? null
         : _Caption(items: items, ability: ability, onUpdate: onUpdate);
-    final foot = caption == null ? 0.0 : shelfCaptionHeight(context);
+    final motion = AppMotion.surface(context);
+    // The cards make room for the line as it comes.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: caption == null ? 0 : 1),
+      duration: motion.duration,
+      curve: motion.curve,
+      builder: (context, said, _) =>
+          _card(context, caption, said.clamp(0.0, 1.0)),
+    );
+  }
+
+  Widget _card(BuildContext context, Widget? caption, double said) {
+    final foot = shelfCaptionHeight(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.maxHeight;
@@ -822,7 +870,7 @@ class _PictureCard extends StatelessWidget {
             children: [
               ShelfCanvas(
                 corners: BorderRadius.circular(math.min(36, height / 2)),
-                foot: foot * shown,
+                foot: foot * shown * said,
                 onTap: onTap,
               ),
               // Gone before the covers come down to it.
@@ -832,7 +880,10 @@ class _PictureCard extends StatelessWidget {
                   right: 0,
                   bottom: 0,
                   height: foot,
-                  child: Opacity(opacity: shown * 2 - 1, child: caption),
+                  child: Opacity(
+                    opacity: (shown * 2 - 1) * said,
+                    child: caption,
+                  ),
                 ),
             ],
           ),

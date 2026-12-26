@@ -19,6 +19,7 @@ import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/repo_provider.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -113,7 +114,10 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
     final extensions = storeFilterState.$1;
     final selectedCategory = storeFilterState.$2;
     final searchQuery = storeFilterState.$3;
-    final isLoading = ref.watch(repoProvider.select((s) => s.isLoading));
+    final waits = ref.watch(repoProvider.select((s) => s.awaitsExtensions));
+    final knowsRepositories = ref.watch(
+      repoProvider.select((s) => s.knowsRepositories),
+    );
     final error = ref.watch(repoProvider.select((s) => s.error));
     final busyIds = ref.watch(repoProvider.select((s) => s.busyIds));
     final hasRegistryUrl = ref.watch(
@@ -235,7 +239,11 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
             ),
             AppRefreshIndicator.sliver(),
 
-            if (!hasRegistryUrl)
+            // The form is for who has no repository, not for one whose saved
+            // ones are still being read.
+            if (!knowsRepositories)
+              const SliverToBoxAdapter()
+            else if (!hasRegistryUrl)
               SliverLayoutBuilder(
                 builder: (context, constraints) {
                   // The form gets its real width here: its height is measured
@@ -310,56 +318,69 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
                   ),
                 ),
 
-              if (isLoading && extensions.isEmpty)
-                SliverToBoxAdapter(child: _RepoListSkeleton(edge: edge))
-              else if (error != null && extensions.isEmpty)
-                SliverFillRemaining(child: _buildErrorState(error, colorScheme))
-              else if (filteredExtensions.isEmpty)
-                SliverFillRemaining(
-                  child: _buildEmptyState(
-                    hasFilters:
-                        searchQuery.isNotEmpty || selectedCategory != null,
-                    colorScheme: colorScheme,
-                  ),
-                )
-              else if (mornyeDesktop)
-                ...repoDesktopCatalogSlivers(
-                  context,
-                  extensions: filteredExtensions,
-                  edge: edge,
-                  busyIds: busyIds,
-                  showRepository: showRepository,
-                  showCategory: selectedCategory == null,
-                  categoryIcon: (category) =>
-                      mornyeIconFor(_getCategoryIcon(category)),
-                  onInstall: installExtension,
-                  onUpdate: updateExtension,
-                  onOpen: _showExtensionDetails,
-                )
-              else ...[
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
-                    child: RollingCountText(
-                      context.l10n.storeExtensionsCount(
-                        filteredExtensions.length,
+              LoadedSliverFadeIn(
+                key: const ValueKey('extensions'),
+                loading: waits,
+                sliver: waits
+                    ? SliverToBoxAdapter(child: _RepoListSkeleton(edge: edge))
+                    : error != null && extensions.isEmpty
+                    ? SliverFillRemaining(
+                        child: _buildErrorState(error, colorScheme),
+                      )
+                    : filteredExtensions.isEmpty
+                    ? SliverFillRemaining(
+                        child: _buildEmptyState(
+                          hasFilters:
+                              searchQuery.isNotEmpty ||
+                              selectedCategory != null,
+                          colorScheme: colorScheme,
+                        ),
+                      )
+                    : SliverMainAxisGroup(
+                        slivers: [
+                          if (mornyeDesktop)
+                            ...repoDesktopCatalogSlivers(
+                              context,
+                              extensions: filteredExtensions,
+                              edge: edge,
+                              busyIds: busyIds,
+                              showRepository: showRepository,
+                              showCategory: selectedCategory == null,
+                              categoryIcon: (category) =>
+                                  mornyeIconFor(_getCategoryIcon(category)),
+                              onInstall: installExtension,
+                              onUpdate: updateExtension,
+                              onOpen: _showExtensionDetails,
+                            )
+                          else ...[
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
+                                child: RollingCountText(
+                                  context.l10n.storeExtensionsCount(
+                                    filteredExtensions.length,
+                                  ),
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ),
+                            ),
+                            _extensionList(
+                              context,
+                              filteredExtensions,
+                              edge: edge,
+                              busyIds: busyIds,
+                              showRepository: showRepository,
+                            ),
+                            const SliverToBoxAdapter(
+                              child: SizedBox(height: 16),
+                            ),
+                          ],
+                        ],
                       ),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-
-                _extensionList(
-                  context,
-                  filteredExtensions,
-                  edge: edge,
-                  busyIds: busyIds,
-                  showRepository: showRepository,
-                ),
-                const SliverToBoxAdapter(child: SizedBox(height: 16)),
-              ],
+              ),
             ],
             const NavBarSliverSpacer(),
           ],

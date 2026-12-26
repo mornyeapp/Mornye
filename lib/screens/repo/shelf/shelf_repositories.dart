@@ -7,6 +7,7 @@ import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/screens/repo/repositories_screen.dart'
     show confirmRemoveRepository, repoAddFailureMessage;
 import 'package:mornye/screens/repo/shelf/shelf_parts.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -28,21 +29,33 @@ class _Repositories extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final urls = ref.watch(repoProvider.select((state) => state.registryUrls));
+    final motion = AppMotion.surface(context);
+    final list = Padding(
+      padding: EdgeInsets.only(bottom: urls.isEmpty ? 0 : 14),
+      child: ShelfGroup(
+        children: [
+          for (final url in urls)
+            _Repository(key: ValueKey('repository-$url'), url: url),
+        ],
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (urls.isNotEmpty) ...[
-            ShelfGroup(
-              children: [
-                for (final url in urls)
-                  _Repository(key: ValueKey('repository-$url'), url: url),
-              ],
+          // The sheet closes the gap of a removed one. A size cannot take a
+          // duration of zero.
+          if (motion.duration == Duration.zero)
+            list
+          else
+            AnimatedSize(
+              duration: motion.duration,
+              curve: motion.curve,
+              alignment: Alignment.topCenter,
+              child: list,
             ),
-            const SizedBox(height: 14),
-          ],
           RepositoryField(onAdded: () => Navigator.of(context).pop()),
         ],
       ),

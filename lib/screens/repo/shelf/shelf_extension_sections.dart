@@ -352,6 +352,26 @@ class _Section extends StatelessWidget {
   );
 }
 
+/// Takes the height of [child] on the surface spring when it changes.
+class _Growing extends StatelessWidget {
+  const _Growing({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.surface(context);
+    // It cannot take a duration of zero.
+    if (motion.duration == Duration.zero) return child;
+    return AnimatedSize(
+      duration: motion.duration,
+      curve: motion.curve,
+      alignment: Alignment.topCenter,
+      child: child,
+    );
+  }
+}
+
 /// One line of a group: a picture, words, and what ends it.
 class _Row extends StatelessWidget {
   const _Row({
@@ -459,21 +479,24 @@ class _Brings extends ConsumerWidget {
     final many = abilities.length > 1;
     return _Section(
       title: context.l10n.shelfWhatItBrings,
-      child: ValueListenableBuilder(
-        valueListenable: motion.shown,
-        builder: (context, shown, _) => ShelfGroup(
-          selected: many && motion.picture.only == item.key
-              ? abilities.indexOf(shown ?? abilities.first)
-              : null,
-          children: [
-            for (final ability in abilities)
-              _Row(
-                leading: Icon(ability.icon, size: 22, color: scheme.primary),
-                title: ability.brought(context.l10n, downloads: downloads),
-                selected: many ? ability == shown : null,
-                onTap: many ? () => page._choose(item, ability) : null,
-              ),
-          ],
+      // The installed copy can bring more than its offer said.
+      child: _Growing(
+        child: ValueListenableBuilder(
+          valueListenable: motion.shown,
+          builder: (context, shown, _) => ShelfGroup(
+            selected: many && motion.picture.only == item.key
+                ? abilities.indexOf(shown ?? abilities.first)
+                : null,
+            children: [
+              for (final ability in abilities)
+                _Row(
+                  leading: Icon(ability.icon, size: 22, color: scheme.primary),
+                  title: ability.brought(context.l10n, downloads: downloads),
+                  selected: many ? ability == shown : null,
+                  onTap: many ? () => page._choose(item, ability) : null,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -505,7 +528,13 @@ class _Songs extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final songs = ref.watch(_songsFromProvider(copy.id)).value;
-    if (songs == null || songs.count == 0) return const SizedBox.shrink();
+    // The history answers after the page has opened.
+    return SettingsRevealSlot(
+      child: songs == null || songs.count == 0 ? null : _row(context, songs),
+    );
+  }
+
+  Widget _row(BuildContext context, ({int count, List<String> covers}) songs) {
     final theme = Theme.of(context);
     final ground = settingsGroupColor(context);
     return Padding(
@@ -674,46 +703,49 @@ class _Connection extends ConsumerWidget {
     ];
     return _Section(
       title: l10n.shelfConnection,
-      child: ShelfGroup(
-        children: [
-          if (copy.hasServiceHealth)
-            _Row(
-              key: const ValueKey('connection'),
-              tall: true,
-              leading: asking && !item.off
-                  ? AppLoadingIndicator(size: 24, color: scheme.primary)
-                  : _Pulse(
-                      color: item.off
-                          ? scheme.outline
-                          : wrong
-                          ? scheme.error
-                          : scheme.primary,
-                      beats: !item.off && status == 'online',
-                    ),
-              title: title,
-              color: wrong ? scheme.error : null,
-              subtitle: item.off
-                  ? null
-                  : status == 'online' && answered.isNotEmpty
-                  ? l10n.shelfAnswersIn(answered.reduce(math.max))
-                  : checked,
-              trailing: item.off
-                  ? null
-                  : ShelfButton(
-                      label: l10n.shelfCheck,
-                      height: 38,
-                      color: scheme.secondaryContainer,
-                      ink: scheme.onSecondaryContainer,
-                      onPressed: asking ? null : ask,
-                    ),
-            ),
-          if (!item.off && health != null && health.checks.length > 1)
-            ...extensionCheckRows(health),
-          if (addresses.length > 3) _Reach(addresses: addresses),
-          for (final permission in copy.permissions)
-            if (addresses.length <= 3 || !_isAddress(permission))
-              _permission(context, permission),
-        ],
+      // Each check has a row, once the service was asked.
+      child: _Growing(
+        child: ShelfGroup(
+          children: [
+            if (copy.hasServiceHealth)
+              _Row(
+                key: const ValueKey('connection'),
+                tall: true,
+                leading: asking && !item.off
+                    ? AppLoadingIndicator(size: 24, color: scheme.primary)
+                    : _Pulse(
+                        color: item.off
+                            ? scheme.outline
+                            : wrong
+                            ? scheme.error
+                            : scheme.primary,
+                        beats: !item.off && status == 'online',
+                      ),
+                title: title,
+                color: wrong ? scheme.error : null,
+                subtitle: item.off
+                    ? null
+                    : status == 'online' && answered.isNotEmpty
+                    ? l10n.shelfAnswersIn(answered.reduce(math.max))
+                    : checked,
+                trailing: item.off
+                    ? null
+                    : ShelfButton(
+                        label: l10n.shelfCheck,
+                        height: 38,
+                        color: scheme.secondaryContainer,
+                        ink: scheme.onSecondaryContainer,
+                        onPressed: asking ? null : ask,
+                      ),
+              ),
+            if (!item.off && health != null && health.checks.length > 1)
+              ...extensionCheckRows(health),
+            if (addresses.length > 3) _Reach(addresses: addresses),
+            for (final permission in copy.permissions)
+              if (addresses.length <= 3 || !_isAddress(permission))
+                _permission(context, permission),
+          ],
+        ),
       ),
     );
   }

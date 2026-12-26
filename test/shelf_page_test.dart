@@ -7,15 +7,18 @@ import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/screens/repo/extension_details_screen.dart';
 import 'package:mornye/screens/repo/shelf/shelf_ability.dart';
 import 'package:mornye/screens/repo/shelf/shelf_extension_page.dart';
+import 'package:mornye/screens/repo/shelf/shelf_list.dart';
 import 'package:mornye/screens/repo/shelf/shelf_motion.dart';
 import 'package:mornye/screens/repo/shelf/shelf_page.dart';
 import 'package:mornye/screens/repo/shelf/shelf_parts.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/screens/settings/extension_detail_page.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/connected_tabs.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/extension_row.dart';
 
+import 'support/pump_frames.dart';
 import 'support/shelf_fixture.dart';
 import 'support/tooltip_finder.dart';
 
@@ -54,6 +57,110 @@ void main() {
     expect(find.text('Off'), findsOneWidget);
     expect(find.text('Needs app version 99.0.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('no form for a repository while the saved ones are read '
+        '($mornye)', (tester) async {
+      final (repo, _) = await pumpShelf(
+        tester,
+        const RepoTab(),
+        mornye: mornye,
+        repo: const RepoState(),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Add Repository'), findsNothing);
+      repo.put(const RepoState(isInitialized: true));
+      await tester.pumpAndSettle();
+      expect(find.text('Add Repository'), findsWidgets);
+    });
+  }
+
+  testWidgets('the first extensions come over their placeholders, and the tabs '
+      'grow in', (tester) async {
+    const loading = RepoState(registryUrls: [shelfRegistry], isLoading: true);
+    final (repo, _) = await pumpShelf(
+      tester,
+      const RepoTab(),
+      size: shelfTablet,
+      still: false,
+      copies: const [],
+      repo: loading,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    repo.put(
+      RepoState(
+        isInitialized: true,
+        registryUrls: const [shelfRegistry],
+        extensions: shelfOffers,
+      ),
+    );
+    double tabs() => tester
+        .getSize(
+          find
+              .ancestor(
+                of: find.byType(ConnectedTabs<(ExtensionAbility?,)>),
+                matching: find.byType(ClipRect),
+              )
+              .first,
+        )
+        .height;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(find.byType(ShelfListSkeleton), findsOneWidget);
+    expect(find.text('Harbour'), findsOneWidget);
+    final early = tabs();
+    await pumpFrames(tester);
+    expect(find.byType(ShelfListSkeleton), findsNothing);
+    expect(early, lessThan(tabs()));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('what an installed extension has leaves without a jump', (
+    tester,
+  ) async {
+    final (_, installed) = await pumpShelf(
+      tester,
+      const ExtensionDetailPage(extensionId: 'north-songs'),
+      size: const Size(412, 2400),
+      still: false,
+    );
+    await tester.pump(const Duration(seconds: 2));
+    double details() => tester.getTopLeft(find.text('Details')).dy;
+    final before = details();
+    await installed.removeExtension('north-songs');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('Connection'), findsOneWidget);
+    expect(details(), greaterThan(before - 80));
+    await pumpFrames(tester, 40);
+    expect(find.text('Connection'), findsNothing);
+    expect(details(), lessThan(before - 200));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('options keep their room, unseen, until their values are read', (
+    tester,
+  ) async {
+    await pumpShelf(
+      tester,
+      const ExtensionDetailPage(extensionId: 'north-songs'),
+      size: const Size(412, 2400),
+    );
+    double details() => tester.getTopLeft(find.text('Details')).dy;
+    double shown() => tester
+        .widget<AnimatedOpacity>(
+          _within(
+            find.byType(ExtensionOptions),
+            find.byType(AnimatedOpacity),
+          ).first,
+        )
+        .opacity;
+    expect(shown(), 0);
+    final before = details();
+    await tester.pumpAndSettle();
+    expect(shown(), 1);
+    expect(details(), before);
   });
 
   testWidgets('a tab leaves only what brings it, and the picture shows it', (
@@ -527,6 +634,24 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('what ends a caption fades away, also without a key', (
+    tester,
+  ) async {
+    Widget caption(Widget? trailing) => ProviderScope(
+      child: MaterialApp(
+        home: Scaffold(
+          body: ShelfCaption(line: 'Line', trailing: trailing),
+        ),
+      ),
+    );
+    await tester.pumpWidget(caption(const Text('End')));
+    await tester.pumpWidget(caption(null));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('End'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('End'), findsNothing);
+  });
 
   testWidgets('Mornye keeps the store it had', (tester) async {
     await pumpShelf(tester, const RepoTab(), mornye: true);
