@@ -15,7 +15,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
-import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
@@ -52,8 +51,7 @@ void downloadSingleTrack(
       context,
       trackName: track.name,
       artistName: track.artistName,
-      // The picker loads its cover over http only.
-      coverUrl: normalizeRemoteHttpUrl(track.coverUrl),
+      coverUrl: track.coverUrl,
       recommendedService: recommendedService,
       onSelect: (quality, service) {
         container
@@ -296,6 +294,7 @@ Future<void> queueTracksSkippingDownloaded(
       context,
       trackName: context.l10n.tracksCount(tracksToQueue.length),
       artistName: artistNameForPicker,
+      covers: tracksToQueue.map((track) => track.coverUrl),
       recommendedService: recommendedService,
       onSelect: (quality, service) {
         ref

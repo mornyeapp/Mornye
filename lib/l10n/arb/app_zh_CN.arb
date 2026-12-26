@@ -17807,5 +17807,10 @@
   "shelfAdd": "添加",
   "shelfRepoNote": "扩展来自仓库。粘贴你信任的仓库地址，它提供的一切都会出现在这里。",
   "shelfOpen": "打开",
-  "shelfNobodyBrings": "你的仓库里还没有这类扩展"
+  "shelfNobodyBrings": "你的仓库里还没有这类扩展",
+  "downloadFromAddFirst": "添加扩展后即可下载",
+  "downloadFromSilent": "{name} 没有响应",
+  "downloadFromNamed": "从 {name} 下载",
+  "downloadFromAdd": "添加扩展",
+  "downloadFromAll": "所有扩展"
 }

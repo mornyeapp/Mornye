@@ -11137,5 +11137,10 @@
   "shelfAdd": "Adicionar",
   "shelfRepoNote": "As extensões vêm de repositórios. Cole o endereço de um em que confie e tudo o que oferece aparece aqui.",
   "shelfOpen": "Abrir",
-  "shelfNobodyBrings": "Os seus repositórios ainda não têm nada para isto"
+  "shelfNobodyBrings": "Os seus repositórios ainda não têm nada para isto",
+  "downloadFromAddFirst": "Adicione uma extensão para transferir",
+  "downloadFromSilent": "{name} não responde",
+  "downloadFromNamed": "Transferir de {name}",
+  "downloadFromAdd": "Adicionar uma extensão",
+  "downloadFromAll": "Todas as extensões"
 }

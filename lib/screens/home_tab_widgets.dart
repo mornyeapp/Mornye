@@ -841,6 +841,11 @@ class _TrackItemWithStatus extends ConsumerWidget {
   }) async {
     if (isQueued) return;
 
+    void download({required bool another}) => LiftedCover.opening(
+      context,
+      () => onDownload(forceQualityPicker: another),
+    );
+
     final settings = ref.read(settingsProvider);
     final allowExistingDownload =
         settings.allowQualityVariants || !settings.deduplicateDownloads;
@@ -880,8 +885,8 @@ class _TrackItemWithStatus extends ConsumerWidget {
       }
     }
 
-    onDownload(
-      forceQualityPicker:
+    download(
+      another:
           settings.allowQualityVariants && (isInHistory || isInLocalLibrary),
     );
   }

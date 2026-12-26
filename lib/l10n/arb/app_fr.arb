@@ -11211,5 +11211,10 @@
   "shelfAdd": "Ajouter",
   "shelfRepoNote": "Les extensions viennent de dépôts. Collez l’adresse d’un dépôt de confiance, et tout ce qu’il propose apparaît ici.",
   "shelfOpen": "Ouvrir",
-  "shelfNobodyBrings": "Vos dépôts n’ont encore rien pour cela"
+  "shelfNobodyBrings": "Vos dépôts n’ont encore rien pour cela",
+  "downloadFromAddFirst": "Ajoutez une extension pour télécharger",
+  "downloadFromSilent": "{name} ne répond pas",
+  "downloadFromNamed": "Télécharger depuis {name}",
+  "downloadFromAdd": "Ajouter une extension",
+  "downloadFromAll": "Toutes les extensions"
 }

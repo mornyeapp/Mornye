@@ -11070,5 +11070,10 @@
   "shelfAdd": "追加",
   "shelfRepoNote": "拡張はリポジトリから届きます。信頼できるリポジトリのアドレスを貼り付けると、その中身がここに並びます。",
   "shelfOpen": "開く",
-  "shelfNobodyBrings": "リポジトリにはまだありません"
+  "shelfNobodyBrings": "リポジトリにはまだありません",
+  "downloadFromAddFirst": "ダウンロードするには拡張を追加してください",
+  "downloadFromSilent": "{name} が応答しません",
+  "downloadFromNamed": "{name} からダウンロード",
+  "downloadFromAdd": "拡張を追加",
+  "downloadFromAll": "すべての拡張"
 }

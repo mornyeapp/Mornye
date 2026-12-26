@@ -19,6 +19,7 @@ import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
@@ -493,7 +494,7 @@ class _SuggestionRow extends ConsumerWidget {
           ),
         ],
       ),
-      onTap: onDownload,
+      onTap: () => LiftedCover.opening(context, onDownload),
       onLongPress: () => TrackCollectionQuickActions.showTrackOptionsSheet(
         context,
         ref,

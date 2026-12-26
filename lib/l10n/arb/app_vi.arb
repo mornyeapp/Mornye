@@ -11381,5 +11381,10 @@
   "shelfAdd": "Thêm",
   "shelfRepoNote": "Tiện ích đến từ các kho. Dán địa chỉ kho bạn tin tưởng, mọi thứ trong đó sẽ hiện ở đây.",
   "shelfOpen": "Mở",
-  "shelfNobodyBrings": "Kho của bạn chưa có gì cho mục này"
+  "shelfNobodyBrings": "Kho của bạn chưa có gì cho mục này",
+  "downloadFromAddFirst": "Thêm một tiện ích để tải xuống",
+  "downloadFromSilent": "{name} không phản hồi",
+  "downloadFromNamed": "Tải xuống từ {name}",
+  "downloadFromAdd": "Thêm tiện ích",
+  "downloadFromAll": "Tất cả tiện ích"
 }

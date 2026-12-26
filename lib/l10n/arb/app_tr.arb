@@ -11376,5 +11376,10 @@
   "shelfAdd": "Ekle",
   "shelfRepoNote": "Eklentiler depolardan gelir. Güvendiğin bir deponun adresini yapıştır, sunduğu her şey burada görünür.",
   "shelfOpen": "Aç",
-  "shelfNobodyBrings": "Depolarında bunun için henüz bir şey yok"
+  "shelfNobodyBrings": "Depolarında bunun için henüz bir şey yok",
+  "downloadFromAddFirst": "İndirmek için bir eklenti ekle",
+  "downloadFromSilent": "{name} yanıt vermiyor",
+  "downloadFromNamed": "{name} üzerinden indir",
+  "downloadFromAdd": "Eklenti ekle",
+  "downloadFromAll": "Tüm eklentiler"
 }

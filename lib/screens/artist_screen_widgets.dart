@@ -1173,6 +1173,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
             child: InkWell(
               onTap: () => _handlePopularTrackTap(
                 track,
+                row: context,
                 isQueued: isQueued,
                 isInHistory: isInHistory,
                 isInLocalLibrary: isInLocalLibrary,
@@ -1373,15 +1374,18 @@ extension _ArtistScreenSections on _ArtistScreenState {
 
   void _handlePopularTrackTap(
     Track track, {
+    required BuildContext row,
     required bool isQueued,
     required bool isInHistory,
     required bool isInLocalLibrary,
   }) async {
     if (isQueued) return;
 
+    void download() => LiftedCover.opening(row, () => _downloadTrack(track));
+
     final settings = ref.read(settingsProvider);
     if (settings.allowQualityVariants && (isInHistory || isInLocalLibrary)) {
-      _downloadTrack(track);
+      download();
       return;
     }
 
@@ -1390,7 +1394,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
       return;
     }
 
-    _downloadTrack(track);
+    download();
   }
 
   void _downloadTrack(Track track) {
@@ -1407,6 +1411,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
     if (settings.askQualityBeforeDownload || settings.allowQualityVariants) {
       DownloadServicePicker.show(
         context,
+        trackName: track.name,
+        artistName: track.artistName,
+        coverUrl: track.coverUrl,
         recommendedService: _recommendedDownloadService(),
         onSelect: (quality, service) {
           if (!mounted) return;

@@ -13617,5 +13617,10 @@
   "shelfAdd": "Tambah",
   "shelfRepoNote": "Ekstensi datang dari repositori. Tempelkan alamat repositori yang kamu percaya, lalu semua isinya muncul di sini.",
   "shelfOpen": "Buka",
-  "shelfNobodyBrings": "Repositorimu belum punya apa pun untuk ini"
+  "shelfNobodyBrings": "Repositorimu belum punya apa pun untuk ini",
+  "downloadFromAddFirst": "Tambahkan ekstensi untuk mengunduh",
+  "downloadFromSilent": "{name} tidak menjawab",
+  "downloadFromNamed": "Unduh dari {name}",
+  "downloadFromAdd": "Tambahkan ekstensi",
+  "downloadFromAll": "Semua ekstensi"
 }

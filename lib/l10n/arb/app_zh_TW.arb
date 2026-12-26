@@ -11360,5 +11360,10 @@
   "shelfAdd": "新增",
   "shelfRepoNote": "擴充套件來自儲存庫。貼上你信任的儲存庫位址，它提供的一切都會出現在這裡。",
   "shelfOpen": "開啟",
-  "shelfNobodyBrings": "你的儲存庫還沒有這類擴充套件"
+  "shelfNobodyBrings": "你的儲存庫還沒有這類擴充套件",
+  "downloadFromAddFirst": "新增擴充套件後即可下載",
+  "downloadFromSilent": "{name} 沒有回應",
+  "downloadFromNamed": "從 {name} 下載",
+  "downloadFromAdd": "新增擴充套件",
+  "downloadFromAll": "所有擴充套件"
 }

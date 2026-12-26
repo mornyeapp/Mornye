@@ -466,6 +466,13 @@ extension _QueueTabSelectionActions on _QueueTabState {
         context,
         trackName: context.l10n.tracksCount(totalTracks),
         artistName: context.l10n.playlistsCount(selectedPlaylists.length),
+        // One of each playlist before a second one of the first.
+        covers: [
+          for (final playlist in selectedPlaylists)
+            playlist.tracks.firstOrNull?.track.coverUrl,
+          for (final playlist in selectedPlaylists)
+            for (final entry in playlist.tracks.take(20)) entry.track.coverUrl,
+        ],
         onSelect: (quality, service) {
           if (!enqueueAll(qualityOverride: quality, service: service)) return;
           if (!mounted) return;

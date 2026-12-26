@@ -11116,5 +11116,10 @@
   "shelfAdd": "Hinzufügen",
   "shelfRepoNote": "Erweiterungen kommen aus Repositorys. Füge die Adresse von einem ein, dem du vertraust, und alles daraus erscheint hier.",
   "shelfOpen": "Öffnen",
-  "shelfNobodyBrings": "Deine Repositorys haben dafür noch nichts"
+  "shelfNobodyBrings": "Deine Repositorys haben dafür noch nichts",
+  "downloadFromAddFirst": "Füge zum Herunterladen eine Erweiterung hinzu",
+  "downloadFromSilent": "{name} antwortet nicht",
+  "downloadFromNamed": "Herunterladen von {name}",
+  "downloadFromAdd": "Erweiterung hinzufügen",
+  "downloadFromAll": "Alle Erweiterungen"
 }

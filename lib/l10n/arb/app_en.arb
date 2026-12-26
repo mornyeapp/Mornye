@@ -20576,5 +20576,35 @@
   "shelfNobodyBrings": "Your repositories have nothing for this yet",
   "@shelfNobodyBrings": {
     "description": "A tab of the Extensions page without extensions"
+  },
+  "downloadFromAddFirst": "Add an extension to download",
+  "@downloadFromAddFirst": {
+    "description": "Third line of the sheet that asks for the quality of a download, while no extension can download"
+  },
+  "downloadFromSilent": "{name} is not answering",
+  "@downloadFromSilent": {
+    "description": "Third line of that sheet when the chosen extension's service is offline",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadFromNamed": "Download from {name}",
+  "@downloadFromNamed": {
+    "description": "Third line of that sheet: the extension the song comes from",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadFromAdd": "Add an extension",
+  "@downloadFromAdd": {
+    "description": "The only row of that sheet while no repository offers an extension; opens the Extensions page"
+  },
+  "downloadFromAll": "All extensions",
+  "@downloadFromAll": {
+    "description": "Last row of that sheet below the extensions that can be added; opens the Extensions page"
   }
 }

@@ -11369,5 +11369,10 @@
   "shelfAdd": "Aggiungi",
   "shelfRepoNote": "Le estensioni arrivano dai repository. Incolla l’indirizzo di uno di cui ti fidi e tutto ciò che offre comparirà qui.",
   "shelfOpen": "Apri",
-  "shelfNobodyBrings": "I tuoi repository non hanno ancora niente per questo"
+  "shelfNobodyBrings": "I tuoi repository non hanno ancora niente per questo",
+  "downloadFromAddFirst": "Aggiungi un'estensione per scaricare",
+  "downloadFromSilent": "{name} non risponde",
+  "downloadFromNamed": "Scarica da {name}",
+  "downloadFromAdd": "Aggiungi un'estensione",
+  "downloadFromAll": "Tutte le estensioni"
 }

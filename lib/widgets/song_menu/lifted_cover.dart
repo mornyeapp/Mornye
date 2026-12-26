@@ -9,6 +9,9 @@ import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/soft_cover.dart' show RenderSoftClip;
 
+/// Where a cover is on the screen, and its corner as a share of its width.
+typedef CoverPlace = ({Rect rect, double corner});
+
 /// The cover of the row a menu was opened on, lifted off it: the row leaves
 /// its place empty while the menu shows the same picture.
 class LiftedCover {
@@ -20,8 +23,16 @@ class LiftedCover {
   /// The picture as the row drew it, on hand at once.
   final ui.Image image;
   final double _corner;
-  Animation<double>? _opacity;
   bool _away = false;
+
+  /// A menu closes while the sheet it opened comes up, and both may have
+  /// lifted the same picture. The last one to put it back shows it again.
+  static final _holds = Expando<_Hold>();
+
+  /// See [opening].
+  static ({BuildContext row, CoverPlace? at, VoidCallback? letGo})? _opens;
+  CoverPlace? _at;
+  VoidCallback? _letGo;
 
   /// Smaller pictures in a row are badges and icons.
   static const _smallest = 28.0;
@@ -79,6 +90,32 @@ class LiftedCover {
     return found;
   }
 
+  /// Runs [open] for the row [row] is in, so that a sheet it opens finds the
+  /// cover with [ofRow] although only the page is at hand there. A menu that
+  /// closes passes where it shows the cover, [at], and how it lets go of it.
+  static void opening(
+    BuildContext row,
+    VoidCallback open, {
+    CoverPlace? at,
+    VoidCallback? letGo,
+  }) {
+    _opens = (row: row, at: at, letGo: letGo);
+    try {
+      open();
+    } finally {
+      _opens = null;
+    }
+  }
+
+  /// The cover nearest to [context], or that of the row it opens for.
+  static LiftedCover? ofRow(BuildContext context) {
+    final opens = _opens;
+    final cover = near(context) ?? (opens == null ? null : near(opens.row));
+    return cover
+      ?.._at = opens?.at
+      .._letGo = opens?.letGo;
+  }
+
   /// A list or a page holds other rows, whose covers are not this one's.
   static bool _isRow(Element element, double tallest) {
     if (element.widget is Scaffold || element.widget is Scrollable) {
@@ -92,9 +129,11 @@ class LiftedCover {
 
   bool get attached => _box.attached && _box.hasSize;
 
-  /// Where the row draws it on the screen, null once the row is gone.
+  /// Where the row draws it on the screen, null once the row is gone. Until
+  /// it has [landed] it may still be where a menu had it.
   Rect? get rect {
     if (!attached) return null;
+    if (_at case final at?) return at.rect;
     return MatrixUtils.transformRect(
       _box.getTransformTo(null),
       Offset.zero & _box.size,
@@ -103,24 +142,35 @@ class LiftedCover {
 
   /// Its corner as a share of its width.
   double get corner =>
-      _box.hasSize && _box.size.width > 0 ? _corner / _box.size.width : 0;
+      _at?.corner ??
+      (_box.hasSize && _box.size.width > 0 ? _corner / _box.size.width : 0);
 
   void takeAway() {
     if (_away || !_source.attached) return;
     _away = true;
-    _opacity = _source.opacity;
+    final hold = _holds[_source] ??= _Hold(_source.opacity);
     // A change of the animation itself does not repaint the picture.
-    _source
-      ..opacity = kAlwaysDismissedAnimation
-      ..markNeedsPaint();
+    if (hold.count++ == 0) {
+      _source
+        ..opacity = kAlwaysDismissedAnimation
+        ..markNeedsPaint();
+    }
+    _letGo?.call();
+    _letGo = null;
   }
+
+  /// From here on it goes home to its row.
+  void landed() => _at = null;
 
   void putBack() {
     if (!_away) return;
     _away = false;
+    final hold = _holds[_source];
+    if (hold == null || --hold.count > 0) return;
+    _holds[_source] = null;
     if (!_source.attached) return;
     _source
-      ..opacity = _opacity
+      ..opacity = hold.opacity
       ..markNeedsPaint();
   }
 
@@ -128,6 +178,14 @@ class LiftedCover {
     putBack();
     image.dispose();
   }
+}
+
+/// How a row drew its picture before the first of [count] menus lifted it.
+class _Hold {
+  _Hold(this.opacity);
+
+  final Animation<double>? opacity;
+  int count = 0;
 }
 
 /// Shows [child] in its place in the menu's header and, while [flight] is

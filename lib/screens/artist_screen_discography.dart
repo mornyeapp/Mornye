@@ -146,8 +146,17 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
   ) async {
     final settings = ref.read(settingsProvider);
     if (settings.askQualityBeforeDownload || settings.allowQualityVariants) {
+      final songs = albums.fold(0, (sum, album) => sum + album.totalTracks);
+      final single = albums.length == 1;
       DownloadServicePicker.show(
         context,
+        trackName: single ? albums.first.name : widget.artistName,
+        artistName: single
+            ? widget.artistName
+            : songs == 0
+            ? null
+            : context.l10n.discographyDownloadAllSubtitle(songs, albums.length),
+        covers: albums.map((album) => album.coverUrl),
         recommendedService: _recommendedDownloadService(),
         onSelect: (quality, service) {
           _fetchAndQueueAlbums(albums, service, quality);

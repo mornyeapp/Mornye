@@ -11335,5 +11335,10 @@
   "shelfAdd": "Добавить",
   "shelfRepoNote": "Расширения приходят из репозиториев. Вставьте адрес того, которому доверяете, и всё, что в нём есть, появится здесь.",
   "shelfOpen": "Открыть",
-  "shelfNobodyBrings": "В ваших репозиториях для этого пока ничего нет"
+  "shelfNobodyBrings": "В ваших репозиториях для этого пока ничего нет",
+  "downloadFromAddFirst": "Чтобы скачать, добавьте расширение",
+  "downloadFromSilent": "{name} не отвечает",
+  "downloadFromNamed": "Скачать из {name}",
+  "downloadFromAdd": "Добавить расширение",
+  "downloadFromAll": "Все расширения"
 }

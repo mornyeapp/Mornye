@@ -164,7 +164,18 @@ Future<bool> showSongMenu(
       : await _showBeside(context, session, at: at, aboveEnd: aboveEnd);
   final chosen = session.pages.close(result);
   if (chosen is! _Chosen) return session.changed;
-  chosen.run();
+  // The menu has only begun to close, so its cover can go on from there.
+  if (context.mounted) {
+    final place = session.letGo == null ? null : session.headerCover;
+    LiftedCover.opening(
+      row ?? from ?? context,
+      chosen.run,
+      at: place == null ? null : (rect: place, corner: _HeaderSize.corner),
+      letGo: () => session.letGo?.call(),
+    );
+  } else {
+    chosen.run();
+  }
   return true;
 }
 
@@ -181,8 +192,12 @@ class _Session {
   /// Set by a row that ran with the sheet still open.
   bool changed = false;
 
-  /// The cover went on to the mini player, so the header lets go of it.
+  /// The cover went on to the mini player or to the sheet a row opened, so
+  /// the header lets go of it.
   final hopped = ValueNotifier(false);
+
+  /// Gives the cover away while it flies home. Null without one.
+  VoidCallback? letGo;
   final headerKey = GlobalKey();
   late final pages = SheetPagesController(
     (_) => _MenuPage(session: this),
@@ -303,6 +318,7 @@ mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
     _started = true;
     if (subject == null || !_session.pictures(subject)) return;
     final cover = _session.cover;
+    if (cover != null) _session.letGo = _giveCover;
     if (cover == null && subject.arts.length < 2 && layout.play == null) return;
     if (MediaQuery.disableAnimationsOf(context)) return;
     if (_enabled) _flight.value = 0;
@@ -325,6 +341,13 @@ mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
         ),
       );
     });
+  }
+
+  void _giveCover() {
+    if (!mounted) return;
+    _session.hopped.value = true;
+    _flight.value = 1;
+    _session.cover?.putBack();
   }
 
   // As the menu leaves, the cover goes home, unless it went on.
@@ -351,6 +374,7 @@ mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
   void dispose() {
     _route?.animation?.removeStatusListener(_routeChanged);
     _flight.dispose();
+    _session.letGo = null;
     _session.cover?.dispose();
     _session.hopped.dispose();
     _session.pages.dispose();

@@ -164,6 +164,7 @@ Future<void> redownloadMissingSongs(
   DownloadServicePicker.show(
     context,
     trackName: l10n.tracksCount(found.tracks.length),
+    covers: found.tracks.map((track) => track.coverUrl),
     onSelect: (quality, service) => queueMatches(service, quality),
   );
 }

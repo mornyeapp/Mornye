@@ -16,6 +16,7 @@ import 'package:mornye/widgets/collection_hero/song_columns.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/preview_button.dart';
+import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 
 /// Track row shared by the album and playlist screens. Tap offers another
@@ -193,9 +194,14 @@ class TrackListTile extends ConsumerWidget {
   }) async {
     if (isQueued) return;
 
+    void download({bool another = false}) => LiftedCover.opening(
+      context,
+      () => onDownload(forceQualityPicker: another),
+    );
+
     final settings = ref.read(settingsProvider);
     if (settings.allowQualityVariants && hasLocalPlaybackCandidate) {
-      onDownload(forceQualityPicker: true);
+      download(another: true);
       return;
     }
 
@@ -210,7 +216,7 @@ class TrackListTile extends ConsumerWidget {
       return;
     }
 
-    onDownload();
+    download();
   }
 
   /// What a tap on the row does, for the desktop song table: offers another
