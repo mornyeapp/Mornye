@@ -38,6 +38,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
 import 'package:mornye/widgets/desktop/desktop_airplay_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -185,7 +186,17 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
   void _warmNext(String? cover) {
     _nextTimer?.cancel();
     if (cover == null) return;
-    _nextTimer = Timer(PlayerNextArtworkPrewarmer.settle, () => _warm(cover));
+    _nextTimer = Timer(PlayerNextArtworkPrewarmer.settle, () {
+      _warm(cover);
+      // The bar and the row that plays show it at this size.
+      final image = coverImageProvider(
+        cover,
+        cacheWidth: PlayerArtwork.miniCacheWidth,
+      );
+      if (image != null) {
+        unawaited(precacheImage(image, context, onError: (_, _) {}));
+      }
+    });
   }
 
   @override

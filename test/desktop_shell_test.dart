@@ -44,6 +44,7 @@ import 'package:mornye/widgets/app_icon_mark.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
 import 'package:mornye/widgets/desktop/desktop_airplay_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -68,6 +69,7 @@ import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
@@ -336,6 +338,7 @@ void main() {
     Widget? nowPlaying,
     bool? reducedMotion,
     double? interfaceSize,
+    String? nextCover,
     int downloads = 0,
     String? airPlayPlayerId,
     TextDirection? direction,
@@ -363,6 +366,8 @@ void main() {
           ),
           if (airPlayPlayerId != null)
             desktopAirPlayPlayerProvider.overrideWithValue(airPlayPlayerId),
+          if (nextCover != null)
+            nextQueueArtUriProvider.overrideWithValue(nextCover),
           if (downloads > 0)
             downloadQueueLookupProvider.overrideWithValue(
               DownloadQueueLookup.fromItems([
@@ -4637,6 +4642,21 @@ void main() {
       ),
     );
     expect(artwork.cacheWidth, PlayerArtwork.miniCacheWidth);
+  });
+
+  testWidgets('the player bar readies the cover of the next song', (
+    tester,
+  ) async {
+    const cover = 'file:///covers/next.png';
+    await pumpShell(tester, mornye: false, width: 1400, nextCover: cover);
+    final key = await coverImageProvider(
+      cover,
+      cacheWidth: PlayerArtwork.miniCacheWidth,
+    )!.obtainKey(ImageConfiguration.empty);
+    bool asked() => imageCache.statusForKey(key).tracked;
+    expect(asked(), isFalse);
+    await tester.pump(PlayerNextArtworkPrewarmer.settle);
+    expect(asked(), isTrue);
   });
 
   testWidgets('the lossless mark stays while the next song is read', (
