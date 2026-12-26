@@ -17,6 +17,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
+import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_stand_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -184,6 +185,73 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 6));
         expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final album in [false, true]) {
+      testWidgets('${album ? 'an album' : 'a playlist'} that fails dissolves '
+          'over its loading page, and back (Mornye: $mornye)', (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        const backend = MethodChannel('com.zarz.mornye/backend');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        var answer = Completer<String>();
+        messenger.setMockMethodCallHandler(
+          backend,
+          (call) async =>
+              call.method == 'getProviderMetadata' ? answer.future : null,
+        );
+        addTearDown(() async {
+          await PlatformBridge.clearTrackCache();
+          messenger.setMockMethodCallHandler(backend, null);
+        });
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            ],
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.light)
+                  : AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: album
+                  ? const ExtensionAlbumScreen(
+                      extensionId: 'example-metadata',
+                      albumId: 'failing',
+                      albumName: 'Example Album',
+                    )
+                  : const ExtensionPlaylistScreen(
+                      extensionId: 'example-metadata',
+                      playlistId: 'failing',
+                      playlistName: 'Example List',
+                    ),
+            ),
+          ),
+        );
+        Future<void> dissolve() async {
+          for (var frame = 0; frame < 60; frame++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        }
+
+        final bones = find.byType(SkeletonBox);
+        expect(bones, findsWidgets);
+        answer.completeError(PlatformException(code: 'example'));
+        answer = Completer<String>();
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Retry'), findsOneWidget);
+        expect(bones, findsWidgets);
+        await dissolve();
+        expect(bones, findsNothing);
+        await tester.tap(find.text('Retry'));
+        await tester.pump();
+        expect(find.text('Retry'), findsOneWidget);
+        expect(bones, findsWidgets);
+        await dissolve();
+        expect(find.text('Retry'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
       });
     }
   }

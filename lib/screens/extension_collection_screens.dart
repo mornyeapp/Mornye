@@ -103,7 +103,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
   /// What could not open, in plain words, shown on a phone before any detail.
   final String? failedMessage;
 
-  const _LoadingOrErrorScaffold({
+  _LoadingOrErrorScaffold({
     required this.title,
     required this.isLoading,
     required this.error,
@@ -114,7 +114,8 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
     this.preview,
     this.playlist = false,
     this.failedMessage,
-  });
+    // The error dissolves over the loading page, as the loaded page does.
+  }) : super(key: ValueKey(isLoading));
 
   @override
   Widget build(BuildContext context) {
