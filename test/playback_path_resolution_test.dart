@@ -17,6 +17,7 @@ import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/track_file_resolver.dart';
 import 'package:path/path.dart' as p;
 
+import 'support/android_storage.dart';
 import 'support/fixed_settings.dart';
 
 class _Library extends Fake implements LibraryDatabase {
@@ -308,6 +309,41 @@ void main() {
       expect(result.missingHistoryIds, isEmpty);
     },
   );
+
+  for (final granted in [false, true]) {
+    test('playing a list ${granted ? 'with' : 'without'} media access removes '
+        'only downloads that are surely gone', () async {
+      setMediaAccess(granted: granted);
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => jsonEncode({
+          'content://music/gone': 'missing',
+          'content://music/revoked': 'unknown',
+        }),
+      );
+      final database = _HistoryDatabase()
+        ..paths.addAll({
+          '0': '/storage/emulated/0/Music/song.flac',
+          '1': '/storage/emulated/0/Android/data/app/files/song.flac',
+          '2': '/data/user/0/app/files/song.flac',
+          '3': 'content://music/gone',
+          '4': 'content://music/revoked',
+        });
+      final container = containerFor(database);
+      await IOOverrides.runWithIOOverrides(
+        () => container
+            .read(playbackProvider.notifier)
+            .resolveTrackFilePaths(tracks(5)),
+        AndroidStorage(),
+      );
+      final kept = [if (!granted) '0', '4'];
+      expect(database.paths.keys, kept);
+      expect(
+        container.read(downloadHistoryProvider).items.map((item) => item.id),
+        kept,
+      );
+    });
+  }
 
   test(
     'a playlist cover prefers the first song and skips an unused scan',

@@ -1,9 +1,11 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/services/network_storage_service.dart';
@@ -354,8 +356,9 @@ Future<Map<String, bool?>> fileExistenceByPath(List<String> paths) async {
 
 /// Whether a download's file is still on storage, for removing its History
 /// row: false only when storage that can be read no longer holds it, null when
-/// that cannot be told (a permission error, or a drive, card or share that is
-/// not there right now). CUE tracks are checked against the backing file.
+/// that cannot be told (a permission error, no media access, or a drive, card
+/// or share that is not there now). CUE tracks are checked against the
+/// backing file.
 Future<bool?> storedFileState(String? path) async {
   if (path == null || path.isEmpty) return null;
   // Offline network paths remain inconclusive, as in [fileExistenceByPath].
@@ -364,13 +367,40 @@ Future<bool?> storedFileState(String? path) async {
   if (isContentUri(realPath)) {
     // A computer cannot open a phone's content URI; see [fileExists].
     if (isDesktopPlatform) return false;
-    try {
-      return await PlatformBridge.safExists(realPath);
-    } catch (_) {
-      return null;
-    }
+    // The single check also says "gone" for a folder that lost its grant.
+    return (await safFileStates([realPath]))[realPath];
   }
   return _localFileState(realPath);
+}
+
+/// Android hides other apps' audio from an app without media access, so a
+/// file missing from shared storage then proves nothing. The app's own
+/// folder under `Android/data` stays readable either way.
+bool _inAndroidSharedStorage(String path) =>
+    defaultTargetPlatform == TargetPlatform.android &&
+    (path.startsWith('/storage/') || path.startsWith('/sdcard/')) &&
+    !path.contains('/Android/data/');
+
+Future<bool>? _sharedStorageCheck;
+
+/// Checks running side by side share one answer. A later one asks again, as
+/// the user can grant access at any time.
+Future<bool> _canReadAndroidSharedStorage() => _sharedStorageCheck ??=
+    _hasMediaAccess().whenComplete(() => _sharedStorageCheck = null);
+
+Future<bool> _hasMediaAccess() async {
+  for (final permission in [
+    Permission.audio,
+    Permission.storage,
+    Permission.manageExternalStorage,
+  ]) {
+    try {
+      if (await permission.isGranted) return true;
+    } catch (_) {
+      // An unanswered check is no grant.
+    }
+  }
+  return false;
 }
 
 Future<bool?> _localFileState(String path) async {
@@ -388,6 +418,10 @@ Future<bool?> _localFileState(String path) async {
     final code = error.osError?.errorCode;
     final absent = code == 2 || code == (Platform.isWindows ? 3 : 20);
     if (!absent) return null;
+    if (_inAndroidSharedStorage(path) &&
+        !await _canReadAndroidSharedStorage()) {
+      return null;
+    }
     return await _storageAvailableFor(path) ? false : null;
   } catch (_) {
     return null;

@@ -1,11 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/utils/file_access.dart';
 
+import 'support/android_storage.dart';
 import 'support/inspection_history.dart';
 
 DownloadHistoryItem _download(String id, String path) => DownloadHistoryItem(
@@ -143,6 +146,79 @@ void main() {
       expect(await storedFileState('network://share/Song.flac'), isNull);
       expect(await storedFileState(''), isNull);
     });
+  });
+
+  for (final granted in [false, true]) {
+    test('${granted ? 'with' : 'without'} media access, cleanup and a song '
+        'that does not open remove the same downloads', () async {
+      setMediaAccess(granted: granted);
+      final items = [
+        _download('shared', '/storage/emulated/0/Music/song.flac'),
+        _download(
+          'app',
+          '/storage/emulated/0/Android/data/app/files/song.flac',
+        ),
+        _download('private', '/data/user/0/app/files/song.flac'),
+      ];
+      final cleaned = InspectionHistory(items);
+      final opened = InspectionHistory(items);
+      await IOOverrides.runWithIOOverrides(() async {
+        expect(
+          (await fileExistenceByPath([items.first.filePath])).values.single,
+          granted ? isFalse : isNull,
+        );
+        await cleaned
+            .open()
+            .read(downloadHistoryProvider.notifier)
+            .cleanupOrphanedDownloads();
+        final notifier = opened.open().read(downloadHistoryProvider.notifier);
+        for (final item in items) {
+          expect(await notifier.settleMissingDownload(item), isNull);
+        }
+      }, AndroidStorage());
+      expect(cleaned.rows.keys, granted ? isEmpty : ['shared']);
+      expect(opened.rows.keys, cleaned.rows.keys);
+    });
+  }
+
+  test('a song in a picked folder is removed only when it is gone', () async {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final asked = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      asked.add(call.method);
+      return jsonEncode({
+        'content://music/gone': 'missing',
+        'content://music/revoked': 'unknown',
+      });
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final items = [
+      for (final id in ['gone', 'revoked'])
+        _download(id, 'content://music/$id').copyWith(storageMode: 'saf'),
+    ];
+    final db = InspectionHistory(items);
+    final notifier = db.open().read(downloadHistoryProvider.notifier);
+    for (final item in items) {
+      expect(await notifier.settleMissingDownload(item), isNull);
+    }
+    expect(db.rows.keys, ['revoked']);
+    expect(asked, ['safExistsBatch', 'safExistsBatch']);
+  });
+
+  test('a song that does not open is relinked to its converted copy', () async {
+    final root = await Directory.systemTemp.createTemp('settle_download_');
+    addTearDown(() => root.delete(recursive: true));
+    final copy = await File(p.join(root.path, 'song.mp3')).create();
+    final item = _download('song', p.join(root.path, 'song.flac'));
+    final db = InspectionHistory([item]);
+    final notifier = db.open().read(downloadHistoryProvider.notifier);
+    expect(await notifier.settleMissingDownload(item), copy.path);
+    expect(db.rows['song']!.filePath, copy.path);
+    // A row that is no longer there is left alone.
+    db.rows.clear();
+    expect(await notifier.settleMissingDownload(item), isNull);
   });
 
   test(

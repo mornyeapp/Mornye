@@ -942,6 +942,18 @@ class HistoryDatabase {
     offset: offset,
   );
 
+  /// The row of [id] with the columns of [getEntriesWithPathsPage].
+  Future<Map<String, dynamic>?> getEntryWithPath(String id) async {
+    final rows = await (await database).query(
+      'history',
+      columns: _inspectionColumns,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return rows.firstOrNull;
+  }
+
   /// Only update path keys for rows that still matched at write time.
   /// Keep both steps inside one transaction, including across batches.
   Future<Set<String>> applyInspectedEntries(

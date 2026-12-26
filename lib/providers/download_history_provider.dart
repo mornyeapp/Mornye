@@ -3,7 +3,6 @@ import 'dart:math';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/download_history.dart';
 import 'package:mornye/models/track.dart';
@@ -105,28 +104,6 @@ StartupOrphanDecision reconcileStartupOrphanSuspects({
     confirmedIds: currentMissing.intersection(previousSuspectIds),
     pendingIds: currentMissing.difference(previousSuspectIds),
   );
-}
-
-/// Android hides other apps' audio from an app without media access, so a
-/// file missing from shared storage then proves nothing. The app's own
-/// folder under `Android/data` stays readable either way.
-bool _inAndroidSharedStorage(String path) =>
-    (path.startsWith('/storage/') || path.startsWith('/sdcard/')) &&
-    !path.contains('/Android/data/');
-
-Future<bool> _canReadAndroidSharedStorage() async {
-  for (final permission in [
-    Permission.audio,
-    Permission.storage,
-    Permission.manageExternalStorage,
-  ]) {
-    try {
-      if (await permission.isGranted) return true;
-    } catch (_) {
-      // An unanswered check is no grant.
-    }
-  }
-  return false;
 }
 
 bool _differentAlbumEdition(
@@ -1107,11 +1084,6 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     }
 
     const checkChunkSize = 16;
-    final sharedStorageReadable =
-        !Platform.isAndroid ||
-        regularEntries.isEmpty ||
-        await _canReadAndroidSharedStorage();
-
     // CUE tracks and repeated downloads may share one physical file.
     final probes = <String, Future<bool?>>{};
     for (var i = 0; i < regularEntries.length; i += checkChunkSize) {
@@ -1123,14 +1095,11 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
           try {
             // Only a confirmed absence removes a row: an unplugged drive, an
             // unmounted share or a lost permission keeps the download.
-            var stored = await probes.putIfAbsent(
+            final stored = await probes.putIfAbsent(
               stripCueTrackSuffix(filePath),
               () => storedFileState(filePath),
             );
             if (stored == true) return null;
-            if (!sharedStorageReadable && _inAndroidSharedStorage(filePath)) {
-              stored = null;
-            }
 
             if ((Platform.isAndroid || inspection.recoverMovedFiles) &&
                 await inspection.findMoved(entry)) {
@@ -1371,6 +1340,34 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
       'Cleaned up ${committed.deleted} orphaned entries and repaired ${committed.repaired} paths',
     );
     return committed.deleted;
+  }
+
+  /// Settles the row of [item], whose file could not be opened, by the rule
+  /// of [cleanupOrphanedDownloads]: only a file that is surely gone removes
+  /// it. Returns the file's new place when it was found elsewhere.
+  Future<String?> settleMissingDownload(DownloadHistoryItem item) async {
+    try {
+      final entry = await _db.getEntryWithPath(item.id);
+      if (entry == null) return null;
+      final inspection = _HistoryInspection();
+      if (entry['storage_mode'] == 'saf') {
+        // The cleanup searches the whole folder by name, too slow for a tap.
+        final stored = await storedFileState(entry['file_path'] as String?);
+        if (!await inspection.findMoved(entry) && stored == false) {
+          inspection.record(entry);
+        }
+      } else {
+        await _inspectOrphanedEntries([entry], inspection);
+      }
+      await _commitInspectedHistoryChanges(
+        inspection,
+        remove: inspection.missing,
+      );
+      return inspection.repairs[item.id]?.path;
+    } catch (error) {
+      _historyLog.w('Keeping a download that could not be checked: $error');
+      return null;
+    }
   }
 
   /// The downloads [cleanupOrphanedDownloads] would remove. Nothing changes.

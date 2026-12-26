@@ -28,8 +28,26 @@ class _Settings extends SettingsNotifier {
 
 /// Only the second song has a download.
 class _History extends DownloadHistoryNotifier {
+  _History({this.path = _path, this.foundAt});
+
+  /// An empty path has no file.
+  final String path;
+  final String? foundAt;
+  final settled = <String>[];
+  final removed = <String>[];
+
   @override
   DownloadHistoryState build() => DownloadHistoryState();
+
+  @override
+  Future<String?> settleMissingDownload(DownloadHistoryItem item) async {
+    settled.add(item.id);
+    return foundAt;
+  }
+
+  @override
+  Future<void> removeManyFromHistory(Iterable<String> ids) async =>
+      removed.addAll(ids);
 
   @override
   Future<DownloadHistoryItem?> getBySpotifyIdAsync(String spotifyId) async =>
@@ -39,7 +57,7 @@ class _History extends DownloadHistoryNotifier {
           trackName: 'second',
           artistName: 'Artist',
           albumName: 'Album',
-          filePath: _path,
+          filePath: path,
           service: 'test',
           downloadedAt: DateTime(2026),
         )
@@ -89,13 +107,13 @@ void main() {
   late BuildContext context;
   late WidgetRef ref;
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, [_History? history]) async {
     playback = _Playback();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(_Settings.new),
-          downloadHistoryProvider.overrideWith(_History.new),
+          downloadHistoryProvider.overrideWith(() => history ?? _History()),
           playbackProvider.overrideWith(() => playback),
         ],
         child: Consumer(
@@ -136,6 +154,23 @@ void main() {
       queueIndex: 0,
     );
     expect(playback.calls, ['single $_path', 'single $_path']);
+  });
+
+  testWidgets('a download that does not open is checked, never just removed', (
+    tester,
+  ) async {
+    final history = _History(path: '');
+    await pump(tester, history);
+    expect(await playLocalIfAvailable(context, ref, _album[1]), isFalse);
+    expect(history.settled, ['download']);
+    expect(history.removed, isEmpty);
+    expect(playback.calls, isEmpty);
+  });
+
+  testWidgets('a download found elsewhere plays from there', (tester) async {
+    await pump(tester, _History(path: '', foundAt: '/music/moved.flac'));
+    expect(await playLocalIfAvailable(context, ref, _album[1]), isTrue);
+    expect(playback.calls, ['single /music/moved.flac']);
   });
 
   testWidgets('a song with no local file leaves the download to the caller', (

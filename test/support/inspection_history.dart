@@ -42,6 +42,10 @@ class InspectionHistory extends Fake implements HistoryDatabase {
   }
 
   @override
+  Future<Map<String, dynamic>?> getEntryWithPath(String id) async =>
+      rows[id] == null ? null : _path(rows[id]!);
+
+  @override
   Future<Set<String>> applyInspectedEntries(
     Map<String, Map<String, dynamic>> originals, {
     required Iterable<String> remove,
