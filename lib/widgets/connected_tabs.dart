@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/opens_at.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Tabs as one connected run, which scrolls to the side where the names need
@@ -38,15 +39,6 @@ class _ConnectedTabsState<T extends Object> extends State<ConnectedTabs<T>> {
   final _keys = <T, GlobalKey>{};
   _RevealTab? _reveal;
   bool _canMove = true;
-
-  @override
-  void initState() {
-    super.initState();
-    // The page may open at a tab past the edge.
-    if (widget.selected != widget.tabs.first) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _show(moves: false));
-    }
-  }
 
   @override
   void didUpdateWidget(ConnectedTabs<T> oldWidget) {
@@ -117,36 +109,42 @@ class _ConnectedTabsState<T extends Object> extends State<ConnectedTabs<T>> {
   @override
   Widget build(BuildContext context) {
     final side = materialPhoneLayout(context) ? 14.0 : 18.0;
-    return SizedBox(
-      height: widget.height,
-      child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          padding: widget.padding,
-          clipBehavior: Clip.none,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: constraints.maxWidth.isFinite
-                  ? constraints.maxWidth - widget.padding.horizontal
-                  : 0,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 2,
-              children: [
-                for (final (index, tab) in widget.tabs.indexed)
-                  _Tab(
-                    key: _keys.putIfAbsent(tab, GlobalKey.new),
-                    label: widget.label(tab),
-                    selected: tab == widget.selected,
-                    first: index == 0,
-                    last: index == widget.tabs.length - 1,
-                    height: widget.height,
-                    side: side,
-                    onTap: () => widget.onSelected(tab),
-                  ),
-              ],
+    // The page may open at a tab past the edge.
+    return OpensAt(
+      controller: _scroll,
+      centers: false,
+      item: () => _keys[widget.selected]?.currentContext?.findRenderObject(),
+      child: SizedBox(
+        height: widget.height,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            padding: widget.padding,
+            clipBehavior: Clip.none,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: constraints.maxWidth.isFinite
+                    ? constraints.maxWidth - widget.padding.horizontal
+                    : 0,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 2,
+                children: [
+                  for (final (index, tab) in widget.tabs.indexed)
+                    _Tab(
+                      key: _keys.putIfAbsent(tab, GlobalKey.new),
+                      label: widget.label(tab),
+                      selected: tab == widget.selected,
+                      first: index == 0,
+                      last: index == widget.tabs.length - 1,
+                      height: widget.height,
+                      side: side,
+                      onTap: () => widget.onSelected(tab),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

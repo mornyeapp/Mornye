@@ -4,6 +4,18 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/connected_tabs.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 
+class _OnPaint extends CustomPainter {
+  _OnPaint(this.onPaint);
+
+  final VoidCallback onPaint;
+
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+
+  @override
+  bool shouldRepaint(_OnPaint oldDelegate) => false;
+}
+
 void main() {
   for (final direction in TextDirection.values) {
     Future<ValueNotifier<String>> open(
@@ -38,6 +50,55 @@ void main() {
       await tester.pumpAndSettle();
       return selected;
     }
+
+    testWidgets('a strip opens at its picked tab in the first frame '
+        '($direction)', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(185, 420);
+      addTearDown(tester.view.reset);
+      final painted = <double>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Directionality(
+              textDirection: direction,
+              child: Column(
+                children: [
+                  ConnectedTabs<String>(
+                    tabs: const ['First', 'Second', 'Third', 'Fourth'],
+                    selected: 'Fourth',
+                    label: (name) => name,
+                    onSelected: (_) {},
+                  ),
+                  // Painted right after the strip, in the same frame.
+                  CustomPaint(
+                    painter: _OnPaint(
+                      () => painted.add(
+                        tester
+                            .state<ScrollableState>(find.byType(Scrollable))
+                            .position
+                            .pixels,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position;
+      expect(position.pixels, greaterThan(0));
+      expect(painted.first, position.pixels);
+      expect(
+        tester.getCenter(find.text('Fourth')).dx,
+        inInclusiveRange(0, 185),
+      );
+    });
 
     testWidgets('the last pick wins before the first tick ($direction)', (
       tester,
