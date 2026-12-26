@@ -69,7 +69,7 @@ List<Widget> _footerSlivers(CollectionEndSliver footer, BuildContext context) =>
       for (final part in footer.builder(context).cast<LateSliver>())
         ...switch (part.sliver) {
           null => const [],
-          SliverMainAxisGroup(:final slivers) => slivers,
+          SliverMainAxisGroup(:final children) => children,
           final sliver => [sliver],
         },
     ];

@@ -56,8 +56,9 @@ void main() {
           ),
         ),
       );
-      expect(find.byKey(const ValueKey('placeholder')), findsNothing);
-      expect(find.byType(Image), findsOneWidget);
+      // Its own ground stands until the file is decoded.
+      final shown = tester.widget<Image>(find.byType(Image)).image;
+      expect((shown as FileImage).file.path, stored);
 
       // Statistics, Rewind and Home On repeat show it through PlayerArtwork.
       await tester.pumpWidget(
