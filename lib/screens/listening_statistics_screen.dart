@@ -483,7 +483,12 @@ class _ListeningStatisticsScreenState
           const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
         ).duration,
         child: _days == 0
-            ? Row(mainAxisSize: MainAxisSize.min, children: arrows)
+            ? Row(
+                // Without a key the switcher drops the row at once.
+                key: const ValueKey('year-arrows'),
+                mainAxisSize: MainAxisSize.min,
+                children: arrows,
+              )
             : const SizedBox.shrink(),
       );
 

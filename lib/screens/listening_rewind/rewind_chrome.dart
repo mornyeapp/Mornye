@@ -309,6 +309,8 @@ class RewindSideButton extends StatelessWidget {
               ? const SizedBox.shrink()
               : context.isMornye
               ? RewindGlyphButton(
+                  // Without a key the switcher drops the button at once.
+                  key: const ValueKey('shown'),
                   icon: back
                       ? CupertinoIcons.chevron_left
                       : CupertinoIcons.chevron_right,
@@ -317,6 +319,7 @@ class RewindSideButton extends StatelessWidget {
                   onPressed: onPressed,
                 )
               : AppIconButton(
+                  key: const ValueKey('shown'),
                   tooltip: label,
                   color: color,
                   icon: AppIcon(

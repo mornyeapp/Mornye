@@ -163,6 +163,13 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Previous year'));
     await tester.pumpAndSettle();
     expect(find.text('${year - 1}'), findsOneWidget);
+    // The arrows fade away with the year, not in one frame.
+    await tester.tap(find.text('30 days'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.bySemanticsLabel('Previous year'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Previous year'), findsNothing);
   });
 
   testWidgets('Mornye on a computer says so when nothing was played', (

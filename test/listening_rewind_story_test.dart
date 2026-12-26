@@ -1113,6 +1113,31 @@ void main() {
       expect(tester.getRect(page).right, lessThan(tester.getRect(card).left));
     });
 
+    for (final mornye in const [false, true]) {
+      testWidgets('an arrow without a page fades away (Mornye: $mornye)', (
+        tester,
+      ) async {
+        await _open(tester, size: window, mornye: mornye, still: false);
+        Finder side(bool back) => find.byWidgetPredicate(
+          (widget) => widget is RewindSideButton && widget.back == back,
+        );
+        Finder arrow(bool back) => find.descendant(
+          of: side(back),
+          matching: find.byKey(const ValueKey('shown')),
+        );
+        expect(arrow(true), findsNothing);
+        await tester.tap(arrow(false));
+        await _run(tester, 1);
+        await tester.tap(arrow(true));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(arrow(true), findsOneWidget);
+        await _run(tester, 1);
+        expect(arrow(true), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
     testWidgets('Material keeps its own row and a full Share', (tester) async {
       await _open(tester, size: window);
       expect(findByTooltip('Next'), findsOneWidget);
