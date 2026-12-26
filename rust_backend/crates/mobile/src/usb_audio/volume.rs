@@ -243,6 +243,19 @@ impl Volume {
         self.set_targets(control, &vec![target; self.feature.channels.len()])
     }
 
+    /// Pausing cancels transfers but leaves the streaming alternate active.
+    /// Turn it off at the playback level while we still own the control interface.
+    pub fn restore_after_stop<C: Control>(
+        mut self,
+        control: &mut C,
+        db: f64,
+        deactivate: impl FnOnce(&mut C) -> Result<(), String>,
+    ) -> Result<(), String> {
+        deactivate(control)?;
+        self.set(control, db)?;
+        Ok(())
+    }
+
     fn set_targets(
         &mut self,
         control: &impl Control,
@@ -339,6 +352,34 @@ mod tests {
         io.db.set(-70 * 256);
         assert_eq!(Volume::open(&io, f).unwrap().snapshot().current_db, -70.0);
     }
+    #[test]
+    fn restore_waits_for_stream_deactivation_and_skips_failed_stops() {
+        for stopped in [false, true] {
+            let mut io = Fake {
+                db: Cell::new(-6 * 256),
+                mismatch: false,
+            };
+            let feature = Feature {
+                unit: 2,
+                interface: 0,
+                uac2: true,
+                channels: vec![0],
+            };
+            let volume = Volume::open(&io, feature).unwrap();
+            let original = volume.snapshot().restore_limit_db;
+            let result = volume.restore_after_stop(&mut io, original, |io| {
+                assert_eq!(io.db.get(), -40 * 256);
+                if stopped {
+                    Ok(())
+                } else {
+                    Err("still active".into())
+                }
+            });
+            assert_eq!(result.is_ok(), stopped);
+            assert_eq!(io.db.get(), if stopped { -6 * 256 } else { -40 * 256 });
+        }
+    }
+
     #[test]
     fn failed_readback_cannot_report_safe_volume() {
         let io = Fake {

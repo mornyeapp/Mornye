@@ -573,12 +573,24 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
         emit(mapOf("token" to token, "event" to "paused", "reason" to reason, "detail" to message))
     }
 
-    private fun releaseOutput() {
-        runCatching { pause() }.onFailure { android.util.Log.w("UsbDirect", "USB flush failed", it) }
+    private fun releaseOutput(originalDb: Double? = null) {
+        val flushed = runCatching { pause() }
+            .onFailure { android.util.Log.w("UsbDirect", "USB flush failed", it) }
+            .isSuccess
         // Stop the libusb worker before Android closes its file descriptor.
         // A failed transfer must still release both owners of the device.
         output?.let { audio ->
-            runCatching { audio.shutdown() }.onFailure { android.util.Log.w("UsbDirect", "USB shutdown failed", it) }
+            val restore = if (flushed && !failed && originalDb != null) {
+                runCatching {
+                    val now = audio.volume()
+                    if (now.available) UsbDirectFormats.levelToHandBack(originalDb, now.currentDb) else null
+                }.getOrNull()
+            } else null
+            runCatching {
+                // Only the USB worker can stop the streaming interface before
+                // restoring the DAC level, even if playback was already paused.
+                if (restore != null) audio.shutdownRestoringVolume(restore) else audio.shutdown()
+            }.onFailure { android.util.Log.w("UsbDirect", "USB shutdown failed", it) }
             runCatching { audio.destroy() }.onFailure { android.util.Log.w("UsbDirect", "USB destroy failed", it) }
             deviceId?.let { deviceReleases[it] = SystemClock.elapsedRealtime() }
         }
@@ -587,8 +599,8 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
         connection = null
     }
 
-    private fun closeSource() {
-        releaseOutput()
+    private fun closeSource(originalDb: Double? = null) {
+        releaseOutput(originalDb)
         deviceId = null
         pcm?.close()
         pcm = null
@@ -615,23 +627,10 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
      * one could play through Android's mixer at that higher level.
      */
     private fun handBack() {
-        val audio = output
         val original = deviceId?.let { deviceOriginals[it] }
         // A session that ends without the DAC open learns its level afresh.
         deviceOriginals.clear()
-        if (audio != null && !failed) {
-            runCatching {
-                // Nothing is in flight when the level rises.
-                pause()
-                val now = audio.volume()
-                val level = if (now.available) UsbDirectFormats.levelToHandBack(original, now.currentDb) else null
-                if (level != null) {
-                    val set = audio.setVolume(level)
-                    android.util.Log.i("UsbDirect", "DAC handed back at ${set.currentDb} dB (played at ${now.currentDb} dB)")
-                }
-            }.onFailure { android.util.Log.w("UsbDirect", "DAC level not handed back: ${it.message}") }
-        }
-        closeSource()
+        closeSource(original)
     }
 
     fun dispose() {

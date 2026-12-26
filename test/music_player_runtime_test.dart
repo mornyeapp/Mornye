@@ -4346,6 +4346,48 @@ void main() {
       directUsbHandover.reset();
     });
 
+    for (final paused in [false, true]) {
+      test('clearing a ${paused ? 'paused' : 'playing'} task waits for '
+          'the DAC before stopping the deck', () async {
+        final deck = _UsbDeck();
+        final handler = await _runtime(
+          settings: settings.copyWith(stopWhenClearedFromRecents: true),
+          isAndroid: true,
+          createDeck: (_) => deck,
+        ).initialize();
+        await handler.setQueueAndPlay([_track]);
+        deck.isDirect = true;
+        directUsbHandover.claim(deck);
+        if (paused) await handler.pause();
+
+        final requested = Completer<void>();
+        final released = Completer<void>();
+        messenger.setMockMethodCallHandler(usb, (call) async {
+          calls.add(call.method);
+          if (call.method == 'endSession') {
+            requested.complete();
+            await released.future;
+          }
+          return null;
+        });
+        final removed = handler.onTaskRemoved();
+        try {
+          await requested.future.timeout(const Duration(seconds: 2));
+          expect(directUsbHandover.holds, isTrue);
+          expect(
+            deck.state,
+            paused ? PlaybackDeckState.paused : PlaybackDeckState.playing,
+          );
+        } finally {
+          released.complete();
+        }
+        await removed;
+        expect(calls.where((call) => call == 'endSession'), hasLength(1));
+        expect(directUsbHandover.holds, isFalse);
+        expect(deck.state, PlaybackDeckState.stopped);
+      });
+    }
+
     test('immediate resume reopens the song at its paused position', () async {
       final deck = _UsbDeck();
       final runtime = _runtime(

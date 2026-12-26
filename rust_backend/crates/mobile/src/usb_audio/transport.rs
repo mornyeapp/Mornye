@@ -22,6 +22,7 @@ struct State {
     bytes: VecDeque<u8>,
     playing: bool,
     closed: bool,
+    restore_db: Option<f64>,
     frames: u64,
     flush: u64,
     flushed: u64,
@@ -193,15 +194,25 @@ impl Output {
     pub fn queue_drains(&self) -> u64 {
         self.shared.0.lock().unwrap().queue_drains
     }
-    pub fn close(&self) {
+    pub fn close(&self, restore_db: Option<f64>) -> Result<(), String> {
         {
             let mut s = self.shared.0.lock().unwrap();
-            s.closed = true;
-            self.shared.1.notify_all();
+            if !s.closed {
+                s.closed = true;
+                s.restore_db = restore_db;
+                self.shared.1.notify_all();
+            }
         }
         if let Some(t) = self.thread.lock().unwrap().take() {
-            let _ = t.join();
+            t.join().map_err(|_| "USB worker failed".to_owned())?;
         }
+        self.shared
+            .0
+            .lock()
+            .unwrap()
+            .error
+            .clone()
+            .map_or(Ok(()), Err)
     }
     pub fn volume(&self) -> UsbHardwareVolume {
         self.shared.0.lock().unwrap().volume.clone()
@@ -230,7 +241,7 @@ impl Output {
 }
 impl Drop for Output {
     fn drop(&mut self) {
-        self.close();
+        let _ = self.close(None);
     }
 }
 
@@ -641,11 +652,11 @@ impl Session {
         let mut last_feedback = Instant::now();
         let mut started = false;
         let mut losses = Losses::default();
-        loop {
+        let restore_db = loop {
             self.events()?;
             let mut s = shared.0.lock().unwrap();
             if s.closed {
-                break;
+                break s.restore_db.take();
             }
             if let Some(request) = s.volume_requests.pop_front() {
                 drop(s);
@@ -800,22 +811,38 @@ impl Session {
                 slot.music_frames = (available / frame) as u64;
                 in_flight += 1;
             }
+        };
+        if !self.drain() {
+            return Err("USB cancellation timed out".into());
         }
-        self.drain();
+        if let Some(db) = restore_db
+            && let Some(volume) = self.volume.take()
+        {
+            volume.restore_after_stop(self, db, Self::deactivate_stream)?;
+        }
         Ok(())
     }
-    fn release(&mut self) {
-        if self.handle.is_null() {
-            return;
-        }
-        unsafe {
-            if self.alternate.alternate > 0 {
+
+    fn deactivate_stream(&mut self) -> Result<(), String> {
+        if self.alternate.alternate > 0 {
+            check(unsafe {
                 usb::libusb_set_interface_alt_setting(
                     self.handle,
                     self.alternate.interface as i32,
                     0,
-                );
-            }
+                )
+            })?;
+            self.alternate.alternate = 0;
+        }
+        Ok(())
+    }
+
+    fn release(&mut self) {
+        if self.handle.is_null() {
+            return;
+        }
+        let _ = self.deactivate_stream();
+        unsafe {
             for interface in self.claimed.drain(..).rev() {
                 usb::libusb_release_interface(self.handle, interface);
             }

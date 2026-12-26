@@ -163,7 +163,18 @@ impl UsbDirectOutput {
 
     pub fn shutdown(&self) {
         #[cfg(target_os = "android")]
-        self.output.close();
+        let _ = self.output.close(None);
+    }
+
+    /// Only for the end of a listening session, never a track change.
+    pub fn shutdown_restoring_volume(&self, db: f64) -> Result<(), UsbAudioError> {
+        #[cfg(target_os = "android")]
+        return self.output.close(Some(db)).map_err(Into::into);
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = db;
+            unreachable!("Android-only constructor")
+        }
     }
 
     pub fn volume(&self) -> UsbHardwareVolume {

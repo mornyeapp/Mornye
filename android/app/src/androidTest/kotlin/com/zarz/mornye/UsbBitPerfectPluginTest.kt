@@ -149,7 +149,10 @@ class UsbBitPerfectPluginTest {
             val direct = invoke("prepare", mapOf("path" to "/unopened.dsf", "token" to 2, "direct" to true)) as Map<*, *>
             assertEquals("no_usb", direct["reason"])
             assertNull(direct["ready"])
+            // Task removal and engine teardown can both end the same session.
+            assertNull(invoke("endSession"))
             invoke("stop")
+            assertNull(invoke("endSession"))
         } finally {
             instrumentation.runOnMainSync { engine.destroy() }
         }
