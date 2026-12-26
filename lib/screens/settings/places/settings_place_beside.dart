@@ -80,6 +80,14 @@ class _PlaceBeside extends StatelessWidget {
                 ),
               ),
             ),
+            // Rows that scrolled out of sight up there take no taps.
+            PositionedDirectional(
+              start: side.listLeft,
+              end: 0,
+              top: 0,
+              height: side.listTop - 8,
+              child: const AbsorbPointer(),
+            ),
             if (side.tabs)
               PositionedDirectional(
                 start: side.listLeft,
