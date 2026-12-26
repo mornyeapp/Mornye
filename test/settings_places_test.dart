@@ -582,8 +582,8 @@ void main() {
       );
       await tester.drag(list, const Offset(0, -150));
       await tester.pump();
-      expect(motion.pictures.isSettling, isTrue);
-      expect(motion.isMoving, isTrue);
+      // The picture is laid out for its tile and its page ahead, so a new
+      // size leaves nothing to run on.
       await _settle(tester);
       expect(motion.isMoving, isFalse);
       expect(motion.pictures.isSettling, isFalse);

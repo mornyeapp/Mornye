@@ -330,9 +330,10 @@ void main() {
         history: _History(8, () async => 0),
       );
       // The idle row keeps the spinner's place, so the spinner cannot push
-      // a word of the subtitle to a new line.
+      // a word of the subtitle to a new line. The press scales the row, not
+      // its size.
       final idle = tester.widget<SettingsItem>(_cleanupRow).trailing;
-      final title = tester.getRect(find.text('Cleanup Missing Files'));
+      final row = tester.getSize(_cleanupRow);
       await tester.tap(find.text('Cleanup Missing Files'));
       await tester.pump();
       final spinner = find.descendant(
@@ -341,7 +342,7 @@ void main() {
       );
       expect(idle, isA<SizedBox>());
       expect((idle! as SizedBox).width, tester.getSize(spinner).width);
-      expect(tester.getRect(find.text('Cleanup Missing Files')), title);
+      expect(tester.getSize(_cleanupRow), row);
       done.complete(0);
       await tester.pumpAndSettle();
     });

@@ -763,7 +763,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(playback.started, [2, 0]);
 
-      // A song without a file has no Play to offer.
+      // A song without a file has neither Play nor details to offer.
       final unavailable = await tester.startGesture(
         tester.getCenter(find.text('Unavailable')),
         kind: PointerDeviceKind.mouse,
@@ -773,7 +773,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Play'), mornye ? findsOneWidget : findsNothing);
       expect(find.byKey(const ValueKey('song-menu-play')), findsNothing);
-      expect(find.text('Show details'), findsOneWidget);
+      expect(find.text('Show details'), findsNothing);
+      expect(find.text('Download (1)'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

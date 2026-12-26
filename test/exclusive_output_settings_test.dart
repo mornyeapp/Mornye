@@ -90,7 +90,7 @@ void main() {
           mornye: mornye,
           section: mornye ? null : PlaybackSettingsSection.upNext,
         );
-        // Material has the output rows in Sound and AutoMix in Up next.
+        // Material has the output rows in Output and AutoMix in Up next.
         Future<void> part(PlaybackSettingsSection section) async {
           if (mornye) return;
           await _pumpPage(
@@ -102,7 +102,7 @@ void main() {
         }
 
         expect(_switch(tester, 'AutoMix').enabled, isTrue);
-        await part(PlaybackSettingsSection.sound);
+        await part(PlaybackSettingsSection.output);
         const title = 'WASAPI exclusive mode';
         await _scrollTo(tester, find.text(title), 300);
         await tester.tap(find.text(title));
@@ -185,7 +185,7 @@ void main() {
       final container = await _pumpPage(
         tester,
         mornye: false,
-        section: PlaybackSettingsSection.sound,
+        section: PlaybackSettingsSection.output,
       );
       const title = 'Direct ALSA output';
       await _scrollTo(tester, find.text(title), 300);
@@ -205,7 +205,7 @@ void main() {
       final container = await _pumpPage(
         tester,
         mornye: false,
-        section: PlaybackSettingsSection.sound,
+        section: PlaybackSettingsSection.output,
       );
       const title = 'Dolby Atmos through Windows';
       await _scrollTo(tester, find.text(title), 300);
