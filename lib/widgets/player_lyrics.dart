@@ -1117,6 +1117,25 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     return null;
   }
 
+  /// Whether [line] is a countdown that playback has just sung past on its
+  /// way to [next], rather than one a seek left behind.
+  bool _ranOutBefore(int line, int next) {
+    final end = _lines[line].end;
+    if (_lines[line].text.isNotEmpty || _revealTo[line] != 0 || end == null) {
+      return false;
+    }
+    final since = _lines[next].time - end;
+    return since >= Duration.zero && since < const Duration(seconds: 1);
+  }
+
+  /// The height [line] takes up now; nothing while its row is not built.
+  double _rowHeight(int line) {
+    final box = _lineKeys[line]?.currentContext?.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize
+        ? box.size.height
+        : 0;
+  }
+
   // This request can itself arrive at the end of a frame. A shared
   // endOfFrame future could complete before the replacement list lays out.
   Future<void> _afterLayout() {
@@ -1185,14 +1204,28 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
           (_rowReveal.isAnimating && _revealFrom[line] != _revealTo[line]);
     }
 
-    if (!mornye &&
-        (nearest == null ||
-            (row != origin && _conditionalLines.any(movesLead)))) {
-      return _startAtRow(row, index, request);
+    // A countdown that has just run out closes while the view scrolls. Aim
+    // for where the line below it comes to rest, as Mornye's extents do.
+    var closing = 0.0;
+    if (!mornye) {
+      final moving = row == origin
+          ? const <int>[]
+          : _conditionalLines.where(movesLead).toList();
+      final glides =
+          !seeking &&
+          duration != Duration.zero &&
+          nearest?.$1 == row &&
+          moving.every((line) => _ranOutBefore(line, index));
+      if (nearest == null || (moving.isNotEmpty && !glides)) {
+        return _startAtRow(row, index, request);
+      }
+      for (final line in moving) {
+        closing += _rowHeight(line);
+      }
     }
     final position = _scroll.position;
     final target = switch (nearest) {
-      (final at, final offset) when at == row => offset,
+      (final at, final offset) when at == row => offset - closing,
       _ when row == 0 && _materialAnchor == null => position.minScrollExtent,
       (final at, final offset) => offset + (row - at) * _estimatedLyricExtent,
       null => syncedLyricsEstimatedOffset(

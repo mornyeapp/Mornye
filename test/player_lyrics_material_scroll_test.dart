@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/lyric_supplement_transition.dart';
@@ -910,6 +912,155 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  group('playback past a countdown', () {
+    late StreamController<PlaybackState> playback;
+    late DateTime now;
+
+    // Line 0 follows a 4 s intro, line 30 a 6 s gap. Each lasts 2 s, but
+    // line 30 gives way to line 31 while the countdown is still closing.
+    Duration startOf(int line) =>
+        Duration(milliseconds: 4000 + line * 2000 + (line < 30 ? 0 : 6000));
+    final lyrics = ParsedLyrics(
+      synced: true,
+      wordSynced: false,
+      plainText: '',
+      lines: [
+        for (var line = 0; line < 45; line++)
+          LyricLine(
+            time: startOf(line) - Duration(milliseconds: line == 31 ? 1800 : 0),
+            end:
+                startOf(line) + Duration(milliseconds: line == 30 ? 200 : 2000),
+            text: 'Line $line',
+          ),
+      ],
+    );
+
+    Future<void> openAt(
+      WidgetTester tester,
+      MaterialMotionTier tier,
+      Duration position,
+    ) async {
+      now = DateTime(2026);
+      playback = StreamController<PlaybackState>.broadcast();
+      addTearDown(playback.close);
+      final panel = _narrowPanel(
+        tester,
+        still: false,
+        playback: playback.stream,
+      );
+      panel.lyrics.value = lyrics;
+      panel.seek.value = null;
+      await tester.pumpWidget(
+        MaterialMotionScope(tier: tier, child: panel.page),
+      );
+      playback.add(
+        PlaybackState(
+          playing: true,
+          processingState: AudioProcessingState.ready,
+          updatePosition: position,
+          updateTime: now,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<void> play(WidgetTester tester, Duration time) async {
+      now = now.add(time);
+      await tester.pump(time);
+    }
+
+    double centre(WidgetTester tester, int line) =>
+        tester.getCenter(find.text('Line $line')).dy;
+
+    for (final tier in [MaterialMotionTier.low, MaterialMotionTier.flagship]) {
+      for (final (name, line, opened) in [
+        ('an intro', 0, Duration.zero),
+        ('a gap', 30, startOf(30) - const Duration(seconds: 9)),
+        (
+          'a gap the view opened in',
+          30,
+          startOf(30) - const Duration(seconds: 3),
+        ),
+      ]) {
+        testWidgets('the line after $name glides into place (${tier.name})', (
+          tester,
+        ) async {
+          await withClock(Clock(() => now), () async {
+            await openAt(tester, tier, opened);
+            const frame = Duration(milliseconds: 16);
+            // Up to just before the line, with the countdown at rest.
+            await play(
+              tester,
+              startOf(line) - opened - const Duration(milliseconds: 1000),
+            );
+            for (var i = 0; i < 56; i++) {
+              await play(tester, frame);
+            }
+            final list = tester.state(find.byType(Scrollable));
+            final row = tester.element(find.text('Line $line'));
+            final places = [centre(tester, line)];
+            expect(places.first, greaterThan(420));
+            var moved = 0;
+            final frames = line == 0 ? 60 : 16;
+            for (var i = 0; i < frames; i++) {
+              await play(tester, frame);
+              places.add(centre(tester, line));
+              final step = places[i] - places[i + 1];
+              expect(step, inInclusiveRange(-0.5, 8), reason: 'frame $i');
+              if (step > 0.05) moved++;
+            }
+            expect(moved, greaterThan(8));
+            expect(tester.state(find.byType(Scrollable)), same(list));
+            expect(tester.element(find.text('Line $line')), same(row));
+            if (line == 0) {
+              final landed = places.last;
+              expect(landed, closeTo(400, 12));
+              await tester.pump(const Duration(milliseconds: 600));
+              expect(centre(tester, line), landed);
+            } else {
+              // The next line is due before the countdown has closed.
+              var last = centre(tester, 31);
+              for (var i = 0; i < 60; i++) {
+                await play(tester, frame);
+                final next = centre(tester, 31);
+                expect(last - next, inInclusiveRange(-0.5, 12));
+                last = next;
+              }
+              expect(last, closeTo(400, 1));
+              expect(tester.state(find.byType(Scrollable)), same(list));
+            }
+            expect(tester.takeException(), isNull);
+            await tester.pumpWidget(const SizedBox.shrink());
+          });
+        });
+      }
+    }
+
+    testWidgets('a seek out of a gap goes straight to its line', (
+      tester,
+    ) async {
+      await withClock(Clock(() => now), () async {
+        final gap = startOf(30) - const Duration(seconds: 3);
+        await openAt(tester, MaterialMotionTier.flagship, gap);
+        await play(tester, const Duration(seconds: 1));
+        playback.add(
+          PlaybackState(
+            processingState: AudioProcessingState.ready,
+            updatePosition: startOf(34),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump();
+        expect(centre(tester, 34), closeTo(400, 1));
+        await tester.pumpAndSettle();
+        expect(centre(tester, 34), closeTo(400, 1));
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+  });
 
   testWidgets('Material offscreen seek resumes line progression', (
     tester,
