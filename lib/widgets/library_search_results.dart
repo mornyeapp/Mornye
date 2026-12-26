@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_hit_page.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_search.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -34,6 +37,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -98,7 +102,37 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
   Widget? _chips;
   LibrarySearchKind? _chipsFor;
 
+  /// What the last finished search shows. It stays while the next one is
+  /// quick, so typing does not blink; a slower one shows a loading mark.
+  List<Widget>? _kept;
+  Timer? _keeping;
+  bool _leadUp = false;
+  bool _found = false;
+
   bool get _selecting => _selected.isNotEmpty;
+
+  void _keepResults() {
+    _keeping?.cancel();
+    _keeping = Timer(loadingMarkDelay, () {
+      if (!mounted) return;
+      setState(() {
+        _kept = null;
+        _leadUp = true;
+      });
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _keepResults();
+  }
+
+  @override
+  void dispose() {
+    _keeping?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant LibrarySearchResults oldWidget) {
@@ -108,6 +142,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
       _detailsRequest++;
       _pages = 1;
       _clearSelection();
+      _keepResults();
     }
   }
 
@@ -280,6 +315,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
     _detailsRequest++;
     _kind = kind;
     _pages = 1;
+    _keepResults();
   });
 
   Future<void> _open(LibrarySearchHit hit, {bool play = false}) async {
@@ -920,7 +956,10 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
       return taken;
     }
 
-    final slivers = <Widget>[
+    final slivers = <Widget>[];
+    // Loading marks under results that are already there.
+    final marks = <Widget>[];
+    final lead = <Widget>[
       if (!widget.shelves || _kind != null)
         SliverToBoxAdapter(child: _kindChips()),
       // A search inside one source says so; playlists are searched whole.
@@ -1133,7 +1172,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
         ),
       );
       if (indexing) {
-        slivers.add(
+        marks.add(
           SliverToBoxAdapter(
             child: Center(
               child: Consumer(
@@ -1183,7 +1222,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
       loading |= indexing && !hasResults;
     }
     if (loading) {
-      slivers.add(
+      marks.add(
         const SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.all(24),
@@ -1203,13 +1242,53 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
         ),
       );
     }
-    if (_selecting) {
-      // Same reserve as the Library list, so the last rows can scroll clear
-      // of the selection bar.
-      slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 100)));
+    final reading = loading && !hasResults && !failed;
+    if (!reading) {
+      _leadUp = true;
+      _found = hasResults;
+      _keeping?.cancel();
+      _kept = slivers;
     }
+    final kept = _kept;
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
     syncTrackSelectionBar();
-    return slivers;
+    return [
+      // The chips come up with the first results or the loading mark.
+      SliverAnimatedOpacity(
+        opacity: _leadUp || !materialRefreshedLayout(context) ? 1 : 0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : fade.duration,
+        curve: fade.curve,
+        sliver: SliverMainAxisGroup(slivers: lead),
+      ),
+      LoadedSliverFadeIn(
+        key: const ValueKey('library-search-hits'),
+        loading: kept == null,
+        loadingDelay: loadingMarkDelay,
+        // Results and the empty state take turns.
+        form: _found,
+        sliver: SliverIgnorePointer(
+          // What an earlier search found is only to look at.
+          ignoring: reading,
+          sliver: SliverMainAxisGroup(slivers: kept ?? marks),
+        ),
+      ),
+      if (!reading && marks.isNotEmpty)
+        LoadedSliverFadeIn(
+          key: const ValueKey('library-search-marks'),
+          loading: true,
+          loadingDelay: loadingMarkDelay,
+          sliver: SliverMainAxisGroup(slivers: marks),
+        ),
+      if (_selecting)
+        // Same reserve as the Library list, so the last rows can scroll clear
+        // of the selection bar.
+        const SliverToBoxAdapter(child: SizedBox(height: 100)),
+    ];
   }
 
   /// Fill the visible song pages in order, reading another page only when

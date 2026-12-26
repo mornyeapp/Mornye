@@ -31,6 +31,8 @@ import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
+    show loadingMarkDelay;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -412,6 +414,9 @@ void main() {
           // A Mornye computer draws its own list row.
           final rowType = desktop && mornye ? DesktopMediaRow : TrackCard;
           expect(find.byType(rowType), findsWidgets);
+          // The count waits out a pass that is over at once.
+          await tester.pump(loadingMarkDelay);
+          await tester.pumpAndSettle();
           var rowBuilds = 0;
           debugOnRebuildDirtyWidget = (element, _) {
             if (element.widget.runtimeType == rowType) rowBuilds++;
@@ -852,6 +857,80 @@ void main() {
       );
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('typing keeps the results until the next search is slow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final query = ValueNotifier('one');
+    addTearDown(query.dispose);
+    final slow = Completer<List<LibrarySearchHit>>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...emptyLibraryLyrics,
+          librarySearchProvider.overrideWith((ref, request) async {
+            if (request.kind != LibrarySearchKind.albums) return [];
+            if (request.query == 'three') return slow.future;
+            await Future<void>.delayed(const Duration(milliseconds: 60));
+            return [_hit(request.kind, 0, query: request.query)];
+          }),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ValueListenableBuilder<String>(
+              valueListenable: query,
+              builder: (context, value, _) => CustomScrollView(
+                slivers: [
+                  LibrarySearchResults(query: value, onOpenArtist: (_) {}),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    double shown(Finder finder) => tester
+        .widgetList<SliverFadeTransition>(
+          find.ancestor(
+            of: finder,
+            matching: find.byType(SliverFadeTransition),
+          ),
+        )
+        .fold(1, (opacity, fade) => opacity * fade.opacity.value);
+    // The first search is over before a loading mark would show.
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(shown(find.byType(AppLoadingIndicator)), 0);
+    await tester.pumpAndSettle();
+    expect(shown(find.text('one albums 0')), 1);
+
+    query.value = 'two';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(shown(find.text('one albums 0')), 1);
+    expect(find.byType(AppLoadingIndicator), findsNothing);
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.pump();
+    expect(find.text('one albums 0'), findsNothing);
+    expect(shown(find.text('two albums 0')), 1);
+
+    query.value = 'three';
+    await tester.pump();
+    await tester.pump(loadingMarkDelay);
+    await tester.pump();
+    expect(find.text('two albums 0'), findsNothing);
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(shown(find.byType(AppLoadingIndicator)), 1);
+    slow.complete([_hit(LibrarySearchKind.albums, 0, query: 'three')]);
+    await tester.pumpAndSettle();
+    expect(shown(find.text('three albums 0')), 1);
   });
 
   testWidgets('an older query cannot replace newer results', (tester) async {
