@@ -663,6 +663,32 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           ),
         };
 
+    // The page's first read, or one in another order.
+    final reading =
+        isPageLoading &&
+        leadCount + collectionCount + gridCount == 0 &&
+        filteredUnifiedItems.isEmpty &&
+        orderedAlbums.isEmpty;
+    Widget loadingMark() => Padding(
+      padding: EdgeInsets.fromLTRB(edge, 12, edge, 8),
+      child: Center(
+        child: AppLoadingIndicator(
+          size: 22,
+          strokeWidth: 2,
+          color: colorScheme.primary,
+        ),
+      ),
+    );
+    // Fades the page's list in once it is read or takes another form. A
+    // quick read shows no mark first.
+    Widget arriving(Widget Function() list) => LoadedSliverFadeIn(
+      key: const ValueKey('library-list'),
+      loading: reading,
+      loadingDelay: loadingMarkDelay,
+      form: filterMode == 'albums' ? null : historyViewMode,
+      sliver: reading ? SliverToBoxAdapter(child: loadingMark()) : list(),
+    );
+
     final content = scrollView(
       slivers: [
         if (rootLibrary &&
@@ -751,38 +777,45 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
           ),
 
-        if (filterMode == 'all' && hasQueueItems)
+        // Stays without downloads, so the heading opens and folds away.
+        if (filterMode == 'all' &&
+            (hasQueueItems || widget.librarySection == null))
           _buildQueueHeaderSliver(context, colorScheme),
 
-        if (albumsCountRow && covers)
-          _coverGrid(
-            context,
-            mode: 'albums',
-            columns: _columnsOf('albums'),
-            delegate: SliverChildBuilderDelegate(
-              albumCell,
-              childCount: orderedAlbums.length,
-            ),
-          )
-        else if (albumsCountRow)
-          SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: edge),
-            sliver: AnimatedLibrarySliverGrid(
-              maxCrossAxisExtent: _QueueTabState._libraryGridDefaultExtent,
-              extentListenable: _libraryGridExtent,
-              extentScale: 1.45,
-              minExtent: 150,
-              maxExtent: 300,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 0.72,
-              delegate: SliverChildBuilderDelegate(
-                albumCell,
-                childCount: orderedAlbums.length,
-              ),
-            ),
+        if (albumsCountRow || (filterMode == 'albums' && reading))
+          arriving(
+            () => covers
+                ? _coverGrid(
+                    context,
+                    mode: 'albums',
+                    columns: _columnsOf('albums'),
+                    delegate: SliverChildBuilderDelegate(
+                      albumCell,
+                      childCount: orderedAlbums.length,
+                    ),
+                  )
+                : SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: edge),
+                    sliver: AnimatedLibrarySliverGrid(
+                      maxCrossAxisExtent:
+                          _QueueTabState._libraryGridDefaultExtent,
+                      extentListenable: _libraryGridExtent,
+                      extentScale: 1.45,
+                      minExtent: 150,
+                      maxExtent: 300,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 0.72,
+                      delegate: SliverChildBuilderDelegate(
+                        albumCell,
+                        childCount: orderedAlbums.length,
+                      ),
+                    ),
+                  ),
           ),
 
+        if (filterMode == 'playlists' && reading)
+          arriving(() => const SliverToBoxAdapter()),
         if (filterMode == 'playlists' && gridCount > 0 && desktopPlaylistGrid)
           // Create playlist sits in the toolbar there, and no count leads.
           SliverPadding(
@@ -885,69 +918,72 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         // Songs list collections first; singles hide an empty track list.
         if (filterMode == 'all' ||
             (filterMode == 'singles' &&
-                (filteredUnifiedItems.isNotEmpty || leadCount > 0)))
-          if (historyViewMode == 'grid')
-            DesktopGridKeys(
-              order: () => visible.order,
-              selectedIds: _selectedIds,
-              onSelect: _applyDesktopClick,
-              isCurrent: (index) {
-                final key = libraryPlaybackKey(filteredUnifiedItems[index]);
-                return ref.read(mediaItemPlaybackUiProvider(key)).isCurrent;
-              },
-              sliver: covers
-                  ? _coverGrid(
-                      context,
-                      mode: 'songs',
-                      columns: _columnsOf('songs'),
-                      delegate: songCells(),
-                    )
-                  : SliverPadding(
-                      padding: EdgeInsets.symmetric(horizontal: edge),
-                      sliver: AnimatedLibrarySliverGrid(
-                        maxCrossAxisExtent:
-                            _QueueTabState._libraryGridDefaultExtent,
-                        extentListenable: _libraryGridExtent,
-                        mainAxisSpacing: 8,
-                        crossAxisSpacing: 8,
-                        childAspectRatio: 0.66,
+                (filteredUnifiedItems.isNotEmpty || leadCount > 0 || reading)))
+          arriving(() {
+            if (historyViewMode == 'grid') {
+              return DesktopGridKeys(
+                order: () => visible.order,
+                selectedIds: _selectedIds,
+                onSelect: _applyDesktopClick,
+                isCurrent: (index) {
+                  final key = libraryPlaybackKey(filteredUnifiedItems[index]);
+                  return ref.read(mediaItemPlaybackUiProvider(key)).isCurrent;
+                },
+                sliver: covers
+                    ? _coverGrid(
+                        context,
+                        mode: 'songs',
+                        columns: _columnsOf('songs'),
                         delegate: songCells(),
+                      )
+                    : SliverPadding(
+                        padding: EdgeInsets.symmetric(horizontal: edge),
+                        sliver: AnimatedLibrarySliverGrid(
+                          maxCrossAxisExtent:
+                              _QueueTabState._libraryGridDefaultExtent,
+                          extentListenable: _libraryGridExtent,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          childAspectRatio: 0.66,
+                          delegate: songCells(),
+                        ),
                       ),
-                    ),
-            )
-          else if (isDesktopPlatform &&
-              (filteredUnifiedItems.isNotEmpty ||
-                  leadCount > 0 ||
-                  collectionCount > 0))
-            // Desktop lists songs in the sortable table, with the collections
-            // and active downloads leading it.
-            _buildLibrarySongTable(
-              context,
-              filterMode: filterMode,
-              songs: visible,
-              leadCount: collectionCount + leadCount,
-              leadBuilder: (index) => index < collectionCount
-                  ? _buildAllTabListCollectionItem(
-                      context: context,
-                      colorScheme: colorScheme,
-                      entry: collectionEntries[index],
-                      collectionState: collectionState,
-                      filteredUnifiedItems: filteredUnifiedItems,
-                    )
-                  : leadCell(index - collectionCount),
-              openAction: openAction,
-            )
-          else if (sectioned)
-            _buildSectionedTrackSlivers(
-              context: context,
-              items: filteredUnifiedItems,
-              rowLayout: songLayout(),
-              leadCount: leadCount,
-              leadBuilder: leadCell,
-              rowBuilder: listTile,
-            )
-          else
-            SliverPadding(
+              );
+            }
+            if (isDesktopPlatform &&
+                (filteredUnifiedItems.isNotEmpty ||
+                    leadCount > 0 ||
+                    collectionCount > 0)) {
+              // Desktop lists songs in the sortable table, with the collections
+              // and active downloads leading it.
+              return _buildLibrarySongTable(
+                context,
+                filterMode: filterMode,
+                songs: visible,
+                leadCount: collectionCount + leadCount,
+                leadBuilder: (index) => index < collectionCount
+                    ? _buildAllTabListCollectionItem(
+                        context: context,
+                        colorScheme: colorScheme,
+                        entry: collectionEntries[index],
+                        collectionState: collectionState,
+                        filteredUnifiedItems: filteredUnifiedItems,
+                      )
+                    : leadCell(index - collectionCount),
+                openAction: openAction,
+              );
+            }
+            if (sectioned) {
+              return _buildSectionedTrackSlivers(
+                context: context,
+                items: filteredUnifiedItems,
+                rowLayout: songLayout(),
+                leadCount: leadCount,
+                leadBuilder: leadCell,
+                rowBuilder: listTile,
+              );
+            }
+            return SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
               sliver: PinnedSectionSliverList(
                 headerIndexes: const [],
@@ -983,7 +1019,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                       leadCount + collectionCount + filteredUnifiedItems.length,
                 ),
               ),
-            ),
+            );
+          }),
 
         if (!hasQueueItems &&
             totalTrackCount == 0 &&
@@ -994,23 +1031,14 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             hasScrollBody: false,
             child: _buildEmptyState(context, colorScheme, filterMode),
           )
-        // A spinner would break the stripes; more rows simply follow.
+        // A spinner would break the stripes; more rows simply follow. A list
+        // read again in place says nothing.
         else if (!stripedTable)
           SliverToBoxAdapter(
             child: ValueListenableBuilder(
               valueListenable: _loadingMore,
-              builder: (_, loadingMore, _) => isPageLoading || loadingMore
-                  ? Padding(
-                      padding: EdgeInsets.fromLTRB(edge, 12, edge, 8),
-                      child: Center(
-                        child: AppLoadingIndicator(
-                          size: 22,
-                          strokeWidth: 2,
-                          color: colorScheme.primary,
-                        ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
+              builder: (_, loadingMore, _) =>
+                  loadingMore ? loadingMark() : const SizedBox.shrink(),
             ),
           ),
 
@@ -1089,18 +1117,21 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       child: _libraryPageScroller(labelAt: labelAt, child: content),
     );
 
+    // Without a grid the listener stays, so the page keeps its state as it
+    // loads or takes another form.
     if (covers) {
-      final pinches = switch (filterMode) {
-        'albums' => albumsCountRow,
-        'playlists' => false,
-        _ => historyViewMode == 'grid',
-      };
-      return pinches
-          ? _pinchCovers(filterMode, child: scrollAwareContent)
-          : scrollAwareContent;
+      return _pinchCovers(
+        filterMode,
+        enabled: switch (filterMode) {
+          'albums' => albumsCountRow,
+          'playlists' => false,
+          _ => historyViewMode == 'grid',
+        },
+        child: scrollAwareContent,
+      );
     }
-    if (historyViewMode != 'grid') return scrollAwareContent;
     return TwoFingerPinchListener(
+      enabled: historyViewMode == 'grid',
       onStart: _handleLibraryGridPinchStart,
       onUpdate: _handleLibraryGridPinchUpdate,
       onEnd: _handleLibraryGridPinchEnd,

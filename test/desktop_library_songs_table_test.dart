@@ -1481,8 +1481,11 @@ void main() {
           isTrue,
         );
         // While songs are picked no cover offers its own action.
+        // Its room stays, so the names under the covers do not move.
         expect(
-          find.descendant(of: selected, matching: find.byType(AppIconButton)),
+          find
+              .descendant(of: selected, matching: find.byType(AppIconButton))
+              .hitTestable(),
           findsNothing,
         );
       } else {

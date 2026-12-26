@@ -379,7 +379,6 @@ extension _QueueTabNavigation on _QueueTabState {
       borderRadius: borderRadius,
       localCacheWidth: cacheExtent,
       networkCacheWidth: cacheExtent,
-      fadeInDuration: Duration.zero,
       placeholder: (_) => placeholder,
       findSongFile:
           (customCoverPath == null || customCoverPath.isEmpty) &&

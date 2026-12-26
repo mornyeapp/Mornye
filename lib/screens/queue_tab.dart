@@ -50,7 +50,8 @@ import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_pull_refresh.dart';
 import 'package:mornye/widgets/library_search_results.dart';
-import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
+    show LoadedSliverFadeIn, fadeLoadedState, loadingMarkDelay;
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
@@ -163,6 +164,8 @@ import 'package:mornye/widgets/motion/arriving_row.dart' show moveListRows;
 import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/motion/selection_shift.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
+import 'package:mornye/widgets/opens_at.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/smoothed_progress.dart';
@@ -1694,9 +1697,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                   AppSliverHeader.tabRoot(
                     title: context.l10n.navLibrary,
                     alignToContent: true,
-                    headingNote: covers && !searchingLibrary
+                    headingNote: covers
                         ? _pageCountNote(
                             mode: historyFilterMode,
+                            searching: searchingLibrary,
                             counts: queueCounts,
                             collections: collectionState,
                             localLibraryEnabled: localLibraryEnabled,
@@ -1805,6 +1809,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     viewMode: historyViewMode,
                     songs: selectionItems,
                     songCount: currentTotalCount,
+                    loading: isLibraryPageLoading,
                   ),
               ],
               body: searchingLibrary
@@ -1910,7 +1915,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                                           filterMode == historyFilterMode
                                           ? hasMoreLibrary
                                           : false,
-                                      isPageLoading: isLibraryPageLoading,
+                                      // A page swiped in for the first time
+                                      // is read once it is chosen.
+                                      isPageLoading:
+                                          isLibraryPageLoading ||
+                                          filterMode != historyFilterMode &&
+                                              page.isEmpty &&
+                                              hasAnyLibraryItems,
                                     ),
                               );
                             },

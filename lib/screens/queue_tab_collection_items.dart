@@ -271,14 +271,37 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       position: position,
       completed: historyItem,
     );
+    final look = grid ? _songCellLook(context) : null;
+    // The song takes over from the running download, scrim and all.
+    final finished = _completionBridgeAt[item.id];
+    final justFinished =
+        finished != null &&
+        DateTime.now().difference(finished) < const Duration(seconds: 1);
+    final scrim = [
+      if (justFinished && materialRefreshedLayout(context))
+        _DownloadCoverScrim(
+          leaving: true,
+          shown: false,
+          radius: !grid
+              ? radius
+              : look == null
+              ? context.tokens.borderRadiusThumb
+              : BorderRadius.circular(look.radius),
+        ),
+    ];
     if (!grid) {
       return TrackCard(
         onTap: onTap,
         onContextMenu: openMenu,
-        leading: Hero(
-          tag: heroTag,
-          transitionOnUserGestures: heroFollowsBackSwipe(context),
-          child: cover,
+        leading: Stack(
+          children: [
+            Hero(
+              tag: heroTag,
+              transitionOnUserGestures: heroFollowsBackSwipe(context),
+              child: cover,
+            ),
+            for (final scrim in scrim) Positioned.fill(child: scrim),
+          ],
         ),
         title: trackName,
         subtitle: Column(
@@ -310,7 +333,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         trailing: playback,
       );
     }
-    final look = _songCellLook(context);
     return TrackGridCard(
       coverRadius: look?.radius,
       named: look?.named ?? true,
@@ -324,8 +346,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       ),
       // A phone's covers carry no badges, here as in the cells after it.
       overlays: look != null
-          ? const []
+          ? scrim
           : [
+              ...scrim,
               PositionedDirectional(
                 end: 4,
                 top: 4,

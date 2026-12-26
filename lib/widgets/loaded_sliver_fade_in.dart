@@ -64,11 +64,16 @@ class LoadedSliverFadeIn extends StatefulWidget {
     required this.sliver,
     this.enabled = true,
     this.loadingDelay = Duration.zero,
+    this.form,
   });
 
   final bool loading;
   final Widget sliver;
   final bool enabled;
+
+  /// How the loaded content is laid out, such as rows or a grid. Another
+  /// form fades in as content that just loaded does.
+  final Object? form;
 
   /// Material only: how long the skeleton stays unpainted before it fades
   /// in. Content that comes sooner fades in over nothing.
@@ -149,7 +154,8 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   void didUpdateWidget(LoadedSliverFadeIn oldWidget) {
     super.didUpdateWidget(oldWidget);
     final disabled = oldWidget.enabled && !widget.enabled;
-    if (oldWidget.loading == widget.loading && !disabled) return;
+    final reformed = !widget.loading && oldWidget.form != widget.form;
+    if (oldWidget.loading == widget.loading && !disabled && !reformed) return;
     _skeleton = null;
     // The result may arrive while the mark itself is still fading in.
     // Let it leave from its visible opacity, including zero.
@@ -164,7 +170,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     final motion = AppMotion.effects(context, LoadedSliverFadeIn._fallback);
     _controller.duration = motion.duration;
     _opacity = _controller.drive(CurveTween(curve: motion.curve));
-    if (materialRefreshedLayout(context) && visible > 0) {
+    if (oldWidget.loading && materialRefreshedLayout(context) && visible > 0) {
       // The rows fade in over their skeleton, which leaves as 1 - c * c, so
       // the run fills both draw dim by at most 15% instead of blinking out.
       _skeleton = _loadingSliver(oldWidget, leaving: true);

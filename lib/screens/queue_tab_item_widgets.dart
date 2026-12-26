@@ -1748,9 +1748,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         onLongPress: onLongPress,
         onPlay: play,
         onOpenDetails: open,
-        fileExists: isDesktopPlatform || _isSelectionMode
-            ? null
-            : fileExistsListenable,
+        fileExists: isDesktopPlatform ? null : fileExistsListenable,
         pointerAction: isDesktopPlatform ? trailing : null,
       );
     }
@@ -1939,16 +1937,23 @@ extension _QueueTabItemWidgets on _QueueTabState {
 /// A running download's dark scrim over its cover, fading in and out on the
 /// download switcher's fade; nothing paints while it is gone.
 class _DownloadCoverScrim extends StatelessWidget {
-  const _DownloadCoverScrim({required this.shown, required this.radius});
+  const _DownloadCoverScrim({
+    required this.shown,
+    required this.radius,
+    this.leaving = false,
+  });
 
   final bool shown;
+
+  /// Starts dark on the first build, for a cell that replaces a running one.
+  final bool leaving;
   final BorderRadius radius;
 
   @override
   Widget build(BuildContext context) {
     final fade = DownloadStateSwitcher.fadeOf(context);
     return TweenAnimationBuilder<double>(
-      tween: Tween(end: shown ? 1 : 0),
+      tween: Tween(begin: leaving ? 1 : null, end: shown ? 1 : 0),
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : fade.duration,
@@ -2196,7 +2201,13 @@ class _LocalCoverFade extends StatefulWidget {
 
 class _LocalCoverFadeState extends State<_LocalCoverFade> {
   final GlobalKey _childKey = GlobalKey();
-  late bool _settled = widget.loaded;
+  late bool _settled;
+
+  @override
+  void initState() {
+    super.initState();
+    _settled = widget.loaded;
+  }
 
   @override
   void didUpdateWidget(_LocalCoverFade oldWidget) {

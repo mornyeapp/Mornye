@@ -27,6 +27,41 @@ void main() {
     );
   }
 
+  testWidgets('switched off it lets pinches pass and keeps its child', (
+    tester,
+  ) async {
+    var starts = 0;
+    var ends = 0;
+    Widget page(bool enabled) => MaterialApp(
+      home: TwoFingerPinchListener(
+        enabled: enabled,
+        onStart: () => starts++,
+        onUpdate: (_) {},
+        onEnd: () => ends++,
+        child: ListView(children: const [SizedBox(height: 2000)]),
+      ),
+    );
+    Future<void> pinch() async {
+      final first = await tester.startGesture(const Offset(200, 200));
+      final second = await tester.startGesture(const Offset(260, 200));
+      await second.moveBy(const Offset(80, 0));
+      await first.up();
+      await second.up();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(page(false));
+    final list = tester.state(find.byType(Scrollable));
+    await pinch();
+    expect(starts, 0);
+    await tester.pumpWidget(page(true));
+    expect(tester.state(find.byType(Scrollable)), same(list));
+    await pinch();
+    expect((starts, ends), (1, 1));
+    await tester.pumpWidget(page(false));
+    expect(tester.state(find.byType(Scrollable)), same(list));
+  });
+
   testWidgets('does not compete with one-finger vertical scrolling', (
     tester,
   ) async {

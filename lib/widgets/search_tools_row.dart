@@ -10,12 +10,16 @@ class SearchToolsRow extends StatefulWidget {
     required this.searching,
     this.start,
     required this.tools,
+    this.searchTool,
     required this.field,
   });
 
   final bool searching;
   final Widget? start;
   final Widget tools;
+
+  /// The run of tools that search leads, where [tools] holds more before it.
+  final BuildContext? Function()? searchTool;
 
   /// Only built while it shows.
   final WidgetBuilder field;
@@ -43,7 +47,8 @@ class _SearchToolsRowState extends State<SearchToolsRow>
   void didUpdateWidget(SearchToolsRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.searching == widget.searching) return;
-    if (widget.searching) _origin = _toolPlace();
+    // The new tools are not built yet, the old ones still stand.
+    if (widget.searching) _origin = _toolPlace(oldWidget.searchTool?.call());
     final motion = AppMotion.spatial(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
@@ -62,9 +67,10 @@ class _SearchToolsRowState extends State<SearchToolsRow>
     widget.searching ? _controller.forward() : _controller.reverse();
   }
 
-  Rect? _toolPlace() {
+  Rect? _toolPlace(BuildContext? run) {
     final row = context.findRenderObject();
-    final tools = _tools.currentContext?.findRenderObject();
+    final tools = (run != null && run.mounted ? run : _tools.currentContext)
+        ?.findRenderObject();
     if (row is! RenderBox || tools is! RenderBox || !tools.hasSize) return null;
     final place = tools.localToGlobal(Offset.zero, ancestor: row) & tools.size;
     const side = 46.0;

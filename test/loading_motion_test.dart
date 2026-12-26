@@ -231,6 +231,31 @@ void main() {
       expect(find.text('loaded 1'), findsOneWidget);
     });
 
+    testWidgets('content that takes another form fades in with no skeleton', (
+      tester,
+    ) async {
+      Widget page(String form) => _app(
+        CustomScrollView(
+          slivers: [
+            LoadedSliverFadeIn(
+              loading: false,
+              form: form,
+              sliver: SliverToBoxAdapter(child: Text('loaded $form')),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(page('list'));
+      expect(_sliverOpacity(tester), 1);
+      await tester.pumpWidget(page('grid'));
+      expect(find.text('loaded list'), findsNothing);
+      expect(_sliverOpacity(tester), lessThan(.3));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(_sliverOpacity(tester), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(_sliverOpacity(tester), 1);
+    });
+
     testWidgets('content there on the first build does not fade', (
       tester,
     ) async {

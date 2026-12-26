@@ -21,9 +21,14 @@ class TwoFingerPinchListener extends StatefulWidget {
     required this.onUpdate,
     required this.onEnd,
     this.onStartAt,
+    this.enabled = true,
   });
 
   final Widget child;
+
+  /// Whether pinches count. Turning this off keeps [child] and its state,
+  /// which taking the listener away would not.
+  final bool enabled;
   final VoidCallback onStart;
 
   /// Called with [onStart], with the point between the fingers on the screen.
@@ -116,24 +121,34 @@ class _TwoFingerPinchListenerState extends State<TwoFingerPinchListener> {
   }
 
   @override
+  void didUpdateWidget(TwoFingerPinchListener oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.enabled || !oldWidget.enabled) return;
+    _endPinch();
+    _touchPositions.clear();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final enabled = widget.enabled;
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: _handlePointerDown,
-      onPointerMove: _handlePointerMove,
-      onPointerUp: _handlePointerEnd,
-      onPointerCancel: _handlePointerEnd,
-      onPointerPanZoomUpdate: _handleTrackpadUpdate,
-      onPointerPanZoomEnd: (_) => _endPinch(),
+      onPointerDown: enabled ? _handlePointerDown : null,
+      onPointerMove: enabled ? _handlePointerMove : null,
+      onPointerUp: enabled ? _handlePointerEnd : null,
+      onPointerCancel: enabled ? _handlePointerEnd : null,
+      onPointerPanZoomUpdate: enabled ? _handleTrackpadUpdate : null,
+      onPointerPanZoomEnd: enabled ? (_) => _endPinch() : null,
       child: RawGestureDetector(
         behavior: HitTestBehavior.translucent,
         excludeFromSemantics: true,
         gestures: {
-          _RestingFingersRecognizer:
-              GestureRecognizerFactoryWithHandlers<_RestingFingersRecognizer>(
-                _RestingFingersRecognizer.new,
-                (_) {},
-              ),
+          if (enabled)
+            _RestingFingersRecognizer:
+                GestureRecognizerFactoryWithHandlers<_RestingFingersRecognizer>(
+                  _RestingFingersRecognizer.new,
+                  (_) {},
+                ),
         },
         child: widget.child,
       ),

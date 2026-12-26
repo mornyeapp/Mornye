@@ -797,8 +797,9 @@ extension _QueueTabSections on _QueueTabState {
         ],
       ),
     );
-    return covers && artists && entries.isNotEmpty
-        ? _pinchCovers('artists', child: page)
+    // Around an empty list too, which would lose its fade with the wrapper.
+    return covers && artists
+        ? _pinchCovers('artists', enabled: entries.isNotEmpty, child: page)
         : page;
   }
 
@@ -1047,35 +1048,15 @@ class _BrowseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final cover = entry.cover;
-    final cacheWidth = (52 * MediaQuery.devicePixelRatioOf(context)).ceil();
-    Widget ownCover(BuildContext context) =>
-        (cover == null || cover.isEmpty) && entry.samplePath.isEmpty
-        ? ColoredBox(
-            color: colors.surfaceContainerHighest,
-            child: AppIcon(
-              artist ? Icons.person : Icons.category_outlined,
-              color: colors.onSurfaceVariant,
-            ),
-          )
-        : PlayerArtwork(
-            artUri: cover,
-            colorScheme: colors,
-            cacheWidth: cacheWidth,
-            iconSize: 24,
-            songFile: entry.samplePath,
-          );
     final artwork = SizedBox.square(
       dimension: 52,
-      // An artist's own picture, over one of their covers.
-      child: artist
-          ? LibraryArtistPicture(
-              artist: entry.artist,
-              cacheWidth: cacheWidth,
-              fallback: ownCover,
-            )
-          : ownCover(context),
+      child: _entryCover(
+        context,
+        entry,
+        entry.cover,
+        artist: artist,
+        cacheWidth: (52 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+      ),
     );
     return _BrowseMenu(
       entry: entry,

@@ -162,7 +162,7 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
   );
   late List<GlobalKey> _pillKeys = _newPillKeys();
   final _pillScroll = ScrollController();
-  int _shownIndex = -1;
+  late int _shownIndex;
 
   List<GlobalKey> _newPillKeys() => [
     for (var i = 0; i < widget.tabs.length; i++) GlobalKey(),
@@ -171,11 +171,10 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
   @override
   void initState() {
     super.initState();
+    // The strip opens at this one.
+    _shownIndex = widget.pills ? widget.selectedIndex : -1;
     _controller.addListener(_revealSelectedPill);
-    if (widget.pills) {
-      widget.pager?.addListener(_followPager);
-      _revealSelectedPill(animate: false);
-    }
+    if (widget.pills) widget.pager?.addListener(_followPager);
   }
 
   @override
@@ -250,7 +249,7 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
 
   /// Scrolls the selected pill toward the middle of the row once the
   /// selection changes, after the frame that lays it out.
-  void _revealSelectedPill({bool animate = true}) {
+  void _revealSelectedPill() {
     if (!widget.pills || _controller.index == _shownIndex) return;
     _shownIndex = _controller.index;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -269,12 +268,10 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
           .getOffsetToReveal(pill, 0.5)
           .offset
           .clamp(position.minScrollExtent, position.maxScrollExtent);
-      final motion = animate
-          ? AppMotion.spatial(
-              context,
-              const AppMotionSpec(Duration.zero, Curves.linear),
-            )
-          : const AppMotionSpec(Duration.zero, Curves.linear);
+      final motion = AppMotion.spatial(
+        context,
+        const AppMotionSpec(Duration.zero, Curves.linear),
+      );
       if (motion.duration == Duration.zero) {
         position.jumpTo(target);
       } else {
@@ -340,12 +337,17 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
         child: pills,
       );
     }
-    return SingleChildScrollView(
-      key: const ValueKey('library-page-pills'),
+    return OpensAt(
       controller: _pillScroll,
-      scrollDirection: Axis.horizontal,
-      padding: padding,
-      child: pills,
+      item: () =>
+          _pillKeys[_controller.index].currentContext?.findRenderObject(),
+      child: SingleChildScrollView(
+        key: const ValueKey('library-page-pills'),
+        controller: _pillScroll,
+        scrollDirection: Axis.horizontal,
+        padding: padding,
+        child: pills,
+      ),
     );
   }
 

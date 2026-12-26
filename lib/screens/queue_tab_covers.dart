@@ -167,14 +167,18 @@ extension _QueueTabCovers on _QueueTabState {
         : SliverWheelZoom(onZoom: (dy) => _wheelTo(mode, dy), sliver: grid);
   }
 
-  Widget _pinchCovers(String mode, {required Widget child}) =>
-      TwoFingerPinchListener(
-        onStart: () => _pinchBase = 1,
-        onStartAt: (point) => _pinchAt = point,
-        onUpdate: (scale) => _pinchTo(mode, scale),
-        onEnd: () => _pinchAt = null,
-        child: child,
-      );
+  Widget _pinchCovers(
+    String mode, {
+    required bool enabled,
+    required Widget child,
+  }) => TwoFingerPinchListener(
+    enabled: enabled,
+    onStart: () => _pinchBase = 1,
+    onStartAt: (point) => _pinchAt = point,
+    onUpdate: (scale) => _pinchTo(mode, scale),
+    onEnd: () => _pinchAt = null,
+    child: child,
+  );
 
   void _pinchTo(String mode, double scale) {
     final at = _pinchAt;
@@ -267,9 +271,11 @@ extension _QueueTabCovers on _QueueTabState {
 
   // ----------------------------------------------------------------- Header
 
-  /// How much the page holds, beside the tab's title.
+  /// How much the page holds, beside the tab's title. A count that is not
+  /// known yet, or belongs to another page, fades in its place.
   Widget _pageCountNote({
     required String mode,
+    required bool searching,
     required QueueLibraryCounts counts,
     required LibraryCollectionsState collections,
     required bool localLibraryEnabled,
@@ -294,6 +300,7 @@ extension _QueueTabCovers on _QueueTabState {
       }
 
       final text = switch (mode) {
+        _ when searching => null,
         'albums' => some(counts.albumCount, l10n.queueAlbumCount),
         'singles' => some(counts.singleTrackCount, l10n.queueTrackCount),
         // Artists load in pages: their number is known with the last.
@@ -318,14 +325,18 @@ extension _QueueTabCovers on _QueueTabState {
         'folders' => null,
         _ => some(counts.allTrackCount, l10n.queueTrackCount),
       };
-      if (text == null) return const SizedBox.shrink();
       final theme = Theme.of(context);
-      return RollingCountText(
-        text,
-        maxLines: 1,
-        style: theme.textTheme.bodyMedium?.copyWith(
-          fontWeight: FontWeight.w500,
-          color: theme.colorScheme.onSurfaceVariant,
+      return StepSwap(
+        value: text == null ? null : mode,
+        step: 0,
+        // An empty text keeps the baseline the title's row lines up on.
+        child: RollingCountText(
+          text ?? '',
+          maxLines: 1,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w500,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     },
@@ -341,6 +352,7 @@ extension _QueueTabCovers on _QueueTabState {
     required String viewMode,
     required List<UnifiedLibraryItem> songs,
     required int songCount,
+    required bool loading,
     Widget? pages,
   }) {
     final l10n = context.l10n;
@@ -348,8 +360,12 @@ extension _QueueTabCovers on _QueueTabState {
     final tracks = mode == 'all' || mode == 'singles';
     final sortable = hasSongs && (tracks || mode == 'albums');
     final playlists = mode == 'playlists' ? _playlistOrder(context) : null;
+    // An unfiltered Library that has songs offers it before they are counted.
+    final counting = loading && hasSongs && _activeFilterCount == 0;
     final shuffles =
-        mode == 'all' && songCount > 0 && ref.watch(playerUiEnabledProvider);
+        mode == 'all' &&
+        (songCount > 0 || counting) &&
+        ref.watch(playerUiEnabledProvider);
     final sized =
         isDesktopPlatform &&
         hasSongs &&
@@ -385,8 +401,10 @@ extension _QueueTabCovers on _QueueTabState {
         ToolButton(
           icon: const AppIcon(Icons.shuffle),
           tooltip: l10n.actionShuffle,
-          onPressed: (_) =>
-              _shuffleLibrarySongs(songs, complete: songs.length >= songCount),
+          onPressed: (_) => _shuffleLibrarySongs(
+            songs,
+            complete: songCount > 0 && songs.length >= songCount,
+          ),
         ),
       if (sortable) _filterTool(context, singles: mode == 'singles'),
       if (sortable && tracks) _viewTool(context, viewMode),
@@ -399,14 +417,44 @@ extension _QueueTabCovers on _QueueTabState {
         ),
       ],
     ];
+    final orderLabel = sortable
+        ? _sortLabel(context, _sortMode)
+        : playlists?.label;
+    BuildContext? searchTool;
+    // Another page's tools fade in their place, with the page under them.
     final group = resting(
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (sized) _coverSizeSlider(context, mode),
-          if (sized && tools.isNotEmpty) const SizedBox(width: 16),
-          if (tools.isNotEmpty) _phoneTools(context, tools),
-        ],
+      StepSwap(
+        // Which tools there are, not what each is set to.
+        value: (
+          sized,
+          shuffles,
+          sortable,
+          tracks,
+          mode == 'playlists',
+          playlists?.edit != null,
+          pages == null ? null : orderLabel,
+        ),
+        step: 0,
+        alignment: AlignmentDirectional.centerEnd,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Beside the pages the order changes as one with the tools.
+            if (pages != null && order != null) ...[
+              const SizedBox(width: 20),
+              order,
+            ],
+            if (sized) _coverSizeSlider(context, mode),
+            if (sized && tools.isNotEmpty) const SizedBox(width: 16),
+            if (tools.isNotEmpty)
+              Builder(
+                builder: (context) {
+                  searchTool = context;
+                  return _phoneTools(context, tools);
+                },
+              ),
+          ],
+        ),
       ),
     );
     // Without a tool the row would only be a gap over the page.
@@ -428,20 +476,18 @@ extension _QueueTabCovers on _QueueTabState {
           shown: !isDesktopPlatform || _searchQuery.isEmpty,
           child: SearchToolsRow(
             searching: _searchOpen,
-            start: pages == null
-                ? order == null
-                      ? null
-                      : resting(order)
-                : Row(
-                    children: [
-                      Expanded(child: pages),
-                      if (order != null) ...[
-                        const SizedBox(width: 20),
-                        resting(order),
-                      ],
-                    ],
+            start:
+                pages ??
+                resting(
+                  StepSwap(
+                    value: orderLabel,
+                    step: 0,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: order ?? const SizedBox.shrink(),
                   ),
+                ),
             tools: group,
+            searchTool: () => searchTool,
             field: (context) => AppSearchField(
               controller: _searchController,
               focusNode: _searchFocusNode,
@@ -572,7 +618,6 @@ extension _QueueTabCovers on _QueueTabState {
     required VoidCallback? onLongPress,
     required VoidCallback onPlay,
     required VoidCallback onOpenDetails,
-    // Null while songs are picked, which needs neither button nor sign.
     required ValueListenable<bool>? fileExists,
     required Widget? pointerAction,
   }) {
@@ -593,47 +638,55 @@ extension _QueueTabCovers on _QueueTabState {
       message: context.l10n.queueDownloadedFileMissing,
       child: AppIcon(Icons.error_outline, color: colors.error, size: size),
     );
+    // Neither button nor sign shows while songs are picked. Their room stays,
+    // so the names do not move.
+    Widget resting(Widget child) =>
+        FoldAway(keepRoom: true, shown: !_isSelectionMode, child: child);
     // Beside the name, or over a cover too small to have one.
     final button = fileExists == null || !look.named
         ? null
-        : ValueListenableBuilder<bool>(
-            valueListenable: fileExists,
-            builder: (context, exists, _) => exists
-                ? SongRowButton(
-                    playButton: _LibraryPlaybackButton(
-                      playbackKey: libraryPlaybackKey(item),
-                      playTooltip: context.l10n.a11yPlayTrackByArtist(
-                        item.trackName,
-                        item.artistName,
+        : resting(
+            ValueListenableBuilder<bool>(
+              valueListenable: fileExists,
+              builder: (context, exists, _) => exists
+                  ? SongRowButton(
+                      playButton: _LibraryPlaybackButton(
+                        playbackKey: libraryPlaybackKey(item),
+                        playTooltip: context.l10n.a11yPlayTrackByArtist(
+                          item.trackName,
+                          item.artistName,
+                        ),
+                        onPlay: onPlay,
+                        caption: true,
                       ),
-                      onPlay: onPlay,
-                      caption: true,
+                      onOpenDetails: onOpenDetails,
+                      size: SongRowButtonSize.dense,
+                    )
+                  : SizedBox.fromSize(
+                      size: _LibraryPlaybackButton.captionSize,
+                      child: Center(child: missing(18)),
                     ),
-                    onOpenDetails: onOpenDetails,
-                    size: SongRowButtonSize.dense,
-                  )
-                : SizedBox.fromSize(
-                    size: _LibraryPlaybackButton.captionSize,
-                    child: Center(child: missing(18)),
-                  ),
+            ),
           );
     final sign = fileExists == null || look.named
         ? null
         : PositionedDirectional(
             end: 4,
             bottom: 4,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: fileExists,
-              builder: (context, exists, child) =>
-                  exists ? const SizedBox.shrink() : child!,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.errorContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: missing(12),
+            child: resting(
+              ValueListenableBuilder<bool>(
+                valueListenable: fileExists,
+                builder: (context, exists, child) =>
+                    exists ? const SizedBox.shrink() : child!,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: missing(12),
+                  ),
                 ),
               ),
             ),
@@ -978,41 +1031,56 @@ extension _QueueTabCovers on _QueueTabState {
     );
   }
 
-  /// An artist's own picture over one of their covers, or a genre's cover.
   Widget _browseCover(
     BuildContext context,
     LibraryBrowseEntry entry,
     String? cover, {
     required bool artist,
     required int cacheWidth,
-  }) {
-    final colors = Theme.of(context).colorScheme;
-    Widget own(BuildContext context) =>
-        (cover == null || cover.isEmpty) && entry.samplePath.isEmpty
-        ? ColoredBox(
-            color: colors.surfaceContainerHighest,
-            child: AppIcon(
-              artist ? Icons.person : Icons.category_outlined,
-              color: colors.onSurfaceVariant,
-            ),
-          )
-        : PlayerArtwork(
-            artUri: cover,
-            colorScheme: colors,
-            cacheWidth: cacheWidth,
-            iconSize: 24,
-            songFile: entry.samplePath,
-          );
-    return SizedBox.expand(
-      child: artist
-          ? LibraryArtistPicture(
-              artist: entry.artist,
-              cacheWidth: cacheWidth,
-              fallback: own,
-            )
-          : own(context),
-    );
-  }
+  }) => SizedBox.expand(
+    child: _entryCover(
+      context,
+      entry,
+      cover,
+      artist: artist,
+      cacheWidth: cacheWidth,
+    ),
+  );
+}
+
+/// An artist's own picture over one of their covers, or a genre's cover.
+Widget _entryCover(
+  BuildContext context,
+  LibraryBrowseEntry entry,
+  String? cover, {
+  required bool artist,
+  required int cacheWidth,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  Widget ground([IconData? icon]) => ColoredBox(
+    color: colors.surfaceContainerHighest,
+    child: icon == null
+        ? null
+        : AppIcon(icon, size: 24, color: colors.onSurfaceVariant),
+  );
+  Widget own(BuildContext context) =>
+      (cover == null || cover.isEmpty) && entry.samplePath.isEmpty
+      ? ground(artist ? Icons.person : Icons.category_outlined)
+      : LocalOrNetworkCoverImage(
+          url: cover ?? '',
+          localCacheWidth: cacheWidth,
+          networkCacheWidth: cacheWidth,
+          songFile: entry.samplePath,
+          placeholder: (_) => ground(),
+          unavailable: (_) => ground(Icons.music_note),
+        );
+  return artist
+      ? LibraryArtistPicture(
+          artist: entry.artist,
+          cacheWidth: cacheWidth,
+          fallback: own,
+        )
+      : own(context);
 }
 
 /// Shades a cover while a computer's pointer is over its [RowActionHost],
