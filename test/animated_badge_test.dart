@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/nav_destination_icons.dart';
 
 void main() {
   Future<void> pumpBadge(
@@ -33,6 +35,47 @@ void main() {
       )
       .scale
       .value;
+
+  for (final (mornye, still) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets('the first count fades the badge in and the last one out '
+        '(mornye $mornye, reduced motion $still)', (tester) async {
+      Future<void> show(int count) => tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.light) : ThemeData(),
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: still),
+              child: Center(
+                child: NavigationBadge(
+                  watchCount: (_) => count,
+                  child: const Icon(Icons.home),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      Badge badge() => tester.widget<Badge>(find.byType(Badge));
+      await show(0);
+      expect(badge().isLabelVisible, isFalse);
+      for (final count in [3, 0]) {
+        await show(count);
+        await tester.pump(const Duration(milliseconds: 50));
+        if (!still) {
+          expect(badge().isLabelVisible, isTrue);
+          expect(badge().backgroundColor!.a, inExclusiveRange(0, 1));
+          // The last count stays on the badge while it goes.
+          expect(find.bySemanticsLabel('3'), findsOneWidget);
+        }
+        await tester.pumpAndSettle();
+        expect(badge().isLabelVisible, count > 0);
+      }
+    });
+  }
 
   testWidgets('reduced motion shows a new count without a bump', (
     tester,

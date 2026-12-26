@@ -183,7 +183,18 @@ class _Collections extends LibraryCollectionsNotifier {
   @override
   LibraryCollectionsState build() =>
       LibraryCollectionsState(isLoaded: true, playlists: lists);
+
+  void show(List<UserPlaylistCollection> lists) =>
+      state = LibraryCollectionsState(isLoaded: true, playlists: lists);
 }
+
+/// Changes the library's playlists under the shell.
+void showPlaylists(WidgetTester tester, List<UserPlaylistCollection> lists) =>
+    (ProviderScope.containerOf(
+              tester.element(find.byType(MainShell)),
+            ).read(libraryCollectionsProvider.notifier)
+            as _Collections)
+        .show(lists);
 
 class _Playing extends PlayingPlaylist {
   _Playing(this.id);

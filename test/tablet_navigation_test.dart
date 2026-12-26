@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max, min;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
@@ -126,6 +127,41 @@ void main() {
         moreOrLessEquals(tester.getCenter(_place('Library')).dy),
       );
       await settleShell(tester);
+    });
+
+    testWidgets('a playlist opens its place in the bar, and one that goes '
+        'closes it', (tester) async {
+      await pumpTabletShell(tester, size: landscapeTablet);
+      double home() => tester.getCenter(_place('Home')).dy;
+      double shown(int number) => tester
+          .widget<Opacity>(
+            find
+                .descendant(of: _cover(number), matching: find.byType(Opacity))
+                .first,
+          )
+          .opacity;
+      Future<void> change(List<int> lists, {required bool grows}) async {
+        final from = home();
+        showPlaylists(tester, [for (final i in lists) testPlaylist(i)]);
+        await tester.pump();
+        // Nothing has moved in the first frame.
+        expect(home(), moreOrLessEquals(from, epsilon: 1));
+        if (grows) expect(shown(lists.last), 0);
+        await tester.pump(const Duration(milliseconds: 60));
+        final between = home();
+        if (grows) expect(shown(lists.last), inExclusiveRange(0, 1));
+        await settleShell(tester);
+        expect(between, inExclusiveRange(min(from, home()), max(from, home())));
+        expect(home(), grows ? lessThan(from) : greaterThan(from));
+      }
+
+      final empty = home();
+      await change([1], grows: true);
+      await change([1, 2], grows: true);
+      await change([1], grows: false);
+      await change([], grows: false);
+      expect(home(), moreOrLessEquals(empty));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('the first three playlists of the Library stand under the '

@@ -113,9 +113,16 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
   List<String>? _held;
   bool _taking = false;
 
-  /// The ids as last shown, and how many places each still has to go.
-  List<String> _shown = const [];
+  /// The ids as last shown, null before the first build, and how many places
+  /// each still has to go.
+  List<String>? _shown;
   List<double> _away = const [];
+
+  /// What the move to their places started from: how much of its place each
+  /// playlist had, the places that went, and the hairline's room.
+  List<double> _had = const [];
+  double _gone = 0;
+  double _line = 1;
   late final AnimationController _toPlace;
   Curve _toPlaceCurve = Curves.linear;
 
@@ -197,26 +204,56 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
 
   static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
-  /// How many places the playlist at [i] still has to go.
-  double _wayOf(int i) => i < _away.length
-      ? _away[i] * (1 - _toPlaceCurve.transform(_toPlace.value))
-      : 0;
+  double get _placed => _toPlaceCurve.transform(_toPlace.value);
 
-  /// Lets the playlists that changed places move to them.
+  /// How many places the playlist at [i] still has to go.
+  double _wayOf(int i) => i < _away.length ? _away[i] * (1 - _placed) : 0;
+
+  /// How much of its place the playlist at [i] has.
+  double _roomOf(int i) =>
+      i < _had.length ? math.max(0, lerpDouble(_had[i], 1, _placed)!) : 1;
+
+  /// The places still closing at the end of the bar.
+  double get _closing => math.max(0, _gone * (1 - _placed));
+
+  /// How much of its room the hairline has.
+  double get _lineRoom =>
+      math.max(0, lerpDouble(_line, _shown!.isEmpty ? 0 : 1, _placed)!);
+
+  /// Lets the playlists that changed places move to them. A new one opens
+  /// its place, and one that went closes it.
   void _followOrder(List<String> ids) {
-    if (listEquals(ids, _shown)) return;
-    final away = [
-      for (final (i, id) in ids.indexed)
-        switch (_shown.indexOf(id)) {
-          -1 => 0.0,
-          final was => was + _wayOf(was) - i,
-        },
-    ];
+    final shown = _shown;
+    if (shown == null) _shown = ids;
+    if (shown == null || listEquals(ids, shown)) return;
+    final rooms = [for (var i = 0; i < shown.length; i++) _roomOf(i)];
+    final at = <String, double>{};
+    var end = 0.0;
+    for (final (i, id) in shown.indexed) {
+      at[id] = end + _wayOf(i);
+      end += rooms[i];
+    }
+    end += _closing;
+    final had = <double>[];
+    final away = <double>[];
+    var start = 0.0;
+    for (final id in ids) {
+      final was = shown.indexOf(id);
+      had.add(was < 0 ? 0 : rooms[was]);
+      away.add(was < 0 ? 0 : at[id]! - start);
+      start += had.last;
+    }
+    _line = _lineRoom;
     _shown = ids;
     _away = away;
+    _had = had;
+    _gone = math.max(0, end - start);
     final motion = AppMotion.surface(context);
     _toPlaceCurve = motion.curve;
-    if (motion.duration == Duration.zero || away.every((way) => way == 0)) {
+    if (motion.duration == Duration.zero ||
+        _gone == 0 &&
+            had.every((room) => room == 1) &&
+            away.every((way) => way == 0)) {
       _toPlace.value = 1;
       return;
     }
@@ -358,6 +395,9 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
         panel: _panel,
         toPlace: _toPlace,
         wayOf: _wayOf,
+        roomOf: _roomOf,
+        lineRoom: () => _lineRoom,
+        closing: () => _closing,
       ),
       children: [
         LayoutId(
@@ -421,13 +461,17 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
                   restColor: scheme.onSurfaceVariant,
                   chosenColor: chosen.content,
                   child: ExcludeSemantics(
-                    child: _pocket(
-                      playlist,
-                      playing: playlist.id == playing,
-                      over: over.isNotEmpty,
-                      near:
-                          places + i == selected ||
-                          SongsInHand.drop.value != null,
+                    child: _Arriving(
+                      motion: _toPlace,
+                      room: () => _roomOf(i),
+                      child: _pocket(
+                        playlist,
+                        playing: playlist.id == playing,
+                        over: over.isNotEmpty,
+                        near:
+                            places + i == selected ||
+                            SongsInHand.drop.value != null,
+                      ),
                     ),
                   ),
                 ),
@@ -458,7 +502,7 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
       child: ClipRRect(
         clipper: NavigationBarOpening(
           opening: _opening ?? kAlwaysCompleteAnimation,
-          moves: pill.motion,
+          moves: Listenable.merge([pill.motion, _toPlace]),
           radius: TabletNavigationBar._radius,
           pill: (_) => _panel.end,
           bar: (_) => _panel.whole,
@@ -514,6 +558,32 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
           }
         },
       );
+}
+
+/// Grows a new playlist's pocket in as its place opens.
+class _Arriving extends StatelessWidget {
+  const _Arriving({
+    required this.motion,
+    required this.room,
+    required this.child,
+  });
+
+  final Animation<double> motion;
+  final double Function() room;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: motion,
+    child: child,
+    builder: (context, child) {
+      final shown = room().clamp(0.0, 1.0);
+      return Opacity(
+        opacity: shown,
+        child: Transform.scale(scale: 0.6 + 0.4 * shown, child: child),
+      );
+    },
+  );
 }
 
 /// The panel in the strip, as the last layout placed it.
@@ -659,6 +729,9 @@ class _SideBarLayout extends MultiChildLayoutDelegate {
     required this.panel,
     required Listenable toPlace,
     required this.wayOf,
+    required this.roomOf,
+    required this.lineRoom,
+    required this.closing,
   }) : super(relayout: Listenable.merge([motion, toPlace]));
 
   static const indicator = -1;
@@ -676,14 +749,20 @@ class _SideBarLayout extends MultiChildLayoutDelegate {
   /// How many places a playlist still has to go to its own.
   final double Function(int playlist) wayOf;
 
+  /// How much of its place a playlist has, of its room the hairline, and
+  /// the places still closing.
+  final double Function(int playlist) roomOf;
+  final double Function() lineRoom;
+  final double Function() closing;
+
   @override
   void performLayout(Size size) {
     const inset = TabletNavigationBar._inset;
-    const divider = TabletNavigationBar._divider;
+    final divider = TabletNavigationBar._divider * lineRoom();
     double extent(int i) => i < places
         ? lerpDouble(slot, TabletNavigationBar._chosenSlot, weights[i].value)!
-        : slot;
-    var length = 2 * inset + (weights.length > places ? divider : 0);
+        : slot * roomOf(i - places);
+    var length = 2 * inset + divider + slot * closing();
     for (var i = 0; i < weights.length; i++) {
       length += extent(i);
     }
@@ -716,7 +795,10 @@ class _SideBarLayout extends MultiChildLayoutDelegate {
       }
       layoutChild(
         i,
-        BoxConstraints.tightFor(width: size.width, height: extent(i)),
+        BoxConstraints.tightFor(
+          width: size.width,
+          height: i < places ? extent(i) : slot,
+        ),
       );
       final way = i < places ? 0.0 : wayOf(i - places) * slot;
       positionChild(i, Offset(0, y + way));
