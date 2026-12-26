@@ -271,6 +271,45 @@ void main() {
     });
   }
 
+  testWidgets('each stage fades away as the next one comes in', (tester) async {
+    final results = SearchFixtureResults(songCount: 6);
+    await _pump(tester, search: false, results: results);
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    Future<void> search(String words) async {
+      await tester.enterText(find.byType(TextField), words);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+
+    double shown(Finder finder) => tester
+        .widgetList<FadeTransition>(
+          find.ancestor(of: finder, matching: find.byType(FadeTransition)),
+        )
+        .fold(1, (all, fade) => all * fade.opacity.value);
+
+    // The songs opened last, under what was found.
+    await search('Example');
+    final list = find.text(_l10n.searchImportList);
+    expect(shown(list), inExclusiveRange(0, 1));
+    expect(list.hitTestable(), findsNothing);
+    await tester.pumpAndSettle();
+    expect(list, findsNothing);
+
+    // What was found, under the word that there is nothing.
+    final state = _container(tester).read(trackProvider);
+    final found = _answers;
+    expect(state.tracks, isNotEmpty);
+    results.state = const TrackState(hasSearchText: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(shown(found), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(found, findsNothing);
+    expect(find.text(_l10n.searchNoResults), findsOneWidget);
+  });
+
   testWidgets('one sleeve stands open, and a touch opens another', (
     tester,
   ) async {

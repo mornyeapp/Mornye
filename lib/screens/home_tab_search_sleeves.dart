@@ -199,6 +199,17 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   Widget? _leaving;
   double _leavingChipHeight = 0;
   Widget? _body;
+
+  /// What [_body] took the place of, while it fades away under it.
+  Widget? _former;
+  _SleeveStage? _bodyStage;
+  int _bodies = 0;
+  late final _swap = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: const Duration(milliseconds: 180),
+  )..addStatusListener(_onSwapped);
+
   Timer? _hint;
 
   /// The page's stage, with older answers standing in for a new search.
@@ -257,6 +268,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
       _leaving = null;
       _shown.value = 1;
     } else {
+      _former = null;
       _leaving = _body;
       _body = null;
       _batch = null;
@@ -286,6 +298,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
     _hint?.cancel();
     _travel.dispose();
     _shown.dispose();
+    _swap.dispose();
     _keys.dispose();
     _act.dispose();
     _preview.dispose();
@@ -296,6 +309,30 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   void _onShown(AnimationStatus status) {
     if (status == AnimationStatus.dismissed && _leaving != null) {
       setState(() => _leaving = null);
+    }
+  }
+
+  void _onSwapped(AnimationStatus status) {
+    if (status.isCompleted && _former != null && mounted) {
+      setState(() => _former = null);
+    }
+  }
+
+  /// What one stage showed fades away as the next one comes in.
+  void _followStage() {
+    if (!_active) {
+      _bodyStage = null;
+      return;
+    }
+    if (_bodyStage == _stage) return;
+    _bodyStage = _stage;
+    _bodies++;
+    _former = loadedFadeEnabled(context) ? _body : null;
+    if (_former != null) {
+      _swap.duration = MotionPace.duration(const Duration(milliseconds: 180));
+      unawaited(_swap.forward(from: 0));
+    } else {
+      _swap.value = 1;
     }
   }
 
@@ -570,6 +607,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   Widget build(BuildContext context) {
     _composed = null;
     _readAnswers(ref.watch(trackProvider.select((s) => s.tracks)));
+    _followStage();
     // The keyboard's rise changes only the height, which no part here reads.
     return LayoutBuilder(
       builder: (context, box) {
@@ -702,6 +740,25 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   String? get _openCover =>
       _openIndex < 0 ? null : _entries[_openIndex].track?.coverUrl;
 
+  /// One stage under the field. The same boxes hold it while it fades away,
+  /// so its sleeves stay as they stood.
+  Widget _bodyLayer(
+    Widget body,
+    int id, {
+    required bool shown,
+    bool active = false,
+  }) => IgnorePointer(
+    key: ValueKey(id),
+    ignoring: !shown,
+    child: ExcludeFocus(
+      excluding: !shown,
+      child: FadeTransition(
+        opacity: shown ? kAlwaysCompleteAnimation : ReverseAnimation(_swap),
+        child: TickerMode(enabled: active, child: body),
+      ),
+    ),
+  );
+
   Widget _buildLayer(double width, Widget body, {required bool active}) {
     final titleBar = desktopTitleBarInContentFor(context)
         ? desktopTitleBarHeightFor(context)
@@ -733,7 +790,15 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
           excluding: !active,
           child: ExcludeFocus(
             excluding: !active,
-            child: TickerMode(enabled: active, child: body),
+            child: Stack(
+              fit: StackFit.expand,
+              clipBehavior: Clip.none,
+              children: [
+                if (_former case final former?)
+                  _bodyLayer(former, _bodies - 1, shown: false),
+                _bodyLayer(body, _bodies, shown: true, active: active),
+              ],
+            ),
           ),
         ),
       ),
