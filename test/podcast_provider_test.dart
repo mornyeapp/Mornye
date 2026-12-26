@@ -187,6 +187,17 @@ void main() {
 
   PodcastsNotifier notifier() => container.read(podcastsProvider.notifier);
 
+  test('the shelves of the page are kept while it is away', () async {
+    for (final provider in [podcastLatestProvider, podcastInProgressProvider]) {
+      final page = container.listen(provider.future, (_, _) {});
+      await page.read();
+      page.close();
+      await container.pump();
+      final back = container.listen(provider, (_, _) {});
+      expect(back.read().hasValue, isTrue);
+    }
+  });
+
   test(
     'Add by link reads and follows the feed supplied by an extension',
     () async {
@@ -343,12 +354,12 @@ void main() {
     );
   });
 
-  Future<List<PodcastEpisodeView>> episodes(PodcastEpisodesQuery query) {
+  Future<List<PodcastEpisodeView>> episodes(PodcastEpisodesQuery query) async {
     final subscription = container.listen(
-      podcastEpisodeListProvider(query).future,
+      podcastEpisodesProvider(query.showId).future,
       (_, _) {},
     );
-    return subscription.read();
+    return query.arrange(await subscription.read());
   }
 
   test('follow, refresh and seen keep the per-show counts', () async {

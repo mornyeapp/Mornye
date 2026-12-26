@@ -582,13 +582,6 @@ final podcastEpisodesProvider = FutureProvider.autoDispose
       ]);
     });
 
-/// A show's episodes sorted and filtered as [PodcastEpisodesQuery] asks.
-final podcastEpisodeListProvider = FutureProvider.autoDispose
-    .family<List<PodcastEpisodeView>, PodcastEpisodesQuery>((ref, query) async {
-      final all = await ref.watch(podcastEpisodesProvider(query.showId).future);
-      return query.arrange(all);
-    });
-
 /// The requested show or episode can only be opened on its public page.
 class PodcastShowWithoutFeed extends PodcastFeedException {
   const PodcastShowWithoutFeed(
@@ -705,6 +698,8 @@ Future<List<PodcastEpisodeView>> _views(
 /// The newest episodes across followed shows.
 final podcastLatestProvider =
     FutureProvider.autoDispose<List<PodcastEpisodeView>>((ref) async {
+      // A page that comes back shows them at once instead of a moment late.
+      ref.keepAlive();
       ref.watch(podcastStoreRevisionProvider);
       ref.watch(podcastProgressRevisionProvider);
       ref.watch(podcastDownloadsRevisionProvider);
@@ -715,6 +710,7 @@ final podcastLatestProvider =
 /// Episodes started and not finished, the latest played first.
 final podcastInProgressProvider =
     FutureProvider.autoDispose<List<PodcastEpisodeView>>((ref) async {
+      ref.keepAlive();
       ref.watch(podcastStoreRevisionProvider);
       ref.watch(podcastProgressRevisionProvider);
       ref.watch(podcastDownloadsRevisionProvider);

@@ -13,6 +13,7 @@ import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/spoken/spoken_press.dart';
 
 /// The directory's top-level show categories, the most browsed first.
 enum PodcastCategory {
@@ -73,17 +74,20 @@ Widget podcastFollowedShowTile(
   final l10n = context.l10n;
   final show = summary.show;
   final count = summary.newEpisodes;
-  return PodcastShowTile(
+  return SpokenPress(
     key: ValueKey(show.id),
-    width: width,
-    title: show.title,
-    subtitle: count > 0 ? l10n.podcastNewCount(count) : show.author,
-    highlight: count > 0,
-    semanticLabel: count > 0
-        ? l10n.podcastShowNewLabel(show.title, count)
-        : show.title,
-    imageUrl: show.imageUrl,
-    onTap: () => openPodcastShow(context, show.feedUrl),
+    reads: () => podcastShowReads(show.id),
+    child: PodcastShowTile(
+      width: width,
+      title: show.title,
+      subtitle: count > 0 ? l10n.podcastNewCount(count) : show.author,
+      highlight: count > 0,
+      semanticLabel: count > 0
+          ? l10n.podcastShowNewLabel(show.title, count)
+          : show.title,
+      imageUrl: show.imageUrl,
+      onTap: () => openPodcastShow(context, show.feedUrl),
+    ),
   );
 }
 
@@ -273,7 +277,8 @@ class PodcastChartShelf extends ConsumerWidget {
             title: result.title,
             subtitle: result.author,
             imageUrl: result.imageUrl,
-            onTap: () => openPodcastShow(context, result.feedUrl),
+            onTap: () =>
+                openPodcastShow(context, result.feedUrl, known: result),
           );
         },
       );

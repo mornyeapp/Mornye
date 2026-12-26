@@ -105,7 +105,10 @@ final _views = [
 
 _Actions? _actions;
 
-List<Override> _overrides({List<PodcastDownloadEntry> entries = const []}) => [
+List<Override> _overrides({
+  List<PodcastDownloadEntry> entries = const [],
+  bool sizeKnown = true,
+}) => [
   settingsProvider.overrideWith(
     () => FixedSettingsNotifier(const AppSettings(localLibraryEnabled: false)),
   ),
@@ -116,13 +119,14 @@ List<Override> _overrides({List<PodcastDownloadEntry> entries = const []}) => [
   playbackStateProvider.overrideWith((_) => Stream.value(PlaybackState())),
   podcastsProvider.overrideWith(_Podcasts.new),
   podcastEpisodesProvider.overrideWith((ref, showId) async => _views),
-  podcastEpisodeListProvider.overrideWith((ref, query) async => _views),
   podcastDownloadStateProvider.overrideWith(
     (ref, id) => PodcastDownloadState.none,
   ),
   podcastActionsProvider.overrideWith((ref) => _actions = _Actions(ref)),
   podcastDownloadEntriesProvider.overrideWith((ref) async => entries),
-  podcastDownloadsSizeProvider.overrideWith((ref) async => 0),
+  podcastDownloadsSizeProvider.overrideWith(
+    (ref) => sizeKnown ? 0 : Completer<int>().future,
+  ),
   podcastChartProvider.overrideWith(
     (ref, genre) async => const [
       PodcastSearchResult(
@@ -144,6 +148,7 @@ Future<void> _pump(
   Widget home, {
   bool mornye = true,
   List<PodcastDownloadEntry> entries = const [],
+  bool sizeKnown = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1200, 900);
@@ -151,7 +156,7 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: _overrides(entries: entries),
+      overrides: _overrides(entries: entries, sizeKnown: sizeKnown),
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -239,6 +244,24 @@ void main() {
       );
       expect(find.byType(DesktopDownloadRow), findsOne);
       expect(find.byType(TrackCard), findsNothing);
+    });
+
+    testWidgets('the total of the downloads comes with their rows', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        const PodcastDownloadsScreen(),
+        entries: [
+          PodcastDownloadEntry(
+            view: _view(1),
+            downloading: false,
+            bytes: 1024 * 1024,
+          ),
+        ],
+        sizeKnown: false,
+      );
+      expect(find.textContaining('1.0 MB'), findsNWidgets(2));
     });
 
     testWidgets('an empty downloads page is a gray line', (tester) async {

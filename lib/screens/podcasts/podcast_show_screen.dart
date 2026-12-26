@@ -39,6 +39,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/motion/fold_away.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
@@ -107,9 +108,12 @@ PodcastEpisodeView? podcastPlayTarget(
 
 /// One show and its episodes, followed or not, found by its feed link.
 class PodcastShowScreen extends ConsumerStatefulWidget {
-  const PodcastShowScreen({super.key, required this.feedUrl});
+  const PodcastShowScreen({super.key, required this.feedUrl, this.known});
 
   final String feedUrl;
+
+  /// What the row it opened from showed, for while the feed loads.
+  final PodcastSearchResult? known;
 
   @override
   ConsumerState<PodcastShowScreen> createState() => _PodcastShowScreenState();
@@ -129,7 +133,6 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   final _rows = CatalogTrackSelection<PodcastEpisodeView>((view, _) => view.id);
   ({
     List<PodcastEpisodeView> all,
-    List<PodcastEpisodeView>? listed,
     PodcastEpisodesQuery query,
     String? linkedId,
     bool subscribed,
@@ -144,6 +147,15 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   /// after it clears them.
   Set<String>? _newIds;
   bool _busy = false;
+
+  /// How many are new: [_newIds], or what the list of shows said until the
+  /// episodes are read.
+  int _fresh = 0;
+
+  /// What the page last showed, kept while Follow or Unfollow reads the
+  /// episodes from another place.
+  ({PodcastShow show, int count})? _last;
+  List<PodcastEpisodeView>? _lastEpisodes;
 
   PodcastShowSummary? _followed(PodcastsState state) {
     final byId = state.byId(podcastShowId(widget.feedUrl));
@@ -188,6 +200,21 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         : page;
   }
 
+  /// The row's words as a show, for a page that has no other shape to wait
+  /// in.
+  PodcastShow? get _knownShow {
+    final known = widget.known;
+    if (known == null || collectionHeroLayout(context)) return null;
+    return PodcastShow(
+      id: known.showId,
+      feedUrl: known.feedUrl,
+      title: known.title,
+      author: known.author,
+      imageUrl: known.imageUrl,
+      categories: [?known.genre],
+    );
+  }
+
   Widget _showPage(BuildContext context) {
     final (isLoaded, followed) = ref.watch(
       podcastsProvider.select((state) => (state.isLoaded, _followed(state))),
@@ -205,15 +232,15 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
                 podcastsProvider.select((state) => state.byId(resolvedId)),
               ));
     final feed = preview?.value;
-    final show = summary?.show ?? feed?.show;
+    if (summary == null && feed == null && (preview?.hasError ?? false)) {
+      return _errorPage(
+        context,
+        preview!.error,
+        () => ref.invalidate(podcastPreviewProvider(widget.feedUrl)),
+      );
+    }
+    final show = summary?.show ?? feed?.show ?? _last?.show ?? _knownShow;
     if (show == null) {
-      if (preview != null && preview.hasError) {
-        return _errorPage(
-          context,
-          preview.error,
-          () => ref.invalidate(podcastPreviewProvider(widget.feedUrl)),
-        );
-      }
       return _placeholderPage(context);
     }
     final query = PodcastEpisodesQuery(
@@ -222,17 +249,31 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       filter: _filter,
     );
     final subscribed = summary != null;
-    final episodes = subscribed
+    final read = subscribed
         ? ref.watch(podcastEpisodesProvider(show.id))
-        : ref.watch(podcastPreviewEpisodesProvider(widget.feedUrl));
-    final listed = subscribed
-        ? ref.watch(podcastEpisodeListProvider(query))
-        : episodes;
+        : feed != null
+        ? ref.watch(podcastPreviewEpisodesProvider(widget.feedUrl))
+        : const AsyncLoading<List<PodcastEpisodeView>>();
+    final kept = _lastEpisodes;
+    // The feed is there a moment before what was heard of it.
+    if (summary == null &&
+        kept == null &&
+        !read.hasValue &&
+        !read.hasError &&
+        collectionHeroLayout(context)) {
+      return _placeholderPage(context);
+    }
+    final episodes = read.hasValue || read.hasError || kept == null
+        ? read
+        : AsyncData(kept);
+    _lastEpisodes = episodes.value;
+    final count =
+        summary?.episodes ?? feed?.episodes.length ?? _last?.count ?? 0;
+    if (summary != null || feed != null) _last = (show: show, count: count);
     final linkedId = feed?.linkedEpisode?.id;
     final all = episodes.value ?? const <PodcastEpisodeView>[];
     final inputs = (
       all: all,
-      listed: listed.value,
       query: query,
       linkedId: linkedId,
       subscribed: subscribed,
@@ -242,12 +283,12 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     if (_inputs != inputs) {
       if (_inputs?.query.showId != show.id) _newIds = null;
       _inputs = inputs;
-      if (subscribed && episodes.hasValue) _noteNew(show.id, all);
+      if (subscribed && read.hasValue) _noteNew(show.id, all);
       _downloaded = all.where((view) => view.isDownloaded).length;
       _target = linkedId == null
           ? podcastPlayTarget(all, sort: query.sort)
           : all.where((view) => view.id == linkedId).firstOrNull;
-      _visible = subscribed ? listed.value ?? const [] : query.arrange(all);
+      _visible = query.arrange(all);
       if (inputs.onlyNew) {
         final newIds = _newIds ?? const <String>{};
         _visible = [
@@ -269,13 +310,14 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       _rows.update(_visible);
       slideSelectIds = _rows.ids;
       // The menu starts an empty selection. Pruning must keep that mode.
-      if (listed.hasValue && selectedIds.isNotEmpty) {
+      if (episodes.hasValue && selectedIds.isNotEmpty) {
         pruneSelectionBy(
           _rows.positionsFor(_visible).containsKey,
           exitIfEmpty: false,
         );
       }
     }
+    _fresh = _newIds?.length ?? summary?.newEpisodes ?? 0;
     return _surface(
       context,
       show,
@@ -284,8 +326,8 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         show: show,
         feed: feed,
         followed: subscribed,
-        episodeCount: summary?.episodes ?? feed!.episodes.length,
-        listed: listed,
+        episodeCount: count,
+        listed: episodes,
       ),
     );
   }
@@ -306,7 +348,10 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   /// While the followed shows or the feed load: the page header and rows
   /// shaped like the episodes to come.
   Widget _placeholderPage(BuildContext context) => collectionHeroLayout(context)
-      ? const ShowPlaceholder(key: ValueKey('show-placeholder'))
+      ? ShowPlaceholder(
+          key: const ValueKey('show-placeholder'),
+          known: widget.known,
+        )
       : Scaffold(
           key: const ValueKey('show-placeholder'),
           body: CustomScrollView(
@@ -459,21 +504,31 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
                         ),
                       ),
                     ),
-                    ?chips,
+                    FoldAway(
+                      shown: chips != null,
+                      keepRoom: true,
+                      child: chips ?? const SizedBox.shrink(),
+                    ),
                   ],
                 ),
               ),
             ),
           )
-        else if (chips != null)
+        else
           SliverToBoxAdapter(
             key: const ValueKey('podcast-head'),
-            child: Padding(
-              padding: margin.copyWith(top: 6),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: chips,
-              ),
+            // Follow brings the choices, Unfollow takes them away.
+            child: FoldAway(
+              shown: chips != null,
+              child: chips == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: margin.copyWith(top: 6),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: chips,
+                      ),
+                    ),
             ),
           ),
         ...fadeLoadedState(
@@ -507,7 +562,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         (
           value: (PodcastEpisodeFilter.all, true),
           label: l10n.podcastNew,
-          count: _newIds?.length ?? 0,
+          count: _fresh,
         ),
       if (_filter == PodcastEpisodeFilter.unplayed)
         (
@@ -538,7 +593,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     bool short = false,
   }) {
     final l10n = context.l10n;
-    final fresh = _newIds?.length ?? 0;
+    final fresh = _fresh;
     final count = splitCount(
       fresh == 0
           ? l10n.podcastEpisodeCount(episodeCount)
@@ -683,12 +738,16 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           if (about.isNotEmpty) SpokenAbout(title: show.title, text: about),
-          if (target != null && !current)
-            _GoOn(
-              title: target.episode.title,
-              started: started,
-              onPressed: play,
-            ),
+          FoldAway(
+            shown: target != null && !current,
+            child: target == null
+                ? const SizedBox.shrink()
+                : _GoOn(
+                    title: target.episode.title,
+                    started: started,
+                    onPressed: play,
+                  ),
+          ),
         ],
       ),
       actions: Builder(

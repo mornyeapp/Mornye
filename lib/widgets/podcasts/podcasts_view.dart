@@ -341,12 +341,14 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         ),
     ];
     final results = searching ? _searchSlivers(context) : null;
+    final loading = _loading();
     final scrollView = isDesktopPlatform
         ? PodcastWall(
+            loading: loading,
             header: header,
             results: results,
             refreshing: refreshing,
-            own: _ownSlivers(context, inset),
+            own: _ownSlivers(context, inset, loading: loading),
             onLeaveSearch: _clearSearch,
           )
         : CustomScrollView(
@@ -355,7 +357,14 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               ...header,
-              ...results ?? _homeSlivers(context, inset),
+              ...results ??
+                  fadeLoadedState(
+                    context,
+                    _homeSlivers(context, inset, loading: loading),
+                    loading: loading,
+                    key: const ValueKey('podcasts-home-state'),
+                    delayLoading: true,
+                  ),
               const NavBarSliverSpacer(),
             ],
           );
@@ -433,12 +442,29 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     return fade(PodcastShowSliver(results: found));
   }
 
+  /// Whether the page still reads what the listener follows and started.
+  /// The three come in together, so none pushes the others down.
+  bool _loading() {
+    bool reads(FutureProvider<Object?> provider) =>
+        ref.watch(provider.select((s) => !s.hasValue && !s.hasError));
+    final (isLoaded, hasShows) = ref.watch(
+      podcastsProvider.select(
+        (state) => (state.isLoaded, state.shows.isNotEmpty),
+      ),
+    );
+    final started = reads(podcastInProgressProvider);
+    final latest = hasShows && reads(podcastLatestProvider);
+    return !isLoaded || started || latest;
+  }
+
   /// The started and the new episodes; [shows] stand between them.
   List<Widget> _ownSlivers(
     BuildContext context,
     double inset, {
+    required bool loading,
     List<Widget> shows = const [],
   }) {
+    if (loading) return shows;
     final l10n = context.l10n;
     final started = ref.watch(podcastInProgressProvider).value ?? const [];
     final hasShows = ref.watch(
@@ -516,18 +542,21 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     ];
   }
 
-  List<Widget> _homeSlivers(BuildContext context, double inset) {
+  List<Widget> _homeSlivers(
+    BuildContext context,
+    double inset, {
+    required bool loading,
+  }) {
     final l10n = context.l10n;
-    final (isLoaded, shows) = ref.watch(
-      podcastsProvider.select((state) => (state.isLoaded, state.shows)),
-    );
+    final shows = ref.watch(podcastsProvider.select((state) => state.shows));
     final shelfInset = podcastShelfInset(context);
     return [
       ..._ownSlivers(
         context,
         inset,
+        loading: loading,
         // Until a show is followed the page starts with the popular ones.
-        shows: isLoaded && shows.isEmpty
+        shows: !loading && shows.isEmpty
             ? const []
             : [
                 SliverToBoxAdapter(
@@ -547,7 +576,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
                     storageId: 'shows',
                     inset: shelfInset,
                     itemCount: shows.length,
-                    itemBuilder: !isLoaded
+                    itemBuilder: loading
                         ? null
                         : (context, index, width) => podcastFollowedShowTile(
                             context,
