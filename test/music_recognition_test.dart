@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -158,6 +159,15 @@ class FakeLibrary implements RecognitionLibrary {
 
 const miss = RecognitionMissed(RecognitionMiss.noMatch);
 const quiet = RecognitionMissed(RecognitionMiss.quiet);
+
+/// Answers only when told to.
+class _SlowLibrary extends FakeLibrary {
+  final answer = Completer<RecognitionLibraryMatch?>();
+
+  @override
+  Future<RecognitionLibraryMatch?> byTitleArtist(String title, String artist) =>
+      answer.future;
+}
 
 /// Changes in level that do not cross a checkpoint or change the words.
 Future<void> _levels(WidgetTester tester, FakeMicrophone mic) async {
@@ -672,6 +682,7 @@ void main() {
         WidgetTester tester, {
         RecognitionLibrary? library,
         bool builtInPlayer = true,
+        bool listens = false,
       }) async {
         SharedPreferences.setMockInitialValues({});
         tester.view.physicalSize = const Size(393, 1400);
@@ -710,7 +721,7 @@ void main() {
                       await Navigator.of(context).push<String>(
                         MaterialPageRoute(
                           builder: (_) =>
-                              const MusicRecognitionScreen(listenOnOpen: false),
+                              MusicRecognitionScreen(listenOnOpen: listens),
                         ),
                       ),
                     ),
@@ -722,8 +733,93 @@ void main() {
           ),
         );
         await tester.tap(find.text('open'));
+        if (listens) return (mic, recognizer, popped);
         await settle(tester);
         return (mic, recognizer, popped);
+      }
+
+      if (style == 'mornye') {
+        testWidgets('opens on Listening, with no word of the start', (
+          tester,
+        ) async {
+          await open(tester, listens: true);
+          for (var i = 0; i < 20; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(find.text("What's playing?"), findsNothing);
+          }
+          expect(find.text('Listening…'), findsOneWidget);
+          await tester.tap(find.text('Cancel'));
+          await settle(tester);
+          expect(find.text("What's playing?"), findsOneWidget);
+        });
+
+        testWidgets('the list glides to its place under a new state', (
+          tester,
+        ) async {
+          final (mic, recognizer, _) = await open(tester);
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(MusicRecognitionScreen)),
+          );
+          await container.read(recognitionHistoryProvider.notifier).add(song());
+          await tester.tap(find.bySemanticsLabel('Start listening'));
+          await settle(tester);
+          for (var i = 0; i < 2; i++) {
+            mic.feed(4);
+            await settle(tester);
+            recognizer.reply(miss);
+            await settle(tester);
+          }
+          mic.feed(4);
+          await settle(tester);
+          double top() =>
+              tester.getTopLeft(find.text('Recently Identified')).dy;
+          final from = top();
+          recognizer.reply(miss);
+          var last = from;
+          var step = 0.0;
+          for (var i = 0; i < 60; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            step = max(step, (top() - last).abs());
+            last = top();
+          }
+          expect(find.text('No match found'), findsOneWidget);
+          expect((last - from).abs(), greaterThan(20));
+          expect(step, lessThan((last - from).abs() * .5));
+        });
+
+        testWidgets('the main button comes in once it is known what it does', (
+          tester,
+        ) async {
+          final library = _SlowLibrary();
+          final (mic, recognizer, _) = await open(tester, library: library);
+          await tester.tap(find.bySemanticsLabel('Start listening'));
+          await settle(tester);
+          mic.feed(4);
+          await settle(tester);
+          recognizer.reply(RecognitionMatched(song()));
+          await settle(tester);
+          double shown(String label) => tester
+              .widget<AnimatedOpacity>(
+                find
+                    .ancestor(
+                      of: find.text(label),
+                      matching: find.byType(AnimatedOpacity),
+                    )
+                    .first,
+              )
+              .opacity;
+          expect(shown('Search in Mornye'), 0);
+          library.answer.complete(
+            const RecognitionLibraryMatch(
+              path: '/m.flac',
+              title: 't',
+              artist: 'a',
+            ),
+          );
+          await settle(tester);
+          expect(find.text('Search in Mornye'), findsNothing);
+          expect(shown('Play in Mornye'), 1);
+        });
       }
 
       if (!reduceMotion) {
@@ -1326,6 +1422,41 @@ void main() {
       expect(page.phase, RecognitionPhase.listening);
       await page.tap(find.text('Cancel'));
       expect(find.text("What's playing?"), findsOneWidget);
+    });
+
+    testWidgets('both old buttons and the corner fade when it listens again', (
+      tester,
+    ) async {
+      final page = _MovingPage(tester);
+      await page.open(history: _heard(3), listens: true);
+      for (var i = 0; i < 3; i++) {
+        await page.hear(4);
+        await page.reply(miss);
+      }
+      final old = find.text('Try Again');
+      final before = tester.getCenter(old);
+      await tester.tap(old);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // Nothing cuts the upper button off while it fades.
+      expect(tester.getCenter(old), within(distance: 1, from: before));
+      final stack = find.ancestor(of: old, matching: find.byType(Stack)).first;
+      expect(tester.widget<Stack>(stack).clipBehavior, Clip.none);
+      final corner = tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: findByTooltip('Recently Identified'),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      expect(corner, inExclusiveRange(0, 1));
+      await page.wait();
+      expect(old, findsNothing);
+      expect(findByTooltip('Recently Identified'), findsNothing);
     });
 
     testWidgets('an emptied list leads back to the start', (tester) async {

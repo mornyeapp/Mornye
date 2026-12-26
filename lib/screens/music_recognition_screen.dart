@@ -58,13 +58,19 @@ class _MusicRecognitionScreenState
   /// Set while the system settings are open for blocked microphone access.
   bool _awaitingSettings = false;
 
+  /// Set until the first listening starts, so the page opens on it.
+  late bool _starts = widget.listenOnOpen;
+
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _onResume);
     if (widget.listenOnOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_listen(opened: _opening()));
+        if (!mounted) return;
+        unawaited(_listen(opened: _opening()));
+        // Listening has rebuilt the page by the next frame.
+        _starts = false;
       });
     }
   }
@@ -155,8 +161,11 @@ class _MusicRecognitionScreenState
       context,
       const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
     );
+    final phase = _starts && state.phase == RecognitionPhase.idle
+        ? RecognitionPhase.listening
+        : state.phase;
 
-    final stage = switch (state.phase) {
+    final stage = switch (phase) {
       RecognitionPhase.idle => _IdleStage(onListen: _listen),
       RecognitionPhase.listening ||
       RecognitionPhase.processing => _ListeningStage(
@@ -189,21 +198,40 @@ class _MusicRecognitionScreenState
     };
 
     final quiet = _quiet(context);
-    final switcher = AnimatedSwitcher(
+    final room = AppMotion.surface(context);
+    final swap = AnimatedSwitcher(
       duration: motion.duration,
       switchInCurve: motion.curve,
       switchOutCurve: motion.leaving,
+      // The old state fades over the room of the new one.
+      layoutBuilder: (current, previous) => Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.topCenter,
+        children: [
+          for (final child in previous)
+            Positioned(top: 0, left: 0, right: 0, child: child),
+          ?current,
+        ],
+      ),
       // Listening turns into searching in place.
       child: KeyedSubtree(
         key: ValueKey((
-          state.phase == RecognitionPhase.processing
+          phase == RecognitionPhase.processing
               ? RecognitionPhase.listening
-              : state.phase,
+              : phase,
           state.song?.historyKey,
         )),
         child: stage,
       ),
     );
+    final switcher = room.duration == Duration.zero
+        ? swap
+        : AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: room.duration,
+            curve: room.curve,
+            child: swap,
+          );
     final page = Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -854,6 +882,25 @@ class _ResultStage extends ConsumerStatefulWidget {
 class _ResultStageState extends ConsumerState<_ResultStage> {
   late Future<RecognitionLibraryMatch?> _match;
 
+  /// Brings the main button in once it is known what it does.
+  Widget _primary(
+    Widget Function(RecognitionLibraryMatch? match, bool resolved) button,
+  ) => FutureBuilder<RecognitionLibraryMatch?>(
+    future: _match,
+    builder: (context, snapshot) {
+      final resolved = snapshot.connectionState == ConnectionState.done;
+      return AnimatedOpacity(
+        opacity: resolved ? 1 : 0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        alwaysIncludeSemantics: true,
+        child: button(snapshot.data, resolved),
+      );
+    },
+  );
+
   @override
   void initState() {
     super.initState();
@@ -897,21 +944,16 @@ class _ResultStageState extends ConsumerState<_ResultStage> {
       return _buildDesktop(context, playLabel, webUrl, details);
     }
 
-    final primary = FutureBuilder<RecognitionLibraryMatch?>(
-      future: _match,
-      builder: (context, snapshot) {
-        final match = snapshot.data;
-        final resolved = snapshot.connectionState == ConnectionState.done;
-        return AppActionButton(
-          onPressed: !resolved
-              ? null
-              : match != null
-              ? () => _play(match)
-              : () => Navigator.of(context).pop(song.searchQuery),
-          icon: Icon(match != null ? Icons.play_arrow : Icons.search),
-          label: Text(match != null ? playLabel : l10n.recognizeSearch),
-        );
-      },
+    final primary = _primary(
+      (match, resolved) => AppActionButton(
+        onPressed: !resolved
+            ? null
+            : match != null
+            ? () => _play(match)
+            : () => Navigator.of(context).pop(song.searchQuery),
+        icon: Icon(match != null ? Icons.play_arrow : Icons.search),
+        label: Text(match != null ? playLabel : l10n.recognizeSearch),
+      ),
     );
     final actions = [
       primary,
@@ -1013,23 +1055,16 @@ class _ResultStageState extends ConsumerState<_ResultStage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final l10n = context.l10n;
-    final primary = FutureBuilder<RecognitionLibraryMatch?>(
-      future: _match,
-      builder: (context, snapshot) {
-        final match = snapshot.data;
-        final resolved = snapshot.connectionState == ConnectionState.done;
-        return HeaderFilledButton(
-          onPressed: !resolved
-              ? null
-              : match != null
-              ? () => _play(match)
-              : () => Navigator.of(context).pop(song.searchQuery),
-          icon: match != null
-              ? CupertinoIcons.play_fill
-              : CupertinoIcons.search,
-          label: match != null ? playLabel : l10n.recognizeSearch,
-        );
-      },
+    final primary = _primary(
+      (match, resolved) => HeaderFilledButton(
+        onPressed: !resolved
+            ? null
+            : match != null
+            ? () => _play(match)
+            : () => Navigator.of(context).pop(song.searchQuery),
+        icon: match != null ? CupertinoIcons.play_fill : CupertinoIcons.search,
+        label: match != null ? playLabel : l10n.recognizeSearch,
+      ),
     );
     return Column(
       children: [

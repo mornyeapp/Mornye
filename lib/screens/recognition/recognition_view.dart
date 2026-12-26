@@ -806,6 +806,12 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
           _Page.listen => !state.isBusy && !_folding,
           _ => false,
         };
+    // What the corner holds: the way to the list, or the list's Clear button.
+    final corner = _page == _Page.wall
+        ? _Page.wall
+        : lists
+        ? _Page.listen
+        : null;
     return ValueListenableBuilder(
       valueListenable: _overSong,
       builder: (context, over, _) {
@@ -846,21 +852,38 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
                           onPressed: () => Navigator.maybePop(context),
                         ),
                         const Spacer(),
-                        if (lists)
-                          AppIconButton(
-                            tooltip: l10n.recognizeHistory,
-                            color: ink(over.$2),
-                            icon: const AppIcon.adaptive(Icons.history),
-                            onPressed: () => _toWall(const []),
+                        AnimatedSwitcher(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 150),
+                          transitionBuilder: (child, animation) =>
+                              IgnorePointer(
+                                ignoring: child.key != ValueKey(corner),
+                                child: FadeTransition(
+                                  opacity: animation,
+                                  child: child,
+                                ),
+                              ),
+                          child: KeyedSubtree(
+                            key: ValueKey(corner),
+                            child: switch (corner) {
+                              _Page.listen => AppIconButton(
+                                tooltip: l10n.recognizeHistory,
+                                color: ink(over.$2),
+                                icon: const AppIcon.adaptive(Icons.history),
+                                onPressed: () => _toWall(const []),
+                              ),
+                              _Page.wall => AppIconButton(
+                                tooltip: l10n.recognizeClearHistory,
+                                icon: const AppIcon.adaptive(
+                                  Icons.delete_sweep_outlined,
+                                ),
+                                onPressed: widget.onClearHistory,
+                              ),
+                              _ => const SizedBox.square(dimension: 48),
+                            },
                           ),
-                        if (_page == _Page.wall)
-                          AppIconButton(
-                            tooltip: l10n.recognizeClearHistory,
-                            icon: const AppIcon.adaptive(
-                              Icons.delete_sweep_outlined,
-                            ),
-                            onPressed: widget.onClearHistory,
-                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -1012,6 +1035,8 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
                         duration: motion.duration * .5,
                         reverseDuration: motion.duration * .25,
                         layoutBuilder: (current, previous) => Stack(
+                          // The two old buttons fade over the room of one.
+                          clipBehavior: Clip.none,
                           alignment: Alignment.bottomCenter,
                           children: [
                             for (final child in previous)
