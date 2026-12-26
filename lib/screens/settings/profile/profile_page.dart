@@ -644,7 +644,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
           name: _editing ? _name.text : profile.name,
           photo: picked,
           photoPath: path,
-          shownAt: settingsPhotoSize,
+          shownAt: widget.route?.photoSize ?? settingsPhotoSize,
           size: size,
         ),
       ),

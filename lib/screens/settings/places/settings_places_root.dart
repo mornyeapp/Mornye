@@ -17,6 +17,7 @@ import 'package:mornye/screens/settings/places/place_tile.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/screens/settings/places/settings_place_search.dart';
+import 'package:mornye/screens/settings/places/settings_profile_card.dart';
 import 'package:mornye/screens/settings/profile/profile_route.dart';
 import 'package:mornye/services/cache_overview.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
@@ -213,11 +214,24 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     final beside = settingsPlaceBeside(context);
     final title = context.l10n.settingsTitle;
     final search = SettingsSearchButton(key: _searchFrom, onPressed: _search);
-    final profile = _ProfileButton(
-      photo: _photo,
-      hidden: _photoTaken,
-      onPressed: _openProfile,
-    );
+    // An upright phone has the profile over the places. A computer already
+    // names it in its sidebar.
+    final roomy = MediaQuery.widthOf(context) >= 600;
+    final overPlaces = !isDesktopPlatform && !roomy;
+    final profile = isDesktopPlatform
+        ? _ProfileButton(
+            photo: _photo,
+            hidden: _photoTaken,
+            onPressed: _openProfile,
+          )
+        : SettingsProfileCard(
+            photo: _photo,
+            hidden: _photoTaken,
+            small: roomy,
+            onPressed: _openProfile,
+          );
+    // The corner of the bar lies this far outside the tiles.
+    final aside = placeMargin(phone: phone) - 8;
     // A computer has room for the field itself, where its open pages have it.
     final trailing = isDesktopPlatform
         ? Row(
@@ -228,9 +242,16 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
               profile,
             ],
           )
+        : overPlaces
+        ? search
         : Row(
             mainAxisSize: MainAxisSize.min,
-            children: [search, const SizedBox(width: 4), profile],
+            children: [
+              search,
+              const SizedBox(width: 4),
+              Flexible(child: profile),
+              SizedBox(width: aside),
+            ],
           );
     final places = settingsPlaces(ref, watch: true);
     return PlaceViewer(
@@ -241,14 +262,30 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
       child: CustomScrollView(
         slivers: [
           if (widget.asPage)
-            AppSliverHeader.page(title: title, actions: [search, profile])
+            AppSliverHeader.page(
+              title: title,
+              actions: overPlaces || isDesktopPlatform
+                  ? [search, if (!overPlaces) profile]
+                  : [search, profile, SizedBox(width: aside)],
+            )
           else
             AppSliverHeader.tabRoot(
               title: title,
               titleTrailing: trailing,
               titleTrailingWidth: isDesktopPlatform
                   ? SettingsSearchField.widthIn(context) + 8 + 56
-                  : 110,
+                  : overPlaces
+                  ? null
+                  : 60 + SettingsProfileCard.cornerWidth + aside,
+            ),
+          if (overPlaces)
+            SliverToBoxAdapter(
+              child: _OverPlaces(
+                entrance: _entrance,
+                opening: _route?.taken ?? kAlwaysDismissedAnimation,
+                margin: placeMargin(phone: phone),
+                child: profile,
+              ),
             ),
           SliverLayoutInfoBuilder(
             select: (constraints) => (
@@ -643,6 +680,45 @@ class _DayAndNight extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The card above the tiles, which comes and goes with them.
+class _OverPlaces extends StatelessWidget {
+  const _OverPlaces({
+    required this.entrance,
+    required this.opening,
+    required this.margin,
+    required this.child,
+  });
+
+  final Animation<double> entrance, opening;
+  final double margin;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([entrance, opening]),
+    builder: (context, child) {
+      final come = Curves.easeOutCubic.transform(
+        (entrance.value / .5).clamp(0.0, 1.0),
+      );
+      final open = opening.value;
+      return Transform.translate(
+        offset: Offset(0, (1 - come) * 34 - _Tiles._aside * open),
+        child: Opacity(
+          opacity: ((come * 1.6).clamp(0.0, 1.0) * (1 - open * 1.7)).clamp(
+            0.0,
+            1.0,
+          ),
+          child: child,
+        ),
+      );
+    },
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(margin, 8, margin, 0),
+      child: child,
+    ),
+  );
 }
 
 /// The listener's picture, which opens the profile.
