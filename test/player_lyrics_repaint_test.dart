@@ -10,6 +10,7 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 
 const _text = 'AAAA BBBB';
@@ -736,6 +737,115 @@ void main() {
     expect(find.text('Phrase 1'), findsNothing);
     expect(find.text('Phrase 0'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a low tier draws the word sweep on the shared clock', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.reset);
+    addTearDown(DecorativePhase.debugResetClock);
+    final playback = StreamController<PlaybackState>.broadcast();
+    final preview = ValueNotifier<Duration?>(null);
+    final tier = ValueNotifier(MaterialMotionTier.low);
+    addTearDown(playback.close);
+    addTearDown(preview.dispose);
+    addTearDown(tier.dispose);
+    final theme = ThemeData.dark();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playbackStateProvider.overrideWith((ref) => playback.stream),
+        ],
+        child: MaterialApp(
+          theme: theme,
+          home: ValueListenableBuilder(
+            valueListenable: tier,
+            builder: (_, value, child) =>
+                MaterialMotionScope(tier: value, child: child!),
+            child: Scaffold(
+              body: WordTimedLyricLine(
+                line: _lyrics.lines.single,
+                initialPosition: Duration.zero,
+                seekPreview: preview,
+                style: theme.textTheme.titleLarge!,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> report(int seconds, {bool playing = true, double speed = 1}) {
+      playback.add(
+        PlaybackState(
+          playing: playing,
+          processingState: AudioProcessingState.ready,
+          updatePosition: Duration(seconds: seconds),
+          speed: speed,
+        ),
+      );
+      return tester.pump().then((_) => tester.pump());
+    }
+
+    Future<int> framesInOneSecond() async {
+      var frames = 0;
+      for (var vsync = 0; vsync < 120; vsync++) {
+        await tester.binding.delayed(const Duration(microseconds: 8333));
+        if (tester.binding.hasScheduledFrame) frames++;
+        await tester.pump();
+      }
+      return frames;
+    }
+
+    int position() {
+      final painter = tester.widget<CustomPaint>(_paint).painter!;
+      // ignore: avoid_dynamic_calls
+      return ((painter as dynamic).currentPosition() as Duration)
+          .inMilliseconds;
+    }
+
+    await report(2);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    expect(await framesInOneSecond(), inInclusiveRange(27, 30));
+    // Seek, speed and pause reach the sweep with the report itself.
+    await report(12);
+    expect(position(), inInclusiveRange(12000, 12200));
+    await report(5, speed: 2);
+    final before = position();
+    final elapsed = Stopwatch()..start();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    expect(position() - before, closeTo(elapsed.elapsedMilliseconds * 2, 20));
+    await report(6, playing: false);
+    expect(position(), 6000);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(await framesInOneSecond(), 0);
+    await report(7);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    // The line is over: nothing is left to sing.
+    await report(21);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(await framesInOneSecond(), 0);
+
+    await report(7);
+    preview.value = const Duration(seconds: 3);
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(position(), 3000);
+    preview.value = null;
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    // Better devices keep a sweep at the display's own rate.
+    tier.value = MaterialMotionTier.mid;
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(await framesInOneSecond(), 120);
+    tier.value = MaterialMotionTier.low;
+    await tester.pump();
+    expect(await framesInOneSecond(), inInclusiveRange(27, 30));
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(DecorativePhase.debugClockRunning, isFalse);
   });
 
   testWidgets('a rebuild with an older position leaves the sweep alone', (

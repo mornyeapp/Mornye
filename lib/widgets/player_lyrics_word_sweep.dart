@@ -71,6 +71,13 @@ class _WordHighlightedLyricLineState
     extends ConsumerState<_WordHighlightedLyricLine>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _animationClock;
+
+  /// Repaints the sweep instead of [_animationClock] on a low-end device, 30
+  /// times a second. Only when it draws differs: every frame still reads the
+  /// position from the song.
+  final _sharedClock = DecorativePhase(const Duration(seconds: 1));
+  late final _repaint = Listenable.merge([_animationClock, _sharedClock]);
+  bool _useSharedClock = false;
   final Stopwatch _elapsedClock = Stopwatch();
   ProviderSubscription<Duration>? _positionSubscription;
   ProviderSubscription<bool>? _playingSubscription;
@@ -137,6 +144,7 @@ class _WordHighlightedLyricLineState
       vsync: this,
       duration: const Duration(seconds: 1),
     )..addListener(_animationTick);
+    _sharedClock.addListener(_animationTick);
     widget.seekPreview.addListener(_previewChanged);
   }
 
@@ -147,6 +155,9 @@ class _WordHighlightedLyricLineState
     _displayLead = lyricsDisplayLead(
       displayOf(View.maybeOf(context))?.refreshRate,
     );
+    _useSharedClock =
+        !context.isMornye &&
+        MaterialMotionScope.of(context) == MaterialMotionTier.low;
     _updateVisualEnd();
     _syncSubscriptions();
   }
@@ -162,7 +173,7 @@ class _WordHighlightedLyricLineState
       _playingSubscription = null;
       _loadingSubscription = null;
       _speedSubscription = null;
-      _animationClock.stop();
+      _stopClocks();
       return;
     }
     if (_positionSubscription != null) {
@@ -284,6 +295,7 @@ class _WordHighlightedLyricLineState
     // A held line stays visible through an instrumental/outro. Once every
     // envelope has settled, later position reports cannot change its pixels.
     if (!_animationClock.isAnimating &&
+        !_sharedClock.isRunning &&
         (predicted < _visualEnd || _currentPosition() < _visualEnd)) {
       setState(() {});
     }
@@ -304,17 +316,24 @@ class _WordHighlightedLyricLineState
   }
 
   void _syncAnimationClock() {
-    if (_shouldAnimate) {
-      if (!_animationClock.isAnimating) {
-        _animationClock.repeat();
-      }
-    } else {
+    if (!_shouldAnimate) {
+      _stopClocks();
+    } else if (_useSharedClock) {
       _animationClock.stop();
+      _sharedClock.start();
+    } else {
+      _sharedClock.stop();
+      if (!_animationClock.isAnimating) _animationClock.repeat();
     }
   }
 
+  void _stopClocks() {
+    _animationClock.stop();
+    _sharedClock.stop();
+  }
+
   void _animationTick() {
-    if (_currentPosition() >= _visualEnd) _animationClock.stop();
+    if (_currentPosition() >= _visualEnd) _stopClocks();
   }
 
   // The color sweep follows the playback clock on every tier. Only the
@@ -385,6 +404,7 @@ class _WordHighlightedLyricLineState
     _loadingSubscription?.close();
     _speedSubscription?.close();
     _animationClock.dispose();
+    _sharedClock.dispose();
     _elapsedClock.stop();
     super.dispose();
   }
@@ -456,7 +476,7 @@ class _WordHighlightedLyricLineState
           _segmentEnd(words, index),
       ],
       currentPosition: _currentPosition,
-      repaint: _animationClock,
+      repaint: _repaint,
       style: style,
       textDirection: textDirection,
       textAlign: textAlign ?? widget.textAlign,

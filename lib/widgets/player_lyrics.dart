@@ -40,6 +40,7 @@ import 'package:mornye/utils/synced_lyrics_scroll.dart';
 import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/utils/view_display.dart';
 import 'package:mornye/widgets/aligned_lyric_pronunciation.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/lyric_blur.dart';
 import 'package:mornye/widgets/lyric_supplement_transition.dart';
 import 'package:mornye/widgets/lyric_scroll_motion.dart';
