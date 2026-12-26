@@ -273,11 +273,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       child: cover,
     );
     final route = maybeOf(player);
-    if (!push || route == null || hero.placeholderBuilder != landingCover) {
-      return shuttle;
-    }
+    if (!push || route == null) return shuttle;
     return FadeTransition(
-      opacity: animation.drive(_FlightEnd(route)),
+      opacity: animation.drive(
+        _FlightOpacity(route, lands: hero.placeholderBuilder == landingCover),
+      ),
       child: shuttle,
     );
   }
@@ -309,6 +309,14 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           controller?.status != AnimationStatus.forward
       ? 0
       : ((_openingGeometry(value) - 0.98) / 0.018).clamp(0.0, 1.0);
+
+  /// How much of the flying cover shows at [value] of the opening. A drag
+  /// preview has let the bar's cover go, so it comes back with the content.
+  double _carried(double value) {
+    if (!_openLinear) return 1;
+    final left = handoverBarOpacity(_openFromProgress);
+    return left + (1 - left) * (value / 0.25).clamp(0.0, 1.0);
+  }
 
   /// Read as a flight starts, while both covers are still laid out.
   static Size? _sizeOf(BuildContext context) {
@@ -1836,13 +1844,17 @@ class _SurfaceSimulation extends Simulation {
   bool isDone(double time) => _spring.isDone(time);
 }
 
-class _FlightEnd extends Animatable<double> {
-  _FlightEnd(this.route);
+class _FlightOpacity extends Animatable<double> {
+  _FlightOpacity(this.route, {required this.lands});
 
   final NowPlayingRoute route;
 
+  /// Whether the page shows its own cover under the flying one at the end.
+  final bool lands;
+
   @override
-  double transform(double t) => 1 - route._landed(t);
+  double transform(double t) =>
+      route._carried(t) * (lands ? 1 - route._landed(t) : 1);
 }
 
 class _HeldAfterPop extends Animatable<double> {

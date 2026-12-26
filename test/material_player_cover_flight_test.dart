@@ -41,6 +41,7 @@ void main() {
   Future<(GlobalKey<NavigatorState>, NowPlayingRoute)> pumpPlayer(
     WidgetTester tester, {
     required bool playing,
+    double dragged = 0,
   }) async {
     tester.view.physicalSize = const Size(800, 400);
     tester.view.devicePixelRatio = 1;
@@ -96,6 +97,7 @@ void main() {
     final player = NowPlayingRoute(
       miniPlayerGeometry: () => (surface: _card, artwork: _slot),
       morph: _morph,
+      initialOpenProgress: dragged,
       miniPlayerCard: () => (radius: 20, fill: Colors.grey, coverRadius: 10),
       child: Builder(
         builder: (context) => Scaffold(
@@ -185,6 +187,30 @@ void main() {
     expect(closing.length, greaterThan(5));
     expect(closing.first, closeTo(0.9, 0.01));
     expect(closing.last, greaterThan(0.99));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('after a drag up the cover fades in where the bar\'s has left', (
+    tester,
+  ) async {
+    final (navigator, player) = await pumpPlayer(
+      tester,
+      playing: false,
+      dragged: 0.6,
+    );
+    navigator.currentState!.push(player);
+    await tester.pump();
+    await tester.pump();
+    final fade = find
+        .ancestor(
+          of: find.byKey(_flight),
+          matching: find.byType(FadeTransition),
+        )
+        .first;
+    double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
+    expect(opacity(), lessThan(0.2));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
