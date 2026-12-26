@@ -18,6 +18,7 @@ import 'package:mornye/widgets/donate_icons.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 /// Fill of the donate cards. Material puts them on the settings group tier;
 /// Mornye keeps the tone it blends over its surface.
@@ -44,9 +45,23 @@ class DonatePage extends StatefulWidget {
 }
 
 class _DonatePageState extends State<DonatePage> {
-  DonateConfig _config = DonateConfig.fallback();
+  /// What a service gave last, so the page opens with it the next time.
+  static ({AppRemoteConfigService? from, RemoteConfigSnapshot snapshot})? _last;
+
+  late DonateConfig _config;
   bool _hasRequestedConfig = false;
   String? _activeRemoteJson;
+
+  @override
+  void initState() {
+    super.initState();
+    final last = _last;
+    final known = last?.from == widget.remoteConfigService
+        ? last?.snapshot
+        : null;
+    _activeRemoteJson = known?.rawJson;
+    _config = known?.config.donate ?? DonateConfig.fallback();
+  }
 
   @override
   void didChangeDependencies() {
@@ -62,7 +77,8 @@ class _DonatePageState extends State<DonatePage> {
     final cached = await service.readCachedConfig();
     if (!mounted) return;
 
-    if (cached != null) {
+    // What an earlier visit fetched is newer than, or the same as, the cache.
+    if (cached != null && _activeRemoteJson == null) {
       _applyRemoteConfig(cached);
     }
 
@@ -73,12 +89,20 @@ class _DonatePageState extends State<DonatePage> {
 
   void _applyRemoteConfig(RemoteConfigSnapshot snapshot) {
     if (_activeRemoteJson == snapshot.rawJson) return;
+    _last = (from: widget.remoteConfigService, snapshot: snapshot);
 
     setState(() {
       _activeRemoteJson = snapshot.rawJson;
       _config = snapshot.config.donate;
     });
   }
+
+  /// The goal, which grows in when the first visit learns of it.
+  Widget _goalSection(MonthlyDonationGoal? goal) => SettingsRevealSlot.section(
+    visible: goal != null && goal.isVisible,
+    title: goal?.title ?? '',
+    children: [if (goal != null) _MonthlyDonationGoalCard(goal: goal)],
+  );
 
   /// The desktop Settings form: plain sections of link rows and notes on
   /// the control column, without cards.
@@ -92,11 +116,7 @@ class _DonatePageState extends State<DonatePage> {
       body: CustomScrollView(
         slivers: [
           AppSliverHeader.page(title: context.l10n.donateTitle),
-          if (monthlyGoal != null && monthlyGoal.isVisible)
-            ...settingsSectionSlivers(
-              title: monthlyGoal.title,
-              children: [_MonthlyDonationGoalCard(goal: monthlyGoal)],
-            ),
+          SliverToBoxAdapter(child: _goalSection(monthlyGoal)),
           ...settingsSectionSlivers(
             title: _config.title,
             children: [
@@ -162,11 +182,7 @@ class _DonatePageState extends State<DonatePage> {
         body: CustomScrollView(
           slivers: [
             AppSliverHeader.page(title: context.l10n.donateTitle),
-            if (monthlyGoal != null && monthlyGoal.isVisible)
-              ...settingsSectionSlivers(
-                title: monthlyGoal.title,
-                children: [_MonthlyDonationGoalCard(goal: monthlyGoal)],
-              ),
+            SliverToBoxAdapter(child: _goalSection(monthlyGoal)),
             ...settingsSectionSlivers(
               title: _config.title,
               connected: true,
@@ -260,10 +276,16 @@ class _DonatePageState extends State<DonatePage> {
                 ),
                 child: Column(
                   children: [
-                    if (monthlyGoal != null && monthlyGoal.isVisible) ...[
-                      _MonthlyDonationGoalCard(goal: monthlyGoal),
-                      const SizedBox(height: 16),
-                    ],
+                    SettingsRevealSlot(
+                      child: monthlyGoal != null && monthlyGoal.isVisible
+                          ? Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: _MonthlyDonationGoalCard(
+                                goal: monthlyGoal,
+                              ),
+                            )
+                          : null,
+                    ),
                     _DonateLinksCard(colorScheme: colorScheme, config: _config),
                     const SizedBox(height: 16),
                     _RecentSupportersCard(supporters: _config.supporters),

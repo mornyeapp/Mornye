@@ -650,77 +650,84 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           (state) => (loading: state.isLoading, failed: state.loadFailed),
         ),
       );
-      if (!status.loading && !status.failed) {
-        return const SizedBox.shrink();
-      }
-      if (MornyeSettingsForm.of(context)) {
-        return SettingsFormGroup(
-          closed: false,
-          children: [
-            if (status.loading)
-              SettingsFormTextRow(
-                title: context.l10n.libraryLoading,
-                titleTrailing: const AppLoadingIndicator(
-                  size: 12,
-                  strokeWidth: 1.5,
-                ),
-              )
-            else
-              SettingsFormButtonRow(
-                title: context.l10n.dialogRetry,
-                note: context.l10n.libraryLoadFailed,
-                onPressed: () =>
-                    ref.read(localLibraryProvider.notifier).reloadFromStorage(),
-              ),
-          ],
-        );
-      }
-      // Material boxes it like the rows below it.
-      if (materialRefreshedLayout(context)) {
-        return SettingsGroup(
-          children: [
-            SettingsItem(
-              icon: status.loading
-                  ? Icons.hourglass_empty
-                  : Icons.error_outline,
-              iconColor: status.loading ? null : colorScheme.error,
-              title: status.loading
-                  ? context.l10n.libraryLoading
-                  : context.l10n.libraryLoadFailed,
-              trailing: status.loading
-                  ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
-                  : ExpressiveButton(
-                      text: true,
-                      onPressed: () => ref
-                          .read(localLibraryProvider.notifier)
-                          .reloadFromStorage(),
-                      child: Text(context.l10n.dialogRetry),
-                    ),
-              showDivider: false,
-            ),
-          ],
-        );
-      }
-      return ListTile(
-        leading: status.loading
-            ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
-            : AppIcon(Icons.error_outline, color: colorScheme.error),
-        title: Text(
-          status.loading
-              ? context.l10n.libraryLoading
-              : context.l10n.libraryLoadFailed,
-        ),
-        trailing: status.loading
-            ? null
-            : ExpressiveButton(
-                text: true,
-                onPressed: () =>
-                    ref.read(localLibraryProvider.notifier).reloadFromStorage(),
-                child: Text(context.l10n.dialogRetry),
-              ),
+      return SettingsRevealSlot(
+        child: status.loading || status.failed
+            ? _loadStatusRow(context, ref, status)
+            : null,
       );
     },
   );
+
+  Widget _loadStatusRow(
+    BuildContext context,
+    WidgetRef ref,
+    ({bool loading, bool failed}) status,
+  ) {
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsFormGroup(
+        closed: false,
+        children: [
+          if (status.loading)
+            SettingsFormTextRow(
+              title: context.l10n.libraryLoading,
+              titleTrailing: const AppLoadingIndicator(
+                size: 12,
+                strokeWidth: 1.5,
+              ),
+            )
+          else
+            SettingsFormButtonRow(
+              title: context.l10n.dialogRetry,
+              note: context.l10n.libraryLoadFailed,
+              onPressed: () =>
+                  ref.read(localLibraryProvider.notifier).reloadFromStorage(),
+            ),
+        ],
+      );
+    }
+    // Material boxes it like the rows below it.
+    if (materialRefreshedLayout(context)) {
+      return SettingsGroup(
+        children: [
+          SettingsItem(
+            icon: status.loading ? Icons.hourglass_empty : Icons.error_outline,
+            iconColor: status.loading ? null : colorScheme.error,
+            title: status.loading
+                ? context.l10n.libraryLoading
+                : context.l10n.libraryLoadFailed,
+            trailing: status.loading
+                ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
+                : ExpressiveButton(
+                    text: true,
+                    onPressed: () => ref
+                        .read(localLibraryProvider.notifier)
+                        .reloadFromStorage(),
+                    child: Text(context.l10n.dialogRetry),
+                  ),
+            showDivider: false,
+          ),
+        ],
+      );
+    }
+    return ListTile(
+      leading: status.loading
+          ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
+          : AppIcon(Icons.error_outline, color: colorScheme.error),
+      title: Text(
+        status.loading
+            ? context.l10n.libraryLoading
+            : context.l10n.libraryLoadFailed,
+      ),
+      trailing: status.loading
+          ? null
+          : ExpressiveButton(
+              text: true,
+              onPressed: () =>
+                  ref.read(localLibraryProvider.notifier).reloadFromStorage(),
+              child: Text(context.l10n.dialogRetry),
+            ),
+    );
+  }
 
   Widget _enableRow() => SettingsSwitchItem(
     icon: Icons.library_music_outlined,
@@ -1127,7 +1134,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         ),
       ),
       if (SettingsPartScope.maybeOf(context)?.only == null)
-        SliverToBoxAdapter(child: _aboutNote()),
+        SliverToBoxAdapter(
+          child: SettingsRowEntrance.of(context, _aboutNote()),
+        ),
     ];
   }
 

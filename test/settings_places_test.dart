@@ -523,6 +523,17 @@ void main() {
     );
   });
 
+  testWidgets('the note of the library comes in with its rows', (tester) async {
+    await _pump(tester);
+    await _open(tester, SettingsPlace.library);
+    final note = find.text(_l10n.libraryAboutDescription);
+    expect(note, findsOneWidget);
+    expect(
+      find.ancestor(of: note, matching: find.byType(SettingsRowEntrance)),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('only the two moving tiles rebuild on a wide place switch', (
     tester,
   ) async {
