@@ -203,6 +203,26 @@ String linkHostStatus(BuildContext context, LinkDesktopHostState host) {
   };
 }
 
+/// A USB adapter can appear without changing the default network. Only
+/// follow addresses while the host page or its pairing dialog is in use.
+final _watchAddresses = Provider.autoDispose<void>((ref) {
+  final host = ref.watch(linkDesktopHostProvider.notifier);
+  Timer? timer;
+  Future<void> refresh() async {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    // A desktop window can stay visible when system settings take focus.
+    if (lifecycle == null ||
+        lifecycle == AppLifecycleState.resumed ||
+        lifecycle == AppLifecycleState.inactive) {
+      await host.refreshAddresses();
+    }
+    if (ref.mounted) timer = Timer(const Duration(seconds: 5), refresh);
+  }
+
+  unawaited(refresh());
+  ref.onDispose(() => timer?.cancel());
+});
+
 /// This device's rows on a Link host page: its name, and while the server
 /// runs its address, security code and the songs it shares. [phone] words
 /// them for a phone shared with other phones.
@@ -214,6 +234,7 @@ List<Widget> linkHostInfoRows(
 }) {
   final l10n = context.l10n;
   final server = host.server;
+  if (server != null) ref.watch(_watchAddresses);
   return [
     SettingsItem(
       key: const ValueKey('link-name'),
@@ -436,7 +457,7 @@ void _toastError(BuildContext context, Object error) =>
 /// Shows the pairing PIN, a code to scan instead and a countdown until a phone
 /// pairs or the window closes. Pops the [LinkPairingEvent] that ended it,
 /// or null when the owner cancels.
-class LinkDesktopPairingDialog extends StatefulWidget {
+class LinkDesktopPairingDialog extends ConsumerStatefulWidget {
   const LinkDesktopPairingDialog({
     super.key,
     required this.window,
@@ -455,16 +476,18 @@ class LinkDesktopPairingDialog extends StatefulWidget {
   final int Function()? nowMs;
 
   @override
-  State<LinkDesktopPairingDialog> createState() =>
+  ConsumerState<LinkDesktopPairingDialog> createState() =>
       _LinkDesktopPairingDialogState();
 }
 
-class _LinkDesktopPairingDialogState extends State<LinkDesktopPairingDialog> {
+class _LinkDesktopPairingDialogState
+    extends ConsumerState<LinkDesktopPairingDialog> {
   late final StreamSubscription<LinkPairingEvent> _events;
   Timer? _ticker;
   Timer? _pairedFallback;
   bool _closed = false;
   late int _remainingMs = _remaining();
+  late String? _scanText = widget.window.scanText;
 
   int _now() => widget.nowMs?.call() ?? DateTime.now().millisecondsSinceEpoch;
 
@@ -519,7 +542,18 @@ class _LinkDesktopPairingDialogState extends State<LinkDesktopPairingDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final scanText = widget.window.scanText;
+    ref.watch(_watchAddresses);
+    ref.listen(linkDesktopHostProvider.select((s) => s.server), (_, server) {
+      final window = widget.window;
+      final text =
+          server != null &&
+              server.serverId == window.serverId &&
+              server.fingerprint == window.fingerprint
+          ? window.scanTextFor(server.urls)
+          : null;
+      if (text != _scanText) setState(() => _scanText = text);
+    });
+    final scanText = _scanText;
     final seconds = (_remainingMs / 1000).ceil();
     final countdown =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';

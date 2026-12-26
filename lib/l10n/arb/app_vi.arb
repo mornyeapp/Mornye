@@ -10061,7 +10061,7 @@
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Mở Mornye trên máy tính và bật chia sẻ với điện thoại của bạn trong phần cài đặt ở đó. Hoặc bật chia sẻ với các điện thoại khác trên một điện thoại khác.",
+  "linkNoneFound": "Bật chia sẻ trong Mornye Link trên thiết bị kia. Nếu không thấy thiết bị, hãy quét mã QR hoặc nhập địa chỉ cục bộ và cổng.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -10468,11 +10468,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Chưa kết nối Wi-Fi",
+  "linkWifiOffTitle": "Không phát hiện mạng cục bộ",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Kết nối điện thoại này với cùng mạng Wi-Fi như thiết bị kia.",
+  "linkWifiOffMessage": "Kết nối hai thiết bị với cùng một mạng hoặc dùng điểm phát sóng hay chia sẻ kết nối qua USB.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10992,7 +10992,7 @@
   "listeningStatsTurnOnHint": "Bật lên và những gì bạn nghe từ bây giờ sẽ hiện ở đây.",
   "listeningStatsTurnOn": "Bật ghi nhận",
   "linkPairFindTitle": "Tìm thiết bị\nkia của bạn",
-  "linkPairFindMessage": "Cùng Wi-Fi, mở Mornye trên cả hai.",
+  "linkPairFindMessage": "Mở Mornye trên cả hai thiết bị trong cùng mạng cục bộ.",
   "linkPairTapDevice": "Chạm vào một thiết bị để kết nối.",
   "linkPairFailedTitle": "Chưa\nđược rồi",
   "linkPairAskingTitle": "Chờ\nmột chút",

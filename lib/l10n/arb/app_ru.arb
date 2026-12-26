@@ -10015,7 +10015,7 @@
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Откройте Mornye на компьютере и включите в его настройках общий доступ для вашего телефона. Или включите на другом телефоне общий доступ для других телефонов.",
+  "linkNoneFound": "Включите общий доступ в Mornye Link на другом устройстве. Если оно не появится, отсканируйте QR-код или введите локальный адрес и порт.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -10422,11 +10422,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Нет Wi-Fi",
+  "linkWifiOffTitle": "Локальная сеть не найдена",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Подключите этот телефон к той же сети Wi-Fi, что и другое устройство.",
+  "linkWifiOffMessage": "Подключите оба устройства к одной сети или включите точку доступа или USB-модем.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10946,7 +10946,7 @@
   "listeningStatsTurnOnHint": "Включите её, и всё, что вы слушаете с этого момента, появится здесь.",
   "listeningStatsTurnOn": "Включить запись",
   "linkPairFindTitle": "Найдите другое\nустройство",
-  "linkPairFindMessage": "Одна сеть Wi-Fi, Mornye открыт на обоих.",
+  "linkPairFindMessage": "Откройте Mornye на обоих устройствах в одной локальной сети.",
   "linkPairTapDevice": "Нажмите на устройство, чтобы подключить его.",
   "linkPairFailedTitle": "Не\nполучилось",
   "linkPairAskingTitle": "Одну\nминуту",

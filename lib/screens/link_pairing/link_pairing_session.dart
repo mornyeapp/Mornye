@@ -19,7 +19,7 @@ class LinkPairingPlace {
     this.serverId,
     this.name = '',
     this.isPhone = false,
-    this.fingerprint,
+    this.discovered,
     this.typed,
     this.reusePairing = false,
   });
@@ -31,7 +31,7 @@ class LinkPairingPlace {
         serverId: server.serverId,
         name: server.name,
         isPhone: server.isPhone,
-        fingerprint: server.fingerprint,
+        discovered: server,
         typed: false,
       );
 
@@ -41,8 +41,8 @@ class LinkPairingPlace {
   final String name;
   final bool isPhone;
 
-  /// The certificate the network announced for it.
-  final String? fingerprint;
+  /// The announced addresses and certificate, if discovery found it.
+  final LinkDiscoveredServer? discovered;
 
   /// Whether the person typed the address; null keeps what a known device
   /// had.
@@ -223,11 +223,10 @@ class LinkPairingSession extends ChangeNotifier {
     final LinkPairingTarget target;
     var known = false;
     try {
-      target = await _link.probe(
-        place.host,
-        place.port,
-        expectedFingerprint: place.fingerprint,
-      );
+      final server = place.discovered;
+      target = server == null
+          ? await _link.probe(place.host, place.port)
+          : await _link.probeDiscovered(server);
       if (run != _run) return;
       if (place.reusePairing) {
         known = await _link.reconnectPaired(

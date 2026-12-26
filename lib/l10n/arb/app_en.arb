@@ -16946,9 +16946,9 @@
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer or phone"
   },
-  "linkNoneFound": "Open Mornye on your computer and turn on Share with Mornye on your phone in its settings, or turn on Share with other phones on another phone.",
+  "linkNoneFound": "Turn on sharing in Mornye Link on the other device. If it doesn't appear, scan its QR code or enter its local address and port.",
   "@linkNoneFound": {
-    "description": "Hint under the search row when nothing was found yet; Share with Mornye on your phone is the name of the desktop setting, Share with other phones the name of the phone setting"
+    "description": "How to pair when automatic discovery does not find the other device"
   },
   "linkAddManually": "Add by address",
   "@linkAddManually": {
@@ -17449,13 +17449,13 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Not on Wi-Fi",
+  "linkWifiOffTitle": "No local network detected",
   "@linkWifiOffTitle": {
-    "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
+    "description": "Title of the notice when the phone sees no local connection"
   },
-  "linkWifiOffMessage": "Connect this phone to the same Wi-Fi network as the other device.",
+  "linkWifiOffMessage": "Connect both devices to the same network, or use a hotspot or USB tethering.",
   "@linkWifiOffMessage": {
-    "description": "Explains that the phone must join the computer's Wi-Fi network"
+    "description": "Ways to connect the devices locally, including sharing the phone's connection over USB"
   },
   "linkIssueUnauthorized": "{name} no longer accepts this phone. Pair again to reconnect.",
   "@linkIssueUnauthorized": {
@@ -19710,7 +19710,7 @@
   "@linkPairFindTitle": {
     "description": "Mornye Link pairing: heading of the first page, while this phone looks for a computer, phone or tablet. All headings of these pages are shown large on two lines; the line break sets the place"
   },
-  "linkPairFindMessage": "Same Wi-Fi, Mornye open on both.",
+  "linkPairFindMessage": "Open Mornye on both devices on the same local network.",
   "@linkPairFindMessage": {
     "description": "Mornye Link pairing: line under the first heading, what the search needs"
   },

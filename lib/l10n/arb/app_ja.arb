@@ -9750,7 +9750,7 @@
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "パソコンでMornyeを開き、設定でスマートフォンとの共有をオンにしてください。または、別のスマートフォンで他のスマートフォンとの共有をオンにしてください。",
+  "linkNoneFound": "もう一方のデバイスの Mornye Link で共有をオンにしてください。表示されない場合は、QR コードを読み取るか、ローカルアドレスとポートを入力してください。",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -10157,11 +10157,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Wi-Fiに未接続",
+  "linkWifiOffTitle": "ローカルネットワークが見つかりません",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "このスマートフォンを、もう1台のデバイスと同じWi-Fiに接続してください。",
+  "linkWifiOffMessage": "両方のデバイスを同じネットワークに接続するか、Wi-Fi または USB テザリングを使ってください。",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10681,7 +10681,7 @@
   "listeningStatsTurnOnHint": "オンにすると、これから再生する曲がここに表示されます。",
   "listeningStatsTurnOn": "記録をオンにする",
   "linkPairFindTitle": "もう1台の\nデバイスを探す",
-  "linkPairFindMessage": "同じWi-Fiで、両方のMornyeを開いてください。",
+  "linkPairFindMessage": "同じローカルネットワーク上の両方のデバイスで Mornye を開いてください。",
   "linkPairTapDevice": "接続するデバイスをタップしてください。",
   "linkPairFailedTitle": "うまく\nいきませんでした",
   "linkPairAskingTitle": "少々\nお待ちください",

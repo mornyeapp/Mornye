@@ -10019,7 +10019,7 @@
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "在电脑上打开 Mornye，并在其设置中开启「与手机上的 Mornye 共享」；或在另一部手机上开启「与其他手机共享」。",
+  "linkNoneFound": "在另一台设备的 Mornye Link 中开启共享。如果仍未显示该设备，请扫描二维码或输入其局域网地址和端口。",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -10426,11 +10426,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "未连接 Wi-Fi",
+  "linkWifiOffTitle": "未检测到局域网",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "将本手机连接到与另一台设备相同的 Wi-Fi 网络。",
+  "linkWifiOffMessage": "将两台设备连接到同一网络，或使用个人热点或 USB 网络共享。",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -17513,7 +17513,7 @@
   "listeningStatsTurnOnHint": "开启后，你从现在起播放的内容会显示在这里。",
   "listeningStatsTurnOn": "开启记录",
   "linkPairFindTitle": "找到你的\n另一台设备",
-  "linkPairFindMessage": "同一个 Wi-Fi，两边都打开 Mornye。",
+  "linkPairFindMessage": "在同一局域网内的两台设备上打开 Mornye。",
   "linkPairTapDevice": "点一下设备即可连接。",
   "linkPairFailedTitle": "这次\n没成功",
   "linkPairAskingTitle": "稍等\n一下",

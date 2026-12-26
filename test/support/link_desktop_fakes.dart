@@ -42,6 +42,7 @@ class FakeLinkBackend implements LinkDesktopBackend {
   int catalogSongs = 0;
   bool running = false;
   String? runningName;
+  List<String> addresses = const ['https://192.168.1.5:47710'];
 
   /// Holds [setCatalog] and [stop] open while set.
   Completer<void>? catalogGate;
@@ -93,7 +94,7 @@ class FakeLinkBackend implements LinkDesktopBackend {
     serverId: 'server-1',
     name: name,
     // As the Rust server sends them: full URLs, not bare IPs.
-    addresses: const ['https://192.168.1.5:47710'],
+    addresses: addresses,
     receivedDir: receivedDir,
   );
 

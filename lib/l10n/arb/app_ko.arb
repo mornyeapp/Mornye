@@ -9874,7 +9874,7 @@
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "컴퓨터에서 Mornye를 열고 설정에서 휴대폰과의 공유를 켜세요. 또는 다른 휴대폰에서 다른 휴대폰과의 공유를 켜세요.",
+  "linkNoneFound": "다른 기기의 Mornye Link에서 공유를 켜세요. 기기가 보이지 않으면 QR 코드를 스캔하거나 로컬 주소와 포트를 입력하세요.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -10281,11 +10281,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Wi-Fi에 연결되지 않음",
+  "linkWifiOffTitle": "로컬 네트워크를 찾을 수 없음",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "이 휴대폰을 다른 기기와 같은 Wi-Fi 네트워크에 연결하세요.",
+  "linkWifiOffMessage": "두 기기를 같은 네트워크에 연결하거나 핫스팟 또는 USB 테더링을 사용하세요.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10805,7 +10805,7 @@
   "listeningStatsTurnOnHint": "켜면 지금부터 재생하는 음악이 여기에 표시됩니다.",
   "listeningStatsTurnOn": "기록 켜기",
   "linkPairFindTitle": "다른 기기를\n찾아보세요",
-  "linkPairFindMessage": "같은 Wi-Fi에서 두 기기 모두 Mornye를 열어 두세요.",
+  "linkPairFindMessage": "같은 로컬 네트워크에 있는 두 기기에서 Mornye를 여세요.",
   "linkPairTapDevice": "연결할 기기를 탭하세요.",
   "linkPairFailedTitle": "연결하지\n못했습니다",
   "linkPairAskingTitle": "잠시만\n기다리세요",

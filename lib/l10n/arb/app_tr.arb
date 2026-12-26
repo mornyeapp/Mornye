@@ -10052,7 +10052,7 @@
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Bilgisayarınızda Mornye'yi açın ve ayarlarından \"Telefonunuzdaki Mornye ile paylaş\" seçeneğini açın ya da başka bir telefonda \"Diğer telefonlarla paylaş\" seçeneğini açın.",
+  "linkNoneFound": "Diğer cihazda Mornye Link paylaşımını açın. Cihaz görünmüyorsa QR kodunu tarayın veya yerel adresini ve bağlantı noktasını girin.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -10459,11 +10459,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Wi-Fi'de değilsiniz",
+  "linkWifiOffTitle": "Yerel ağ algılanmadı",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Bu telefonu diğer cihazla aynı Wi-Fi ağına bağlayın.",
+  "linkWifiOffMessage": "İki cihazı aynı ağa bağlayın veya mobil erişim noktası ya da USB üzerinden internet paylaşımını kullanın.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10987,7 +10987,7 @@
   "listeningStatsTurnOnHint": "Aç, bundan sonra çaldıkların burada görünsün.",
   "listeningStatsTurnOn": "Kaydı aç",
   "linkPairFindTitle": "Diğer cihazınızı\nbulun",
-  "linkPairFindMessage": "Aynı Wi-Fi, ikisinde de Mornye açık.",
+  "linkPairFindMessage": "Aynı yerel ağdaki iki cihazda da Mornye’yi açın.",
   "linkPairTapDevice": "Bağlamak için bir cihaza dokunun.",
   "linkPairFailedTitle": "Bu sefer\nolmadı",
   "linkPairAskingTitle": "Bir\nsaniye",

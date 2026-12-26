@@ -10043,7 +10043,7 @@
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "Apri Mornye sul computer e attiva nelle sue impostazioni la condivisione con il tuo telefono. Oppure attiva su un altro telefono la condivisione con altri telefoni.",
+  "linkNoneFound": "Attiva la condivisione in Mornye Link sull’altro dispositivo. Se non appare, scansiona il codice QR o inserisci l’indirizzo locale e la porta.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -10450,11 +10450,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Non connesso al Wi-Fi",
+  "linkWifiOffTitle": "Nessuna rete locale rilevata",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Collega questo telefono alla stessa rete Wi-Fi dell’altro dispositivo.",
+  "linkWifiOffMessage": "Collega entrambi i dispositivi alla stessa rete oppure usa un hotspot o il tethering USB.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -10980,7 +10980,7 @@
   "listeningStatsTurnOnHint": "Attivala e ciò che ascolti da ora in poi apparirà qui.",
   "listeningStatsTurnOn": "Attiva la registrazione",
   "linkPairFindTitle": "Trova l’altro\ndispositivo",
-  "linkPairFindMessage": "Stesso Wi-Fi, Mornye aperto su entrambi.",
+  "linkPairFindMessage": "Apri Mornye su entrambi i dispositivi nella stessa rete locale.",
   "linkPairTapDevice": "Tocca un dispositivo per collegarlo.",
   "linkPairFailedTitle": "Non ha\nfunzionato",
   "linkPairAskingTitle": "Un\nattimo",

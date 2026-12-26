@@ -256,6 +256,55 @@ void main() {
     );
   });
 
+  testWidgets(
+    'adding a USB link updates the address and open QR without a new PIN',
+    (tester) async {
+      await pumpPage(tester);
+      await tester.tap(find.byKey(const ValueKey('link-pair')));
+      await settle(tester);
+      LinkPairingCode read() => LinkPairingCode.parse(
+        tester.widget<LinkPairingQr>(find.byType(LinkPairingQr)).text,
+      )!;
+      final original = read();
+      backend.addresses = const [];
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      expect(find.byType(LinkPairingQr), findsNothing);
+      expect(pin(), findsOneWidget);
+      // Desktop network settings can take focus while the QR is visible.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      backend.addresses = const ['https://192.168.42.27:47710'];
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      final usb = read();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(usb.hosts, ['192.168.42.27']);
+      expect(usb.secret, original.secret);
+      expect(usb.fingerprint, original.fingerprint);
+      expect(usb.serverId, original.serverId);
+      expect(
+        backend.calls.where((call) => call == 'beginPairing'),
+        hasLength(1),
+      );
+      expect(
+        backend.calls.where((call) => call.startsWith('start:')),
+        hasLength(1),
+      );
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(find.text(backend.addresses.single), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await settle(tester);
+      final checks = backend.calls.where((call) => call == 'status').length;
+      await tester.pump(const Duration(seconds: 10));
+      expect(
+        backend.calls.where((call) => call == 'status'),
+        hasLength(checks),
+      );
+    },
+  );
+
   testWidgets('the countdown closes the dialog when the code expires', (
     tester,
   ) async {

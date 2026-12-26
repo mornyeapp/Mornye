@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2594,6 +2595,29 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   }
 
   Future<LinkPairingWindow> beginPairing() => _backend.beginPairing();
+
+  /// The listener stays bound when a cable is plugged in or the network
+  /// changes. Only its contact addresses need updating, never its clients,
+  /// pairing window or trusted networks.
+  Future<void> refreshAddresses() async {
+    final before = state.server;
+    if (before == null || !state.running) return;
+    try {
+      final latest = (await _backend.status()).server;
+      if (!ref.mounted ||
+          latest == null ||
+          !identical(before, state.server) ||
+          before.serverId != latest.serverId ||
+          before.fingerprint != latest.fingerprint ||
+          before.port != latest.port ||
+          listEquals(before.addresses, latest.addresses)) {
+        return;
+      }
+      state = state.copyWith(server: latest);
+    } on Exception {
+      // A temporary failure to read the interfaces leaves the last list.
+    }
+  }
 
   Future<void> endPairing() async {
     try {

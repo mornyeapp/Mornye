@@ -130,7 +130,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   Future<void> _pair(
     String host,
     int port, {
-    String? expectedFingerprint,
+    LinkDiscoveredServer? discovered,
     String? name,
     bool reusePairing = false,
     bool? typed,
@@ -140,11 +140,9 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final LinkPairingTarget target;
     var reconnected = false;
     try {
-      target = await _controller.probe(
-        host,
-        port,
-        expectedFingerprint: expectedFingerprint,
-      );
+      target = discovered == null
+          ? await _controller.probe(host, port)
+          : await _controller.probeDiscovered(discovered);
       if (reusePairing) {
         reconnected = await _controller.reconnectPaired(
           target,
@@ -232,7 +230,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   Future<void> _pairDiscovered(LinkDiscoveredServer server) => _pair(
     server.host,
     server.port,
-    expectedFingerprint: server.fingerprint,
+    discovered: server,
     name: server.name,
     typed: false,
   );

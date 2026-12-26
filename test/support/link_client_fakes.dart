@@ -221,19 +221,23 @@ class FakeLinkBrowser implements LinkServiceBrowser {
   }
 
   /// A desktop advertising [serverId] at [host].
-  void resolve(String serverId, String host, {String? fingerprint}) =>
-      events!.add(
-        LinkServiceResolved(
-          name: 'Desktop $serverId',
-          port: 47710,
-          addresses: [host],
-          attributes: {
-            'v': '1',
-            'id': serverId,
-            'fp': fingerprint ?? linkTestFingerprint(serverId),
-          },
-        ),
-      );
+  void resolve(
+    String serverId,
+    String host, {
+    String? fingerprint,
+    List<String> otherHosts = const [],
+  }) => events!.add(
+    LinkServiceResolved(
+      name: 'Desktop $serverId',
+      port: 47710,
+      addresses: [host, ...otherHosts],
+      attributes: {
+        'v': '1',
+        'id': serverId,
+        'fp': fingerprint ?? linkTestFingerprint(serverId),
+      },
+    ),
+  );
 }
 
 class FakeLinkBridge implements LinkLibraryBridge {
@@ -417,6 +421,8 @@ class LinkClientHarness {
     this.supported = true,
     this.platform = 'android',
     this.networkChanges = const Stream<void>.empty(),
+    this.tetheringChanges = const Stream<bool>.empty(),
+    this.checkNetwork,
     this.updateBackgroundConnection,
     this.createSession,
   });
@@ -424,6 +430,8 @@ class LinkClientHarness {
   final bool supported;
   final String platform;
   final Stream<void> networkChanges;
+  final Stream<bool> tetheringChanges;
+  final Future<bool> Function()? checkNetwork;
   final Future<void> Function(String?)? updateBackgroundConnection;
 
   /// Builds the sessions instead of [FakeLinkSession], which then stays
@@ -469,12 +477,13 @@ class LinkClientHarness {
             throw const LocalNetworkPermissionException();
           }
         },
-        onLocalNetwork: () async => onWifi,
+        onLocalNetwork: checkNetwork ?? () async => onWifi,
         holdsCertificate: (address, _) async {
           await proof?.future;
           return !impostors.contains(address);
         },
         networkChanges: networkChanges,
+        tetheringChanges: tetheringChanges,
         updateBackgroundConnection: (name) async {
           backgroundConnections.add(name);
           await updateBackgroundConnection?.call(name);

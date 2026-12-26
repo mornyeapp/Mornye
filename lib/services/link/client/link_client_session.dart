@@ -53,7 +53,7 @@ abstract interface class LinkSession implements LinkClientApi {
   void updateServer(LinkServerRecord server);
 
   /// The phone joined another network, or left one. [localNetwork] says
-  /// whether Wi-Fi or Ethernet is up, where the host's LAN address can
+  /// whether a local connection is up, where the host's LAN address can
   /// answer. Reconnects at once when the current route may be gone, and
   /// moves back to the LAN when the host answers there again.
   void networkChanged({required bool localNetwork});
@@ -132,7 +132,11 @@ bool linkLanOnlyAddress(Uri origin) {
   final host = origin.host.toLowerCase();
   if (host.endsWith('.local') || host.endsWith('.local.')) return true;
   final address = InternetAddress.tryParse(host.split('%').first);
-  if (address == null) return false;
+  return address != null && linkLanIpAddress(address);
+}
+
+/// The same LAN ranges for a peer and for a local sharing interface.
+bool linkLanIpAddress(InternetAddress address) {
   var bytes = address.rawAddress;
   if (bytes.length == 16) {
     final mapped =
@@ -319,7 +323,7 @@ class LinkClientSession
   var _paused = false;
   var _disposed = false;
 
-  /// Whether Wi-Fi or Ethernet is up, as the controller last reported.
+  /// Whether the controller last saw a local connection.
   var _localNetwork = true;
 
   /// The public origin worked on this network: reconnects skip the LAN
@@ -539,7 +543,7 @@ class LinkClientSession
       return;
     }
     if (!_localNetwork && lanOnly && _publicOrigin != null) {
-      // A LAN-only address cannot answer without Wi-Fi: go public now.
+      // The phone lost its local route. Go public now.
       _log.i('Left the local network; reconnecting over the public route');
       _reconnect();
       return;
@@ -823,7 +827,7 @@ class LinkClientSession
       final publicOrigin = _publicOrigin;
       Map<String, dynamic>? reply;
       var suggestedPublicAddress = _server.suggestedPublicAddress;
-      // Without Wi-Fi a LAN-only address cannot answer, and on a network
+      // Without a local route a LAN-only address cannot answer. On a network
       // where the public origin already worked it is not worth the wait.
       final lanOnly = linkLanOnlyAddress(localOrigin);
       var tryLan =

@@ -10088,7 +10088,7 @@
   "@linkNoneFoundTitle": {
     "description": "Row shown when the phone is not searching and found no computer"
   },
-  "linkNoneFound": "У налаштуваннях Mornye на комп’ютері ввімкніть «Надати доступ Mornye на телефоні» або на іншому телефоні ввімкніть «Надати доступ іншим телефонам».",
+  "linkNoneFound": "Увімкніть спільний доступ у Mornye Link на іншому пристрої. Якщо він не з’явиться, відскануйте QR-код або введіть локальну адресу й порт.",
   "@linkNoneFound": {
     "description": "Hint under the search row when no computer was found yet; Share with Mornye on your phone is the name of the desktop setting"
   },
@@ -10495,11 +10495,11 @@
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
   },
-  "linkWifiOffTitle": "Немає Wi-Fi",
+  "linkWifiOffTitle": "Локальну мережу не знайдено",
   "@linkWifiOffTitle": {
     "description": "Title of the notice shown when the phone is not connected to Wi-Fi or Ethernet"
   },
-  "linkWifiOffMessage": "Під’єднайте цей телефон до тієї самої мережі Wi-Fi, що й інший пристрій.",
+  "linkWifiOffMessage": "Під’єднайте обидва пристрої до однієї мережі або ввімкніть точку доступу чи USB-модем.",
   "@linkWifiOffMessage": {
     "description": "Explains that the phone must join the computer's Wi-Fi network"
   },
@@ -11019,7 +11019,7 @@
   "listeningStatsTurnOnHint": "Увімкніть його, і все, що ви слухаєте відтепер, з'явиться тут.",
   "listeningStatsTurnOn": "Увімкнути запис",
   "linkPairFindTitle": "Знайдіть інший\nпристрій",
-  "linkPairFindMessage": "Та сама мережа Wi-Fi, Mornye відкрито на обох.",
+  "linkPairFindMessage": "Відкрийте Mornye на обох пристроях в одній локальній мережі.",
   "linkPairTapDevice": "Торкніться пристрою, щоб під’єднати його.",
   "linkPairFailedTitle": "Не\nвийшло",
   "linkPairAskingTitle": "Одну\nхвилинку",
