@@ -16,6 +16,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -246,6 +247,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(shown(tester), theme.colorScheme);
     });
+
+    for (final tier in [MaterialMotionTier.low, MaterialMotionTier.high]) {
+      testWidgets(
+        'a page coming in on ${tier.name} takes new colours '
+        '${tier == MaterialMotionTier.low ? 'once it is there' : 'at once'}',
+        (tester) async {
+          final navigator = GlobalKey<NavigatorState>();
+          await tester.pumpWidget(
+            MaterialMotionScope(
+              tier: tier,
+              child: MaterialApp(
+                navigatorKey: navigator,
+                theme: AppTheme.light(),
+                home: const SizedBox(),
+              ),
+            ),
+          );
+          final route = MaterialPageRoute<void>(
+            builder: (_) => const PlayerArtworkTheme(
+              artUri: _coverA,
+              fadesSurfaceOnly: true,
+              child: SizedBox(key: probe),
+            ),
+          );
+          unawaited(navigator.currentState!.push(route));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 60));
+          palette.complete(_coverA, red);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 20));
+          expect(route.animation!.isAnimating, isTrue);
+          expect(shown(tester) == red, tier == MaterialMotionTier.high);
+          await tester.pumpAndSettle();
+          expect(shown(tester), red);
+        },
+      );
+    }
 
     testWidgets('a cover that changed while hidden swaps as the scope shows', (
       tester,

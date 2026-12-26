@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 
 /// Cover schemes for [PlayerArtworkTheme]: [CoverPalette] with the neutral
@@ -121,6 +122,10 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
   Brightness? _brightness;
   int _generation = 0;
 
+  /// The page's entrance, while a scheme waits for its end.
+  Animation<double>? _entrance;
+  VoidCallback? _arrive;
+
   /// Whether the scope showed when it last checked. A cover that changes
   /// while it is hidden, or as it shows again, swaps without a transition.
   bool _onScreen = false;
@@ -155,6 +160,7 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
 
   @override
   void dispose() {
+    _stopWaiting();
     _controller?.dispose();
     super.dispose();
   }
@@ -208,7 +214,37 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
   /// Null, for unreadable artwork, returns to the app scheme.
   void _resolved(int generation, ColorScheme? scheme) {
     if (!mounted || generation != _generation || scheme == _artwork) return;
+    if (_waits(() => _resolved(generation, scheme))) return;
     setState(() => _moveTo(scheme, animate: _onScreen));
+  }
+
+  /// Whether [arrive] is held back until the page has come in. The new scheme
+  /// rebuilds all of a page, too much for a frame of its entrance on the
+  /// lower tiers.
+  bool _waits(VoidCallback arrive) {
+    if (!widget.fadesSurfaceOnly ||
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)) {
+      return false;
+    }
+    final entrance = ModalRoute.of(context)?.animation;
+    if (entrance == null || !entrance.status.isAnimating) return false;
+    _stopWaiting();
+    _entrance = entrance..addStatusListener(_onEntrance);
+    _arrive = arrive;
+    return true;
+  }
+
+  void _onEntrance(AnimationStatus status) {
+    if (status.isAnimating) return;
+    final arrive = _arrive;
+    _stopWaiting();
+    if (status.isCompleted) arrive?.call();
+  }
+
+  void _stopWaiting() {
+    _entrance?.removeStatusListener(_onEntrance);
+    _entrance = null;
+    _arrive = null;
   }
 
   void _moveTo(ColorScheme? artwork, {required bool animate}) {
