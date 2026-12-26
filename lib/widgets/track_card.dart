@@ -510,6 +510,21 @@ class TrackCard extends StatelessWidget {
       color: isCurrent && !material ? colorScheme.primary : contentColor,
     );
 
+    final check = isSelectionMode
+        ? AnimatedSelectionCheckbox(
+            selected: isSelected,
+            colorScheme: colorScheme,
+            size: 24,
+          )
+        : null;
+    // Mornye rows never fill with a content colour and keep their ambient
+    // theme.
+    final rowEnd = trailing == null || isSelectionMode
+        ? null
+        : material
+        ? Theme(data: trailingTheme, child: trailing!)
+        : trailing!;
+
     final card = AppContentCard(
       elevation: 0,
       mornyeSurface: false,
@@ -534,19 +549,17 @@ class TrackCard extends StatelessWidget {
             child: SelectionShift(
               selecting: isSelectionMode,
               width: 24 + tokens.gapMd,
+              check: check,
+              trailing: rowEnd,
               child: Row(
                 children: [
-                  if (isSelectionMode) ...[
+                  if (check != null) ...[
                     Semantics(
                       checked: isSelected,
                       label: isSelected
                           ? context.l10n.a11yDeselectTrack
                           : context.l10n.a11ySelectTrack,
-                      child: AnimatedSelectionCheckbox(
-                        selected: isSelected,
-                        colorScheme: colorScheme,
-                        size: 24,
-                      ),
+                      child: check,
                     ),
                     SizedBox(width: tokens.gapMd),
                   ],
@@ -613,14 +626,9 @@ class TrackCard extends StatelessWidget {
                     if (!material && (trailing == null || isSelectionMode))
                       SizedBox(width: tokens.gapMd - contentPadding.end),
                   ],
-                  if (trailing != null && !isSelectionMode) ...[
+                  if (rowEnd != null) ...[
                     SizedBox(width: tokens.gapSm),
-                    // Mornye rows never fill with a content colour and keep
-                    // their ambient theme.
-                    if (material)
-                      Theme(data: trailingTheme, child: trailing!)
-                    else
-                      trailing!,
+                    rowEnd,
                   ],
                 ],
               ),

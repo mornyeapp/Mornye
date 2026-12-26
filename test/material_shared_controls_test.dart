@@ -545,6 +545,38 @@ void main() {
     );
   }
 
+  testWidgets('a list row fades its fill from the first change on', (
+    tester,
+  ) async {
+    Widget row(Color color) => _host(
+      AppContentCard(
+        color: color,
+        mornyeSurface: false,
+        expressiveSurface: false,
+        child: const SizedBox(height: 60, child: Text('Song')),
+      ),
+    );
+    Color? fill() => tester
+        .widgetList<DecoratedBox>(
+          find.ancestor(
+            of: find.text('Song'),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((box) => (box.decoration as BoxDecoration).color)
+        .nonNulls
+        .first;
+    const before = Color(0xFF000000);
+    const after = Color(0xFFFFFFFF);
+    await tester.pumpWidget(row(before));
+    expect(fill(), before);
+    await tester.pumpWidget(row(after));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(fill()!.r, inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(fill(), after);
+  });
+
   testWidgets('Mornye cards honor explicit margins and press callbacks', (
     tester,
   ) async {

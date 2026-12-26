@@ -7,6 +7,8 @@ import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/animation_utils.dart'
+    show AnimatedSelectionCheckbox;
 import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -205,6 +207,43 @@ void main() {
     for (final shift in shifts) {
       expect(shift, moreOrLessEquals(shifts.first, epsilon: 0.5));
     }
+  });
+
+  testWidgets('what a change takes out of a row fades as it leaves', (
+    tester,
+  ) async {
+    final selecting = await _pumpRows(tester);
+    final end = find.byWidgetPredicate(
+      (widget) => widget is SizedBox && widget.width == 48,
+    );
+    final check = find.byType(AnimatedSelectionCheckbox);
+    double fade(Finder part) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(of: part.first, matching: find.byType(FadeTransition))
+              .first,
+        )
+        .opacity
+        .value;
+    final placeOfEnd = tester.getCenter(end.first);
+    selecting.value = true;
+    await tester.pump();
+    expect(end, findsNWidgets(2));
+    expect(tester.getCenter(end.first).dx, closeTo(placeOfEnd.dx, 1));
+    await _frames(tester, 4);
+    expect(fade(end), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(end, findsNothing);
+
+    final placeOfCheck = tester.getCenter(check.first);
+    selecting.value = false;
+    await tester.pump();
+    expect(check, findsNWidgets(2));
+    expect(tester.getCenter(check.first).dx, closeTo(placeOfCheck.dx, 1));
+    await _frames(tester, 4);
+    expect(fade(check), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(check, findsNothing);
   });
 
   testWidgets('a right-to-left row makes room from the right', (tester) async {
