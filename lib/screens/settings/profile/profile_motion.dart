@@ -5,9 +5,11 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
+import 'package:mornye/screens/onboarding/stage_clock.dart';
 import 'package:mornye/screens/settings/profile/profile_figures.dart';
 import 'package:mornye/screens/settings/profile/profile_ring.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 /// The shapes the photo can have, in the order they stand around it.
 const profilePhotoShapes = [
@@ -34,10 +36,22 @@ enum ProfilePart { goals, artists, songs, ways }
 class ProfileMotion extends ChangeNotifier {
   ProfileMotion(TickerProvider vsync, {SoftShape shape = SoftShape.circle})
     : shape = ShapeMorph(shape, stiffness: 190, damping: .55) {
-    _ticker = vsync.createTicker(_tick);
+    _clock = StageClock(vsync, _tick, settleSeconds: 0);
   }
 
-  late final Ticker _ticker;
+  late final StageClock _clock;
+
+  static const _none = AppMotionSpec(Duration.zero, Curves.linear);
+
+  static AppMotionSpec shift(BuildContext context) =>
+      MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid)
+      ? AppMotion.spatial(context, _none)
+      : _none;
+
+  static AppMotionSpec fade(BuildContext context) =>
+      MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid)
+      ? AppMotion.effects(context, _none)
+      : _none;
 
   final ring = ProfileRing();
   final goals = [for (final goal in ProfileGoal.values) GoalMotion(goal)];
@@ -45,15 +59,22 @@ class ProfileMotion extends ChangeNotifier {
 
   /// The outline of the photo.
   final ShapeMorph shape;
+  late final outline = ValueNotifier(shape.path);
 
   /// How far the page is changed over to editing.
   final editing = StageSpring(0, stiffness: 170, damping: .86);
+
+  /// A press can end after Edit starts, even before the controls rebuild.
+  bool get browsing => editing.target == 0;
 
   /// [editing] for the widgets that only follow it, from 0 to 1.
   final edited = ValueNotifier<double>(0);
 
   /// What the words under the ring are about.
   final sight = ValueNotifier<RingSight>((face: null, slice: -1));
+
+  /// Moving between slices changes the words, but not the row of buttons.
+  final face = ValueNotifier<ProfileFace?>(null);
 
   /// The seconds of drift so far.
   double time = 0;
@@ -66,6 +87,15 @@ class ProfileMotion extends ChangeNotifier {
 
   final _seen = <ProfilePart>{};
   final _arrived = <ProfilePart, double>{};
+  final _frames = <ProfilePart, ValueNotifier<int>>{};
+
+  /// The parts share one simulation. Only a visible part should ask its
+  /// repaint boundaries to draw, even in a long, non-lazy scroll view.
+  Listenable framesFor(ProfilePart part) =>
+      _frames[part] ??= ValueNotifier<int>(0);
+
+  /// The month bars finish rising once. The covers beside them keep moving.
+  final barsIn = ValueNotifier<double>(-1);
 
   /// The seconds since [part] was first on the screen, or -1 before.
   double since(ProfilePart part) => _arrived[part] ?? -1;
@@ -86,31 +116,49 @@ class ProfileMotion extends ChangeNotifier {
   }
 
   bool _still = false;
+  bool _drift = false;
 
-  /// Reduced motion: every change is there at once and nothing drifts.
-  set still(bool still) {
-    if (still == _still) return;
+  void dockRing(double dock) {
+    final visible = ProfileRing.clarityAt(dock) > 0;
+    if (visible == ring.visible) return;
+    ring.visibility.value = visible;
+    // A short window can hide the ring before a chart comes into view.
+    // Resume any remaining drift without starting another twenty seconds.
+    if (visible && ring.drifts && _drift && _awake > 0 && !_clock.isActive) {
+      _clock.wake();
+    }
+  }
+
+  /// A covered page rests. A page on its way back to Settings still needs
+  /// to close its ring while its photo travels back.
+  void sync(BuildContext context) {
+    final still = !MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    _drift =
+        !still &&
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high);
+    _clock.sync(
+      context,
+      enabled: !still,
+      leaving: ModalRoute.isActiveOf(context) == false,
+    );
+    if (_still == still) return;
     _still = still;
-    if (still) wake();
+    wake();
   }
 
   /// How long the page drifts after the last touch, and how long the drift
   /// takes to come to rest.
   static const double _awakeSeconds = 20;
   static const double _easeSeconds = 2;
-  static const double _calmInterval = 1 / 31;
 
   double _awake = 0;
-  double _due = 0;
-  Duration _last = Duration.zero;
   bool _disposed = false;
 
   @visibleForTesting
-  bool get isMoving => _ticker.isActive;
+  bool get isMoving => _clock.isActive;
 
   bool get _settling =>
-      held ||
-      ring.isSettling ||
+      ring.isSettling(held: held) ||
       !shape.isResting ||
       !editing.isResting ||
       shapesOut < 1.4 ||
@@ -120,21 +168,30 @@ class ProfileMotion extends ChangeNotifier {
 
   List<ProfileGoalFact> _facts = const [];
 
-  /// Sets how full the goals are, which shows once they are seen.
-  set facts(List<ProfileGoalFact> facts) {
+  /// Progress can change without any of the ring's slices changing. Only
+  /// ask for a frame if the new levels are on screen and need to move.
+  bool updateFacts(List<ProfileGoalFact> facts) {
     _facts = facts;
-    if (hasArrived(ProfilePart.goals)) _fill();
+    return _seen.contains(ProfilePart.goals) && _fill();
   }
 
-  void _fill() {
+  bool _fill() {
+    var changed = false;
     for (final (i, fact) in _facts.indexed) {
-      goals[i].level.target = fact.share;
+      final level = goals[i].level;
+      if (level.target == fact.share) continue;
+      level.target = fact.share;
+      changed = true;
     }
+    return changed;
   }
 
   /// Changes what the ring shows.
   void look(void Function(ProfileRing ring) change) {
+    final before = ring.revision;
     change(ring);
+    if (ring.revision != before) held = false;
+    face.value = ring.face;
     sight.value = (face: ring.face, slice: ring.selected);
     wake();
   }
@@ -142,35 +199,43 @@ class ProfileMotion extends ChangeNotifier {
   /// Lets the page move, after a touch or a change.
   void wake() {
     if (_disposed) return;
+    _awake = _drift ? _awakeSeconds : 0;
     if (_still) {
       _step(double.infinity, drift: 0);
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (!_disposed) notifyListeners();
-      });
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (!_disposed) _paint();
+        });
+      } else {
+        _paint();
+      }
       return;
     }
-    _awake = _awakeSeconds;
-    if (_ticker.isActive) return;
-    _last = Duration.zero;
-    _due = 0;
-    _ticker.start();
+    _clock.wake();
   }
 
-  void _tick(Duration elapsed) {
-    _due += math.min((elapsed - _last).inMicroseconds / 1e6, .1);
-    _last = elapsed;
-    final settling = _settling;
-    if (!settling && _due < _calmInterval) return;
-    final seconds = math.min(_due, .05);
-    _awake = math.max(0, _awake - _due);
-    _due = 0;
-    _step(
-      seconds / MotionPace.timeScale,
-      drift: math.min(1, _awake / _easeSeconds),
-    );
+  StagePace _tick(double seconds) {
+    _awake = _drift ? math.max(0, _awake - seconds * MotionPace.timeScale) : 0;
+    _step(seconds, drift: math.min(1, _awake / _easeSeconds));
+    _paint();
+    if (_settling) return StagePace.moving;
+    if (_awake == 0 || !browsing) return StagePace.still;
+    final drifting =
+        ring.visible && ring.drifts ||
+        _seen.any((part) => part != ProfilePart.songs);
+    return drifting ? StagePace.waiting : StagePace.still;
+  }
+
+  void _paint() {
+    for (final part in _seen) {
+      final frame = _frames[part];
+      if (frame != null) frame.value++;
+      if (part == ProfilePart.ways) {
+        barsIn.value = math.min(1.4, since(part));
+      }
+    }
     notifyListeners();
-    if (settling) return;
-    if (_awake == 0 || !ring.drifts && _seen.isEmpty) _ticker.stop();
   }
 
   void _step(double seconds, {required double drift}) {
@@ -186,8 +251,11 @@ class ProfileMotion extends ChangeNotifier {
         _arrived[part] = 9;
       }
     }
-    ring.step(seconds, held: held);
-    shape.step(seconds);
+    ring.step(seconds, held: held, drifting: drift > 0);
+    if (!shape.isResting) {
+      shape.step(seconds);
+      outline.value = shape.path;
+    }
     editing.step(seconds);
     edited.value = editing.value.clamp(0, 1);
     crowd.step(seconds);
@@ -199,9 +267,16 @@ class ProfileMotion extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _ticker.dispose();
+    _clock.dispose();
+    for (final frame in _frames.values) {
+      frame.dispose();
+    }
+    barsIn.dispose();
+    ring.dispose();
+    outline.dispose();
     edited.dispose();
     sight.dispose();
+    face.dispose();
     super.dispose();
   }
 }
@@ -231,6 +306,8 @@ class GoalMotion {
 /// Artists as shapes that stand as close together as they can, around the
 /// one somebody points at.
 class ProfileCrowd {
+  List<String> _names = const [];
+
   /// Their radii at rest, as shares of the largest, most heard first.
   List<double> _shares = const [];
   List<StageSpring> _grown = const [];
@@ -265,25 +342,37 @@ class ProfileCrowd {
 
   /// Sets who stands here, by how much they were heard, and in what room.
   /// They are in their places from the start.
-  void gather(List<int> amounts, Size room) {
+  void gather(List<int> amounts, Size room, {List<String> names = const []}) {
+    assert(names.isEmpty || names.length == amounts.length);
+    // The same artist can move to another place in the listening order
+    // even when all the shares stay the same.
+    final artist = _names.elementAtOrNull(_selected);
+    final next = artist == null
+        ? (_selected < amounts.length ? _selected : 0)
+        : math.max(0, names.indexOf(artist));
+    _names = names;
     final most = amounts.fold(1, math.max);
     final shares = [
       for (final amount in amounts) math.max(.42, math.sqrt(amount / most)),
     ];
-    if (listEquals(shares, _shares) && room == _room) return;
+    if (next == _selected && listEquals(shares, _shares) && room == _room) {
+      return;
+    }
     final fresh = shares.length != _shares.length;
     _shares = shares;
     _room = room;
     if (fresh) {
-      _selected = 0;
+      _selected = next;
       _grown = [
         for (var i = 0; i < shares.length; i++)
-          StageSpring(i == 0 ? _large : _small, stiffness: 150, damping: .7),
+          StageSpring(i == next ? _large : _small, stiffness: 150, damping: .7),
       ];
       places = [
         for (var i = 0; i < shares.length; i++)
           Offset(math.cos(i * 2.4) * (10 + i * 22), math.sin(i * 2.4) * i * 12),
       ];
+    } else {
+      selected = next;
     }
     _settle();
   }
@@ -292,9 +381,7 @@ class ProfileCrowd {
     for (final grown in _grown) {
       grown.jump(grown.target);
     }
-    for (var i = 0; i < 300; i++) {
-      _press();
-    }
+    _press(300);
     _moved = 0;
   }
 
@@ -310,9 +397,7 @@ class ProfileCrowd {
     final before = places;
     // Three rounds at 60 frames a second, as many as the time asks for.
     final rounds = (seconds * 180).round().clamp(1, 9);
-    for (var i = 0; i < rounds; i++) {
-      _press();
-    }
+    _press(rounds);
     _moved = 0;
     for (final (i, place) in places.indexed) {
       _moved = math.max(_moved, (place - before[i]).distance / rounds);
@@ -321,35 +406,56 @@ class ProfileCrowd {
 
   /// Draws them all to the middle and apart where they touch, and the crowd
   /// as a whole into the middle of its room.
-  void _press() {
-    final at = [
-      for (final place in places) Offset(place.dx * .976, place.dy * .95),
-    ];
-    for (var a = 0; a < at.length; a++) {
-      for (var b = a + 1; b < at.length; b++) {
-        final gap = at[b] - at[a];
-        final away = math.max(gap.distance, .01);
-        final over = (radius(a) + radius(b)) * .95 + 3 - away;
-        if (over <= 0) continue;
-        final push = gap * (over / away * .34);
-        at[a] -= push;
-        at[b] += push;
+  void _press(int rounds) {
+    // Radii only change between frames. Keep the intermediate coordinates
+    // in place through all the rounds that settle a new layout.
+    final count = places.length;
+    if (count == 0) return;
+    final x = Float64List(count);
+    final y = Float64List(count);
+    final radii = Float64List(count);
+    for (var i = 0; i < count; i++) {
+      x[i] = places[i].dx;
+      y[i] = places[i].dy;
+      radii[i] = radius(i);
+    }
+    for (var round = 0; round < rounds; round++) {
+      for (var i = 0; i < count; i++) {
+        x[i] *= .976;
+        y[i] *= .95;
+      }
+      for (var a = 0; a < count; a++) {
+        for (var b = a + 1; b < count; b++) {
+          final dx = x[b] - x[a];
+          final dy = y[b] - y[a];
+          final away = math.max(math.sqrt(dx * dx + dy * dy), .01);
+          final over = (radii[a] + radii[b]) * .95 + 3 - away;
+          if (over <= 0) continue;
+          final push = over / away * .34;
+          x[a] -= dx * push;
+          y[a] -= dy * push;
+          x[b] += dx * push;
+          y[b] += dy * push;
+        }
+      }
+      var left = double.infinity;
+      var right = double.negativeInfinity;
+      var top = double.infinity;
+      var bottom = double.negativeInfinity;
+      for (var i = 0; i < count; i++) {
+        left = math.min(left, x[i] - radii[i]);
+        right = math.max(right, x[i] + radii[i]);
+        top = math.min(top, y[i] - radii[i]);
+        bottom = math.max(bottom, y[i] + radii[i]);
+      }
+      final aside = Rect.fromLTRB(left, top, right, bottom).center * .2;
+      for (var i = 0; i < count; i++) {
+        final limitX = math.max(0.0, _room.width / 2 - radii[i]);
+        final limitY = math.max(0.0, _room.height / 2 - radii[i]);
+        x[i] = (x[i] - aside.dx).clamp(-limitX, limitX);
+        y[i] = (y[i] - aside.dy).clamp(-limitY, limitY);
       }
     }
-    var bounds = Rect.zero;
-    for (final (i, place) in at.indexed) {
-      final shape = Rect.fromCircle(center: place, radius: radius(i));
-      bounds = i == 0 ? shape : bounds.expandToInclude(shape);
-    }
-    final aside = bounds.center * .2;
-    for (final (i, place) in at.indexed) {
-      final x = math.max(0.0, _room.width / 2 - radius(i));
-      final y = math.max(0.0, _room.height / 2 - radius(i));
-      at[i] = Offset(
-        (place.dx - aside.dx).clamp(-x, x),
-        (place.dy - aside.dy).clamp(-y, y),
-      );
-    }
-    places = at;
+    places = [for (var i = 0; i < count; i++) Offset(x[i], y[i])];
   }
 }

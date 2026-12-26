@@ -55,6 +55,29 @@ Widget _host(Widget child, {bool reduceMotion = false, bool visible = true}) =>
 void main() {
   tearDown(DecorativePhase.debugResetClock);
 
+  testWidgets('decorative frames coalesce timers and cancel a pending draw', (
+    tester,
+  ) async {
+    final elapsed = <Duration>[];
+    final ticker = DecorativeFrameTicker(elapsed.add);
+    addTearDown(ticker.dispose);
+    ticker.start();
+    ticker.start();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(elapsed, [Duration.zero]);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(elapsed, [Duration.zero, const Duration(milliseconds: 80)]);
+    await tester.binding.delayed(DecorativePhase.interval);
+    ticker.stop();
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await tester.pump();
+    expect(elapsed, hasLength(2));
+    ticker.start();
+    await tester.pump(DecorativePhase.interval);
+    expect(elapsed.last, Duration.zero);
+    expect(elapsed, hasLength(3));
+  });
+
   testWidgets('Linux CPU rendering keeps bars, wave and digits still', (
     tester,
   ) async {

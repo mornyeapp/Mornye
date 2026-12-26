@@ -5,9 +5,11 @@ import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/player_underlay.dart' show PageRecede;
+import 'package:mornye/widgets/repainting_scale_transition.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
 
 // Every map avoids Flutter's Android default,
@@ -27,6 +29,32 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
     super.requestFocus,
     super.fullscreenDialog,
   });
+
+  // Heroes follow the route's actual clock even when the page builder
+  // shows the final frame. Read the preference again for an ordinary pop.
+  bool get _instant {
+    final owner = navigator;
+    return owner != null &&
+        owner.mounted &&
+        !owner.userGestureInProgress &&
+        MaterialMotionScope.reduced(owner.context);
+  }
+
+  @override
+  Duration get transitionDuration =>
+      _instant ? Duration.zero : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _instant ? Duration.zero : super.reverseTransitionDuration;
+
+  @override
+  void changedExternalState() {
+    super.changedExternalState();
+    final clock = controller;
+    if (clock == null || !clock.isAnimating || !_instant) return;
+    settleRouteAfterBuild(clock, () => _instant);
+  }
 
   // A page pushed over the shell recedes under a sheet as the shell does.
   @override
@@ -52,8 +80,9 @@ class PageScalePolicy extends InheritedWidget {
   final bool lowEnd;
 
   static bool _lowEndOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PageScalePolicy>()?.lowEnd ??
-      false;
+      context.dependOnInheritedWidgetOfExactType<PageScalePolicy>()?.lowEnd ==
+          true ||
+      MaterialMotionScope.of(context) == MaterialMotionTier.low;
 
   /// Scale live content directly when a full-screen filter is too costly.
   static FilterQuality? filterFor(BuildContext context) =>
@@ -67,26 +96,13 @@ class PageScalePolicy extends InheritedWidget {
 /// A scale that moves its child as a picture. Text at a new size every frame
 /// is drawn again glyph by glyph, which costs the raster thread its frames.
 /// At rest, a scale of one, the child is drawn as itself.
-class PictureScaleTransition extends AnimatedWidget {
+class PictureScaleTransition extends RepaintingScaleTransition {
   const PictureScaleTransition({
     super.key,
-    required Animation<double> scale,
-    this.filterQuality = FilterQuality.low,
-    this.child,
-  }) : super(listenable: scale);
-
-  final FilterQuality? filterQuality;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) {
-    final scale = (listenable as Animation<double>).value;
-    return Transform.scale(
-      scale: scale,
-      filterQuality: scale == 1 ? null : filterQuality,
-      child: child,
-    );
-  }
+    required super.scale,
+    super.filterQuality = FilterQuality.low,
+    super.child,
+  });
 }
 
 /// The two halves of a Material tab switch share the shell's flat background.
@@ -117,6 +133,9 @@ class MaterialTabTransition extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final background = Theme.of(context).scaffoldBackgroundColor;
+    final zoom = MaterialMotionScope.of(
+      context,
+    ).atLeast(MaterialMotionTier.mid);
     final direct = PageScalePolicy._lowEndOf(context) && background.a == 1;
     return FadeTransition(
       opacity: direct ? opacity.drive(_visible) : opacity,
@@ -131,7 +150,9 @@ class MaterialTabTransition extends StatelessWidget {
                 ? _enterReach / travel
                 : 1.0;
             return PictureScaleTransition(
-              scale: reach == 1
+              scale: !zoom
+                  ? kAlwaysCompleteAnimation
+                  : reach == 1
                   ? scale
                   : scale.drive(Tween<double>(begin: 1 - reach, end: 1)),
               filterQuality: direct ? null : FilterQuality.low,
@@ -589,6 +610,11 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
       _RouteContent(page: widget.child, child: _surface);
 
   Widget _buildSurface(BuildContext context) {
+    // On a small motion budget, keep the page full size. Scaling live text
+    // can rasterize every glyph at a different size on each frame.
+    final slideOnly =
+        !isAndroidTv &&
+        MaterialMotionScope.of(context) == MaterialMotionTier.low;
     final width = MediaQuery.sizeOf(context).width;
     final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
     double shift(double fraction, double limit) =>
@@ -612,9 +638,10 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
           end: Offset.zero,
         ).chain(MaterialPhonePageTransitionsBuilder._move).animate(_enter),
         child: _LeavingCard(
-          ticks: _cardTicks,
+          ticks: slideOnly ? _leave : _cardTicks,
           progress: _leave,
           landing: _landing,
+          slideOnly: slideOnly,
           child: _CoveredPage(
             shade: _shade,
             child: RepaintingSlideTransition(
@@ -642,6 +669,13 @@ abstract interface class SwipedBackRoute {
   double backSwipeValue(double progress);
 }
 
+/// An editor or local history entry can appear after the preview starts.
+/// Checking popGestureEnabled again would reject every partial animation.
+bool canFinishBackSwipe(PageRoute<dynamic> page) =>
+    page.isCurrent &&
+    !page.willHandlePopInternally &&
+    page.popDisposition == RoutePopDisposition.pop;
+
 /// Lets a Material phone page, or a page zoomed out of a card, follow the
 /// system back swipe: the swipe seeks the page's own pop, and letting go
 /// finishes it or puts the page back.
@@ -653,6 +687,7 @@ class PageBackSwipe with WidgetsBindingObserver {
 
   final Iterable<NavigatorState?> Function() _navigators;
   PageRoute<dynamic>? _page;
+  final _watched = Expando<bool>();
 
   PageRoute<dynamic>? _target() {
     for (final navigator in _navigators()) {
@@ -688,8 +723,23 @@ class PageBackSwipe with WidgetsBindingObserver {
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     final page = _page = backEvent.isButtonEvent ? null : _target();
-    page?.handleStartBackGesture(progress: _value(page, backEvent.progress));
-    return page != null;
+    if (page == null) return false;
+    page.handleStartBackGesture(progress: _value(page, backEvent.progress));
+    // Removing the route can detach it from the navigator before Android
+    // sends cancel or commit. Watch once per route, even after many swipes.
+    // The zoom route balances its own gesture when its detector goes away.
+    if (page is! MornyeZoomPageRoute && _watched[page] != true) {
+      _watched[page] = true;
+      final owner = page.navigator!;
+      page.completed.then((_) {
+        if (_page != page) return;
+        _page = null;
+        if (owner.mounted && owner.userGestureInProgress) {
+          owner.didStopUserGesture();
+        }
+      });
+    }
+    return true;
   }
 
   @override
@@ -705,7 +755,7 @@ class PageBackSwipe with WidgetsBindingObserver {
     final page = _page;
     _page = null;
     if (page == null) return;
-    if (!page.isCurrent) {
+    if (!canFinishBackSwipe(page)) {
       page.handleCancelBackGesture();
       return;
     }
@@ -737,17 +787,24 @@ class _LeavingCard extends AnimatedWidget {
     required Listenable ticks,
     required this.progress,
     required this.landing,
+    required this.slideOnly,
     required this.child,
   }) : super(listenable: ticks);
 
   final Animation<double> progress;
   final Animation<double> landing;
+  final bool slideOnly;
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
     final time = progress.value;
-    final drawnIn = time > 0 ? Easing.standard.transform(time) : landing.value;
+    final back = time > 0 ? Easing.standard.transform(time) : 0.0;
+    final drawnIn = slideOnly
+        ? 0.0
+        : time > 0
+        ? back
+        : landing.value;
     final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
     // A wide card draws in by no more than a large phone's does.
     final width = MediaQuery.sizeOf(context).width;
@@ -764,8 +821,11 @@ class _LeavingCard extends AnimatedWidget {
     // Outlined as it draws in, so it stays apart from the page below even
     // where both are the same black.
     final outline = Theme.of(context).colorScheme.outlineVariant;
+    // The back swipe already maps the finger through the inverse of
+    // Easing.standard. Use that curve for a direct, size-preserving slide.
+    final distance = slideOnly ? back : Curves.easeInCubic.transform(time);
     return FractionalTranslation(
-      translation: Offset(Curves.easeInCubic.transform(time) * direction, 0),
+      translation: Offset(distance * direction, 0),
       child: Transform.scale(
         scale: 1 - shrink * drawnIn,
         filterQuality: drawnIn > 0 ? PageScalePolicy.filterFor(context) : null,

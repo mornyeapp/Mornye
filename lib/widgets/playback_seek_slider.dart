@@ -85,8 +85,11 @@ class _PlayerSeekSliderState extends ConsumerState<_PlayerSeekSlider>
       position: position,
       duration: duration,
     );
+    // A song can change before the next frame, even before a tap wins its
+    // gesture. Its old controls may also still be fading into the lyrics.
+    final track = preview?.trackGeneration;
     return PlaybackSeekSlider(
-      key: ValueKey(mediaId),
+      key: ValueKey((mediaId, track)),
       position: position,
       duration: duration,
       place: _place,
@@ -94,8 +97,13 @@ class _PlayerSeekSliderState extends ConsumerState<_PlayerSeekSlider>
           !bare &&
           follow(playbackPlayingProvider) &&
           !follow(playbackLoadingProvider),
-      onSeek: ref.read(musicPlayerControllerProvider).seek,
+      onSeek: (target) async {
+        // The desktop bars can receive pointer up before their new item builds.
+        if (ref.read(currentMediaItemProvider).value?.id != mediaId) return;
+        await ref.read(musicPlayerControllerProvider).seek(target);
+      },
       preview: preview,
+      trackGeneration: track,
       hairline: hairline,
       edgeAligned: edgeAligned,
       bare: bare,
@@ -110,6 +118,9 @@ class PlaybackSeekSlider extends StatefulWidget {
   final Future<void> Function(Duration) onSeek;
   final PlaybackSeekPreview? preview;
   final bool playing;
+
+  /// The song these controls were built for in the shared [preview].
+  final int? trackGeneration;
 
   /// Material only: where the handle is while it glides to a new
   /// [position]; without it the handle is there at once.
@@ -133,6 +144,7 @@ class PlaybackSeekSlider extends StatefulWidget {
     required this.duration,
     required this.onSeek,
     this.preview,
+    this.trackGeneration,
     this.playing = false,
     this.place,
     this.hairline = false,
@@ -149,7 +161,12 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
   int _gestureGeneration = 0;
   Object? _previewSession;
 
+  bool get _stale =>
+      widget.trackGeneration != null &&
+      widget.trackGeneration != widget.preview?.trackGeneration;
+
   void _start(double value) {
+    if (_stale) return;
     _gestureGeneration++;
     widget.place?.held = true;
     _previewSession = widget.preview?.begin(
@@ -158,6 +175,7 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
   }
 
   void _preview(double value) {
+    if (_stale) return;
     setState(() => _previewMs = value);
     final session = _previewSession;
     if (session != null) {
@@ -189,6 +207,7 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
     final preview = widget.preview;
     final session = _previewSession;
     try {
+      if (_stale) return;
       await widget.onSeek(Duration(milliseconds: value.round()));
     } finally {
       preview?.end(session);

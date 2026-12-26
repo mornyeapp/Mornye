@@ -14,6 +14,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/up_next/up_next_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -56,6 +57,12 @@ class QueuePlayer extends MusicPlayerController {
   void send() {
     _queues.add(List.of(songs));
     _items.add(songs[current]);
+    _states.add(_state);
+  }
+
+  /// A position update leaves both the current item and the queue alone.
+  void report(Duration at) {
+    position = at;
     _states.add(_state);
   }
 
@@ -159,6 +166,7 @@ Future<void> pumpQueuePlayer(
   double pixelRatio = 1,
   double textScale = 1,
   bool still = false,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   bool dark = false,
   Locale locale = const Locale('en'),
   TextDirection? direction,
@@ -216,7 +224,7 @@ Future<void> pumpQueuePlayer(
         localizationsDelegates: appLocalizationsDelegates,
         builder: (context, child) => Directionality(
           textDirection: direction ?? Directionality.of(context),
-          child: child!,
+          child: MaterialMotionScope(tier: tier, child: child!),
         ),
         supportedLocales: AppLocalizations.supportedLocales,
         theme: dark ? AppTheme.dark() : AppTheme.light(),

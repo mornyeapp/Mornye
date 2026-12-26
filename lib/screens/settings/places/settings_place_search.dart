@@ -13,6 +13,7 @@ import 'package:mornye/screens/settings/places/place_parts.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -24,6 +25,7 @@ import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
 
@@ -148,27 +150,16 @@ Color _fieldColor(BuildContext context) => Color.lerp(
 )!;
 
 /// The page of the search. It closes with what was found.
-class SettingsSearchRoute extends PageRoute<SettingsFound>
-    with SteadyStartRoute<SettingsFound> {
+class SettingsSearchRoute extends MaterialMotionRoute<SettingsFound> {
   SettingsSearchRoute({this.from});
 
   /// The button or field that opened it, in the navigator's own room.
   final Rect? from;
 
-  bool get _still => MediaQuery.disableAnimationsOf(navigator!.context);
-
   @override
-  Color? get barrierColor => null;
+  Duration get openingTime => const Duration(milliseconds: 420);
   @override
-  String? get barrierLabel => null;
-  @override
-  bool get maintainState => true;
-  @override
-  Duration get transitionDuration =>
-      _still ? Duration.zero : const Duration(milliseconds: 420);
-  @override
-  Duration get reverseTransitionDuration =>
-      _still ? Duration.zero : const Duration(milliseconds: 260);
+  Duration get closingTime => const Duration(milliseconds: 260);
 
   static final _spring = SpringDescription.withDampingRatio(
     mass: 1,
@@ -177,16 +168,14 @@ class SettingsSearchRoute extends PageRoute<SettingsFound>
   );
 
   @override
-  Simulation? createSimulation({required bool forward}) => _still
-      ? null
-      : SpringSimulation(
-          MotionPace.spring(_spring),
-          controller!.value,
-          forward ? 1 : 0,
-          0,
-          tolerance: const Tolerance(distance: .002, velocity: .02),
-          snapToEnd: true,
-        );
+  Simulation simulation({required bool forward}) => SpringSimulation(
+    MotionPace.spring(_spring),
+    controller!.value,
+    forward ? 1 : 0,
+    0,
+    tolerance: const Tolerance(distance: .002, velocity: .02),
+    snapToEnd: true,
+  );
 
   @override
   Widget buildPage(
@@ -198,14 +187,6 @@ class SettingsSearchRoute extends PageRoute<SettingsFound>
     explicitChildNodes: true,
     child: _SearchPage(opening: animation, from: from),
   );
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => child;
 }
 
 /// The rows of one part that match, or the part itself.
@@ -263,8 +244,6 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
     } else {
       _typing = Timer(const Duration(milliseconds: 120), () => _show(value));
     }
-    // The field's own button changes with the first letter.
-    setState(() {});
   }
 
   void _show(String value) {
@@ -462,11 +441,11 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
               fit: StackFit.expand,
               children: [
                 FadeTransition(
-                  opacity: widget.opening.drive(const _From(0, .6)),
+                  opacity: widget.opening.drive(const OpeningRamp(0, .6)),
                   child: ColoredBox(color: surface),
                 ),
                 FadeTransition(
-                  opacity: widget.opening.drive(const _From(.4, 1)),
+                  opacity: widget.opening.drive(const OpeningRamp(.4, 1)),
                   child: MornyeSettingsTheme(child: _results(found, top, side)),
                 ),
                 Positioned(
@@ -476,7 +455,7 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
                   height: top + 6,
                   child: IgnorePointer(
                     child: FadeTransition(
-                      opacity: widget.opening.drive(const _From(0, .6)),
+                      opacity: widget.opening.drive(const OpeningRamp(0, .6)),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -540,7 +519,7 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
               SizedBox(width: computer ? 8 : 12),
               Expanded(
                 child: FadeTransition(
-                  opacity: widget.opening.drive(const _From(.3, .8)),
+                  opacity: widget.opening.drive(const OpeningRamp(.3, .8)),
                   child: TextField(
                     controller: _text,
                     focusNode: _focus,
@@ -566,13 +545,16 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
                 ),
               ),
               FadeTransition(
-                opacity: widget.opening.drive(const _From(.5, 1)),
-                child: AppIconButton(
-                  icon: AppIcon(Icons.close, size: computer ? 18 : 22),
-                  tooltip: _text.text.isEmpty
-                      ? MaterialLocalizations.of(context).closeButtonTooltip
-                      : context.l10n.dialogClear,
-                  onPressed: _clearOrClose,
+                opacity: widget.opening.drive(const OpeningRamp(.5, 1)),
+                child: ValueListenableBuilder(
+                  valueListenable: _text,
+                  builder: (context, value, _) => AppIconButton(
+                    icon: AppIcon(Icons.close, size: computer ? 18 : 22),
+                    tooltip: value.text.isEmpty
+                        ? MaterialLocalizations.of(context).closeButtonTooltip
+                        : context.l10n.dialogClear,
+                    onPressed: _clearOrClose,
+                  ),
                 ),
               ),
               SizedBox(width: computer ? 0 : 4),
@@ -585,7 +567,6 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
 
   Widget _results(List<_Found> found, double top, double side) {
     final l10n = context.l10n;
-    final view = MediaQuery.of(context);
     var built = 0;
     return CustomScrollView(
       controller: _scroll,
@@ -632,24 +613,20 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
             ),
         ],
         SliverToBoxAdapter(
-          child: SizedBox(
-            height: math.max(view.padding.bottom, view.viewInsets.bottom) + 32,
+          child: Builder(
+            builder: (context) => SizedBox(
+              height:
+                  math.max(
+                    MediaQuery.paddingOf(context).bottom,
+                    MediaQuery.viewInsetsOf(context).bottom,
+                  ) +
+                  32,
+            ),
           ),
         ),
       ],
     );
   }
-}
-
-/// 0 up to [from] and 1 past [to].
-class _From extends Animatable<double> {
-  const _From(this.from, this.to);
-
-  final double from;
-  final double to;
-
-  @override
-  double transform(double t) => ((t - from) / (to - from)).clamp(0.0, 1.0);
 }
 
 /// The parts whose pages only read settings. The others look at the network,
@@ -696,11 +673,18 @@ class _FoundPartState extends State<_FoundPart>
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      MediaQuery.disableAnimationsOf(context)
-          ? _entrance.value = _entrance.upperBound
-          : unawaited(_entrance.forward());
+      if (!_entrance.isCompleted) unawaited(_entrance.forward());
       setState(() => _asked = true);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_entrance.isCompleted &&
+        !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _entrance.value = _entrance.upperBound;
+    }
   }
 
   @override

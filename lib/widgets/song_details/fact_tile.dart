@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
+import 'package:mornye/widgets/on_screen_listener.dart';
 import 'package:mornye/widgets/song_details/fact_run.dart';
 
 /// The way the page turned last, 1 to the next song and -1 to the one before:
@@ -382,6 +384,10 @@ class TempoDot extends StatefulWidget {
 
 class _TempoDotState extends State<TempoDot> {
   late var _beat = _phase();
+  bool _visible = true;
+  bool _motion = false;
+
+  bool get _beats => widget.beats && _motion;
 
   DecorativePhase _phase() => DecorativePhase(
     Duration(microseconds: Duration.microsecondsPerMinute ~/ widget.bpm),
@@ -390,6 +396,9 @@ class _TempoDotState extends State<TempoDot> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _motion =
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+        TickerMode.valuesOf(context).enabled;
     _sync();
   }
 
@@ -404,11 +413,7 @@ class _TempoDotState extends State<TempoDot> {
   }
 
   void _sync() {
-    widget.beats &&
-            !MediaQuery.disableAnimationsOf(context) &&
-            TickerMode.valuesOf(context).enabled
-        ? _beat.start()
-        : _beat.stop();
+    _visible && _beats ? _beat.start() : _beat.stop();
   }
 
   @override
@@ -418,10 +423,21 @@ class _TempoDotState extends State<TempoDot> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: 24,
-    child: CustomPaint(
-      painter: _BeatPainter(_beat, Theme.of(context).colorScheme.primary),
+  Widget build(BuildContext context) => OnScreenListener(
+    onChanged: (visible) {
+      _visible = visible;
+      _sync();
+    },
+    child: RepaintBoundary(
+      child: SizedBox.square(
+        dimension: 24,
+        child: CustomPaint(
+          painter: _BeatPainter(
+            _beats ? _beat : null,
+            Theme.of(context).colorScheme.primary,
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -429,16 +445,19 @@ class _TempoDotState extends State<TempoDot> {
 class _BeatPainter extends CustomPainter {
   _BeatPainter(this.beat, this.color) : super(repaint: beat);
 
-  final DecorativePhase beat;
+  final DecorativePhase? beat;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     // Large on the beat, then small until the next one.
-    final fall = Curves.easeOutCubic.transform(
-      (beat.value / 0.7).clamp(0.0, 1.0),
-    );
-    final scale = beat.isRunning ? 1.42 + (0.72 - 1.42) * fall : 1.0;
+    var scale = 1.0;
+    if (beat case final pulse?) {
+      final fall = Curves.easeOutCubic.transform(
+        (pulse.value / 0.7).clamp(0.0, 1.0),
+      );
+      scale = 1.42 + (0.72 - 1.42) * fall;
+    }
     canvas.drawCircle(
       size.center(Offset.zero),
       8 * scale,

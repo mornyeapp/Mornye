@@ -10,6 +10,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/services/listening_chart.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
 /// The room above the longest bar, for its time or the cover riding on it.
@@ -86,6 +87,8 @@ class _ListeningBarsState extends State<ListeningBars>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
   final _frame = _Frame();
+  final _shapeFrame = _Frame();
+  final _riding = ValueNotifier(false);
   BarStage? _stage;
   Duration _last = Duration.zero;
 
@@ -95,6 +98,7 @@ class _ListeningBarsState extends State<ListeningBars>
   final _height = StageSpring(0, stiffness: 300, damping: .7);
   final _grown = StageSpring(0, stiffness: 300, damping: .6);
   final _outline = ShapeMorph(SoftShape.circle, stiffness: 240, damping: .62);
+  late final _springs = [_dim, _x, _height, _grown];
 
   /// The last cover shown, which stays while it shrinks away.
   String? _cover;
@@ -102,12 +106,23 @@ class _ListeningBarsState extends State<ListeningBars>
   TextPainter? _longest;
   bool _focused = false;
 
-  bool get _still => MediaQuery.disableAnimationsOf(context);
+  bool _still = false;
+  bool _morph = true;
+
+  bool get _settled =>
+      _stage!.isResting &&
+      _outline.isResting &&
+      _springs.every((spring) => spring.isResting);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+    _morph = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
     _writeLabels();
+    if (_stage != null && (_still || !_morph && !_outline.isResting)) {
+      _run();
+    }
   }
 
   @override
@@ -115,37 +130,53 @@ class _ListeningBarsState extends State<ListeningBars>
     super.didUpdateWidget(old);
     final stage = _stage;
     if (stage == null) return;
-    if (!identical(old.chart, widget.chart)) {
-      stage.show(widget.chart);
+    final changed = !identical(old.chart, widget.chart);
+    if (changed) stage.show(widget.chart);
+    if (changed || old.today != widget.today) {
       _writeLabels();
     }
-    if (old.selected != widget.selected ||
-        !identical(old.chart, widget.chart)) {
+    if (old.selected != widget.selected || changed) {
       _aim();
+      _run();
     }
-    _run();
   }
 
   @override
   void dispose() {
     _ticker.dispose();
     _frame.dispose();
+    _shapeFrame.dispose();
+    _riding.dispose();
     _clearLabels();
     super.dispose();
   }
 
   void _run() {
+    if (!_morph) _stepOutline(double.infinity);
     if (_still) {
-      _stage?.finish();
-      for (final spring in [_dim, _x, _height, _grown]) {
+      _ticker.stop();
+      if (!_stage!.isResting) _stage!.finish();
+      for (final spring in _springs) {
         spring.step(double.infinity);
       }
-      _outline.step(double.infinity);
-      _frame.next();
+      _paint();
+    } else if (_settled) {
+      _paint();
     } else if (!_ticker.isActive) {
       _last = Duration.zero;
       _ticker.start();
     }
+  }
+
+  void _stepOutline(double seconds) {
+    if (_outline.isResting) return;
+    _outline.step(seconds);
+    _shapeFrame.next();
+  }
+
+  void _paint() {
+    _riding.value = _grown.value >= .02;
+    _frame.next();
   }
 
   void _tick(Duration elapsed) {
@@ -154,16 +185,12 @@ class _ListeningBarsState extends State<ListeningBars>
         MotionPace.timeScale;
     _last = elapsed;
     _stage!.advance(seconds);
-    for (final spring in [_dim, _x, _height, _grown]) {
+    for (final spring in _springs) {
       spring.step(seconds);
     }
-    _outline.step(seconds);
-    _frame.next();
-    if (_stage!.isResting &&
-        _outline.isResting &&
-        [_dim, _x, _height, _grown].every((spring) => spring.isResting)) {
-      _ticker.stop();
-    }
+    _stepOutline(seconds);
+    _paint();
+    if (_settled) _ticker.stop();
   }
 
   /// Points the springs at the chosen bar.
@@ -263,20 +290,22 @@ class _ListeningBarsState extends State<ListeningBars>
         final today = write(context.l10n.dateToday, strong);
         final fits = today.width <= slot + 4;
         today.dispose();
+        final weekday = DateFormat.E(locale);
         for (var bar = 0; bar < window.bars; bar++) {
           final date = window.bar(bar).start;
           texts.add((
             bar,
             fits && calendarDay(date) == calendarDay(widget.today)
                 ? context.l10n.dateToday
-                : DateFormat.E(locale).format(date),
+                : weekday.format(date),
             true,
           ));
         }
       case ListeningSpan.year:
+        final month = DateFormat('LLLLL', locale);
         final names = [
           for (var bar = 0; bar < 12; bar++)
-            DateFormat('LLLLL', locale).format(window.bar(bar).start),
+            month.format(window.bar(bar).start),
         ];
         final widest = [
           for (final name in names)
@@ -406,28 +435,30 @@ class _ListeningBarsState extends State<ListeningBars>
               onHorizontalDragCancel: () => widget.onSliding?.call(false),
               child: SizedBox(
                 height: _headroom + widget.plotHeight + 14 + 20 * scale,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: _BarsPainter(
-                          this,
-                          repaint: _frame,
-                          bar: colors.primary,
-                          quiet: Color.lerp(surface, colors.primary, .38)!,
-                          none: colors.outlineVariant,
-                          focus:
-                              _focused &&
-                                  FocusManager.instance.highlightMode ==
-                                      FocusHighlightMode.traditional
-                              ? colors.secondary
-                              : null,
+                child: RepaintBoundary(
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _BarsPainter(
+                            this,
+                            repaint: _frame,
+                            bar: colors.primary,
+                            quiet: Color.lerp(surface, colors.primary, .38)!,
+                            none: colors.outlineVariant,
+                            focus:
+                                _focused &&
+                                    FocusManager.instance.highlightMode ==
+                                        FocusHighlightMode.traditional
+                                ? colors.secondary
+                                : null,
+                          ),
                         ),
                       ),
-                    ),
-                    _RidingCover(this, surface: surface),
-                  ],
+                      _RidingCover(this, surface: surface),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -446,9 +477,12 @@ class _BarsPainter extends CustomPainter {
     required this.quiet,
     required this.none,
     required this.focus,
-  });
+  }) : _labels = state._labels,
+       _selected = state.widget.selected;
 
   final _ListeningBarsState state;
+  final List<_AxisLabel> _labels;
+  final int? _selected;
   final Color bar;
   final Color quiet;
 
@@ -464,25 +498,31 @@ class _BarsPainter extends CustomPainter {
     final ground = _headroom + stage.plot;
     final slot = stage.slotOf(window);
     final dim = state._dim.value.clamp(0.0, 1.0);
+    final ink = Paint();
 
-    double near(double x) =>
-        math.exp(-math.pow((x - state._x.value) / slot, 2) * 3.2) * dim;
-    Color colorAt(double nearness) =>
-        Color.lerp(quiet, bar, math.max(1 - dim, nearness))!;
+    double near(double x) {
+      if (dim == 0) return 0;
+      final distance = (x - state._x.value) / slot;
+      return math.exp(-distance * distance * 3.2) * dim;
+    }
 
     // [capMelt] and [footMelt] square off an end that meets another piece.
     void upright(BarPlace place, {double capMelt = 0, double footMelt = 0}) {
-      final nearness = near(place.x);
-      final width = place.width * (1 + .14 * nearness);
-      final round = math.min(math.min(width / 2.6, 14.0), place.height);
-      final cap = Radius.circular(round * (1 - capMelt));
-      final foot = Radius.circular(math.min(round, 5) * (1 - footMelt));
       // The edges of the page fade what comes and goes through them.
       final edge =
           ((place.x - 4) / 20).clamp(0.0, 1.0) *
           ((size.width - 4 - place.x) / 20).clamp(0.0, 1.0);
       final shown = place.shown.clamp(0.0, 1.0) * edge;
       if (shown < .01) return;
+      final nearness = near(place.x);
+      final width = place.width * (1 + .14 * nearness);
+      final round = math.min(math.min(width / 2.6, 14.0), place.height);
+      final cap = Radius.circular(round * (1 - capMelt));
+      final foot = Radius.circular(math.min(round, 5) * (1 - footMelt));
+      final color = dim == 0
+          ? bar
+          : Color.lerp(quiet, bar, math.max(1 - dim, nearness))!;
+      ink.color = color.a == shown ? color : color.withValues(alpha: shown);
       canvas.drawRRect(
         RRect.fromLTRBAndCorners(
           place.x - width / 2,
@@ -495,7 +535,7 @@ class _BarsPainter extends CustomPainter {
           bottomLeft: foot,
           bottomRight: foot,
         ),
-        Paint()..color = colorAt(nearness).withValues(alpha: shown),
+        ink,
       );
     }
 
@@ -530,7 +570,7 @@ class _BarsPainter extends CustomPainter {
             Rect.fromLTWH(place.x - width / 2, ground - 4, width, 4),
             const Radius.circular(2),
           ),
-          Paint()..color = none,
+          ink..color = none,
         );
       }
     }
@@ -564,23 +604,22 @@ class _BarsPainter extends CustomPainter {
           12.0,
           math.max(12.0, size.width - 12 - painter.width),
         );
-    void faded(double shown, VoidCallback draw) {
+    void faded(double shown, VoidCallback draw, {Rect? bounds}) {
       if (shown <= .01) return;
       if (shown >= .99) return draw();
       canvas.saveLayer(
-        Offset.zero & size,
+        // Only the lettering fades. Leave some room for a glyph's overhang.
+        bounds ??
+            Rect.fromLTRB(-4, ground + 8, size.width + 4, size.height + 8),
         Paint()..color = Color.fromRGBO(0, 0, 0, shown),
       );
       draw();
       canvas.restore();
     }
 
-    final selected = state.widget.selected;
+    final selected = _selected;
     faded(((stage.secondsInWindow - .12) * 5).clamp(0.0, 1.0), () {
-      _AxisLabel? chosen;
-      for (final label in state._labels) {
-        if (label.bar == selected) chosen = label;
-      }
+      final chosen = selected == null ? null : _labels[selected];
       final taken = chosen == null
           ? null
           : (
@@ -591,7 +630,7 @@ class _BarsPainter extends CustomPainter {
         canvas,
         Offset(leftOf(chosen.chosen, chosen.bar), ground + 12),
       );
-      for (final label in state._labels) {
+      for (final label in _labels) {
         if (!label.always || label.bar == selected) continue;
         final left = leftOf(label.painter, label.bar);
         if (taken case (
@@ -608,19 +647,26 @@ class _BarsPainter extends CustomPainter {
       final shown =
           ((stage.secondsInWindow - wait) * 4).clamp(0.0, 1.0) *
           (1 - dim * 3).clamp(0.0, 1.0);
+      if (shown <= .01) return;
       final bar = chart.bars.lastIndexOf(chart.longestBar);
+      final at = Offset(leftOf(longest, bar), _headroom - 8 - longest.height);
       faded(
         shown,
-        () => longest.paint(
-          canvas,
-          Offset(leftOf(longest, bar), _headroom - 8 - longest.height),
-        ),
+        () => longest.paint(canvas, at),
+        bounds: (at & longest.size).inflate(4),
       );
     }
   }
 
   @override
-  bool shouldRepaint(_BarsPainter old) => true;
+  bool shouldRepaint(_BarsPainter old) =>
+      state != old.state ||
+      _labels != old._labels ||
+      _selected != old._selected ||
+      bar != old.bar ||
+      quiet != old.quiet ||
+      none != old.none ||
+      focus != old.focus;
 }
 
 /// The cover of the song heard longest, riding on the chosen bar. It leans
@@ -639,54 +685,82 @@ class _RidingCover extends StatelessWidget {
     final cacheWidth =
         (_coverRadius * 2.2 * MediaQuery.devicePixelRatioOf(context)).ceil();
     final cover = ClipPath(
-      clipper: _OutlineClipper(state._outline, state._frame),
+      clipper: _OutlineClipper(state._outline, state._shapeFrame),
       child: SizedBox.square(
         dimension: _box,
-        child: PlayerArtwork(
-          artUri: state._cover,
-          colorScheme: Theme.of(context).colorScheme,
-          cacheWidth: cacheWidth,
-          iconSize: 20,
-          crossfade: AppMotion.effectsFast(
-            context,
-            const AppMotionSpec(Duration.zero, Curves.linear),
+        child: RepaintBoundary(
+          child: PlayerArtwork(
+            artUri: state._cover,
+            colorScheme: Theme.of(context).colorScheme,
+            cacheWidth: cacheWidth,
+            iconSize: 20,
+            crossfade: AppMotion.effectsFast(
+              context,
+              const AppMotionSpec(Duration.zero, Curves.linear),
+            ),
           ),
         ),
       ),
     );
-    return Positioned(
-      left: 0,
-      top: 0,
-      width: _box,
-      height: _box,
+    return Positioned.fill(
       child: IgnorePointer(
         child: ExcludeSemantics(
-          child: AnimatedBuilder(
-            animation: state._frame,
-            builder: (context, child) {
-              final stage = state._stage;
-              final grown = state._grown.value;
-              if (stage == null || grown < .02) return const SizedBox.shrink();
-              final x = state._x.value.clamp(30.0, stage.width - 30);
-              final y = _headroom + stage.plot - state._height.value - 30;
-              return Transform(
-                alignment: Alignment.center,
-                transform:
-                    Matrix4.translationValues(x - _box / 2, y - _box / 2, 0)
-                      ..rotateZ((state._x.velocity / 900).clamp(-.5, .5))
-                      ..scaleByDouble(grown, grown, 1, 1),
-                child: child,
-              );
-            },
-            child: CustomPaint(
-              painter: _RingPainter(state._outline, state._frame, surface),
-              child: Center(child: cover),
+          child: ValueListenableBuilder(
+            valueListenable: state._riding,
+            builder: (context, riding, child) =>
+                riding ? child! : const SizedBox.shrink(),
+            child: Flow(
+              clipBehavior: Clip.none,
+              delegate: _CoverFlow(state),
+              children: [
+                CustomPaint(
+                  painter: _RingPainter(
+                    state._outline,
+                    state._shapeFrame,
+                    surface,
+                  ),
+                  child: Center(child: cover),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Move the painted cover and ring together. A change of artist can still
+/// redraw their outline independently of where the bar stands.
+class _CoverFlow extends FlowDelegate {
+  _CoverFlow(this.state) : super(repaint: state._frame);
+
+  final _ListeningBarsState state;
+
+  static const _box = _RidingCover._box;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      const BoxConstraints.tightFor(width: _box, height: _box);
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final stage = state._stage!;
+    final grown = state._grown.value;
+    if (grown < .02) return;
+    final x = state._x.value.clamp(30.0, stage.width - 30);
+    final y = _headroom + stage.plot - state._height.value - 30;
+    context.paintChild(
+      0,
+      transform: Matrix4.translationValues(x, y, 0)
+        ..rotateZ((state._x.velocity / 900).clamp(-.5, .5))
+        ..scaleByDouble(grown, grown, 1, 1)
+        ..translateByDouble(-_box / 2, -_box / 2, 0, 1),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CoverFlow oldDelegate) => oldDelegate.state != state;
 }
 
 class _OutlineClipper extends CustomClipper<Path> {
@@ -753,7 +827,7 @@ class _ListeningGhostBarsState extends State<ListeningGhostBars>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
       _wave.value = 1;
     } else if (_wave.value == 0) {
       _wave.forward();
@@ -775,6 +849,7 @@ class _ListeningGhostBarsState extends State<ListeningGhostBars>
       color: theme.colorScheme.onSurfaceVariant,
     );
     final window = ListeningWindow.week(widget.today);
+    final weekday = DateFormat.E(locale);
     return ExcludeSemantics(
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: widget.edge),
@@ -783,10 +858,12 @@ class _ListeningGhostBarsState extends State<ListeningGhostBars>
             SizedBox(
               height: widget.plotHeight * .62,
               width: double.infinity,
-              child: CustomPaint(
-                painter: _GhostPainter(
-                  _wave,
-                  theme.colorScheme.surfaceContainerHigh,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _GhostPainter(
+                    _wave,
+                    theme.colorScheme.surfaceContainerHigh,
+                  ),
                 ),
               ),
             ),
@@ -798,7 +875,7 @@ class _ListeningGhostBarsState extends State<ListeningGhostBars>
                   for (var bar = 0; bar < 7; bar++)
                     Expanded(
                       child: Text(
-                        DateFormat.E(locale).format(window.bar(bar).start),
+                        weekday.format(window.bar(bar).start),
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.visible,
@@ -827,6 +904,8 @@ class _GhostPainter extends CustomPainter {
     final slot = size.width / 7;
     final width = math.min(slot * .73, 72.0);
     final seconds = wave.value * 8;
+    final ink = Paint()..color = color;
+    final corner = Radius.circular(math.min(width / 2.6, 14));
     // The wave dies down over its last two seconds.
     final strength = smooth((8 - seconds) / 2);
     for (var bar = 0; bar < 7; bar++) {
@@ -841,9 +920,9 @@ class _GhostPainter extends CustomPainter {
             width,
             height,
           ),
-          Radius.circular(math.min(width / 2.6, 14)),
+          corner,
         ),
-        Paint()..color = color,
+        ink,
       );
     }
   }

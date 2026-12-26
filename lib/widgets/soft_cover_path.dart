@@ -35,16 +35,15 @@ Path softCoverPath(
   double shape,
 ) {
   final half = side / 2;
+  // The complete outline already has a path at unit size.
+  if (shape >= 1) return placePath(outline.path, half, half, half);
   final radii = outline.radii;
   final count = radii.length;
   final points = [
     for (var i = 0; i < count; i++)
-      if (shape >= 1)
-        radii[i] * half
-      else
-        roundedBoxRadius(i / count * math.pi * 2, half, half, corner) *
-                (1 - shape) +
-            radii[i] * half * shape,
+      roundedBoxRadius(i / count * math.pi * 2, half, half, corner) *
+              (1 - shape) +
+          radii[i] * half * shape,
   ];
   return softPath(points).shift(Offset(half, half));
 }

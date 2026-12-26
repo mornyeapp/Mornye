@@ -3,8 +3,16 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+
+/// Retain two full layouts only while the dissolve can be seen.
+bool loadedFadeEnabled(BuildContext context) =>
+    TickerMode.valuesOf(context).enabled &&
+    !MediaQuery.disableAnimationsOf(context) &&
+    (!materialRefreshedLayout(context) ||
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid));
 
 /// Use the first visible frame when content arrives, keeping the original
 /// 16 ms lead on slower displays.
@@ -104,11 +112,11 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final animate = loadedFadeEnabled(context);
     if (!_checked) {
       _checked = true;
       if (widget.loading) _holdSkeleton();
-    } else if (_controller.isAnimating &&
-        MediaQuery.disableAnimationsOf(context)) {
+    } else if (!animate && _controller.isAnimating) {
       _controller.value = 1;
     }
   }
@@ -123,7 +131,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     _reveal = Timer(widget.loadingDelay, () {
       _reveal = null;
       if (!mounted) return;
-      if (MediaQuery.disableAnimationsOf(context)) {
+      if (!loadedFadeEnabled(context)) {
         _controller.value = 1;
         setState(() {});
         return;
@@ -148,9 +156,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     final visible = _opacity.value;
     _reveal?.cancel();
     _reveal = null;
-    if (widget.loading ||
-        !widget.enabled ||
-        MediaQuery.disableAnimationsOf(context)) {
+    if (widget.loading || !widget.enabled || !loadedFadeEnabled(context)) {
       _controller.value = 1;
       if (widget.loading) _holdSkeleton();
       return;
@@ -161,7 +167,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     if (materialRefreshedLayout(context) && visible > 0) {
       // The rows fade in over their skeleton, which leaves as 1 - c * c, so
       // the run fills both draw dim by at most 15% instead of blinking out.
-      _skeleton = _loadingSliver(oldWidget);
+      _skeleton = _loadingSliver(oldWidget, leaving: true);
       _skeletonOpacity = _opacity.drive(_Leaving(visible));
     }
     // Without an underlay, starting at zero would draw an empty frame.
@@ -179,12 +185,10 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     super.dispose();
   }
 
-  // A transparent progress indicator still asks for a frame on every tick.
-  // Keep its layout and state while the short anti-flash delay is running.
-  Widget _loadingSliver(LoadedSliverFadeIn page) =>
-      page.loadingDelay == Duration.zero
-      ? page.sliver
-      : TickerMode(enabled: _reveal == null, child: page.sliver);
+  // Keep the indicator's layout and state, but stop its clock while it
+  // is transparent or covered by the incoming content.
+  Widget _loadingSliver(LoadedSliverFadeIn page, {bool leaving = false}) =>
+      TickerMode(enabled: !leaving && _reveal == null, child: page.sliver);
 
   @override
   Widget build(BuildContext context) {

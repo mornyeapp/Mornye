@@ -9,9 +9,9 @@ import 'package:mornye/screens/settings/profile/profile_figures.dart';
 import 'package:mornye/screens/settings/profile/profile_motion.dart';
 import 'package:mornye/screens/settings/profile/profile_plan.dart';
 import 'package:mornye/screens/settings/profile/profile_words.dart';
-import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/motion/rolling_line.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 
 /// What a finger finds under the ring and the photo, which are drawn over
 /// the page: the touches of the ring, the words under it and its faces.
@@ -20,6 +20,7 @@ class ProfileStage extends StatelessWidget {
     super.key,
     required this.plan,
     required this.motion,
+    required this.editing,
     required this.scrolled,
     required this.opening,
     required this.figures,
@@ -31,6 +32,7 @@ class ProfileStage extends StatelessWidget {
 
   final ProfilePlan plan;
   final ProfileMotion motion;
+  final bool editing;
   final ValueNotifier<double> scrolled;
   final Animation<double> opening;
   final ProfileFigures figures;
@@ -67,23 +69,33 @@ class ProfileStage extends StatelessWidget {
           width: plan.beside ? plan.width : plan.size.width,
           top: plan.bar + 28,
           height: plan.nameTop - plan.bar - 28,
-          child: _RingTouch(stage: this),
+          // Removing the target also cancels a swipe already in progress.
+          child: editing || figures.isEmpty
+              ? const SizedBox.shrink()
+              : ValueListenableBuilder(
+                  valueListenable: motion.ring.visibility,
+                  builder: (context, visible, child) =>
+                      visible ? child! : const SizedBox.shrink(),
+                  child: _RingTouch(stage: this),
+                ),
         ),
         Positioned(
           left: left,
           width: plan.width,
           top: plan.nameTop,
           height: plan.nameHeight,
-          child: Semantics(
-            header: onAddName == null,
-            button: onAddName != null,
-            label: name,
-            onTap: onAddName,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onAddName,
-            ),
-          ),
+          child: editing
+              ? const SizedBox.shrink()
+              : Semantics(
+                  header: onAddName == null,
+                  button: onAddName != null,
+                  label: name,
+                  onTap: onAddName,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onAddName,
+                  ),
+                ),
         ),
         Positioned(
           left: left,
@@ -122,17 +134,15 @@ class ProfileStage extends StatelessWidget {
               opening: opening,
               edited: motion.edited,
               order: 2,
-              child: ValueListenableBuilder(
-                valueListenable: motion.sight,
-                builder: (context, sight, _) => _Faces(
-                  plan: plan,
-                  faces: figures.faces,
-                  shown: _sightOf(sight).face,
-                  onShow: (face) {
-                    HapticFeedback.selectionClick();
-                    motion.look((ring) => ring.show(face));
-                  },
-                ),
+              child: _Faces(
+                plan: plan,
+                faces: figures.faces,
+                shown: motion.face,
+                onShow: (face) {
+                  if (!motion.browsing) return;
+                  HapticFeedback.selectionClick();
+                  motion.look((ring) => ring.show(face));
+                },
               ),
             ),
           ),
@@ -162,27 +172,33 @@ class ProfileRise extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge([opening, edited]),
-    builder: (context, child) {
-      final open = opening.value;
-      final away = segment(edited.value, 0, .55);
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: edited,
+    builder: (context, edit, child) {
+      final strength = mix(1, dimmed, segment(edit, 0, .55));
       return IgnorePointer(
-        ignoring: edited.value > .1,
+        ignoring: edit > .1,
         child: ExcludeSemantics(
-          excluding: edited.value > .1,
-          child: Opacity(
-            opacity:
-                segment(open, .5 + order * .04, .92) * mix(1, dimmed, away),
-            child: Transform.translate(
-              offset: Offset(0, (1 - easeOut(open * 2 - 1)) * (24 + order * 5)),
-              child: child,
+          excluding: edit > .1,
+          child: FadeTransition(
+            opacity: opening.drive(
+              Animatable<double>.fromCallback(
+                (open) => segment(open, .5 + order * .04, .92) * strength,
+              ),
             ),
+            child: child,
           ),
         ),
       );
     },
-    child: child,
+    child: RepaintingTranslation(
+      distance: opening.drive(
+        Animatable<double>.fromCallback(
+          (open) => (1 - easeOut(open * 2 - 1)) * (24 + order * 5),
+        ),
+      ),
+      child: child,
+    ),
   );
 }
 
@@ -199,9 +215,11 @@ class _RingTouch extends StatefulWidget {
 
 class _RingTouchState extends State<_RingTouch> {
   double _drawn = 0;
+  int? _pressed;
 
   ProfilePlan get _plan => widget.stage.plan;
   ProfileMotion get _motion => widget.stage.motion;
+  bool get _sameFace => _motion.browsing && _pressed == _motion.ring.revision;
 
   int _sliceAt(Offset at) {
     // The ring moves more slowly than the page this lies on.
@@ -220,6 +238,7 @@ class _RingTouchState extends State<_RingTouch> {
 
   void _point(int slice, {bool toggles = false}) {
     final ring = _motion.ring;
+    if (!_motion.browsing || !ring.visible) return;
     final next = toggles && slice == ring.selected ? -1 : slice;
     if (next == ring.selected) return;
     if (next >= 0 && toggles) HapticFeedback.selectionClick();
@@ -227,6 +246,7 @@ class _RingTouchState extends State<_RingTouch> {
   }
 
   void _scrub(Offset at) {
+    if (!_sameFace) return;
     final slice = _sliceAt(at);
     if (slice < 0 || slice == _motion.ring.selected) return;
     HapticFeedback.selectionClick();
@@ -236,6 +256,8 @@ class _RingTouchState extends State<_RingTouch> {
   void _swiped(double velocity) {
     // A tap cancels a drag that never began.
     if (!_motion.held) return;
+    // The page may have scrolled before the target leaves the tree.
+    if (!_motion.ring.visible) return _cancel();
     _motion.held = false;
     final far = _drawn.abs() > 46;
     if (far || velocity.abs() > 420) {
@@ -248,57 +270,85 @@ class _RingTouchState extends State<_RingTouch> {
     }
   }
 
+  void _cancel() {
+    if (!_motion.held) return;
+    _motion
+      ..held = false
+      ..wake();
+  }
+
+  @override
+  void dispose() {
+    // A new layout can replace the gesture target before pointer up.
+    _cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => _RingSemantics(
     stage: widget.stage,
     child: MouseRegion(
       onHover: (event) => _point(_sliceAt(event.localPosition)),
       onExit: (_) => _point(-1),
-      child: RawGestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        gestures: {
-          TapGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
-                TapGestureRecognizer.new,
-                (tap) => tap.onTapUp = (details) {
-                  if (details.kind == PointerDeviceKind.mouse) return;
-                  _point(_sliceAt(details.localPosition), toggles: true);
-                },
-              ),
-          LongPressGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-                () => LongPressGestureRecognizer(
-                  duration: const Duration(milliseconds: 220),
+      // A drag accepted before a pointer cancellation also receives onEnd.
+      // Release it first so that end cannot select another face.
+      child: Listener(
+        onPointerCancel: (_) => _cancel(),
+        child: RawGestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          gestures: {
+            TapGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                  TapGestureRecognizer.new,
+                  (tap) => tap.onTapUp = (details) {
+                    if (details.kind == PointerDeviceKind.mouse || !_sameFace) {
+                      return;
+                    }
+                    _point(_sliceAt(details.localPosition), toggles: true);
+                  },
                 ),
-                (press) => press
-                  ..onLongPressStart = ((details) =>
-                      _scrub(details.localPosition))
-                  ..onLongPressMoveUpdate = ((details) =>
-                      _scrub(details.localPosition)),
-              ),
-          HorizontalDragGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<
-                HorizontalDragGestureRecognizer
-              >(
-                HorizontalDragGestureRecognizer.new,
-                (drag) => drag
-                  ..onStart = ((_) {
-                    _drawn = 0;
-                    _motion
-                      ..held = true
-                      ..wake();
-                  })
-                  ..onUpdate = ((details) {
-                    _drawn += details.delta.dx;
-                    _motion.ring.turn.value += details.delta.dx * .0052;
-                    _motion.wake();
-                  })
-                  ..onEnd = ((details) =>
-                      _swiped(details.velocity.pixelsPerSecond.dx))
-                  ..onCancel = (() => _swiped(0)),
-              ),
-        },
+            LongPressGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                  LongPressGestureRecognizer
+                >(
+                  () => LongPressGestureRecognizer(
+                    duration: const Duration(milliseconds: 220),
+                  ),
+                  (press) => press
+                    ..onLongPressStart = ((details) =>
+                        _scrub(details.localPosition))
+                    ..onLongPressMoveUpdate = ((details) =>
+                        _scrub(details.localPosition)),
+                ),
+            HorizontalDragGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                  HorizontalDragGestureRecognizer
+                >(
+                  HorizontalDragGestureRecognizer.new,
+                  (drag) => drag
+                    // onDown runs on the first contact, before tap, hold
+                    // and swipe decide which gesture won.
+                    ..onDown = ((_) => _pressed = _motion.ring.revision)
+                    ..onStart = ((_) {
+                      if (!_sameFace) return;
+                      _drawn = 0;
+                      _motion
+                        ..held = true
+                        ..wake();
+                    })
+                    ..onUpdate = ((details) {
+                      if (!_motion.held) return;
+                      _drawn += details.delta.dx;
+                      _motion.ring.turn.value += details.delta.dx * .0052;
+                      _motion.wake();
+                    })
+                    ..onEnd = ((details) =>
+                        _swiped(details.velocity.pixelsPerSecond.dx))
+                    ..onCancel = _cancel,
+                ),
+          },
+        ),
       ),
     ),
   );
@@ -354,9 +404,11 @@ class _Headline extends StatelessWidget {
     if (line == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final motion = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
+    final motion = ProfileMotion.fade(context);
+    final title = RollingLine(
+      line.title,
+      alignment: AlignmentDirectional.center,
+      style: ProfileWords.titleStyle(theme),
     );
     return MergeSemantics(
       child: Column(
@@ -379,16 +431,17 @@ class _Headline extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 7),
-                  AnimatedSize(
-                    duration: motion.duration,
-                    curve: motion.curve,
-                    clipBehavior: Clip.none,
-                    child: RollingLine(
-                      line.title,
-                      alignment: AlignmentDirectional.center,
-                      style: ProfileWords.titleStyle(theme),
+                  // A zero-duration AnimatedSize can invalidate its own
+                  // layout when two different headlines follow each other.
+                  if (motion.duration == Duration.zero)
+                    title
+                  else
+                    AnimatedSize(
+                      duration: motion.duration,
+                      curve: motion.curve,
+                      clipBehavior: Clip.none,
+                      child: title,
                     ),
-                  ),
                 ],
               ),
             ),
@@ -431,7 +484,7 @@ class _Faces extends StatelessWidget {
 
   final ProfilePlan plan;
   final List<ProfileFace> faces;
-  final ProfileFace? shown;
+  final ValueNotifier<ProfileFace?> shown;
   final ValueChanged<ProfileFace> onShow;
 
   static const double _gap = 4;
@@ -463,23 +516,27 @@ class _Faces extends StatelessWidget {
     final width = room.clamp(36.0, plan.dense ? 44.0 : 48.0);
     return FittedBox(
       fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (i, face) in faces.indexed) ...[
-            if (i > 0) const SizedBox(width: _gap),
-            _FaceButton(
-              face: face,
-              shown: face == shown,
-              first: i == 0,
-              last: i == count - 1,
-              width: width,
-              height: plan.facesHeight,
-              style: style,
-              onTap: () => onShow(face),
-            ),
+      child: ValueListenableBuilder(
+        valueListenable: shown,
+        builder: (context, selected, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, face) in faces.indexed) ...[
+              if (i > 0) const SizedBox(width: _gap),
+              _FaceButton(
+                key: ValueKey(face),
+                face: face,
+                shown: face == selected,
+                first: i == 0,
+                last: i == count - 1,
+                width: width,
+                height: plan.facesHeight,
+                style: style,
+                onTap: () => onShow(face),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -487,6 +544,7 @@ class _Faces extends StatelessWidget {
 
 class _FaceButton extends StatelessWidget {
   const _FaceButton({
+    super.key,
     required this.face,
     required this.shown,
     required this.first,
@@ -510,10 +568,7 @@ class _FaceButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final name = ProfileWords.faceName(context.l10n, face);
-    final motion = AppMotion.spatial(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
+    final motion = ProfileMotion.shift(context);
     final rest = Color.alphaBlend(
       scheme.onSurface.withValues(alpha: .1),
       scheme.surface,
@@ -543,6 +598,8 @@ class _FaceButton extends StatelessWidget {
             );
             final ink = Color.lerp(scheme.onSurface, scheme.onPrimary, along)!;
             return Material(
+              // The outer tween already drives the corners and fill together.
+              animationDuration: Duration.zero,
               color: Color.lerp(rest, scheme.primary, along),
               shape: shape,
               clipBehavior: Clip.antiAlias,

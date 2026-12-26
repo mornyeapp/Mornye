@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/screens/settings/places/place_parts.dart'
@@ -8,12 +7,11 @@ import 'package:mornye/screens/settings/places/place_parts.dart'
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart' show SettingsTab;
-import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/motion/grown_page_route.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Whether an open place stands beside the navigation, with its picture at
@@ -114,9 +112,7 @@ void leaveSettingsPlaces(Route<Object?> route, {SettingsPart? part}) {
 
 /// A place of Settings. Its picture grows out of the tile it was opened
 /// from, and a finger can put it back.
-class SettingsPlaceRoute extends PageRoute<void>
-    with SteadyStartRoute<void>
-    implements SwipedBackRoute {
+class SettingsPlaceRoute extends GrownPageRoute {
   SettingsPlaceRoute({
     required SettingsPlace place,
     this.part,
@@ -130,13 +126,8 @@ class SettingsPlaceRoute extends PageRoute<void>
   final String? target;
   final PlaceTiles? tiles;
 
-  /// How far the page is open, past 1 where the spring runs over.
-  Animation<double> get opening => controller!.view;
-
   /// Opens the search of the page, while there is one.
   VoidCallback? onSearch;
-
-  bool _held = false;
 
   /// Opens the search over this place, unless another page covers it.
   bool search() {
@@ -144,71 +135,6 @@ class SettingsPlaceRoute extends PageRoute<void>
     onSearch!();
     return true;
   }
-
-  bool get _still => MediaQuery.disableAnimationsOf(navigator!.context);
-
-  @override
-  Color? get barrierColor => null;
-  @override
-  String? get barrierLabel => null;
-  @override
-  bool get maintainState => true;
-  @override
-  Duration get transitionDuration =>
-      _still ? Duration.zero : const Duration(milliseconds: 600);
-
-  static final _open = SpringDescription.withDampingRatio(
-    mass: 1,
-    stiffness: 150,
-    ratio: .88,
-  );
-  static final _close = SpringDescription.withDampingRatio(
-    mass: 1,
-    stiffness: 210,
-    ratio: 1,
-  );
-
-  @override
-  Simulation? createSimulation({required bool forward}) {
-    if (_still) return null;
-    return SpringSimulation(
-      MotionPace.spring(forward ? _open : _close),
-      controller!.value,
-      forward ? 1 : 0,
-      0,
-      tolerance: const Tolerance(distance: .002, velocity: .02),
-      snapToEnd: true,
-    );
-  }
-
-  /// A finger draws the page back toward its tile, [opened] of it left.
-  void holdAt(double opened) {
-    if (!isCurrent) return;
-    if (!_held) {
-      _held = true;
-      navigator!.didStartUserGesture();
-    }
-    controller!.value = opened;
-  }
-
-  /// The finger let go: the page closes, or stands again.
-  void letGo({required bool close}) {
-    if (!_held) return;
-    _held = false;
-    final navigator = this.navigator!;
-    if (close && isCurrent) {
-      navigator.pop();
-    } else if (isActive && !_still) {
-      controller!.animateWith(createSimulation(forward: true)!);
-    } else if (isActive) {
-      controller!.value = 1;
-    }
-    navigator.didStopUserGesture();
-  }
-
-  @override
-  double backSwipeValue(double progress) =>
-      1 - .42 * Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
 
   /// Where the tile of [place] is, in the page's own room.
   Rect? tileRect(SettingsPlace place) {
@@ -226,14 +152,6 @@ class SettingsPlaceRoute extends PageRoute<void>
     explicitChildNodes: true,
     child: SettingsPlacePage(route: this),
   );
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => child;
 
   @override
   void dispose() {

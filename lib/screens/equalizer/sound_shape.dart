@@ -12,6 +12,7 @@ import 'package:mornye/screens/equalizer/equalizer_line.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 /// `63 Hz`, `1.25 kHz` or `16 kHz`.
 String soundFrequencyLabel(double hz) {
@@ -219,11 +220,21 @@ class _SoundShapeState extends State<SoundShape>
   int _release = 0;
 
   List<EqualizerFilter>? _correctionOf;
-  Float64List _correction = Float64List(SoundAxis.points);
+  late Float64List _correction;
+  final _samples = <({EqualizerFilter filter, Float64List gains})?>[];
+  List<double> _bandPlaces = const [];
 
   final _words = <Object, TextPainter>{};
+  final _sliders = <({Object inputs, Widget child})?>[];
 
-  bool get _still => MediaQuery.disableAnimationsOf(context);
+  // A moving grip can leave both areas and the selected filter unchanged.
+  (Size, double, double, bool)? _geometry;
+  final _areas = <SoundLine, Path>{};
+  (Float64List, Path)? _single;
+  Float32List? _marks;
+
+  bool _still = false;
+  bool _waves = true;
   bool get _parametric => _settings.parametric;
   int get _count =>
       _parametric ? _settings.filters.length : _settings.gains.length;
@@ -238,7 +249,16 @@ class _SoundShapeState extends State<SoundShape>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _still =
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled;
+    _waves = MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid);
     _clearWords();
+    if (_still && _ticker.isActive) {
+      _run();
+    } else {
+      _frame.next();
+    }
   }
 
   @override
@@ -252,7 +272,14 @@ class _SoundShapeState extends State<SoundShape>
     final corrected = !identical(old.correction, widget.correction);
     final blocked = old.blocked != widget.blocked;
     if (identical(before, now) && !flat && !corrected && !blocked) {
-      return _run();
+      if (old.outline != widget.outline) {
+        _run();
+      } else if (old.selected != widget.selected ||
+          old.edge != widget.edge ||
+          old.rounded != widget.rounded) {
+        _frame.next();
+      }
+      return;
     }
     _settings = now;
     if (before.parametric != now.parametric ||
@@ -311,6 +338,7 @@ class _SoundShapeState extends State<SoundShape>
   void _run() {
     if (!mounted) return;
     if (_still) {
+      _ticker.stop();
       for (final spring in _springs) {
         spring.step(double.infinity);
       }
@@ -344,18 +372,51 @@ class _SoundShapeState extends State<SoundShape>
     }
   }
 
+  /// The same samples draw the selected filter and contribute to the full
+  /// curve. Pulling one filter leaves the other responses intact.
+  Float64List _sample(int index) {
+    final filters = _settings.filters;
+    if (_samples.length != filters.length) _samples.length = filters.length;
+    final filter = filters[index];
+    final cached = _samples[index];
+    if (cached != null &&
+        (identical(cached.filter, filter) || cached.filter == filter)) {
+      return cached.gains;
+    }
+    final gains = EqualizerSettings.sampleFilters([
+      filter,
+    ], SoundAxis.frequencies);
+    _samples[index] = (filter: filter, gains: gains);
+    return gains;
+  }
+
+  Float64List _filterCurve() {
+    final curve = Float64List(SoundAxis.points);
+    for (final (index, filter) in _settings.filters.indexed) {
+      if (!filter.enabled || filter.gain == 0) continue;
+      final gains = _sample(index);
+      for (var i = 0; i < curve.length; i++) {
+        curve[i] += gains[i];
+      }
+    }
+    return curve;
+  }
+
   /// Sends the shape to what is set now: at once under a finger, else as a
   /// wave that starts at the place [from].
   void _aim({double? from, bool jump = false}) {
+    final origin = _waves ? from : null;
     if (!identical(_correctionOf, widget.correction)) {
       _correctionOf = widget.correction;
-      final curve = EqualizerSettings.sampleFilters(
+      _correction = EqualizerSettings.sampleFilters(
         widget.correction,
         SoundAxis.frequencies,
       );
-      _correction = Float64List.fromList([
-        for (final gain in curve) -gain.clamp(-20.0, 20.0),
-      ]);
+      for (var i = 0; i < _correction.length; i++) {
+        _correction[i] = -_correction[i].clamp(-20.0, 20.0);
+      }
+      _areas.remove(_own);
+      _own.aim(_correction, from: origin);
     }
     final awake = _settings.enabled && !widget.blocked;
     _awake.target = awake ? 1 : 0;
@@ -367,7 +428,7 @@ class _SoundShapeState extends State<SoundShape>
     if (widget.flat || !awake) {
       goal = _correction;
     } else {
-      goal = Float64List.fromList(soundCurve(_settings));
+      goal = _parametric ? _filterCurve() : soundCurve(_settings);
       final at = _hasActive ? _placeOf(_active) : 0.0;
       for (var i = 0; i < goal.length; i++) {
         goal[i] = goal[i].clamp(-24.0, 24.0);
@@ -377,11 +438,11 @@ class _SoundShapeState extends State<SoundShape>
         }
       }
     }
+    _areas.remove(_curve);
     _curve
-      ..stiffness = from == null ? 1100 : 170
-      ..damping = from == null ? .82 : .56
-      ..aim(goal, from: from);
-    _own.aim(_correction, from: from);
+      ..stiffness = origin == null ? 1100 : 170
+      ..damping = origin == null ? .82 : .56
+      ..aim(goal, from: origin);
     if (jump) {
       _curve.jump();
       _own.jump();
@@ -408,7 +469,15 @@ class _SoundShapeState extends State<SoundShape>
       : _settings.frequencies[index];
   double _gainOf(int index) =>
       _parametric ? _settings.filters[index].gain : _settings.gains[index];
-  double _placeOf(int index) => SoundAxis.placeOf(_hzOf(index));
+  double _placeOf(int index) {
+    if (_parametric) return SoundAxis.placeOf(_hzOf(index));
+    if (_bandPlaces.length != _count) {
+      _bandPlaces = _settings.frequencies
+          .map(SoundAxis.placeOf)
+          .toList(growable: false);
+    }
+    return _bandPlaces[index];
+  }
 
   Offset _pointOf(int index) => Offset(
     _x(_placeOf(index)),
@@ -936,8 +1005,9 @@ class _SoundShapeState extends State<SoundShape>
 
   TextPainter _word(String text, TextStyle style) {
     final key = (text, style);
-    if (_words[key] case final known?) return known;
-    if (_words.length > 40) _clearWords();
+    // Keep the two labels in use until they have both been painted.
+    if (_words.remove(key) case final known?) return _words[key] = known;
+    if (_words.length >= 40) _words.remove(_words.keys.first)?.dispose();
     return _words[key] = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
@@ -949,38 +1019,49 @@ class _SoundShapeState extends State<SoundShape>
   /// One slider for every band or filter, for a screen reader.
   List<Widget> _spoken(BuildContext context) {
     final width = (_size.width - 2 * widget.edge) / math.max(1, _count);
-    return [
-      for (var i = 0; i < _count; i++)
-        Positioned(
-          left: (_x(_placeOf(i)) - width / 2).clamp(0.0, _size.width - width),
-          width: width,
-          top: 0,
-          bottom: 0,
-          child: Semantics(
-            slider: true,
-            enabled: !widget.blocked,
-            label: _parametric
-                ? '${context.l10n.equalizerFilterNumber(i + 1)}, '
-                      '${soundFrequencyLabel(_hzOf(i))}'
-                : soundFrequencyLabel(_hzOf(i)),
-            value: soundGainLabel(_gainOf(i)),
-            increasedValue: soundGainLabel(_gainOf(i) + .5),
-            decreasedValue: soundGainLabel(_gainOf(i) - .5),
-            onIncrease: widget.blocked ? null : () => _nudge(i, .5),
-            onDecrease: widget.blocked ? null : () => _nudge(i, -.5),
-          ),
+    final l10n = _parametric ? context.l10n : null;
+    if (_sliders.length != _count) _sliders.length = _count;
+    return List.generate(_count, (i) {
+      final hz = _hzOf(i);
+      final gain = _gainOf(i);
+      final inputs = (
+        _size.width,
+        width,
+        widget.edge,
+        widget.blocked,
+        hz,
+        gain,
+        l10n,
+      );
+      final cached = _sliders[i];
+      if (cached != null && cached.inputs == inputs) return cached.child;
+      final child = Positioned(
+        left: (_x(_placeOf(i)) - width / 2).clamp(0.0, _size.width - width),
+        width: width,
+        top: 0,
+        bottom: 0,
+        child: Semantics(
+          slider: true,
+          enabled: !widget.blocked,
+          label: l10n == null
+              ? soundFrequencyLabel(hz)
+              : '${l10n.equalizerFilterNumber(i + 1)}, ${soundFrequencyLabel(hz)}',
+          value: soundGainLabel(gain),
+          increasedValue: soundGainLabel(gain + .5),
+          decreasedValue: soundGainLabel(gain - .5),
+          onIncrease: widget.blocked ? null : () => _nudge(i, .5),
+          onDecrease: widget.blocked ? null : () => _nudge(i, -.5),
         ),
-    ];
+      );
+      _sliders[i] = (inputs: inputs, child: child);
+      return child;
+    }, growable: false);
   }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final size = constraints.biggest;
-      if (size != _size) {
-        _size = size;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _run());
-      }
+      _size = constraints.biggest;
       return Focus(
         onKeyEvent: _key,
         onFocusChange: (focused) {
@@ -1152,6 +1233,11 @@ class _ShapePainter extends CustomPainter {
 
   /// The area under [line], through the middles of its points.
   Path _area(SoundLine line, Size size) {
+    if (!line.isResting) return _trace(line, size);
+    return state._areas[line] ??= _trace(line, size);
+  }
+
+  Path _trace(SoundLine line, Size size) {
     const last = SoundAxis.points - 1;
     final corner = state.widget.rounded ? 30.0 : 0.0;
     final first = state._y(line.value[0]);
@@ -1186,6 +1272,18 @@ class _ShapePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
+    final geometry = (
+      size,
+      state.widget.edge,
+      state._range.value,
+      state.widget.rounded,
+    );
+    if (state._geometry != geometry) {
+      state._geometry = geometry;
+      state._areas.clear();
+      state._single = null;
+      state._marks = null;
+    }
     final awake = state._awake.value.clamp(0.0, 1.0);
     final shape = Color.lerp(colors.resting, colors.shape, awake)!;
     final taken = Color.lerp(colors.restingTaken, colors.taken, awake)!;
@@ -1204,9 +1302,11 @@ class _ShapePainter extends CustomPainter {
       canvas.drawPath(own, fill..color = shape);
     }
     final zero = state._y(0);
-    canvas.drawPoints(
+    canvas.drawRawPoints(
       ui.PointMode.points,
-      [for (var x = state._x(0); x <= state._x(1); x += 9) Offset(x, zero)],
+      state._marks ??= Float32List.fromList([
+        for (var x = state._x(0); x <= state._x(1); x += 9) ...[x, zero],
+      ]),
       Paint()
         ..color = mark
         ..strokeWidth = 2
@@ -1268,7 +1368,7 @@ class _ShapePainter extends CustomPainter {
           !state.widget.flat &&
           state._awake.target == 1 &&
           filter.gain != 0) {
-        _alone(canvas, filter, shown);
+        _alone(canvas, shown);
       }
       if (filter.type == EqualizerFilterType.peak) {
         _handles(canvas, filter, shown);
@@ -1290,11 +1390,11 @@ class _ShapePainter extends CustomPainter {
     }
   }
 
-  /// The part of the sound that the selected [filter] makes by itself.
-  void _alone(Canvas canvas, EqualizerFilter filter, double shown) {
-    final gains = EqualizerSettings.sampleFilters([
-      filter,
-    ], SoundAxis.frequencies);
+  /// The part of the sound that the selected filter makes by itself.
+  Path _filterPath() {
+    final gains = state._sample(state._selected);
+    final saved = state._single;
+    if (saved != null && identical(saved.$1, gains)) return saved.$2;
     final path = Path();
     var drawing = false;
     for (var i = 0; i < gains.length; i++) {
@@ -1307,8 +1407,13 @@ class _ShapePainter extends CustomPainter {
       drawing ? path.lineTo(x, y) : path.moveTo(x, y);
       drawing = true;
     }
+    state._single = (gains, path);
+    return path;
+  }
+
+  void _alone(Canvas canvas, double shown) {
     canvas.drawPath(
-      path,
+      _filterPath(),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5
@@ -1372,17 +1477,21 @@ class _ShapePainter extends CustomPainter {
       final outline = state._outline.path;
       final turn = state._turn.value;
       final muted = parametric && !state._settings.filters[index].enabled;
-      canvas.drawPath(
-        placePath(outline, at.dx, at.dy, radius + 4.5, turn),
-        Paint()..color = colors.page,
-      );
-      canvas.drawPath(
-        placePath(outline, at.dx, at.dy, radius, turn),
-        Paint()
-          ..color = muted
-              ? Color.lerp(colors.page, colors.grip, .55)!
-              : colors.grip,
-      );
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy)
+        ..rotate(turn)
+        ..scale(radius + 4.5)
+        ..drawPath(outline, Paint()..color = colors.page)
+        ..scale(radius / (radius + 4.5))
+        ..drawPath(
+          outline,
+          Paint()
+            ..color = muted
+                ? Color.lerp(colors.page, colors.grip, .55)!
+                : colors.grip,
+        )
+        ..restore();
       if (parametric) _number(canvas, index, at, colors.onGrip);
     }
     if (state._bubble.value > .02 && index == state._active) {
@@ -1497,26 +1606,30 @@ class _PicturePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const steps = 24;
-    double tanh(double x) => (math.exp(2 * x) - 1) / (math.exp(2 * x) + 1);
     double y(int step) {
       final gain = curve[step * (curve.length - 1) ~/ steps];
-      return size.height * (level - reach * tanh(gain / 9));
+      final exp = math.exp(2 * gain / 9);
+      final tanh = (exp - 1) / (exp + 1);
+      return size.height * (level - reach * tanh);
     }
 
+    var previous = y(0);
     final path = Path()
       ..moveTo(0, size.height)
-      ..lineTo(0, y(0));
+      ..lineTo(0, previous);
     for (var i = 1; i <= steps; i++) {
       final x = i / steps * size.width, before = (i - 1) / steps * size.width;
+      final next = y(i);
       path.quadraticBezierTo(
         before,
-        y(i - 1),
+        previous,
         (before + x) / 2,
-        (y(i - 1) + y(i)) / 2,
+        (previous + next) / 2,
       );
+      previous = next;
     }
     path
-      ..lineTo(size.width, y(steps))
+      ..lineTo(size.width, previous)
       ..lineTo(size.width, size.height)
       ..close();
     canvas.drawPath(path, Paint()..color = color);

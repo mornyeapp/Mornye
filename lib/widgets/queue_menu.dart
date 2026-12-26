@@ -126,7 +126,7 @@ class QueueMenuButton extends ConsumerWidget {
           builder: (button) => AppIconButton(
             tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
             icon: AppIcon(Icons.more_vert, color: color),
-            onPressed: () => _showMenu(button, ref),
+            onPressed: () => _showMenu(button, ref, _covers()),
           ),
         )
       : AppMenuButton<QueueAction>(
@@ -156,9 +156,24 @@ class QueueMenuButton extends ConsumerWidget {
     }
   }
 
+  /// Keep the three covers for this opening while the switches change.
+  List<String> _covers() {
+    final unique = <String>{};
+    for (final item in upcoming) {
+      final art = item.artUri?.toString();
+      if (art != null) unique.add(art);
+      if (unique.length == 3) break;
+    }
+    return unique.toList(growable: false);
+  }
+
   /// Material's menu: Lock and Autoplay change in place and show how they
   /// stand.
-  Future<void> _showMenu(BuildContext context, WidgetRef ref) => showSongMenu(
+  Future<void> _showMenu(
+    BuildContext context,
+    WidgetRef ref,
+    List<String> arts,
+  ) => showSongMenu(
     context,
     lifts: false,
     menu: (sheet, sheetRef) {
@@ -172,9 +187,7 @@ class QueueMenuButton extends ConsumerWidget {
         subject: MenuSubject(
           title: l10n.nowPlayingUpNext,
           subtitle: l10n.tracksCount(upcoming.length),
-          arts: {
-            for (final item in upcoming) ?item.artUri?.toString(),
-          }.take(3).toList(),
+          arts: arts,
           icon: Icons.queue_music,
         ),
         groups: [

@@ -1,4 +1,7 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +12,7 @@ import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/audiobooks/audiobook_models.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_wall.dart';
@@ -135,6 +139,116 @@ void main() {
   tearDown(() {
     debugDesktopPlatformOverride = null;
     RadioLogos.debugClear();
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('a sweep releases the hidden controls and their tickers '
+        '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
+      var builds = 0;
+      await _pump(
+        tester,
+        mornye: mornye,
+        child: Row(
+          children: [
+            for (var i = 0; i < 6; i++)
+              SizedBox.square(
+                dimension: 160,
+                child: MediaWallTile(
+                  artwork: const ColoredBox(color: Colors.blue),
+                  onTap: () {},
+                  detail: (_) {
+                    builds++;
+                    return MediaWallDetail(
+                      title: 'Item $i',
+                      line: 'Details',
+                      controls: const [
+                        SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      const outside = Offset(1000, 200);
+      await mouse.addPointer(location: outside);
+      final controls = find.byType(MediaWallDetail, skipOffstage: false);
+      expect(controls, findsNothing);
+      for (var i = 0; i < 6; i++) {
+        await mouse.moveTo(tester.getCenter(find.byType(MediaWallTile).at(i)));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.text('Item $i'), findsOneWidget);
+      }
+      await mouse.moveTo(outside);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(controls, findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+
+      // A tile passed over between two frames has nothing to fade.
+      await mouse.moveTo(tester.getCenter(find.byType(MediaWallTile).first));
+      await mouse.moveTo(outside);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(controls, findsNothing);
+      expect(builds, 6);
+
+      // The old overlay is gone, but both pointer and keys can bring it back.
+      await mouse.moveTo(tester.getCenter(find.byType(MediaWallTile).first));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('Item 0'), findsOneWidget);
+      await mouse.moveTo(outside);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.pump();
+      expect(controls, findsOneWidget);
+      await _leave(tester);
+    });
+  }
+
+  testWidgets('a low tier trades the moving mark for the controls at once', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      mornye: false,
+      child: MaterialMotionScope(
+        tier: MaterialMotionTier.low,
+        child: SizedBox.square(
+          dimension: 160,
+          child: MediaWallTile(
+            artwork: const ColoredBox(color: Colors.blue),
+            onTap: () {},
+            mark: const CircularProgressIndicator(),
+            detail: (_) => const Text('Details'),
+          ),
+        ),
+      ),
+    );
+    final mark = find.byType(CircularProgressIndicator);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    const outside = Offset(300, 300);
+    await mouse.addPointer(location: outside);
+    await mouse.moveTo(tester.getCenter(find.byType(MediaWallTile)));
+    await tester.pump();
+    expect(find.text('Details'), findsOneWidget);
+    expect(TickerMode.valuesOf(tester.element(mark)).enabled, isFalse);
+    await mouse.moveTo(outside);
+    await tester.pump();
+    expect(find.text('Details'), findsNothing);
+    expect(TickerMode.valuesOf(tester.element(mark)).enabled, isTrue);
+    await _leave(tester);
   });
 
   for (final (name, wall) in [

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart' show MornyeZoomSource;
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show PageColumn;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/collection_hero/album_carousel.dart';
@@ -79,7 +80,11 @@ class AlbumRow extends StatefulWidget {
 
 /// How the row stands: which album is in turn, and how far it has scrolled.
 class _RowState extends ChangeNotifier {
-  double place = 0;
+  // Moving the whole strip does not change any album's outline.
+  final turn = ValueNotifier<double>(0);
+  double get place => turn.value;
+  set place(double value) => turn.value = value;
+
   double slide = 0;
   double width = 0;
   int count = 0;
@@ -106,13 +111,19 @@ class _RowState extends ChangeNotifier {
   double startOf(int index) {
     var start = index * step;
     final low = place.floor();
-    for (final near in [low, low + 1]) {
+    for (var near = low; near <= low + 1; near++) {
       if (near >= 0 && near < index) start += sideOf(near) - small;
     }
     return start;
   }
 
   void changed() => notifyListeners();
+
+  @override
+  void dispose() {
+    turn.dispose();
+    super.dispose();
+  }
 }
 
 class _AlbumRowState extends State<AlbumRow>
@@ -123,6 +134,7 @@ class _AlbumRowState extends State<AlbumRow>
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
   double _dragged = 0;
+  bool _animate = true;
 
   int _front = 0;
 
@@ -134,6 +146,15 @@ class _AlbumRowState extends State<AlbumRow>
 
   double get _direction =>
       Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animate =
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+        TickerMode.valuesOf(context).enabled;
+    if (!_animate && _ticker.isActive) _run();
+  }
 
   @override
   void didUpdateWidget(AlbumRow oldWidget) {
@@ -172,7 +193,8 @@ class _AlbumRowState extends State<AlbumRow>
   }
 
   void _run() {
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!_animate || _place.isResting && _slide.isResting) {
+      _ticker.stop();
       _step(double.infinity);
     } else if (!_ticker.isActive) {
       _last = Duration.zero;
@@ -259,8 +281,8 @@ class _AlbumRowState extends State<AlbumRow>
             onPointerSignal: _onSignal,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: _dragStart,
-              onHorizontalDragUpdate: _dragUpdate,
+              onHorizontalDragStart: widget.enabled ? _dragStart : null,
+              onHorizontalDragUpdate: widget.enabled ? _dragUpdate : null,
               child: ClipRect(
                 clipper: _RowClipper(clips: most > 0),
                 child: Column(
@@ -281,6 +303,7 @@ class _AlbumRowState extends State<AlbumRow>
                           for (var index = from; index <= to; index++)
                             _RowCover(
                               key: ValueKey(albums[index].id),
+                              enabled: widget.enabled,
                               album: albums[index],
                               index: index,
                               row: _row,
@@ -341,6 +364,7 @@ class _RowClipper extends CustomClipper<Rect> {
 class _RowCover extends StatelessWidget {
   const _RowCover({
     super.key,
+    required this.enabled,
     required this.album,
     required this.index,
     required this.row,
@@ -349,6 +373,7 @@ class _RowCover extends StatelessWidget {
     required this.onTap,
   });
 
+  final bool enabled;
   final CarouselAlbum album;
   final int index;
   final _RowState row;
@@ -358,22 +383,25 @@ class _RowCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final menu = album.onMenu;
+    final menu = enabled ? album.onMenu : null;
     return Semantics(
       container: true,
       button: true,
+      enabled: enabled,
       label: album.title,
       value: album.details,
-      onTap: album.onOpen,
+      onTap: enabled ? album.onOpen : null,
       onLongPress: menu == null ? null : () => menu(null),
       excludeSemantics: true,
       child: MornyeZoomSource(
         radius: 34,
         child: PhonePressGive(
+          enabled: enabled,
           child: FocusableActionDetector(
+            enabled: enabled,
             mouseCursor: SystemMouseCursors.click,
             onFocusChange: (focused) {
-              if (focused) onTurn();
+              if (enabled && focused) onTurn();
             },
             actions: {
               ActivateIntent: CallbackAction<ActivateIntent>(
@@ -383,9 +411,9 @@ class _RowCover extends StatelessWidget {
             child: MouseRegion(
               // Only a pointer that moves turns to another album, so a row
               // that scrolls under it does not run on by itself.
-              onHover: isDesktopPlatform ? (_) => onTurn() : null,
+              onHover: enabled && isDesktopPlatform ? (_) => onTurn() : null,
               child: GestureDetector(
-                onTap: onTap,
+                onTap: enabled ? onTap : null,
                 onLongPress: menu == null || isDesktopPlatform
                     ? null
                     : () => menu(null),
@@ -412,7 +440,7 @@ class _RowCover extends StatelessWidget {
 
 class _RowCoverClipper extends CustomClipper<Path> {
   _RowCoverClipper({required this.index, required this.row})
-    : super(reclip: row);
+    : super(reclip: row.turn);
 
   final int index;
   final _RowState row;

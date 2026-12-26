@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/repainting_scale_transition.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -59,17 +61,35 @@ class _GlyphSwapState extends State<GlyphSwap>
   AnimationController? _controller;
   _Swap? _swap;
 
-  bool _moves(BuildContext context) =>
-      !MediaQuery.disableAnimationsOf(context) &&
+  // A touch still gets a response on every tier. A whole grid's checks
+  // changing together can create dozens of simultaneous transitions.
+  bool get _moves =>
+      TickerMode.valuesOf(context).enabled &&
+      MaterialMotionScope.allows(
+        context,
+        widget.kind == GlyphSwapKind.mark
+            ? MaterialMotionTier.mid
+            : MaterialMotionTier.low,
+      ) &&
       materialRefreshedLayout(context);
+
+  void _finish() {
+    _controller?.stop();
+    _swap = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_swap != null && !_moves) _finish();
+  }
 
   @override
   void didUpdateWidget(GlyphSwap oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value == widget.value) return;
-    if (!_moves(context)) {
-      _controller?.stop();
-      _swap = null;
+    if (!_moves) {
+      _finish();
       return;
     }
     final controller = _controller ??= AnimationController(vsync: this)
@@ -128,14 +148,17 @@ class _GlyphSwapState extends State<GlyphSwap>
       children: [
         FadeTransition(
           opacity: swap.opacityOut,
-          child: ScaleTransition(
+          child: RepaintingScaleTransition(
             scale: swap.scaleOut,
             child: ExcludeSemantics(child: swap.outgoing),
           ),
         ),
         FadeTransition(
           opacity: swap.opacityIn,
-          child: ScaleTransition(scale: swap.scaleIn, child: widget.child),
+          child: RepaintingScaleTransition(
+            scale: swap.scaleIn,
+            child: widget.child,
+          ),
         ),
       ],
     );

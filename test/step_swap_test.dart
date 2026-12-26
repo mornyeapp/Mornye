@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
@@ -279,7 +280,27 @@ void main() {
       });
     }
 
-    for (final stop in ['reduced motion', 'off screen']) {
+    testWidgets('a low budget never keeps outgoing track labels alive', (
+      tester,
+    ) async {
+      final value = await _pump(
+        tester,
+        (n) => MaterialMotionScope(
+          tier: MaterialMotionTier.low,
+          child: _line(n, clip: true),
+        ),
+      );
+      for (final index in [1, 2, 1, 0]) {
+        value.value = index;
+        await tester.pump();
+        expect(find.byType(Text), findsOneWidget);
+        expect(find.text(_words[index]), findsOneWidget);
+        expect(_motion(tester), isNull);
+        expect(tester.binding.transientCallbackCount, 0);
+      }
+    });
+
+    for (final stop in ['reduced motion', 'off screen', 'low budget']) {
       testWidgets('a step interrupted by $stop drops the old line at once', (
         tester,
       ) async {
@@ -295,7 +316,12 @@ void main() {
               ),
               child: TickerMode(
                 enabled: !(stopped && stop == 'off screen'),
-                child: child!,
+                child: MaterialMotionScope(
+                  tier: stopped && stop == 'low budget'
+                      ? MaterialMotionTier.low
+                      : MaterialMotionTier.mid,
+                  child: child!,
+                ),
               ),
             ),
             child: _line(value, clip: true),

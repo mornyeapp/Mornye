@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/music_player_provider.dart'
     show queueAddedByHand;
 import 'package:mornye/theme/app_motion.dart' show MotionPace;
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/repainting_scale_transition.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -49,45 +51,52 @@ class _QueueAddedNudgeState extends State<QueueAddedNudge>
     ),
   ]);
 
-  late final _controller = AnimationController(vsync: this);
+  AnimationController? _controller;
+  Animation<double>? _bump;
+  bool _listening = false;
 
   @override
-  void initState() {
-    super.initState();
-    queueAddedByHand.addListener(_added);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active =
+        TickerMode.valuesOf(context).enabled &&
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+        materialRefreshedLayout(context);
+    if (active == _listening) return;
+    _listening = active;
+    if (active) {
+      final controller = _controller ??= AnimationController(
+        vsync: this,
+        value: 1,
+      );
+      _bump ??= _scale.animate(controller);
+      queueAddedByHand.addListener(_added);
+    } else {
+      queueAddedByHand.removeListener(_added);
+      _controller?.value = 1;
+    }
   }
 
   void _added() {
-    if (!mounted ||
-        !materialRefreshedLayout(context) ||
-        MediaQuery.disableAnimationsOf(context)) {
-      return;
-    }
     final length = MotionPace.duration(QueueAddedNudge.length);
     if (length == Duration.zero) return;
-    _controller
+    _controller!
       ..duration = length
       ..forward(from: 0);
   }
 
   @override
   void dispose() {
-    queueAddedByHand.removeListener(_added);
-    _controller.dispose();
+    if (_listening) queueAddedByHand.removeListener(_added);
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     if (!materialRefreshedLayout(context)) return widget.child;
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) => Transform.scale(
-        scale: _controller.isAnimating
-            ? _scale.transform(_controller.value)
-            : 1,
-        child: child,
-      ),
+    return RepaintingScaleTransition(
+      scale: _bump ?? kAlwaysCompleteAnimation,
       child: widget.child,
     );
   }

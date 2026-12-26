@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -489,6 +490,7 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
     ..addStatusListener(_turned);
   late final _inner = AnimationController.unbounded(vsync: this, value: 0);
   bool _wasInner = false;
+  bool _animate = true;
 
   /// The sheet eases to the next page's height; at other times it takes its
   /// page's height at once, so a finger moves it.
@@ -509,6 +511,18 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
     _last = _pages._shownFrom(widget.first).lastOrNull;
     _pages.addListener(_changed);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animate = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    if (_animate || _last == null) return;
+    if (_turn.isAnimating) _turn.value = 1;
+    if (_height.isAnimating) _height.value = 1;
+    if (_inner.isAnimating) _inner.value = _wasInner ? 1 : 0;
+    _easing = false;
+    _pages._leaving = null;
   }
 
   @override
@@ -551,7 +565,7 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
         was == null ||
         last == null ||
         spec.duration == Duration.zero ||
-        MediaQuery.disableAnimationsOf(context);
+        !_animate;
     setState(() => _easing = !still);
     // What holds the pages comes and goes with its first one.
     if (last == null) {
@@ -656,7 +670,11 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
               child: _Weight(
                 weighs: shown,
                 child: AnimatedBuilder(
-                  animation: _turn,
+                  // Older pages keep their state offstage. Only the two
+                  // trading places need to follow this turn.
+                  animation: shown || leaving
+                      ? _turn
+                      : kAlwaysCompleteAnimation,
                   builder: (context, child) {
                     final t = _turn.value;
                     final moved = Curves.easeOutCubic.transform(t);

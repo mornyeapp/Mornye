@@ -171,10 +171,15 @@ class _WordHighlightedLyricLineState
     }
     _playing = ref.read(playbackPlayingProvider);
     _loading = ref.read(playbackLoadingProvider);
-    final speed = ref.read(playbackStateProvider).value?.speed ?? 1;
+    final playback = ref.read(playbackStateProvider).value;
+    final speed = playback?.speed ?? 1;
     _speed = speed.isFinite && speed > 0 ? speed : 0;
     if (!_useInitialPosition) {
-      _anchorAt(widget.seekPreview.value ?? ref.read(playbackPositionProvider));
+      // On returning to a cached line the previous report may be hundreds
+      // of milliseconds old. PlaybackState advances it to the current time.
+      _anchorAt(
+        widget.seekPreview.value ?? playback?.position ?? Duration.zero,
+      );
     }
     _useInitialPosition = false;
     _positionSubscription = ref.listenManual<Duration>(
@@ -246,7 +251,11 @@ class _WordHighlightedLyricLineState
 
   void _previewChanged() {
     if (!mounted || !_visible) return;
-    _anchorAt(widget.seekPreview.value ?? ref.read(playbackPositionProvider));
+    _anchorAt(
+      widget.seekPreview.value ??
+          ref.read(playbackStateProvider).value?.position ??
+          Duration.zero,
+    );
     _syncAnimationClock();
     setState(() {});
   }
@@ -313,10 +322,15 @@ class _WordHighlightedLyricLineState
     if (_currentPosition() >= _visualEnd) _animationClock.stop();
   }
 
+  // The color sweep follows the playback clock on every tier. Only the
+  // extra paintings of the raised words depend on the motion budget.
+  bool get _canLift =>
+      !MediaQuery.disableAnimationsOf(context) &&
+      (context.isMornye ||
+          MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high));
+
   void _updateVisualEnd() {
-    final decorativeMotion =
-        !MediaQuery.disableAnimationsOf(context) &&
-        !ref.read(lowEndDeviceProvider);
+    final decorativeMotion = _canLift && !ref.read(lowEndDeviceProvider);
     final glow = context.isMornye && ref.read(mornyeLiquidGlassProvider);
     var end = Duration.zero;
     // A hidden pronunciation or translation can have longer timings than
@@ -459,10 +473,7 @@ class _WordHighlightedLyricLineState
       // frame and the glow filters it, so a low-end device skips the rise,
       // and the glow needs a device that draws filtered lyrics (like the
       // blur of the lines around the current one).
-      liftEnabled:
-          lift &&
-          !MediaQuery.disableAnimationsOf(context) &&
-          !ref.watch(lowEndDeviceProvider),
+      liftEnabled: lift && _canLift && !ref.watch(lowEndDeviceProvider),
       glowEnabled: mornye && ref.watch(mornyeLiquidGlassProvider),
       maxLines: widget.maxLines,
     );
@@ -707,6 +718,43 @@ class _SweepingTimedLyricTextState extends State<_SweepingTimedLyricText> {
   }
 }
 
+// Words at the same height usually cover a single span. Keep that span in
+// Dart and build a native path only for wrapping or gaps between words.
+class _WordSweepClip {
+  Rect? _span;
+  Path? _path;
+
+  void addRect(Rect box) {
+    final path = _path;
+    if (path != null) {
+      path.addRect(box);
+      return;
+    }
+    final span = _span;
+    if (span == null) {
+      _span = box;
+    } else if (span.top == box.top &&
+        span.bottom == box.bottom &&
+        span.left <= box.right &&
+        span.right >= box.left) {
+      _span = span.expandToInclude(box);
+    } else {
+      _path = Path()
+        ..addRect(span)
+        ..addRect(box);
+    }
+  }
+
+  void apply(Canvas canvas) {
+    final path = _path;
+    if (path == null) {
+      canvas.clipRect(_span!, doAntiAlias: false);
+    } else {
+      canvas.clipPath(path, doAntiAlias: false);
+    }
+  }
+}
+
 class _TimedLyricSweepPainter extends CustomPainter {
   final List<List<Rect>> segmentBoxes;
   final List<List<TextDirection>> segmentDirections;
@@ -740,8 +788,8 @@ class _TimedLyricSweepPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final pendingPaths = <double, Path>{};
-    final completedPaths = <double, Path>{};
+    final pendingClips = <double, _WordSweepClip>{};
+    final completedClips = <double, _WordSweepClip>{};
     final partialBoxes = <(Rect, double, double, double, bool)>[];
     final glows = <(Path, double, double)>[];
     final position = currentPosition();
@@ -783,10 +831,10 @@ class _TimedLyricSweepPainter extends CustomPainter {
         for (final box in boxes) {
           if (box.width <= 0) continue;
           if (highlightLift > 0) {
-            pendingPaths.putIfAbsent(lift, Path.new).addRect(box);
+            pendingClips.putIfAbsent(lift, _WordSweepClip.new).addRect(box);
           }
           if (value == 1) {
-            completedPaths.putIfAbsent(lift, Path.new).addRect(box);
+            completedClips.putIfAbsent(lift, _WordSweepClip.new).addRect(box);
           }
         }
         continue;
@@ -803,7 +851,7 @@ class _TimedLyricSweepPainter extends CustomPainter {
             boxIndex < directions.length &&
             directions[boxIndex] == TextDirection.rtl;
         if (highlightLift > 0) {
-          pendingPaths.putIfAbsent(lift, Path.new).addRect(box);
+          pendingClips.putIfAbsent(lift, _WordSweepClip.new).addRect(box);
         }
         // Keep the color sweep continuous across wrapping and font fallback,
         // independently of the movement shared by the whole word.
@@ -833,7 +881,7 @@ class _TimedLyricSweepPainter extends CustomPainter {
           );
         }
         if (value > 0 && revealWidth >= box.width) {
-          completedPaths.putIfAbsent(lift, Path.new).addRect(box);
+          completedClips.putIfAbsent(lift, _WordSweepClip.new).addRect(box);
         } else if (value > 0 && revealWidth > -feather) {
           partialBoxes.add((box, revealWidth / box.width, lift, feather, rtl));
         }
@@ -845,7 +893,7 @@ class _TimedLyricSweepPainter extends CustomPainter {
     // Move both colors together, so a raised highlight never leaves a dim
     // duplicate behind. Most words share the resting or completed position.
     if (highlightLift > 0 && hasLift) {
-      for (final entry in pendingPaths.entries) {
+      for (final entry in pendingClips.entries) {
         _paintLiftedText(canvas, pendingPainter, entry.value, entry.key);
       }
     } else {
@@ -873,7 +921,7 @@ class _TimedLyricSweepPainter extends CustomPainter {
       }
     }
 
-    // Add each partial box's solid prefix into completedPaths so saveLayer
+    // Add each partial box's solid prefix into completedClips so saveLayer
     // only allocates an offscreen buffer for the narrow feather strip.
     final featherStrips = <(Rect, Rect, double, bool)>[];
     for (final (box, value, lift, feather, rtl) in partialBoxes) {
@@ -894,7 +942,7 @@ class _TimedLyricSweepPainter extends CustomPainter {
               box.bottom,
             );
       if (solidRect.width > 0) {
-        completedPaths.putIfAbsent(lift, Path.new).addRect(solidRect);
+        completedClips.putIfAbsent(lift, _WordSweepClip.new).addRect(solidRect);
       }
       final shaderRect = rtl
           ? Rect.fromLTRB(boundary - feather, box.top, boundary, box.bottom)
@@ -920,7 +968,7 @@ class _TimedLyricSweepPainter extends CustomPainter {
       }
     }
 
-    for (final entry in completedPaths.entries) {
+    for (final entry in completedClips.entries) {
       _paintLiftedText(canvas, highlightedPainter, entry.value, entry.key);
     }
 
@@ -946,12 +994,12 @@ class _TimedLyricSweepPainter extends CustomPainter {
   void _paintLiftedText(
     Canvas canvas,
     TextPainter painter,
-    Path clip,
+    _WordSweepClip clip,
     double lift,
   ) {
     canvas.save();
     canvas.translate(0, -lift);
-    canvas.clipPath(clip, doAntiAlias: false);
+    clip.apply(canvas);
     painter.paint(canvas, Offset.zero);
     canvas.restore();
   }

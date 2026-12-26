@@ -4,12 +4,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/convert_size_bars.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/mini_player_handoff.dart';
+import 'package:mornye/widgets/song_menu/lifted_cover.dart';
+import 'package:mornye/widgets/song_menu/menu_buttons.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -23,21 +27,40 @@ final _loved = NotifierProvider<_Loved, bool>(_Loved.new);
 
 void main() {
   late List<String> ran;
+  late int reads;
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(
+    WidgetTester tester, {
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
+    bool withCover = false,
+    bool settle = true,
+    ContextMenuAction Function(WidgetRef)? liveNext,
+  }) async {
     ran = [];
+    reads = 0;
     tester.view
       ..physicalSize = const Size(411, 890)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    ContextMenuAction love(WidgetRef ref) => ContextMenuAction(
-      icon: Icons.favorite_border,
-      label: 'Add to Loved',
-      kind: MenuKind.love,
-      stays: true,
-      checked: ref.watch(_loved),
-      onSelected: () => ref.read(_loved.notifier).turn(),
-    );
+    final row = GlobalKey();
+    final cover = withCover
+        ? await tester.runAsync(
+            () => createTestImage(width: 48, height: 48, cache: false),
+          )
+        : null;
+    if (cover != null) addTearDown(cover.dispose);
+    ContextMenuAction love(WidgetRef ref) {
+      reads++;
+      return ContextMenuAction(
+        icon: Icons.favorite_border,
+        label: 'Add to Loved',
+        kind: MenuKind.love,
+        stays: true,
+        checked: ref.watch(_loved),
+        onSelected: () => ref.read(_loved.notifier).turn(),
+      );
+    }
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
@@ -45,12 +68,14 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.dark(),
+          builder: (_, child) => MaterialMotionScope(tier: tier, child: child!),
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () => showContextMenu(
                   context,
                   position: Offset.zero,
+                  coverFrom: row.currentContext,
                   subject: const MenuSubject(
                     title: 'Harbor Lights',
                     subtitle: 'Mara Lindqvist',
@@ -61,6 +86,7 @@ void main() {
                         icon: Icons.playlist_play,
                         label: 'Play next',
                         kind: MenuKind.playNext,
+                        live: liveNext,
                         onSelected: () => ran.add('next'),
                       ),
                       ContextMenuAction(
@@ -129,7 +155,13 @@ void main() {
                     ],
                   ],
                 ),
-                child: const Text('More'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (cover != null) RawImage(key: row, image: cover),
+                    const Text('More'),
+                  ],
+                ),
               ),
             ),
           ),
@@ -137,17 +169,288 @@ void main() {
       ),
     );
     await tester.tap(find.text('More'));
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   testWidgets('love answers in place and the menu stays', (tester) async {
     await open(tester);
     expect(find.text('Love'), findsOneWidget);
+    final before = reads;
     await tester.tap(find.byKey(const ValueKey('song-menu-love')));
     await tester.pumpAndSettle();
     expect(find.text('Loved'), findsOneWidget);
+    expect(reads - before, 1);
     expect(find.text('Harbor Lights'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a queue check stays put until its one answer', (tester) async {
+    await open(tester);
+    final button = find.byKey(const ValueKey('song-menu-playNext'));
+    final mark = find.descendant(
+      of: button,
+      matching: find.byType(MenuPopIcon),
+    );
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final check = tester.widget<MenuPopIcon>(mark);
+    expect(check.icon, Icons.check_rounded);
+    await tester.tap(button);
+    var replaced = 0;
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (!identical(tester.widget<MenuPopIcon>(mark), check)) replaced++;
+    }
+    expect(ran, isEmpty);
+    await tester.pumpAndSettle();
+    expect(ran, ['next']);
+    expect(replaced, 0);
+  });
+
+  testWidgets('a replaced queue button cancels its pending answer', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      liveNext: (ref) => ref.watch(_loved)
+          ? ContextMenuAction(
+              icon: Icons.queue_music,
+              label: 'Add to queue',
+              kind: MenuKind.addToQueue,
+              onSelected: () => ran.add('queue'),
+            )
+          : ContextMenuAction(
+              icon: Icons.playlist_play,
+              label: 'Play next',
+              kind: MenuKind.playNext,
+              onSelected: () => ran.add('next'),
+            ),
+    );
+    final next = find.byKey(const ValueKey('song-menu-playNext'));
+    final container = ProviderScope.containerOf(
+      tester.element(next),
+      listen: false,
+    );
+    await tester.tap(next);
+    await tester.pump(const Duration(milliseconds: 30));
+    container.read(_loved.notifier).turn();
+    await tester.pump();
+    expect(next, findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(ran, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('song-menu-addToQueue')));
+    await tester.pumpAndSettle();
+    expect(ran, ['queue']);
+  });
+
+  testWidgets('a live answer changes once while the tools are open', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('song-menu-tools')));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Convert')),
+      listen: false,
+    );
+    final before = reads;
+    container.read(_loved.notifier).turn();
+    await tester.pump();
+    expect(reads - before, 1);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Loved'), findsOneWidget);
+  });
+
+  testWidgets('reducing motion keeps the answer to a pending queue check', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('song-menu-playNext')));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(ran, isEmpty);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pump();
+    await tester.pump();
+    expect(ran, ['next']);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(ran, ['next']);
+  });
+
+  testWidgets('back before the queue check leaves the page in place', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('song-menu-playNext')));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(ran, isEmpty);
+    expect(find.text('More'), findsOneWidget);
+  });
+
+  testWidgets('an inner question cancels a pending queue check', (
+    tester,
+  ) async {
+    await open(tester);
+    final button = find.byKey(const ValueKey('song-menu-playNext'));
+    await tester.tap(button);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.tap(find.text('Delete file'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(ran, isEmpty);
+    expect(find.text('Delete this song?'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(ran, ['delete: false']);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(ran, ['delete: false', 'next']);
+  });
+
+  testWidgets('a dialog over the opening menu leaves its cover in place', (
+    tester,
+  ) async {
+    await open(tester, withCover: true, settle: false);
+    final dialog = showDialog<void>(
+      context: tester.element(find.text('More')),
+      builder: (_) => const AlertDialog(title: Text('Paused')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Paused'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await dialog;
+    final cover = tester.widget<CoverFlight>(find.byType(CoverFlight));
+    expect(cover.flight.value, 1);
+    expect(find.text('Harbor Lights'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(RawImage, skipOffstage: false), findsOneWidget);
+  });
+
+  for (final tier in [MaterialMotionTier.mid, MaterialMotionTier.high]) {
+    testWidgets('queuing uses the right cover motion on ${tier.name}', (
+      tester,
+    ) async {
+      const target = Rect.fromLTWH(34, 800, 44, 44);
+      final owner = Object();
+      MiniPlayerHandoff.attachSlot(owner, (bounds: () => target, radius: 8));
+      addTearDown(() => MiniPlayerHandoff.detachSlot(owner));
+      await open(tester, tier: tier, withCover: true);
+      await tester.tap(find.byKey(const ValueKey('song-menu-playNext')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 280));
+      await tester.pump();
+      expect(ran, ['next']);
+      final hop = find.byKey(const ValueKey('song-menu-hop'));
+      if (tier == MaterialMotionTier.high) {
+        final painter = tester.widget<CustomPaint>(hop).painter!;
+        Rect drawn() {
+          final canvas = TestRecordingCanvas();
+          painter.paint(canvas, tester.getSize(hop));
+          final frame = canvas.invocations.singleWhere(
+            (call) => call.invocation.memberName == #drawImageRect,
+          );
+          return frame.invocation.positionalArguments[2] as Rect;
+        }
+
+        final start = drawn();
+        expect(start.width, 84);
+        await tester.pump(const Duration(milliseconds: 260));
+        expect(tester.widget<CustomPaint>(hop).painter, same(painter));
+        expect(drawn().width, inExclusiveRange(target.width, start.width));
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        await tester.pump();
+        await tester.pump();
+      }
+      expect(hop, findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.byType(RawImage, skipOffstage: false), findsOneWidget);
+    });
+  }
+
+  testWidgets('a download fills from the start without moving its box', (
+    tester,
+  ) async {
+    Future<void> fill(double to) => tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Center(
+            child: SizedBox(
+              width: 120,
+              height: 44,
+              child: MenuFill(progress: to, color: Colors.blue),
+            ),
+          ),
+        ),
+      ),
+    );
+    await fill(.25);
+    final box = tester.getRect(find.byType(MenuFill));
+    final paint = find.descendant(
+      of: find.byType(MenuFill),
+      matching: find.byType(ColoredBox),
+    );
+    expect(tester.getSize(paint), box.size);
+    expect(tester.getRect(paint).right, box.right);
+    expect(tester.getRect(paint).width, 30);
+    await fill(.75);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(paint), box.size);
+    expect(tester.getRect(paint).right, box.right);
+    expect(tester.getRect(paint).width, 90);
+  });
+
+  testWidgets('a low tier turns pages and queues without waiting', (
+    tester,
+  ) async {
+    await open(tester, tier: MaterialMotionTier.low);
+    await tester.tap(find.byKey(const ValueKey('song-menu-tools')));
+    await tester.pump();
+    expect(find.text('Edit details'), findsOneWidget);
+    expect(find.text('Love'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('Love'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('song-menu-playNext')));
+    await tester.pump();
+    expect(ran, ['next']);
+    await tester.pumpAndSettle();
+    expect(ran, ['next']);
+  });
+
+  testWidgets('reducing motion during a turn leaves one page and its cover', (
+    tester,
+  ) async {
+    await open(tester, withCover: true);
+    final cover = find.byType(CoverFlight);
+    await tester.tap(find.byKey(const ValueKey('song-menu-tools')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getRect(cover).width, inExclusiveRange(48, 84));
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pump();
+    expect(find.text('Love'), findsNothing);
+    expect(find.text('Edit details'), findsOneWidget);
+    expect(tester.getRect(cover).width, closeTo(48, .1));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('Love'), findsOneWidget);
+    expect(find.text('Edit details'), findsNothing);
+    expect(tester.getRect(cover).width, closeTo(84, .1));
   });
 
   testWidgets('Convert is a page of the same sheet, with a way back', (

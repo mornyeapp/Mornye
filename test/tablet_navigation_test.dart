@@ -10,6 +10,7 @@ import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart'
     show desktopSidebarLink;
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
@@ -303,6 +304,59 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('the side bar stops opening immediately on reduced motion', (
+    tester,
+  ) async {
+    final bar = ProviderScope(
+      overrides: [tabletBarPlaylistsProvider.overrideWithValue(const [])],
+      child: MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TabletNavigationBar(
+            destinations: [
+              for (final label in ['A', 'B', 'C', 'D'])
+                NavigationDestination(
+                  icon: const Icon(Icons.circle),
+                  label: label,
+                ),
+            ],
+            opens: true,
+            selectedIndex: 0,
+            onDestinationSelected: (_) {},
+            openPlaylistId: null,
+            onOpenPlaylist: (_) {},
+          ),
+        ),
+      ),
+    );
+    double progress() {
+      final clip = tester.widget<ClipRRect>(
+        find.descendant(of: _bar, matching: find.byType(ClipRRect)).first,
+      );
+      return (clip.clipper! as NavigationBarOpening).opening.value;
+    }
+
+    await tester.pumpWidget(bar);
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(progress(), inExclusiveRange(0, 1));
+    final dispatcher = tester.platformDispatcher;
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    await tester.pump();
+    expect(progress(), 1);
+    dispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pumpWidget(
+      MaterialMotionScope(tier: MaterialMotionTier.low, child: bar),
+    );
+    expect(progress(), 1);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a low window keeps the places and drops covers', (tester) async {

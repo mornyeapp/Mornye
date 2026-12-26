@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/playlist_pocket/playlist_pocket.dart';
 import 'package:mornye/widgets/playlist_pocket/pocket_motion.dart';
 
@@ -30,17 +31,17 @@ class PocketHand extends StatelessWidget {
   final Listenable gives;
 
   static const double size = 48;
-  static const _most = 5;
+  static const most = 5;
 
   static double widthOf(int songs) =>
-      size * (1 + _step * (math.min(songs, _most) - 1));
+      size * (1 + _step * (math.min(songs, most) - 1));
 
   static const _step = .155;
 
   /// Where the cover at [index] of [count] is while the hand is at [hand],
   /// and how far it is turned, in degrees.
   static (Rect, double) place(Rect hand, int index, int count) {
-    final shown = math.min(count, _most);
+    final shown = math.min(count, most);
     final off = math.min(index, shown - 1) - (shown - 1) / 2;
     final side = hand.height;
     return (
@@ -58,7 +59,7 @@ class PocketHand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final count = math.min(songs.length, _most);
+    final count = math.min(songs.length, most);
     final hand = Rect.fromLTWH(0, 0, widthOf(count), size);
     return ExcludeSemantics(
       child: HandGive(
@@ -127,6 +128,15 @@ class _HandGiveState extends State<HandGive>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_give.isAnimating &&
+        !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _give.value = 1;
+    }
+  }
+
+  @override
   void didUpdateWidget(HandGive oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.gives, widget.gives)) return;
@@ -142,7 +152,7 @@ class _HandGiveState extends State<HandGive>
   }
 
   void _run() {
-    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid)) return;
     _give.value = .9;
     _give.animateWith(
       SpringSimulation(
@@ -219,6 +229,29 @@ class PocketFlightsState extends State<PocketFlights>
   final _flights = <_Flight>[];
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
+  bool _enabled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _enabled =
+        MaterialMotionScope.allows(context, MaterialMotionTier.high) &&
+        TickerMode.valuesOf(context).enabled;
+    if (_enabled || _flights.isEmpty) return;
+    // Landing also updates the count and releases the pocket for the next
+    // tap. Finish even if the overlay has lost its ticker in mid-flight.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _enabled || _flights.isEmpty) return;
+      _ticker.stop();
+      _above.hide();
+      final pending = _flights.toList();
+      _flights.clear();
+      for (final flight in pending) {
+        flight.motion?.land(flight.song);
+        flight.onLanded();
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -257,10 +290,8 @@ class PocketFlightsState extends State<PocketFlights>
     double wait,
     VoidCallback onLanded,
   ) {
-    final target = to();
-    if (from == null ||
-        target == null ||
-        MediaQuery.disableAnimationsOf(context)) {
+    final target = _enabled && from != null ? to() : null;
+    if (from == null || target == null) {
       motion?.land(song);
       onLanded();
       return;

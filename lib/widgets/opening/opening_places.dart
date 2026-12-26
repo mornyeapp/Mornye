@@ -158,6 +158,7 @@ class OpeningCover {
           0);
 
   void visit(Element element) {
+    if (found.length + waiting >= most) return;
     final widget = element.widget;
     if (widget is Offstage && widget.offstage) return;
     if (widget is! FoldCover && widget is! KickedCover) {
@@ -176,8 +177,7 @@ class OpeningCover {
       return;
     }
     if (part != null && ++large > stage) return;
-    if (found.length + waiting >= most) return;
-    final pictures = <RenderImage>[];
+    RenderImage? largest;
     var corner = 14.0;
     void look(Element inner) {
       final inside = inner.widget;
@@ -185,19 +185,23 @@ class OpeningCover {
         corner = (inside.borderRadius as BorderRadius).topLeft.x;
       }
       final render = inner is RenderObjectElement ? inner.renderObject : null;
-      if (render is RenderImage) pictures.add(render);
+      if (render is RenderImage &&
+          render.hasSize &&
+          (largest == null || render.size.width > largest!.size.width)) {
+        largest = render;
+      }
       inner.visitChildren(look);
     }
 
     element.visitChildren(look);
-    pictures.sort((a, b) => b.size.width.compareTo(a.size.width));
-    if (pictures.isEmpty || pictures.first.image == null) {
+    final picture = largest;
+    if (picture == null || picture.image == null) {
       waiting++;
       return;
     }
     found.add(
       OpeningCover._(
-        pictures.first,
+        picture,
         marker,
         part == null
             ? null

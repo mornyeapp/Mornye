@@ -97,7 +97,7 @@ class ExtensionsStep extends OnboardingStep {
 
   @override
   void update() {
-    if (!_touched) {
+    if (!_touched && !stage.isRead) {
       final count = stage.still
           ? 4
           : ((time - .95) / .62).floor().clamp(0, _pieces.length);

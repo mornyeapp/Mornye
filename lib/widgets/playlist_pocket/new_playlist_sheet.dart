@@ -13,6 +13,7 @@ import 'package:mornye/providers/smart_playlist_provider.dart';
 import 'package:mornye/services/playlist_sources.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -89,13 +90,21 @@ class _NewPlaylistSheetState extends ConsumerState<NewPlaylistSheet> {
   /// Puts the covers of [songs] into the pocket in place of those in it.
   void _show(List<Track> songs) {
     _motion.follow(_covers(songs));
-    if (MediaQuery.disableAnimationsOf(context)) return _motion.settle();
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _motion.open.target = 0;
+      return _motion.settle();
+    }
     _motion.open.target = songs.isEmpty ? 0 : .9;
     _motion.wake();
     // The covers stay in sight while the playlist is being named.
     if (songs.isNotEmpty) {
+      final choice = _choice;
       _after(520, () {
-        _motion.open.target = _covers(songs).isEmpty ? 0 : .5;
+        if (choice != _choice ||
+            !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+          return;
+        }
+        _motion.open.target = .5;
         _motion.wake();
       });
     }
@@ -104,11 +113,13 @@ class _NewPlaylistSheetState extends ConsumerState<NewPlaylistSheet> {
   /// Songs of different albums, as a playlist of them would look.
   static List<Track> _covers(List<Track> songs) {
     final seen = <String>{};
-    final chosen = [
-      for (final song in songs)
-        if (song.coverUrl != null && seen.add(song.albumName.toLowerCase()))
-          song,
-    ].take(PocketMotion.covers).toList();
+    final chosen = songs
+        .where(
+          (song) =>
+              song.coverUrl != null && seen.add(song.albumName.toLowerCase()),
+        )
+        .take(PocketMotion.covers)
+        .toList();
     return chosen.isEmpty ? songs.take(PocketMotion.covers).toList() : chosen;
   }
 
@@ -257,7 +268,7 @@ class _NewPlaylistSheetState extends ConsumerState<NewPlaylistSheet> {
   Future<void> _create(String name) async {
     if (_creating) return;
     final l10n = context.l10n;
-    final still = MediaQuery.disableAnimationsOf(context);
+    final still = !MaterialMotionScope.allows(context, MaterialMotionTier.mid);
     setState(() {
       _creating = true;
       _notice = null;

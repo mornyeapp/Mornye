@@ -3,6 +3,7 @@ import 'package:mornye/screens/music_recognition_screen.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Whether Identify Song is the moving page: the Material style on phones
@@ -12,38 +13,21 @@ bool recognitionMoves(BuildContext context) =>
 
 /// The way in that starts at a microphone button. The page draws it itself,
 /// from [animation], so that its shape can leave the button.
-class RecognitionRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
-  RecognitionRoute({
-    required this.origin,
-    required this.still,
-    required this.builder,
-  });
+class RecognitionRoute<T> extends MaterialMotionRoute<T> {
+  RecognitionRoute({required this.origin, required this.builder});
 
   /// The button on the screen.
   final Rect origin;
 
-  /// Reduced motion.
-  final bool still;
   final WidgetBuilder builder;
 
   @override
-  Color? get barrierColor => null;
+  Duration get openingTime =>
+      MotionPace.duration(const Duration(milliseconds: 1020));
 
   @override
-  String? get barrierLabel => null;
-
-  @override
-  bool get maintainState => true;
-
-  @override
-  Duration get transitionDuration => still
-      ? Duration.zero
-      : MotionPace.duration(const Duration(milliseconds: 1020));
-
-  @override
-  Duration get reverseTransitionDuration => still
-      ? Duration.zero
-      : MotionPace.duration(const Duration(milliseconds: 760));
+  Duration get closingTime =>
+      MotionPace.duration(const Duration(milliseconds: 760));
 
   @override
   Widget buildPage(
@@ -77,11 +61,7 @@ Future<String?> openMusicRecognition(
       : null;
   final screen = Offset.zero & MediaQuery.sizeOf(context);
   final route = _open = origin != null && screen.contains(origin.center)
-      ? RecognitionRoute<String>(
-          origin: origin,
-          still: MediaQuery.disableAnimationsOf(context),
-          builder: page,
-        )
+      ? RecognitionRoute<String>(origin: origin, builder: page)
       : SteadyPageRoute<String>(builder: page);
   // The moving page covers the navigation bar and the mini player.
   return Navigator.of(context, rootNavigator: moves).push(route);

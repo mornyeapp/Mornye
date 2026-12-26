@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/rendering.dart' show debugOnProfilePaint;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,12 +16,14 @@ import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/floating_chrome_row.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/page_ground.dart';
+import 'package:mornye/widgets/progress_wave.dart';
 import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/row_player_face.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -132,6 +135,7 @@ Future<_Phone> _open(
   WidgetTester tester, {
   int? playing = 2,
   bool reduceMotion = false,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   double textScale = 1,
   TextDirection direction = TextDirection.ltr,
   Size size = const Size(412, 892),
@@ -197,9 +201,12 @@ Future<_Phone> _open(
             disableAnimations: reduceMotion,
             textScaler: TextScaler.linear(textScale),
           ),
-          child: Directionality(
-            textDirection: direction,
-            child: AppScaffoldMessenger(child: child!),
+          child: MaterialMotionScope(
+            tier: tier,
+            child: Directionality(
+              textDirection: direction,
+              child: AppScaffoldMessenger(child: child!),
+            ),
           ),
         ),
         home: Scaffold(
@@ -265,6 +272,55 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
   });
 
+  for (final tier in MaterialMotionTier.values) {
+    testWidgets('the player row runs only visible phases on ${tier.name}', (
+      tester,
+    ) async {
+      final phone = await _open(tester, tier: tier);
+      expect(
+        PlayingPhase.turn.isRunning,
+        tier.atLeast(MaterialMotionTier.high),
+      );
+      expect(PlayingPhase.wave.isRunning, tier.atLeast(MaterialMotionTier.mid));
+      final dockLine = find.byKey(const ValueKey('mini-player-progress-line'));
+      expect(
+        TickerMode.getValuesNotifier(tester.element(dockLine)).value.enabled,
+        isFalse,
+      );
+      await phone.close();
+      expect(PlayingPhase.turn.isRunning, isFalse);
+      expect(PlayingPhase.wave.isRunning, isFalse);
+    });
+  }
+
+  testWidgets('a turning cover and wave leave the player row at rest', (
+    tester,
+  ) async {
+    final phone = await _open(tester);
+    final face = find.byType(RowPlayerFace);
+    final row = tester.renderObject(face);
+    final cover = tester.renderObject(
+      find.descendant(of: face, matching: find.byType(ClipPath)).first,
+    );
+    var rowPaints = 0;
+    var coverPaints = 0;
+    final previous = debugOnProfilePaint;
+    debugOnProfilePaint = (object) {
+      if (identical(object, row)) rowPaints++;
+      if (identical(object, cover)) coverPaints++;
+    };
+    try {
+      for (var tick = 0; tick < 10; tick++) {
+        await tester.pump(const Duration(milliseconds: 34));
+      }
+      expect(coverPaints, 10);
+      expect(rowPaints, 0);
+    } finally {
+      debugOnProfilePaint = previous;
+      await phone.close();
+    }
+  });
+
   testWidgets('the row of the song that plays is its player, and the floating '
       'card and its room are away', (tester) async {
     final phone = await _open(tester);
@@ -328,6 +384,34 @@ void main() {
     expect(undone, 1);
     await phone.close();
   });
+
+  for (final rebuilt in [false, true]) {
+    testWidgets('a held wave cannot seek the next song (rebuilt: $rebuilt)', (
+      tester,
+    ) async {
+      final phone = await _open(tester);
+      final face = tester.getRect(find.byType(RowPlayerFace));
+      final drag = await tester.startGesture(
+        Offset(face.left + 110, face.bottom - 24),
+      );
+      await drag.moveBy(const Offset(90, 0));
+      await tester.pump();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LocalAlbumScreen)),
+      );
+      phone.play(3);
+      container.read(currentMediaItemProvider);
+      await tester.idle();
+      expect(container.read(currentMediaItemProvider).value?.title, 'S3');
+      if (rebuilt) {
+        await tester.pump();
+        await drag.moveBy(const Offset(20, 0));
+      }
+      await drag.up();
+      expect(phone.player.seeks, isEmpty);
+      await phone.close();
+    });
+  }
 
   testWidgets('a sideways drag on the wave seeks', (tester) async {
     final phone = await _open(tester);

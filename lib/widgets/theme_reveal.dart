@@ -3,7 +3,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart'
+    show placePath;
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 
 /// Lets a new theme grow out of the button that chose it: the page as it was
 /// stays on top, and a soft shape opens in it over the new one.
@@ -28,24 +32,46 @@ class ThemeReveal extends StatefulWidget {
 }
 
 class _ThemeRevealState extends State<ThemeReveal>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _page = GlobalKey();
   late final _opening = AnimationController(vsync: this);
   ui.Image? _before;
   Offset _at = Offset.zero;
+  late MaterialMotionTier _tier;
+  bool _enabled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tier = MaterialMotionScope.of(context);
+    _enabled =
+        _tier.atLeast(MaterialMotionTier.mid) &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled;
+    if (!_enabled) _release();
+  }
 
   void _start(Offset at) {
-    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (!_enabled || !RasterSnapshots.ready) return;
     final page = _page.currentContext?.findRenderObject();
-    if (page is! RenderRepaintBoundary || !page.hasSize) return;
+    if (page is! RenderRepaintBoundary || !page.hasSize || page.size.isEmpty) {
+      return;
+    }
     final ui.Image image;
     try {
       image = page.toImageSync(
-        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+        pixelRatio: _tier.snapshotRatio(
+          page.size,
+          View.of(context).devicePixelRatio,
+        ),
       );
     } on Object {
       // Without a picture of the page the theme changes as it does elsewhere.
       return;
+    }
+    if (_before == null) {
+      WidgetsBinding.instance.addObserver(this);
+      RasterSnapshots.readiness.addListener(_checkSurface);
     }
     _before?.dispose();
     setState(() {
@@ -56,23 +82,45 @@ class _ThemeRevealState extends State<ThemeReveal>
     _opening.duration = MotionPace.duration(ThemeReveal.duration);
     _opening.forward(from: 0).whenCompleteOrCancel(() {
       if (!mounted || _before != image) return;
-      _end();
+      setState(_release);
     });
   }
 
-  void _end() {
+  void _checkSurface() {
+    if (!RasterSnapshots.ready) _interrupt();
+  }
+
+  @override
+  void didHaveMemoryPressure() => _interrupt();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _interrupt();
+    }
+  }
+
+  void _interrupt() {
+    if (mounted && _before != null) setState(_release);
+  }
+
+  void _release() {
+    final image = _before;
+    if (image == null) return;
+    WidgetsBinding.instance.removeObserver(this);
+    RasterSnapshots.readiness.removeListener(_checkSurface);
+    _before = null;
+    _opening.stop();
+    image.dispose();
     ThemeReveal.isRunning.value = false;
-    setState(() {
-      _before?.dispose();
-      _before = null;
-    });
   }
 
   @override
   void dispose() {
-    if (_before != null) ThemeReveal.isRunning.value = false;
+    _release();
     _opening.dispose();
-    _before?.dispose();
     super.dispose();
   }
 
@@ -103,45 +151,49 @@ class _RevealPainter extends CustomPainter {
   static const int _waves = 9;
   static const double _depth = .08;
 
-  Path _shape(double radius, double turn) {
+  // Only the position, scale and rotation change. Keep the outline instead
+  // of rebuilding all the trigonometric samples every display frame.
+  static final _shape = () {
     final path = Path();
     const steps = _waves * 16;
     for (var step = 0; step <= steps; step++) {
       final angle = step / steps * math.pi * 2;
-      final reach = radius * (1 - _depth * (1 - math.cos(angle * _waves)) / 2);
-      final point =
-          at + Offset(math.cos(angle + turn), math.sin(angle + turn)) * reach;
+      final reach = 1 - _depth * (1 - math.cos(angle * _waves)) / 2;
+      final point = Offset(math.cos(angle), math.sin(angle)) * reach;
       step == 0
           ? path.moveTo(point.dx, point.dy)
           : path.lineTo(point.dx, point.dy);
     }
     return path..close();
-  }
+  }();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final far = [
-      Offset.zero,
-      size.topRight(Offset.zero),
-      size.bottomLeft(Offset.zero),
-      size.bottomRight(Offset.zero),
-    ].map((corner) => (corner - at).distance).reduce(math.max);
+    final far = Offset(
+      math.max(at.dx.abs(), (size.width - at.dx).abs()),
+      math.max(at.dy.abs(), (size.height - at.dy).abs()),
+    ).distance;
     final along = Curves.easeInOutCubic.transform(opening.value);
-    final shape = _shape(far * along / (1 - _depth) * 1.02, along * .8);
+    final radius = far * along / (1 - _depth) * 1.02;
+    // The image is confined to the page, so the even-odd fill cuts the
+    // same opening without a path boolean operation at every tick.
+    final mask = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size);
+    if (radius > 0) {
+      mask.addPath(
+        placePath(_shape, at.dx, at.dy, radius, along * .8),
+        Offset.zero,
+      );
+    }
     canvas
       ..save()
-      ..clipPath(
-        Path.combine(
-          PathOperation.difference,
-          Path()..addRect(Offset.zero & size),
-          shape,
-        ),
-      )
+      ..clipPath(mask)
       ..drawImageRect(
         before,
         Offset.zero & Size(before.width.toDouble(), before.height.toDouble()),
         Offset.zero & size,
-        Paint()..filterQuality = FilterQuality.none,
+        Paint()..filterQuality = FilterQuality.low,
       )
       ..restore();
   }

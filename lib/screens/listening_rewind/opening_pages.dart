@@ -134,14 +134,18 @@ class IntroPage extends RewindPage with RewindHeading {
         empty: empty,
       );
     }
-    words.layout(_wordsWidth);
     final shown = closing ? (opened * 2.6 - 1.6).clamp(0.0, 1.0) : 1.0;
     if (shown <= 0) return;
+    final at = wordsAt;
     final canvas = brush.canvas;
     if (shown < 1) {
-      canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, shown));
+      final size = Size(_wordsWidth, words.layout(_wordsWidth));
+      canvas.saveLayer(
+        (at & size).inflate(64),
+        Paint()..color = Color.fromRGBO(0, 0, 0, shown),
+      );
     }
-    words.paint(canvas, wordsAt, t);
+    words.paint(canvas, at, t);
     if (shown < 1) canvas.restore();
   }
 }
@@ -253,6 +257,7 @@ class MinutesPage extends RewindPage with RewindHeading {
 
   late final int _minutes = rewind.minutes;
   late final int _hours = (_minutes / 60).round();
+  late final _whole = tale.number(_minutes);
 
   @override
   Color get color => const Color(0xFFFFCB2F);
@@ -261,27 +266,27 @@ class MinutesPage extends RewindPage with RewindHeading {
   @override
   List<Color> get edges => const [Color(0xFF50CDDD), Color(0xFFFF6A3D)];
 
-  String get _unit => l10n.listeningRewindMinutesUnit(_minutes);
+  late final _unit = l10n.listeningRewindMinutesUnit(_minutes);
 
   /// Days read best once there are a few of them.
-  String? get _length => _hours >= 60
+  late final _length = _hours >= 60
       ? l10n.listeningRewindFullDays((_hours / 24).round())
       : _hours >= 1
       ? l10n.listeningRewindHours(_hours)
       : null;
 
-  String? get _change {
+  late final String? _change = () {
     final change = rewind.changePercent;
     if (change == null) return null;
     if (change.abs() < 5) return l10n.listeningRewindSame;
     return change > 0
         ? l10n.listeningRewindMore(change)
         : l10n.listeningRewindLess(-change);
-  }
+  }();
 
   @override
   String get spoken => [
-    '${l10n.listeningRewindMinutesTitle} ${tale.number(_minutes)} $_unit',
+    '${l10n.listeningRewindMinutesTitle} $_whole $_unit',
     ?_length,
     ?_change,
   ].join('. ');
@@ -323,12 +328,10 @@ class MinutesPage extends RewindPage with RewindHeading {
     final swell = stage.still
         ? 7.0
         : 7 + 13 * math.exp(-math.max(0, t - 1.4) * .9);
-    final whole = tale.number(_minutes);
-    final counted = tale.number(
-      (_minutes * (stage.still ? 1 : easeOut(t / 2.8))).round(),
-    );
+    final value = (_minutes * (stage.still ? 1 : easeOut(t / 2.8))).round();
+    final counted = value == _minutes ? _whole : tale.number(value);
     final size = stage.fit(
-      whole,
+      _whole,
       size: math.min(260, height * .36),
       least: 48,
       width: math.min(width, 900) - 44,
@@ -345,7 +348,7 @@ class MinutesPage extends RewindPage with RewindHeading {
       tracking: -.05,
       anchor: .5,
       onBaseline: true,
-      counts: true,
+      counts: value != _minutes,
     );
     paintWords(brush, t);
     count(ink);
@@ -370,13 +373,14 @@ class MinutesPage extends RewindPage with RewindHeading {
         maxLines: 2,
         align: TextAlign.center,
       );
+      final at = Offset((width - painter.width) / 2, y);
       if (opacity < .99) {
         canvas.saveLayer(
-          null,
+          (at & painter.size).inflate(size),
           Paint()..color = Color.fromRGBO(0, 0, 0, opacity),
         );
       }
-      painter.paint(canvas, Offset((width - painter.width) / 2, y));
+      painter.paint(canvas, at);
       if (opacity < .99) canvas.restore();
       y += painter.height;
     }

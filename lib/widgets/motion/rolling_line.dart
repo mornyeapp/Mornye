@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 /// One line of text whose next words roll in from below as the old ones
 /// leave above, or the other way with [back].
@@ -25,6 +26,23 @@ class RollingLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final motion = AppMotion.effects(context, _still);
+    final label = Text(
+      text,
+      key: ValueKey(text),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    if (motion.duration == Duration.zero ||
+        MaterialMotionScope.of(context) == MaterialMotionTier.low ||
+        !TickerMode.valuesOf(context).enabled) {
+      return Align(
+        alignment: alignment,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: label,
+      );
+    }
     final from = back ? -0.8 : 0.8;
     return ClipRect(
       child: AnimatedSwitcher(
@@ -46,13 +64,7 @@ class RollingLine extends StatelessWidget {
             ),
           );
         },
-        child: Text(
-          text,
-          key: ValueKey(text),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: style,
-        ),
+        child: label,
       ),
     );
   }

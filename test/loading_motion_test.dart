@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -10,8 +11,11 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 
+// Keep theme transitions out of the pending frame counts.
+final _theme = AppTheme.light();
+
 Widget _app(Widget child, {bool reduced = false}) => MaterialApp(
-  theme: AppTheme.light(),
+  theme: _theme,
   home: Builder(
     builder: (context) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
@@ -60,6 +64,106 @@ void main() {
   tearDown(DecorativePhase.debugResetClock);
 
   group('LoadedSliverFadeIn', () {
+    for (final low in [true, false]) {
+      final mode = low ? 'a small device' : 'a parked tab';
+      testWidgets('$mode paints the new rows without the old sliver', (
+        tester,
+      ) async {
+        Widget page(bool loading) => MaterialMotionScope(
+          tier: low ? MaterialMotionTier.low : MaterialMotionTier.high,
+          child: TickerMode(
+            enabled: low,
+            child: _page(loading: loading),
+          ),
+        );
+        await tester.pumpWidget(page(true));
+        await tester.pumpWidget(page(false));
+        expect(find.text('skeleton'), findsNothing);
+        expect(_sliverOpacity(tester), 1);
+        expect(tester.binding.transientCallbackCount, 0);
+      });
+
+      testWidgets('$mode drops whole-page placeholders immediately', (
+        tester,
+      ) async {
+        Widget page(String key) => _app(
+          MaterialMotionScope(
+            tier: low ? MaterialMotionTier.low : MaterialMotionTier.high,
+            child: TickerMode(
+              enabled: low,
+              child: SkeletonCrossfade(child: Text(key, key: ValueKey(key))),
+            ),
+          ),
+        );
+        await tester.pumpWidget(page('loading'));
+        await tester.pumpWidget(page('failed'));
+        await tester.pumpWidget(page('retry'));
+        await tester.pumpWidget(page('ready'));
+        expect(find.text('loading'), findsNothing);
+        expect(find.text('failed'), findsNothing);
+        expect(find.text('retry'), findsNothing);
+        expect(find.text('ready'), findsOneWidget);
+        expect(tester.binding.transientCallbackCount, 0);
+      });
+    }
+
+    testWidgets('turning off motion settles a whole page and keeps its state', (
+      tester,
+    ) async {
+      Widget page(String key, {bool reduced = false}) => _app(
+        SkeletonCrossfade(child: Text(key, key: ValueKey(key))),
+        reduced: reduced,
+      );
+      await tester.pumpWidget(page('loading'));
+      await tester.pumpWidget(page('ready'));
+      await tester.pump(const Duration(milliseconds: 16));
+      final loaded = tester.element(find.text('ready'));
+      expect(find.text('loading'), findsOneWidget);
+      await tester.pumpWidget(page('ready', reduced: true));
+      expect(find.text('loading'), findsNothing);
+      expect(tester.element(find.text('ready')), same(loaded));
+      expect(tester.binding.transientCallbackCount, 0);
+      await tester.pumpWidget(page('ready'));
+      expect(tester.element(find.text('ready')), same(loaded));
+    });
+
+    testWidgets('a covered retry button cannot trigger a second request', (
+      tester,
+    ) async {
+      var retries = 0;
+      await tester.pumpWidget(
+        _app(
+          SkeletonCrossfade(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => retries++,
+              child: const SizedBox.square(
+                dimension: 128,
+                child: Text('Retry'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final at = tester.getCenter(find.byType(SkeletonCrossfade));
+      expect(find.semantics.byLabel('Retry'), findsOne);
+      await tester.tapAt(at);
+      expect(retries, 1);
+      await tester.pumpWidget(
+        _app(const SkeletonCrossfade(child: SizedBox.square(dimension: 128))),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('Retry'), findsOneWidget);
+      await tester.tapAt(at);
+      expect(retries, 1);
+      expect(find.semantics.byLabel('Retry'), findsNothing);
+      expect(
+        TickerMode.valuesOf(tester.element(find.text('Retry'))).enabled,
+        isFalse,
+      );
+      await tester.pumpAndSettle();
+    });
+
     for (final (rate, lead) in [(60.0, 16000), (90.0, 11111), (120.0, 8333)]) {
       testWidgets('the first loaded frame follows $rate Hz', (tester) async {
         tester.view.display.refreshRate = rate;
@@ -707,6 +811,26 @@ void main() {
       );
       expect(find.bySubtype<ShaderMask>(), findsNothing);
       expect(DecorativePhase.debugClockRunning, isFalse);
+    });
+
+    testWidgets('low keeps the placeholder size and drops the sweep', (
+      tester,
+    ) async {
+      const run = ShimmerLoading(child: SkeletonBox(width: 192, height: 40));
+      for (final tier in [MaterialMotionTier.mid, MaterialMotionTier.low]) {
+        await tester.pumpWidget(
+          _app(MaterialMotionScope(tier: tier, child: run)),
+        );
+        expect(tester.getSize(find.byType(SkeletonBox)), const Size(192, 40));
+        expect(
+          DecorativePhase.debugClockRunning,
+          tier != MaterialMotionTier.low,
+        );
+        expect(
+          find.bySubtype<ShaderMask>(),
+          tier == MaterialMotionTier.low ? findsNothing : findsOneWidget,
+        );
+      }
     });
   });
 }

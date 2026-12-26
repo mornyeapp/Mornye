@@ -275,7 +275,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     _mediaItemSub = ref.listenManual<AsyncValue<MediaItem?>>(
       currentMediaItemProvider,
       (previous, next) {
-        if (previous?.value?.id != next.value?.id) _seekPreview.reset();
+        if (previous?.value?.id != next.value?.id) {
+          // Even the same item returning in one frame needs a fresh slider.
+          _column = null;
+          _seekPreview.reset();
+        }
         if (previous?.value?.id == next.value?.id && previous != null) return;
         // A station or talk has no tags, lyrics or format to read.
         final item = next.value;

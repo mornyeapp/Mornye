@@ -348,13 +348,24 @@ class _TurningBadge extends StatefulWidget {
 
 class _TurningBadgeState extends State<_TurningBadge>
     with SingleTickerProviderStateMixin {
-  static const _turn = Duration(milliseconds: 4200);
+  // Only the short ease out needs its own ticker. Loading can last as long
+  // as the request, so the turn shares the decorative clock.
+  late final _turn = DecorativePhase(
+    MotionPace.duration(const Duration(milliseconds: 4200)),
+  )..addListener(_rotate);
+  late final _angle = AnimationController(vsync: this);
+  double _offset = 0;
+  bool _visible = true;
+  bool _enabled = false;
 
-  late final _angle = AnimationController(vsync: this, duration: _turn);
+  void _rotate() => _angle.value = (_offset + _turn.value) % 1;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _enabled =
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
     _follow();
   }
 
@@ -365,17 +376,22 @@ class _TurningBadgeState extends State<_TurningBadge>
   }
 
   void _follow() {
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!_enabled || !_visible) {
+      _turn.stop();
       _angle.value = 0;
     } else if (widget.turning) {
-      if (!_angle.isAnimating) unawaited(_angle.repeat());
-    } else if (_angle.isAnimating) {
+      if (_turn.isRunning) return;
+      _angle.stop();
+      _offset = _angle.value - _turn.value;
+      _turn.start();
+    } else if (_turn.isRunning) {
+      _turn.stop();
       // Twelve petals: the next one is never far.
       final next = ((_angle.value * 12).floor() + 2) / 12;
       unawaited(
         _angle.animateTo(
           math.min(1, next),
-          duration: const Duration(milliseconds: 520),
+          duration: MotionPace.duration(const Duration(milliseconds: 520)),
           curve: Curves.easeOutCubic,
         ),
       );
@@ -384,27 +400,36 @@ class _TurningBadgeState extends State<_TurningBadge>
 
   @override
   void dispose() {
+    _turn.dispose();
     _angle.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: 40,
-    child: Stack(
-      alignment: Alignment.center,
-      children: [
-        Positioned.fill(
-          child: RotationTransition(
-            turns: _angle,
-            child: AppShapeClip(
-              kind: AppShapes.brand,
-              child: ColoredBox(color: widget.color),
+  Widget build(BuildContext context) => OnScreenListener(
+    onChanged: (visible) {
+      _visible = visible;
+      _follow();
+    },
+    child: SizedBox.square(
+      dimension: 40,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: RotationTransition(
+                turns: _angle,
+                child: AppShapeClip(
+                  kind: AppShapes.brand,
+                  child: ColoredBox(color: widget.color),
+                ),
+              ),
             ),
           ),
-        ),
-        widget.child,
-      ],
+          widget.child,
+        ],
+      ),
     ),
   );
 }

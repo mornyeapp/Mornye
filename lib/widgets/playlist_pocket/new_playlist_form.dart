@@ -11,6 +11,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -29,8 +30,13 @@ List<String> playlistNameIdeas(
   String? given,
 }) {
   String? shared(String Function(Track) of) {
-    final names = {for (final song in songs) of(song).trim()};
-    return names.length == 1 && names.first.isNotEmpty ? names.first : null;
+    String? common;
+    for (final song in songs) {
+      final name = of(song).trim();
+      if (name.isEmpty || common != null && name != common) return null;
+      common = name;
+    }
+    return common;
   }
 
   final month = DateFormat.yMMMM(
@@ -83,12 +89,14 @@ class _GrowsFromState extends State<GrowsFrom>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started || _from == null) return;
-    _started = true;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _way.value = 1;
+    if (_from == null) return;
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _started = true;
+      if (_way.isAnimating || _way.value != 1) _way.value = 1;
       return;
     }
+    if (_started) return;
+    _started = true;
     unawaited(
       _way.animateWith(
         SpringSimulation(
@@ -243,7 +251,6 @@ class _NewPlaylistFormState extends State<NewPlaylistForm> {
   @override
   void initState() {
     super.initState();
-    _name.addListener(() => setState(() {}));
     // The keyboard comes up once the pocket is on its way; it would cover
     // the sources, which come first.
     if (widget.sources == null || isDesktopPlatform) {
@@ -319,11 +326,15 @@ class _NewPlaylistFormState extends State<NewPlaylistForm> {
               wide,
             );
       final pocket = _pocket(context, side);
+      final animate = MaterialMotionScope.allows(
+        context,
+        MaterialMotionTier.mid,
+      );
       final rest = AnimatedOpacity(
-        opacity: _shown || media.disableAnimations ? 1 : 0,
-        duration: media.disableAnimations
-            ? Duration.zero
-            : MotionPace.duration(const Duration(milliseconds: 300)),
+        opacity: _shown || !animate ? 1 : 0,
+        duration: animate
+            ? MotionPace.duration(const Duration(milliseconds: 300))
+            : Duration.zero,
         // What was here before goes first.
         curve: const Interval(.3, 1, curve: Curves.easeOut),
         child: ConstrainedBox(
@@ -371,7 +382,10 @@ class _NewPlaylistFormState extends State<NewPlaylistForm> {
         child: PlaylistPocket(
           key: widget.pocketKey,
           motion: widget.motion,
-          front: _front(context, side),
+          front: ListenableBuilder(
+            listenable: _name,
+            builder: (context, _) => _front(context, side),
+          ),
         ),
       ),
     ),

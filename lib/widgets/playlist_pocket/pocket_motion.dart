@@ -30,7 +30,7 @@ class PocketCard {
 
   bool _leaving = false;
 
-  String get key => trackCollectionKey(song);
+  late final key = trackCollectionKey(song);
 
   late final _springs = [depth, dx, dy, grow, turn];
 }
@@ -92,11 +92,13 @@ class PocketMotion extends ChangeNotifier {
 
   /// Puts everything where it is going, for a pocket nobody sees.
   void settle() {
-    for (final spring in [
-      ..._springs,
-      for (final card in cards) ...card._springs,
-    ]) {
+    for (final spring in _springs) {
       spring.jump(spring.target);
+    }
+    for (final card in cards) {
+      for (final spring in card._springs) {
+        spring.jump(spring.target);
+      }
     }
     cards.removeWhere((card) => card._leaving);
   }

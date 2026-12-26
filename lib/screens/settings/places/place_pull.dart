@@ -38,9 +38,11 @@ class PlacePull {
   }
 
   /// The finger left the list at [velocity], downward when positive.
-  void release(double velocity) {
+  /// A cancellation has no velocity and never closes the page.
+  void release(double? velocity) {
     if (!isActive) return;
-    final close = _pulled > _closeAt || velocity > _closeSpeed;
+    final close =
+        velocity != null && (_pulled > _closeAt || velocity > _closeSpeed);
     _pulled = 0;
     route.letGo(close: close);
   }

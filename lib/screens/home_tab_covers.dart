@@ -1230,7 +1230,7 @@ class _HomeQuickBoxes extends ConsumerWidget {
     final songs =
         ref.watch(homeQuickSongsProvider.select((s) => s.value)) ??
         const <UnifiedLibraryItem>[];
-    return Padding(
+    final grid = Padding(
       key: const ValueKey('home-quick-play-grid'),
       padding: _homeCoversPadding,
       child: LayoutBuilder(
@@ -1288,6 +1288,7 @@ class _HomeQuickBoxes extends ConsumerWidget {
         },
       ),
     );
+    return PlayingInView(child: grid);
   }
 }
 

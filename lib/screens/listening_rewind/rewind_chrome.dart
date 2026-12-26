@@ -247,11 +247,13 @@ class RewindProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: CustomPaint(
-      size: Size(double.infinity, thickness),
-      painter: _ProgressPainter(
-        this,
-        rtl: Directionality.of(context) == TextDirection.rtl,
+    child: RepaintBoundary(
+      child: CustomPaint(
+        size: Size(double.infinity, thickness),
+        painter: _ProgressPainter(
+          this,
+          rtl: Directionality.of(context) == TextDirection.rtl,
+        ),
       ),
     ),
   );

@@ -63,10 +63,9 @@ class ProfileParts extends ConsumerWidget {
       final phone = materialPhoneLayout(context);
       final overview = this.overview;
       final artists = overview == null ? null : _artists(context, overview);
-      final heard = overview?.summary.tracks ?? const <ListeningTotal>[];
-      final songs = heard.isEmpty
+      final songs = overview == null || overview.summary.tracks.isEmpty
           ? null
-          : PlayedSongsList.watch(ref, _returnedTo(heard));
+          : PlayedSongsList.watch(ref, _returnedTo(overview.summary));
 
       Widget section(
         ProfilePart part, {
@@ -165,16 +164,30 @@ class ProfileParts extends ConsumerWidget {
     },
   );
 
-  /// The five songs that were played most often.
-  static List<ListeningTotal> _returnedTo(List<ListeningTotal> heard) {
-    final sorted = [...heard]
-      ..sort(
-        (a, b) => switch (b.plays.compareTo(a.plays)) {
-          0 => b.milliseconds.compareTo(a.milliseconds),
-          final plays => plays,
-        },
-      );
-    return sorted.take(5).toList();
+  static final _mostPlayed = Expando<List<ListeningTotal>>();
+
+  /// Keep only five candidates as the history passes by. The immutable
+  /// summary can be laid out many times as the keyboard or window moves.
+  static List<ListeningTotal> _returnedTo(ListeningSummary summary) {
+    final cached = _mostPlayed[summary];
+    if (cached != null) return cached;
+    final top = <ListeningTotal>[];
+    for (final song in summary.tracks) {
+      var at = top.length;
+      while (at > 0) {
+        final other = top[at - 1];
+        if (song.plays < other.plays ||
+            song.plays == other.plays &&
+                song.milliseconds <= other.milliseconds) {
+          break;
+        }
+        at--;
+      }
+      if (at == 5) continue;
+      if (top.length == 5) top.removeLast();
+      top.insert(at, song);
+    }
+    return _mostPlayed[summary] = List.unmodifiable(top);
   }
 
   /// The fewest artists that take half of the listening, while they make a
@@ -241,35 +254,50 @@ class _Section extends StatefulWidget {
 
 class _SectionState extends State<_Section> {
   bool _arrived = false;
+  bool _pending = false;
 
   @override
   void initState() {
     super.initState();
-    widget.scrolled.addListener(_look);
-    widget.opening.addListener(_look);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _look());
+    widget.scrolled.addListener(_scheduleLook);
+    widget.opening.addListener(_scheduleLook);
+    _scheduleLook();
   }
 
   @override
   void didUpdateWidget(_Section oldWidget) {
     super.didUpdateWidget(oldWidget);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _look());
+    _scheduleLook();
   }
 
   @override
   void dispose() {
-    widget.scrolled.removeListener(_look);
-    widget.opening.removeListener(_look);
+    widget.scrolled.removeListener(_scheduleLook);
+    widget.opening.removeListener(_scheduleLook);
     // A part that goes is no longer on the screen.
     widget.motion.see(widget.part, seen: false);
     super.dispose();
   }
 
-  void _look() {
+  // A jump changes the scroll offset before slivers have their new positions.
+  // Inspect the final layout once, even if both the route and scroll moved.
+  void _scheduleLook() {
+    if (_pending || widget.opening.value < .6) return;
+    _pending = true;
+    WidgetsBinding.instance.addPostFrameCallback(_look);
+  }
+
+  void _look(Duration _) {
+    _pending = false;
     if (!mounted || widget.opening.value < .6) return;
     final box = context.findRenderObject();
     final page = Scrollable.maybeOf(context)?.context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize || page is! RenderBox) return;
+    if (box is! RenderBox ||
+        !box.hasSize ||
+        page is! RenderBox ||
+        !page.hasSize) {
+      return;
+    }
     final top = box.localToGlobal(Offset.zero, ancestor: page).dy;
     final seen = top < page.size.height - 60 && top + box.size.height > 60;
     widget.motion.see(widget.part, seen: seen);

@@ -38,14 +38,19 @@ final desktopOwnTitleBar = ValueNotifier<bool>(false);
 
 final _softwareRendering = ValueNotifier<bool>(false);
 
+/// Available above the window scope, where the app chooses theme motion.
+ValueListenable<bool>? get desktopSoftwareRendering =>
+    isDesktopPlatform && defaultTargetPlatform == TargetPlatform.linux
+    ? _softwareRendering
+    : null;
+
 /// The Linux runner reports CPU rendering once the Flutter view is ready.
 /// On other platforms and older runners keep the usual motion.
 bool desktopSoftwareRenderingFor(BuildContext context) {
-  if (!isDesktopPlatform || defaultTargetPlatform != TargetPlatform.linux) {
-    return false;
-  }
+  final renderer = desktopSoftwareRendering;
+  if (renderer == null) return false;
   context.dependOnInheritedWidgetOfExactType<DesktopWindowModeScope>();
-  return _softwareRendering.value;
+  return renderer.value;
 }
 
 /// Whether the page reaches the top edge of the window and the app draws

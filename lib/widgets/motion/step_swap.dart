@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -10,9 +11,9 @@ import 'package:mornye/widgets/settings_group.dart'
 /// for the song before; 0 fades the new child in on the same spot as the
 /// old one is nearly gone.
 ///
-/// Only the Material style moves it, at every size but TV, and not under
-/// reduced motion or while it is off screen; elsewhere the new child shows
-/// at once. Paint only: the box takes the new child's size at once, and the
+/// Only visible Material surfaces on mid and up move it. TV, a low
+/// budget and reduced motion show the new child at once. Paint only:
+/// the box takes the new child's size at once, and the
 /// leaving child is left out of hit testing and semantics, so a screen
 /// reader hears the new text once.
 /// Nothing ticks at rest, where the child paints as it is.
@@ -157,7 +158,7 @@ class _StepSwapState extends State<StepSwap>
 
   bool get _moves =>
       TickerMode.valuesOf(context).enabled &&
-      !MediaQuery.disableAnimationsOf(context) &&
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
       materialRefreshedLayout(context);
 
   void _finish() {

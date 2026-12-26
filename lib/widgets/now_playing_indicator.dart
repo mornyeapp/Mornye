@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopSoftwareRenderingFor;
+import 'package:mornye/widgets/on_screen_listener.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -47,6 +49,9 @@ class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
   final _phase = DecorativePhase(const Duration(milliseconds: 2400));
   bool _motionEnabled = false;
   bool _appActive = true;
+  bool _tracksPage = false;
+  bool _onScreen = true;
+  bool get _animates => _motionEnabled && _appActive && _onScreen;
 
   /// Material bars settle low on a pause and rise on play: 1 is
   /// the moving bars, 0 the rest. Made on the first change.
@@ -71,14 +76,20 @@ class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final refreshed = materialRefreshedLayout(context);
     _motionEnabled =
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled &&
+        (!refreshed ||
+            MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid)) &&
         !desktopSoftwareRenderingFor(context);
-    _settles =
-        !MediaQuery.disableAnimationsOf(context) &&
-        materialRefreshedLayout(context);
-    if (!_settles) _level?.value = 1;
+    _tracksPage =
+        _motionEnabled &&
+        refreshed &&
+        Scrollable.maybeOf(context) != null &&
+        !MediaQuery.sizeOf(context).isEmpty;
+    if (!_tracksPage) _onScreen = true;
+    _settles = !MediaQuery.disableAnimationsOf(context) && refreshed;
     _syncAnimation();
   }
 
@@ -86,7 +97,7 @@ class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
   void didUpdateWidget(NowPlayingIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.playing == widget.playing) return;
-    if (_settles) {
+    if (_settles && _animates) {
       final target = widget.playing ? 1.0 : 0.0;
       final level = _level ??= AnimationController.unbounded(
         vsync: this,
@@ -113,11 +124,15 @@ class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
           : kAlwaysDismissedAnimation);
 
   void _syncAnimation() {
-    if (_motionEnabled && _appActive && widget.playing) {
+    if (_animates && widget.playing) {
       _phase.start();
     } else {
       _phase.stop();
     }
+    final level = _level;
+    if (level == null || _animates && _settles && level.isAnimating) return;
+    final target = !_settles || widget.playing ? 1.0 : 0.0;
+    if (level.isAnimating || level.value != target) level.value = target;
   }
 
   @override
@@ -133,7 +148,7 @@ class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
     final color =
         widget.color ?? Theme.of(context).colorScheme.onPrimaryContainer;
     final level = _levelAnimation;
-    return ExcludeSemantics(
+    final bars = ExcludeSemantics(
       child: RepaintBoundary(
         child: CustomPaint(
           size: Size.square(widget.size),
@@ -144,6 +159,14 @@ class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
           ),
         ),
       ),
+    );
+    if (!_tracksPage) return bars;
+    return OnScreenListener(
+      onChanged: (visible) {
+        _onScreen = visible;
+        _syncAnimation();
+      },
+      child: bars,
     );
   }
 }

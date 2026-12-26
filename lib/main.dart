@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:mornye/services/audio_file_open_service.dart';
 import 'package:audio_service/audio_service.dart' show AudioService;
 import 'package:crypto/crypto.dart';
-import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
@@ -34,6 +33,7 @@ import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/runtime_profile.dart';
 import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/startup_preferences.dart';
@@ -260,6 +260,7 @@ void main() {
         bootstrapSettings = loadBootstrapSettings(prefs);
         safValidation = _startSafTreeValidation(bootstrapSettings);
       }
+      final profile = RuntimeProfile.load(prefs);
       musicPlayerRuntime.configure(bootstrapSettings);
       installMediaKindPlayback();
       if (Platform.isAndroid) {
@@ -276,7 +277,7 @@ void main() {
       final initialSafValidation = safValidation == null
           ? null
           : _detectInitialSafAccessLoss(safValidation);
-      final runtimeProfile = await _resolveRuntimeProfile(prefs);
+      final runtimeProfile = await profile;
       _configureImageCache(runtimeProfile);
       await orientation;
       // Usually answered by now, so the first frame has the final theme. Only
@@ -291,6 +292,7 @@ void main() {
             lowEndDeviceProvider.overrideWithValue(
               runtimeProfile.disableOverscrollEffects,
             ),
+            materialMotionTierProvider.overrideWithValue(runtimeProfile.motion),
             deviceSupportsBackdropBlurProvider.overrideWithValue(
               runtimeProfile.enableBackdropBlur,
             ),
@@ -609,8 +611,6 @@ Future<void> _initializeOrientation() async {
   await setAppOrientation();
 }
 
-const _runtimeProfileTierKey = 'runtime_profile_tier_v1';
-
 /// Returns whether a restored-installation reset started, which may have
 /// rewritten the stored settings.
 Future<bool> _prepareAndroidInstallationState(
@@ -642,7 +642,7 @@ Future<bool> _prepareAndroidInstallationState(
       'installation-bound settings',
     );
     await resetRestoredInstallationSettings(prefs);
-    await prefs.remove(_runtimeProfileTierKey);
+    await RuntimeProfile.clearForRestore(prefs);
     await prefs.remove(localLibraryLastScannedAtKey);
     await AppStateDatabase.instance.clearPendingQueueAfterInstallationRestore();
   } catch (e) {
@@ -685,49 +685,7 @@ Future<bool?> _detectInitialSafAccessLoss(
   return !accessible;
 }
 
-Future<void> _cacheRuntimeTier(SharedPreferences prefs, String tier) async {
-  try {
-    await prefs.setString(_runtimeProfileTierKey, tier);
-  } catch (error) {
-    // The tier is already available for this launch.
-    debugPrint('Failed to cache runtime profile: $error');
-  }
-}
-
-Future<_RuntimeProfile> _resolveRuntimeProfile(SharedPreferences prefs) async {
-  final cachedTier = prefs.getString(_runtimeProfileTierKey);
-  if (cachedTier != null) {
-    final cached = _RuntimeProfile.fromTier(cachedTier);
-    if (cached != null) return cached;
-  }
-
-  const defaults = _RuntimeProfile.standard();
-
-  if (!Platform.isAndroid) {
-    unawaited(_cacheRuntimeTier(prefs, defaults.tier));
-    return defaults;
-  }
-
-  try {
-    final androidInfo = await DeviceInfoPlugin().androidInfo;
-    final isArm32Only = androidInfo.supported64BitAbis.isEmpty;
-    final isLowRamDevice =
-        androidInfo.isLowRamDevice || androidInfo.physicalRamSize <= 2500;
-
-    final profile = (isArm32Only || isLowRamDevice)
-        ? const _RuntimeProfile.low()
-        : androidInfo.physicalRamSize >= 6000
-        ? const _RuntimeProfile.high()
-        : defaults;
-    unawaited(_cacheRuntimeTier(prefs, profile.tier));
-    return profile;
-  } catch (e) {
-    debugPrint('Failed to resolve runtime profile: $e');
-    return defaults;
-  }
-}
-
-void _configureImageCache(_RuntimeProfile runtimeProfile) {
+void _configureImageCache(RuntimeProfile runtimeProfile) {
   final imageCache = PaintingBinding.instance.imageCache;
   // Keep memory cache bounded so cover-heavy pages don't retain too many
   // full-resolution images simultaneously.
@@ -745,56 +703,6 @@ void _fitImageCacheToWindow() {
     PaintingBinding.instance.imageCache,
     window.physicalSize,
   );
-}
-
-class _RuntimeProfile {
-  final String tier;
-  final int imageCacheMaximumSize;
-  final int imageCacheMaximumSizeBytes;
-  final bool disableOverscrollEffects;
-  final bool enableBackdropBlur;
-
-  const _RuntimeProfile._({
-    required this.tier,
-    required this.imageCacheMaximumSize,
-    required this.imageCacheMaximumSizeBytes,
-    required this.disableOverscrollEffects,
-    required this.enableBackdropBlur,
-  });
-
-  const _RuntimeProfile.low()
-    : this._(
-        tier: 'low',
-        imageCacheMaximumSize: 120,
-        imageCacheMaximumSizeBytes: 24 << 20,
-        disableOverscrollEffects: true,
-        enableBackdropBlur: false,
-      );
-
-  const _RuntimeProfile.standard()
-    : this._(
-        tier: 'standard',
-        imageCacheMaximumSize: 240,
-        imageCacheMaximumSizeBytes: 60 << 20,
-        disableOverscrollEffects: false,
-        enableBackdropBlur: false,
-      );
-
-  const _RuntimeProfile.high()
-    : this._(
-        tier: 'high',
-        imageCacheMaximumSize: 320,
-        imageCacheMaximumSizeBytes: 80 << 20,
-        disableOverscrollEffects: false,
-        enableBackdropBlur: true,
-      );
-
-  static _RuntimeProfile? fromTier(String tier) => switch (tier) {
-    'low' => const _RuntimeProfile.low(),
-    'standard' => const _RuntimeProfile.standard(),
-    'high' => const _RuntimeProfile.high(),
-    _ => null,
-  };
 }
 
 class EagerInitialization extends ConsumerStatefulWidget {

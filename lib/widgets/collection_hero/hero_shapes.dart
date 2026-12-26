@@ -29,9 +29,24 @@ Path heroOutline({
   Offset biteCenter = Offset.zero,
   double biteRadius = 0,
 }) {
+  final topRadius = math.max(0.0, math.min(top, half));
+  final bottomRadius = math.max(0.0, math.min(bottom, half));
+  // A square at rest needs neither the ring of samples nor a polygon clip.
+  if (melt <= 0 && biteRadius <= 1) {
+    final bounds = Rect.fromCircle(center: center, radius: half);
+    final upper = Radius.circular(topRadius);
+    final lower = Radius.circular(bottomRadius);
+    return Path()..addRRect(
+      RRect.fromRectAndCorners(
+        bounds,
+        topLeft: upper,
+        topRight: upper,
+        bottomLeft: lower,
+        bottomRight: lower,
+      ),
+    );
+  }
   final radii = List<double>.filled(_count, 0);
-  final topRadius = math.min(top, half);
-  final bottomRadius = math.min(bottom, half);
   final shift = shape.isEmpty
       ? 0.0
       : (-turn / _fullTurn * shape.length) % shape.length;
@@ -45,16 +60,13 @@ Path heroOutline({
       );
     }
     if (melt > 0 && shape.isNotEmpty) {
-      final at = (i / _count * shape.length + shift) % shape.length;
+      // The turn is already wrapped, so this crosses the end at most once.
+      var at = i / _count * shape.length + shift;
+      if (at >= shape.length) at -= shape.length;
       final from = at.floor();
-      final soft =
-          mix(
-            shape[from % shape.length],
-            shape[(from + 1) % shape.length],
-            at - from,
-          ) *
-          half;
-      radius = mix(radius, soft, math.min(1, melt));
+      final to = from + 1 == shape.length ? 0 : from + 1;
+      final soft = mix(shape[from], shape[to], at - from) * half;
+      radius = melt >= 1 ? soft : mix(radius, soft, melt);
     }
     radii[i] = radius;
   }
@@ -88,7 +100,8 @@ double _squareRadius(Offset toward, double half, double corner) {
 void _bite(List<double> radii, Offset at, double size) {
   final away = at.distanceSquared;
   final cut = List<double>.filled(_count, 0);
-  var any = false;
+  var first = _count;
+  var last = -1;
   for (var i = 0; i < _count; i++) {
     final along = at.dx * _ring[i].dx + at.dy * _ring[i].dy;
     final side = away - along * along;
@@ -96,18 +109,21 @@ void _bite(List<double> radii, Offset at, double size) {
     final reach = math.max(0.0, along - math.sqrt(size * size - side));
     if (reach >= radii[i]) continue;
     cut[i] = radii[i] - reach;
-    any = true;
+    if (first == _count) first = i;
+    last = i;
   }
-  if (!any) return;
-  // Averaged over its neighbours, so the cut meets the edge in a curve.
+  if (last < 0) return;
+  // Only the cut and its neighbours change. A cut near the top can wrap
+  // around the start of the ring.
   const span = 5;
-  for (var i = 0; i < _count; i++) {
+  const weight = (span + 1) * (span + 1);
+  final wraps = first < span || last + span >= _count;
+  final end = wraps ? _count : last + span + 1;
+  for (var i = wraps ? 0 : first - span; i < end; i++) {
     var sum = 0.0;
-    var weight = 0;
     for (var j = -span; j <= span; j++) {
       final part = span + 1 - j.abs();
       sum += cut[(i + j + _count) % _count] * part;
-      weight += part;
     }
     radii[i] -= sum / weight;
   }

@@ -14,6 +14,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -46,7 +47,7 @@ class AppOpening extends ConsumerStatefulWidget {
 }
 
 class _AppOpeningState extends ConsumerState<AppOpening>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   // The splash screen's own fade is over by then.
   static const _least = 0.12;
 
@@ -55,6 +56,7 @@ class _AppOpeningState extends ConsumerState<AppOpening>
   static const _patience = 0.45;
   static const _limit = 0.75;
   static const _circling = 1.2;
+  static const _checkEvery = .05;
   static const _fewest = 3;
   static const _keepsAfter = Duration(seconds: 3);
 
@@ -67,10 +69,16 @@ class _AppOpeningState extends ConsumerState<AppOpening>
   bool _decided = false;
   bool _fetching = false;
   bool _overBar = true;
+  late final MaterialMotionTier _tier;
+  final _pageScale = ValueNotifier<double>(1);
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
-  int _ticks = 0;
+  double _nextCheck = 0;
+  OpeningKeep? _pendingKeep;
   Timer? _keeping;
+
+  bool get _flies => _tier.atLeast(MaterialMotionTier.high);
+  int get _coverLimit => _tier == MaterialMotionTier.flagship ? 12 : 6;
 
   @override
   void didChangeDependencies() {
@@ -81,6 +89,7 @@ class _AppOpeningState extends ConsumerState<AppOpening>
       if (icon == null) return;
       final settings = ref.read(settingsProvider);
       _wrapped = true;
+      _tier = MaterialMotionScope.of(context);
       final opening = _opening = _Opening(
         icon,
         quiet:
@@ -89,27 +98,43 @@ class _AppOpeningState extends ConsumerState<AppOpening>
             settings.isFirstLaunch ||
             !settings.hasCompletedTutorial ||
             ref.read(lowEndDeviceProvider) ||
-            MediaQuery.disableAnimationsOf(context),
+            _tier == MaterialMotionTier.low ||
+            MaterialMotionScope.reduced(context),
       );
-      if (!opening.quiet && settings.startupTab == StartupTab.home) {
+      if (!opening.quiet && _flies && settings.startupTab == StartupTab.home) {
         unawaited(_fetchKept(opening));
       }
       _ticker.start();
+    } else if ((_opening != null || _pendingKeep != null) &&
+        (context.isMornye ||
+            MaterialMotionScope.reduced(context) ||
+            !MaterialMotionScope.of(context).atLeast(_tier))) {
+      // A late software rendering report can arrive during the flight or
+      // after it, while we are still waiting for covers to save.
+      _cancelKeep();
+      if (_opening case final opening? when !opening.quiet) {
+        _finish(opening);
+        return;
+      }
     }
     _opening?.scheme = Theme.of(context).colorScheme;
+    _syncKeep();
   }
 
   @override
   void dispose() {
     _ticker.dispose();
-    _keeping?.cancel();
+    _pageScale.dispose();
+    _cancelKeep();
     _opening?.dispose();
     super.dispose();
   }
 
   Future<void> _fetchKept(_Opening opening) async {
     _fetching = true;
-    final kept = await ref.read(openingKeepProvider).load();
+    final kept = await ref
+        .read(openingKeepProvider)
+        .load(maxPictures: _coverLimit);
     _fetching = false;
     if (_opening == opening && opening.time == null && kept.length >= _fewest) {
       opening.kept = kept;
@@ -135,28 +160,34 @@ class _AppOpeningState extends ConsumerState<AppOpening>
       opening.follow(root);
     } else if (waited >= _least) {
       if (_ready(root, waited)) {
-        opening.release(openingLanding(root));
+        opening.release(opening.quiet ? null : openingLanding(root));
       } else if (opening.kept.isNotEmpty) {
         opening.begin();
       }
     }
     if (opening.isOver) {
-      _ticker.stop();
-      setState(() => _opening = null);
+      setState(() => _finish(opening));
       _keep(opening);
-      // The painter still holds the pictures until the next frame.
-      WidgetsBinding.instance.addPostFrameCallback((_) => opening.dispose());
       return;
     }
+    if (_flies) _pageScale.value = opening.nearness;
     final overBar = opening.coversBar(root.size);
     if (overBar != _overBar) setState(() => _overBar = overBar);
     opening.changed();
   }
 
+  void _finish(_Opening opening) {
+    _ticker.stop();
+    _opening = null;
+    _pageScale.value = 1;
+    // The painter still holds the pictures until the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => opening.dispose());
+  }
+
   /// Whether the page is ready to be shown, after [waited] seconds.
   bool _ready(RenderBox root, double waited) {
     final opening = _opening!;
-    if (opening.quiet) return true;
+    if (opening.quiet || !_flies) return true;
     final home = OpeningSpot.of(OpeningPlace.home);
     final pages = AppNavigationService.rootNavigatorKey.currentState;
     // Another page may come first: a different start tab, or a search from
@@ -166,9 +197,10 @@ class _AppOpeningState extends ConsumerState<AppOpening>
     }
     final kept = opening.kept.length;
     final limit = kept == 0 && !_fetching ? _limit : _circling;
-    // Every other frame is enough to look for covers.
-    _ticks++;
-    if (_ticks.isEven && waited < limit) return false;
+    // Searching the element tree is independent of the display refresh rate.
+    // Always make the last check at the deadline.
+    if (waited < _nextCheck && waited < limit) return false;
+    _nextCheck = waited + _checkEvery;
     final (:covers, :waiting) = _look(home.context, root);
     final count = covers.length;
     final some = count >= _fewest + 2;
@@ -185,7 +217,7 @@ class _AppOpeningState extends ConsumerState<AppOpening>
   }
 
   static bool _isPhone(RenderBox root) => root.size.shortestSide < 600;
-  static int _most(RenderBox root) => _isPhone(root) ? 8 : 12;
+  int _most(RenderBox root) => math.min(_coverLimit, _isPhone(root) ? 8 : 12);
 
   ({List<OpeningCover> covers, int waiting}) _look(
     BuildContext home,
@@ -200,7 +232,7 @@ class _AppOpeningState extends ConsumerState<AppOpening>
   /// Keeps Home's covers for the next start, a little later if it did not
   /// have them in time.
   void _keep(_Opening opening) {
-    if (opening.quiet) return;
+    if (opening.quiet || !_flies) return;
     final keep = ref.read(openingKeepProvider);
     if (opening.covers.isNotEmpty) {
       unawaited(
@@ -208,7 +240,35 @@ class _AppOpeningState extends ConsumerState<AppOpening>
       );
       return;
     }
-    _keeping = Timer(_keepsAfter, () {
+    _pendingKeep = keep;
+    WidgetsBinding.instance.addObserver(this);
+    _syncKeep();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _syncKeep();
+
+  void _cancelKeep() {
+    if (_pendingKeep == null) return;
+    WidgetsBinding.instance.removeObserver(this);
+    _pendingKeep = null;
+    _keeping?.cancel();
+    _keeping = null;
+  }
+
+  // Home can still look current when the app has stopped drawing frames.
+  // Give it time to settle on return before looking for covers.
+  void _syncKeep() {
+    final keep = _pendingKeep;
+    if (keep == null) return;
+    if (!WidgetsBinding.instance.framesEnabled ||
+        !TickerMode.valuesOf(context).enabled) {
+      _keeping?.cancel();
+      _keeping = null;
+      return;
+    }
+    _keeping ??= Timer(_keepsAfter, () {
+      _cancelKeep();
       final home = OpeningSpot.of(OpeningPlace.home);
       final root = context.findRenderObject();
       if (home == null || root is! RenderBox || !root.hasSize) return;
@@ -236,13 +296,10 @@ class _AppOpeningState extends ConsumerState<AppOpening>
       fit: StackFit.expand,
       children: [
         // Through the shape the page comes to rest from a little closer.
-        AnimatedBuilder(
-          animation: opening ?? kAlwaysDismissedAnimation,
-          builder: (context, page) => Transform.scale(
-            scale: _opening?.nearness ?? 1,
-            filterQuality: null,
-            child: page,
-          ),
+        ValueListenableBuilder<double>(
+          valueListenable: _pageScale,
+          builder: (context, scale, page) =>
+              Transform.scale(scale: scale, child: page),
           child: RepaintBoundary(child: widget.child),
         ),
         if (field != null)

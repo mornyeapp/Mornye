@@ -79,6 +79,7 @@ import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart'
     show SleepTimerMode;
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
+import 'package:mornye/widgets/player_length_clock.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
@@ -448,6 +449,7 @@ void main() {
         mediaItems.add(initial);
         await settlePlayer(tester);
         final originalState = tester.state(find.byType(NowPlayingScreen));
+        final beforeSeek = tester.getRect(find.byType(PlaybackSeekSlider));
         expect(
           tester
               .widget<PlaybackSeekSlider>(find.byType(PlaybackSeekSlider))
@@ -487,7 +489,11 @@ void main() {
               .duration,
           const Duration(minutes: 3),
         );
-        if (!mornye) expect(miniProgress(), closeTo(1 / 6, 0.001));
+        if (!mornye) {
+          expect(miniProgress(), closeTo(1 / 6, 0.001));
+          // Learning the duration must not move a seek bar under the finger.
+          expect(tester.getRect(find.byType(PlaybackSeekSlider)), beforeSeek);
+        }
         expect(metadataReads.length, readsBefore);
         expect(tester.takeException(), isNull);
       },
@@ -616,6 +622,84 @@ void main() {
       expect(find.byType(SyncedLyricsView), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final (fading, moved) in [
+    (false, true),
+    (true, true),
+    (false, false),
+    (true, false),
+  ]) {
+    testWidgets(
+      'a held Material seek cannot move the next song (fading: $fading, moved: $moved)',
+      (tester) async {
+        final controller = _SeekController();
+        await pumpNowPlaying(
+          tester,
+          theme: AppTheme.light(),
+          size: fading ? const Size(844, 390) : const Size(393, 852),
+          controller: controller,
+        );
+        mediaItems.add(item('first'));
+        await settlePlayer(tester);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(NowPlayingScreen)),
+        );
+        if (fading) {
+          container
+              .read(settingsProvider.notifier)
+              .setLandscapeLyricsArtwork(true);
+          await settlePlayer(tester);
+        }
+
+        final seek = find.byType(PlaybackSeekSlider);
+        final preview = tester.widget<PlaybackSeekSlider>(seek).preview!;
+        final drag = await tester.startGesture(tester.getCenter(seek));
+        if (moved) await drag.moveBy(const Offset(64, 0));
+        await tester.pump();
+        if (moved) {
+          expect(preview.value, greaterThan(const Duration(minutes: 1)));
+        }
+        final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+        if (fading) {
+          await tester.tap(toggle);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 32));
+          expect(seek.hitTestable(), findsNothing);
+        }
+        mediaItems.add(item('second'));
+        // The song can change before the next frame replaces its controls.
+        if (fading) {
+          await tester.pump();
+        } else {
+          await tester.idle();
+        }
+        expect(container.read(currentMediaItemProvider).value?.id, 'second');
+        if (!moved) {
+          // Returning to the first song cannot revive its old touch.
+          mediaItems.add(item('first'));
+          await tester.idle();
+          expect(container.read(currentMediaItemProvider).value?.id, 'first');
+        }
+        expect(preview.value, isNull);
+        final updates = <Duration?>[];
+        preview.addListener(() => updates.add(preview.value));
+        await drag.up();
+        await settlePlayer(tester);
+        expect(controller.seeks, isEmpty);
+        expect(updates, isEmpty);
+
+        if (fading) {
+          await tester.tap(toggle);
+          await settlePlayer(tester);
+        }
+        await tester.tap(seek);
+        expect(controller.seeks, hasLength(1));
+        controller.completions.single.complete();
+        await settlePlayer(tester);
+        expect(preview.value, isNull);
+      },
+    );
   }
 
   for (final (size, kept) in [
@@ -903,10 +987,13 @@ void main() {
       expect(find.text('Playing on Studio PC'), findsOneWidget);
       expect(playing.title, idle.title);
       expect(playing.toolbar, idle.toolbar);
-      // The toolbar sits on the row in both styles. Mornye sets its title and
-      // timeline lower, where the reference phone has them.
+      // The Material length toggle needs a 32 dp row even without a quality
+      // pill. The Mornye timeline has its own pair of rolling clocks.
+      if (!mornye) {
+        expect(tester.getSize(find.byType(PlayerLengthClock)).height, 32);
+      }
       expect(915 - idle.toolbar.bottom, 36);
-      expect(idle.title.top, closeTo(mornye ? 568 : 509, 0.5));
+      expect(idle.title.top, closeTo(mornye ? 568 : 493, 0.5));
       expect(tester.takeException(), isNull);
     });
   }

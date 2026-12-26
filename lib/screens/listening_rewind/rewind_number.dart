@@ -79,12 +79,36 @@ class RewindDigit {
   double get growth => _grow.value;
   set growth(double value) => _grow.target = value;
 
-  /// The cover that rolls in next.
-  String? get next => covers[(_roll.target.round() + 1) % covers.length];
+  // Keep the story's opening picture and preload order stable if a picture
+  // is still missing when the digit turns.
+  late final _faces = covers.toList(growable: false);
 
-  /// Rolls on to its next cover.
-  void roll() {
-    if (covers.length > 1) _roll.target = _roll.target.roundToDouble() + 1;
+  int _coverWidth(double size) =>
+      size > 240 ? RewindCovers.digit : RewindCovers.small;
+
+  bool canRoll(RewindCovers pictures) =>
+      pictures.nextReady(_faces, _roll.target.round(), RewindCovers.digit) !=
+      null;
+
+  /// Advance by one face even if the next available cover is further away.
+  /// Skipped faces stay in the cycle in case they finish loading later.
+  bool rollIfReady(RewindCovers pictures, {double? cardSize}) {
+    final from = _roll.target.round();
+    final ready = pictures.nextReady(
+      _faces,
+      from,
+      cardSize == null ? RewindCovers.digit : _coverWidth(cardSize),
+      prepare: cardSize != null,
+    );
+    if (ready == null) return false;
+    final next = (from + 1) % _faces.length;
+    if (ready != next) {
+      final pending = _faces[next];
+      _faces[next] = _faces[ready];
+      _faces[ready] = pending;
+    }
+    _roll.target = from + 1.0;
+    return true;
   }
 
   void step(double seconds) {
@@ -134,11 +158,11 @@ class RewindDigit {
       ),
     );
     const side = drawn * .93;
-    final width = size > 240 ? RewindCovers.digit : RewindCovers.small;
+    final width = _coverWidth(size);
     final first = _roll.value.floor();
     for (var i = first - 1; i <= first + 1; i++) {
       final top = (i - _roll.value) * side - side / 2;
-      final cover = covers[i % covers.length];
+      final cover = _faces[i % _faces.length];
       if (top >= side / 2 || top <= -side * 1.5) {
         // The next one is ready before it rolls in.
         brush.stage.covers.of(cover, i > first ? width : RewindCovers.small);

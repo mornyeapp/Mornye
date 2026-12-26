@@ -12,6 +12,7 @@ import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -86,6 +87,13 @@ class StaggeredListItem extends StatelessWidget {
         MediaQuery.disableAnimationsOf(context)) {
       return child;
     }
+    // The entering page or its loading fade already brings the list in.
+    // Do not spin up another controller for every row on a small device.
+    final tier = refreshed
+        ? MaterialMotionScope.of(context)
+        : MaterialMotionTier.flagship;
+    if (tier == MaterialMotionTier.low) return child;
+    final compact = tier == MaterialMotionTier.mid;
     // A shelf scrolls sideways inside a page that builds its shelves lazily
     // while it scrolls down, so a moved page skips the reveal as well.
     final scrolled =
@@ -96,7 +104,11 @@ class StaggeredListItem extends StatelessWidget {
     }
     final cappedIndex = index.clamp(
       0,
-      refreshed ? _phoneStaggerSteps : _maxAnimatedItems - 1,
+      compact
+          ? 3
+          : refreshed
+          ? _phoneStaggerSteps
+          : _maxAnimatedItems - 1,
     );
     final step =
         staggerDelay ?? (refreshed ? _phoneStaggerDelay : _staggerDelay);
@@ -104,17 +116,23 @@ class StaggeredListItem extends StatelessWidget {
     // Expressive: each item springs up after its own delay and may
     // overshoot slightly, while its opacity follows the effects spring.
     // Material rows arrive on their own, so they rise without the overshoot.
-    final rise = refreshed
+    final fade = AppMotion.effectsFast(
+      context,
+      AppMotionSpec(duration, Curves.easeOutCubic),
+    );
+    final rise = compact
+        ? fade
+        : refreshed
         ? AppMotion.materialPage
         : AppMotion.spatial(
             context,
             AppMotionSpec(duration, Curves.easeOutCubic),
           );
-    final fade = AppMotion.effectsFast(
-      context,
-      AppMotionSpec(duration, Curves.easeOutCubic),
-    );
-    final distance = materialExpressiveEnabled(context) ? 16.0 : 12.0;
+    final distance = compact
+        ? 8.0
+        : materialExpressiveEnabled(context)
+        ? 16.0
+        : 12.0;
     final span = rise.duration > fade.duration ? rise.duration : fade.duration;
     final total = span + delay;
     final lead = loadedFadeFirstFrame(context);
@@ -323,6 +341,7 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
   // Keep the inherited paint stable when TickerMode pauses or resumes the
   // sweep. A new Paint would invalidate every box in the run.
   late final _ink = Paint();
+  bool _shimmer = false;
   bool _motionAllowed = false;
 
   @override
@@ -334,9 +353,8 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _motionAllowed =
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
+    _shimmer = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    _motionAllowed = _shimmer && TickerMode.valuesOf(context).enabled;
     _syncPhase();
   }
 
@@ -367,7 +385,7 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
     Widget content() => widget.surface == null
         ? widget.child
         : _SkeletonSurface(color: widget.surface!, child: widget.child);
-    if (MediaQuery.disableAnimationsOf(context)) return content();
+    if (!_shimmer) return content();
     final surface = widget.surface ?? Theme.of(context).colorScheme.surface;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -2513,12 +2531,33 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
     with TickerProviderStateMixin {
   late final _layers = [_LoadingLayer(widget.child)];
 
+  void _discard(int count) {
+    for (final layer in _layers.take(count)) {
+      layer.clock?.dispose();
+    }
+    _layers.removeRange(0, count);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!loadedFadeEnabled(context) && _layers.length > 1) {
+      _layers.last.clock?.value = 1;
+      _discard(_layers.length - 1);
+    }
+  }
+
   @override
   void didUpdateWidget(SkeletonCrossfade oldWidget) {
     super.didUpdateWidget(oldWidget);
     final previous = _layers.last;
     if (Widget.canUpdate(previous.child, widget.child)) {
       previous.child = widget.child;
+      return;
+    }
+    if (!loadedFadeEnabled(context)) {
+      _discard(_layers.length);
+      _layers.add(_LoadingLayer(widget.child));
       return;
     }
 
@@ -2544,19 +2583,33 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
       if (!mounted) return;
       final covered = _layers.indexOf(layer);
       if (covered <= 0) return;
-      for (final old in _layers.take(covered)) {
-        old.clock?.dispose();
-      }
-      setState(() => _layers.removeRange(0, covered));
+      setState(() => _discard(covered));
     });
   }
 
   @override
   void dispose() {
-    for (final layer in _layers) {
-      layer.clock?.dispose();
-    }
+    _discard(_layers.length);
     super.dispose();
+  }
+
+  // A retained page can still contain a Retry button. Only the latest
+  // page owns focus, input, tickers and hero flights.
+  Widget _page(_LoadingLayer layer) {
+    final current = layer == _layers.last;
+    return HeroMode(
+      enabled: current,
+      child: TickerMode(
+        enabled: current,
+        child: IgnorePointer(
+          ignoring: !current,
+          child: ExcludeSemantics(
+            excluding: !current,
+            child: ExcludeFocus(excluding: !current, child: layer.child),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -2571,7 +2624,7 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
           FadeTransition(
             key: ObjectKey(layer),
             opacity: dissolve ? layer.opacity : layer.leaving ?? layer.opacity,
-            child: HeroMode(enabled: layer == _layers.last, child: layer.child),
+            child: _page(layer),
           ),
       ],
     );
@@ -2626,6 +2679,39 @@ class AnimatedSelectionCheckbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final decoration = BoxDecoration(
+      color: selected
+          ? colorScheme.primary
+          : unselectedColor ?? Colors.transparent,
+      shape: BoxShape.circle,
+      border: Border.all(
+        color: selected ? colorScheme.primary : colorScheme.outline,
+        width: 2,
+      ),
+    );
+    final mark = selected
+        ? Icon(
+            Icons.check,
+            key: const ValueKey('checked'),
+            size: size - 6,
+            color: colorScheme.onPrimary,
+          )
+        : SizedBox(
+            key: const ValueKey('unchecked'),
+            width: size - 6,
+            height: size - 6,
+          );
+    if (materialRefreshedLayout(context) &&
+        (!MaterialMotionScope.allows(context, MaterialMotionTier.mid) ||
+            !TickerMode.valuesOf(context).enabled)) {
+      // Selecting the whole list should not start two clocks per check.
+      return Container(
+        width: size,
+        height: size,
+        decoration: decoration,
+        child: mark,
+      );
+    }
     final fill = AppMotion.effectsFast(
       context,
       const AppMotionSpec(Duration(milliseconds: 200), Curves.linear),
@@ -2639,32 +2725,12 @@ class AnimatedSelectionCheckbox extends StatelessWidget {
       curve: fill.curve,
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: selected
-            ? colorScheme.primary
-            : unselectedColor ?? Colors.transparent,
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: selected ? colorScheme.primary : colorScheme.outline,
-          width: 2,
-        ),
-      ),
+      decoration: decoration,
       child: AnimatedSwitcher(
         duration: tick.duration,
         switchInCurve: tick.curve,
         switchOutCurve: tick.leaving,
-        child: selected
-            ? Icon(
-                Icons.check,
-                key: const ValueKey('checked'),
-                size: size - 6,
-                color: colorScheme.onPrimary,
-              )
-            : SizedBox(
-                key: const ValueKey('unchecked'),
-                width: size - 6,
-                height: size - 6,
-              ),
+        child: mark,
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
@@ -22,6 +23,7 @@ Future<void> _pump(
   Size size = _phone,
   bool mornye = false,
   bool reducedMotion = false,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   double scrolled = 0,
   double interfaceSize = 1,
 }) async {
@@ -42,7 +44,7 @@ Future<void> _pump(
             data: MediaQuery.of(
               context,
             ).copyWith(disableAnimations: reducedMotion),
-            child: child!,
+            child: MaterialMotionScope(tier: tier, child: child!),
           ),
         ),
       ),
@@ -392,6 +394,34 @@ void main() {
     expect(hidden, findsOneWidget);
     expect(_top(), isA<SteadyPageRoute<void>>());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a low budget keeps the card page full size through Back', (
+    tester,
+  ) async {
+    _observeBackSwipe();
+    await _pump(tester, tier: MaterialMotionTier.low);
+    await tester.tap(find.text('card 1'));
+    await tester.pump();
+    expect(_top(), isA<SteadyPageRoute<void>>());
+    await _frames(tester, 4);
+    expect(_pageRect(tester).size, _phone);
+    await tester.pumpAndSettle();
+
+    for (final finish in ['cancelBackGesture', 'commitBackGesture']) {
+      await _gesture(tester, 'startBackGesture', 0);
+      await _gesture(tester, 'updateBackGestureProgress', 0.65);
+      await tester.pump();
+      expect(_pageRect(tester).size, _phone);
+      expect(_pageRect(tester).left, greaterThan(0));
+      await _gesture(tester, finish);
+      await tester.pumpAndSettle();
+      if (finish == 'cancelBackGesture') {
+        expect(_pageRect(tester), Offset.zero & _phone);
+      }
+    }
+    expect(find.byKey(_page), findsNothing);
+    expect(_navigator.currentState!.userGestureInProgress, isFalse);
   });
 
   testWidgets('reduced motion opens and closes it at once', (tester) async {

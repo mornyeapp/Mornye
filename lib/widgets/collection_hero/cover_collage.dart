@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/collection_hero/collection_link.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
@@ -97,6 +98,11 @@ class _Piece {
 
   final StageSpring x, y, side, melt, presence;
 
+  // Sliding and lighting a piece do not change its clip.
+  late final outline = ValueNotifier(melt.value);
+
+  bool get large => place == 0 && !leaving;
+
   /// How much it stands out while the pointer is on it, and steps back while
   /// it is on another.
   final lit = StageSpring(0, stiffness: 320, damping: 0.6);
@@ -115,7 +121,7 @@ class _Piece {
     presence.target = 1;
   }
 
-  Iterable<StageSpring> get springs => [x, y, side, melt, presence, lit, dim];
+  late final springs = [x, y, side, melt, presence, lit, dim];
   bool get resting => springs.every((spring) => spring.isResting);
 }
 
@@ -129,6 +135,7 @@ class _CoverCollageState extends State<CoverCollage>
   final _pieces = <_Piece>[];
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
+  bool _animate = true;
 
   /// The covers in their places, the large one first.
   List<Object> _order = const [];
@@ -139,6 +146,9 @@ class _CoverCollageState extends State<CoverCollage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _animate =
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+        TickerMode.valuesOf(context).enabled;
     final link = CollectionLink.maybeOf(context);
     if (link != _link) {
       _link?.removeListener(_point);
@@ -162,6 +172,8 @@ class _CoverCollageState extends State<CoverCollage>
       }
     } else if (moved) {
       _aim();
+    } else if (!_animate && _ticker.isActive) {
+      _run();
     }
   }
 
@@ -174,7 +186,8 @@ class _CoverCollageState extends State<CoverCollage>
   }
 
   void _run() {
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!_animate) {
+      _ticker.stop();
       _step(double.infinity);
     } else if (!_ticker.isActive) {
       _last = Duration.zero;
@@ -277,9 +290,14 @@ class _CoverCollageState extends State<CoverCollage>
       for (final spring in piece.springs) {
         spring.step(seconds);
       }
+      piece.outline.value = piece.melt.value.clamp(0.0, 1.0);
     }
     if (_pieces.any(_gone)) {
-      _pieces.removeWhere(_gone);
+      _pieces.removeWhere((piece) {
+        if (!_gone(piece)) return false;
+        piece.outline.dispose();
+        return true;
+      });
       // Outside a tick a build follows by itself.
       if (_ticker.isActive) setState(() {});
     }
@@ -297,6 +315,9 @@ class _CoverCollageState extends State<CoverCollage>
     _link?.removeListener(_point);
     _ticker.dispose();
     _pulse.dispose();
+    for (final piece in _pieces) {
+      piece.outline.dispose();
+    }
     super.dispose();
   }
 
@@ -342,7 +363,7 @@ class _CoverCollageState extends State<CoverCollage>
           for (final piece in _pieces)
             ClipPath(
               key: ObjectKey(piece),
-              clipper: _PieceClipper(piece, scroll, repaint),
+              clipper: _PieceClipper(piece, scroll),
               child: SizedBox.square(
                 dimension: whole,
                 child: piece.cover == null
@@ -385,6 +406,11 @@ class _CollageFlow extends FlowDelegate {
   /// The header's button moves to the other corner with the reading direction.
   final bool mirrored;
 
+  // Places change when the delegate is built, not while its pieces slide.
+  // The large one is painted last, over those that fold under it.
+  late final _order = [for (var i = 0; i < pieces.length; i++) i]
+    ..sort((a, b) => pieces[b].place.compareTo(pieces[a].place));
+
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
       BoxConstraints.tight(Size.square(whole));
@@ -394,12 +420,9 @@ class _CollageFlow extends FlowDelegate {
     final size = context.size.shortestSide;
     final unit = size / 412;
     final fold = _fold(scroll);
-    // The large one is painted last, over those that fold under it.
-    final order = [for (var i = 0; i < pieces.length; i++) i]
-      ..sort((a, b) => pieces[b].place.compareTo(pieces[a].place));
-    for (final i in order) {
+    for (final i in _order) {
       final piece = pieces[i];
-      final large = piece.place == 0 && !piece.leaving;
+      final large = piece.large;
       final rest = piece.side.value * unit;
       final side =
           (large ? mix(rest, size, fold) : rest * (1 - fold)) *
@@ -429,17 +452,18 @@ class _CollageFlow extends FlowDelegate {
 }
 
 class _PieceClipper extends CustomClipper<Path> {
-  _PieceClipper(this.piece, this.scroll, Listenable reclip)
-    : super(reclip: reclip);
+  _PieceClipper(this.piece, this.scroll)
+    : large = piece.large,
+      super(reclip: Listenable.merge([piece.outline, scroll]));
 
   final _Piece piece;
   final HeroScroll? scroll;
+  final bool large;
 
   @override
   Path getClip(Size size) {
     final along = scroll?.along ?? 0;
-    final large = piece.place == 0 && !piece.leaving;
-    final melt = piece.melt.value.clamp(0.0, 1.0);
+    final melt = piece.outline.value;
     final folded = large ? smooth(segment(along, 0.62, 1)) : 0.0;
     return heroOutline(
       center: size.center(Offset.zero),
@@ -454,5 +478,7 @@ class _PieceClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_PieceClipper oldClipper) =>
-      piece != oldClipper.piece || scroll != oldClipper.scroll;
+      piece != oldClipper.piece ||
+      scroll != oldClipper.scroll ||
+      large != oldClipper.large;
 }

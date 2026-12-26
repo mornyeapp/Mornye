@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart'
     show collectionListMargin;
@@ -57,7 +58,9 @@ class _SpokenRowsState extends State<SpokenRows>
     );
     if (isDesktopPlatform) {
       final pointer = _pointer ??= _RowPointer(this);
-      pointer.still = MediaQuery.disableAnimationsOf(context);
+      pointer.still =
+          !MaterialMotionScope.allows(context, MaterialMotionTier.mid) ||
+          !TickerMode.valuesOf(context).enabled;
       final scheme = Theme.of(context).colorScheme;
       rows = _PointerScope(
         pointer: pointer,
@@ -172,11 +175,11 @@ class _SpokenRowState extends State<SpokenRow> {
     final player = widget.current ? widget.player : null;
     final size = AppMotion.spatial(
       context,
-      const AppMotionSpec(Duration(milliseconds: 220), Curves.easeOutCubic),
+      const AppMotionSpec(Duration.zero, Curves.linear),
     );
     final tone = AppMotion.effects(
       context,
-      const AppMotionSpec(Duration(milliseconds: 160), Curves.linear),
+      const AppMotionSpec(Duration.zero, Curves.linear),
     );
     final fill = player != null || widget.current && !widget.selected
         ? scheme.primaryContainer
@@ -234,7 +237,7 @@ class _SpokenRowState extends State<SpokenRow> {
     final scheme = Theme.of(context).colorScheme;
     final spatial = AppMotion.spatialFast(
       context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
+      const AppMotionSpec(Duration.zero, Curves.linear),
     );
     Radius corner(bool outer) => Radius.circular(
       widget.open
@@ -314,13 +317,20 @@ class _RowPointer extends ChangeNotifier {
 
   late final Ticker _ticker;
   Duration _last = Duration.zero;
-  bool still = false;
+  bool _still = false;
+
+  set still(bool value) {
+    if (_still == value) return;
+    _still = value;
+    if (_still && _ticker.isActive) _tick(Duration.zero);
+  }
 
   _RenderRowsHighlight? _ground;
   RenderBox? _box;
   final _alpha = StageSpring(0, stiffness: 420, damping: 1);
   final _ahead = StageSpring(0, stiffness: 330, damping: .9);
   final _behind = StageSpring(0, stiffness: 150, damping: 1);
+  late final _springs = [_alpha, _ahead, _behind];
   bool _down = false;
 
   double get alpha => _alpha.value.clamp(0.0, 1.0);
@@ -332,9 +342,9 @@ class _RowPointer extends ChangeNotifier {
       _run();
       return;
     }
-    final before = edges;
+    final before = _still ? null : edges;
     _box = box;
-    final now = _edgesOf(box);
+    final now = before == null ? null : _edgesOf(box);
     if (before != null && now != null && alpha > .05) {
       final top = before.$1 - now.$1;
       final bottom = before.$2 - now.$2;
@@ -374,6 +384,7 @@ class _RowPointer extends ChangeNotifier {
   }
 
   void _run() {
+    if (_still) return _tick(Duration.zero);
     if (_ticker.isActive) return;
     _last = Duration.zero;
     _ticker.start();
@@ -382,16 +393,15 @@ class _RowPointer extends ChangeNotifier {
   void _tick(Duration elapsed) {
     final passed = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
-    final seconds = still
+    final seconds = _still
         ? double.infinity
         : math.min(passed, 0.05) / MotionPace.timeScale;
-    final springs = [_alpha, _ahead, _behind];
-    for (final spring in springs) {
+    for (final spring in _springs) {
       spring.step(seconds);
     }
     if (_alpha.isResting && _alpha.value == 0) _box = null;
     notifyListeners();
-    if (springs.every((spring) => spring.isResting)) _ticker.stop();
+    if (_springs.every((spring) => spring.isResting)) _ticker.stop();
   }
 
   @override
@@ -461,6 +471,10 @@ class _RenderRowsHighlight extends RenderProxySliver {
   _RenderRowsHighlight(this.pointer, this._color);
 
   final _RowPointer pointer;
+
+  // The moving highlight leaves the cover and headers above the list alone.
+  @override
+  bool get isRepaintBoundary => true;
 
   Color _color;
   set color(Color value) {

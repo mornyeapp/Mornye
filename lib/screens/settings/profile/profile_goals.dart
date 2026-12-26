@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/settings/profile/profile_figures.dart';
+import 'package:mornye/screens/settings/profile/profile_labels.dart';
 import 'package:mornye/screens/settings/profile/profile_motion.dart';
 import 'package:mornye/screens/settings/profile_share_screen.dart'
     show profileDuration;
@@ -100,6 +101,7 @@ class _Goal extends StatelessWidget {
     final left = _amount(context, fact.next - fact.value);
     final turns = motion.goals[index];
     void turn() {
+      if (!motion.browsing) return;
       HapticFeedback.selectionClick();
       turns.turn();
       motion.wake();
@@ -164,7 +166,7 @@ class _Goal extends StatelessWidget {
   }
 }
 
-class _GoalPainter extends CustomPainter {
+class _GoalPainter extends ProfileLabelPainter {
   _GoalPainter({
     required this.motion,
     required this.index,
@@ -175,7 +177,7 @@ class _GoalPainter extends CustomPainter {
     required this.waits,
     required this.left,
     required this.goal,
-  }) : super(repaint: motion);
+  }) : super(repaint: motion.framesFor(ProfilePart.goals));
 
   final ProfileMotion motion;
   final int index;
@@ -215,7 +217,9 @@ class _GoalPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final since = motion.since(ProfilePart.goals);
-    final up = springAt(since - index * .05, stiffness: 230);
+    final up = since >= 1.4
+        ? 1.0
+        : springAt(since - index * .05, stiffness: 230);
     if (up <= .01) return;
     final goalMotion = motion.goals[index];
     final turned = math.cos(math.pi * goalMotion.flip.value);
@@ -283,22 +287,25 @@ class _GoalPainter extends CustomPainter {
       textDirection: direction,
       maxLines: 1,
     )..layout();
-    var line = fit(size);
-    final widest = radius * 1.5;
-    if (line.width > widest) {
-      final smaller = size * widest / line.width;
-      line.dispose();
-      line = fit(smaller);
-    }
-    line
-      ..paint(canvas, Offset(-line.width / 2, radius * down - line.height / 2))
-      ..dispose();
+    final line = lineAt(down, size, () {
+      final natural = fit(size);
+      final widest = radius * 1.5;
+      if (natural.width <= widest) return natural;
+      final smaller = size * widest / natural.width;
+      natural.dispose();
+      return fit(smaller);
+    });
+    line.paint(
+      canvas,
+      Offset(-line.width / 2, radius * down - line.height / 2),
+    );
   }
 
   @override
   bool shouldRepaint(_GoalPainter oldDelegate) =>
       oldDelegate.scheme != scheme ||
       oldDelegate.style != style ||
+      oldDelegate.direction != direction ||
       oldDelegate.front != front ||
       oldDelegate.waits != waits ||
       oldDelegate.left != left ||

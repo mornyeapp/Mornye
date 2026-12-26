@@ -9,6 +9,7 @@ import 'package:mornye/screens/home_first/home_first_scope.dart';
 import 'package:mornye/screens/home_first/home_places.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/expressive_actions.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
@@ -160,6 +161,7 @@ class _HomeFirstViewState extends State<HomeFirstView>
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
   Timer? _sleep;
+  bool _visible = true;
 
   var _mode = _Mode.start;
   bool _started = false;
@@ -199,8 +201,23 @@ class _HomeFirstViewState extends State<HomeFirstView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _places.still = MediaQuery.disableAnimationsOf(context);
-    _calm = _places.still || MediaQuery.accessibleNavigationOf(context);
+    _visible = TickerMode.valuesOf(context).enabled;
+    // A smaller motion budget still offers one thing at a time. A screen
+    // reader or reduced motion keeps all the offers in place.
+    final calm =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
+    _places.still =
+        calm ||
+        !MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid);
+    if (_calm != calm) {
+      _calm = calm;
+      if (_started && !_leaving && _mode == _Mode.start) {
+        _places.light(null);
+        _offerAll();
+        _walkAfter(1.3);
+      }
+    }
     widget.controller.places = _places;
     _sync();
   }
@@ -228,7 +245,7 @@ class _HomeFirstViewState extends State<HomeFirstView>
   void _wake() {
     _sleep?.cancel();
     _sleep = null;
-    if (_ticker.isActive) return;
+    if (!_visible || _ticker.isActive) return;
     _last = Duration.zero;
     unawaited(_ticker.start().orCancel.catchError((_) {}));
   }
@@ -238,7 +255,7 @@ class _HomeFirstViewState extends State<HomeFirstView>
     _last = now;
     _step(math.min(passed, .05) / MotionPace.timeScale);
     if (!mounted) return;
-    if (_places.isSettled && _places.sinceSettled! > 1.7) {
+    if (_places.isSettled && (_places.still || _places.sinceSettled! > 1.7)) {
       _ticker.stop();
       widget.controller.stage = HomeFirstStage.off;
       return;
@@ -338,6 +355,7 @@ class _HomeFirstViewState extends State<HomeFirstView>
 
   void _walkAfter(double delay) {
     final turn = ++_walkTurn;
+    if (_calm) return;
     _places.after(delay, () {
       if (turn == _walkTurn) _walk();
     }, timed: true);
@@ -526,9 +544,11 @@ class _HomeFirstViewState extends State<HomeFirstView>
     if (_leaving) return;
     setState(() => _leaving = true);
     _walkTurn++;
-    for (var slot = 0; slot < HomePlaces.count; slot++) {
-      // The shelves' own covers are ready before the places arrive.
-      widget.controller.slot(slot)?.art;
+    if (!_places.still) {
+      for (var slot = 0; slot < HomePlaces.count; slot++) {
+        // The shelves' own covers are ready before the places arrive.
+        widget.controller.slot(slot)?.art;
+      }
     }
     widget.controller
       ..reading = widget.folder?.reading ?? false

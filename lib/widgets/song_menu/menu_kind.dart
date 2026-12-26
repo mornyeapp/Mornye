@@ -200,11 +200,14 @@ class MenuLayout {
         if (members.length > 1) pages[page] = members;
       }
     }
-    final paged = {for (final members in pages.values) ...members};
+    final paged = {
+      for (final page in pages.entries)
+        for (final action in page.value) action: page.key,
+    };
 
     var tiles = [
       for (final action in all)
-        if (!paged.contains(action) &&
+        if (!paged.containsKey(action) &&
             (spotOf(action) == MenuSpot.tile ||
                 flat && !action.destructive && (action.kind?.tiled ?? false)))
           action,
@@ -223,10 +226,7 @@ class MenuLayout {
           removals.add(MenuActionLine(action));
           continue;
         }
-        final page = pages.entries
-            .where((entry) => entry.value.contains(action))
-            .firstOrNull
-            ?.key;
+        final page = paged[action];
         if (page == null) {
           here.add(MenuActionLine(action));
         } else if (opened.add(page)) {

@@ -369,7 +369,7 @@ class _HomeQuickPlay extends ConsumerWidget {
     }
     final shown = songs.take(rows * columns).toList();
     final current = _homeCurrentSong(ref, shown);
-    return Padding(
+    final grid = Padding(
       key: const ValueKey('home-quick-play-grid'),
       padding: EdgeInsets.symmetric(horizontal: inset),
       child: Column(
@@ -404,6 +404,7 @@ class _HomeQuickPlay extends ConsumerWidget {
         ],
       ),
     );
+    return PlayingInView(child: grid);
   }
 
   /// A tablet's grid: as many columns of compact tiles as fit the [width],
@@ -479,6 +480,19 @@ class _HomeQuickRowTile extends ConsumerWidget {
     );
     final current = playback.isCurrent;
     final slot = _homeFirstQuickSlot(index);
+    // The room and type at rest are the same throughout the transition.
+    // Most rows never move, so measure only if a title starts to change lines.
+    final restRoom = math.max(0.0, rest - extent - 2 * context.tokens.gapMd);
+    late final wraps =
+        !showArtist &&
+        _homeTextWidth(
+              context,
+              song.trackName,
+              Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            ) >
+            restRoom;
     // The cover stays one widget while the tile around it moves.
     final cover = _homeFirstCover(
       context,
@@ -558,8 +572,14 @@ class _HomeQuickRowTile extends ConsumerWidget {
                   ),
                 ),
                 LayoutBuilder(
-                  builder: (context, tile) =>
-                      _words(context, on, tile.maxWidth, playback),
+                  builder: (context, tile) => _words(
+                    context,
+                    along,
+                    tile.maxWidth,
+                    playback,
+                    restRoom: restRoom,
+                    wraps: along > 0 && along < 1 && wraps,
+                  ),
                 ),
               ],
             ),
@@ -574,24 +594,20 @@ class _HomeQuickRowTile extends ConsumerWidget {
   /// the tile has no room for them.
   Widget _words(
     BuildContext context,
-    double on,
+    double along,
     double width,
-    MediaPlaybackUi playback,
-  ) {
+    MediaPlaybackUi playback, {
+    required double restRoom,
+    required bool wraps,
+  }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final along = on.clamp(0.0, 1.0);
     final gap = context.tokens.gapMd;
     final style = theme.textTheme.bodyMedium?.copyWith(
       color: Color.lerp(scheme.onSurface, scheme.onPrimaryContainer, along),
       fontWeight: FontWeight.w600,
     );
-    final restRoom = math.max(0.0, rest - extent - 2 * gap);
     // A title of two lines goes to one as the tile grows, unseen halfway.
-    final wraps =
-        !showArtist &&
-        along > 0 &&
-        _homeTextWidth(context, song.trackName, style) > restRoom;
     final early = along < 0.5;
     final room = math.max(0.0, width - extent - 2 * gap - 4 * along);
     final time = theme.textTheme.bodySmall?.copyWith(

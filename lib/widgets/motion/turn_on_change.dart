@@ -44,13 +44,23 @@ class _TurnOnChangeState extends State<TurnOnChange>
   AnimationController? _controller;
   final _run = ProxyAnimation(kAlwaysDismissedAnimation);
 
+  bool get _moves =>
+      TickerMode.valuesOf(context).enabled &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      materialRefreshedLayout(context);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller?.isAnimating == true && !_moves) _controller!.value = 0;
+  }
+
   @override
   void didUpdateWidget(TurnOnChange oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value == widget.value) return;
-    if (!(widget.when?.call(oldWidget.value, widget.value) ?? true)) return;
-    if (MediaQuery.disableAnimationsOf(context) ||
-        !materialRefreshedLayout(context)) {
+    if (!_moves ||
+        !(widget.when?.call(oldWidget.value, widget.value) ?? true)) {
       _controller?.value = 0;
       return;
     }

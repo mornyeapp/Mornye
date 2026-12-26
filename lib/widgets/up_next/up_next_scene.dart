@@ -1,12 +1,15 @@
+import 'dart:collection' show UnmodifiableListView;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/stage_glyphs.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyeEasedGradient;
 import 'package:mornye/widgets/up_next/song_face.dart';
@@ -106,11 +109,8 @@ class UpNextWords {
 
 /// One entry of the queue and where it rests.
 class UpNextSong {
-  UpNextSong(this.item) : id = _made++;
+  UpNextSong(this.item);
 
-  static int _made = 0;
-
-  final int id;
   MediaItem item;
   String artist = '';
   late SoftShape shape = songShapeOf(item.artist ?? '');
@@ -128,6 +128,10 @@ class UpNextSong {
 
   /// Where its row rests in the list.
   double top = 0;
+  int _slot = -1;
+
+  /// Length of the waiting songs through this one, in track milliseconds.
+  int _through = 0;
   bool first = false;
   bool last = false;
 
@@ -211,7 +215,12 @@ class SongMotion {
 }
 
 /// A stretch of the list: a song's row or something between the rows.
-typedef UpNextSlot = ({UpNextSlotKind kind, UpNextSong? song, double extent});
+typedef UpNextSlot = ({
+  UpNextSlotKind kind,
+  UpNextSong? song,
+  double top,
+  double extent,
+});
 
 enum UpNextSlotKind { song, timer, autoplay, empty }
 
@@ -286,6 +295,18 @@ class UpNextScene extends ChangeNotifier {
   double _dpr = 3;
   bool _rtl = false;
   bool _still = false;
+  bool _turns = false;
+  bool _turnTimer = false;
+
+  /// A track without a length has no wave, just its turning cover.
+  bool get hasFlow => _turns || _length > Duration.zero;
+
+  /// The sleep marker is the only moving decoration behind the list.
+  bool get turnsTimer {
+    if (!_turnTimer || _timerSlot == _noTimer) return false;
+    final top = metrics.listTop - scrolled() + _lag(0) + _timer.value;
+    return top < metrics.size.height && top + metrics.timer > 0;
+  }
 
   /// The list's scroll position, and the way to move it.
   double Function() scrolled = () => 0;
@@ -307,10 +328,33 @@ class UpNextScene extends ChangeNotifier {
   List<UpNextSong> songs = const [];
   int current = -1;
   List<UpNextSlot> slots = const [];
+  final _otherSlots = <UpNextSlotKind, int>{};
+
+  /// Match the row already on screen after a reorder or a timer change.
+  int? slotOf(Object? item) {
+    if (item is UpNextSlotKind) return _otherSlots[item];
+    if (item is! UpNextSong) return null;
+    final index = item._slot;
+    if (index < 0 || index >= slots.length) return null;
+    return identical(slots[index].song, item) ? index : null;
+  }
+
+  /// Clear uses the order the menu opened on. Both players publish immutable
+  /// queues, so the button can share their entries until a drag moves one.
+  List<MediaItem>? _upcoming;
+  List<MediaItem> get upcoming => view.fixed
+      ? const []
+      : _upcoming ??= UnmodifiableListView(view.queue.skip(current + 1));
+  bool hasSuggestions = false;
 
   /// Counts up whenever the rows found new places.
   final arranged = ValueNotifier<int>(0);
   final _leaving = <UpNextSong>[];
+  // Only these rows have springs, changing corners or a changing tint.
+  final _moving = <UpNextSong>{};
+  int _queuedCount = 0;
+  int _queuedLength = 0;
+  bool _lengthsKnown = false;
   final _due = <({double at, VoidCallback run})>[];
   double _clock = 0;
 
@@ -320,7 +364,11 @@ class UpNextScene extends ChangeNotifier {
   late UpNextColors colors;
   double _tone = 1;
 
-  Duration _position = Duration.zero;
+  final _position = ValueNotifier(Duration.zero);
+
+  /// The card and its accessible slider follow every playback report.
+  ValueListenable<Duration> get position => _position;
+
   final _along = StageSpring(0, stiffness: 120, damping: 1);
   final _waves = StageSpring(1, stiffness: 60, damping: 1);
   final _pause = StageSpring(1, stiffness: 340, damping: .6);
@@ -368,6 +416,7 @@ class UpNextScene extends ChangeNotifier {
   @override
   void dispose() {
     if (stage.mover == _step) stage.mover = null;
+    _position.dispose();
     arranged.dispose();
     covers.dispose();
     texts.dispose();
@@ -383,6 +432,9 @@ class UpNextScene extends ChangeNotifier {
     _dpr = media.devicePixelRatio;
     _rtl = Directionality.of(context) == TextDirection.rtl;
     _still = media.disableAnimations;
+    final tier = MaterialMotionScope.of(context);
+    _turns = !_still && tier.atLeast(MaterialMotionTier.high);
+    _turnTimer = !_still && tier == MaterialMotionTier.flagship;
     texts.dress(
       Theme.of(context).textTheme.bodyLarge ?? const TextStyle(),
       Directionality.of(context),
@@ -402,32 +454,26 @@ class UpNextScene extends ChangeNotifier {
     return true;
   }
 
-  /// Shows [next]. With [snap] everything is in its place at once.
-  void show(UpNextView next, {bool snap = false}) {
-    if (next.current < 0 || next.queue.isEmpty) return;
-    if (_held != null) _drop(commit: false);
-    final before = songs;
-    final was = current;
-    final wasPlaying = playing;
-
-    // The entries keep who they are: the same object, else the same song.
+  /// A row follows the same item if possible, otherwise the same song.
+  /// A repeated item gets a separate row for each occurrence.
+  List<UpNextSong> _match(List<MediaItem> queue, Set<UpNextSong> arrived) {
+    if (songs.isEmpty) return [for (final item in queue) UpNextSong(item)];
     final known = Map<MediaItem, UpNextSong>.identity();
     final byId = <String, List<UpNextSong>>{};
-    for (final song in before.followedBy(_leaving)) {
-      known[song.item] = song;
+    for (final song in songs.followedBy(_leaving)) {
+      known[song.item] ??= song;
     }
-    final kept = <UpNextSong>{for (final item in next.queue) ?known[item]};
-    for (final song in before) {
+    final kept = <UpNextSong>{for (final item in queue) ?known[item]};
+    for (final song in songs.reversed) {
       if (!kept.contains(song)) {
         (byId[song.item.id] ??= []).add(song);
       }
     }
-    final arrived = <UpNextSong>{};
-    final list = <UpNextSong>[
-      for (final item in next.queue)
-        known[item] ??
+    return [
+      for (final item in queue)
+        known.remove(item) ??
             switch (byId[item.id]) {
-              final same? when same.isNotEmpty => same.removeAt(0),
+              final same? when same.isNotEmpty => same.removeLast(),
               _ => () {
                 final song = UpNextSong(item);
                 arrived.add(song);
@@ -435,7 +481,30 @@ class UpNextScene extends ChangeNotifier {
               }(),
             },
     ];
-    final here = list.toSet();
+  }
+
+  /// Shows [next]. With [snap] everything is in its place at once.
+  /// With [sameRows] only the transport or queue lock changed.
+  void show(UpNextView next, {bool snap = false, bool sameRows = false}) {
+    if (next.current < 0 || next.queue.isEmpty) return;
+    // Play, pause, buffering and the lock can change independently of the
+    // songs. A drag or a moving sleep boundary still needs reconciliation.
+    if (sameRows &&
+        !snap &&
+        songs.isNotEmpty &&
+        _held == null &&
+        _timerSlot == _slotOfTimer()) {
+      view = next;
+      _showControls(snap: false);
+      return;
+    }
+    if (_held != null) letGo(commit: false);
+    final before = songs;
+    final was = current;
+    final wasPlaying = playing;
+    final arrived = <UpNextSong>{};
+    final list = _match(next.queue, arrived);
+    final here = before.isEmpty ? const <UpNextSong>{} : list.toSet();
     snap = snap || before.isEmpty || !before.any(here.contains);
 
     // Those in sight, or on their way, move from where they were.
@@ -454,6 +523,7 @@ class UpNextScene extends ChangeNotifier {
 
     view = next;
     songs = list;
+    _upcoming = null;
     current = math.min(next.current, list.length - 1);
     for (var i = 0; i < list.length; i++) {
       final song = list[i];
@@ -478,6 +548,9 @@ class UpNextScene extends ChangeNotifier {
     }
 
     final playingNow = playing;
+    if (!identical(playingNow, wasPlaying) || _length <= Duration.zero) {
+      _seeking = null;
+    }
     if (!snap && !identical(playingNow, wasPlaying)) {
       playingNow?.order = ++_order;
       if (scrolled() > 0) glide(0);
@@ -498,11 +571,16 @@ class UpNextScene extends ChangeNotifier {
         song.home = song.played;
       }
       _leaving.clear();
+      _moving.clear();
       _due.clear();
     }
-    _pause.target = next.playing ? 1 : 0;
-    _waves.target = next.playing ? 1 : 0;
-    _lock.target = next.fixed ? 1 : 0;
+    _showControls(snap: snap);
+  }
+
+  void _showControls({required bool snap}) {
+    _pause.target = view.playing ? 1 : 0;
+    _waves.target = view.playing ? 1 : 0;
+    _lock.target = view.fixed ? 1 : 0;
     if (snap) {
       for (final spring in [_pause, _waves, _lock]) {
         spring.jump(spring.target);
@@ -517,17 +595,26 @@ class UpNextScene extends ChangeNotifier {
   }
 
   void moveTo(Duration position) {
-    final jumped = (position - _position).abs() > const Duration(seconds: 2);
-    _position = position;
+    final elapsed = position - _position.value;
+    final jumped = elapsed.abs() > const Duration(seconds: 2);
+    final countdown = songs.isEmpty ? null : left.ceil();
+    _position.value = position;
     if (songs.isEmpty) return;
     if (!jumped && _seeking == null && _along.isResting) {
       _along.jump(_fraction);
+      // The first row only counts whole seconds. A seek, a sleep marker
+      // or the wall clock while paused can still change the list.
+      if (elapsed > Duration.zero &&
+          countdown == left.ceil() &&
+          _stopsIn == null) {
+        return;
+      }
     } else {
       stage.wake();
     }
     if (_timerSlot != _slotOfTimer()) {
-      for (final song in waiting) {
-        if (_inSight(song)) _move(song);
+      for (final song in _restingInView) {
+        _move(song);
       }
       _place();
       stage.wake();
@@ -539,9 +626,16 @@ class UpNextScene extends ChangeNotifier {
   double? _seeking;
 
   /// Where a finger holds the song, or null once it let go.
+  double? get seeking => _seeking;
+
   set seeking(double? value) {
+    if (_seeking == value) return;
     _seeking = value;
-    if (value != null) _along.jump(value);
+    if (value != null) {
+      _along.jump(value);
+    } else {
+      stage.wake();
+    }
     _sayWords();
     notifyListeners();
   }
@@ -551,7 +645,9 @@ class UpNextScene extends ChangeNotifier {
   double get _fraction {
     if (_seeking case final value?) return value;
     final whole = _length.inMilliseconds;
-    return whole <= 0 ? 0 : (_position.inMilliseconds / whole).clamp(0.0, 1.0);
+    return whole <= 0
+        ? 0
+        : (_position.value.inMilliseconds / whole).clamp(0.0, 1.0);
   }
 
   double get _speed => view.speed > 0 ? view.speed : 1;
@@ -559,8 +655,7 @@ class UpNextScene extends ChangeNotifier {
   /// Seconds until the playing song ends.
   double get left => _length.inMilliseconds * (1 - _fraction) / 1000 / _speed;
 
-  double _secondsOf(UpNextSong song) =>
-      (song.item.duration ?? Duration.zero).inMilliseconds / 1000 / _speed;
+  double _seconds(int milliseconds) => milliseconds / 1000 / _speed;
 
   /// Seconds until the sleep timer stops the music, null without one.
   double? get _stopsIn {
@@ -570,17 +665,36 @@ class UpNextScene extends ChangeNotifier {
     return math.max(0, at.difference(DateTime.now()).inMilliseconds / 1000);
   }
 
+  /// The first index satisfying a monotone test, or [end] if none do.
+  static int _first(int start, int end, bool Function(int) matches) {
+    while (start < end) {
+      final mid = (start + end) >> 1;
+      if (matches(mid)) {
+        end = mid;
+      } else {
+        start = mid + 1;
+      }
+    }
+    return start;
+  }
+
+  /// The last row whose top precedes [offset]. At an exact boundary the
+  /// preceding row may still touch the viewport.
+  static int slotAt(List<UpNextSlot> slots, double offset) =>
+      _first(1, slots.length, (i) => slots[i].top >= offset) - 1;
+
   /// The wait of the song the timer stops in, -1 for the playing one.
   int _slotOfTimer() {
     final stop = _stopsIn;
     if (stop == null) return _noTimer;
-    var time = left;
-    if (view.sleepAfterSong || time >= stop) return -1;
-    for (final song in waiting) {
-      time += _secondsOf(song);
-      if (time >= stop) return song.wait;
-    }
-    return _noTimer;
+    final remaining = left;
+    if (view.sleepAfterSong || remaining >= stop) return -1;
+    final start = _first(
+      current + 1,
+      songs.length,
+      (i) => remaining + _seconds(songs[i]._through) >= stop,
+    );
+    return start < songs.length ? songs[start].wait : _noTimer;
   }
 
   /// Finds every row's place. Songs without springs are there at once.
@@ -592,19 +706,45 @@ class UpNextScene extends ChangeNotifier {
     final m = metrics;
     final rows = waiting.toList();
     final list = <UpNextSlot>[];
+    _otherSlots.clear();
+    // The order and durations change with the queue. A position report,
+    // scrub or held row can read these totals without walking it again.
+    _queuedCount = _queuedLength = 0;
+    _lengthsKnown = _length > Duration.zero;
+    var own = 0;
+    var through = 0;
+    for (final song in rows) {
+      final duration = song.item.duration ?? Duration.zero;
+      final length = math.max(0, duration.inMilliseconds);
+      through += length;
+      song._through = through;
+      // Similar songs go on without end when Autoplay is on.
+      if (!song.suggested) {
+        own++;
+      } else if (view.end == UpNextEnd.autoplay) {
+        continue;
+      }
+      _queuedCount++;
+      _queuedLength += length;
+      if (duration <= Duration.zero) _lengthsKnown = false;
+    }
+    hasSuggestions = own < rows.length;
     final timer = _timerSlot = _slotOfTimer();
     var y = 0.0;
     void add(UpNextSlotKind kind, double extent, [UpNextSong? song]) {
-      list.add((kind: kind, song: song, extent: extent));
+      if (song == null) {
+        _otherSlots[kind] = list.length;
+      } else {
+        song._slot = list.length;
+      }
+      list.add((kind: kind, song: song, top: y, extent: extent));
       y += extent;
     }
 
-    final oldTops = {for (final song in rows) song: song.top};
     if (timer == -1) {
       _timer.target = y;
       add(UpNextSlotKind.timer, m.timer);
     }
-    final own = rows.where((song) => !song.suggested).length;
     var tail = !view.songs;
     void addTail() {
       tail = true;
@@ -617,7 +757,6 @@ class UpNextScene extends ChangeNotifier {
       final song = rows[i];
       if (song.suggested && !tail) addTail();
       song
-        ..top = y
         ..after = timer != _noTimer && i > timer
         ..first =
             i == 0 || i == timer + 1 && timer >= 0 || song.suggested && i == own
@@ -635,7 +774,6 @@ class UpNextScene extends ChangeNotifier {
     if (rows.isEmpty) add(UpNextSlotKind.empty, m.empty);
     if (!tail) addTail();
     slots = list;
-    arranged.value++;
     _empty.target = rows.isEmpty ? 1 : 0;
     final timed = timer != _noTimer;
     if (_timerShown.target == 0 && timed) _timer.jump(_timer.target);
@@ -650,11 +788,12 @@ class UpNextScene extends ChangeNotifier {
       }
       for (final song in rows) {
         song
-          ..motion = null
-          ..upper = song.first ? _outer : _inner
-          ..lower = song.last ? _outer : _inner
-          ..dim = song.after ? _dimmed : 1;
+          ..top = list[song._slot].top
+          ..motion = null;
+        _settle(song);
       }
+      _moving.removeWhere((song) => song.motion == null);
+      arranged.value++;
       return;
     }
 
@@ -665,6 +804,7 @@ class UpNextScene extends ChangeNotifier {
         waitedBefore.length == rows.length &&
         rows.indexed
                 .where((entry) => !identical(entry.$2, waitedBefore[entry.$1]))
+                .take(3)
                 .length >
             2;
     final ranks = shuffled
@@ -674,7 +814,8 @@ class UpNextScene extends ChangeNotifier {
     final bottom = top + m.size.height;
     var late = 0;
     for (final (i, song) in rows.indexed) {
-      final old = arrived.contains(song) ? null : oldTops[song];
+      final old = arrived.contains(song) ? null : song.top;
+      song.top = list[song._slot].top;
       final comes = song.top < bottom + m.row && song.top + m.next > top;
       if (song.motion == null) {
         if (!comes || old == song.top) continue;
@@ -712,14 +853,32 @@ class UpNextScene extends ChangeNotifier {
         ..y.target = song.top
         ..grown.target = song.wait == 0 ? 1 : 0;
     }
+    _moving.clear();
     for (final song in songs) {
       song.waited = song.wait >= 0;
+      if (song.motion != null) {
+        _moving.add(song);
+      } else if (!_settled(song)) {
+        // A sleep timer can dim thousands of rows at once. Only visible
+        // ones need to ease to the new color.
+        if (_inSight(song)) {
+          _moving.add(song);
+        } else {
+          _settle(song);
+        }
+      }
     }
+    arranged.value++;
   }
 
   /// The page has another size.
   void rearrange() {
     if (songs.isEmpty) return;
+    if (_held != null) {
+      // The old grip and crossing points no longer match the rows.
+      show(view, snap: true);
+      return;
+    }
     _place(snap: true);
     notifyListeners();
   }
@@ -734,7 +893,40 @@ class UpNextScene extends ChangeNotifier {
     return y < metrics.size.height + metrics.row && y > -metrics.next;
   }
 
-  SongMotion _move(UpNextSong song) => song.motion ??= SongMotion(song);
+  /// Row destinations increase even when a timer or the Autoplay switch
+  /// divides the list. Springs can cross that order and are drawn separately.
+  Iterable<UpNextSong> get _restingInView sync* {
+    final top = scrolled() - metrics.listTop;
+    final bottom = top + metrics.size.height + metrics.row;
+    final start = _first(
+      current + 1,
+      songs.length,
+      (i) => songs[i].top > top - metrics.next,
+    );
+    for (var i = start; i < songs.length; i++) {
+      final song = songs[i];
+      if (song.top >= bottom) break;
+      if (song.motion == null) yield song;
+    }
+  }
+
+  bool _settled(UpNextSong song) =>
+      song.wait < 0 ||
+      song.upper == (song.first ? _outer : _inner) &&
+          song.lower == (song.last ? _outer : _inner) &&
+          song.dim == (song.after ? _dimmed : 1);
+
+  void _settle(UpNextSong song) {
+    song
+      ..upper = song.first ? _outer : _inner
+      ..lower = song.last ? _outer : _inner
+      ..dim = song.after ? _dimmed : 1;
+  }
+
+  SongMotion _move(UpNextSong song) {
+    if (!song.gone) _moving.add(song);
+    return song.motion ??= SongMotion(song);
+  }
 
   /// [song] left the queue: it is drawn until it is out of sight.
   void _leave(UpNextSong song, {required bool cleared}) {
@@ -775,22 +967,13 @@ class UpNextScene extends ChangeNotifier {
     final now = DateTime.now();
     String at(double seconds) =>
         view.timeOf(now.add(Duration(milliseconds: (seconds * 1000).round())));
-    // Similar songs go on without end; elsewhere they count as the others.
-    final rows = view.end == UpNextEnd.autoplay
-        ? waiting.where((song) => !song.suggested)
-        : waiting;
-    final count = rows.length;
-    var whole = left;
-    var known = _length > Duration.zero;
-    for (final song in rows) {
-      whole += _secondsOf(song);
-      known = known && (song.item.duration ?? Duration.zero) > Duration.zero;
-    }
+    final count = _queuedCount;
+    final whole = left + _seconds(_queuedLength);
     final stop = _stopsIn;
     final stopsHere = stop != null && _timerSlot != _noTimer;
     final String text;
     if (!view.songs) {
-      text = known ? words.ends(at(whole)) : '';
+      text = _lengthsKnown ? words.ends(at(whole)) : '';
     } else if (songs.length == current + 1) {
       text = view.end == UpNextEnd.stops && _length > Duration.zero
           ? words.lastEndsAt(at(left))
@@ -804,7 +987,9 @@ class UpNextScene extends ChangeNotifier {
     } else if (view.end == UpNextEnd.autoplay) {
       text = words.similar(count);
     } else {
-      text = known ? words.endsAt(count, at(whole)) : words.count(count);
+      text = _lengthsKnown
+          ? words.endsAt(count, at(whole))
+          : words.count(count);
     }
     // A screen reader hears the line from the page's own widgets.
     if (text != _summary.text) arranged.value++;
@@ -812,11 +997,8 @@ class UpNextScene extends ChangeNotifier {
     if (stopsHere) _stops.show(words.musicStops(at(stop)), snap: snap);
     _pileWord.show(_spreadOut ? words.hide : words.played, snap: snap);
     if (_held case final song?) {
-      var time = left;
-      for (final other in waiting) {
-        if (identical(other, song)) break;
-        time += _secondsOf(other);
-      }
+      final before = song.wait > 0 ? songs[song.index - 1]._through : 0;
+      final time = left + _seconds(before);
       _heldTime.show(words.playsAt(at(time)), snap: _heldNew);
       _heldNew = false;
     }
@@ -840,6 +1022,10 @@ class UpNextScene extends ChangeNotifier {
   UpNextSong? _held;
   bool _heldNew = false;
   int _heldFrom = 0;
+  List<MediaItem> _orderAtLift = const [];
+  final _crossings = <double>[];
+  int _own = 0;
+  double? _tailCenter;
   double _grip = 0;
   double _finger = 0;
 
@@ -857,8 +1043,27 @@ class UpNextScene extends ChangeNotifier {
     _held = song;
     _heldNew = true;
     _heldFrom = song.index;
+    _orderAtLift = upcoming;
     _finger = finger;
     _grip = finger - _rowTop(song);
+    // Removing the held song leaves the same rows in the same order for
+    // the whole drag. Work out the crossing points once, before any ticks.
+    _own = 0;
+    _tailCenter = null;
+    var at = 0.0;
+    for (final other in waiting) {
+      if (identical(other, song)) continue;
+      if (!other.suggested) {
+        _own++;
+      } else if (_tailCenter == null) {
+        _tailCenter = at + UpNextMetrics.tailBelow + metrics.tail / 2;
+        at += metrics.tail + 2 * UpNextMetrics.tailBelow;
+      }
+      final first = _crossings.isEmpty;
+      final tall = first ? metrics.next : metrics.row;
+      _crossings.add(at + tall / 2 - (first ? 21 : 0));
+      at += tall + UpNextMetrics.gap;
+    }
     song.order = ++_order;
     _move(song)
       ..lift.target = 1
@@ -875,18 +1080,24 @@ class UpNextScene extends ChangeNotifier {
     stage.wake();
   }
 
-  void letGo() => _drop(commit: true);
-
-  void _drop({required bool commit}) {
+  void letGo({bool commit = true}) {
     final song = _held;
     if (song == null) return;
     _held = null;
+    _crossings.clear();
     song.motion
       ?..lift.target = 0
+      ..y.target = song.top
       ..tilt.target = 0;
     final to = song.index;
+    final regroup = song.chosen || _timerSlot != _slotOfTimer();
     if (!commit || to == _heldFrom) song.chosen = false;
-    _place();
+    if (!commit && to != _heldFrom) {
+      _shift(song, _heldFrom, restoreGroup: regroup);
+    } else if (regroup) {
+      _place();
+    }
+    _orderAtLift = const [];
     _sayWords();
     if (commit) HapticFeedback.lightImpact();
     stage.wake();
@@ -917,51 +1128,104 @@ class UpNextScene extends ChangeNotifier {
         1.1,
       );
     }
-
-    final rest = [
-      for (final other in waiting)
-        if (!identical(other, song)) other,
-    ];
-    final own = rest.where((other) => !other.suggested).length;
     final height = m.row + (m.next - m.row) * song.grown;
-    var at = 0.0;
-    var index = 0;
-    double? tail;
-    for (final (i, other) in rest.indexed) {
-      if (other.suggested && tail == null) {
-        tail = at + UpNextMetrics.tailBelow + m.tail / 2;
-        at += m.tail + 2 * UpNextMetrics.tailBelow;
-      }
-      final tall = i == 0 ? m.next : m.row;
-      final middle = at + tall / 2 - (i == 0 ? 11 : 0);
-      if (middle < y + (i == 0 ? 10 : 0)) index = i + 1;
-      at += tall + UpNextMetrics.gap;
-    }
+    var index = _first(0, _crossings.length, (i) => _crossings[i] >= y);
+    final tail = _tailCenter;
     if (!song.suggested) {
-      index = math.min(index, own);
+      index = math.min(index, _own);
     } else if (tail != null && y + height / 2 > tail) {
-      index = math.max(index, own);
-    } else if (tail != null && index <= own) {
+      index = math.max(index, _own);
+    } else if (tail != null && index <= _own) {
       // Among the listener's songs it is one of them.
       song.chosen = true;
     }
     final to = current + 1 + index;
     if (to == song.index) return;
-    for (final other in waiting) {
-      if (_inSight(other)) _move(other);
-    }
-    songs = [...songs]
-      ..removeAt(song.index)
-      ..insert(to, song);
-    for (var i = current + 1; i < songs.length; i++) {
-      songs[i]
-        ..index = i
-        ..wait = i - current - 1;
-    }
+    _shift(song, to);
     HapticFeedback.selectionClick();
-    _place();
     song.motion!.y.jump(y);
     _sayWords();
+  }
+
+  /// A drag moves just one entry from its starting place. Read the rest
+  /// from that same snapshot, including after a change of direction.
+  static List<MediaItem> _menuOrder(List<MediaItem> start, int from, int to) {
+    if (from == to) return start;
+    return UnmodifiableListView(
+      Iterable.generate(start.length, (i) {
+        if (i == to) return start[from];
+        if (from <= i && i < to) return start[i + 1];
+        if (to < i && i <= from) return start[i - 1];
+        return start[i];
+      }),
+    );
+  }
+
+  /// Within a group the row sizes, total duration and all positions outside
+  /// the crossed range stay the same. Only a timer or a change of group
+  /// can move the dividers.
+  void _shift(UpNextSong song, int to, {bool restoreGroup = false}) {
+    for (final other in _restingInView) {
+      _move(other);
+    }
+    final from = song.index;
+    final start = math.min(from, to);
+    final end = math.max(from, to);
+    final first = songs[start];
+    final last = songs[end];
+    final slot = first._slot;
+    final upper = first.first;
+    final lower = last.last;
+    final regroup =
+        restoreGroup ||
+        song.chosen ||
+        _stopsIn != null ||
+        last._slot - slot != end - start;
+    if (from < to) {
+      songs.setRange(from, to, songs, from + 1);
+    } else {
+      songs.setRange(to + 1, from + 1, songs, to);
+    }
+    songs[to] = song;
+    _upcoming = _menuOrder(
+      _orderAtLift,
+      _heldFrom - current - 1,
+      to - current - 1,
+    );
+    var through = start == current + 1 ? 0 : songs[start - 1]._through;
+    for (var i = start; i <= end; i++) {
+      final row = songs[i]
+        ..index = i
+        ..wait = i - current - 1;
+      if (regroup) continue;
+      final index = slot + i - start;
+      final place = slots[index];
+      through += math.max(0, row.item.duration?.inMilliseconds ?? 0);
+      row
+        .._slot = index
+        .._through = through
+        ..top = place.top
+        ..first = upper && i == start
+        ..last = lower && i == end;
+      slots[index] = (
+        kind: UpNextSlotKind.song,
+        song: row,
+        top: place.top,
+        extent: place.extent,
+      );
+      if (row.motion case final motion?) {
+        motion
+          ..y.target = row.top
+          ..grown.target = row.wait == 0 ? 1 : 0;
+      } else {
+        _settle(row);
+      }
+    }
+    if (regroup) {
+      _place();
+    } else {
+      arranged.value++;
+    }
   }
 
   static const swipeAt = 88.0;
@@ -997,8 +1261,8 @@ class UpNextScene extends ChangeNotifier {
 
   /// Which way [song] goes at [velocity] once it is let go: -1 out of the
   /// queue, 1 to the front of it and 0 back to its place.
-  int endSwipe(UpNextSong song, double velocity) {
-    final by = song.swipe;
+  int endSwipe(UpNextSong song, double velocity, {bool commit = true}) {
+    final by = commit ? song.swipe : 0.0;
     _swept = null;
     _armed.target = 0;
     final out = by < -swipeAt || by < -30 && velocity < -700;
@@ -1124,7 +1388,7 @@ class UpNextScene extends ChangeNotifier {
     _carry(seconds);
     final corner = some ? 1 - math.exp(-seconds * 14) : 1.0;
     final fade = some ? 1 - math.exp(-seconds * 8) : 1.0;
-    for (final song in songs.followedBy(_leaving)) {
+    for (final song in _moving.followedBy(_leaving)) {
       final motion = song.motion;
       if (song.wait >= 0 || motion != null) {
         final held = identical(song, _held);
@@ -1159,6 +1423,7 @@ class UpNextScene extends ChangeNotifier {
         song.order = 0;
       }
     }
+    _moving.removeWhere((song) => song.motion == null && _settled(song));
     _leaving.removeWhere((song) => song.shown < .01);
     for (final song in _leaving) {
       // The strip goes with its row, not once the row's spring has settled.
@@ -1170,12 +1435,12 @@ class UpNextScene extends ChangeNotifier {
     return moves;
   }
 
-  /// Turns the wave and the cover on; about 30 times a second.
+  /// Only the painters with moving decorations listen to this clock.
   void flowOn(double seconds) {
     flow += seconds;
+    if (!_turns) return;
     playing?.turn += seconds * .16;
     _held?.turn += seconds * .5;
-    notifyListeners();
   }
 
   // --- where a song is drawn
@@ -1505,35 +1770,53 @@ class UpNextScene extends ChangeNotifier {
     }
     _paintHeading(canvas);
     if (_open > .02) {
-      final drawn = [
-        for (final song in _leaving) song,
-        for (final song in waiting)
-          if (song.now < .002 &&
-              song.past < .002 &&
-              !identical(song, _held) &&
-              (song.motion != null || _inSight(song)))
-            song,
-      ];
-      // A row that moved last is drawn over the others.
-      final sorted = drawn.indexed.toList()
-        ..sort((a, b) {
-          if (a.$2.gone != b.$2.gone) return a.$2.gone ? -1 : 1;
-          final order = a.$2.order - b.$2.order;
-          return order != 0 ? order : a.$1 - b.$1;
-        });
-      for (final (_, song) in sorted) {
-        _paintRow(canvas, song);
-      }
+      _paintWaiting(canvas);
       if (_spreadOut && _spread.value >= .999) {
-        for (var i = current - 1; i >= 0; i--) {
-          final face = _playedFace(songs[i]);
+        // Played rows have a fixed height and count up from the card.
+        final step = metrics.playedRow + UpNextMetrics.gap;
+        final below = _cardY - 8 - metrics.size.height;
+        final first = math.max(1, (below / step).floor());
+        for (var i = current - first; i >= 0; i--) {
+          final song = songs[i];
+          final face = _playedFace(song);
           if (face.box.bottom < 0) break;
           if (face.box.top > metrics.size.height) continue;
-          _paintPlayed(canvas, songs[i], face, 1);
+          _paintPlayed(canvas, song, face, 1);
         }
       }
     }
     canvas.restore();
+  }
+
+  void _paintWaiting(Canvas canvas) {
+    if (_moving.isEmpty && _leaving.isEmpty) {
+      for (final song in _restingInView) {
+        _paintRow(canvas, song);
+      }
+      return;
+    }
+    final drawn = [
+      ..._leaving,
+      ..._restingInView,
+      for (final song in _moving)
+        if (song.motion != null &&
+            song.wait >= 0 &&
+            song.now < .002 &&
+            song.past < .002 &&
+            !identical(song, _held))
+          song,
+    ];
+    // A row that moved last is drawn over the others.
+    final sorted = drawn.indexed.toList()
+      ..sort((a, b) {
+        if (a.$2.gone != b.$2.gone) return a.$2.gone ? -1 : 1;
+        final order = a.$2.order - b.$2.order;
+        if (order != 0) return order;
+        return a.$2.gone ? a.$1 - b.$1 : a.$2.index - b.$2.index;
+      });
+    for (final (_, song) in sorted) {
+      _paintRow(canvas, song);
+    }
   }
 
   void _paintHeading(Canvas canvas) {
@@ -1596,8 +1879,15 @@ class UpNextScene extends ChangeNotifier {
     final timer = (_timerShown.value * shown).clamp(0.0, 1.0);
     if (timer > .01) {
       final y = listY + _timer.value + (m.timer - UpNextMetrics.gap) / 2;
+      if (y < -m.timer || y > m.size.height + m.timer) return;
       canvas.drawPath(
-        placePath(SoftShape.cookie12.path, 42, y, 17, flow * .1),
+        placePath(
+          SoftShape.cookie12.path,
+          42,
+          y,
+          17,
+          _turnTimer ? flow * .1 : 0,
+        ),
         Paint()..color = _faded(colors.accent, timer),
       );
       _glyphs.paint(
@@ -1840,10 +2130,11 @@ class UpNextScene extends ChangeNotifier {
       );
     }
     final spread = _spread.value.clamp(0.0, 1.0);
+    final cardVisible = _open < 1 || _cardY < metrics.size.height;
     final live = <UpNextSong>[
       for (var i = math.max(0, current - 5); i < current; i++)
         if (!(_spreadOut && spread >= .999)) songs[i],
-      for (final song in songs)
+      for (final song in _moving)
         if (song.motion != null &&
             !song.plays &&
             !identical(song, _held) &&
@@ -1851,7 +2142,7 @@ class UpNextScene extends ChangeNotifier {
                 ? song.index < current - 5 && song.past < .999
                 : song.now >= .002 || song.past >= .002))
           song,
-      ?playing,
+      if (cardVisible || playing?.motion != null) ?playing,
     ];
     for (final song in live) {
       _paintLive(canvas, song, spread);
@@ -1867,7 +2158,7 @@ class UpNextScene extends ChangeNotifier {
         side: TextSide.end,
       );
     }
-    _paintControls(canvas);
+    if (cardVisible) _paintControls(canvas);
     if (_held case final song?) _paintRow(canvas, song);
     canvas.restore();
   }

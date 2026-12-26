@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 /// A child of a [MovingStack], known by its [id] wherever it goes.
 class MovingItem {
@@ -43,16 +44,28 @@ class MovingStack extends StatefulWidget {
 class _MovingStackState extends State<MovingStack> {
   final _leaving = <Object, MovingItem>{};
   late final _first = {for (final item in widget.items) item.id};
+  bool _moving = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final moving = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    if (_moving == moving) return;
+    _moving = moving;
+    _leaving.clear();
+    if (moving) {
+      _first
+        ..clear()
+        ..addAll(widget.items.map((item) => item.id));
+    }
+  }
 
   @override
   void didUpdateWidget(MovingStack old) {
     super.didUpdateWidget(old);
+    if (!_moving) return;
     final ids = {for (final item in widget.items) item.id};
     _leaving.removeWhere((id, _) => ids.contains(id));
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _leaving.clear();
-      return;
-    }
     for (final item in old.items) {
       if (!ids.contains(item.id)) _leaving[item.id] = item;
     }
@@ -60,6 +73,27 @@ class _MovingStackState extends State<MovingStack> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_moving) {
+      return SizedBox(
+        height: widget.height,
+        width: widget.width,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (final item in widget.items)
+              PositionedDirectional(
+                key: ValueKey(item.id),
+                start: item.start,
+                end: item.width == null ? 0 : null,
+                width: item.width,
+                top: item.top,
+                height: item.height,
+                child: item.child,
+              ),
+          ],
+        ),
+      );
+    }
     const still = AppMotionSpec(Duration.zero, Curves.linear);
     final move = AppMotion.spatial(context, still);
     final fade = AppMotion.effects(context, still);

@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 
 /// Pockets at the top open over the header, which nothing scrolls under while
 /// the page is at its start; past it the page is cut at its edge.
@@ -35,7 +37,7 @@ class PocketBodyFade extends StatefulWidget {
 }
 
 class PocketBodyFadeState extends State<PocketBodyFade>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _shown = GlobalKey();
   late final _fade = AnimationController(
     vsync: this,
@@ -44,20 +46,65 @@ class PocketBodyFadeState extends State<PocketBodyFade>
   ui.Image? _was;
   Size _size = Size.zero;
   Rect _hole = Rect.zero;
+  bool _enabled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _enabled =
+        MaterialMotionScope.allows(context, MaterialMotionTier.high) &&
+        TickerMode.valuesOf(context).enabled;
+    if (!_enabled) _release();
+  }
+
+  // A paused app may not draw another frame to finish the fade.
+  void _release() {
+    if (_was == null) return;
+    WidgetsBinding.instance.removeObserver(this);
+    RasterSnapshots.readiness.removeListener(_checkSurface);
+    _fade.stop();
+    _was!.dispose();
+    _was = null;
+  }
+
+  void _discard() {
+    if (_was != null) setState(_release);
+  }
+
+  void _checkSurface() {
+    if (!RasterSnapshots.ready) _discard();
+  }
+
+  @override
+  void didHaveMemoryPressure() => _discard();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _discard();
+    }
+  }
 
   /// Call it before the page changes. [moving] is the pocket that the next
   /// page draws, on the screen, so the picture leaves it out.
   void leave(Rect? moving) {
+    if (!_enabled ||
+        !WidgetsBinding.instance.framesEnabled ||
+        !RasterSnapshots.ready) {
+      return;
+    }
     final box = _shown.currentContext?.findRenderObject();
-    if (box is! RenderRepaintBoundary ||
-        !box.hasSize ||
-        MediaQuery.disableAnimationsOf(context)) {
+    if (box is! RenderRepaintBoundary || !box.hasSize || box.size.isEmpty) {
       return;
     }
     final ui.Image picture;
     try {
       picture = box.toImageSync(
-        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+        pixelRatio: MaterialMotionScope.of(
+          context,
+        ).snapshotRatio(box.size, MediaQuery.devicePixelRatioOf(context)),
       );
     } catch (_) {
       // Nothing was drawn yet, so there is nothing to fade.
@@ -65,7 +112,12 @@ class PocketBodyFadeState extends State<PocketBodyFade>
     }
     final origin = box.localToGlobal(Offset.zero);
     setState(() {
-      _was?.dispose();
+      if (_was == null) {
+        WidgetsBinding.instance.addObserver(this);
+        RasterSnapshots.readiness.addListener(_checkSurface);
+      } else {
+        _was!.dispose();
+      }
       _was = picture;
       _size = box.size;
       // With the covers that stand out over it.
@@ -79,18 +131,14 @@ class PocketBodyFadeState extends State<PocketBodyFade>
             ).shift(-origin);
     });
     _fade.forward(from: 0).whenCompleteOrCancel(() {
-      if (!mounted || _fade.isAnimating) return;
-      setState(() {
-        _was?.dispose();
-        _was = null;
-      });
+      if (mounted && identical(_was, picture)) _discard();
     });
   }
 
   @override
   void dispose() {
+    _release();
     _fade.dispose();
-    _was?.dispose();
     super.dispose();
   }
 

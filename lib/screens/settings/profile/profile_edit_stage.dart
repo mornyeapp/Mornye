@@ -7,7 +7,6 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/settings/profile/profile_motion.dart';
 import 'package:mornye/screens/settings/profile/profile_plan.dart';
-import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -60,9 +59,21 @@ class ProfileEditStage extends StatelessWidget {
     final top = _nameTopOf(plan);
     return ValueListenableBuilder(
       valueListenable: motion.edited,
-      builder: (context, edited, child) => edited <= .01
-          ? const SizedBox.shrink()
-          : IgnorePointer(ignoring: edited < .4, child: child),
+      builder: (context, edited, child) {
+        if (edited <= .01) return const SizedBox.shrink();
+        // Focus may enter during the rise but cannot return after Cancel.
+        final leaving = motion.editing.target == 0;
+        return ExcludeFocus(
+          excluding: leaving,
+          child: ExcludeSemantics(
+            excluding: leaving,
+            child: IgnorePointer(
+              ignoring: leaving || edited < .4,
+              child: child,
+            ),
+          ),
+        );
+      },
       child: Stack(
         children: [
           for (final (i, choice) in profilePhotoShapes.indexed)
@@ -74,11 +85,18 @@ class ProfileEditStage extends StatelessWidget {
             height: 58,
             child: _rise(14, _nameField(context)),
           ),
-          Positioned(
-            left: plan.middle.dx - plan.width / 2,
-            width: plan.width,
-            top: top + 74,
-            child: _rise(20, _photoButtons(context)),
+          // The actual number of rows sets the editor's height when short.
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              plan.middle.dx - plan.width / 2,
+              top + 74,
+              plan.size.width - plan.middle.dx - plan.width / 2,
+              12,
+            ),
+            child: SizedBox(
+              width: plan.width,
+              child: _rise(20, _photoButtons(context)),
+            ),
           ),
         ],
       ),
@@ -105,18 +123,12 @@ class ProfileEditStage extends StatelessWidget {
     final at =
         plan.middle + Offset(math.sin(angle) * away, -math.cos(angle) * away);
     final chosen = choice == shape;
-    final settle = AppMotion.spatial(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
+    final settle = ProfileMotion.shift(context);
     // Over a keyboard the page has little height: no shape may peek out from
     // under the header's buttons.
     final covered =
         lift > 0 && at.dy - lift - _touch / 2 < plan.bar + kToolbarHeight / 2;
-    final shrink = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
+    final shrink = ProfileMotion.fade(context);
     return Positioned(
       left: at.dx - _touch / 2,
       top: at.dy - _touch / 2,

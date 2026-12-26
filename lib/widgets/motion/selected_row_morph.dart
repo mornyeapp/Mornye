@@ -2,6 +2,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 
 /// A tappable row that eases between its rest look and its selected look:
@@ -46,33 +47,50 @@ class _SelectedRowMorphState extends State<SelectedRowMorph>
 
   /// Made on the first change, so a row that never changes has no ticker.
   AnimationController? _move;
-  late double _from = widget.selected ? 1 : 0;
-  late double _to = _from;
+  late double _to = widget.selected ? 1 : 0;
+  late double _shapeFrom = _to;
+  late double _fillFrom = _to;
   Curve _shapeCurve = Curves.linear;
   Curve _fillCurve = Curves.linear;
 
   double get _progress => _move?.value ?? 1;
 
-  double get _shape =>
-      lerpDouble(_from, _to, _shapeCurve.transform(_progress))!.clamp(0, 1);
+  double get _shape => lerpDouble(
+    _shapeFrom,
+    _to,
+    _shapeCurve.transform(_progress),
+  )!.clamp(0, 1);
   double get _fill =>
-      lerpDouble(_from, _to, _fillCurve.transform(_progress))!.clamp(0, 1);
+      lerpDouble(_fillFrom, _to, _fillCurve.transform(_progress))!.clamp(0, 1);
+
+  bool get _moves =>
+      TickerMode.valuesOf(context).enabled &&
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_move?.isAnimating == true && !_moves) _move!.value = 1;
+  }
 
   @override
   void didUpdateWidget(SelectedRowMorph oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selected == widget.selected) return;
     final target = widget.selected ? 1.0 : 0.0;
-    final shape = AppMotion.spatial(context, _still);
-    final fill = AppMotion.effects(context, _still);
+    final moves = _moves;
+    final shape = moves ? AppMotion.spatial(context, _still) : _still;
+    final fill = moves ? AppMotion.effects(context, _still) : _still;
     final total = shape.duration > fill.duration
         ? shape.duration
         : fill.duration;
-    _from = _fill;
+    // The colour can finish well before the corners. A second tap must
+    // start each spring from its own position.
+    _shapeFrom = _shape;
+    _fillFrom = _fill;
     _to = target;
     if (total == Duration.zero) {
       _move?.value = 1;
-      _from = target;
       return;
     }
     double part(Duration duration) =>

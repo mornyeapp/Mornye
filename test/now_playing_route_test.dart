@@ -1301,6 +1301,100 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final control in [false, true]) {
+      testWidgets('a tap leaves the route at rest (control: $control)', (
+        tester,
+      ) async {
+        final nav = (await pumpApp(tester)).currentState!;
+        var taps = 0;
+        const surface = ColoredBox(key: _sheet, color: Colors.black);
+        final player = NowPlayingRoute(
+          child: control
+              ? GestureDetector(onTap: () => taps++, child: surface)
+              : surface,
+        );
+        nav.push(player);
+        await tester.pumpAndSettle();
+        final changes = <AnimationStatus>[];
+        player.animation!.addStatusListener(changes.add);
+        final tap = await tester.startGesture(
+          tester.getCenter(find.byKey(_sheet)),
+        );
+        await tester.pump(const Duration(milliseconds: 60));
+        await tap.up();
+        await tester.pumpAndSettle();
+        expect(taps, control ? 1 : 0);
+        expect(changes, isEmpty);
+        expect(NowPlayingRoute.moving.value, isFalse);
+      });
+    }
+
+    testWidgets('an interrupted downward drag restores the player', (
+      tester,
+    ) async {
+      final nav = (await pumpApp(tester)).currentState!;
+      final player = NowPlayingRoute(
+        child: const ColoredBox(key: _sheet, color: Colors.black),
+      );
+      nav.push(player);
+      await tester.pumpAndSettle();
+      final finger = await tester.startGesture(const Offset(200, 200));
+      await finger.moveBy(const Offset(0, 50));
+      await tester.pump();
+      await finger.moveBy(const Offset(0, 330));
+      await tester.pump();
+      expect(player.animation!.value, lessThan(.7));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheet), findsOneWidget);
+      expect(player.animation!.value, 1);
+      expect(NowPlayingRoute.moving.value, isFalse);
+      await tester.drag(find.byKey(_sheet), const Offset(0, 340));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheet), findsNothing);
+    });
+
+    testWidgets('opening Up Next during Back keeps the player open', (
+      tester,
+    ) async {
+      final nav = (await pumpApp(tester)).currentState!;
+      final opened = ValueNotifier(false);
+      addTearDown(opened.dispose);
+      final player = NowPlayingRoute(
+        miniPlayerGeometry: () =>
+            (surface: mini, artwork: const Rect.fromLTWH(12, 714, 44, 44)),
+        morph: morph,
+        child: ValueListenableBuilder(
+          valueListenable: opened,
+          builder: (_, active, child) => PopScope(
+            canPop: !active,
+            child: const ColoredBox(key: _sheet, color: Colors.black),
+          ),
+        ),
+      );
+      nav.push(player);
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'startBackGesture', 0);
+      await backGesture(tester, 'updateBackGestureProgress', .5);
+      await tester.pump();
+      expect(nav.userGestureInProgress, isTrue);
+      expect(player.animation!.value, lessThan(1));
+      opened.value = true;
+      await tester.pump();
+      await backGesture(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(nav.userGestureInProgress, isFalse);
+      expect(find.byKey(_sheet), findsOneWidget);
+      expect(_morphing(tester), isFalse);
+      expect(player.animation!.value, 1);
+      opened.value = false;
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'startBackGesture', 0);
+      await backGesture(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.byKey(_sheet), findsNothing);
+    });
+
     testWidgets('predictive back previews the shrink, cancels and commits', (
       tester,
     ) async {
@@ -1345,6 +1439,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(_sheet), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('removing a player mid-swipe releases the navigator', (
+      tester,
+    ) async {
+      final key = await pumpApp(tester);
+      final nav = key.currentState!;
+      final player = route();
+      nav.push(player);
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'startBackGesture', 0);
+      await backGesture(tester, 'updateBackGestureProgress', .5);
+      await tester.pump();
+      expect(nav.userGestureInProgress, isTrue);
+      nav.removeRoute(player);
+      await tester.pumpAndSettle();
+      expect(nav.userGestureInProgress, isFalse);
+      nav.push(route());
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(nav.userGestureInProgress, isFalse);
+      expect(find.byKey(_sheet), findsOneWidget);
+    });
+
+    testWidgets('cancelling back under a dialog restores the player cover', (
+      tester,
+    ) async {
+      addTearDown(() => NowPlayingRoute.debugRestingCover = null);
+      final key = await pumpApp(tester);
+      final nav = key.currentState!;
+      final player = route();
+      nav.push(player);
+      await tester.pumpAndSettle();
+      player.readArtwork = () => (
+        bounds: const Rect.fromLTWH(40, 80, 300, 300),
+        child: const ColoredBox(color: Colors.red),
+        fullBleed: false,
+      );
+      await backGesture(tester, 'startBackGesture', 0);
+      await backGesture(tester, 'updateBackGestureProgress', .5);
+      await tester.pump();
+      expect(NowPlayingRoute.coverLanding.value, isTrue);
+      showDialog<void>(
+        context: nav.context,
+        builder: (_) => const AlertDialog(title: Text('Dialog')),
+      );
+      await tester.pumpAndSettle();
+      await backGesture(tester, 'cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(nav.userGestureInProgress, isFalse);
+      expect(find.text('Dialog'), findsOneWidget);
+      nav.pop();
+      await tester.pumpAndSettle();
+      expect(NowPlayingRoute.coverLanding.value, isFalse);
+      expect(_morphing(tester), isFalse);
     });
 
     testWidgets('predictive back leaves a route above the player alone', (

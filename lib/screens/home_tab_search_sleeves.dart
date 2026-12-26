@@ -183,9 +183,12 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
 
   /// The sleeve that stands open; the first one until another is chosen.
   String? _open;
+  int _openIndex = -1;
   List<Track> _tracks = const [];
   Object? _batch;
+  ({SearchBehavior behavior, String selected})? _filters;
   List<_SleeveEntry> _entries = const [];
+  List<String> _ids = const [];
   int _songs = 0;
 
   Widget? _composed;
@@ -207,6 +210,17 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   void initState() {
     super.initState();
     home._searchFocusNode.addListener(_onFocus);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_still) return;
+    if (_travel.isAnimating) _travel.value = 1;
+    if (_leaving != null) {
+      _leaving = null;
+      _shown.value = 0;
+    }
   }
 
   /// The open sleeve makes room for the keyboard.
@@ -242,6 +256,10 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
       _shown.value = 1;
     } else {
       _leaving = _body;
+      _body = null;
+      _batch = null;
+      _filters = null;
+      _songs = 0;
       _hint?.cancel();
       if (_still) {
         _shown.value = 0;
@@ -291,7 +309,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
 
   void _readAnswers(List<Track> tracks) {
     final wait = widget.stage == _SleeveStage.searching;
-    if (tracks.isNotEmpty) {
+    if (_active && tracks.isNotEmpty) {
       _tracks = tracks;
     } else if (!wait) {
       _tracks = const [];
@@ -299,11 +317,19 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
     // What was found last stays until there is something else to show.
     _stage = wait && _tracks.isNotEmpty ? _SleeveStage.answers : widget.stage;
     if (_stage != _SleeveStage.answers) {
+      _ids = const [];
       _entries = const [];
+      _openIndex = -1;
       return;
     }
+    // Choosing another sleeve or raising the keyboard changes the layout,
+    // while the entries and their stable IDs still belong to the same answer.
+    final batch = (_tracks, home._searchSortOption);
+    final filters = ref.watch(_searchFiltersProvider);
+    if (_entries.isNotEmpty && _batch == batch && _filters == filters) return;
+    _filters = filters;
     final buckets = home._getSearchResultBuckets(_tracks);
-    final (:behavior, :selected) = ref.watch(_searchFiltersProvider);
+    final (:behavior, :selected) = filters;
     final songs = buckets.realTracks;
     final others = [
       for (final (items, kind, _, open) in home._searchCollections(buckets))
@@ -347,18 +373,24 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
                   onOpen: entry.onOpen,
                 ),
     ];
-    final batch = (_tracks, home._searchSortOption);
+    _ids = [for (final entry in _entries) entry.id];
     if (_batch != batch) {
       _batch = batch;
       _open = null;
       _offerStroke();
     }
-    if (_open == null || !_entries.any((entry) => entry.id == _open)) {
-      _open = _entries.where((entry) => entry.track != null).firstOrNull?.id;
-    }
+    final previous = _open == null ? -1 : _ids.indexOf(_open!);
+    _showEntry(
+      previous >= 0
+          ? previous
+          : _entries.indexWhere((entry) => entry.track != null),
+    );
   }
 
-  int get _openIndex => _entries.indexWhere((entry) => entry.id == _open);
+  void _showEntry(int index) {
+    _openIndex = index;
+    _open = index < 0 ? null : _ids[index];
+  }
 
   void _choose(int index) {
     if (index < 0 || index >= _entries.length) return;
@@ -370,7 +402,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
       return;
     }
     ref.read(previewPlayerProvider.notifier).stop();
-    setState(() => _open = entry.id);
+    setState(() => _showEntry(index));
   }
 
   String? get _service {
@@ -659,13 +691,8 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   );
 
   /// The cover whose colour the chips and the badge take.
-  String? get _openCover => _stage != _SleeveStage.answers
-      ? null
-      : _entries
-            .where((entry) => entry.id == _open)
-            .firstOrNull
-            ?.track
-            ?.coverUrl;
+  String? get _openCover =>
+      _openIndex < 0 ? null : _entries[_openIndex].track?.coverUrl;
 
   Widget _buildLayer(double width, Widget body, {required bool active}) {
     final titleBar = desktopTitleBarInContentFor(context)
@@ -675,11 +702,12 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
     final wide = _across(width);
     final side = wide ? 24.0 : 16.0;
     final field = active ? _buildField() : SizedBox(height: _fieldHeight);
+    final controls = _chips;
     final chips = _FollowTone(
       cover: _openCover,
-      child: _chips ?? const SizedBox(),
+      child: controls ?? const SizedBox(),
     );
-    final hasChips = _chips != null;
+    final hasChips = controls != null;
     // A row for both once the chips keep most of it.
     final beside = wide || width >= 640;
     final leaves = IgnorePointer(
@@ -693,7 +721,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
             child: child,
           ),
         ),
-        child: body,
+        child: TickerMode(enabled: active, child: body),
       ),
     );
     return Column(
@@ -881,12 +909,18 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
     final localLibrary = ref.read(settingsProvider);
     // As it leaves, the stack still builds what this search found.
     final entries = _entries;
+    // A finger already down when Back was tapped can still send events.
+    bool current() => mounted && _active && identical(entries, _entries);
+    void menu(int index, Offset position, {bool held = false}) {
+      if (current()) _menuOf(index, position, held: held);
+    }
+
     final history = home._historySnapshot.pagedHistoryFor(
       home._getSearchResultBuckets(_tracks).realTracks,
     );
     final stack = SleeveStack(
       key: ValueKey(('answers', across)),
-      ids: [for (final entry in entries) entry.id],
+      ids: _ids,
       batch: _batch,
       axis: across ? Axis.horizontal : Axis.vertical,
       closed: closed,
@@ -894,9 +928,11 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
       fullOpened: full,
       open: _openIndex < 0 ? null : _openIndex,
       endInset: across ? 24 : bottom,
-      canPick: _canTake,
-      onPicked: _take,
-      onHeld: (index, position) => _menuOf(index, position, held: true),
+      canPick: (index) => current() && _canTake(index),
+      onPicked: (indexes) {
+        if (current()) _take(indexes);
+      },
+      onHeld: (index, position) => menu(index, position, held: true),
       itemBuilder: (context, index, view) {
         final entry = entries[index];
         final face = entry.track == null
@@ -916,17 +952,21 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
                 preview: _preview,
                 keys: _songKeys,
                 onTap: entry.id == _open ? null : () => _choose(index),
-                onDownload: ({bool forceQualityPicker = false}) => _download(
-                  entry.track!,
-                  forceQualityPicker: forceQualityPicker,
-                ),
-                onMenu: (position) => _menuOf(index, position),
+                onDownload: ({bool forceQualityPicker = false}) {
+                  if (current()) {
+                    _download(
+                      entry.track!,
+                      forceQualityPicker: forceQualityPicker,
+                    );
+                  }
+                },
+                onMenu: (position) => menu(index, position),
               )
             : _buildPageSleeve(entry, view, index);
         return DesktopContextMenuRegion(
           onContextMenu: entry.track == null
               ? null
-              : (position) => _menuOf(index, position),
+              : (position) => menu(index, position),
           child: face,
         );
       },
@@ -1295,7 +1335,7 @@ class _SongSleeveState extends ConsumerState<_SongSleeve> {
               ),
             ),
       closedEnd: (context, tone) => ListenableBuilder(
-        listenable: widget.view.pose,
+        listenable: widget.view.pose.selection,
         builder: (context, _) => withProgress(
           (progress) => SleeveRoundButton(
             tone: tone,

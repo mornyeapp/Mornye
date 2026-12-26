@@ -77,6 +77,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
@@ -394,7 +395,10 @@ class _MainShellState extends ConsumerState<MainShell>
       currentTabIndex: _currentIndex,
       tabs: tabs,
     );
-    if (startupTab == ShellTab.home && !isDesktopPlatform && !isAndroidTv) {
+    if (startupTab == ShellTab.home &&
+        !isDesktopPlatform &&
+        !isAndroidTv &&
+        ref.read(materialMotionTierProvider) != MaterialMotionTier.low) {
       WidgetsBinding.instance.addPostFrameCallback(_prepareLibraryWhenIdle);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -457,9 +461,7 @@ class _MainShellState extends ConsumerState<MainShell>
       }
       return;
     }
-    if (_pageController.page != 0 || ref.read(lowEndDeviceProvider)) {
-      return;
-    }
+    if (_pageController.page != 0) return;
     _prepareLibrary.value = true;
     // KeepAlive retains the navigator. Restore the normal cache immediately
     // so no other destination builds before its first visit.
@@ -875,7 +877,12 @@ class _MainShellState extends ConsumerState<MainShell>
       Easing.standardDecelerate,
     );
     final opacity = AppMotion.effects(context, fallback);
-    final scale = AppMotion.materialPage;
+    // Stop scheduling frames as soon as the fade is over on a phone that
+    // does not also zoom the whole destination.
+    final scale =
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid)
+        ? AppMotion.materialPage
+        : opacity;
     final total = opacity.duration > scale.duration
         ? opacity.duration
         : scale.duration;
@@ -2428,7 +2435,14 @@ class _KeepAliveTabPageState extends State<_KeepAliveTabPage>
         // still searches inside its own routes when it pushes or pops.
         child: HeroMode(
           enabled: _shown,
-          child: HiddenTabMediaQuery(hidden: !_shown, child: widget.child),
+          // The previous tab can still be painted while it fades out.
+          child: IgnorePointer(
+            ignoring: !_shown,
+            child: ExcludeSemantics(
+              excluding: !_shown,
+              child: HiddenTabMediaQuery(hidden: !_shown, child: widget.child),
+            ),
+          ),
         ),
       ),
     );

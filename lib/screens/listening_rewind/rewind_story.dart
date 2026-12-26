@@ -2,7 +2,7 @@ import 'dart:io' show File;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +19,7 @@ import 'package:mornye/screens/listening_rewind/rewind_route.dart';
 import 'package:mornye/screens/listening_rewind/rewind_share.dart';
 import 'package:mornye/screens/listening_rewind/song_pages.dart';
 import 'package:mornye/services/listening_rewind.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -27,6 +28,7 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show DesktopTitleBarColor;
@@ -93,7 +95,12 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   final _captureKey = GlobalKey();
   final _told = ValueNotifier(0.0);
   final _row = ValueNotifier(1.0);
+  final _actionsShown = ValueNotifier(0.0);
   late final Ticker _ticker = createTicker(_tick);
+  late final _drift = DecorativeFrameTicker(_tick);
+  MaterialMotionTier _tier = MaterialMotionTier.flagship;
+  bool _showing = false;
+  bool _current = false;
 
   /// Where the story is between its pages, and the row over it while held.
   final _position = StageSpring(0, stiffness: 150, damping: .9);
@@ -132,9 +139,24 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   bool get _closing => _entrance?.status == AnimationStatus.reverse;
 
   @override
+  void initState() {
+    super.initState();
+    _stage.covers.addListener(_pictureArrived);
+  }
+
+  void _pictureArrived() {
+    if (_showing && _index == 0 && !_ticker.isActive && !_drift.isActive) {
+      _syncClock();
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final still = MediaQuery.disableAnimationsOf(context);
+    _tier = context.isMornye
+        ? MaterialMotionTier.flagship
+        : MaterialMotionScope.of(context);
     // A screen reader needs its own time for a page.
     _bySelf = !still && !MediaQuery.accessibleNavigationOf(context);
     final theme = Theme.of(context).textTheme;
@@ -163,20 +185,20 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     }
     if (still) {
       _stage.advance(0);
-      if (_ticker.isActive) _ticker.stop();
+      _held = false;
+      _rowShown.jump(1);
       _position.jump(_index.toDouble());
-      _told.value = 1;
       _row.value = 1;
-    } else if (!_ticker.isActive) {
-      _last = null;
-      _ticker.start();
     }
+    if (!_bySelf) _told.value = 1;
+    _showActions();
   }
 
   void _entranceChanged(AnimationStatus status) {
     if (status == AnimationStatus.reverse) {
       _held = false;
       _intro.closing = true;
+      _syncClock();
     }
   }
 
@@ -200,11 +222,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _rolled = List.filled(_intro.number.digits.length, -1);
     final story = _rewind != null && !_rewind!.isEmpty;
     _pages = [_intro, if (story) ..._pagesFor(tale)];
-    _toLoad = [
-      for (final digit in _intro.number.digits)
-        for (final cover in digit.covers.nonNulls) (cover, RewindCovers.digit),
-      if (story) ...tale.covers,
-    ];
+    _toLoad = [..._digitCovers, if (story) ...tale.covers];
     _loaded = 0;
     final times = _times;
     _times = [
@@ -213,12 +231,20 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _index = math.min(_index, _pages.length - 1);
     _seen = math.min(_seen, _index);
     _position.jump(_index.toDouble());
+    _showActions();
   }
+
+  List<(String, int)> get _digitCovers => [
+    for (final digit in _intro.number.digits)
+      for (final cover in digit.covers.nonNulls) (cover, RewindCovers.digit),
+  ];
 
   @override
   void dispose() {
+    _stage.covers.removeListener(_pictureArrived);
     _entrance?.removeStatusListener(_entranceChanged);
     _ticker.dispose();
+    _drift.dispose();
     for (final page in _pages) {
       page.dispose();
     }
@@ -227,10 +253,74 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _keys.dispose();
     _told.dispose();
     _row.dispose();
+    _actionsShown.dispose();
     super.dispose();
   }
 
-  void _tick(Duration elapsed) {
+  bool get _turning =>
+      _dragFrom != null ||
+      !_position.isResting ||
+      _held ||
+      _rowShown.target != 1 ||
+      !_rowShown.isResting ||
+      !(_entrance?.isCompleted ?? true);
+
+  bool get _settled => !_turning && _times[_index] >= _pages[_index].told;
+
+  bool get _stillPicture {
+    if (!_settled) return false;
+    if (_index == 0) {
+      return _intro.number.isResting &&
+          !_intro.number.digits.any((digit) => digit.canRoll(_stage.covers));
+    }
+    return !_tier.atLeast(MaterialMotionTier.high) &&
+        (!_bySelf || _index == _pages.length - 1);
+  }
+
+  void _syncClock() {
+    final stillPicture = _stillPicture;
+    final held =
+        _held &&
+        _rowShown.target == 0 &&
+        _rowShown.isResting &&
+        _position.isResting;
+    final done =
+        stillPicture &&
+        (!_bySelf || _index == _pages.length - 1) &&
+        _loaded >= _toLoad.length;
+    if (!_showing || !(_current || _closing) || _stage.still || held || done) {
+      _ticker.stop();
+      _drift.stop();
+      _last = null;
+      if (!_stage.still) _stage.frame = 0;
+      return;
+    }
+    // A finger or a page turn always gets the display clock. The progress
+    // row can keep time on its own once the page has stopped changing.
+    if (stillPicture ||
+        !_turning && _tier == MaterialMotionTier.low ||
+        _settled && _tier != MaterialMotionTier.flagship) {
+      _ticker.stop();
+      _drift.start();
+    } else if (!_ticker.isActive) {
+      _drift.stop();
+      _ticker.start();
+    }
+  }
+
+  void _showActions() {
+    if (_pages.length < 2 || _index != _pages.length - 1) return;
+    final t = _times.last;
+    _actionsShown.value = _stage.still || t >= 2.6
+        ? 1
+        : _stage
+              .rise(t, after: .9, stiffness: 150, damping: .8)
+              .clamp(0.0, 1.2);
+  }
+
+  void _tick(Duration _) {
+    // Both clocks share the frame time, even when one has just started.
+    final elapsed = SchedulerBinding.instance.currentFrameTimeStamp;
     final seconds = _last == null
         ? 1 / 60
         : (elapsed - _last!).inMicroseconds / 1e6;
@@ -238,12 +328,14 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     // After a pause the story goes on where it was.
     final step = math.min(seconds, .05);
     final story = _held ? 0.0 : step;
+    final paint = !_stillPicture && (!_held || !_position.isResting);
     _row.value = (_rowShown..target = _held ? 0 : 1).step(step).clamp(0.0, 1.0);
     if (_dragFrom == null) _position.step(step);
     _stage.advance(story);
     final near = _position.value.floor();
-    for (var i = 0; i < _pages.length; i++) {
-      if (i == _index || i == near) _times[i] += story;
+    _times[_index] += story;
+    if (near != _index && near >= 0 && near < _pages.length) {
+      _times[near] += story;
     }
     if (!_held) _rollNumber(story);
     final page = _pages[_index];
@@ -259,13 +351,9 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
         : _shownFor / page.seconds;
     if (whole && _stage.now > .6 + _loaded * .08) _loadNext();
     _look();
-    _stage.repaint();
-    // The last page keeps turning its covers; a held one rests.
-    if (_held && _rowShown.isResting && _position.isResting) {
-      _ticker.stop();
-      _last = null;
-      _stage.frame = 0;
-    }
+    _showActions();
+    if (paint) _stage.repaint();
+    _syncClock();
   }
 
   /// Loads the covers still to come one by one, so a digit and a page find
@@ -286,9 +374,8 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
       if (turn >= 0 &&
           turn > _rolled[i] &&
           !_closing &&
-          _stage.covers.of(digit.next, RewindCovers.digit) != null) {
+          digit.rollIfReady(_stage.covers)) {
         _rolled[i] = turn;
-        digit.roll();
       }
     }
     _intro.number.step(seconds);
@@ -309,6 +396,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
       _stage.repaint();
     } else {
       _position.target = index.toDouble();
+      _syncClock();
     }
     _look();
   }
@@ -323,15 +411,13 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _shownFor = 0;
     _told.value = _bySelf ? 0 : 1;
     setState(() => _index = index);
+    _showActions();
   }
 
   void _hold(bool held) {
     if (_stage.still || _closing) return;
     _held = held;
-    if (!held && !_ticker.isActive) {
-      _last = null;
-      _ticker.start();
-    }
+    _syncClock();
   }
 
   void _dragStart(DragStartDetails details) {
@@ -340,6 +426,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _dragFrom = _position.value;
     _dragPage = _index;
     _dragged = 0;
+    _syncClock();
   }
 
   void _dragUpdate(DragUpdateDetails details) {
@@ -377,6 +464,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
       _position
         ..target = _index.toDouble()
         ..velocity = (speed / 400).clamp(-8.0, 8.0);
+      _syncClock();
     }
     _look();
   }
@@ -435,6 +523,14 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
         ? 1.0
         : entrance.value;
     _intro.opened = opened;
+    // Closing leads back to the number. Once it fills the window, there
+    // is no page to see behind it and no fade layer to composite.
+    final shown = _closing && under > 0 ? smooth((1 - opened) / .3) : 0.0;
+    if (shown == 1) {
+      _paintPage(brush, 0, 1);
+      canvas.restore();
+      return;
+    }
     _paintPage(brush, under, 1);
     if (along > .0004 && under < last) {
       final page = _pages[under + 1];
@@ -453,9 +549,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
       _paintPage(brush, under + 1, along);
       canvas.restore();
     }
-    // Closing leads back to the number, whichever page was on.
-    if (_closing && under > 0 && opened < 1) {
-      final shown = smooth((1 - opened) / .3);
+    if (shown > 0) {
       canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, shown));
       _paintPage(brush, 0, 1);
       canvas.restore();
@@ -539,6 +633,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
           RewindLook.digitsOf(widget.period, DateTime.now()),
           covers,
         );
+        _toLoad.insertAll(_loaded, _digitCovers);
       }
     }
     final page = _pages[_seen];
@@ -553,6 +648,9 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
               ? l10n.listeningRewindEmpty
               : l10n.listeningRewindRecordingOff
         : null;
+    _showing = message == null && TickerMode.valuesOf(context).enabled;
+    _current = ModalRoute.isCurrentOf(context) != false;
+    _syncClock();
     final row = RewindTopRow(
       color: color,
       progress: message != null
@@ -789,20 +887,15 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
       top: at.top * scale,
       width: at.width * scale,
       height: height,
-      child: AnimatedBuilder(
-        animation: _stage,
-        builder: (context, child) {
-          final come = _stage
-              .rise(_times.last, after: .9, stiffness: 150, damping: .8)
-              .clamp(0.0, 1.2);
-          return Opacity(
-            opacity: math.min(1, come),
-            child: Transform.translate(
-              offset: Offset(0, (1 - come) * 40),
-              child: child,
-            ),
-          );
-        },
+      child: ValueListenableBuilder(
+        valueListenable: _actionsShown,
+        builder: (context, come, child) => Opacity(
+          opacity: math.min(1, come),
+          child: Transform.translate(
+            offset: Offset(0, (1 - come) * 40),
+            child: child,
+          ),
+        ),
         child: buttons,
       ),
     );

@@ -58,6 +58,11 @@ class SaveStep extends OnboardingStep {
   String get message => l10n.onboardingSaveMessage;
 
   @override
+  bool get waitingWhileStill =>
+      super.waitingWhileStill ||
+      (_doneAt == null && (!stage.isRead || _startedAt != null));
+
+  @override
   void enter() {
     // A song that was saved stays saved.
     if (_doneAt != null) return;
@@ -67,7 +72,7 @@ class SaveStep extends OnboardingStep {
 
   @override
   void update() {
-    if (_startedAt == null && time > (_touched ? 9 : 2.1)) {
+    if (!stage.isRead && _startedAt == null && time > (_touched ? 9 : 2.1)) {
       _startedAt = stage.now;
       host.refresh();
     }

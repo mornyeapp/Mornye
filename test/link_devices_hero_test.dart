@@ -15,6 +15,7 @@ import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/link/link_devices_hero.dart';
 
 import 'support/link_fakes.dart';
@@ -157,6 +158,7 @@ void main() {
     Size size = const Size(412, 915),
     double textScale = 1,
     bool still = false,
+    ScrollController? scroll,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -202,8 +204,13 @@ void main() {
             child: child!,
           ),
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: LinkDevicesHero(onConnect: () => _calls.add('connect')),
+            body: CustomScrollView(
+              controller: scroll,
+              slivers: [
+                LinkDevicesHero.sliver(onConnect: () => _calls.add('connect')),
+                if (scroll != null)
+                  const SliverToBoxAdapter(child: SizedBox(height: 1200)),
+              ],
             ),
           ),
         ),
@@ -293,11 +300,105 @@ void main() {
     expect(_calls, isEmpty);
   });
 
+  testWidgets('scrolling past the devices stops just their animation', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await pump(tester, scroll: scroll);
+    final stage = find.byType(LinkDevicesStage, skipOffstage: false);
+    final state = tester.state(stage);
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    scroll.jumpTo(480);
+    await tester.pumpAndSettle();
+    expect(tester.state(stage), same(state));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    scroll.jumpTo(120);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.state(stage), same(state));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tap(tester, _other);
+    expect(_calls, isNotEmpty);
+  });
+
   testWidgets('with reduced motion nothing keeps moving', (tester) async {
     await pump(tester, still: true);
     await tester.pumpAndSettle();
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
+
+  for (final tier in MaterialMotionTier.values) {
+    testWidgets('the device labels move only for a handoff on ${tier.name}', (
+      tester,
+    ) async {
+      final place = ValueNotifier(LinkHeroPlace.phone);
+      addTearDown(place.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(
+            child: MaterialMotionScope(
+              tier: tier,
+              child: ValueListenableBuilder<LinkHeroPlace>(
+                valueListenable: place,
+                builder: (_, target, _) => LinkDevicesStage(
+                  place: target,
+                  playing: true,
+                  artwork: null,
+                  connection: LinkConnectionState.connected,
+                  otherIsPhone: false,
+                  phone: (name: 'Phone', state: '', onTap: () {}),
+                  other: (
+                    name: 'Computer',
+                    state: '',
+                    onTap: () => place.value = LinkHeroPlace.other,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpFrames(tester, 38);
+      final labels = find.descendant(
+        of: find.byKey(_phone),
+        matching: find.byType(Transform),
+      );
+      final label = tester.widget<Transform>(labels.first);
+      final art = tester
+          .widgetList<CustomPaint>(
+            find.descendant(
+              of: find.byType(LinkDevicesStage),
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .firstWhere((paint) => paint.painter != null)
+          .painter!;
+      var paints = 0;
+      void count() => paints++;
+      art.addListener(count);
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+      art.removeListener(count);
+      expect(tester.widget<Transform>(labels.first), same(label));
+      expect(paints, switch (tier) {
+        MaterialMotionTier.low => 0,
+        MaterialMotionTier.flagship => 120,
+        _ => inInclusiveRange(28, 30),
+      });
+      final before = tester.getCenter(find.text('Phone'));
+      await tester.tap(find.byKey(_other));
+      await tester.pump();
+      await pumpFrames(tester, 2);
+      final during = tester.getCenter(find.text('Phone'));
+      await pumpFrames(tester, 42);
+      final after = tester.getCenter(find.text('Phone'));
+      expect(during.dx, inExclusiveRange(after.dx, before.dx));
+      expect(place.value, LinkHeroPlace.other);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   for (final (size, textScale) in [
     (const Size(320, 568), 1.0),

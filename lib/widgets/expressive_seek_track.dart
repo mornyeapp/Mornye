@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/components/sliders/components/m3e_slider_track_painter.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopSoftwareRenderingFor;
@@ -63,7 +64,7 @@ class _ExpressiveSeekTrackState extends State<ExpressiveSeekTrack>
   late final _thumbShape = _HeldHandleShape(_hold);
   late SliderThemeData _theme;
   bool _motionEnabled = false;
-  bool _softwareRendering = false;
+  bool _movesWave = false;
   bool _answersHold = false;
 
   @override
@@ -72,7 +73,9 @@ class _ExpressiveSeekTrackState extends State<ExpressiveSeekTrack>
     _motionEnabled =
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled;
-    _softwareRendering = desktopSoftwareRenderingFor(context);
+    _movesWave =
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid) &&
+        !desktopSoftwareRenderingFor(context);
     _answersHold = materialRefreshedLayout(context);
     // Reuse the shapes and colors while playback or a drag moves the thumb.
     _theme = SliderTheme.of(context).copyWith(
@@ -106,8 +109,8 @@ class _ExpressiveSeekTrackState extends State<ExpressiveSeekTrack>
   );
 
   void _syncAnimation() {
-    if (!_motionEnabled || _softwareRendering) {
-      // Keep the playing wave on CPU without repainting between positions.
+    if (!_motionEnabled || !_movesWave) {
+      // A still wave can mark playback without frames between positions.
       _phase.stop();
       _amplitude.value = _motionEnabled && widget.playing ? 1 : 0;
     } else if (widget.playing) {

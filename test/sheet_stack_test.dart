@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 
@@ -20,7 +21,8 @@ late BuildContext _home;
 Future<void> _pumpShell(
   WidgetTester tester, {
   Size size = _phone,
-  bool still = false,
+  bool? still,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = _ratio;
@@ -36,7 +38,7 @@ Future<void> _pumpShell(
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: still),
-        child: child!,
+        child: MaterialMotionScope(tier: tier, child: child!),
       ),
       home: PlayerUnderlay(
         child: Builder(
@@ -51,6 +53,14 @@ Future<void> _pumpShell(
 }
 
 Key _key(int level) => Key('sheet $level');
+
+Future<void> _reduceMotion(WidgetTester tester) async {
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  await tester.pump();
+  await tester.pump();
+}
 
 /// Opens a sheet [share] of the screen tall, its body keyed by [level].
 Future<void> _open(
@@ -107,6 +117,34 @@ double _shown(WidgetTester tester, int level) =>
     tester.getSize(find.byKey(_key(level))).height;
 
 void main() {
+  for (final tier in MaterialMotionTier.values) {
+    testWidgets('the ${tier.name} budget keeps sheet controls and drag', (
+      tester,
+    ) async {
+      await _pumpShell(tester, tier: tier);
+      await _open(tester, 0, .85);
+      final depth = _depth(tester);
+      expect(depth, tier.atLeast(MaterialMotionTier.high) ? greaterThan(0) : 0);
+      await _open(tester, 1, .85, from: _in(tester, 0));
+      expect(
+        _drawn(tester, 0).scale,
+        tier.atLeast(MaterialMotionTier.mid) ? closeTo(.95, 1e-6) : 1,
+      );
+      expect(_depth(tester), closeTo(depth, 1e-6));
+      await tester.flingFrom(
+        tester.getTopLeft(find.byKey(_key(1))) + const Offset(100, 48),
+        const Offset(0, 480),
+        2000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(_key(1)), findsNothing);
+      expect(_drawn(tester, 0).scale, 1);
+      Navigator.of(_in(tester, 0)).pop();
+      await tester.pumpAndSettle();
+      expect(_depth(tester), 0);
+    });
+  }
+
   testWidgets('a tall sheet over a tall one leaves its top showing', (
     tester,
   ) async {
@@ -278,6 +316,99 @@ void main() {
       Navigator.of(_in(tester, 0)).pop();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('Reduce Motion while sheets are stacked keeps the draft and '
+      'restores both scales', (tester) async {
+    await _pumpShell(tester, tier: MaterialMotionTier.high);
+    await _open(tester, 0, .85);
+    await _open(
+      tester,
+      1,
+      .85,
+      from: _in(tester, 0),
+      body: (_, height) => SizedBox(
+        height: height,
+        child: const Center(child: TextField()),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'My new playlist');
+    await tester.pump();
+    expect(_drawn(tester, 0).scale, closeTo(.95, 1e-6));
+    expect(_depth(tester), greaterThan(0));
+
+    await _reduceMotion(tester);
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    expect(field.controller.text, 'My new playlist');
+    expect(field.focusNode.hasFocus, isTrue);
+    expect((_drawn(tester, 0).scale, _depth(tester)), (1.0, 0.0));
+    Navigator.of(_in(tester, 1)).pop();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_key(1)), findsNothing);
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    expect(_depth(tester), greaterThan(0));
+    Navigator.of(_in(tester, 0)).pop();
+    await tester.pump();
+    expect(find.byKey(_key(0)), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Reduce Motion while a sheet opens finishes its slide', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    final result = showAppModalBottomSheet<int>(
+      context: _home,
+      isScrollControlled: true,
+      builder: (_) =>
+          SizedBox(key: _key(0), width: double.infinity, height: _screen * .85),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(_shown(tester, 0), inExclusiveRange(0, 1));
+    await _reduceMotion(tester);
+    expect(_shown(tester, 0), closeTo(1, 1e-6));
+    expect(_depth(tester), 0);
+    Navigator.of(_in(tester, 0)).pop(42);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_key(0)), findsNothing);
+    expect(await result, 42);
+  });
+
+  testWidgets('Reduce Motion while dragging keeps the sheet under the finger', (
+    tester,
+  ) async {
+    await _pumpShell(tester);
+    await _open(tester, 0, .85);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(_key(0))),
+    );
+    await gesture.moveBy(const Offset(0, 32));
+    await gesture.moveBy(const Offset(0, 90));
+    await tester.pump();
+    final held = _shown(tester, 0);
+    expect(held, inExclusiveRange(.5, 1));
+
+    await _reduceMotion(tester);
+    expect(_shown(tester, 0), closeTo(held, 1e-6));
+    await gesture.moveBy(const Offset(0, 50));
+    await tester.pump();
+    expect(_shown(tester, 0), inExclusiveRange(.5, held));
+    await gesture.up();
+    await tester.pump();
+    expect(_shown(tester, 0), closeTo(1, 1e-6));
+    expect(_depth(tester), 0);
+    await tester.flingFrom(
+      tester.getTopLeft(find.byKey(_key(0))) + const Offset(100, 48),
+      const Offset(0, 480),
+      2000,
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_key(0)), findsNothing);
   });
 
   testWidgets('nothing stands back on a tablet', (tester) async {

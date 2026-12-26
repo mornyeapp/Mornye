@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -34,31 +36,36 @@ class _SelectionShiftState extends State<SelectionShift>
     with SingleTickerProviderStateMixin {
   /// Made on the first change, so a row never toggled has no ticker.
   AnimationController? _controller;
-  Curve _curve = Curves.linear;
+  Animation<double>? _shift;
 
-  /// Where the content is drawn when the move starts, toward the end edge.
-  double _from = 0;
+  bool get _canSlide =>
+      materialRefreshedLayout(context) &&
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+      TickerMode.valuesOf(context).enabled;
 
-  double get _shift {
-    final controller = _controller;
-    if (controller == null || !controller.isAnimating) return 0;
-    return _from * (1 - _curve.transform(controller.value));
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller?.isAnimating == true && !_canSlide) _controller!.value = 1;
   }
 
   @override
   void didUpdateWidget(covariant SelectionShift oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selecting == widget.selecting) return;
-    final motion = AppMotion.surface(context);
-    if (!materialRefreshedLayout(context) || motion.duration == Duration.zero) {
+    if (!_canSlide) {
       _controller?.value = 1;
       return;
     }
+    final motion = AppMotion.surface(context);
     // From where it is drawn now, so a quick second toggle never jumps.
-    final from = _shift + (widget.selecting ? -widget.width : widget.width);
+    final from =
+        (_shift?.value ?? 0) +
+        (widget.selecting ? -widget.width : widget.width);
     final controller = _controller ??= AnimationController(vsync: this);
-    _from = from;
-    _curve = motion.curve;
+    _shift = controller.drive(
+      Tween<double>(begin: from, end: 0).chain(CurveTween(curve: motion.curve)),
+    );
     controller
       ..duration = motion.duration
       ..forward(from: 0);
@@ -73,13 +80,9 @@ class _SelectionShiftState extends State<SelectionShift>
   @override
   Widget build(BuildContext context) {
     if (!materialRefreshedLayout(context)) return widget.child;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    return AnimatedBuilder(
-      animation: _controller ?? kAlwaysCompleteAnimation,
-      builder: (context, child) => Transform.translate(
-        offset: Offset(rtl ? -_shift : _shift, 0),
-        child: child,
-      ),
+    return RepaintingTranslation(
+      distance: _shift,
+      direction: textDirectionToAxisDirection(Directionality.of(context)),
       child: widget.child,
     );
   }

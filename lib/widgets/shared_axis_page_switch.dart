@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -135,6 +136,12 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
   /// Whether the page shown is fading out; it takes no touches meanwhile.
   bool _leaving = false;
 
+  // A pick on a hidden pager must already be in place when it reappears.
+  // Gestures on the PageView always follow the finger.
+  bool get _animate =>
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+      TickerMode.valuesOf(context).enabled;
+
   @override
   void initState() {
     super.initState();
@@ -144,10 +151,10 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_target == null || !MediaQuery.disableAnimationsOf(context)) return;
+    if (_target == null || _animate) return;
     // Jumping reports the page to the surrounding tab. Let its build finish.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !MediaQuery.disableAnimationsOf(context)) return;
+      if (!mounted || _animate) return;
       final page = _target;
       if (page == null) return;
       final leaving = _leaving;
@@ -194,7 +201,7 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
 
   void _switchTo(int page) {
     if (!widget.controller.hasClients) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!_animate) {
       _settle();
       widget.controller.jumpToPage(page);
       return;

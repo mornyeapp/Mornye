@@ -74,6 +74,7 @@ import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/collection_hero/song_columns.dart';
 import 'package:mornye/widgets/collection_queue_actions.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
+import 'package:mornye/widgets/motion/arriving_row.dart' show moveListRows;
 import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/collection_track_sort_button.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
@@ -530,10 +531,7 @@ class _LibraryTracksFolderScreenState
         : _leavingRows.slots(
             ids,
             immutable: true,
-            animate:
-                rowHistory != null &&
-                materialRefreshedLayout(context) &&
-                !MediaQuery.disableAnimationsOf(context),
+            animate: rowHistory != null && moveListRows(context),
             identity: (
               widget.mode,
               widget.playlistId,

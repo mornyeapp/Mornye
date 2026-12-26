@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 /// Where a step puts its picture. The picture is drawn 412 wide and 562
 /// high and is placed and scaled to the room the screen leaves.
@@ -65,6 +66,7 @@ class OnboardingStage extends ChangeNotifier {
 
   /// Reduced motion: springs land at once and nothing drifts.
   bool still = false;
+  MaterialMotionTier tier = MaterialMotionTier.flagship;
 
   Size size = const Size(412, 915);
   double scale = 1;
@@ -192,6 +194,7 @@ class OnboardingStage extends ChangeNotifier {
       image.dispose();
     } else {
       _covers = image;
+      repaint();
     }
   }
 

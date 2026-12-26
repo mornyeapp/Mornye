@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 
 /// A light snowfall behind the pages in the winter holiday season, on
 /// Material phones and tablets. It settles once the screen is left alone.
@@ -74,6 +76,7 @@ class _SnowfallState extends State<Snowfall>
   static const double _fadeSeconds = 2.5;
 
   late final Ticker _ticker = createTicker(_tick);
+  late final _drifting = DecorativeFrameTicker(_tick);
   final _clock = ValueNotifier<double>(0);
   final _swept = _Swept();
   final _ledges = <_SnowLedgeState>{};
@@ -81,6 +84,17 @@ class _SnowfallState extends State<Snowfall>
   Duration? _last;
   double _untouched = 0;
   double _level = 0;
+  bool _visible = false;
+  MaterialMotionTier _tier = MaterialMotionTier.flagship;
+
+  bool get _moving => _ticker.isActive || _drifting.isActive;
+
+  int get _flakeLimit => switch (_tier) {
+    MaterialMotionTier.low => 16,
+    MaterialMotionTier.mid => 32,
+    MaterialMotionTier.high => 72,
+    MaterialMotionTier.flagship => 120,
+  };
 
   /// The clock when a page last drew its flakes: behind the present moment
   /// while a page without snow covers them.
@@ -93,9 +107,15 @@ class _SnowfallState extends State<Snowfall>
   }
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.falling) _wake();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    _tier = MaterialMotionScope.of(context);
+    if (!_visible) {
+      _stop();
+    } else if (widget.falling && (_moving || _untouched == 0)) {
+      _run();
+    }
   }
 
   @override
@@ -104,7 +124,7 @@ class _SnowfallState extends State<Snowfall>
     if (widget.falling && !old.falling) {
       _wake();
     } else if (!widget.falling && old.falling) {
-      _ticker.stop();
+      _stop();
       _level = 0;
       _swept.clear();
     }
@@ -112,6 +132,7 @@ class _SnowfallState extends State<Snowfall>
 
   @override
   void dispose() {
+    _drifting.dispose();
     _ticker.dispose();
     _clock.dispose();
     _swept.dispose();
@@ -124,9 +145,26 @@ class _SnowfallState extends State<Snowfall>
   }
 
   void _run() {
-    if (_ticker.isActive) return;
+    if (!_visible || !widget.falling) return;
+    // The snow swept off under a finger still follows the display. Between
+    // touches, slow falling flakes can share the other decorations' clock.
+    if (_tier == MaterialMotionTier.flagship || !_swept.isEmpty) {
+      if (_ticker.isActive) return;
+      _drifting.stop();
+      _last = null;
+      _ticker.start();
+    } else {
+      if (_drifting.isActive) return;
+      _ticker.stop();
+      _last = null;
+      _drifting.start();
+    }
+  }
+
+  void _stop() {
+    _drifting.stop();
+    _ticker.stop();
     _last = null;
-    _ticker.start();
   }
 
   void _tick(Duration elapsed) {
@@ -153,14 +191,20 @@ class _SnowfallState extends State<Snowfall>
     }
     _swept.advance(step);
     final idle = snowing ? settling && _level == 0 : !melting;
-    if (idle && _swept.isEmpty) _ticker.stop();
+    if (idle && _swept.isEmpty) {
+      _stop();
+    } else if (_swept.isEmpty &&
+        _ticker.isActive &&
+        _tier != MaterialMotionTier.flagship) {
+      _run();
+    }
   }
 
   /// A page drew its flakes: they fall again if a page without snow had
   /// stopped them.
   void _seen() {
     _seenAt = _clock.value;
-    if (_ticker.isActive || !widget.falling) return;
+    if (_moving || !widget.falling) return;
     if (_untouched >= Snowfall.settleAfter.inMicroseconds / 1e6) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.falling) _run();
@@ -186,7 +230,7 @@ class _SnowfallState extends State<Snowfall>
       if (sheltered) edges[i].$1.drop();
     }
     final size = field.size;
-    for (final flake in SnowPainter._falling(size)) {
+    for (final flake in SnowPainter._falling(size, _flakeLimit)) {
       final at = flake.at(now, size);
       for (final (ledge, edge) in edges) {
         if (at.dx < edge.left || at.dx > edge.right) continue;
@@ -214,6 +258,7 @@ class _SnowfallState extends State<Snowfall>
   Widget build(BuildContext context) => _SnowScope(
     snow: this,
     falling: widget.falling,
+    flakeLimit: _flakeLimit,
     color: widget.color,
     bank: widget.bank,
     rim: widget.rim,
@@ -248,6 +293,7 @@ class _SnowScope extends InheritedWidget {
   const _SnowScope({
     required this.snow,
     required this.falling,
+    required this.flakeLimit,
     required this.color,
     required this.bank,
     required this.rim,
@@ -256,6 +302,7 @@ class _SnowScope extends InheritedWidget {
 
   final _SnowfallState snow;
   final bool falling;
+  final int flakeLimit;
   final Color color;
   final Color bank;
   final Color? rim;
@@ -266,6 +313,7 @@ class _SnowScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_SnowScope old) =>
       falling != old.falling ||
+      flakeLimit != old.flakeLimit ||
       color != old.color ||
       bank != old.bank ||
       rim != old.rim;
@@ -328,6 +376,10 @@ class _SnowLayerState extends State<_SnowLayer> {
     // A tab's own page only: a page opened over it, a sheet, a menu and the
     // player keep their own look.
     if (!SnowPage.holds(context)) return const SizedBox.shrink();
+    if (!TickerMode.valuesOf(context).enabled ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return const SizedBox.shrink();
+    }
     if (context.findAncestorWidgetOfExactType<EditableText>() != null) {
       return const SizedBox.shrink();
     }
@@ -338,6 +390,7 @@ class _SnowLayerState extends State<_SnowLayer> {
           child: CustomPaint(
             painter: SnowPainter(
               clock: snow._clock,
+              flakeLimit: scope.flakeLimit,
               level: () => snow._level,
               color: scope.color,
               place: _place,
@@ -391,6 +444,7 @@ class SnowPainter extends CustomPainter {
     required this.clock,
     required this.level,
     required this.color,
+    this.flakeLimit = 120,
     this.place,
     this.seen,
   }) : super(repaint: clock);
@@ -398,6 +452,7 @@ class SnowPainter extends CustomPainter {
   final ValueListenable<double> clock;
   final double Function() level;
   final Color color;
+  final int flakeLimit;
 
   /// The painted box's corner in the snowfall and the snowfall's size.
   /// Without it the box is the whole snowfall.
@@ -414,10 +469,10 @@ class SnowPainter extends CustomPainter {
     return List.generate(120, (_) => _Flake(random), growable: false);
   }();
 
-  static Iterable<_Flake> _falling(Size field) => _flakes.take(
+  static Iterable<_Flake> _falling(Size field, int limit) => _flakes.take(
     (field.width * field.height / areaPerFlake).round().clamp(
       12,
-      _flakes.length,
+      limit.clamp(12, _flakes.length),
     ),
   );
 
@@ -434,7 +489,7 @@ class SnowPainter extends CustomPainter {
     final paint = Paint();
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    for (final flake in _falling(field)) {
+    for (final flake in _falling(field, flakeLimit)) {
       final at = flake.at(time, field) - corner;
       if (at.dx < -4 || at.dx > size.width + 4) continue;
       if (at.dy < -4 || at.dy > size.height + 4) continue;
@@ -445,7 +500,8 @@ class SnowPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(SnowPainter old) => old.color != color;
+  bool shouldRepaint(SnowPainter old) =>
+      old.color != color || old.flakeLimit != flakeLimit || old.clock != clock;
 }
 
 /// A floating shape whose top edge the falling snow settles on. A finger

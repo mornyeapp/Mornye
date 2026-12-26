@@ -9,6 +9,9 @@ import 'package:mornye/widgets/motion/grown_page_route.dart';
 class ProfileRoute extends GrownPageRoute {
   ProfileRoute({required this.profile, this.from});
 
+  /// The point where the profile background fully covers Settings.
+  static const coveredAt = .42;
+
   final UserProfile profile;
 
   /// The small photo on the page below.
@@ -35,8 +38,10 @@ Future<void> openProfile(
   BuildContext context,
   UserProfile profile, {
   GlobalKey? from,
+  ValueChanged<Animation<double>>? onOpening,
 }) {
   final route = ProfileRoute(profile: profile, from: from);
   settingsPlaceNavigator(context).push(route);
+  onOpening?.call(route.opening);
   return route.completed;
 }

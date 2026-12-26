@@ -51,8 +51,10 @@ class RewindStage extends ChangeNotifier {
   double arrows = 0;
 
   final _texts = <Object, TextPainter>{};
+  final _fits = <Object, double>{};
   TextStyle _heading = const TextStyle();
   TextStyle _body = const TextStyle();
+  int _fontRevision = 0;
 
   double get width => size.width;
   double get height => size.height;
@@ -133,11 +135,11 @@ class RewindStage extends ChangeNotifier {
 
   /// The app's heading and reading fonts.
   void setFonts(TextStyle heading, TextStyle body) {
-    if (heading.fontFamily == _heading.fontFamily &&
-        body.fontFamily == _body.fontFamily &&
-        listEquals(heading.fontVariations, _heading.fontVariations)) {
-      return;
-    }
+    bool same(TextStyle a, TextStyle b) =>
+        a.fontFamily == b.fontFamily &&
+        listEquals(a.fontFamilyFallback, b.fontFamilyFallback) &&
+        listEquals(a.fontVariations, b.fontVariations);
+    if (same(heading, _heading) && same(body, _body)) return;
     TextStyle plain(TextStyle style) => TextStyle(
       fontFamily: style.fontFamily,
       fontFamilyFallback: style.fontFamilyFallback,
@@ -145,6 +147,7 @@ class RewindStage extends ChangeNotifier {
     );
     _heading = plain(heading);
     _body = plain(body);
+    _fontRevision++;
     clearTexts();
   }
 
@@ -191,7 +194,6 @@ class RewindStage extends ChangeNotifier {
     int? maxLines = 1,
     TextAlign align = TextAlign.start,
   }) {
-    if (_texts.length > 500) clearTexts();
     return _texts[(
       text,
       size,
@@ -202,6 +204,7 @@ class RewindStage extends ChangeNotifier {
       maxWidth,
       maxLines,
       align,
+      rtl,
     )] ??= layOut(
       text,
       size: size,
@@ -227,6 +230,20 @@ class RewindStage extends ChangeNotifier {
     double tracking = -.02,
     double? height,
   }) {
+    // Pages that count up fit the final number on every frame.
+    final key = (
+      text,
+      size,
+      least,
+      width,
+      lines,
+      weight,
+      tracking,
+      height,
+      rtl,
+    );
+    if (_fits[key] case final fit?) return fit;
+    if (_fits.length >= 128) _fits.clear();
     for (var s = size; s > least; s -= size > 60 ? 4 : 2) {
       final painter = layOut(
         text,
@@ -241,9 +258,9 @@ class RewindStage extends ChangeNotifier {
       final fits =
           !painter.didExceedMaxLines && painter.minIntrinsicWidth <= width + .5;
       painter.dispose();
-      if (fits) return s;
+      if (fits) return _fits[key] = s;
     }
-    return least;
+    return _fits[key] = least;
   }
 
   void clearTexts() {
@@ -251,6 +268,7 @@ class RewindStage extends ChangeNotifier {
       painter.dispose();
     }
     _texts.clear();
+    _fits.clear();
   }
 
   @override
@@ -586,13 +604,19 @@ class RewindWords {
 
   var _placed = <_Placed>[];
   final _live = <RewindLine, (String, _Rows)>{};
-  (double, double, double)? _laidOut;
+  (double, double, double, int, bool)? _laidOut;
   double _height = 0;
   double _width = 0;
 
   /// Lays the words out [width] wide and returns their height.
   double layout(double width) {
-    final key = (width, stage.textScale, stage.scale);
+    final key = (
+      width,
+      stage.textScale,
+      stage.scale,
+      stage._fontRevision,
+      stage.rtl,
+    );
     if (key == _laidOut) return _height;
     dispose();
     _laidOut = key;
@@ -665,6 +689,7 @@ class RewindWords {
   /// their page came. Each row comes up from behind its own foot.
   void paint(Canvas canvas, Offset at, double t) {
     for (final (:line, rows: whole, :y, :size, :width) in _placed) {
+      if (!stage.still && t <= line.after - .13) continue;
       var rows = whole;
       if (line.live case final live?) {
         final text = live();
@@ -682,6 +707,11 @@ class RewindWords {
         stage.rtl ? at.dx + _width - painter.width : at.dx,
         at.dy + y,
       );
+      // Once the last row's spring is within .001, every row paints as one.
+      if (stage.still || t >= line.after + .7 + (rows.count - 1) * .09) {
+        painter.paint(canvas, from);
+        continue;
+      }
       final risen = [
         for (var i = 0; i < rows.count; i++)
           stage.rise(
@@ -820,7 +850,11 @@ class RewindPainter extends CustomPainter {
   final void Function(ui.Canvas canvas, Size size) draw;
 
   @override
-  void paint(Canvas canvas, Size size) => draw(canvas, size);
+  void paint(Canvas canvas, Size size) {
+    // Do not dispose of a painter while this frame still holds it.
+    if (stage._texts.length > 500) stage.clearTexts();
+    draw(canvas, size);
+  }
 
   /// What it draws can be new whenever the widget is built again.
   @override

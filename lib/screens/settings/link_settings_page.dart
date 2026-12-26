@@ -733,9 +733,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         SliverToBoxAdapter(child: SettingsSectionHeader(title: title));
     return [
       SliverList.list(children: _notices(state)),
-      SliverToBoxAdapter(
-        child: LinkDevicesHero(onConnect: () => showLinkPairing(context)),
-      ),
+      LinkDevicesHero.sliver(onConnect: () => showLinkPairing(context)),
       if (paired) ...[
         section(l10n.linkPairedSection),
         SliverToBoxAdapter(

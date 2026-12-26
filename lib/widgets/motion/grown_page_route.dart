@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -6,28 +7,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 
 /// A page that grows out of something on the page below, on a spring, and
 /// that a finger can put back. The page draws its own opening.
-abstract class GrownPageRoute extends PageRoute<void>
-    with SteadyStartRoute<void>
+abstract class GrownPageRoute extends MaterialMotionRoute<void>
     implements SwipedBackRoute {
   /// How far the page is open, past 1 where the spring runs over.
   Animation<double> get opening => controller!.view;
 
-  bool _held = false;
-
-  bool get _still => MediaQuery.disableAnimationsOf(navigator!.context);
+  NavigatorState? _heldBy;
 
   @override
-  Color? get barrierColor => null;
-  @override
-  String? get barrierLabel => null;
-  @override
-  bool get maintainState => true;
-  @override
-  Duration get transitionDuration =>
-      _still ? Duration.zero : const Duration(milliseconds: 600);
+  Duration get openingTime => const Duration(milliseconds: 600);
 
   static final _open = SpringDescription.withDampingRatio(
     mass: 1,
@@ -41,8 +33,7 @@ abstract class GrownPageRoute extends PageRoute<void>
   );
 
   @override
-  Simulation? createSimulation({required bool forward}) {
-    if (_still) return null;
+  Simulation simulation({required bool forward}) {
     return SpringSimulation(
       MotionPace.spring(forward ? _open : _close),
       controller!.value,
@@ -56,26 +47,39 @@ abstract class GrownPageRoute extends PageRoute<void>
   /// A finger draws the page back to where it came from, [opened] of it left.
   void holdAt(double opened) {
     if (!isCurrent) return;
-    if (!_held) {
-      _held = true;
-      navigator!.didStartUserGesture();
+    if (_heldBy == null) {
+      _heldBy = navigator;
+      _heldBy!.didStartUserGesture();
     }
     controller!.value = opened;
   }
 
   /// The finger let go: the page closes, or stands again.
   void letGo({required bool close}) {
-    if (!_held) return;
-    _held = false;
-    final navigator = this.navigator!;
-    if (close && isCurrent) {
+    final navigator = _heldBy;
+    _heldBy = null;
+    if (navigator == null || !navigator.mounted) return;
+    if (close && canFinishBackSwipe(this)) {
       navigator.pop();
-    } else if (isActive && !_still) {
-      controller!.animateWith(createSimulation(forward: true)!);
+    } else if (isActive && !still) {
+      controller!.animateWith(simulation(forward: true));
     } else if (isActive) {
       controller!.value = 1;
     }
     navigator.didStopUserGesture();
+  }
+
+  // Opening an editor can remove the edge while the finger is still down.
+  // The navigator may outlive the whole page too. Release it after layout,
+  // once any last pointer cancellation has had a chance to finish the drag.
+  void _releaseAfterRemoval() {
+    if (_heldBy != null) scheduleMicrotask(() => letGo(close: false));
+  }
+
+  @override
+  void dispose() {
+    _releaseAfterRemoval();
+    super.dispose();
   }
 
   @override
@@ -90,59 +94,56 @@ abstract class GrownPageRoute extends PageRoute<void>
     }
     return box.localToGlobal(Offset.zero, ancestor: within) & box.size;
   }
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => child;
-}
-
-/// 0 up to [from] and 1 past [to], also where the opening springs over.
-class OpeningRamp extends Animatable<double> {
-  const OpeningRamp(this.from, this.to);
-
-  final double from;
-  final double to;
-
-  @override
-  double transform(double t) => ((t - from) / (to - from)).clamp(0.0, 1.0);
 }
 
 /// The leading edge of a page without a system back swipe of its own, in a
 /// [Stack]. Android and computers need none.
-class GrownPageEdgeBack extends StatelessWidget {
+class GrownPageEdgeBack extends StatefulWidget {
   const GrownPageEdgeBack({super.key, required this.route});
 
   final GrownPageRoute route;
 
+  @override
+  State<GrownPageEdgeBack> createState() => _GrownPageEdgeBackState();
+}
+
+class _GrownPageEdgeBackState extends State<GrownPageEdgeBack> {
   static const double _width = 22;
+  double _drawn = 0;
+
+  @override
+  void dispose() {
+    widget.route._releaseAfterRemoval();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     if (isDesktopPlatform) return const SizedBox.shrink();
     final forward = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
-    var drawn = 0.0;
+    final route = widget.route;
     return PositionedDirectional(
       start: 0,
       top: 0,
       bottom: 0,
       width: _width,
-      child: GestureDetector(
+      child: Listener(
         behavior: HitTestBehavior.translucent,
-        dragStartBehavior: DragStartBehavior.down,
-        onHorizontalDragStart: (_) => drawn = 0,
-        onHorizontalDragUpdate: (details) {
-          drawn = math.max(0, drawn + details.primaryDelta! * forward);
-          final width = MediaQuery.widthOf(context);
-          route.holdAt(route.backSwipeValue(drawn / (width * .9)));
-        },
-        onHorizontalDragEnd: (details) => route.letGo(
-          close: drawn > 100 || details.primaryVelocity! * forward > 550,
+        onPointerCancel: (_) => route.letGo(close: false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          dragStartBehavior: DragStartBehavior.down,
+          onHorizontalDragStart: (_) => _drawn = 0,
+          onHorizontalDragUpdate: (details) {
+            _drawn = math.max(0, _drawn + details.primaryDelta! * forward);
+            final width = MediaQuery.widthOf(context);
+            route.holdAt(route.backSwipeValue(_drawn / (width * .9)));
+          },
+          onHorizontalDragEnd: (details) => route.letGo(
+            close: _drawn > 100 || details.primaryVelocity! * forward > 550,
+          ),
+          onHorizontalDragCancel: () => route.letGo(close: false),
         ),
-        onHorizontalDragCancel: () => route.letGo(close: false),
       ),
     );
   }

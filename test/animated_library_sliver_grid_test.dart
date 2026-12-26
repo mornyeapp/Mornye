@@ -1,9 +1,64 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderSliverGrid;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 
 void main() {
+  for (final caption in [null, 40.0]) {
+    testWidgets('a pinch lays tiles out only at column changes ($caption)', (
+      tester,
+    ) async {
+      final extent = ValueNotifier(160.0);
+      addTearDown(extent.dispose);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 600);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CustomScrollView(
+            slivers: [
+              AnimatedLibrarySliverGrid(
+                maxCrossAxisExtent: 160,
+                extentListenable: extent,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1,
+                captionExtent: caption,
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => Text('Album $index'),
+                  childCount: 5000,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      final grid = tester.renderObject<RenderSliverGrid>(
+        find.byType(SliverGrid),
+      );
+      var layouts = 0;
+      for (var i = 1; i <= 32; i++) {
+        final before = grid.geometry;
+        extent.value = 160.0 + i;
+        await tester.pump();
+        if (!identical(grid.geometry, before)) layouts++;
+      }
+      // At 800 dp, five columns become four exactly at 192 + 8.
+      expect(layouts, 1);
+      expect(
+        tester.getSize(find.text('Album 0')),
+        Size(194, 194 + (caption ?? 0)),
+      );
+      tester.view.physicalSize = const Size(600, 800);
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Album 3')).dx, 0);
+      extent.value = 191.9;
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Album 3')).dx, greaterThan(0));
+    });
+  }
+
   testWidgets(
     'pinch extent updates only the grid and does not trail gestures',
     (tester) async {

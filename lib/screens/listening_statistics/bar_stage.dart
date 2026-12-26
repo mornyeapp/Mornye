@@ -31,11 +31,15 @@ class DayBar {
   final BarPlace to;
   final double delay;
 
-  BarPlace at(double seconds) => _between(
-    from,
-    to,
-    springAt(seconds - delay, stiffness: 95, damping: .86),
-  );
+  BarPlace at(double seconds) {
+    if (seconds >= BarStage._settled) return to;
+    if (seconds <= delay) return from;
+    return _between(
+      from,
+      to,
+      springAt(seconds - delay, stiffness: 95, damping: .86),
+    );
+  }
 }
 
 /// The bars of a [ListeningChart] and how they regroup when another one
@@ -106,7 +110,12 @@ class BarStage {
       chart.longestBar == 0 ? 0 : milliseconds / chart.longestBar * plot;
 
   void advance(double seconds) {
-    _seconds = math.min(_settled, _seconds + seconds);
+    if (isResting) return;
+    _seconds += seconds;
+    if (isResting) {
+      finish();
+      return;
+    }
     // Once they have landed, a month's days are one bar.
     if (byMonth && _seconds >= monthsSettle && _bars.isNotEmpty) {
       _bars = {};
@@ -118,7 +127,14 @@ class BarStage {
   /// Puts everything where it is going.
   void finish() {
     _seconds = _settled;
-    if (!byMonth) return;
+    _tops = const {};
+    if (!byMonth) {
+      // A selected bar can still move its cover long after the window
+      // settles. Leave only the days of this window to paint.
+      _cameFromYear = false;
+      _bars.removeWhere((_, day) => day.to.shown == 0);
+      return;
+    }
     _bars = {};
     _groundTo = _months(_chart!);
     _groundFrom = _groundTo;

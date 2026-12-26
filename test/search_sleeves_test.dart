@@ -11,8 +11,11 @@ import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_button.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_face.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_stack.dart';
@@ -250,16 +253,36 @@ void main() {
     await _pump(tester);
     expect(_stack(tester).axis, Axis.vertical);
     expect(_stack(tester).open, 0);
+    final ids = _stack(tester).ids;
     expect(find.text(_l10n.dialogDownload).hitTestable(), findsOneWidget);
     final below = tester.getTopLeft(find.text('Found track 2')).dy;
 
     await tester.tap(find.text('Found track 1'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(_stack(tester).open, 1);
+    expect(_stack(tester).ids, same(ids));
     // The first closed, so the third still lies under the open one.
     expect(tester.getTopLeft(find.text('Found track 2')).dy, below);
     expect(tester.binding.hasScheduledFrame, isFalse);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a filter change updates the sleeves of the same answer', (
+    tester,
+  ) async {
+    final results = SearchFixtureResults(songCount: 15);
+    await _pump(tester, results: results);
+    final all = _stack(tester).ids;
+    expect(all, contains('songs'));
+    expect(all, isNot(contains('song:track-14')));
+
+    results.setSearchFilter('track');
+    await tester.pumpAndSettle();
+    expect(_stack(tester).ids, isNot(contains('songs')));
+    expect(_stack(tester).ids, contains('song:track-14'));
+    results.setSearchFilter(null);
+    await tester.pumpAndSettle();
+    expect(_stack(tester).ids, all);
   });
 
   testWidgets('the one button downloads, stops and tries again', (
@@ -330,6 +353,90 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
+  testWidgets('Back cancels a held Show all before it changes the filter', (
+    tester,
+  ) async {
+    await _pump(tester, results: SearchFixtureResults(songCount: 15));
+    final container = _container(tester);
+    final more = find.text(_l10n.searchShowAllCategory(_l10n.searchSongs));
+    await tester.drag(_answers, const Offset(0, -650));
+    await tester.pumpAndSettle();
+    final hand = await tester.startGesture(tester.getCenter(more));
+    await tester.tap(findByTooltip('Back'));
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(_answers, findsOneWidget);
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(_answers, findsNothing);
+    expect(container.read(trackProvider).selectedSearchFilter, isNull);
+  });
+
+  testWidgets('Back leaves a queued song alone when Cancel is held', (
+    tester,
+  ) async {
+    final queue = await _pump(tester);
+    await tester.tap(
+      _button(_l10n.dialogDownload, 'Found track 1').hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Found track 1'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    final hand = await tester.startGesture(
+      tester.getCenter(find.text(_l10n.desktopDownloadsQueued)),
+    );
+    await tester.tap(findByTooltip('Back'));
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(_answers, findsOneWidget);
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(_answers, findsNothing);
+    expect(queue.dismissed, isEmpty);
+  });
+
+  for (final slides in [false, true]) {
+    testWidgets(
+      'Back cancels a ${slides ? 'stroke' : 'hold'} still under a finger',
+      (tester) async {
+        final queue = await _pump(tester);
+        final hand = await tester.startGesture(
+          tester.getCenter(find.text('Found track 1')),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        if (slides) {
+          await hand.moveTo(tester.getCenter(find.text('Found track 3')));
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.text('3'), findsOneWidget);
+        }
+        await tester.tap(findByTooltip('Back'));
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(_answers, findsOneWidget);
+        if (slides) await hand.moveBy(const Offset(0, -100));
+        await hand.up();
+        await tester.pumpAndSettle();
+        expect(_answers, findsNothing);
+        expect(queue.asked, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('reducing motion during Back finishes leaving the results', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(findByTooltip('Back'));
+    await tester.pump(const Duration(milliseconds: 30));
+    final dispatcher = tester.platformDispatcher;
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 64));
+    expect(_answers, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('says once that a stroke takes several', (tester) async {
     await _pump(
       tester,
@@ -378,7 +485,50 @@ void main() {
     await _pump(tester, results: SearchFixtureResults(holdLoading: true));
     expect(find.byType(AppLoadingIndicator), findsOneWidget);
     expect(_answers, findsNothing);
+    final badge = find.ancestor(
+      of: find.byWidgetPredicate(
+        (w) => w is AppShapeClip && w.kind == AppShapes.brand,
+      ),
+      matching: find.byType(RotationTransition),
+    );
+    final angle = tester.widget<RotationTransition>(badge).turns;
+    final start = angle.value;
+    await tester.pump(DecorativePhase.interval * 2);
+    expect(angle.value, isNot(start));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.pump(DecorativePhase.interval * 2);
+    expect(MediaQuery.disableAnimationsOf(tester.element(badge)), isTrue);
+    expect(tester.widget<RotationTransition>(badge).turns.value, 0);
+    expect(find.byType(AppLoadingIndicator), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('hover changes the wash without rebuilding a sleeve', (
+    tester,
+  ) async {
+    await _pump(tester, size: _computer, desktop: true);
+    final title = find.text('Found track 1');
+    final sleeve = find.ancestor(of: title, matching: find.byType(SleeveFace));
+    final press = find.descendant(of: sleeve, matching: find.byType(InkWell));
+    final before = tester.widget(press.first);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(title));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: sleeve,
+        matching: find.byWidgetPredicate(
+          (w) => w is AnimatedOpacity && w.opacity == .84,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget(press.first), same(before));
+    await mouse.removePointer();
   });
 
   testWidgets('a computer sets the sleeves side by side and works by keys', (
@@ -435,17 +585,24 @@ void main() {
     final queue = await _pump(tester, size: _computer, desktop: true);
     final from = tester.getCenter(find.text('Found track 1'));
     final to = tester.getCenter(find.text('Found track 3'));
-    final mouse = await tester.startGesture(
-      from,
-      kind: PointerDeviceKind.mouse,
-    );
-    for (var i = 1; i <= 8; i++) {
-      await mouse.moveTo(Offset.lerp(from, to, i / 8)!);
-      await tester.pump(const Duration(milliseconds: 16));
+    Future<TestGesture> drag() async {
+      final mouse = await tester.startGesture(
+        from,
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var i = 1; i <= 8; i++) {
+        await mouse.moveTo(Offset.lerp(from, to, i / 8)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('3'), findsOneWidget);
+      return mouse;
     }
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('3'), findsOneWidget);
-    await mouse.up();
+
+    await (await drag()).cancel();
+    await tester.pumpAndSettle();
+    expect(queue.asked, isEmpty);
+    await (await drag()).up();
     await tester.pumpAndSettle();
     expect(queue.asked, [
       ['track-1', 'track-2', 'track-3'],

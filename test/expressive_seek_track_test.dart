@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/expressive_seek_track.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
@@ -14,6 +15,7 @@ Widget _host({
   bool reduceMotion = false,
   bool visible = true,
   bool mornye = false,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   TextDirection direction = TextDirection.ltr,
   Duration position = const Duration(seconds: 30),
   Duration duration = const Duration(seconds: 100),
@@ -22,6 +24,7 @@ Widget _host({
   theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
+  builder: (context, child) => MaterialMotionScope(tier: tier, child: child!),
   home: MediaQuery(
     data: MediaQueryData(disableAnimations: reduceMotion),
     child: Directionality(
@@ -201,6 +204,28 @@ void main() {
     expect(seeks, [Duration(milliseconds: preview.round())]);
     expect(_track(tester).amplitude, 1);
     expect(themes.length, 1);
+  });
+
+  testWidgets('a low tier holds the wave while the seek position moves', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host(tier: MaterialMotionTier.low));
+    await tester.pumpAndSettle();
+    final phase = _track(tester).phase;
+    expect(_track(tester).amplitude, 1);
+    await tester.pumpWidget(
+      _host(
+        tier: MaterialMotionTier.low,
+        position: const Duration(seconds: 31),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(_track(tester).phase, phase);
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 31000);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(_host(tier: MaterialMotionTier.mid));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(_track(tester).phase, isNot(phase));
   });
 
   testWidgets('reduced motion and hidden routes stop the animation', (

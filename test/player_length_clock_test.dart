@@ -17,25 +17,42 @@ void main() {
 
   tearDown(PageChoices.debugReset);
 
-  Future<void> pump(WidgetTester tester, int seconds) => tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.dark(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
-        body: Align(
-          alignment: Alignment.topRight,
-          child: PlayerLengthClock(
-            seconds: seconds,
-            length: 200,
-            format: _clock,
-            style: null,
-            scrubbing: false,
+  Future<void> pump(WidgetTester tester, int seconds, {int length = 200}) =>
+      tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topRight,
+              child: PlayerLengthClock(
+                seconds: seconds,
+                length: length,
+                format: _clock,
+                style: null,
+                scrubbing: false,
+              ),
+            ),
           ),
         ),
-      ),
-    ),
-  );
+      );
+
+  testWidgets('the clock keeps its space while waiting for the duration', (
+    tester,
+  ) async {
+    final clock = find.byType(PlayerLengthClock);
+    await pump(tester, 0, length: 0);
+    final pending = tester.getRect(clock);
+    expect(find.text('0:00'), findsOneWidget);
+    expect(
+      find.descendant(of: clock, matching: find.byType(GestureDetector)),
+      findsNothing,
+    );
+    await pump(tester, 0);
+    expect(tester.getRect(clock), pending);
+    expect(find.text('3:20'), findsOneWidget);
+  });
 
   testWidgets('a tap turns the length into what is left, and back', (
     tester,

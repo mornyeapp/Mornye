@@ -249,7 +249,9 @@ class _PosterFlow extends FlowDelegate {
     required this.art,
     required this.strip,
     required this.mirrored,
-  }) : super(repaint: view.moves);
+  }) : _size = Size(view.frontWidth, view.form.height),
+       _over = view.form.over,
+       super(repaint: view.moves);
 
   final StageView view;
   final Size art;
@@ -261,25 +263,24 @@ class _PosterFlow extends FlowDelegate {
   /// A strip this wide says what it is.
   static const namedStrip = 150.0;
 
-  bool get _over => view.form.over;
+  final bool _over;
+  final Size _size;
 
   double get _fade => art.width * (art.width > art.height ? 0.72 : 0.62);
 
   /// The words reach into the part of the picture that has faded.
-  double get _wordsWidth => math.max(
-    view.frontWidth * 0.46,
-    view.frontWidth - art.width + _fade * 0.66,
-  );
+  double get _wordsWidth =>
+      math.max(_size.width * 0.46, _size.width - art.width + _fade * 0.66);
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) {
-    final height = view.form.height;
+    final height = _size.height;
     return BoxConstraints.tight(switch (i) {
       0 => art,
-      1 => _over ? Size(view.frontWidth, height) : Size(_fade + 1, height),
-      2 => _over ? Size(view.frontWidth, height) : Size(_wordsWidth, height),
+      1 => _over ? _size : Size(_fade + 1, height),
+      2 => _over ? _size : Size(_wordsWidth, height),
       _ when i == 3 && !_over && strip >= namedStrip => Size(strip, height),
-      _ => Size.square(math.min(height, view.frontWidth)),
+      _ => Size.square(_size.shortestSide),
     });
   }
 
@@ -336,7 +337,11 @@ class _PosterFlow extends FlowDelegate {
   bool shouldRepaint(_PosterFlow oldDelegate) => true;
 
   @override
-  bool shouldRelayout(_PosterFlow oldDelegate) => true;
+  bool shouldRelayout(_PosterFlow oldDelegate) =>
+      _size != oldDelegate._size ||
+      _over != oldDelegate._over ||
+      art != oldDelegate.art ||
+      strip != oldDelegate.strip;
 }
 
 class _PosterWords extends StatelessWidget {

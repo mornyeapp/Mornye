@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/soft_cover.dart' show RenderSoftClip;
 
@@ -89,9 +90,11 @@ class LiftedCover {
         object.size.height <= tallest;
   }
 
+  bool get attached => _box.attached && _box.hasSize;
+
   /// Where the row draws it on the screen, null once the row is gone.
   Rect? get rect {
-    if (!_box.attached || !_box.hasSize) return null;
+    if (!attached) return null;
     return MatrixUtils.transformRect(
       _box.getTransformTo(null),
       Offset.zero & _box.size,
@@ -128,16 +131,15 @@ class LiftedCover {
 }
 
 /// Shows [child] in its place in the menu's header and, while [flight] is
-/// under way, between there and where [from] is on the screen, so a cover
+/// under way, between there and where [source] is on the screen, so a cover
 /// leaves its row for the header and goes back to it. It flies over the
 /// sheet, whose edge would cut it.
 class CoverFlight extends StatefulWidget {
   const CoverFlight({
     super.key,
     required this.flight,
-    required this.from,
+    required this.source,
     required this.to,
-    required this.fromCorner,
     required this.corner,
     required this.size,
     required this.child,
@@ -145,12 +147,11 @@ class CoverFlight extends StatefulWidget {
 
   final Animation<double> flight;
 
-  /// Both ends on the screen; without a [from] it stays in its place.
-  final Rect? Function() from;
+  /// Both ends on the screen. Without a source the picture stays in place.
+  final LiftedCover? source;
   final Rect? Function() to;
 
-  /// The corners at both ends, as shares of the width.
-  final double fromCorner;
+  /// The corner at the destination, as a share of its width.
   final double corner;
 
   /// The size [child] is laid out in while it flies.
@@ -162,40 +163,80 @@ class CoverFlight extends StatefulWidget {
 }
 
 class _CoverFlightState extends State<CoverFlight> {
-  final _above = OverlayPortalController()..show();
+  final _above = OverlayPortalController();
 
-  bool get _flies => widget.flight.value != 1 && widget.from() != null;
+  bool get _flies =>
+      widget.flight.value != 1 && (widget.source?.attached ?? false);
 
   @override
-  Widget build(BuildContext context) => OverlayPortal(
-    controller: _above,
-    overlayChildBuilder: (context) => IgnorePointer(
-      child: ExcludeSemantics(
-        child: _FlyingCover(
-          flight: widget.flight,
-          from: widget.from,
-          to: widget.to,
-          fromCorner: widget.fromCorner,
-          corner: widget.corner,
-          extent: widget.size,
-          child: widget.child,
+  void initState() {
+    super.initState();
+    if (_flies) _above.show();
+    widget.flight.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(CoverFlight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.flight != widget.flight) {
+      oldWidget.flight.removeListener(_sync);
+      widget.flight.addListener(_sync);
+    }
+    _sync();
+  }
+
+  // The render object follows the flight during paint. The header only
+  // changes at takeoff and landing, when the second image is needed or freed.
+  void _sync() {
+    if (_above.isShowing == _flies) return;
+    // Reduced motion can change while an ancestor builds.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _sync();
+      });
+      return;
+    }
+    _above.toggle();
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.flight.removeListener(_sync);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final header = LayoutBuilder(
+      builder: (_, constraints) => ClipRRect(
+        borderRadius: BorderRadius.circular(
+          widget.corner * constraints.maxWidth,
         ),
+        child: widget.child,
       ),
-    ),
-    child: AnimatedBuilder(
-      animation: widget.flight,
-      builder: (_, child) =>
-          Visibility.maintain(visible: !_flies, child: child!),
-      child: LayoutBuilder(
-        builder: (_, constraints) => ClipRRect(
-          borderRadius: BorderRadius.circular(
-            widget.corner * constraints.maxWidth,
+    );
+    final source = widget.source;
+    if (source == null) return header;
+    return OverlayPortal(
+      controller: _above,
+      overlayChildBuilder: (context) => IgnorePointer(
+        child: ExcludeSemantics(
+          child: _FlyingCover(
+            flight: widget.flight,
+            from: () => source.rect,
+            to: widget.to,
+            fromCorner: source.corner,
+            corner: widget.corner,
+            extent: widget.size,
+            child: widget.child,
           ),
-          child: widget.child,
         ),
       ),
-    ),
-  );
+      child: Visibility.maintain(visible: !_flies, child: header),
+    );
+  }
 }
 
 class _FlyingCover extends SingleChildRenderObjectWidget {
@@ -247,6 +288,9 @@ class _RenderFlyingCover extends RenderProxyBox {
 
   final _clip = LayerHandle<ClipRRectLayer>();
   final _move = LayerHandle<TransformLayer>();
+
+  @override
+  bool get isRepaintBoundary => true;
 
   @override
   void attach(PipelineOwner owner) {
@@ -361,9 +405,6 @@ class _CoverHop extends StatefulWidget {
 
 class _CoverHopState extends State<_CoverHop>
     with SingleTickerProviderStateMixin {
-  /// How high the cover arches over the straight way down.
-  static const _arch = 44.0;
-
   late final _fly = AnimationController(
     vsync: this,
     duration: MotionPace.duration(const Duration(milliseconds: 520)),
@@ -375,11 +416,21 @@ class _CoverHopState extends State<_CoverHop>
     _fly
       ..addStatusListener((status) {
         if (!status.isCompleted) return;
-        SchedulerBinding.instance.addPostFrameCallback(
-          (_) => widget.onLanded(),
-        );
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onLanded();
+        });
       })
       ..forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_fly.isCompleted &&
+        (!TickerMode.valuesOf(context).enabled ||
+            !MaterialMotionScope.allows(context, MaterialMotionTier.high))) {
+      _fly.value = 1;
+    }
   }
 
   @override
@@ -391,36 +442,46 @@ class _CoverHopState extends State<_CoverHop>
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-    child: ExcludeSemantics(
-      child: AnimatedBuilder(
-        animation: _fly,
-        child: RawImage(image: widget.image, fit: BoxFit.cover),
-        builder: (context, child) {
-          final t = Curves.easeInOutCubicEmphasized.transform(_fly.value);
-          final rect = Rect.lerp(
-            widget.from,
-            widget.landing.rect,
-            t,
-          )!.translate(0, -_arch * math.sin(math.pi * t));
-          return Stack(
-            children: [
-              Positioned.fromRect(
-                rect: rect,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(
-                    ui.lerpDouble(
-                      widget.corner * widget.from.width,
-                      widget.landing.radius,
-                      t,
-                    )!,
-                  ),
-                  child: child,
-                ),
-              ),
-            ],
-          );
-        },
+    child: RepaintBoundary(
+      child: CustomPaint(
+        key: const ValueKey('song-menu-hop'),
+        size: Size.infinite,
+        painter: _HopPainter(widget, _fly),
       ),
     ),
   );
+}
+
+/// The overlay never changes size. Only the clipped picture within it moves.
+class _HopPainter extends CustomPainter {
+  _HopPainter(this.hop, this.fly) : super(repaint: fly);
+
+  final _CoverHop hop;
+  final Animation<double> fly;
+
+  /// How high the cover arches over the straight way down.
+  static const _arch = 44.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = Curves.easeInOutCubicEmphasized.transform(fly.value);
+    final rect = Rect.lerp(
+      hop.from,
+      hop.landing.rect,
+      t,
+    )!.translate(0, -_arch * math.sin(math.pi * t));
+    final corner = ui.lerpDouble(
+      hop.corner * hop.from.width,
+      hop.landing.radius,
+      t,
+    )!;
+    canvas
+      ..save()
+      ..clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(corner)));
+    paintImage(canvas: canvas, rect: rect, image: hop.image, fit: BoxFit.cover);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_HopPainter oldDelegate) => hop != oldDelegate.hop;
 }

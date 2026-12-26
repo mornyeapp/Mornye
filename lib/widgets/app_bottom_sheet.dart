@@ -19,6 +19,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoDynamicColor, kCupertinoModalBarrierColor;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -30,6 +31,7 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/output_waves_glyph.dart';
 import 'package:mornye/widgets/player_underlay.dart'
     show OverlayUnderlayRoute, SheetRecede;
@@ -918,13 +920,18 @@ Future<T?> showAppModalBottomSheet<T>({
     final navigator = Navigator.of(context, rootNavigator: true);
     final localizations = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
-    // On a phone with motion the page under it recedes as it opens.
-    final recedes =
+    // The sheet itself always follows a finger. Moving another sheet costs
+    // less than scaling the entire live page underneath both of them.
+    final stacks =
         materialPhoneLayout(context) &&
-        !MediaQuery.disableAnimationsOf(context);
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    final recedes =
+        stacks &&
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high);
     late final _AppSheetRoute<T> route;
     route = _AppSheetRoute<T>(
       recedes: recedes,
+      stacks: stacks,
       builder: (context) {
         final content = sharedHandle
             ? _SheetHandleBand(child: Builder(builder: builder))
@@ -1068,9 +1075,11 @@ class _MornyeSheetRoute<T> extends ModalBottomSheetRoute<T> {
 
 /// The refreshed Material sheet's route. Its scrim follows a scrolling
 /// sheet inside being pulled toward closing as it follows the route's drag.
-class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
+class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
+    with MaterialPopupMotion<T> {
   _AppSheetRoute({
-    this.recedes = false,
+    required this.recedes,
+    required this.stacks,
     required super.builder,
     super.capturedThemes,
     required super.isScrollControlled,
@@ -1115,6 +1124,11 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
   void install() {
     super.install();
     if (recedes) animation!.addListener(_recede);
+    if (stacks) {
+      animation!
+        ..addListener(_stackMoved)
+        ..addStatusListener(_stackStatus);
+    }
   }
 
   @override
@@ -1134,8 +1148,23 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
     _recede();
   }
 
+  // Only change paint. Removing the wrappers would also remove an active
+  // text field, its draft and the sheet's drag recognizer.
+  @override
+  void motionChanged() {
+    if (recedes) {
+      if (reducedMotion) {
+        SheetRecede.drive(this, null, 0);
+      } else {
+        _recede();
+      }
+    }
+    if (stacks) _restack();
+  }
+
   // Follows the route's own opening and drag, and the sheet's height.
   void _recede() {
+    if (reducedMotion) return;
     final reach = ((_share - recedeFrom) / (recedeFull - recedeFrom)).clamp(
       0.0,
       1.0,
@@ -1176,7 +1205,7 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
   static const stackFloor = 2.0;
 
   /// Whether it stands back under a sheet: a phone with motion.
-  bool? _stacks;
+  final bool stacks;
 
   /// The sheet it opened over, the sheet open over it, and its own parts.
   _AppSheetRoute<dynamic>? _below;
@@ -1188,33 +1217,23 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
   @override
   WidgetBuilder get builder => (context) {
     final sheet = super.builder(context);
-    if (!(_stacks ??= _startStacking(context))) return sheet;
+    if (!stacks) return sheet;
     return _SheetBox(route: this, child: sheet);
   };
-
-  bool _startStacking(BuildContext context) {
-    final stacks =
-        materialPhoneLayout(context) &&
-        !MediaQuery.disableAnimationsOf(context);
-    if (stacks) {
-      animation!
-        ..addListener(_stackMoved)
-        ..addStatusListener(_stackStatus);
-    }
-    return stacks;
-  }
 
   @override
   void didChangeNext(Route<dynamic>? nextRoute) {
     super.didChangeNext(nextRoute);
     // A sheet over it that is closing moves it until it is gone.
-    if (nextRoute is! _AppSheetRoute) return;
+    if (!stacks || nextRoute is! _AppSheetRoute || !nextRoute.stacks) return;
     _above = nextRoute;
     nextRoute._below = this;
     _restack();
   }
 
-  void _stackMoved() => _below?._restack();
+  void _stackMoved() {
+    if (!reducedMotion) _below?._restack();
+  }
 
   void _stackStatus(AnimationStatus status) {
     final below = _below;
@@ -1249,11 +1268,12 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
   /// Where the sheet's top is drawn and how many steps it stands back for
   /// the sheets over it, which it follows as they open, move and leave.
   ({double laid, double top, double steps})? _standing(double inset) {
+    if (reducedMotion) return null;
     final laid = _laidTop;
     if (laid == null) return null;
     final over = _above?._standing(inset);
     final open = (_above?.animation?.value ?? 0).clamp(0.0, 1.0);
-    if (_stacks != true || over == null || open == 0) {
+    if (over == null || open == 0) {
       return (laid: laid, top: laid, steps: 0);
     }
     // A short sheet over it only lifts it; a tall one pushes it up ahead.
@@ -1272,6 +1292,7 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
+    if (!stacks) return super.buildPage(context, animation, secondaryAnimation);
     final theme = Theme.of(context);
     return _SheetStack(
       route: this,
@@ -1288,6 +1309,13 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
 
   @override
   void dispose() {
+    if (stacks) {
+      animation
+        ?..removeListener(_stackMoved)
+        ..removeStatusListener(_stackStatus);
+      _stackStatus(AnimationStatus.dismissed);
+      if (identical(_above?._below, this)) _above?._below = null;
+    }
     if (recedes) {
       animation?.removeListener(_recede);
       SheetRecede.drive(this, null, 0);
@@ -2068,7 +2096,8 @@ class _RenderSheetStack extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final standing = route._standing(_inset);
+    // A solitary sheet never has to walk the render tree for its transform.
+    final standing = route._above == null ? null : route._standing(_inset);
     final box = route._box;
     if (child == null ||
         box == null ||

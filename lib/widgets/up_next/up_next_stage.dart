@@ -121,12 +121,14 @@ class UpNextStage extends ChangeNotifier {
     _pulling = true;
     _pulled = 1 - .22 * progress;
     _open.jump(_pulled);
+    _publish();
     notifyListeners();
   }
 
   void endPreview({required bool closes}) => _settle(closes ? 0 : 1, 0);
 
   void _settle(double target, double velocity) {
+    if (_disposed) return;
     _pulling = false;
     if (still) {
       _open.jump(target);

@@ -4,6 +4,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/motion/brand_mark.dart';
 
 /// One progress value between the app's mark (0) and a page's word (1)
@@ -43,12 +44,24 @@ class _MarkTitleLatchState extends State<MarkTitleLatch>
     value: widget.latched ? 1 : 0,
   );
 
+  bool get _moves =>
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+      TickerMode.valuesOf(context).enabled;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_moves && _progress.isAnimating) {
+      _progress.value = widget.latched ? 1 : 0;
+    }
+  }
+
   @override
   void didUpdateWidget(MarkTitleLatch oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.latched == oldWidget.latched) return;
     final target = widget.latched ? 1.0 : 0.0;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!_moves) {
       _progress.value = target;
       return;
     }
@@ -111,19 +124,32 @@ class MarkTitle extends SingleChildRenderObjectWidget {
   final bool mark;
 
   @override
-  RenderMarkTitle createRenderObject(BuildContext context) =>
-      RenderMarkTitle(progress, mark: mark);
+  RenderMarkTitle createRenderObject(BuildContext context) => RenderMarkTitle(
+    progress,
+    mark: mark,
+    soften: MaterialMotionScope.allows(context, MaterialMotionTier.high),
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderMarkTitle renderObject) {
     renderObject
       ..progress = progress
+      ..soften = MaterialMotionScope.allows(context, MaterialMotionTier.high)
       ..mark = mark;
   }
 }
 
 class RenderMarkTitle extends RenderProxyBox {
-  RenderMarkTitle(this._progress, {bool mark = true}) : _mark = mark;
+  RenderMarkTitle(this._progress, {bool mark = true, bool soften = true})
+    : _mark = mark,
+      _soften = soften;
+
+  bool _soften;
+  set soften(bool value) {
+    if (value == _soften) return;
+    _soften = value;
+    markNeedsPaint();
+  }
 
   bool _mark;
   set mark(bool value) {
@@ -219,7 +245,7 @@ class RenderMarkTitle extends RenderProxyBox {
       return;
     }
     final fontSize = child.textScaler.scale(style?.fontSize ?? 14);
-    final sigma = fontSize * blurScale;
+    final sigma = _soften ? fontSize * blurScale : 0.0;
     final titleAlpha = ((t - _fadeStart) / _fadeLength).clamp(0.0, 1.0);
     final markAlpha = ((1 - _fadeStart - t) / _fadeLength).clamp(0.0, 1.0);
 
@@ -249,12 +275,18 @@ class RenderMarkTitle extends RenderProxyBox {
       _blur.layer = null;
       return;
     }
+    final blur = sigma * (1 - t) * (1 - t);
+    if (titleAlpha == 1 && blur <= .05) {
+      _opacity.layer = null;
+      _blur.layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
     _opacity.layer = context.pushOpacity(offset, (titleAlpha * 255).round(), (
       context,
       offset,
     ) {
       // Sharp soon after the words are whole, not over the spring's tail.
-      final blur = sigma * (1 - t) * (1 - t);
       if (blur <= 0.05) {
         _blur.layer = null;
         context.paintChild(child, offset);

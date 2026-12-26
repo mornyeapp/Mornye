@@ -7,19 +7,25 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/listening_rewind/calendar_pages.dart';
+import 'package:mornye/screens/listening_rewind/opening_pages.dart';
 import 'package:mornye/screens/listening_rewind/rewind_chrome.dart';
+import 'package:mornye/screens/listening_rewind/rewind_page.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -27,9 +33,78 @@ import 'package:mornye/widgets/tv_navigation.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/listening_year.dart';
+import 'support/painted_objects.dart';
 import 'support/tooltip_finder.dart';
 
 const _phone = Size(412, 892);
+
+class _Palette extends RewindCovers {
+  CoverHue? ready;
+
+  @override
+  CoverHue? hueOf(String? uri) => ready;
+}
+
+class _MeasuredStage extends RewindStage {
+  _MeasuredStage() : super(RewindCovers());
+
+  int layouts = 0;
+  int columns = 0;
+
+  @override
+  Rect get words {
+    columns++;
+    return super.words;
+  }
+
+  @override
+  TextPainter layOut(
+    String text, {
+    required double size,
+    required Color color,
+    FontWeight weight = FontWeight.w600,
+    double tracking = -.01,
+    double? height,
+    double maxWidth = double.infinity,
+    int? maxLines = 1,
+    TextAlign align = TextAlign.start,
+    Paint? foreground,
+  }) {
+    layouts++;
+    return super.layOut(
+      text,
+      size: size,
+      color: color,
+      weight: weight,
+      tracking: tracking,
+      height: height,
+      maxWidth: maxWidth,
+      maxLines: maxLines,
+      align: align,
+      foreground: foreground,
+    );
+  }
+}
+
+RewindStage _storyStage(WidgetTester tester) {
+  final paint = tester.widget<CustomPaint>(
+    find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is RewindPainter,
+    ),
+  );
+  return (paint.painter! as RewindPainter).stage;
+}
+
+Future<RewindTale> _yearOn(RewindStage stage) async {
+  await initializeDateFormatting('en');
+  return RewindTale(
+    stage: stage,
+    rewind: rewindOf(listeningYear(), ListeningRewindPeriod.year),
+    period: ListeningRewindPeriod.year,
+    l10n: await AppLocalizations.delegate.load(const Locale('en')),
+    locale: 'en',
+  );
+}
 
 /// How the fourteen pages of a full year begin, in their order.
 const _year = [
@@ -52,6 +127,7 @@ const _year = [
 Future<void> _open(
   WidgetTester tester, {
   ListeningRewind? rewind,
+  List<String> covers = const [],
   ListeningRewindPeriod period = ListeningRewindPeriod.year,
   Size size = _phone,
   bool mornye = false,
@@ -75,7 +151,9 @@ Future<void> _open(
           ),
         ),
         listeningRewindProvider.overrideWith((ref, period) async => told),
-        listeningRewindCoversProvider.overrideWith((ref, period) async => []),
+        listeningRewindCoversProvider.overrideWith(
+          (ref, period) async => covers,
+        ),
         shownSongsInLibraryProvider.overrideWith((ref, shown) async => []),
       ],
       child: MaterialApp(
@@ -184,6 +262,297 @@ Future<void> _choose(
 }
 
 void main() {
+  group('the Rewind stage', () {
+    test('picks up the cover hue after painting fallback tones', () async {
+      final covers = _Palette();
+      final stage = RewindStage(covers);
+      addTearDown(covers.dispose);
+      addTearDown(stage.dispose);
+      final tale = await _yearOn(stage);
+      const fallback = Color(0xFF6B52D6);
+      final first = tale.hue('cover', fallback);
+      final old = first.at(72, chroma: 46);
+      expect(tale.hue('cover', fallback), same(first));
+      expect(first.at(72, chroma: 46), same(old));
+      covers.ready = const CoverHue(60, 45);
+      final live = tale.hue('cover', fallback);
+      expect(live.at(72, chroma: 46), isNot(old));
+      expect(live.at(72, chroma: 4), isNot(live.at(72, chroma: 46)));
+      expect(live.at(72, turn: 35), isNot(live.at(72)));
+      expect(live.at(15), isNot(live.at(72)));
+    });
+
+    testWidgets('keeps the fitted minutes as the water moves', (tester) async {
+      final stage = _MeasuredStage();
+      addTearDown(stage.covers.dispose);
+      addTearDown(stage.dispose);
+      final minutes = MinutesPage(await _yearOn(stage));
+      addTearDown(minutes.dispose);
+      final brush = RewindBrush(TestRecordingCanvas(), stage);
+      minutes.paint(brush, 4, 1);
+      stage.layouts = 0;
+      for (var i = 0; i < 6; i++) {
+        stage.advance(.016);
+        minutes.paint(brush, 4 + stage.now, 1);
+      }
+      expect(stage.layouts, 0);
+
+      stage.layout(const Size(900, 420), EdgeInsets.zero);
+      minutes.paint(brush, 5, 1);
+      expect(stage.layouts, greaterThan(0));
+      stage.layouts = 0;
+      stage.setFonts(
+        const TextStyle(),
+        const TextStyle(fontFamilyFallback: ['Ahem']),
+      );
+      minutes.paint(brush, 5, 1);
+      expect(stage.layouts, greaterThan(0));
+    });
+
+    testWidgets('lays out the year once and keeps its settled dots', (
+      tester,
+    ) async {
+      final stage = _MeasuredStage();
+      addTearDown(stage.covers.dispose);
+      addTearDown(stage.dispose);
+      final loyal = LoyalPage(await _yearOn(stage));
+      addTearDown(loyal.dispose);
+      final canvas = TestRecordingCanvas();
+      final brush = RewindBrush(canvas, stage);
+      loyal.paint(brush, 2, 1);
+      int calls(Symbol method) => canvas.invocations
+          .where((i) => i.invocation.memberName == method)
+          .length;
+      expect(calls(#drawCircle), 365);
+      expect(stage.columns, lessThan(30));
+      loyal.paint(brush, 4, 1);
+      final seeds = loyal.seeds;
+      Object? picture() => canvas.invocations
+          .singleWhere((i) => i.invocation.memberName == #drawPicture)
+          .invocation
+          .positionalArguments
+          .first;
+      final dots = picture();
+      canvas.invocations.clear();
+      stage.columns = 0;
+      loyal.paint(brush, 5, 1);
+      expect(calls(#drawCircle), 0);
+      expect(picture(), same(dots));
+      expect(stage.columns, lessThan(30));
+      canvas.invocations.clear();
+      stage.rtl = true;
+      loyal.paint(brush, 5, 1);
+      expect(picture(), isNot(same(dots)));
+      expect(loyal.seeds.first.dx, closeTo(stage.width - seeds.first.dx, .01));
+    });
+
+    testWidgets('lets an empty message rest without a story clock', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        still: false,
+        rewind: rewindOf([], ListeningRewindPeriod.year),
+      );
+      await _run(tester, 1);
+      expect(find.textContaining('Not enough listening'), findsOneWidget);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('a stationary number wakes once for a late cover', (
+      tester,
+    ) async {
+      const lateCover = 'file:///rewind-delayed.png';
+      final picture = Completer<ImageInfo>();
+      final cache = PaintingBinding.instance.imageCache;
+      final provider = coverImageProvider(
+        lateCover,
+        cacheWidth: RewindCovers.digit,
+      )!;
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(picture.future),
+      );
+      addTearDown(() => cache.evict(key));
+      await _open(
+        tester,
+        period: ListeningRewindPeriod.weeks,
+        covers: const ['missing', 'unavailable', lateCover],
+        still: false,
+        around: (child) => MediaQuery(
+          data: const MediaQueryData(size: _phone, accessibleNavigation: true),
+          child: child,
+        ),
+      );
+      final stage = _storyStage(tester);
+      await _run(tester, 5);
+      final waiting = stage.now;
+      await _run(tester, 1);
+      expect(stage.now, waiting);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      picture.complete(
+        ImageInfo(image: (await tester.runAsync(() => createTestImage()))!),
+      );
+      await _run(tester, 3);
+      expect(stage.now, greaterThan(waiting));
+      final settled = stage.now;
+      await _run(tester, 1);
+      expect(stage.now, settled);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(_page(tester), 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('keeps low motion on time and turns after a pause', (
+      tester,
+    ) async {
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      await _open(
+        tester,
+        still: false,
+        around: (child) => MaterialMotionScope(
+          tier: MaterialMotionTier.low,
+          child: ValueListenableBuilder(
+            valueListenable: visible,
+            builder: (context, enabled, child) =>
+                TickerMode(enabled: enabled, child: child!),
+            child: child,
+          ),
+        ),
+      );
+      final stage = _storyStage(tester);
+      await _run(tester, 3);
+      final row = tester.renderObject(find.byType(RewindTopRow));
+      final progress = tester.widget<RewindProgress>(
+        find.byType(RewindProgress),
+      );
+      final before = progress.value.value;
+      final painted = await paintedObjects(() => _run(tester, .5));
+      expect(progress.value.value, greaterThan(before));
+      expect(painted, isNot(contains(row)));
+      expect(_page(tester), 1);
+      visible.value = false;
+      await tester.pump();
+      final paused = stage.now;
+      await _run(tester, 3);
+      expect(stage.now, paused);
+      visible.value = true;
+      await tester.pump();
+      await _run(tester, 1);
+      expect(_page(tester), 1);
+      await _run(tester, 2);
+      expect(_page(tester), 2);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a reader takes over and reduced motion finishes a turn', (
+      tester,
+    ) async {
+      final options = ValueNotifier((false, false));
+      addTearDown(options.dispose);
+      await _open(
+        tester,
+        still: false,
+        around: (child) => ValueListenableBuilder(
+          valueListenable: options,
+          builder: (context, settings, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              accessibleNavigation: settings.$1,
+              disableAnimations: settings.$2,
+            ),
+            child: child!,
+          ),
+          child: child,
+        ),
+      );
+      await _run(tester, 3.2);
+      options.value = (true, false);
+      await _run(tester, 4);
+      expect(_page(tester), 1);
+      expect(
+        tester.widget<RewindProgress>(find.byType(RewindProgress)).value.value,
+        1,
+      );
+      await _next(tester);
+      await tester.pump(const Duration(milliseconds: 40));
+      options.value = (false, true);
+      await tester.pump();
+      final stage = _storyStage(tester);
+      final paused = stage.now;
+      expect(_page(tester), 2);
+      await _run(tester, 1);
+      expect(stage.now, paused);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await _next(tester);
+      expect(_page(tester), 3);
+    });
+
+    for (final (tier, mornye) in [
+      for (final tier in MaterialMotionTier.values) (tier, false),
+      (MaterialMotionTier.low, true),
+    ]) {
+      testWidgets(
+        'keeps Share still when the last page settles on ${tier.name} '
+        '(Mornye: $mornye)',
+        (tester) async {
+          await _open(
+            tester,
+            still: false,
+            mornye: mornye,
+            around: (child) => MaterialMotionScope(tier: tier, child: child),
+          );
+          await _toEnd(tester);
+          await _run(tester, 4.3);
+          expect(_page(tester), _year.length);
+          final stage = _storyStage(tester);
+          var paints = 0;
+          stage.addListener(() => paints++);
+          final built = await builtWidgets(() async {
+            for (var i = 0; i < 24; i++) {
+              await tester.pump(const Duration(milliseconds: 8));
+            }
+          });
+          if (mornye || tier == MaterialMotionTier.flagship) {
+            expect(paints, 24);
+          } else if (tier == MaterialMotionTier.high) {
+            expect(paints, inInclusiveRange(4, 7));
+          } else {
+            expect(paints, 0);
+            expect(tester.binding.hasScheduledFrame, isFalse);
+          }
+          expect(built, isNot(contains(AnimatedBuilder)));
+          expect(built, isNot(contains(ValueListenableBuilder<double>)));
+          expect(find.text('Share').hitTestable(), findsOneWidget);
+          await _next(tester, back: true);
+          await _run(tester, 1.2);
+          expect(_page(tester), _year.length - 1);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
+
+    testWidgets('does not turn the story behind its share sheet', (
+      tester,
+    ) async {
+      await _open(tester, still: false);
+      await _toEnd(tester);
+      await _run(tester, 4);
+      final stage = _storyStage(tester);
+      await tester.tap(find.text('Share'));
+      await _run(tester, 1);
+      expect(find.byType(RewindShareCard), findsOneWidget);
+      final paused = stage.now;
+      await _run(tester, 1);
+      expect(stage.now, paused);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await _run(tester, 1);
+      expect(stage.now, greaterThan(paused));
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('a year tells its pages in order, by hand only with reduced '
         'motion (Mornye: $mornye)', (tester) async {

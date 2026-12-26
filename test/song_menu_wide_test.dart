@@ -10,6 +10,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -18,6 +19,8 @@ import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/convert_size_bars.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/soft_cover.dart';
+import 'package:mornye/widgets/song_menu/lifted_cover.dart';
+import 'package:mornye/widgets/song_menu/menu_buttons.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -127,6 +130,7 @@ void main() {
     Size size = const Size(1280, 800),
     bool computer = true,
     bool still = false,
+    List<ContextMenuAction> extra = const [],
     TextDirection direction = TextDirection.ltr,
   }) async {
     ran = [];
@@ -146,7 +150,9 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.dark(),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: still),
+            data: MediaQuery.of(
+              context,
+            ).copyWith(disableAnimations: still ? true : null),
             child: Directionality(textDirection: direction, child: child!),
           ),
           home: Scaffold(
@@ -162,7 +168,7 @@ void main() {
                       subtitle: 'Mara Lindqvist',
                       icon: Icons.music_note,
                     ),
-                    groups: groups(context),
+                    groups: [...groups(context), if (extra.isNotEmpty) extra],
                   ),
                   child: const Text('More'),
                 ),
@@ -226,6 +232,8 @@ void main() {
         () => createTestImage(width: 48, height: 48, cache: false),
       );
       addTearDown(picture!.dispose);
+      final tier = ValueNotifier(MaterialMotionTier.high);
+      addTearDown(tier.dispose);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
@@ -233,6 +241,11 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             theme: AppTheme.dark(),
+            builder: (_, child) => ValueListenableBuilder(
+              valueListenable: tier,
+              builder: (_, value, _) =>
+                  MaterialMotionScope(tier: value, child: child!),
+            ),
             home: Builder(
               builder: (page) => Scaffold(
                 body: ListView(
@@ -281,16 +294,143 @@ void main() {
       Animation<double>? opacity(String name) =>
           tester.renderObject<RenderImage>(find.byKey(ValueKey(name))).opacity;
 
+      final pictures = find.byType(RawImage, skipOffstage: false);
+      expect(pictures, findsNWidgets(2));
       await tester.tap(find.text('Second'), buttons: kSecondaryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(pictures, findsNWidgets(4));
       await tester.pumpAndSettle();
       expect(find.text('Second song'), findsOneWidget);
+      expect(pictures, findsNWidgets(3));
       expect(opacity('Second')?.value, 0);
       expect(opacity('First'), isNull);
       await tester.tapAt(const Offset(780, 580));
       await tester.pumpAndSettle();
       expect(find.text('Second song'), findsNothing);
       expect(opacity('Second'), isNull);
+      expect(pictures, findsNWidgets(2));
+      await tester.tap(find.text('First'), buttons: kSecondaryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(pictures, findsNWidgets(4));
+      tier.value = MaterialMotionTier.mid;
+      await tester.pump();
+      await tester.pump();
+      expect(pictures, findsNWidgets(3));
+      await tester.tapAt(const Offset(780, 580));
+      await tester.pumpAndSettle();
+      expect(opacity('First'), isNull);
+      expect(pictures, findsNWidgets(2));
+      await tester.tap(find.text('First'), buttons: kSecondaryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(pictures, findsNWidgets(3));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(opacity('First'), isNull);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('moving the pointer leaves the row labels and buttons alone', (
+      tester,
+    ) async {
+      await open(tester);
+      final pointer = await mouse(tester);
+      final details = find.text('Song details');
+      final love = find.descendant(
+        of: find.byKey(const ValueKey('song-menu-love')),
+        matching: find.byType(MenuPopIcon),
+      );
+      final label = tester.widget<Text>(details);
+      final icon = tester.widget<MenuPopIcon>(love);
+      var changes = 0;
+      for (final row in ['Go to album', 'Song details', 'Delete file']) {
+        await pointer.moveTo(tester.getCenter(find.text(row)));
+        await tester.pump(const Duration(milliseconds: 40));
+        if (!identical(tester.widget<Text>(details), label)) changes++;
+        if (!identical(tester.widget<MenuPopIcon>(love), icon)) changes++;
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(ran, ['details']);
+      expect(changes, 0);
+    });
+
+    testWidgets('the highlight follows the rows and warns about a removal', (
+      tester,
+    ) async {
+      await open(tester);
+      final pointer = await mouse(tester);
+      final highlight = find.byKey(const ValueKey('song-menu-highlight'));
+      for (final label in ['Song details', 'Delete file']) {
+        final row = find.byKey(ValueKey('song-menu-row-$label'));
+        await pointer.moveTo(tester.getCenter(row));
+        await tester.pumpAndSettle();
+        final fill = tester.widget<CustomPaint>(highlight);
+        final canvas = TestRecordingCanvas();
+        fill.painter!.paint(canvas, tester.getSize(highlight));
+        final mark = canvas.invocations
+            .singleWhere((call) => call.invocation.memberName == #drawRRect)
+            .invocation
+            .positionalArguments;
+        final shape = mark.first as RRect;
+        final scheme = Theme.of(tester.element(row)).colorScheme;
+        expect(
+          shape.outerRect.shift(tester.getTopLeft(highlight)),
+          tester.getRect(row),
+        );
+        expect(
+          (mark.last as Paint).color,
+          isSameColorAs(
+            label == 'Delete file'
+                ? scheme.error.withValues(alpha: 0.14)
+                : scheme.onSurface.withValues(alpha: 0.1),
+          ),
+        );
+      }
+    });
+
+    testWidgets('reducing motion settles and dismisses the side panel', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.byKey(const ValueKey('song-menu-tools')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      expect(
+        panelOf(tester, 'Edit details').size,
+        tester.getSize(find.byKey(const ValueKey('song-menu')).last),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Edit details'), findsNothing);
+      expect(find.text('Harbor Lights'), findsOneWidget);
+    });
+
+    testWidgets('Escape can cancel a side panel before its first frame', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit details'), findsNothing);
+      expect(find.text('Harbor Lights'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit details'), findsOneWidget);
     });
 
     testWidgets('love answers in place and the menu stays', (tester) async {
@@ -391,6 +531,69 @@ void main() {
       expect(ran, ['delete: false', 'delete: true']);
       expect(find.text('Harbor Lights'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the keys leave a row that became disabled', (tester) async {
+      await open(
+        tester,
+        extra: [
+          ContextMenuAction(
+            icon: Icons.bookmark_outline,
+            label: 'Bookmark',
+            onSelected: () => ran.add('bookmark'),
+            live: (ref) => ContextMenuAction(
+              icon: Icons.bookmark_outline,
+              label: 'Bookmark',
+              onSelected: ref.watch(_loved) ? null : () => ran.add('bookmark'),
+            ),
+          ),
+        ],
+      );
+      final bookmark = find.byKey(const ValueKey('song-menu-row-Bookmark'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(bookmark),
+        listen: false,
+      );
+      container.read(_loved.notifier).turn();
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(bookmark), isSemantics(isEnabled: false));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(ran, ['play']);
+    });
+
+    testWidgets('reducing motion keeps the keyboard on the open page', (
+      tester,
+    ) async {
+      await open(tester);
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      final tools = find.byKey(const ValueKey('song-menu-tools'));
+      await press(LogicalKeyboardKey.keyE);
+      await press(LogicalKeyboardKey.arrowRight);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(tester.getSemantics(tools), isSemantics(isExpanded: true));
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(tools), isSemantics(isExpanded: true));
+      await press(LogicalKeyboardKey.enter);
+      expect(find.text('Convert song'), findsOneWidget);
+      await press(LogicalKeyboardKey.escape);
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(find.text('Edit details'), findsNothing);
+      await press(LogicalKeyboardKey.arrowUp);
+      await press(LogicalKeyboardKey.enter);
+      expect(ran, ['details']);
     });
 
     testWidgets('the keys walk the rows, open a page and come back', (
@@ -499,6 +702,36 @@ void main() {
 
   group('on a tablet', () {
     const tablet = Size(1194, 834);
+
+    for (final direction in TextDirection.values) {
+      testWidgets('the header cover travels without resizing its image in '
+          '${direction.name}', (tester) async {
+        await open(tester, computer: false, size: tablet, direction: direction);
+        final cover = find.byType(CoverFlight);
+        final start = tester.getRect(cover);
+        expect(start.width, 84);
+        await tester.tap(find.byKey(const ValueKey('song-menu-tools')));
+        await tester.pump();
+        final play = find.byKey(const ValueKey('song-menu-play'));
+        final button = tester.widget(play);
+        var changed = 0;
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (!identical(tester.widget(play), button)) changed++;
+        }
+        await tester.pumpAndSettle();
+        final end = tester.getRect(cover);
+        expect(end.width, closeTo(48, .1));
+        expect(
+          end.left,
+          direction == TextDirection.ltr
+              ? greaterThan(start.left)
+              : lessThan(start.left),
+        );
+        expect(tester.getSize(cover), start.size);
+        expect(changed, 0);
+      });
+    }
 
     testWidgets('the menu is a card beside the finger, whose pages turn in '
         'it', (tester) async {

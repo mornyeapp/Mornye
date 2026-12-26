@@ -6,6 +6,7 @@ import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_flow.dart';
 import 'package:mornye/screens/onboarding/onboarding_step.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -100,7 +101,10 @@ void main() {
     Size size = const Size(412, 915),
     double textScale = 1,
     bool still = false,
+    bool reader = false,
     bool mornye = false,
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
+    ValueNotifier<bool>? visible,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -116,10 +120,22 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
-              disableAnimations: still,
+              disableAnimations:
+                  still || MediaQuery.disableAnimationsOf(context),
+              accessibleNavigation: reader,
               textScaler: TextScaler.linear(textScale),
             ),
-            child: child!,
+            child: MaterialMotionScope(
+              tier: tier,
+              child: visible == null
+                  ? child!
+                  : ValueListenableBuilder<bool>(
+                      valueListenable: visible,
+                      builder: (_, enabled, child) =>
+                          TickerMode(enabled: enabled, child: child!),
+                      child: child,
+                    ),
+            ),
           ),
           home: OnboardingFlow(
             setup: setup,
@@ -241,6 +257,161 @@ void main() {
     await tester.pump(const Duration(seconds: 7));
   });
 
+  for (final tier in MaterialMotionTier.values) {
+    testWidgets('leaving the tour on ${tier.name} releases its picture '
+        'as soon as motion is disabled', (tester) async {
+      await open(tester, tier: tier);
+      await tester.tap(find.text('Skip'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final picture = find.byWidgetPredicate(
+        (widget) => widget is AbsorbPointer && widget.child is CustomPaint,
+      );
+      expect(
+        picture,
+        tier.atLeast(MaterialMotionTier.high) ? findsOneWidget : findsNothing,
+      );
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(picture, findsNothing);
+      expect(done, 1);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 7));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('only the idle artwork runs slower on ${tier.name}', (
+      tester,
+    ) async {
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      await open(tester, tier: tier, visible: visible);
+      await pumpFrames(tester, 60);
+      final flow = tester.state(find.byType(OnboardingFlow)) as OnboardingHost;
+      var paints = 0;
+      flow.stage.addListener(() => paints++);
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+      expect(
+        paints,
+        tier == MaterialMotionTier.flagship ? 120 : inInclusiveRange(28, 30),
+      );
+      final gesture = await tester.startGesture(const Offset(380, 260));
+      await gesture.moveBy(const Offset(-40, 0));
+      await tester.pump(const Duration(milliseconds: 8));
+      paints = 0;
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(const Offset(-22, 0));
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      expect(paints, 10);
+      await gesture.up();
+      await pumpFrames(tester, 36);
+      expect(_step(OnboardingPage.find), findsOneWidget);
+      visible.value = false;
+      await tester.pump();
+      paints = 0;
+      await pumpFrames(tester);
+      expect(paints, 0);
+      visible.value = true;
+      await tester.pump();
+      await pumpFrames(tester, 4);
+      expect(paints, greaterThan(0));
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final page in [
+    OnboardingPage.extensions,
+    OnboardingPage.library,
+    OnboardingPage.save,
+  ]) {
+    for (final still in [false, true]) {
+      testWidgets(
+        'a screen reader keeps ${page.name} controls stable (still $still)',
+        (tester) async {
+          await open(tester, page: page, reader: true, still: still);
+          List<Object?> controls() => [
+            for (final button in tester.widgetList<StageButton>(
+              find.byType(StageButton),
+            ))
+              if (button.toggled != null) button.toggled,
+            for (final group in tester.widgetList<StageGroup>(
+              find.byType(StageGroup),
+            ))
+              group.labels[group.selected],
+            for (final button in tester.widgetList<StagePress>(
+              find.byType(StagePress),
+            ))
+              (button.label, button.onPressed != null),
+          ];
+          final before = controls();
+          expect(before, isNotEmpty);
+          await pumpFrames(tester, 110);
+          expect(controls(), before);
+          if (still) {
+            final flow =
+                tester.state(find.byType(OnboardingFlow)) as OnboardingHost;
+            var updates = 0;
+            flow.stage.addListener(() => updates++);
+            await pumpFrames(tester);
+            expect(updates, 0);
+          }
+          if (page == OnboardingPage.save) {
+            await tester.tap(find.byType(StagePress));
+            await pumpFrames(tester, 80);
+            expect(controls(), isNot(before));
+          }
+        },
+      );
+    }
+  }
+
+  testWidgets('the still tour sleeps until input wakes it', (tester) async {
+    await open(tester, still: true);
+    await pumpFrames(tester, 60);
+    final flow = tester.state(find.byType(OnboardingFlow)) as OnboardingHost;
+    var paints = 0;
+    flow.stage.addListener(() => paints++);
+    await pumpFrames(tester);
+    expect(paints, 0);
+    await tester.tap(find.text('Next'));
+    await pumpFrames(tester, 2);
+    expect(_step(OnboardingPage.find), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a still step follows a swipe after a long hold', (tester) async {
+    await open(tester, still: true);
+    final flow = tester.state(find.byType(OnboardingFlow)) as OnboardingHost;
+    // Over a button the drag stays pending until the finger moves.
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('Next')),
+    );
+    await pumpFrames(tester, 36);
+    final resting = flow.stage.now;
+    await pumpFrames(tester, 4);
+    expect(flow.stage.now, resting);
+
+    await finger.moveBy(const Offset(-40, 0));
+    await finger.moveBy(const Offset(-100, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    // The next step is being drawn, but the current one still answers.
+    expect(find.byKey(const ValueKey(OnboardingPage.find)), findsOneWidget);
+    expect(_step(OnboardingPage.extensions), findsOneWidget);
+    await finger.moveBy(const Offset(-140, 0));
+    await finger.up();
+    await pumpFrames(tester, 2);
+    expect(_step(OnboardingPage.find), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a swipe follows the finger and settles on one step', (
     tester,
   ) async {
@@ -258,6 +429,31 @@ void main() {
     await pumpFrames(tester);
     expect(_step(OnboardingPage.find), findsOneWidget);
     expect(_step(OnboardingPage.extensions), findsNothing);
+  });
+
+  testWidgets('a cancelled swipe leaves the folder unsaved', (tester) async {
+    final setup = _Setup()..folder = 'Music';
+    await open(tester, setup: setup, page: OnboardingPage.folder);
+    const start = Offset(380, 260);
+    final finger = await tester.startGesture(start);
+    await finger.moveBy(const Offset(-40, 0));
+    await finger.moveBy(const Offset(-210, 0));
+    await pumpFrames(tester, 4);
+    expect(
+      find.byKey(const ValueKey(OnboardingPage.extensions)),
+      findsOneWidget,
+    );
+    await finger.cancel();
+    await pumpFrames(tester, 24);
+    expect(setup.saves, 0);
+    expect(setup.remembered, isEmpty);
+    expect(_step(OnboardingPage.folder), findsOneWidget);
+
+    await tester.dragFrom(start, const Offset(-250, 0));
+    await pumpFrames(tester, 24);
+    expect(_step(OnboardingPage.extensions), findsOneWidget);
+    expect(setup.saves, 1);
+    expect(setup.remembered, [OnboardingPage.extensions]);
   });
 
   testWidgets('system back returns one step at a time', (tester) async {

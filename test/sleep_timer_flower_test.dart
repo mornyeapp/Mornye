@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart'
+    show RenderAnimatedOpacity, debugOnProfilePaint;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/screens/recognition/recognition_stage.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
@@ -89,14 +92,16 @@ final _more = find.byKey(const ValueKey('sleep-timer-more'));
 final _dim = find.byKey(const ValueKey('sleep-timer-dim'));
 final _flower = find.byKey(const ValueKey('sleep-flower'));
 
-double _darkness(WidgetTester tester) =>
-    _dim.evaluate().isEmpty ? 0 : tester.widget<ColoredBox>(_dim).color.a;
+double _darkness(WidgetTester tester) => _dim.evaluate().isEmpty
+    ? 0
+    : tester.renderObject<RenderAnimatedOpacity>(_dim).opacity.value;
 
 /// A page with the pill in its bar and the dim over it, as the player.
 Future<_Player> _pump(
   WidgetTester tester, {
   bool mornye = false,
   bool still = false,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   Size size = const Size(393, 852),
   double text = 1,
   ({Duration left, Duration total})? rest,
@@ -129,6 +134,8 @@ Future<_Player> _pump(
       ],
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+        builder: (context, child) =>
+            MaterialMotionScope(tier: tier, child: child!),
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -353,6 +360,125 @@ void main() {
     await _leave(tester, player);
   });
 
+  test('a full flower shares its two petal outlines through a flight', () {
+    final motion = SleepFlowerMotion()
+      ..aim(120)
+      ..settle();
+    final scheme = AppTheme.light().colorScheme;
+    final colors = SleepFlowerColors(scheme, rim: scheme.surface);
+    final canvas = TestRecordingCanvas();
+    for (final radius in [148.0, 68.0, 15.0]) {
+      paintSleepFlower(canvas, Offset.zero, radius, motion, colors);
+    }
+    final petals = [
+      for (final call in canvas.invocations)
+        if (call.invocation.memberName == #drawPath)
+          call.invocation.positionalArguments.first as Path,
+    ];
+    expect(petals, hasLength(72));
+    expect(petals.toSet(), hasLength(2));
+  });
+
+  testWidgets('the last minute advances a tiny petal without a spring', (
+    tester,
+  ) async {
+    Widget icon(int seconds) => MaterialApp(
+      home: Center(
+        child: SleepFlower(
+          minutes: seconds / 60,
+          radius: 15,
+          rim: Colors.white,
+        ),
+      ),
+    );
+    await tester.pumpWidget(icon(30));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(icon(29));
+    await tester.pump();
+    expect(
+      tester.widget<SleepFlower>(find.byType(SleepFlower)).minutes,
+      29 / 60,
+    );
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('the pill entrance keeps its clock and controls mounted', (
+    tester,
+  ) async {
+    final player = await _pump(tester);
+    player.run(const Duration(minutes: 45));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('45 min'), findsOneWidget);
+    final start = tester.getCenter(_pill);
+    var builds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (element.widget case Text(data: '45 min')) builds++;
+    };
+    try {
+      for (var tick = 0; tick < 12; tick++) {
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(tester.getCenter(_pill), isNot(start));
+    expect(builds, 0);
+    await _leave(tester, player);
+  });
+
+  testWidgets('the final fade leaves the player and its layout alone', (
+    tester,
+  ) async {
+    final left = ValueNotifier<Duration?>(null);
+    addTearDown(left.dispose);
+    const page = ValueKey('timer-page');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playerPausedBySleepProvider.overrideWithValue(false),
+          playerSleepEndProvider.overrideWithValue(null),
+          playerSleepLeftProvider.overrideWith((ref) => _value(ref, left)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const SleepTimerDim(child: SizedBox.expand(key: page)),
+        ),
+      ),
+    );
+    final content = tester.renderObject(find.byKey(page));
+    left.value = const Duration(seconds: 20);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final start = _darkness(tester);
+    var paints = 0;
+    var builds = 0;
+    final previousPaint = debugOnProfilePaint;
+    final previousBuild = debugOnRebuildDirtyWidget;
+    debugOnProfilePaint = (object) {
+      previousPaint?.call(object);
+      if (identical(object, content)) paints++;
+    };
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previousBuild?.call(element, builtOnce);
+      if (element.findAncestorWidgetOfExactType<SleepTimerDim>() != null) {
+        builds++;
+      }
+    };
+    try {
+      for (var tick = 0; tick < 12; tick++) {
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+    } finally {
+      debugOnProfilePaint = previousPaint;
+      debugOnRebuildDirtyWidget = previousBuild;
+    }
+    expect(_darkness(tester), greaterThan(start));
+    expect((builds, paints), (0, 0));
+  });
+
   testWidgets('nothing moves by itself once the flower has opened', (
     tester,
   ) async {
@@ -396,6 +522,54 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
     await _leave(tester, player);
   });
+
+  testWidgets('reducing motion mid-flight returns the flower to the pill', (
+    tester,
+  ) async {
+    final player = await _pump(tester);
+    await _open(tester);
+    await tester.tap(find.text('45 min'));
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pump(const Duration(milliseconds: 100));
+    final small = find.descendant(
+      of: _pill,
+      matching: find.byType(SleepFlower),
+    );
+    final petals = find.ancestor(of: small, matching: _opacities).first;
+    expect(tester.widget<Opacity>(petals).opacity, 0);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<Opacity>(petals).opacity, 1);
+    await tester.pumpAndSettle();
+    expect(player.calls, ['sleep:45']);
+    await _leave(tester, player);
+  });
+
+  for (final tier in [MaterialMotionTier.low, MaterialMotionTier.mid]) {
+    testWidgets('a ${tier.name} tier sets the same timer without a flight', (
+      tester,
+    ) async {
+      final player = await _pump(tester, tier: tier);
+      await _open(tester);
+      await tester.tap(find.text('45 min'));
+      await tester.pump(const Duration(milliseconds: 1300));
+      await tester.pump(const Duration(milliseconds: 100));
+      final hidden = tester
+          .widgetList<Opacity>(
+            find.ancestor(of: find.byType(SleepFlower), matching: _opacities),
+          )
+          .where((widget) => widget.opacity == 0);
+      expect(hidden, isEmpty);
+      await tester.pumpAndSettle();
+      expect(player.calls, ['sleep:45']);
+      expect(find.text('45 min'), findsOneWidget);
+      expect(_pill, findsOneWidget);
+      await _leave(tester, player);
+    });
+  }
 
   testWidgets('with reduced motion nothing unfolds or flies', (tester) async {
     final player = await _pump(tester, still: true);

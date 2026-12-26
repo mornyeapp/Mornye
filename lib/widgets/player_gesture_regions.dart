@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/widgets/player_drag_region.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
@@ -21,8 +22,8 @@ class PlayerQueueSwipeRegion extends StatefulWidget {
 
 class _PlayerQueueSwipeRegionState extends State<PlayerQueueSwipeRegion> {
   bool _forwarding = false;
+  bool _pulling = false;
   double _total = 0;
-  double _downAt = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -30,45 +31,44 @@ class _PlayerQueueSwipeRegionState extends State<PlayerQueueSwipeRegion> {
     final playerRoute = route is NowPlayingRoute ? route : null;
     final pageHeight = MediaQuery.sizeOf(context).height;
     final stage = UpNextScope.maybeOf(context);
-    return GestureDetector(
+    return PlayerDragRegion(
+      axis: Axis.vertical,
+      group: playerRoute?.verticalDrags,
       behavior: HitTestBehavior.translucent,
-      onVerticalDragDown: (details) {
-        _downAt = details.globalPosition.dy;
-        _forwarding = false;
-      },
-      onVerticalDragStart: (details) {
+      onStart: (_) {
         _total = 0;
-        // The touch slop has shown the way, so a player pulled down follows
-        // the finger from here on.
-        _forwarding =
-            playerRoute != null && details.globalPosition.dy > _downAt;
-        if (_forwarding) playerRoute!.startDrag();
+        _forwarding = false;
+        _pulling = false;
       },
-      onVerticalDragUpdate: (details) {
+      onUpdate: (details) {
         if (_forwarding) {
           playerRoute?.updateDrag(details, pageHeight);
           return;
         }
         _total += details.primaryDelta ?? 0;
-        if (stage != null && (stage.pulling || _total < -4)) {
+        // The recognizer has already applied the device's drag threshold.
+        if (stage != null && (_pulling || _total < 0)) {
+          _pulling = true;
           stage.pull(details.primaryDelta ?? 0);
-        } else if (_total > 12 && playerRoute != null) {
-          playerRoute.startDrag();
+        } else if (_total > 0 && playerRoute != null) {
           _forwarding = true;
+          playerRoute
+            ..startDrag()
+            ..updateDrag(details, pageHeight);
         }
       },
-      onVerticalDragEnd: (details) {
+      onEnd: (details) {
         if (_forwarding) {
           playerRoute?.endDrag(details, pageHeight);
-        } else if (stage != null && stage.pulling) {
-          stage.release(details.primaryVelocity ?? 0);
+        } else if (_pulling) {
+          stage?.release(details.primaryVelocity ?? 0);
         } else if ((details.primaryVelocity ?? 0) < -300 || _total < -40) {
           widget.onOpenQueue();
         }
       },
-      onVerticalDragCancel: () {
+      onCancel: () {
         if (_forwarding) playerRoute?.cancelDrag();
-        if (stage != null && stage.pulling) stage.release(0);
+        if (_pulling && stage != null && stage.pulling) stage.close();
       },
       child: widget.child,
     );
@@ -94,12 +94,13 @@ class PlayerArtworkDragRegion extends StatelessWidget {
       );
     }
     return PlayerTrackSwipeRegion(
-      child: GestureDetector(
-        onVerticalDragStart: (_) => route.startDrag(),
-        onVerticalDragUpdate: (details) =>
-            route.updateDrag(details, pageHeight),
-        onVerticalDragEnd: (details) => route.endDrag(details, pageHeight),
-        onVerticalDragCancel: route.cancelDrag,
+      child: PlayerDragRegion(
+        axis: Axis.vertical,
+        group: route.verticalDrags,
+        onStart: (_) => route.startDrag(),
+        onUpdate: (details) => route.updateDrag(details, pageHeight),
+        onEnd: (details) => route.endDrag(details, pageHeight),
+        onCancel: route.cancelDrag,
         child: child,
       ),
     );

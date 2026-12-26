@@ -9,6 +9,7 @@ import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_poster.dart';
 
 /// The covers of the queue as pictures a painter can draw, found the way the
 /// queue's rows find them. Only those drawn lately are kept.
@@ -147,10 +148,8 @@ class _Cover {
   _Cover(this._changed);
 
   final VoidCallback _changed;
-  ImageProvider? _provider;
-  ImageStream? _stream;
+  CoverPoster? _poster;
   ImageInfo? _info;
-  bool _disposed = false;
 
   /// Whether nothing more is to be looked up for it.
   bool settled = false;
@@ -161,33 +160,30 @@ class _Cover {
 
   ui.Image? get picture => _info?.image;
 
-  late final _listener = ImageStreamListener(
-    (info, atOnce) {
-      _info?.dispose();
-      _info = info;
-      // One already decoded is drawn by the painter that asks for it.
-      if (!_disposed && !atOnce) _changed();
-    },
-    onError: (_, _) {
-      if (_disposed || failed) return;
-      failed = true;
-      settled = false;
-      _changed();
-    },
-  );
-
   void show(ImageProvider provider) {
     settled = true;
-    if (provider == _provider) return;
-    _provider = provider;
-    _stream?.removeListener(_listener);
-    _stream = provider.resolve(ImageConfiguration.empty)
-      ..addListener(_listener);
+    if (provider == _poster?.provider) return;
+    _poster?.dispose();
+    final poster = _poster = CoverPoster(
+      provider,
+      onImage: (info, atOnce) {
+        _info?.dispose();
+        _info = info;
+        // A memory hit is drawn by the painter that asks for it.
+        if (!atOnce) _changed();
+      },
+      onError: () {
+        if (failed) return;
+        failed = true;
+        settled = false;
+        _changed();
+      },
+    );
+    poster.listen();
   }
 
   void dispose() {
-    _disposed = true;
-    _stream?.removeListener(_listener);
+    _poster?.dispose();
     _info?.dispose();
     _info = null;
   }

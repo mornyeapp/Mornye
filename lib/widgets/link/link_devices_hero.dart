@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,17 +9,19 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/screens/home_first/home_places.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
+import 'package:mornye/screens/onboarding/stage_clock.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
-import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// Where the music plays.
 enum LinkHeroPlace { phone, other, both }
@@ -29,7 +29,28 @@ enum LinkHeroPlace { phone, other, both }
 /// This phone and the active device as two shapes. The cover of the song
 /// sits in the one that plays, and a tap on the other one moves it there.
 class LinkDevicesHero extends ConsumerStatefulWidget {
-  const LinkDevicesHero({super.key, required this.onConnect});
+  const LinkDevicesHero({
+    super.key,
+    required this.onConnect,
+    this.inView = true,
+  });
+
+  /// The sliver stays mounted down the page. Rebuild only at the boundary
+  /// of the illustration, keeping the buttons below it fully interactive.
+  static Widget sliver({required VoidCallback onConnect}) =>
+      SliverLayoutInfoBuilder<bool>(
+        select: (constraints) =>
+            constraints.remainingPaintExtent > 0 &&
+            constraints.scrollOffset <
+                _LinkHeroFrame.top +
+                    _LinkDevicesStageState._height *
+                        _LinkDevicesStageState._maxScale,
+        builder: (_, inView) => SliverToBoxAdapter(
+          child: LinkDevicesHero(onConnect: onConnect, inView: inView),
+        ),
+      );
+
+  final bool inView;
 
   /// Opens the pages for pairing a device.
   final VoidCallback onConnect;
@@ -133,6 +154,7 @@ class _LinkDevicesHeroState extends ConsumerState<LinkDevicesHero> {
     final otherHas = place != LinkHeroPlace.phone;
     return _LinkHeroFrame(
       stage: LinkDevicesStage(
+        inView: widget.inView,
         place: place,
         playing: playing && item != null,
         artwork: item?.artUri?.toString(),
@@ -206,13 +228,14 @@ class _LinkHeroFrame extends StatelessWidget {
 
   final Widget? stage;
   final List<Widget> children;
+  static const top = 8.0;
 
   @override
   Widget build(BuildContext context) => Center(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 480),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, top, 16, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -234,6 +257,7 @@ typedef LinkHeroDevice = ({String name, String state, VoidCallback? onTap});
 class LinkDevicesStage extends StatefulWidget {
   const LinkDevicesStage({
     super.key,
+    this.inView = true,
     required this.place,
     required this.playing,
     required this.artwork,
@@ -245,7 +269,8 @@ class LinkDevicesStage extends StatefulWidget {
 
   /// This phone beside a free place for the first device.
   const LinkDevicesStage.unpaired({super.key, required VoidCallback onConnect})
-    : place = LinkHeroPlace.phone,
+    : inView = true,
+      place = LinkHeroPlace.phone,
       playing = false,
       artwork = null,
       connection = LinkConnectionState.connected,
@@ -254,6 +279,7 @@ class LinkDevicesStage extends StatefulWidget {
       other = (name: '', state: '', onTap: onConnect);
 
   final LinkHeroPlace place;
+  final bool inView;
   final bool playing;
 
   /// The cover of the current song.
@@ -274,11 +300,15 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
   /// The width the sizes below are made for, and the height of the shapes.
   static const _width = 364.0;
   static const _height = 206.0;
+  static const _maxScale = 1.1;
 
-  late final Ticker _ticker = createTicker(_tick);
+  late final _motion = StageClock(this, _tick, settleSeconds: 0);
   final _moved = _Moved();
-  Duration? _last;
+  final _labels = _Moved();
+  final _phoneIcon = _DeviceIcon();
+  final _otherIcon = _DeviceIcon();
   bool _still = false;
+  bool _allowTurn = false;
 
   final _phoneX = StageSpring(0, stiffness: 150, damping: .72);
   final _otherX = StageSpring(0, stiffness: 150, damping: .72);
@@ -313,7 +343,7 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
     _hop,
   ];
 
-  bool get _turns => widget.playing && !_still;
+  bool get _turns => widget.playing && _allowTurn;
   bool get _waits =>
       widget.connection == LinkConnectionState.connecting && !_still;
 
@@ -330,6 +360,7 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _still = MediaQuery.disableAnimationsOf(context);
+    _allowTurn = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
     if (_art == null && _nextArt == null) _loadArt();
     _wake();
   }
@@ -344,8 +375,11 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _motion.dispose();
+    _labels.dispose();
     _moved.dispose();
+    _phoneIcon.dispose();
+    _otherIcon.dispose();
     _art?.dispose();
     _nextArt?.dispose();
     super.dispose();
@@ -403,44 +437,42 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
 
   void _wake() {
     if (!mounted) return;
-    if (_still) {
+    if (_still || !widget.inView) {
       for (final spring in _springs) {
         spring.jump(spring.target);
       }
+      _labels.tell();
       _moved.tell();
       return;
     }
-    if (_ticker.isActive) return;
-    _last = null;
-    _ticker.start();
+    _motion.wake();
   }
 
-  void _tick(Duration elapsed) {
-    final last = _last;
-    _last = elapsed;
-    if (last == null) return;
-    final seconds =
-        math.min(.05, (elapsed - last).inMicroseconds / 1e6) /
-        MotionPace.timeScale;
+  StagePace _tick(double seconds) {
+    final labelsMoving = !_phoneX.isResting || !_otherX.isResting;
+    var moving = false;
     for (final spring in _springs) {
       spring.step(seconds);
+      if (!spring.isResting) moving = true;
     }
     _clock += seconds;
     if (_turns) _turn += seconds * .16;
+    if (labelsMoving) _labels.tell();
     _moved.tell();
-    if (!_turns && !_waits && _springs.every((spring) => spring.isResting)) {
-      _ticker.stop();
-    }
+    if (moving) return StagePace.moving;
+    if (_turns) return StagePace.idle;
+    return _waits ? StagePace.waiting : StagePace.still;
   }
 
   @override
   Widget build(BuildContext context) {
+    _motion.sync(context, enabled: !_still && widget.inView);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final other = widget.other;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final scale = (constraints.maxWidth / _width).clamp(.7, 1.1);
+        final scale = (constraints.maxWidth / _width).clamp(.7, _maxScale);
         final half = constraints.maxWidth / 2;
         Widget device(
           LinkHeroDevice device,
@@ -463,7 +495,7 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
                   // The sides keep a long name on the screen as it moves.
                   padding: EdgeInsets.fromLTRB(10, _height * scale + 6, 10, 8),
                   child: AnimatedBuilder(
-                    animation: _moved,
+                    animation: _labels,
                     builder: (context, child) => Transform.translate(
                       offset: Offset(x.value * scale - middle, 0),
                       child: child,
@@ -567,6 +599,35 @@ class _Moved extends ChangeNotifier {
   void tell() => notifyListeners();
 }
 
+/// While a device turns the icon stays upright at the same size and colour.
+/// Keep one laid-out glyph per device, including through a long playback.
+class _DeviceIcon {
+  final _painter = TextPainter(textDirection: TextDirection.ltr);
+  (IconData, double, Color)? _last;
+
+  void paint(Canvas canvas, IconData icon, Offset at, double size, Color ink) {
+    final next = (icon, size, ink);
+    if (_last != next) {
+      _last = next;
+      _painter
+        ..text = TextSpan(
+          text: String.fromCharCode(icon.codePoint),
+          style: TextStyle(
+            fontFamily: icon.fontFamily,
+            package: icon.fontPackage,
+            fontSize: size,
+            height: 1,
+            color: ink,
+          ),
+        )
+        ..layout();
+    }
+    _painter.paint(canvas, at - _painter.size.center(Offset.zero));
+  }
+
+  void dispose() => _painter.dispose();
+}
+
 class _HeroPainter extends CustomPainter {
   _HeroPainter(
     this.state, {
@@ -614,22 +675,28 @@ class _HeroPainter extends CustomPainter {
       required double covered,
     }) {
       final along = litness.clamp(0.0, 1.0);
-      canvas.drawPath(
-        placePath(outline.path, at.dx, at.dy, radius, turn),
-        Paint()..color = Color.lerp(rest, lit, along)!,
-      );
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy)
+        ..rotate(turn)
+        ..scale(radius)
+        ..drawPath(outline.path, Paint()..color = Color.lerp(rest, lit, along)!)
+        ..restore();
       final ink = Color.lerp(onRest, onLit, along)!;
       final alpha = strength * (1 - covered);
       if (alpha <= .01) return;
-      _icon(canvas, icon, at, radius * .62, ink.withValues(alpha: alpha));
+      final glyph = at.dx < 0 ? state._phoneIcon : state._otherIcon;
+      glyph.paint(canvas, icon, at, radius * .62, ink.withValues(alpha: alpha));
     }
 
-    double covered(double end) => art == null
-        ? 0
-        : [
-            for (final cover in state._covers)
-              (1 - (cover.value - end).abs() * 3).clamp(0.0, 1.0),
-          ].reduce(math.max);
+    double covered(double end) {
+      if (art == null) return 0;
+      final distance = math.min(
+        (state._covers.first.value - end).abs(),
+        (state._covers.last.value - end).abs(),
+      );
+      return (1 - distance * 3).clamp(0.0, 1.0);
+    }
 
     shape(
       _phoneShape,
@@ -712,30 +779,12 @@ class _HeroPainter extends CustomPainter {
       ..restore();
   }
 
-  void _icon(Canvas canvas, IconData icon, Offset at, double size, Color ink) {
-    final painter = TextPainter(
-      textDirection: TextDirection.ltr,
-      text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(
-          fontFamily: icon.fontFamily,
-          package: icon.fontPackage,
-          fontSize: size,
-          height: 1,
-          color: ink,
-        ),
-      ),
-    )..layout();
-    painter
-      ..paint(canvas, at - painter.size.center(Offset.zero))
-      ..dispose();
-  }
-
   @override
   bool shouldRepaint(_HeroPainter oldDelegate) =>
       oldDelegate.scale != scale ||
       oldDelegate.lit != lit ||
       oldDelegate.rest != rest ||
       oldDelegate.state != state ||
-      !listEquals([oldDelegate.onLit, oldDelegate.onRest], [onLit, onRest]);
+      oldDelegate.onLit != onLit ||
+      oldDelegate.onRest != onRest;
 }

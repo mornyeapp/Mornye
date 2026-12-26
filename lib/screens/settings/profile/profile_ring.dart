@@ -120,15 +120,16 @@ class RingLayout {
   double _share(ProfileFace face, int slice) =>
       math.min(1, _amount(face, slice) / _most[face]!);
 
+  late final _week = figures.slices[ProfileFace.week]!;
+  late final _least = _week.fold(
+    _most[ProfileFace.week]!,
+    (least, slice) => math.min(least, slice.amount),
+  );
+
   /// How wide the ball of a weekday is, as a share of the reach.
   double _ball(int day) {
-    final slices = figures.slices[ProfileFace.week]!;
-    final least = slices.fold(
-      _most[ProfileFace.week]!,
-      (least, slice) => math.min(least, slice.amount),
-    );
-    final spread = _most[ProfileFace.week]! - least;
-    return spread <= 0 ? .8 : .5 + .6 * (slices[day].amount - least) / spread;
+    final spread = _most[ProfileFace.week]! - _least;
+    return spread <= 0 ? .8 : .5 + .6 * (_week[day].amount - _least) / spread;
   }
 
   /// Bead [i] of [face] at [time], in a ring of [size]. Without a face the
@@ -274,12 +275,23 @@ double _nearest(double angle, double other) {
 
 /// The ring as it stands and moves: which face it shows, the slice somebody
 /// points at, and how far it is open.
-class ProfileRing {
+class ProfileRing extends ChangeNotifier {
   ProfileFigures _figures = ProfileFigures.empty;
   RingLayout _layout = RingLayout(ProfileFigures.empty);
 
   ProfileFace? _face;
   int _selected = -1;
+
+  /// The dial and its touch target disappear together on the way to the bar.
+  static double clarityAt(double dock) => (1 - dock * 1.7).clamp(0.0, 1.0);
+  final visibility = ValueNotifier(true);
+  bool get visible => visibility.value;
+
+  @override
+  void dispose() {
+    visibility.dispose();
+    super.dispose();
+  }
 
   /// The turn a finger or a change of face gives it.
   final turn = StageSpring(0, stiffness: 120, damping: .7);
@@ -300,12 +312,20 @@ class ProfileRing {
   double _changed = 9;
   int _way = 1;
   final _shown = List.filled(profileBeads, 1.0);
+  bool _lighting = false;
+  RingSize? _laid;
+  ColorScheme? _scheme;
+  double _time = 0;
 
   /// The seconds a change of face takes.
   static const double _change = 1.3;
 
   ProfileFace? get face => _face;
   int get selected => _selected;
+  // A press belongs to one set of slices, even when two quick changes
+  // bring back the same face before the first finger lifts.
+  int _revision = 0;
+  int get revision => _revision;
   ProfileFigures get figures => _figures;
   RingLayout get layout => _layout;
 
@@ -330,13 +350,13 @@ class ProfileRing {
       _face == ProfileFace.genres ||
       _face == ProfileFace.sound;
 
-  bool get isSettling =>
-      !turn.isResting ||
+  // While held, only another pointer event can change the angle. The
+  // other springs still need frames if the face is opening or lighting up.
+  bool isSettling({bool held = false}) =>
+      (!held && !turn.isResting) ||
       !open.isResting ||
       _changed < _change ||
-      [
-        for (final (i, bead) in _drawn.indexed) _light(bead) - _shown[i],
-      ].any((gap) => gap.abs() > .01);
+      _lighting;
 
   double _light(RingBead bead) =>
       _selected < 0 || bead.slice == _selected ? 1 : .3;
@@ -354,6 +374,10 @@ class ProfileRing {
   }
 
   void _leave(int way) {
+    _revision++;
+    _before = _face;
+    _laid = null;
+    _lighting = true;
     _from = _drawn.isEmpty ? null : _drawn;
     _changed = _from == null ? 9 : 0;
     _way = way;
@@ -363,7 +387,6 @@ class ProfileRing {
     if (face == _face || !_figures.slices.containsKey(face)) return;
     final faces = _figures.faces;
     _leave(faces.indexOf(face) < faces.indexOf(_face ?? face) ? -1 : 1);
-    _before = _face;
     _face = face;
     _selected = -1;
     turn.velocity -= _way * .5;
@@ -382,30 +405,39 @@ class ProfileRing {
   bool select(int slice) {
     if (slice == _selected) return false;
     _selected = slice;
+    _lighting = true;
     return true;
   }
 
-  void step(double seconds, {bool held = false}) {
+  void step(double seconds, {bool held = false, bool drifting = true}) {
+    if (!held && !isSettling() && !(visible && drifting && drifts)) return;
     if (seconds.isInfinite) {
       _changed = 9;
-      _shown.setAll(0, [
-        for (var i = 0; i < profileBeads; i++)
-          i < _drawn.length ? _light(_drawn[i]) : 1,
-      ]);
     } else {
       _changed = math.min(9, _changed + seconds);
-      final along = 1 - math.exp(-seconds * 16);
-      for (final (i, bead) in _drawn.indexed) {
-        _shown[i] = mix(_shown[i], _light(bead), along);
+    }
+    if (_lighting) {
+      _lighting = false;
+      final along = seconds.isInfinite ? 1.0 : 1 - math.exp(-seconds * 16);
+      for (var i = 0; i < _drawn.length; i++) {
+        final target = _light(_drawn[i]);
+        final next = mix(_shown[i], target, along);
+        if ((target - next).abs() > .01) {
+          _shown[i] = next;
+          _lighting = true;
+        } else {
+          _shown[i] = target;
+        }
       }
     }
     if (!held) turn.step(seconds);
     open.step(seconds);
+    if (visible) notifyListeners();
   }
 
   /// The slice under a finger [at] from the middle, or -1.
   int sliceAt(Offset at, RingSize size) {
-    if (_drawn.isEmpty || _face == null) return -1;
+    if (!visible || _laid == null || _face == null) return -1;
     final away = at.distance;
     if (away < size.inner - 10 || away > size.inner + size.reach + 22) {
       return -1;
@@ -426,8 +458,19 @@ class ProfileRing {
   /// Works out the beads of this moment.
   void lay(RingSize size, RingInk ink, double time) {
     final from = _from;
+    // A rotation, a change of selection or motion in another part of the
+    // page does not change the geometry of a settled face.
+    if (from == null &&
+        _laid == size &&
+        _scheme == ink.scheme &&
+        (!drifts || _time == time)) {
+      return;
+    }
     final changing = from != null && _changed < _change;
     if (!changing) _from = null;
+    _laid = size;
+    _scheme = ink.scheme;
+    _time = time;
     _drawn = [
       for (var i = 0; i < profileBeads; i++)
         _moved(

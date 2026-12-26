@@ -6,6 +6,7 @@ import 'package:material_color_utilities/hct/hct.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_poster.dart';
 
 /// The hue a page takes from the cover it talks about.
 @immutable
@@ -20,10 +21,19 @@ class CoverHue {
   final double hue;
   final double chroma;
 
+  // Only numeric palette inputs are kept. Multiple pages use the same
+  // tones on every frame, including when a cover replaces its fallback.
+  static final _tones = <(double, double, double), Color>{};
+
   /// This hue at [tone], 0 black to 100 white. A gray cover stays gray.
-  Color at(double tone, {double chroma = 48, double turn = 0}) => Color(
-    Hct.from((hue + turn) % 360, this.chroma < 8 ? 4 : chroma, tone).toInt(),
-  );
+  Color at(double tone, {double chroma = 48, double turn = 0}) {
+    final h = (hue + turn) % 360;
+    final c = this.chroma < 8 ? 4.0 : chroma;
+    final key = (h, c, tone);
+    if (_tones[key] case final color?) return color;
+    if (_tones.length >= 128) _tones.clear();
+    return _tones[key] = Color(Hct.from(h, c, tone).toInt());
+  }
 }
 
 /// The covers of a Rewind as pictures a painter can draw, and their hues.
@@ -44,6 +54,28 @@ class RewindCovers extends ChangeNotifier {
   ui.Image? of(String? uri, [int width = small]) {
     if (uri == null) return null;
     return (_covers[(uri, width)] ??= _Cover(uri, width, _changed)).picture;
+  }
+
+  /// Look around one digit without starting a load for every unseen cover.
+  /// A card may ask for one more on a turn. The story has its own preloader.
+  int? nextReady(
+    List<String?> choices,
+    int current,
+    int width, {
+    bool prepare = false,
+  }) {
+    for (var step = 1; step < choices.length; step++) {
+      final slot = (current + step) % choices.length;
+      final uri = choices[slot];
+      if (uri == null) continue;
+      final key = (uri, width);
+      if (prepare && !_covers.containsKey(key)) {
+        of(uri, width);
+        prepare = false;
+      }
+      if (_covers[key]?.picture != null) return slot;
+    }
+    return null;
   }
 
   /// [uri]'s cover, blurred until only its colours are left.
@@ -143,7 +175,7 @@ class _Cover {
   final String uri;
   final int width;
   final VoidCallback changed;
-  ImageStream? _stream;
+  CoverPoster? _poster;
   ImageInfo? _info;
   ui.Image? _blurred;
   bool _disposed = false;
@@ -175,34 +207,36 @@ class _Cover {
     return _blurred;
   }
 
-  late final _listener = ImageStreamListener((info, atOnce) {
-    if (_disposed) {
-      info.dispose();
-      return;
-    }
-    _info?.dispose();
-    _blurred?.dispose();
-    _blurred = null;
-    _info = info;
-    // One already decoded is drawn by the painter that asks for it.
-    if (!atOnce) changed();
-  }, onError: (_, _) {});
-
   Future<void> _fetch() async {
     final path = await CoverStore.instance.file(uri);
     if (path == null || _disposed) return;
     if (coverImageProvider(path, cacheWidth: width) case final provider?) {
-      _show(provider);
+      _show(provider, fetched: true);
     }
   }
 
-  void _show(ImageProvider provider) =>
-      _stream = provider.resolve(ImageConfiguration.empty)
-        ..addListener(_listener);
+  // A looping cover must not repaint the stage between turns or while
+  // hidden. Keep its poster and blur until a new file replaces it.
+  void _show(ImageProvider<Object> provider, {bool fetched = false}) {
+    final poster = _poster = CoverPoster(
+      provider,
+      onImage: (info, atOnce) {
+        _info?.dispose();
+        _blurred?.dispose();
+        _blurred = null;
+        _info = info;
+        // A memory hit during paint is drawn by the caller. After a fetch
+        // even a cached image arrives too late for that paint.
+        if (!atOnce || fetched) changed();
+      },
+      onError: () {},
+    );
+    poster.listen();
+  }
 
   void dispose() {
     _disposed = true;
-    _stream?.removeListener(_listener);
+    _poster?.dispose();
     _info?.dispose();
     _info = null;
     _blurred?.dispose();

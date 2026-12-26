@@ -10,6 +10,7 @@ import 'package:mornye/widgets/home_feed/feed_plan.dart';
 import 'package:mornye/widgets/home_feed/feed_podium.dart';
 import 'package:mornye/widgets/home_feed/feed_shelves.dart';
 import 'package:mornye/widgets/home_feed/feed_songs.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// Every entry of a section: songs as rows, a chart under its first three,
 /// playlists that say something of themselves as posters, and everything else
@@ -39,9 +40,9 @@ class FeedWhole extends StatelessWidget {
   final ValueGetter<bool>? arriving;
 
   @override
-  Widget build(BuildContext context) => SliverLayoutBuilder(
-    builder: (context, constraints) {
-      final width = constraints.crossAxisExtent - edge * 2;
+  Widget build(BuildContext context) => SliverLayoutInfoBuilder<double>(
+    select: (constraints) => constraints.crossAxisExtent - edge * 2,
+    builder: (context, width) {
       if (block.form == FeedForm.moods) {
         return SliverToBoxAdapter(
           child: FeedMoods(block: block, host: host, edge: edge, whole: true),

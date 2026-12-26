@@ -23,7 +23,6 @@ import 'package:mornye/screens/settings/profile/profile_stage.dart';
 import 'package:mornye/screens/settings/profile/profile_words.dart';
 import 'package:mornye/screens/settings/profile_share_screen.dart';
 import 'package:mornye/services/user_profile_store.dart';
-import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -35,6 +34,7 @@ import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/motion/grown_page_route.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 
 /// The listener's profile in the refreshed Material look: their photo in one
@@ -64,7 +64,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     onAttach: (_) =>
         WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll()),
   );
+  // Keep the inner scrollable and the focused editor when the window
+  // crosses the height where the editor needs its own viewport.
+  final _content = GlobalKey();
   final _scrolled = ValueNotifier<double>(0);
+  late ProfilePlan _plan;
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
 
@@ -99,7 +103,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _motion.still = MediaQuery.disableAnimationsOf(context);
+    _motion.sync(context);
   }
 
   @override
@@ -136,7 +140,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
 
   void _onScroll() {
     if (!mounted || _scroll.positions.length != 1) return;
-    _scrolled.value = _scroll.offset;
+    final offset = _scroll.offset;
+    _motion.dockRing(_plan.docked(offset));
+    _scrolled.value = offset;
   }
 
   bool get _changed =>
@@ -146,7 +152,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
       _shape != _shapeOf(_stored.shape);
 
   void _edit({bool name = false}) {
-    if (_editing) return;
+    if (_editing || _busy) return;
     final stored = _stored;
     _name.text = stored.name;
     setState(() {
@@ -156,10 +162,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
       _shape = _shapeOf(stored.shape);
     });
     if (_scroll.positions.length == 1 && _scroll.offset != 0) {
-      final motion = AppMotion.spatial(
-        context,
-        const AppMotionSpec(Duration.zero, Curves.linear),
-      );
+      final motion = ProfileMotion.shift(context);
       motion.duration == Duration.zero
           ? _scroll.jumpTo(0)
           : unawaited(
@@ -172,6 +175,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     }
     _motion
       ..shapesOut = 0
+      ..held = false
       ..editing.target = 1
       ..ring.openTo(0, stiffness: 190)
       ..look((ring) => ring.select(-1));
@@ -194,12 +198,18 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   }
 
   Future<void> _backWhileEditing() async {
-    if (_busy) return;
+    if (!_editing || _busy) return;
     if (_changed && !await showDiscardChangesDialog(context)) return;
-    if (mounted && _editing) _leaveEditing();
+    if (mounted) _cancel();
+  }
+
+  // Two releases can land before the bar has rebuilt in its new mode.
+  void _cancel() {
+    if (_editing && !_busy) _leaveEditing();
   }
 
   Future<void> _pickPhoto() async {
+    if (!_editing || _busy) return;
     setState(() => _busy = true);
     try {
       final photo = await pickProfilePhoto();
@@ -217,7 +227,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   }
 
   Future<void> _save() async {
-    if (_busy) return;
+    if (!_editing || _busy) return;
     if (!_changed) return _leaveEditing();
     setState(() => _busy = true);
     try {
@@ -337,7 +347,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                 textScale: textScale,
               );
               if (noteLines > 1) plan = planned(noteLines);
-              return _page(
+              final page = _page(
                 context,
                 plan,
                 tells: tells,
@@ -358,6 +368,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                 },
                 words: words,
               );
+              // A shorter history or taller viewport may clamp pixels in
+              // layout without notifying the scroll controller.
+              return NotificationListener<ScrollMetricsNotification>(
+                onNotification: (_) {
+                  _onScroll();
+                  return false;
+                },
+                child: page,
+              );
             },
           ),
         ),
@@ -365,16 +384,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     );
   }
 
-  ProfileFigures? _shownFigures;
-
-  /// Hands new numbers to what draws them, once this frame is built.
+  /// Paint the slices and their labels from the same figures. A refresh
+  /// can shorten the list of decades or drop the current face altogether.
   void _show(ProfileFigures figures, List<ProfileGoalFact> facts) {
-    _motion.facts = facts;
-    if (figures == _shownFigures) return;
-    _shownFigures = figures;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _motion.look((ring) => ring.figures = figures);
-    });
+    final fill = _motion.updateFacts(facts);
+    if (figures != _motion.ring.figures) {
+      _motion.look((ring) => ring.figures = figures);
+    } else if (fill) {
+      _motion.wake();
+    }
   }
 
   Widget _page(
@@ -392,6 +410,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     required ProfileLine? Function(RingSight sight) lineOf,
     required ProfileWords? words,
   }) {
+    _plan = plan;
+    _motion.dockRing(plan.docked(_scrolled.value));
     final l10n = context.l10n;
     final asks = profile.name.trim().isEmpty;
     final name = asks ? l10n.profileSetUp : profile.name.trim();
@@ -402,6 +422,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
       child: ProfileStage(
         plan: plan,
         motion: _motion,
+        editing: _editing,
         scrolled: _scrolled,
         opening: _opening,
         figures: figures,
@@ -413,9 +434,14 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                 tonal: true,
                 icon: const AppIcon(Icons.fiber_manual_record),
                 label: Text(l10n.listeningStatsTurnOn),
-                onPressed: () => ref
-                    .read(settingsProvider.notifier)
-                    .setListeningStatisticsEnabled(true),
+                onPressed: _editing
+                    ? null
+                    : () {
+                        if (_editing) return;
+                        ref
+                            .read(settingsProvider.notifier)
+                            .setListeningStatisticsEnabled(true);
+                      },
               )
             : null,
       ),
@@ -430,57 +456,86 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
       known: known,
       beside: beside,
     );
-    // The room the keyboard takes from the name and the button under it.
+    final hasPhoto =
+        _photo != null || !_removePhoto && profile.photoPath != null;
     final keyboard = _editing ? MediaQuery.viewInsetsOf(context).bottom : 0.0;
-    final lift = math.max(
-      0.0,
-      ProfileEditStage.bottomOf(plan) + 12 - (plan.size.height - keyboard),
-    );
+    final inset = math.max(keyboard, MediaQuery.paddingOf(context).bottom);
+    final bottom = ProfileEditStage.bottomOf(plan) + 12;
+    // In a short window the photo actions may wrap. Let the form set
+    // the scroll extent so all eight shapes remain reachable as well.
+    final short =
+        bottom + 52 + MediaQuery.viewPaddingOf(context).bottom >
+        plan.size.height;
+    final lift = keyboard == 0 || short
+        ? 0.0
+        : math.max(
+            0.0,
+            bottom + (hasPhoto ? 52 : 0) + inset - plan.size.height,
+          );
     final trailing = DesktopWindowButtonRoom.trailingOf(context);
     final shares = overview != null;
+    // Take the whole pane out of keyboard traversal as soon as editing
+    // starts. Its parts fade separately, on the same clock.
+    Widget browsing(Widget child) => ExcludeFocus(
+      excluding: _editing,
+      child: IgnorePointer(ignoring: _editing, child: child),
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
         IgnorePointer(
           child: FadeTransition(
-            opacity: _opening.drive(const OpeningRamp(0, .42)),
+            opacity: _opening.drive(
+              const OpeningRamp(0, ProfileRoute.coveredAt),
+            ),
             child: ColoredBox(color: Theme.of(context).colorScheme.surface),
           ),
         ),
-        Transform.translate(
-          offset: Offset(0, keyboard == 0 ? 0 : -lift),
+        _EditRoom(
+          short: short,
+          editing: _editing,
+          height: plan.size.height,
+          inset: inset,
+          lift: lift,
           child: Stack(
-            fit: StackFit.expand,
+            key: _content,
+            fit: StackFit.passthrough,
             clipBehavior: Clip.none,
             children: [
               if (beside) ...[
-                stage,
+                Positioned.fill(child: browsing(stage)),
                 PositionedDirectional(
                   start: plan.partsLeft - 12,
                   end: 0,
                   top: 0,
                   bottom: 0,
-                  child: _PartsBeside(
-                    scroll: _scroll,
-                    scrolled: _scrolled,
-                    plan: plan,
-                    editing: _editing,
-                    parts: parts,
+                  child: browsing(
+                    _PartsBeside(
+                      scroll: _scroll,
+                      scrolled: _scrolled,
+                      plan: plan,
+                      editing: _editing,
+                      parts: parts,
+                    ),
                   ),
                 ),
               ] else
-                _upright(plan, stage, parts, tells: tells),
-              ProfileHead(
-                plan: plan,
-                motion: _motion,
-                scrolled: _scrolled,
-                opening: _opening,
-                source: () => widget.route?.source,
-                name: name,
-                asks: asks,
-                ringName: (face, slice) => words?.ringName(face, slice) ?? '',
-                nameEnd: trailing + (shares ? 116 : 68),
-                photo: _photoOf(profile, plan.photo * 2),
+                Positioned.fill(
+                  child: browsing(_upright(plan, stage, parts, tells: tells)),
+                ),
+              Positioned.fill(
+                child: ProfileHead(
+                  plan: plan,
+                  motion: _motion,
+                  scrolled: _scrolled,
+                  opening: _opening,
+                  source: () => widget.route?.source,
+                  name: name,
+                  asks: asks,
+                  ringName: (face, slice) => words?.ringName(face, slice) ?? '',
+                  nameEnd: trailing + (shares ? 116 : 68),
+                  photo: _photoOf(profile, plan.photo * 2),
+                ),
               ),
               MediaQuery.withClampedTextScaling(
                 maxScaleFactor: 1.3,
@@ -488,30 +543,52 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                   plan: plan,
                   motion: _motion,
                   shape: _shape,
-                  lift: keyboard == 0 ? 0 : lift,
+                  lift: lift,
                   name: _name,
                   nameFocus: _nameFocus,
                   busy: _busy,
-                  hasPhoto:
-                      _photo != null ||
-                      !_removePhoto && profile.photoPath != null,
+                  hasPhoto: hasPhoto,
                   onShape: (shape) {
+                    if (!_editing || _busy) return;
                     setState(() => _shape = shape);
                     _motion
                       ..shape.to(shape)
                       ..wake();
                   },
                   onPickPhoto: _pickPhoto,
-                  onRemovePhoto: () => setState(() {
-                    _photo = null;
-                    _removePhoto = true;
-                  }),
+                  onRemovePhoto: () {
+                    if (!_editing || _busy) return;
+                    setState(() {
+                      _photo = null;
+                      _removePhoto = true;
+                    });
+                  },
                   onDone: _save,
                 ),
               ),
             ],
           ),
         ),
+        if (short && _editing)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: plan.bar + 8,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Theme.of(context).colorScheme.surface,
+                    Theme.of(context).colorScheme.surface.withValues(alpha: 0),
+                  ],
+                  stops: [plan.bar / (plan.bar + 8), 1],
+                ),
+              ),
+            ),
+          ),
         Positioned(
           left: beside ? plan.middle.dx - plan.width / 2 - 8 : 0,
           width: beside ? plan.width + 16 : plan.size.width,
@@ -525,18 +602,24 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
               // Beside the parts it ends far from the window's buttons.
               end: beside ? 0 : trailing,
               onBack: _editing
-                  ? (_busy ? null : _leaveEditing)
-                  : () => unawaited(Navigator.maybePop(context)),
+                  ? (_busy ? null : _cancel)
+                  : () {
+                      if (!_editing) unawaited(Navigator.maybePop(context));
+                    },
               onEdit: _editing ? _save : _edit,
               onShare: shares
-                  ? () => unawaited(
-                      openProfileShare(
-                        context,
-                        profile: profile,
-                        overview: overview,
-                        rhythm: rhythm,
-                      ),
-                    )
+                  ? () {
+                      // Edit can win before the bar has rebuilt.
+                      if (_editing) return;
+                      unawaited(
+                        openProfileShare(
+                          context,
+                          profile: profile,
+                          overview: overview,
+                          rhythm: rhythm,
+                        ),
+                      );
+                    }
                   : null,
             ),
           ),
@@ -549,10 +632,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   }
 
   Widget _photoOf(UserProfile profile, double size) {
-    final motion = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
+    final motion = ProfileMotion.fade(context);
     final path = _removePhoto ? null : profile.photoPath;
     final picked = _editing ? _photo : null;
     return AnimatedSwitcher(
@@ -599,6 +679,45 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
         ),
         const NavBarSliverSpacer(),
       ],
+    );
+  }
+}
+
+/// In a short window the editor opens at the name and photo actions.
+/// Pull down for the shapes. Keep the same viewport when the keyboard opens.
+class _EditRoom extends StatelessWidget {
+  const _EditRoom({
+    required this.short,
+    required this.editing,
+    required this.height,
+    required this.inset,
+    required this.lift,
+    required this.child,
+  });
+
+  final bool short;
+  final bool editing;
+  final double height;
+  final double inset;
+  final double lift;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!short) {
+      return Transform.translate(offset: Offset(0, -lift), child: child);
+    }
+    return SingleChildScrollView(
+      reverse: true,
+      primary: false,
+      physics: editing
+          ? const ClampingScrollPhysics()
+          : const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.only(bottom: editing ? inset : 0),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: height),
+        child: child,
+      ),
     );
   }
 }
@@ -694,16 +813,14 @@ class _Bar extends StatelessWidget {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final style = barControlStyle(scheme);
-    final motion = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
+    final motion = ProfileMotion.fade(context);
     return Row(
       children: [
         SizedBox(
           width: BarBackButton.slotWidth(context),
           child: Center(
             child: AppIconButton.filledTonal(
+              key: ValueKey(editing),
               tooltip: editing
                   ? l10n.dialogCancel
                   : MaterialLocalizations.of(context).backButtonTooltip,
@@ -729,12 +846,14 @@ class _Bar extends StatelessWidget {
                   tooltip: l10n.profileShare,
                   icon: const AppIcon(Icons.ios_share),
                   style: style,
-                  onPressed: onShare,
+                  onPressed: editing ? null : onShare,
                 ),
               ),
             ),
           ),
         AppIconButton.filledTonal(
+          // A held Save must not turn into a tap on Edit after Cancel.
+          key: ValueKey(editing),
           tooltip: editing ? l10n.dialogSave : l10n.profileEditAction,
           isSelected: editing,
           icon: const AppIcon(Icons.edit_outlined),

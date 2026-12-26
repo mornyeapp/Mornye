@@ -1,17 +1,32 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:cached_network_image/cached_network_image.dart'
+    show MultiImageStreamCompleter;
+import 'package:flutter/rendering.dart'
+    show RenderCustomPaint, debugOnProfilePaint;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/expressive_seek_track.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_playback_controls.dart'
     show PlayerPlaybackModeToolbar;
 import 'package:mornye/widgets/player_queue_sheet.dart';
+import 'package:mornye/widgets/up_next/up_next_covers.dart';
 import 'package:mornye/widgets/up_next/up_next_look.dart' show inkOn;
 import 'package:mornye/widgets/up_next/up_next_page.dart';
+import 'package:mornye/widgets/up_next/up_next_scene.dart';
 import 'package:mornye/widgets/up_next/up_next_stage.dart';
 
+import 'support/animated_cover.dart';
 import 'support/queue_player.dart';
 
 /// Two played songs, the playing one, three after it and two similar ones.
@@ -29,7 +44,254 @@ Finder _row(String title) => find.bySemanticsLabel('$title, Artist');
 
 Finder _key(String key) => find.byKey(ValueKey(key));
 
+List<RenderCustomPaint> _layers(WidgetTester tester) {
+  final page = find.byType(UpNextPage);
+  final size = tester.getSize(page);
+  return tester
+      .renderObjectList<RenderCustomPaint>(
+        find.descendant(of: page, matching: find.byType(CustomPaint)),
+      )
+      .where((render) => render.size == size && render.painter != null)
+      .toList();
+}
+
+(UpNextScene, ScrollController) _list(WidgetTester tester) {
+  final rows = find.byType(UpNextRows);
+  final scroll = tester.widget<CustomScrollView>(
+    find.ancestor(of: rows, matching: find.byType(CustomScrollView)),
+  );
+  return (tester.widget<UpNextRows>(rows).scene, scroll.controller!);
+}
+
 void main() {
+  group('retained queue covers', () {
+    late final Directory folder;
+    late final File file;
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    late final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    setUpAll(() {
+      folder = Directory.systemTemp.createTempSync('queue-covers-');
+      file = File('${folder.path}/animated.gif')
+        ..writeAsBytesSync(base64Decode(animatedCoverGif));
+      messenger.setMockMethodCallHandler(paths, (_) async => folder.path);
+      addTearDown(CoverCacheManager.instance.dispose);
+    });
+    tearDownAll(() {
+      messenger.setMockMethodCallHandler(paths, null);
+      folder.deleteSync(recursive: true);
+    });
+
+    for (final source in ['local', 'HTTP', 'memory']) {
+      testWidgets('$source GIF stops repainting after its poster', (
+        tester,
+      ) async {
+        Future<void> frame() async {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+          await tester.pump(const Duration(milliseconds: 120));
+        }
+
+        var uri = file.uri;
+        if (source != 'local') {
+          uri = Uri.parse('https://example.invalid/$source.gif');
+          final image = coverImageProvider(uri.toString(), cacheWidth: 80)!;
+          final codec = await tester.runAsync(
+            () => ui.instantiateImageCodec(file.readAsBytesSync()),
+          );
+          final cache = PaintingBinding.instance.imageCache;
+          cache.putIfAbsent(
+            await image.obtainKey(ImageConfiguration.empty),
+            () => MultiImageStreamCompleter(
+              codec: Stream.value(codec!),
+              scale: 1,
+            ),
+          );
+          if (source == 'memory') {
+            for (var i = 0; i < 100 && cache.pendingImageCount > 0; i++) {
+              await frame();
+            }
+            expect(cache.pendingImageCount, 0);
+          }
+        }
+        final song = queueSong('Animated', cover: uri);
+        var paints = 0;
+        final covers = UpNextCovers(() => paints++);
+        addTearDown(covers.dispose);
+        for (var i = 0; i < 100 && covers.of(song, 80) == null; i++) {
+          await frame();
+        }
+        final poster = covers.of(song, 80);
+        expect(poster, isNotNull);
+        final before = paints;
+        for (var i = 0; i < 8; i++) {
+          await frame();
+        }
+        expect(paints, before);
+        expect(covers.of(song, 80), same(poster));
+      });
+    }
+  });
+
+  testWidgets('the queue wave leaves waiting rows alone between reports', (
+    tester,
+  ) async {
+    final player = _player();
+    await pumpQueuePlayer(tester, player);
+    await openUpNext(tester);
+    final layers = _layers(tester);
+    expect(layers, hasLength(2));
+    var front = 0;
+    var back = 0;
+    final previous = debugOnProfilePaint;
+    debugOnProfilePaint = (object) {
+      if (identical(object, layers.first)) back++;
+      if (identical(object, layers.last)) front++;
+    };
+    try {
+      for (var tick = 0; tick < 10; tick++) {
+        await tester.pump(const Duration(milliseconds: 34));
+      }
+      expect(front, 10);
+      expect(back, 0);
+      player.report(const Duration(milliseconds: 20500));
+      await queueFrames(tester, 2);
+      expect(front, greaterThan(10));
+      expect(back, 0);
+      player.report(const Duration(milliseconds: 21500));
+      await queueFrames(tester, 2);
+      expect(back, greaterThan(0));
+    } finally {
+      debugOnProfilePaint = previous;
+    }
+  });
+
+  testWidgets('the sleep marker and playing card rest outside the viewport', (
+    tester,
+  ) async {
+    final player = QueuePlayer(
+      List.generate(80, (i) => queueSong('Song $i')),
+      current: 35,
+    );
+    await pumpQueuePlayer(
+      tester,
+      player,
+      sleepAt: DateTime.now().add(const Duration(hours: 1)),
+    );
+    await openUpNext(tester);
+    final (scene, scroll) = _list(tester);
+    final timer = scene.slots[scene.slotOf(UpNextSlotKind.timer)!];
+    final back = _layers(tester).first;
+    var paints = 0;
+    final previous = debugOnProfilePaint;
+    debugOnProfilePaint = (object) {
+      if (identical(object, back)) paints++;
+    };
+    try {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 34));
+      }
+      expect(paints, 0);
+      scroll.jumpTo(timer.top);
+      await queueFrames(tester, 3);
+      paints = 0;
+      await tester.pump(const Duration(milliseconds: 34));
+      expect(paints, 1);
+    } finally {
+      debugOnProfilePaint = previous;
+    }
+    scroll.jumpTo(0);
+    await queueFrames(tester, 3);
+    await tester.tap(_key('up-next-played'));
+    await queueFrames(tester);
+    scroll.jumpTo(-1400);
+    await queueFrames(tester, 3);
+    expect(scene.cardY, greaterThan(scene.metrics.size.height));
+    final stopped = scene.flow;
+    await tester.pump(const Duration(milliseconds: 68));
+    expect(scene.flow, stopped);
+    scroll.jumpTo(-180);
+    await tester.pump(const Duration(milliseconds: 68));
+    expect(scene.flow, greaterThan(stopped));
+  });
+
+  testWidgets('the queue rests the hidden player until a pull uncovers it', (
+    tester,
+  ) async {
+    await pumpQueuePlayer(tester, _player());
+    final track = find.byType(ExpressiveSeekTrack, skipOffstage: false);
+    bool active() =>
+        TickerMode.getValuesNotifier(tester.element(track)).value.enabled;
+    expect(active(), isTrue);
+    await openUpNext(tester);
+    expect(active(), isFalse);
+    final stage = upNextHost(tester).stage;
+    stage.pull(70);
+    await tester.pump();
+    expect(active(), isTrue);
+    stage.release(0);
+    await queueFrames(tester);
+    expect(active(), isFalse);
+    stage.close();
+    await queueFrames(tester);
+    expect(active(), isTrue);
+  });
+
+  testWidgets('the touch target matches the painted song deep in a queue', (
+    tester,
+  ) async {
+    final player = QueuePlayer(
+      List.generate(4000, (i) => queueSong('Song $i')),
+      current: 10,
+    );
+    await pumpQueuePlayer(
+      tester,
+      player,
+      tier: MaterialMotionTier.low,
+      direction: TextDirection.rtl,
+    );
+    await openUpNext(tester);
+    final (scene, scroll) = _list(tester);
+    scroll.jumpTo(scene.songs[3000].top);
+    await queueFrames(tester, 3);
+    final target = _row('Song 3000');
+    expect(tester.getTopLeft(target).dy, closeTo(scene.metrics.listTop, .5));
+    final slots = scene.slots;
+    final menu = scene.upcoming;
+    for (final playing in [false, true]) {
+      player
+        ..playing = playing
+        ..report(player.position);
+      await queueFrames(tester, 3);
+      expect(scene.view.playing, playing);
+    }
+    expect(identical(scene.slots, slots), isTrue);
+    expect(identical(scene.upcoming, menu), isTrue);
+    await tester.tap(target);
+    await queueFrames(tester);
+    expect(player.log, ['play 3000']);
+    expect(scene.playing?.item.title, 'Song 3000');
+    expect(_row('Song 3001'), findsOne);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a low tier keeps queue gestures without a perpetual wave', (
+    tester,
+  ) async {
+    final player = _player();
+    await pumpQueuePlayer(tester, player, tier: MaterialMotionTier.low);
+    await openUpNext(tester);
+    await tester.binding.delayed(const Duration(milliseconds: 100));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.tap(_key('up-next-play'));
+    await queueFrames(tester);
+    expect(player.log, ['pause']);
+    await tester.tap(_row('Five'));
+    await queueFrames(tester);
+    expect(player.log.last, 'play 4');
+  });
+
   testWidgets('a phone opens its queue from More, not from the header', (
     tester,
   ) async {
@@ -67,6 +329,30 @@ void main() {
     expect(stage.covers.value, isTrue);
   });
 
+  testWidgets('one long pull counts the first move and can be cancelled', (
+    tester,
+  ) async {
+    await pumpQueuePlayer(tester, _player());
+    final stage = upNextHost(tester).stage;
+    for (final cancel in [true, false]) {
+      final foot = tester.getCenter(find.byType(PlayerQueueSwipeRegion).last);
+      final finger = await tester.startGesture(foot);
+      await finger.moveBy(const Offset(0, -260));
+      await tester.pump();
+      expect(stage.fold, greaterThan(.5));
+      expect(stage.pulling, isTrue);
+      if (cancel) {
+        await finger.cancel();
+      } else {
+        await finger.up();
+      }
+      await queueFrames(tester);
+      expect(stage.pulling, isFalse);
+      expect(stage.fold, cancel ? 0 : 1);
+      expect(stage.covers.value, !cancel);
+    }
+  });
+
   testWidgets('a short pull lets the player come back', (tester) async {
     await pumpQueuePlayer(tester, _player());
     final stage = upNextHost(tester).stage;
@@ -100,40 +386,108 @@ void main() {
     }
   });
 
+  Future<void> back(
+    WidgetTester tester,
+    String method, [
+    double progress = 0,
+  ]) => tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    'flutter/backgesture',
+    const StandardMethodCodec().encodeMethodCall(
+      MethodCall(
+        method,
+        method == 'startBackGesture' || method == 'updateBackGestureProgress'
+            ? {
+                'touchOffset': [5.0, 300.0],
+                'progress': progress,
+                'swipeEdge': 0,
+              }
+            : null,
+      ),
+    ),
+    (_) {},
+  );
+
   testWidgets('the back gesture shows the player and may be taken back', (
     tester,
   ) async {
     await pumpQueuePlayer(tester, _player());
     await openUpNext(tester);
     final stage = upNextHost(tester).stage;
-    Future<void> back(String method, [double progress = 0]) =>
-        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-          'flutter/backgesture',
-          const StandardMethodCodec().encodeMethodCall(
-            MethodCall(
-              method,
-              method.endsWith('BackGesture') && !method.startsWith('commit')
-                  ? {
-                      'touchOffset': [5.0, 300.0],
-                      'progress': progress,
-                      'swipeEdge': 0,
-                    }
-                  : null,
-            ),
-          ),
-          (_) {},
-        );
-    await back('startBackGesture');
-    await back('updateBackGestureProgress', 1);
+    await back(tester, 'startBackGesture');
+    await back(tester, 'updateBackGestureProgress', 1);
     await tester.pump();
-    await back('cancelBackGesture');
+    expect(stage.fold, lessThan(1));
+    expect(stage.covers.value, isFalse);
+    await back(tester, 'cancelBackGesture');
     await queueFrames(tester);
     expect(stage.fold, 1);
-    await back('startBackGesture');
-    await back('commitBackGesture');
+    expect(stage.covers.value, isTrue);
+    await back(tester, 'startBackGesture');
+    await back(tester, 'commitBackGesture');
     await queueFrames(tester);
     expect(stage.fold, 0);
   });
+
+  testWidgets(
+    'a late back cancellation after rotation keeps the player visible',
+    (tester) async {
+      await pumpQueuePlayer(tester, _player());
+      await openUpNext(tester);
+      final stage = upNextHost(tester).stage;
+      await back(tester, 'startBackGesture');
+      await back(tester, 'updateBackGestureProgress', .5);
+      await tester.pump();
+      expect(stage.pulling, isTrue);
+      final upright = tester.view.physicalSize;
+      tester.view.physicalSize = Size(upright.height, upright.width);
+      await queueFrames(tester);
+      expect(stage.fold, 0);
+
+      await back(tester, 'updateBackGestureProgress', .8);
+      await back(tester, 'cancelBackGesture');
+      await queueFrames(tester);
+      expect(find.byType(UpNextPage), findsNothing);
+      expect(find.byType(UpNextPart), findsWidgets);
+      expect(stage.covers.value, isFalse);
+      expect(stage.fold, 0);
+    },
+  );
+
+  for (final end in ['cancelBackGesture', 'commitBackGesture']) {
+    testWidgets('a late $end after disposal leaves the next page alone', (
+      tester,
+    ) async {
+      await pumpQueuePlayer(tester, _player());
+      await openUpNext(tester);
+      final host = upNextHost(tester);
+      final navigator = Navigator.of(host.context);
+      await back(tester, 'startBackGesture');
+      await back(tester, 'updateBackGestureProgress', .5);
+      await tester.pump();
+      expect(host.stage.pulling, isTrue);
+      navigator.pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+      );
+      await queueFrames(tester);
+      expect(host.mounted, isFalse);
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const Text('Next page')),
+      );
+      await tester.pumpAndSettle();
+
+      await back(tester, 'updateBackGestureProgress', .8);
+      await back(tester, end);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Next page'), findsOneWidget);
+
+      // Only a gesture begun on this page can close it.
+      await back(tester, 'startBackGesture');
+      await back(tester, 'commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.text('Next page'), findsNothing);
+    });
+  }
 
   testWidgets('tapping a song plays it and it takes the card', (tester) async {
     final player = _player();
@@ -208,6 +562,104 @@ void main() {
     expect(player.log.single, endsWith('chosen'));
     expect(player.titles.indexOf('Seven'), lessThan(6));
   });
+
+  for (final title in ['Four', 'Seven']) {
+    testWidgets('cancelling a grip puts $title back in its group', (
+      tester,
+    ) async {
+      final player = _player();
+      await pumpQueuePlayer(
+        tester,
+        player,
+        settings: const AppSettings(autoplay: true),
+      );
+      await openUpNext(tester);
+      final (scene, _) = _list(tester);
+      final order = scene.songs.toList();
+      final menu = scene.upcoming;
+      final index = player.titles.indexOf(title);
+      final song = order[index];
+      final row = tester.getRect(_row(title));
+      final finger = await tester.startGesture(
+        Offset(row.right - 20, row.center.dy),
+      );
+      final to = tester.getCenter(_row('Five')).dy;
+      for (var i = 0; i < 8; i++) {
+        await finger.moveBy(Offset(0, (to - row.center.dy) / 8));
+        await queueFrames(tester, 2);
+      }
+      expect(song.index, isNot(index));
+      await finger.cancel();
+      await queueFrames(tester);
+      expect(player.log, isEmpty);
+      expect(scene.holds, isFalse);
+      expect(scene.songs, order);
+      expect(song.chosen, isFalse);
+      expect(song.index, index);
+      expect(scene.upcoming, menu);
+      expect(tester.getRect(_row(title)), row);
+    });
+  }
+
+  for (final travel in [-130.0, 130.0]) {
+    testWidgets('cancelling a $travel px swipe leaves the song in place', (
+      tester,
+    ) async {
+      final player = _player();
+      await pumpQueuePlayer(tester, player);
+      await openUpNext(tester);
+      final (scene, _) = _list(tester);
+      final song = scene.songs[4];
+      final finger = await tester.startGesture(tester.getCenter(_row('Five')));
+      await finger.moveBy(Offset(travel.sign * 24, 0));
+      await finger.moveBy(Offset(travel, 0));
+      expect(song.swipe.abs(), greaterThan(UpNextScene.swipeAt));
+      await finger.cancel();
+      expect(player.log, isEmpty);
+      expect(song.motion?.swipe.target, 0);
+      await queueFrames(tester);
+      expect(song.swipe, 0);
+      await tester.tap(_row('Five'));
+      expect(player.log, ['play 4']);
+    });
+  }
+
+  for (final (phase, started, rebuilt) in [
+    ('before acceptance', false, true),
+    ('mid-drag', true, true),
+    ('between frames', true, false),
+  ]) {
+    testWidgets('a swipe cannot move a replacement row $phase', (tester) async {
+      final player = _player();
+      await pumpQueuePlayer(tester, player);
+      await openUpNext(tester);
+      final (scene, _) = _list(tester);
+      final song = scene.songs[4];
+      final finger = await tester.startGesture(tester.getCenter(_row('Five')));
+      if (started) {
+        await finger.moveBy(const Offset(24, 0));
+        await finger.moveBy(const Offset(130, 0));
+        expect(song.swipe, greaterThan(UpNextScene.swipeAt));
+      }
+      player.songs.removeAt(4);
+      player.send();
+      if (rebuilt) {
+        await queueFrames(tester, 2);
+        expect(scene.songs[4].item.title, 'Six');
+      } else {
+        await tester.idle();
+      }
+      if (!started) {
+        await finger.moveBy(const Offset(24, 0));
+        await finger.moveBy(const Offset(130, 0));
+      }
+      await finger.up();
+      await queueFrames(tester);
+      expect(player.log, isEmpty);
+      expect(player.titles[4], 'Six');
+      expect(song.shown, lessThan(.01));
+    });
+  }
 
   testWidgets('a swipe removes a song and Undo brings it back', (tester) async {
     final player = _player();
@@ -329,6 +781,53 @@ void main() {
     expect(_key('up-next-played'), findsNothing);
   });
 
+  for (final (phase, advance, rebuilt) in [
+    ('on resume', false, true),
+    ('after a track change', true, true),
+    ('between frames', true, false),
+  ]) {
+    testWidgets('a card seek stays with its original song $phase', (
+      tester,
+    ) async {
+      final player = _player()..playing = false;
+      await pumpQueuePlayer(tester, player);
+      await openUpNext(tester);
+      final line = tester.getRect(_key('up-next-seek'));
+      final finger = await tester.startGesture(line.center);
+      await finger.moveBy(Offset(line.width * .20, 0));
+      await finger.moveBy(Offset(line.width * .05, 0));
+      if (advance) player.current++;
+      player.playing = true;
+      player.send();
+      if (rebuilt) {
+        await queueFrames(tester, 2);
+      } else {
+        await tester.idle();
+      }
+      await finger.up();
+      await queueFrames(tester, 2);
+      expect(player.log, advance ? isEmpty : ['seek 150']);
+      expect(_list(tester).$1.seeking, isNull);
+    });
+  }
+
+  testWidgets('a cancelled card seek restores the reported position', (
+    tester,
+  ) async {
+    final player = _player()..playing = false;
+    await pumpQueuePlayer(tester, player);
+    await openUpNext(tester);
+    final line = tester.getRect(_key('up-next-seek'));
+    final finger = await tester.startGesture(line.center);
+    await finger.moveBy(Offset(line.width * .20, 0));
+    await finger.moveBy(Offset(line.width * .05, 0));
+    await finger.cancel();
+    await queueFrames(tester, 2);
+    expect(player.log, isEmpty);
+    expect(player.position, const Duration(seconds: 20));
+    expect(_list(tester).$1.seeking, isNull);
+  });
+
   testWidgets('the card plays, pauses and seeks', (tester) async {
     final player = _player();
     await pumpQueuePlayer(tester, player);
@@ -341,6 +840,58 @@ void main() {
     expect(player.log, ['pause', 'seek 100']);
     // The bottom of the player has not taken either of them.
     expect(upNextHost(tester).stage.fold, 1);
+  });
+
+  testWidgets('the card slider follows reports for screen readers', (
+    tester,
+  ) async {
+    final player = _player();
+    await pumpQueuePlayer(tester, player, tier: MaterialMotionTier.low);
+    await openUpNext(tester);
+    player.report(const Duration(milliseconds: 23500));
+    await queueFrames(tester, 2);
+    final node = tester.getSemantics(_key('up-next-seek'));
+    expect(node.value, '0:23');
+    tester.binding.performSemanticsAction(
+      SemanticsActionEvent(
+        type: SemanticsAction.increase,
+        viewId: tester.view.viewId,
+        nodeId: node.id,
+      ),
+    );
+    await queueFrames(tester, 2);
+    expect(player.log, ['seek 28']);
+  });
+
+  testWidgets('the card slider seeks to the announced track boundaries', (
+    tester,
+  ) async {
+    final player = _player()..playing = false;
+    await pumpQueuePlayer(tester, player);
+    await openUpNext(tester);
+    for (final (at, action, label, target) in [
+      (198500, SemanticsAction.increase, '3:20', 200),
+      (1200, SemanticsAction.decrease, '0:00', 0),
+    ]) {
+      player.report(Duration(milliseconds: at));
+      await queueFrames(tester, 2);
+      final node = tester.getSemantics(_key('up-next-seek'));
+      expect(
+        action == SemanticsAction.increase
+            ? node.increasedValue
+            : node.decreasedValue,
+        label,
+      );
+      tester.binding.performSemanticsAction(
+        SemanticsActionEvent(
+          type: action,
+          viewId: tester.view.viewId,
+          nodeId: node.id,
+        ),
+      );
+      await queueFrames(tester, 2);
+      expect(player.position, Duration(seconds: target));
+    }
   });
 
   testWidgets('Autoplay has its switch between the songs', (tester) async {

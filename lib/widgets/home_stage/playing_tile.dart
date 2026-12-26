@@ -5,6 +5,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
@@ -103,7 +104,9 @@ class _PlayingTileCoverState extends State<PlayingTileCover> {
   void _turn(bool turns) {
     if (_turns == turns) return;
     _turns = turns;
-    turns ? PlayingPhase.retain() : PlayingPhase.release();
+    turns
+        ? PlayingPhase.retain(wave: false)
+        : PlayingPhase.release(wave: false);
   }
 
   @override
@@ -120,7 +123,7 @@ class _PlayingTileCoverState extends State<PlayingTileCover> {
       widget.playing &&
           on > 0 &&
           TickerMode.valuesOf(context).enabled &&
-          !MediaQuery.disableAnimationsOf(context),
+          MaterialMotionScope.allows(context, MaterialMotionTier.high),
     );
     final fade = AppMotion.effectsFast(
       context,
@@ -133,16 +136,19 @@ class _PlayingTileCoverState extends State<PlayingTileCover> {
       alignment: Alignment.center,
       fit: StackFit.expand,
       children: [
-        ClipPath(
-          clipper: _TileCoverClipper(
-            on: widget.on,
-            side: widget.side,
-            corner: widget.corner,
+        RepaintBoundary(
+          child: ClipPath(
+            clipper: _TileCoverClipper(
+              on: widget.on,
+              side: widget.side,
+              corner: widget.corner,
+              turns: _turns,
+            ),
+            clipBehavior: on == 0 && widget.corner == 0
+                ? Clip.none
+                : Clip.antiAlias,
+            child: widget.child,
           ),
-          clipBehavior: on == 0 && widget.corner == 0
-              ? Clip.none
-              : Clip.antiAlias,
-          child: widget.child,
         ),
         IgnorePointer(
           child: AnimatedOpacity(
@@ -192,11 +198,13 @@ class _TileCoverClipper extends CustomClipper<Path> {
     required this.on,
     required this.side,
     required this.corner,
-  }) : super(reclip: PlayingPhase.turn);
+    required this.turns,
+  }) : super(reclip: turns ? PlayingPhase.turn : null);
 
   final double on;
   final double side;
   final double corner;
+  final bool turns;
 
   @override
   Path getClip(Size size) {
@@ -227,7 +235,8 @@ class _TileCoverClipper extends CustomClipper<Path> {
   bool shouldReclip(_TileCoverClipper oldClipper) =>
       on != oldClipper.on ||
       side != oldClipper.side ||
-      corner != oldClipper.corner;
+      corner != oldClipper.corner ||
+      turns != oldClipper.turns;
 }
 
 /// What a press on the tile of the song on air does, for a screen reader.

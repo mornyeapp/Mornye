@@ -1058,8 +1058,10 @@ class RowPlayerRowState extends ConsumerState<RowPlayerRow> {
             opacity: segment(arrived, .2, .8),
             child: ValueListenableBuilder(
               valueListenable: RowPlayer.instance.holder,
-              builder: (context, holder, child) =>
-                  HeroMode(enabled: holder == this, child: child!),
+              builder: (context, holder, child) => HeroMode(
+                enabled: holder == this,
+                child: TickerMode(enabled: holder == this, child: child!),
+              ),
               child: RowPlayerFace(
                 item: item,
                 live: !widget.leaving,
@@ -1081,7 +1083,10 @@ class RowPlayerRowState extends ConsumerState<RowPlayerRow> {
           ignoring: !shown,
           child: ExcludeSemantics(
             excluding: !shown,
-            child: Opacity(opacity: shown ? 1 : 0, child: card),
+            child: Opacity(
+              opacity: shown ? 1 : 0,
+              child: TickerMode(enabled: shown, child: card!),
+            ),
           ),
         );
         // The list shows no hole until the card is there.
@@ -1157,7 +1162,7 @@ class RowPlayerDockSlot extends StatelessWidget {
             translation: Offset(0, besideBar ? 0 : 1 - shown),
             child: Opacity(
               opacity: besideBar ? 1 : (shown / 0.3).clamp(0.0, 1.0),
-              child: child,
+              child: TickerMode(enabled: shown > 0, child: child!),
             ),
           ),
         ),

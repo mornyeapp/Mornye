@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/control_surface.dart';
@@ -106,7 +107,7 @@ class PlaylistPocket extends StatefulWidget {
 
 class _PlaylistPocketState extends State<PlaylistPocket>
     with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_tick);
+  Ticker? _ticker;
   Duration _last = Duration.zero;
   bool _still = false;
 
@@ -125,7 +126,11 @@ class _PlaylistPocketState extends State<PlaylistPocket>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _still = MediaQuery.disableAnimationsOf(context);
+    _still =
+        !MaterialMotionScope.allows(context, MaterialMotionTier.mid) ||
+        !TickerMode.valuesOf(context).enabled;
+    if (_still) _ticker?.stop();
+    _woken();
   }
 
   @override
@@ -143,23 +148,22 @@ class _PlaylistPocketState extends State<PlaylistPocket>
     _motion.removeListener(_woken);
     // Out of sight nothing moves it.
     if (!_motion.resting) _motion.settle();
-    _ticker.dispose();
+    _ticker?.dispose();
     super.dispose();
   }
 
   void _woken() {
-    if (_ticker.isActive || _motion.resting) return;
+    if (_ticker?.isActive == true || _motion.resting) return;
+    if (_still) return _motion.settle();
     _last = Duration.zero;
-    _ticker.start();
+    (_ticker ??= createTicker(_tick)).start();
   }
 
   void _tick(Duration elapsed) {
     final seconds = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
-    _motion.step(
-      _still ? double.infinity : math.min(seconds, 0.05) / MotionPace.timeScale,
-    );
-    if (_motion.resting) _ticker.stop();
+    _motion.step(math.min(seconds, 0.05) / MotionPace.timeScale);
+    if (_motion.resting) _ticker?.stop();
   }
 
   Widget _cover(PocketCard card, double unit) => _covers.putIfAbsent(card, () {
@@ -209,7 +213,13 @@ class _PlaylistPocketState extends State<PlaylistPocket>
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                for (final card in cards) _placed(card, open, unit),
+                // The last card waits at zero opacity. Resolve its artwork
+                // only when it starts coming forward.
+                for (final card in cards)
+                  if (card.depth.value < PocketMotion.covers - 1 ||
+                      !card.depth.isResting &&
+                          card.depth.target <= PocketMotion.covers - 1)
+                    _placed(card, open, unit),
                 Positioned.fill(
                   child: Transform(
                     alignment: Alignment.bottomCenter,
@@ -242,7 +252,7 @@ class _PlaylistPocketState extends State<PlaylistPocket>
     return Positioned(
       key: ObjectKey(card),
       left: 8 * unit,
-      top: -rest.over * unit,
+      top: 0,
       width: 104 * unit,
       height: 104 * unit,
       child: Transform(
@@ -250,7 +260,7 @@ class _PlaylistPocketState extends State<PlaylistPocket>
         transform:
             Matrix4.translationValues(
                 card.dx.value * unit,
-                (card.dy.value + rest.side / 2 - 52) * unit,
+                (card.dy.value - rest.over + rest.side / 2 - 52) * unit,
                 0,
               )
               ..rotateZ(turn * math.pi / 180)
@@ -409,20 +419,36 @@ class RollingCount extends StatefulWidget {
 
 class _RollingCountState extends State<RollingCount>
     with SingleTickerProviderStateMixin {
-  late final _roll = AnimationController(
-    vsync: this,
-    duration: MotionPace.duration(const Duration(milliseconds: 320)),
-    value: 1,
-  );
+  late final _roll =
+      AnimationController(
+        vsync: this,
+        duration: MotionPace.duration(const Duration(milliseconds: 320)),
+        value: 1,
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && _old != null) {
+          setState(() => _old = null);
+        }
+      });
   String? _old;
   bool _up = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_roll.isAnimating &&
+        !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _old = null;
+      _roll.value = 1;
+    }
+  }
 
   @override
   void didUpdateWidget(RollingCount oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.text == widget.text) return;
     if (oldWidget.value == widget.value ||
-        MediaQuery.disableAnimationsOf(context)) {
+        !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _old = null;
       _roll.value = 1;
       return;
     }
@@ -446,57 +472,51 @@ class _RollingCountState extends State<RollingCount>
   );
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _roll,
-    builder: (context, _) {
-      final (old, text) = (_old, widget.text);
-      if (old == null || _roll.value == 1) return _line(text);
-      final shorter = math.min(old.length, text.length);
-      var start = 0;
-      while (start < shorter && old[start] == text[start]) {
-        start++;
-      }
-      var end = 0;
-      while (end < shorter - start &&
-          old[old.length - 1 - end] == text[text.length - 1 - end]) {
-        end++;
-      }
-      final t = Curves.easeOutCubic.transform(_roll.value);
-      final way = _up ? 1.0 : -1.0;
-      Widget moved(String part, double at) => FractionalTranslation(
-        translation: Offset(0, at),
-        child: Text(part, style: widget.style, maxLines: 1, softWrap: false),
-      );
-      return Semantics(
-        label: text,
-        excludeSemantics: true,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (start > 0) _line(text.substring(0, start)),
-            ClipRect(
-              child: Stack(
-                children: [
-                  moved(
-                    text.substring(start, text.length - end),
-                    way * (1 - t),
-                  ),
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    child: moved(
-                      old.substring(start, old.length - end),
-                      -way * t,
-                    ),
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) {
+    final (old, text) = (_old, widget.text);
+    if (old == null) return _line(text);
+    final shorter = math.min(old.length, text.length);
+    var start = 0;
+    while (start < shorter && old[start] == text[start]) {
+      start++;
+    }
+    var end = 0;
+    while (end < shorter - start &&
+        old[old.length - 1 - end] == text[text.length - 1 - end]) {
+      end++;
+    }
+    // Split the two labels once. Only their changing digits slide.
+    final roll = _roll.drive(CurveTween(curve: Curves.easeOutCubic));
+    final way = _up ? 1.0 : -1.0;
+    Widget moved(String part, double from) => SlideTransition(
+      position: roll.drive(
+        Tween(begin: Offset(0, from), end: Offset(0, from - way)),
+      ),
+      child: Text(part, style: widget.style, maxLines: 1, softWrap: false),
+    );
+    return Semantics(
+      label: text,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (start > 0) _line(text.substring(0, start)),
+          ClipRect(
+            child: Stack(
+              children: [
+                moved(text.substring(start, text.length - end), way),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: moved(old.substring(start, old.length - end), 0),
+                ),
+              ],
             ),
-            if (end > 0)
-              Flexible(child: _line(text.substring(text.length - end))),
-          ],
-        ),
-      );
-    },
-  );
+          ),
+          if (end > 0)
+            Flexible(child: _line(text.substring(text.length - end))),
+        ],
+      ),
+    );
+  }
 }

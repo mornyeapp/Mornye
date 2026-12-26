@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -116,11 +117,26 @@ void main() {
       'Song 3',
       'Song 2',
     ]);
+    // Only two covers show. The third waits behind them at zero opacity.
+    Iterable<String> visibleCovers() => tester
+        .widgetList<PocketSongCover>(
+          find.descendant(of: late, matching: find.byType(PocketSongCover)),
+        )
+        .map((cover) => cover.song.name);
+    expect(visibleCovers(), ['Song 3', 'Song 4']);
 
     // A song added somewhere else is the first to look out.
     await playlists.addTracksToPlaylist('Late', [pocketSong(9)]);
     await pumpFrames(tester);
     expect(pocket().songs.first.name, 'Song 9');
+    expect(visibleCovers(), ['Song 4', 'Song 9']);
+
+    // The cover waiting behind the others joins the visible pair again.
+    await playlists.takeTracksOutOfPlaylist('Late', [
+      trackCollectionKey(pocketSong(9)),
+    ]);
+    await pumpFrames(tester);
+    expect(visibleCovers(), ['Song 3', 'Song 4']);
 
     await tester.longPress(find.text('Late'));
     await pumpFrames(tester);

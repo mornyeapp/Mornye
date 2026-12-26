@@ -21,37 +21,24 @@ class GenreCovers extends StatefulWidget {
 }
 
 class _GenreCoversState extends State<GenreCovers> {
-  @override
-  void initState() {
-    super.initState();
-    DownloadedEmbeddedCoverResolver.previewsCleared.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    DownloadedEmbeddedCoverResolver.previewsCleared.removeListener(_changed);
-    super.dispose();
-  }
-
   void _changed() {
-    if (mounted) setState(() {});
+    if (mounted && widget.entry.covers.isEmpty) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final stored = widget.entry.covers;
-    return widget.builder(
-      context,
-      stored.isNotEmpty
-          ? stored
-          : [
-              for (final file in widget.entry.coverFiles)
-                if (DownloadedEmbeddedCoverResolver.isLocalSource(file))
-                  ?DownloadedEmbeddedCoverResolver.resolve(
-                    file,
-                    onChanged: _changed,
-                  ),
-            ],
+    final files = widget.entry.coverFiles;
+    if (stored.isNotEmpty || files.isEmpty) {
+      return widget.builder(context, stored);
+    }
+    return ListenableBuilder(
+      listenable: DownloadedEmbeddedCoverResolver.previewsCleared,
+      builder: (context, _) => widget.builder(context, [
+        for (final file in files)
+          if (DownloadedEmbeddedCoverResolver.isLocalSource(file))
+            ?DownloadedEmbeddedCoverResolver.resolve(file, onChanged: _changed),
+      ]),
     );
   }
 }
@@ -156,6 +143,10 @@ class GenreCard extends StatelessWidget {
     );
   }
 
+  // HCT searches for each of the three tones. Keep the recent results while
+  // scrolling through the shelf, keyed only by what determines those tones.
+  static final _tones = <(int, Brightness), (Color, Color, Color)>{};
+
   static (Color, Color, Color) _colors(ColorScheme scheme, Color? source) {
     if (source == null) {
       return (
@@ -164,11 +155,14 @@ class GenreCard extends StatelessWidget {
         scheme.onSurfaceVariant,
       );
     }
-    final hct = Hct.fromInt(source.toARGB32());
+    final key = (source.toARGB32(), scheme.brightness);
+    if (_tones[key] case final known?) return known;
+    if (_tones.length >= 128) _tones.remove(_tones.keys.first);
+    final hct = Hct.fromInt(key.$1);
     final dark = scheme.brightness == Brightness.dark;
     Color tone(double tone, double chroma) =>
         Color(Hct.from(hct.hue, math.min(hct.chroma, chroma), tone).toInt());
-    return dark
+    return _tones[key] = dark
         ? (tone(28, 40), tone(92, 20), tone(80, 24))
         : (tone(88, 36), tone(14, 30), tone(34, 32));
   }

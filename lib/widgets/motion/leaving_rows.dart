@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/motion/arriving_row.dart' show rowRoomMotion;
-import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
 
 /// Keeps the rows that just left a list on screen while they close up, so
 /// the rows after them slide into the room instead of jumping: the leaving
@@ -200,8 +198,6 @@ class LeavingRow<K> extends StatefulWidget {
 
 class _LeavingRowState<K> extends State<LeavingRow<K>>
     with SingleTickerProviderStateMixin {
-  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
-
   AnimationController? _controller;
   Animation<double>? _room;
   Animation<double>? _fade;
@@ -236,14 +232,15 @@ class _LeavingRowState<K> extends State<LeavingRow<K>>
   }
 
   void _leave() {
-    if (_room != null) return;
-    final room = materialRefreshedLayout(context)
-        ? rowRoomMotion(context)
-        : _still;
+    if (_room == kAlwaysDismissedAnimation) return;
+    final room = rowRoomMotion(context);
     if (room.duration == Duration.zero) {
+      _controller?.stop();
+      _room = _fade = kAlwaysDismissedAnimation;
       WidgetsBinding.instance.addPostFrameCallback((_) => _gone());
       return;
     }
+    if (_room != null) return;
     // The row fades over the first half, so it is seen going as it closes.
     final fade = AppMotionSpec(room.duration * 0.5, Curves.easeOut);
     final length = room.duration;

@@ -190,22 +190,39 @@ final _rings = <int, List<Offset>>{};
 /// The outline through the middles of its points, so it has no corners.
 Path softPath(List<double> radii) {
   final count = radii.length;
+  if (count == 0) return Path();
   final ring = _rings[count] ??= [
     for (var i = 0; i < count; i++)
       Offset(math.sin(i / count * _turn), -math.cos(i / count * _turn)),
   ];
   final path = Path();
-  double x(int i) => ring[i % count].dx * radii[i % count];
-  double y(int i) => ring[i % count].dy * radii[i % count];
-  path.moveTo((x(count - 1) + x(0)) / 2, (y(count - 1) + y(0)) / 2);
+  // Carry the previous control point along the outline. The last one
+  // determines both the initial move and the closing curve.
+  final last = count - 1;
+  final radius = radii[last];
+  final lastX = ring[last].dx * radius;
+  final lastY = ring[last].dy * radius;
+  var x = lastX;
+  var y = lastY;
+  late double startX;
+  late double startY;
   for (var i = 0; i < count; i++) {
-    path.quadraticBezierTo(
-      x(i),
-      y(i),
-      (x(i) + x(i + 1)) / 2,
-      (y(i) + y(i + 1)) / 2,
-    );
+    final r = i == last ? radius : radii[i];
+    final nextX = ring[i].dx * r;
+    final nextY = ring[i].dy * r;
+    final middleX = (x + nextX) / 2;
+    final middleY = (y + nextY) / 2;
+    if (i == 0) {
+      startX = middleX;
+      startY = middleY;
+      path.moveTo(startX, startY);
+    } else {
+      path.quadraticBezierTo(x, y, middleX, middleY);
+    }
+    x = nextX;
+    y = nextY;
   }
+  path.quadraticBezierTo(lastX, lastY, startX, startY);
   return path..close();
 }
 
@@ -227,17 +244,35 @@ Path placePath(
   double y,
   double radius, [
   double turn = 0,
-]) {
+]) => path.transform(_placement(x, y, radius, turn));
+
+/// Adds a contour directly. Composed entrances can contain many contours
+/// and need no temporary transformed Path for each one.
+void addPlacedPath(
+  Path group,
+  Path contour,
+  double x,
+  double y,
+  double radius,
+  double turn,
+) => group.addPath(
+  contour,
+  Offset.zero,
+  matrix4: _placement(x, y, radius, turn),
+);
+
+Float64List _placement(double x, double y, double radius, double turn) {
   final cos = math.cos(turn) * radius;
   final sin = math.sin(turn) * radius;
-  return path.transform(
-    Float64List.fromList([
-      cos, sin, 0, 0, //
-      -sin, cos, 0, 0, //
-      0, 0, 1, 0, //
-      x, y, 0, 1,
-    ]),
-  );
+  return Float64List(16)
+    ..[0] = cos
+    ..[1] = sin
+    ..[4] = -sin
+    ..[5] = cos
+    ..[10] = 1
+    ..[12] = x
+    ..[13] = y
+    ..[15] = 1;
 }
 
 /// A shape on its way to another one, on a spring.

@@ -81,6 +81,9 @@ class _MornyeMovingBackdropState
   @override
   String? get coverSource => widget.artUri;
 
+  @override
+  bool get stillCover => true;
+
   _Fields? _fields;
 
   /// The previous cover's fields, which give way to the new ones.
@@ -140,6 +143,11 @@ class _MornyeMovingBackdropState
   }
 
   void _syncDrift() {
+    if ((_motion.duration == Duration.zero || !coverVisible) &&
+        !_fade.isCompleted) {
+      _dropOutgoing();
+      _fade.value = 1;
+    }
     final moves =
         widget.moving && widget.visible && _mayMove && _fields != null;
     moves ? _drift.start() : _drift.stop();

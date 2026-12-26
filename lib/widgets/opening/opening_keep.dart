@@ -22,16 +22,15 @@ class OpeningKeep {
       File('${(await getApplicationCacheDirectory()).path}/opening_covers');
 
   /// The kept pictures in Home's order, none when they cannot be read.
-  Future<List<ui.Image>> load() async {
+  Future<List<ui.Image>> load({int maxPictures = 12}) async {
     try {
       final file = await _file();
-      if (!file.existsSync()) return const [];
-      // Read at once and decoded together: while the first page is built,
-      // every wait here lasts a frame.
-      final bytes = file.readAsBytesSync();
+      // Keep disk I/O off the first frame. Only decode pictures that can
+      // actually fly, even if the cache came from a wider window.
+      final bytes = await file.readAsBytes();
       final lengths = ByteData.sublistView(bytes);
       final pictures = <Uint8List>[];
-      for (var at = 0; at < bytes.length;) {
+      for (var at = 0; at < bytes.length && pictures.length < maxPictures;) {
         final start = at + 4;
         at = start + lengths.getUint32(at);
         pictures.add(Uint8List.sublistView(bytes, start, at));
@@ -40,6 +39,8 @@ class OpeningKeep {
         pictures.map(_decode),
         cleanUp: (picture) => picture.dispose(),
       );
+    } on PathNotFoundException {
+      return const [];
     } catch (error) {
       _log.w('Could not read the kept covers: $error');
       return const [];

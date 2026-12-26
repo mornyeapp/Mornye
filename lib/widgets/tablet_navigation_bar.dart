@@ -11,6 +11,7 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
@@ -227,14 +228,23 @@ class _TabletNavigationBarState extends ConsumerState<TabletNavigationBar>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) _pill?.settle();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pill?.settle();
+      if (_toPlace.isAnimating) _toPlace.value = 1;
+    }
     final opening = _opening;
-    if (opening == null || opening.isAnimating) return;
+    if (opening == null) return;
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _opening = null;
+      opening.dispose();
+      return;
+    }
+    if (opening.isAnimating || opening.isCompleted) return;
     final motion = AppMotion.surface(context);
     opening
         .animateTo(1, duration: motion.duration, curve: motion.curve)
         .whenComplete(() {
-          if (!mounted) return;
+          if (!mounted || _opening != opening) return;
           setState(() => _opening = null);
           opening.dispose();
         });

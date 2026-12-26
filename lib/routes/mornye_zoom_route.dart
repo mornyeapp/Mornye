@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/card_page_route.dart';
 import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -105,9 +106,13 @@ PageRoute<T> cardPageRoute<T>(
 
 /// Whether a Material page grows out of [card]: on an Android phone, whose
 /// pages follow the system back swipe, and only from a card on screen.
+/// On a low budget use the usual full-size slide. Reduced motion keeps
+/// the card route's immediate open and close.
 bool _materialGrows(BuildContext context, NavigatorState navigator, Rect card) {
   if (!materialPhoneLayout(context) ||
-      Theme.of(context).platform != TargetPlatform.android) {
+      Theme.of(context).platform != TargetPlatform.android ||
+      (MaterialMotionScope.of(context) == MaterialMotionTier.low &&
+          !MediaQuery.disableAnimationsOf(context))) {
     return false;
   }
   final space = navigator.overlay?.context.findRenderObject();

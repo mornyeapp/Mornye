@@ -109,8 +109,8 @@ class StageForm {
   double frontWidth(double width, int count) {
     final shown = math.min(strips.length, count - 1);
     var front = width - gap * shown;
-    for (final strip in strips.take(shown)) {
-      front -= strip;
+    for (var i = 0; i < shown; i++) {
+      front -= strips[i];
     }
     return front;
   }
@@ -122,56 +122,53 @@ class StageForm {
     return (first, first + shown - 1);
   }
 
+  /// Nearest strips come first, and the next picture wins a tie. Count
+  /// the strips ahead of [i] on each side instead of sorting on every drag.
+  double _strip(int i, int front, int first, int last) {
+    final nearer = (i - front).abs() - 1;
+    final across = i > front
+        ? math.min(nearer, front - first)
+        : math.min(nearer + 1, last - front);
+    return strips[nearer + across];
+  }
+
   List<StagePlace> _at(int front, int count, double width, int hovered) {
     final (first, last) = window(front, count);
-    // Nearest first, and what comes next before what was there.
-    final others = [
-      for (var i = first; i <= last; i++)
-        if (i != front) i,
-    ];
-    others.sort((a, b) {
-      final near = (a - front).abs().compareTo((b - front).abs());
-      return near != 0 ? near : b.compareTo(a);
-    });
-    final widths = <int, double>{
-      for (final (rank, i) in others.indexed) i: strips[rank],
-    };
-    if (widths.containsKey(hovered)) {
+    var giving = 0.0;
+    if (hovered >= first && hovered <= last && hovered != front) {
       // The strips beside it give the room, so the large picture and Play
       // stay where they are.
-      final giving = [
-        for (final i in others)
-          if (i != hovered && (i > front) == (hovered > front)) i,
-      ];
-      final room = giving.fold(0.0, (sum, i) => sum + widths[i]!);
-      for (final i in giving) {
-        widths[i] = widths[i]! * (1 - reach / room);
+      for (var i = first; i <= last; i++) {
+        if (i == front || i == hovered || (i > front) != (hovered > front)) {
+          continue;
+        }
+        giving += _strip(i, front, first, last);
       }
-      if (giving.isNotEmpty) widths[hovered] = widths[hovered]! + reach;
     }
-    var room = width - gap * others.length;
-    for (final taken in widths.values) {
-      room -= taken;
-    }
-    widths[front] = room;
+    final places = List<StagePlace>.filled(count, (
+      start: -gap,
+      width: 0,
+      front: 0,
+    ));
     var start = 0.0;
-    return [
-      for (var i = 0; i < count; i++)
-        if (i < first)
-          (start: -gap, width: 0, front: 0)
-        else if (i > last)
-          (start: width + gap, width: 0, front: 0)
-        else
-          () {
-            final place = (
-              start: start,
-              width: widths[i]!,
-              front: i == front ? 1.0 : 0.0,
-            );
-            start += widths[i]! + gap;
-            return place;
-          }(),
-    ];
+    for (var i = first; i <= last; i++) {
+      var span = i == front
+          ? frontWidth(width, count)
+          : _strip(i, front, first, last);
+      if (giving > 0 && i != front && (i > front) == (hovered > front)) {
+        span = i == hovered ? span + reach : span * (1 - reach / giving);
+      }
+      places[i] = (start: start, width: span, front: i == front ? 1 : 0);
+      start += span + gap;
+    }
+    if (last + 1 < count) {
+      places.fillRange(last + 1, count, (
+        start: width + gap,
+        width: 0,
+        front: 0,
+      ));
+    }
+    return places;
   }
 
   /// Every picture's place while [along] is in front: a whole number at
@@ -189,24 +186,31 @@ class StageForm {
     final here = _at(from, count, width, hovered);
     if (share < 0.001 || from == to) return here;
     final next = _at(to, count, width, hovered);
-    return [
-      for (var i = 0; i < count; i++)
-        (
-          start: mix(here[i].start, next[i].start, share),
-          width: mix(here[i].width, next[i].width, share),
-          front: mix(here[i].front, next[i].front, share),
-        ),
-    ];
+    for (var i = 0; i < count; i++) {
+      if (here[i] == next[i]) continue;
+      here[i] = (
+        start: mix(here[i].start, next[i].start, share),
+        width: mix(here[i].width, next[i].width, share),
+        front: mix(here[i].front, next[i].front, share),
+      );
+    }
+    return here;
   }
 
   /// The trailing edge of the large picture while [along] is in front.
   double frontEnd(double along, int count, double width) {
     double end(int front) {
-      final place = _at(front, count, width, -1)[front];
-      return place.start + place.width;
+      final (first, last) = window(front, count);
+      var edge = width;
+      // Only strips after the front move Play in from the trailing edge.
+      for (var i = front + 1; i <= last; i++) {
+        edge -= gap + _strip(i, front, first, last);
+      }
+      return edge;
     }
 
     final from = along.floor().clamp(0, count - 1);
+    if (from == along) return end(from);
     final to = math.min(from + 1, count - 1);
     return mix(end(from), end(to), along - from);
   }

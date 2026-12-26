@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/gestures.dart'
     show DeviceGestureSettings, PointerDeviceKind;
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,8 +26,12 @@ import 'package:mornye/providers/weekly_releases_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/home_stage/cover_kick.dart';
+import 'package:mornye/widgets/home_stage/page_fold.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -51,9 +56,11 @@ const _reset = ValueKey('home-reset');
 Future<void> _open(
   WidgetTester tester, {
   bool desktop = false,
-  bool still = false,
+  bool? still,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   Size size = const Size(400, 1600),
   HomeLayout layout = const HomeLayout(),
+  ValueNotifier<bool>? visible,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;
@@ -108,9 +115,16 @@ Future<void> _open(
             // Lists on Android scroll after 8 rather than 18.
             gestureSettings: const DeviceGestureSettings(touchSlop: 8),
           ),
-          child: child!,
+          child: MaterialMotionScope(tier: tier, child: child!),
         ),
-        home: const HomeTab(mode: HomeTabMode.browse),
+        home: visible == null
+            ? const HomeTab(mode: HomeTabMode.browse)
+            : ValueListenableBuilder<bool>(
+                valueListenable: visible,
+                builder: (_, shown, child) =>
+                    TickerMode(enabled: shown, child: child!),
+                child: const HomeTab(mode: HomeTabMode.browse),
+              ),
       ),
     ),
   );
@@ -155,6 +169,333 @@ double _top(WidgetTester tester, String text) =>
 void main() {
   const quick = HomeSection.quickPlay;
   const added = HomeSection.recentlyAdded;
+
+  testWidgets('leaving Home before a hold cannot open the editor', (
+    tester,
+  ) async {
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
+    await _open(tester, visible: visible);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('Quick play')),
+    );
+    visible.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await finger.up();
+    visible.value = true;
+    await _settle(tester);
+    expect(find.byKey(_list), findsNothing);
+  });
+
+  testWidgets('leaving Home settles the opening and closing fold', (
+    tester,
+  ) async {
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
+    await _open(tester, visible: visible);
+    Future<void> begin(Finder action) async {
+      await tester.tap(action);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+    }
+
+    await begin(find.text('Edit Home'));
+    final motion = tester.widget<FoldList>(find.byType(FoldList)).motion;
+    expect(motion.takesTouch, isFalse);
+    visible.value = false;
+    await tester.pump();
+    expect(motion.takesTouch, isTrue);
+    visible.value = true;
+    await tester.pump();
+    await begin(find.byKey(_done));
+    expect(motion.closes, isTrue);
+    visible.value = false;
+    await tester.pump();
+    expect(find.byKey(_list), findsNothing);
+  });
+
+  testWidgets('leaving Home cancels an unfinished reorder', (tester) async {
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
+    await _open(tester, size: const Size(400, 800), visible: visible);
+    await _edit(tester);
+    final before = _at(tester, added);
+    final finger = await tester.startGesture(tester.getCenter(_grip(added)));
+    await finger.moveBy(const Offset(0, -16));
+    await finger.moveTo(tester.getCenter(_grip(quick)) - const Offset(0, 30));
+    await tester.pump(const Duration(milliseconds: 16));
+    final motion = tester.widget<FoldList>(find.byType(FoldList)).motion;
+    expect(motion.order.indexOf(added), lessThan(motion.order.indexOf(quick)));
+    visible.value = false;
+    await tester.pump();
+    await finger.up();
+    visible.value = true;
+    await _settle(tester);
+    expect(_at(tester, added), before);
+    await tester.tap(find.byKey(_done));
+    await _settle(tester);
+    expect(_at(tester, added), before);
+  });
+
+  testWidgets('a cancelled handle drag restores the saved order', (
+    tester,
+  ) async {
+    await _open(tester, size: const Size(400, 800));
+    await _edit(tester);
+    final before = _at(tester, added);
+    final from = tester.getCenter(_grip(added));
+    final to = tester.getCenter(_grip(quick)) - const Offset(0, 30);
+    final finger = await tester.startGesture(from);
+    for (var step = 1; step <= 30; step++) {
+      await finger.moveTo(Offset.lerp(from, to, step / 30)!);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await finger.cancel();
+    await _settle(tester);
+    expect(_at(tester, added), before);
+    expect(
+      tester.getCenter(_grip(added)).dy,
+      greaterThan(tester.getCenter(_grip(quick)).dy),
+    );
+    await tester.tap(find.byKey(_done));
+    await _settle(tester);
+    expect(_at(tester, added), before);
+  });
+
+  testWidgets('Home ignores taps under the opening and closing editor', (
+    tester,
+  ) async {
+    await _open(tester);
+    final song = find.text('Quick 1').hitTestable();
+    expect(song, findsOneWidget);
+    Future<void> during(Finder action) async {
+      await tester.tap(action);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(find.byKey(_list), findsOneWidget);
+      expect(song, findsNothing);
+      await _settle(tester);
+    }
+
+    await during(find.text('Edit Home'));
+    await during(find.byKey(_done));
+    expect(song, findsOneWidget);
+  });
+
+  for (final closing in [false, true]) {
+    testWidgets(
+      'reduced motion finishes ${closing ? 'closing' : 'opening'} Home edits',
+      (tester) async {
+        await _open(tester);
+        if (closing) await _edit(tester);
+        await tester.tap(closing ? find.byKey(_done) : find.text('Edit Home'));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+        final dispatcher = tester.platformDispatcher;
+        addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+        dispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        await tester.pump();
+        if (!closing) {
+          final motion = tester.widget<FoldList>(find.byType(FoldList)).motion;
+          expect(motion.still, isTrue);
+          expect(motion.takesTouch, isTrue);
+          await tester.tap(find.byKey(_done));
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 48));
+        expect(find.byKey(_list), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('a held row can rest and resume at the edge', (tester) async {
+    var edge = false;
+    var frames = 0;
+    var transitions = 0;
+    final motion = FoldMotion(
+      tester,
+      form: FoldForm.of(400, textScale: 1, outer: 24),
+      order: [quick, added],
+      onClosed: () {},
+      onFrame: (_) => edge,
+    );
+    addTearDown(motion.dispose);
+    motion.addListener(() => frames++);
+    motion.transition.addListener(() => transitions++);
+    motion.fold(null);
+    await _settle(tester);
+    final arrived = transitions;
+    expect(arrived, greaterThan(0));
+    motion.hold(quick, 0);
+    await _settle(tester);
+    final held = frames;
+    await _settle(tester);
+    expect(frames, held);
+    expect(motion.held, quick);
+    edge = true;
+    motion.move(12);
+    await _settle(tester);
+    expect(frames, greaterThan(held + 10));
+    expect(transitions, arrived);
+    motion.drop();
+    await _settle(tester);
+    expect(motion.held, isNull);
+  });
+
+  testWidgets('the fold takes only the pictures it can use', (tester) async {
+    final boundary = GlobalKey();
+    Future<FoldedPage?> picture(
+      MaterialMotionTier tier, {
+      bool still = false,
+    }) async {
+      await tester.pumpWidget(
+        MaterialMotionScope(
+          tier: tier,
+          child: MediaQuery(
+            data: MediaQueryData(disableAnimations: still),
+            child: RepaintBoundary(
+              key: boundary,
+              child: FoldSection(
+                id: quick,
+                child: Row(
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    for (var i = 0; i < 4; i++)
+                      const KickedCover(
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: ColoredBox(color: Colors.teal),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return FoldedPage.of(boundary, nameOf: (section) => section.name);
+    }
+
+    expect(await picture(MaterialMotionTier.low), isNull);
+    expect(await picture(MaterialMotionTier.mid), isNull);
+    expect(await picture(MaterialMotionTier.flagship, still: true), isNull);
+    for (final tier in [MaterialMotionTier.high, MaterialMotionTier.flagship]) {
+      final page = (await picture(tier))!;
+      expect(
+        page.sections[quick]!.covers,
+        hasLength(tier == MaterialMotionTier.flagship ? 3 : 1),
+      );
+      final motion = FoldMotion(
+        tester,
+        form: FoldForm.of(400, textScale: 1, outer: 24),
+        order: [quick],
+        onClosed: () {},
+      );
+      motion.fold(page);
+      expect(page.image.debugDisposed, isFalse);
+      await _settle(tester);
+      expect(motion.open, 1);
+      expect(page.image.debugDisposed, isTrue);
+      motion.dispose();
+    }
+  });
+
+  for (final surface in [false, true]) {
+    final loss = surface ? 'losing the surface' : 'pausing';
+    testWidgets('the fold releases its picture without a frame on $loss', (
+      tester,
+    ) async {
+      final binding = tester.binding;
+      final lifecycle = binding.handleAppLifecycleStateChanged;
+      lifecycle(AppLifecycleState.resumed);
+      addTearDown(() => lifecycle(AppLifecycleState.resumed));
+      const channel = MethodChannel('com.zarz.mornye/surface');
+      final messenger = binding.defaultBinaryMessenger;
+      if (surface) {
+        messenger.setMockMethodCallHandler(channel, (_) async => true);
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(channel, null);
+          RasterSnapshots.debugReset();
+        });
+        await RasterSnapshots.start();
+      }
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(),
+          child: RepaintBoundary(
+            key: boundary,
+            child: const ColoredBox(color: Colors.teal),
+          ),
+        ),
+      );
+      FoldedPage? picture() =>
+          FoldedPage.of(boundary, nameOf: (section) => section.name);
+      var closed = 0;
+      final motion = FoldMotion(
+        tester,
+        form: FoldForm.of(400, textScale: 1, outer: 24),
+        order: [quick],
+        onClosed: () => closed++,
+      );
+      addTearDown(motion.dispose);
+      final opening = picture()!;
+      motion.fold(opening);
+      if (surface) {
+        for (final ready in [false, true]) {
+          await messenger.handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(MethodCall('displayed', ready)),
+            (_) {},
+          );
+        }
+      } else {
+        lifecycle(AppLifecycleState.inactive);
+        expect(opening.image.debugDisposed, isFalse);
+        lifecycle(AppLifecycleState.hidden);
+        lifecycle(AppLifecycleState.paused);
+        lifecycle(AppLifecycleState.hidden);
+        lifecycle(AppLifecycleState.inactive);
+        lifecycle(AppLifecycleState.resumed);
+      }
+      expect(opening.image.debugDisposed, isTrue);
+      expect(closed, 0);
+      await _settle(tester);
+      expect(motion.takesTouch, isTrue);
+
+      final closing = picture()!;
+      motion.unfold(closing);
+      binding.handleMemoryPressure();
+      expect(closing.image.debugDisposed, isTrue);
+      await _settle(tester);
+      expect(closed, 1);
+    });
+  }
+
+  testWidgets('the lighter editor keeps the controls and rests Home', (
+    tester,
+  ) async {
+    await _open(tester, tier: MaterialMotionTier.low);
+    final grid = find.byKey(const ValueKey('home-quick-play-grid'));
+    bool runs() =>
+        TickerMode.getValuesNotifier(tester.element(grid)).value.enabled;
+    expect(runs(), isTrue);
+    await _edit(tester);
+    expect(runs(), isFalse);
+    await tester.tap(_switch(added));
+    await _settle(tester);
+    expect(_layout(tester).shows(added), isFalse);
+    await tester.tap(find.byKey(_done));
+    await _settle(tester);
+    expect(find.byKey(_list), findsNothing);
+    expect(runs(), isTrue);
+  });
 
   for (final (way, leave) in <(String, Future<void> Function(WidgetTester))>[
     ('Done', (tester) => tester.tap(find.byKey(_done))),

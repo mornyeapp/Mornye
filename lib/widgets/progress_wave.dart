@@ -6,27 +6,52 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart' show mix;
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/on_screen_listener.dart';
 
 /// The phases every view of the playing song shares, so its cover and wave
 /// go on in one place where they stopped in another.
 abstract final class PlayingPhase {
   static final turn = DecorativePhase(const Duration(seconds: 21));
   static final wave = DecorativePhase(const Duration(milliseconds: 770));
-  static int _users = 0;
+  static int _turns = 0;
+  static int _waves = 0;
 
-  static void retain() {
-    if (_users++ > 0) return;
-    turn.start();
-    wave.start();
+  /// A view may show just the wave or just a rotating cover.
+  static void retain({bool turn = true, bool wave = true}) {
+    if (turn && _turns++ == 0) PlayingPhase.turn.start();
+    if (wave && _waves++ == 0) PlayingPhase.wave.start();
   }
 
-  static void release() {
-    if (--_users > 0) return;
-    turn.stop();
-    wave.stop();
+  static void release({bool turn = true, bool wave = true}) {
+    assert(!turn || _turns > 0);
+    assert(!wave || _waves > 0);
+    if (turn && --_turns == 0) PlayingPhase.turn.stop();
+    if (wave && --_waves == 0) PlayingPhase.wave.stop();
   }
+}
+
+/// A shelf can stay in the scroll cache long after its last visible pixel.
+/// Check it once for all its covers, progress lines and clocks.
+class PlayingInView extends StatefulWidget {
+  const PlayingInView({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<PlayingInView> createState() => _PlayingInViewState();
+}
+
+class _PlayingInViewState extends State<PlayingInView> {
+  bool _visible = true;
+
+  @override
+  Widget build(BuildContext context) => OnScreenListener(
+    onChanged: (visible) => setState(() => _visible = visible),
+    child: TickerMode(enabled: _visible, child: widget.child),
+  );
 }
 
 /// How far a song is, as a line whose heard part is a wave.
@@ -38,10 +63,17 @@ class ProgressWavePainter extends CustomPainter {
     required this.color,
     required this.textDirection,
     this.stroke = 4,
-  }) : super(repaint: Listenable.merge([progress, phase]));
+    bool moving = true,
+  }) : _held = moving || swell <= 0 ? null : phase.value,
+       super(
+         repaint: moving && swell > 0
+             ? Listenable.merge([progress, phase])
+             : progress,
+       );
 
   final ValueListenable<double> progress;
   final DecorativePhase phase;
+  final double? _held;
 
   /// 0 for a straight line, as while paused, to 1 for the whole wave.
   final double swell;
@@ -50,6 +82,10 @@ class ProgressWavePainter extends CustomPainter {
   final double stroke;
 
   static const _length = 20.0;
+  static const _step = 1.5;
+  static const _angle = _step / _length * math.pi * 2;
+  static final _sinStep = math.sin(_angle);
+  static final _cosStep = math.cos(_angle);
 
   /// Over how much of either end the wave dies down.
   static const _taper = 9.0;
@@ -80,20 +116,22 @@ class ProgressWavePainter extends CustomPainter {
     }
     paint.color = color;
     final height = stroke * 0.85 * swell;
-    if (height < 0.05) {
+    if (height < 0.05 || end <= left) {
       canvas.drawLine(Offset(left, y), Offset(end, y), paint);
       return;
     }
+    // The samples have equal spacing. Rotate a unit vector by one step
+    // instead of evaluating sine for every point on every frame.
+    final angle = -(_held ?? phase.value) * math.pi * 2;
+    var sine = math.sin(angle);
+    var cosine = math.cos(angle);
     final path = Path()..moveTo(left, y);
-    for (var x = left; x < end; x += 1.5) {
+    for (var x = left; x < end; x += _step) {
       final near = math.min(1.0, math.min(x - left, end - x) / _taper);
-      path.lineTo(
-        x,
-        y +
-            math.sin(((x - left) / _length - phase.value) * math.pi * 2) *
-                height *
-                near,
-      );
+      path.lineTo(x, y + sine * height * near);
+      final next = sine * _cosStep + cosine * _sinStep;
+      cosine = cosine * _cosStep - sine * _sinStep;
+      sine = next;
     }
     canvas.drawPath(path..lineTo(end, y), paint);
   }
@@ -104,6 +142,8 @@ class ProgressWavePainter extends CustomPainter {
       color != oldDelegate.color ||
       stroke != oldDelegate.stroke ||
       progress != oldDelegate.progress ||
+      phase != oldDelegate.phase ||
+      _held != oldDelegate._held ||
       textDirection != oldDelegate.textDirection;
 }
 
@@ -173,7 +213,9 @@ class _ProgressWaveState extends ConsumerState<ProgressWave> {
   void _move(bool moves) {
     if (_moves == moves) return;
     _moves = moves;
-    moves ? PlayingPhase.retain() : PlayingPhase.release();
+    moves
+        ? PlayingPhase.retain(turn: false)
+        : PlayingPhase.release(turn: false);
   }
 
   @override
@@ -193,8 +235,10 @@ class _ProgressWaveState extends ConsumerState<ProgressWave> {
     if (at == null && inView) {
       ref.listen(playbackPositionProvider, (_, next) => _show(next));
     }
-    final swells = widget.playing && !still;
-    _move(swells && inView);
+    final swells =
+        widget.playing &&
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    _move(swells && inView && widget.duration > Duration.zero);
     final line = RepaintBoundary(
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: swells ? 1 : 0),
@@ -207,6 +251,7 @@ class _ProgressWaveState extends ConsumerState<ProgressWave> {
           painter: ProgressWavePainter(
             progress: _shown,
             phase: PlayingPhase.wave,
+            moving: _moves,
             swell: swell,
             color: widget.color,
             stroke: widget.stroke,

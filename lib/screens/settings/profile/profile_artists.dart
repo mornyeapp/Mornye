@@ -53,40 +53,45 @@ class _ProfileArtistsState extends State<ProfileArtists> {
   ];
 
   void _select(int index) {
-    if (index == _crowd.selected) return;
+    if (!widget.motion.browsing || index == _crowd.selected) return;
     setState(() => _crowd.selected = index);
     widget.motion.wake();
   }
 
-  void _open(int index) =>
-      unawaited(openLibraryArtist(context, widget.artists[index].name));
+  void _open(String name) {
+    if (widget.motion.browsing) unawaited(openLibraryArtist(context, name));
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _layout(context, Size(constraints.maxWidth, widget.height)),
+  );
+
+  Widget _layout(BuildContext context, Size room) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final artists = widget.artists;
-    final selected = _crowd.selected < artists.length ? _crowd.selected : 0;
-    final shown = artists[selected];
+    // Resolve the selection before building both the pictures and their label.
+    _crowd.gather(
+      [for (final artist in artists) artist.time],
+      room,
+      names: [for (final artist in artists) artist.name],
+    );
+    final shown = artists[_crowd.selected];
+    final size = ProfileCrowd.largest(room) * 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
           height: widget.height,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final room = constraints.biggest;
-              _crowd.gather([for (final artist in artists) artist.time], room);
-              final size = ProfileCrowd.largest(room) * 2;
-              return Flow(
-                clipBehavior: Clip.none,
-                delegate: _CrowdFlow(widget.motion, size),
-                children: [
-                  for (final (i, artist) in artists.indexed)
-                    _picture(context, i, artist, size),
-                ],
-              );
-            },
+          child: Flow.unwrapped(
+            clipBehavior: Clip.none,
+            delegate: _CrowdFlow(widget.motion, size),
+            children: [
+              for (final (i, artist) in artists.indexed)
+                _picture(context, i, artist, size),
+            ],
           ),
         ),
         const SizedBox(height: 14),
@@ -115,10 +120,11 @@ class _ProfileArtistsState extends State<ProfileArtists> {
             ),
             const SizedBox(width: 8),
             AppIconButton.filledTonal(
+              key: ValueKey(shown.name),
               tooltip: shown.name,
               icon: const AppIcon(Icons.arrow_forward),
               style: barControlStyle(scheme),
-              onPressed: () => _open(selected),
+              onPressed: () => _open(shown.name),
             ),
           ],
         ),
@@ -135,17 +141,19 @@ class _ProfileArtistsState extends State<ProfileArtists> {
     final scheme = Theme.of(context).colorScheme;
     final width = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
     return RepaintBoundary(
+      key: ValueKey(artist.name),
       child: Semantics(
         button: true,
         label: '${artist.name}, ${artist.note}',
-        onTap: () => _open(index),
+        onTap: () => _open(artist.name),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => _select(index),
           child: GestureDetector(
             excludeFromSemantics: true,
             onTap: () {
-              if (index == _crowd.selected) return _open(index);
+              if (!widget.motion.browsing) return;
+              if (index == _crowd.selected) return _open(artist.name);
               HapticFeedback.selectionClick();
               _select(index);
             },
@@ -188,7 +196,8 @@ class _ProfileArtistsState extends State<ProfileArtists> {
 
 /// A shape that sways as slowly as the water beside it.
 class _TurningShape extends CustomClipper<Path> {
-  _TurningShape(this.motion, this.shape, this.index) : super(reclip: motion);
+  _TurningShape(this.motion, this.shape, this.index)
+    : super(reclip: motion.framesFor(ProfilePart.artists));
 
   final ProfileMotion motion;
   final SoftShape shape;
@@ -210,10 +219,13 @@ class _TurningShape extends CustomClipper<Path> {
 /// Puts the artists where the crowd has them. A picture is as large as the
 /// largest artist at rest, and drawn at its own size.
 class _CrowdFlow extends FlowDelegate {
-  _CrowdFlow(this.motion, this.size) : super(repaint: motion);
+  _CrowdFlow(this.motion, this.size)
+    : _places = motion.crowd.places,
+      super(repaint: motion.framesFor(ProfilePart.artists));
 
   final ProfileMotion motion;
   final double size;
+  final List<Offset> _places;
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
@@ -225,7 +237,9 @@ class _CrowdFlow extends FlowDelegate {
     final since = motion.since(ProfilePart.artists);
     final middle = context.size.center(Offset.zero);
     for (var i = 0; i < context.childCount; i++) {
-      final up = springAt(since - i * .045, stiffness: 210, damping: .6);
+      final up = since >= 1.4
+          ? 1.0
+          : springAt(since - i * .045, stiffness: 210, damping: .6);
       final radius = crowd.radius(i) * up;
       if (radius < 1) continue;
       final at = middle + crowd.places[i];
@@ -241,5 +255,6 @@ class _CrowdFlow extends FlowDelegate {
   bool shouldRelayout(_CrowdFlow oldDelegate) => oldDelegate.size != size;
 
   @override
-  bool shouldRepaint(_CrowdFlow oldDelegate) => oldDelegate.motion != motion;
+  bool shouldRepaint(_CrowdFlow oldDelegate) =>
+      oldDelegate.motion != motion || oldDelegate._places != _places;
 }

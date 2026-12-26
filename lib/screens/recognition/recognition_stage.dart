@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/song_shape.dart';
@@ -7,6 +8,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/stage_glyphs.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 const double _turn = math.pi * 2;
 
@@ -167,30 +169,24 @@ class SongPiece {
   bool get _landed => _wait <= 0 && _way.isResting && _way.value == 1;
 
   late final Path _rest = softPath(SongShape.outline(side));
+  late final _radii = Float64List(SongShape.points);
 
   Path _outline(double clock) {
     if (_dance < .01) return _rest;
     // Its own beats run around the edge.
     const count = SongShape.sidePoints;
-    return softPath([
-      for (var i = 0; i < SongShape.points; i++)
-        () {
-          final at =
-              (clock * 1.15 + i / SongShape.points * 2.4) /
-              SongShape.round *
-              count;
-          final low = at.floor();
-          final beat = mix(
-            side[low % count],
-            side[(low + 1) % count],
-            at - low,
-          );
-          return SongShape.base +
-              (1 - SongShape.base) *
-                  side[i % count] *
-                  (1 + _dance * .42 * (beat - 1));
-        }(),
-    ]);
+    for (var i = 0; i < SongShape.points; i++) {
+      final at =
+          (clock * 1.15 + i / SongShape.points * 2.4) / SongShape.round * count;
+      final low = at.floor();
+      final beat = mix(side[low % count], side[(low + 1) % count], at - low);
+      _radii[i] =
+          SongShape.base +
+          (1 - SongShape.base) *
+              side[i % count] *
+              (1 + _dance * .42 * (beat - 1));
+    }
+    return softPath(_radii);
   }
 }
 
@@ -202,19 +198,13 @@ class _Curtain {
 
   /// The radius it leaves from.
   double start = 0;
-  List<double> outline = SoftShape.circle.radii;
+  SoftOutline outline = SoftShape.circle;
   double turn = 0;
 
   double _radius(Size size, double along) {
-    var farthest = 0.0;
-    for (final corner in [
-      Offset.zero,
-      Offset(size.width, 0),
-      Offset(0, size.height),
-      Offset(size.width, size.height),
-    ]) {
-      farthest = math.max(farthest, (corner - middle).distance);
-    }
+    final x = math.max(middle.dx.abs(), (size.width - middle.dx).abs());
+    final y = math.max(middle.dy.abs(), (size.height - middle.dy).abs());
+    final farthest = math.sqrt(x * x + y * y);
     final rest = opens ? 1.0 : (along * 3).clamp(0.0, 1.0);
     return start * rest +
         farthest / SongShape.base * along * along * (1.7 - .7 * along) +
@@ -228,8 +218,9 @@ class _Curtain {
     if (along >= 1) return true;
     final way = point - middle;
     final angle = math.atan2(way.dx, -way.dy) - _turned;
-    final index = (angle / _turn * outline.length).round() % outline.length;
-    return way.distance < _radius(size, along) * outline[index];
+    final radii = outline.radii;
+    final index = (angle / _turn * radii.length).round() % radii.length;
+    return way.distance < _radius(size, along) * radii[index];
   }
 
   void paint(Canvas canvas, Size size, Color page, Color first, Color second) {
@@ -238,7 +229,7 @@ class _Curtain {
       canvas.drawRect(Offset.zero & size, Paint()..color = page);
       return;
     }
-    final path = softPath(outline);
+    final path = outline.path;
     void band(Color color, double ahead) => canvas.drawPath(
       placePath(
         path,
@@ -268,6 +259,10 @@ class RecognitionStage {
     for (var i = 0; i < points; i++)
       .9 + .055 * math.cos(i / points * _turn * 9),
   ];
+  static final _cookiePath = softPath(_cookie);
+  static final _entrance = SoftRadii([
+    for (final value in _cookie) .6 + (value - .845) / .11 * .4,
+  ]);
 
   /// Seconds a page of colour takes to open and to close.
   static const _songOpens = 1.08;
@@ -277,6 +272,12 @@ class RecognitionStage {
 
   /// Reduced motion: every change is there at once.
   bool still = false;
+  MaterialMotionTier tier = MaterialMotionTier.flagship;
+  bool get _smooth => !still && tier.atLeast(MaterialMotionTier.mid);
+  bool get _decorates => !still && tier.atLeast(MaterialMotionTier.high);
+  bool get _turnsShape =>
+      (_seat != null || !_dr.isResting) &&
+      (_decorates || _look == RecognitionLook.searching && _smooth);
   double clock = 0;
   Size size = Size.zero;
 
@@ -305,9 +306,6 @@ class RecognitionStage {
 
   /// The box this is drawn in, which a window may not start with.
   RenderBox? Function()? box;
-
-  Offset toScreen(Offset global) =>
-      box?.call()?.globalToLocal(global) ?? global;
 
   // ---- the shape
 
@@ -344,12 +342,19 @@ class RecognitionStage {
   IconData? _glyph;
   IconData? _glyphBefore;
 
-  final _side = List<double>.filled(_sidePoints, 0);
-  final _speed = List<double>.filled(_sidePoints, 0);
-  final _late = List<double>.filled(_sidePoints, 0);
-  final _lateSpeed = List<double>.filled(_sidePoints, 0);
-  List<double> _aim = List.filled(_sidePoints, 0);
+  final _side = Float64List(_sidePoints);
+  final _speed = Float64List(_sidePoints);
+  final _late = Float64List(_sidePoints);
+  final _lateSpeed = Float64List(_sidePoints);
+  static final _empty = Float64List(_sidePoints);
+  List<double> _aim = _empty;
   Object? _heard;
+
+  void _setPetals(List<double> side) {
+    if (identical(_aim, side)) return;
+    _aim = side;
+    _petalsMove = true;
+  }
 
   RecognitionLook get look => _look;
 
@@ -369,7 +374,8 @@ class RecognitionStage {
   /// The song has taken over from the shape.
   void vanish() {
     if (_at case final at?) _at = (middle: at.middle, radius: 0);
-    _seat = _seated = null;
+    _seat = null;
+    _seated = this;
     for (final spring in [_dx, _dy, _dr]) {
       spring.jump(0);
     }
@@ -377,6 +383,12 @@ class RecognitionStage {
 
   RecognitionPlace? _place() {
     final last = _at;
+    if (_seat == null &&
+        _seated == this &&
+        _dr.isResting &&
+        (last == null || last.radius == 0)) {
+      return last;
+    }
     final seat = _seat == null
         ? (last == null ? null : (middle: last.middle, radius: 0.0))
         : placeOf(_seat!);
@@ -422,7 +434,7 @@ class RecognitionStage {
     };
     _spunFor = 0;
     if (look != RecognitionLook.listening) _level.target = 0;
-    if (look == RecognitionLook.missed) _aim = List.filled(_sidePoints, 0);
+    if (look == RecognitionLook.missed) _setPetals(_empty);
     if (_glyph == glyph) return;
     _glyphBefore = _glyph;
     _glyph = glyph;
@@ -434,26 +446,33 @@ class RecognitionStage {
   /// Starts a new drawing.
   void clearDrawing() {
     _heard = null;
-    _aim = List.filled(_sidePoints, 0);
+    _setPetals(_empty);
   }
 
-  /// What the microphone hears. Music far away draws small petals.
-  void hear(double level, SongShape? shape, {required bool faint}) {
-    _level.target = still ? 0 : level;
+  /// Whether the microphone changed the drawing or its size. Music far
+  /// away draws small petals.
+  bool hear(double level, SongShape? shape, {required bool faint}) {
+    final value = still ? 0.0 : level;
+    final resized = _level.target != value;
+    _level.target = value;
     final heard = (shape, faint);
-    if (heard == _heard) return;
+    if (heard == _heard) return resized;
     _heard = heard;
-    _aim = [
-      for (final value in shape?.side ?? List.filled(_sidePoints, 0.0))
-        value * (faint ? .3 : 1),
-    ];
+    final side = shape?.side;
+    if (side == null) {
+      if (identical(_aim, _empty)) return resized;
+      _setPetals(_empty);
+    } else {
+      _setPetals(faint ? [for (final point in side) point * .3] : side);
+    }
+    return true;
   }
 
   void press() => _press.velocity -= still ? 0 : 4;
 
   /// The drawing closes into the shape of the song that was found.
   void fold(SongShape shape) {
-    _aim = shape.side;
+    _setPetals(shape.side);
     _look = RecognitionLook.searching;
     _level.target = 0;
     // It turns until the cover is here.
@@ -526,12 +545,13 @@ class RecognitionStage {
 
   /// The page itself, opened by its route.
   final page = _Curtain()
-    ..outline = [for (final value in _cookie) .6 + (value - .845) / .11 * .4]
+    ..outline = _entrance
     ..along = 1
     ..opens = true;
   final _songPage = _Curtain();
   SongColors? _songColors;
   SongColors? _colorsBefore;
+  bool _colourChanged = false;
   final _tint = StageSpring(1, stiffness: 90, damping: 1);
 
   set pageOrigin(Offset origin) => page.middle = origin;
@@ -543,6 +563,8 @@ class RecognitionStage {
   }
 
   void colourSong(SongColors colors) {
+    if (identical(_songColors, colors)) return;
+    _colourChanged = true;
     if (_songPage.opens && _songColors != null) {
       _colorsBefore = songColors;
       _tint
@@ -561,7 +583,7 @@ class RecognitionStage {
       ..opens = true
       ..middle = piece._at.middle
       ..start = piece._at.radius * .8
-      ..outline = SongShape.outline(piece.side)
+      ..outline = SoftRadii(SongShape.outline(piece.side))
       ..turn = piece.turn;
   }
 
@@ -570,6 +592,7 @@ class RecognitionStage {
   /// The page leaves in the colours it has.
   void leaveWithSong() {
     if (_songPage.along < .5) return;
+    _colourChanged = true;
     _leavingColor = songColors?.page;
     _songPage
       ..opens = false
@@ -584,62 +607,72 @@ class RecognitionStage {
 
   // ---- time
 
-  /// Whether the next moment looks different.
-  bool get isMoving =>
-      _look == RecognitionLook.listening ||
-      _look == RecognitionLook.searching ||
+  bool get _colourMoves =>
+      _songPage.along != (_songPage.opens ? 1 : 0) || !_tint.isResting;
+
+  /// Input, flights and changes of colour follow the display. Once those
+  /// settle, only a turn or a playing cover may need another frame.
+  bool get changing =>
       _events.isNotEmpty ||
       _seated != (_seat ?? this) ||
       flights.isNotEmpty ||
-      _songPage.along != (_songPage.opens ? 1 : 0) ||
-      !_tint.isResting ||
+      _colourMoves ||
       _springs.any((spring) => !spring.isResting) ||
-      _spin.value != 0 ||
       _petalsMove ||
       switch (song) {
         final song? =>
           !song._landed ||
               !song._full.isResting ||
-              songPlays ||
-              song._dance > 0 ||
-              _spunFor < _spins,
+              !songPlays && song._dance > 0,
         null => false,
       };
+
+  bool get isMoving =>
+      _turnsShape && _spin.value != 0 ||
+      song != null && _decorates && (songPlays || _spunFor < _spins) ||
+      changing;
 
   bool _petalsMove = false;
 
   /// Nothing turns forever by itself.
   static const _spins = 12.0;
 
-  void step(double seconds) {
+  /// Returns whether the colours behind the shapes need another frame.
+  bool step(double seconds) {
     clock += seconds;
-    final due = [
-      for (final event in _events)
-        if (event.$1 <= clock) event,
-    ];
-    _events.removeWhere(due.contains);
-    for (final (_, event) in due) {
-      event();
+    if (_events.isNotEmpty) {
+      final due = [
+        for (final event in _events)
+          if (still || event.$1 <= clock) event,
+      ];
+      _events.removeWhere(due.contains);
+      for (final (_, event) in due) {
+        event();
+      }
     }
+    final changed = _colourChanged || _colourMoves;
+    _colourChanged = false;
     final spring = still ? double.infinity : seconds;
-    _spunFor = still ? _spins : _spunFor + seconds;
+    _spunFor = _decorates ? _spunFor + seconds : _spins;
     if (_spunFor >= _spins && _look != RecognitionLook.searching) {
       _spin.target = 0;
       if (_spin.value.abs() < .004) _spin.jump(0);
     }
+    if (!_turnsShape) _spin.jump(_spin.target);
+    if (!_smooth) _level.jump(still ? 0 : _level.target);
     for (final value in _springs) {
       value.step(spring);
     }
     _tint.step(spring);
-    if (!still) _angle += _spin.value * seconds;
+    if (_turnsShape) _angle += _spin.value * seconds;
     if (_drawn.target == 1 && _look != RecognitionLook.searching) {
       // Upright again; the nine waves look the same every ninth of a turn.
       const same = _turn / 9;
       _angle -= (_angle / same).round() * same;
-      _angle *= math.max(0, 1 - seconds * 6);
+      _angle *= still ? 0 : math.max(0, 1 - seconds * 6);
       if (_angle.abs() < .001) _angle = 0;
     }
-    _stepPetals(spring);
+    if (_petalsMove) _stepPetals(_smooth ? seconds : double.infinity);
     _songPage.along = still
         ? (_songPage.opens ? 1 : 0)
         : (_songPage.along +
@@ -648,10 +681,12 @@ class RecognitionStage {
                       : -seconds / _songCloses))
               .clamp(0.0, 1.0);
     if (song case final song?) _stepSong(song, seconds, spring, turns: true);
-    for (final piece in [...flights]) {
+    for (var i = flights.length - 1; i >= 0; i--) {
+      final piece = flights[i];
       _stepSong(piece, seconds, spring, turns: false);
       if (piece._landed) _land(piece);
     }
+    return changed;
   }
 
   void _stepSong(
@@ -666,13 +701,17 @@ class RecognitionStage {
       piece._way.step(spring);
     }
     piece._full.step(spring);
-    final dances = turns && songPlays && !still;
-    piece._dance = mix(piece._dance, dances ? 1 : 0, math.min(1, seconds * 5));
+    final dances = turns && songPlays && _decorates;
+    piece._dance = _decorates
+        ? mix(piece._dance, dances ? 1 : 0, math.min(1, seconds * 5))
+        : 0;
     if (!dances && piece._dance < .005) piece._dance = 0;
     if (still) {
       piece.turn = 0;
     } else if (turns) {
-      if (songPlays || _spunFor < _spins) piece.turn += seconds * .13;
+      if (_decorates && (songPlays || _spunFor < _spins)) {
+        piece.turn += seconds * .13;
+      }
     } else {
       final upright = (piece.turn / _turn).round() * _turn;
       piece.turn += (upright - piece.turn) * math.min(1, seconds * 6);
@@ -680,6 +719,7 @@ class RecognitionStage {
   }
 
   void _stepPetals(double seconds) {
+    _outline = _echo = null;
     if (seconds.isInfinite) {
       for (var i = 0; i < _sidePoints; i++) {
         _side[i] = _late[i] = _aim[i];
@@ -710,6 +750,40 @@ class RecognitionStage {
   }
 
   // ---- drawing
+
+  // The two outlines can turn, grow and move without changing their radii.
+  // Only a beat, a change in level or the shape opening needs a new path.
+  final _radii = Float64List(points);
+  Path? _outline;
+  Path? _echo;
+  double _echoLevel = 0;
+
+  Path _shapePath(double drawn) {
+    if (drawn == 0) return _cookiePath;
+    if (drawn == 1 && _outline != null) return _outline!;
+    for (var i = 0; i < points; i++) {
+      _radii[i] = mix(
+        _cookie[i],
+        SongShape.base + (1 - SongShape.base) * _side[i % _sidePoints],
+        drawn,
+      );
+    }
+    final path = softPath(_radii);
+    if (drawn == 1) _outline = path;
+    return path;
+  }
+
+  Path _echoPath() {
+    if (_echo != null && _echoLevel == _level.value) return _echo!;
+    _echoLevel = _level.value;
+    for (var i = 0; i < points; i++) {
+      _radii[i] =
+          (SongShape.base + (1 - SongShape.base) * _late[i % _sidePoints]) *
+              1.16 +
+          .05 * _echoLevel;
+    }
+    return _echo = softPath(_radii);
+  }
 
   void paintBehind(Canvas canvas, Size size, ColorScheme scheme) {
     this.size = size;
@@ -785,30 +859,18 @@ class RecognitionStage {
     final drawn = _drawn.value;
     final on = _on.value.clamp(0.0, 1.0);
     final off = _off.value.clamp(0.0, 1.0);
-    void draw(List<double> radii, Color color) => canvas.drawPath(
-      placePath(softPath(radii), middle.dx, middle.dy, radius, _angle),
+    void draw(Path path, Color color) => canvas.drawPath(
+      placePath(path, middle.dx, middle.dy, radius, _angle),
       Paint()..color = color,
     );
     final behind = drawn.clamp(0.0, 1.0) * (1 - off) * on;
     if (behind > .02 && _late.any((value) => value > .01)) {
-      draw([
-        for (var i = 0; i < points; i++)
-          (SongShape.base + (1 - SongShape.base) * _late[i % _sidePoints]) *
-                  1.16 +
-              .05 * _level.value,
-      ], scheme.primaryContainer.withValues(alpha: behind));
+      draw(_echoPath(), scheme.primaryContainer.withValues(alpha: behind));
     }
     Color tone(Color rest, Color lit, Color out) =>
         Color.lerp(Color.lerp(rest, lit, on), out, off)!;
     draw(
-      [
-        for (var i = 0; i < points; i++)
-          mix(
-            _cookie[i],
-            SongShape.base + (1 - SongShape.base) * _side[i % _sidePoints],
-            drawn,
-          ),
-      ],
+      _shapePath(drawn),
       tone(
         scheme.primaryContainer,
         scheme.primary,

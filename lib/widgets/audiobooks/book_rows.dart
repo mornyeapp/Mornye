@@ -7,6 +7,7 @@ import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -93,8 +94,27 @@ class _BookChapterRowsState extends ConsumerState<BookChapterRows>
     });
   bool _open = false;
 
-  /// More rows than this come and go at once.
-  static const _slides = 30;
+  int _counted = 0;
+  Duration _time = Duration.zero;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_fold.isAnimating &&
+        (MediaQuery.disableAnimationsOf(context) ||
+            !TickerMode.valuesOf(context).enabled)) {
+      _fold.value = _open ? 1 : 0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(BookChapterRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.rows, widget.rows)) {
+      _counted = 0;
+      _time = Duration.zero;
+    }
+  }
 
   @override
   void dispose() {
@@ -102,16 +122,30 @@ class _BookChapterRowsState extends ConsumerState<BookChapterRows>
     super.dispose();
   }
 
-  void _toggle(int heard) {
-    final motion = AppMotion.spatial(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 260), Curves.easeOutCubic),
-    );
+  /// A fold lays out all of its chapters on each frame.
+  bool _slides(int heard) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      return false;
+    }
+    final limit = switch (MaterialMotionScope.of(context)) {
+      MaterialMotionTier.low => 4,
+      MaterialMotionTier.mid => 10,
+      MaterialMotionTier.high || MaterialMotionTier.flagship => 30,
+    };
+    return heard <= limit;
+  }
+
+  void _toggle(bool slides) {
     setState(() => _open = !_open);
-    if (heard > _slides || MediaQuery.disableAnimationsOf(context)) {
+    if (!slides) {
       _fold.value = _open ? 1 : 0;
       return;
     }
+    final motion = AppMotion.spatial(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
     final duration = motion.duration * .7;
     const curve = Curves.easeOutCubic;
     // Only [AnimationController.animateBack] ends as dismissed.
@@ -138,13 +172,14 @@ class _BookChapterRowsState extends ConsumerState<BookChapterRows>
     final finished = part == null && (progress?.finished ?? false);
     final heard = now ?? 0;
     final folds = heard >= 2;
-    final hides = folds && !_open && _fold.isDismissed;
+    final slides = folds && _slides(heard);
+    final hides = folds && !_open && (!slides || _fold.isDismissed);
     final count = !folds
         ? rows.length
         : hides
         ? rows.length - heard + 1
         : rows.length + 1;
-    return SpokenRows(
+    final chapters = SpokenRows(
       count: count,
       itemBuilder: (context, index) {
         final place = (first: index == 0, last: index == count - 1);
@@ -155,7 +190,7 @@ class _BookChapterRowsState extends ConsumerState<BookChapterRows>
             heard: heard,
             time: _timeOf(heard),
             open: _open,
-            onTap: () => _toggle(heard),
+            onTap: () => _toggle(slides),
           );
         }
         final at = !folds
@@ -188,11 +223,10 @@ class _BookChapterRowsState extends ConsumerState<BookChapterRows>
               widget.pointed.value = null;
             }
           },
-          pointed: widget.pointed,
           index: at,
           onTap: at == now ? widget.onResume : () => widget.onPlay(row),
         );
-        if (!folds || at >= heard) return chapter;
+        if (!slides || at >= heard) return chapter;
         return SizeTransition(
           sizeFactor: _fold,
           alignment: Alignment.topCenter,
@@ -200,14 +234,24 @@ class _BookChapterRowsState extends ConsumerState<BookChapterRows>
         );
       },
     );
+    if (isDesktopPlatform) return chapters;
+    return ValueListenableBuilder(
+      valueListenable: widget.pointed,
+      builder: (context, row, child) => _PointedChapter(row, child: child!),
+      child: chapters,
+    );
   }
 
-  Duration _timeOf(int rows) {
-    var time = Duration.zero;
-    for (final row in widget.rows.take(rows)) {
-      time += row.length ?? Duration.zero;
+  /// Keep the total through the last fold and add or subtract the chapters
+  /// crossed since. A long book can have hundreds of rows behind the fold.
+  Duration _timeOf(int count) {
+    while (_counted < count) {
+      _time += widget.rows[_counted++].length ?? Duration.zero;
     }
-    return time;
+    while (_counted > count) {
+      _time -= widget.rows[--_counted].length ?? Duration.zero;
+    }
+    return _time;
   }
 
   /// What is left of the chapter listening stopped in, and its share.
@@ -248,7 +292,7 @@ class _FoldRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final turn = AppMotion.spatialFast(
       context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
+      const AppMotionSpec(Duration.zero, Curves.linear),
     );
     final facts = [
       l10n.audiobookPlayed,
@@ -324,6 +368,27 @@ class _FoldRow extends StatelessWidget {
   }
 }
 
+/// When the finger crosses a boundary only two chapter backgrounds change.
+class _PointedChapter extends InheritedModel<int> {
+  const _PointedChapter(this.row, {required super.child});
+
+  final int? row;
+
+  static bool isAt(BuildContext context, int index) =>
+      InheritedModel.inheritFrom<_PointedChapter>(
+        context,
+        aspect: index,
+      )?.row ==
+      index;
+
+  @override
+  bool updateShouldNotify(_PointedChapter oldWidget) => row != oldWidget.row;
+
+  @override
+  bool updateShouldNotifyDependent(_PointedChapter oldWidget, Set<int> rows) =>
+      rows.contains(row) || rows.contains(oldWidget.row);
+}
+
 class _ChapterRow extends StatelessWidget {
   const _ChapterRow({
     super.key,
@@ -336,7 +401,6 @@ class _ChapterRow extends StatelessWidget {
     required this.playing,
     required this.left,
     required this.speed,
-    required this.pointed,
     required this.onPointed,
     required this.onTap,
   });
@@ -354,7 +418,6 @@ class _ChapterRow extends StatelessWidget {
   /// Set where listening stopped.
   final ({Duration time, double share})? left;
   final double speed;
-  final ValueNotifier<int?> pointed;
   final ValueChanged<bool> onPointed;
   final VoidCallback onTap;
 
@@ -380,17 +443,18 @@ class _ChapterRow extends StatelessWidget {
           isLive: () => context.mounted && current,
           trailing: 24,
         ),
-        builder: (context, _) => ValueListenableBuilder(
-          valueListenable: pointed,
-          builder: (context, pointed, child) => ColoredBox(
-            // The line's own pointer lights the row it is over.
-            color: Theme.of(context).colorScheme.primary.withValues(
-              alpha: pointed == index && !isDesktopPlatform ? .1 : 0,
+        builder: (context, _) {
+          final face = _face(context, title);
+          if (isDesktopPlatform) return face;
+          return Builder(
+            builder: (context) => ColoredBox(
+              color: Theme.of(context).colorScheme.primary.withValues(
+                alpha: _PointedChapter.isAt(context, index) ? .1 : 0,
+              ),
+              child: face,
             ),
-            child: child,
-          ),
-          child: _face(context, title),
-        ),
+          );
+        },
       ),
     );
   }

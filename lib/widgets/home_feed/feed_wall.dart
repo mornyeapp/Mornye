@@ -8,6 +8,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart'
     show mix, smooth;
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
@@ -253,6 +254,9 @@ class _Wall extends StatefulWidget {
   final _WallDelegate head;
   final double shrink;
 
+  double get along => shrink / (head.maxExtent - head.minExtent);
+  double get covered => smooth((along - 0.3) / 0.55);
+
   @override
   State<_Wall> createState() => _WallState();
 }
@@ -272,19 +276,26 @@ class _WallState extends State<_Wall> {
   final _scroll = HeroScroll();
 
   @override
+  void initState() {
+    super.initState();
+    _lay();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _entrance = MediaQuery.disableAnimationsOf(context)
-        ? null
-        : ModalRoute.of(context)?.animation;
-    _lay();
+    _entrance = MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+        ? ModalRoute.of(context)?.animation
+        : null;
     _syncTurn();
   }
 
   void _syncTurn() {
     final turns =
         widget.head.turning &&
-        !MediaQuery.disableAnimationsOf(context) &&
+        widget.covered < 1 &&
+        _turns.contains(true) &&
+        MaterialMotionScope.allows(context, MaterialMotionTier.high) &&
         TickerMode.valuesOf(context).enabled;
     turns ? _turn.start() : _turn.stop();
   }
@@ -300,13 +311,17 @@ class _WallState extends State<_Wall> {
   void didUpdateWidget(_Wall oldWidget) {
     super.didUpdateWidget(oldWidget);
     final (now, old) = (widget.head, oldWidget.head);
-    if (now.width != old.width ||
+    final changed =
+        now.width != old.width ||
         now.side != old.side ||
         now.maxExtent != old.maxExtent ||
-        !listEquals(now.pieces, old.pieces)) {
-      _lay();
+        !listEquals(now.pieces, old.pieces);
+    if (changed) _lay();
+    if (changed ||
+        now.turning != old.turning ||
+        (widget.covered < 1) != (oldWidget.covered < 1)) {
+      _syncTurn();
     }
-    if (now.turning != old.turning) _syncTurn();
   }
 
   void _lay() {
@@ -333,10 +348,10 @@ class _WallState extends State<_Wall> {
     final head = widget.head;
     final shrink = widget.shrink;
     final extent = head.maxExtent - shrink;
-    final along = shrink / (head.maxExtent - head.minExtent);
+    final along = widget.along;
     final top = head.minExtent - kToolbarHeight;
     final surface = head.surface;
-    final covered = smooth((along - 0.3) / 0.55);
+    final covered = widget.covered;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: statusIconsOver(surface),
       child: Stack(
@@ -355,7 +370,8 @@ class _WallState extends State<_Wall> {
                         top: 0,
                         // They end where the fade has covered them.
                         height: extent * 0.86,
-                        child: Flow(
+                        // The tiles already have their own paint boundaries.
+                        child: Flow.unwrapped(
                           delegate: _WallFlow(
                             perRow: _perRow,
                             rows: _rows,

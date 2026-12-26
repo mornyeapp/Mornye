@@ -9,12 +9,18 @@ import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_statistics/bar_stage.dart';
 import 'package:mornye/screens/listening_statistics/listening_bars.dart';
+import 'package:mornye/screens/listening_statistics/listening_touch_page.dart';
+import 'package:mornye/screens/listening_statistics/moving_stack.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/services/listening_chart.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/player_artwork.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/listening_year.dart';
+import 'support/painted_objects.dart';
 import 'support/sqlite_process_database.dart';
 import 'support/tooltip_finder.dart';
 
@@ -221,6 +227,11 @@ void main() {
       for (final day in bars.days) {
         expect(day.from.x, lessThan(day.to.x));
       }
+      bars.advance(2);
+      expect(bars.days, hasLength(7));
+      for (final day in bars.days) {
+        expect(day.at(bars.seconds), day.to);
+      }
     });
   });
 
@@ -233,6 +244,7 @@ void main() {
       Size size = const Size(412, 2400),
       bool recording = true,
       bool still = true,
+      MaterialMotionTier tier = MaterialMotionTier.flagship,
       double text = 1,
       int librarySongs = 0,
     }) async {
@@ -268,7 +280,7 @@ void main() {
                 disableAnimations: still,
                 textScaler: TextScaler.linear(text),
               ),
-              child: child!,
+              child: MaterialMotionScope(tier: tier, child: child!),
             ),
             home: const ListeningStatisticsScreen(),
           ),
@@ -296,6 +308,178 @@ void main() {
         chart.center.dy,
       );
     }
+
+    testWidgets('a sliding finger leaves both lists until their next update', (
+      tester,
+    ) async {
+      await pump(tester, record: week());
+      final finger = await tester.startGesture(bar(tester, 0, 7));
+      await finger.moveBy(const Offset(24, 0));
+      await tester.pump();
+      final built = await builtWidgets(() async {
+        for (var i = 1; i <= 5; i++) {
+          await finger.moveTo(bar(tester, i, 7));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      });
+      expect(built, isNot(contains(ListeningTouchPage)));
+      expect(built, isNot(contains(MovingStack)));
+      expect(find.text('Mostly Song 1 by Copper Fields'), findsOneWidget);
+      expect(find.textContaining('Top artists · '), findsNothing);
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Top artists · '), findsOneWidget);
+      await finger.moveTo(bar(tester, 6, 7));
+      await tester.pump();
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Top artists · Today'), findsNothing);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Top artists · Today'), findsOneWidget);
+    });
+
+    testWidgets('a cover can move along the bars without repainting its art', (
+      tester,
+    ) async {
+      final chart = listeningChartOf(week(), ListeningWindow.week(now));
+      final selected = ValueNotifier<int?>(0);
+      addTearDown(selected.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Center(
+            child: ValueListenableBuilder(
+              valueListenable: selected,
+              builder: (context, bar, _) => ListeningBars(
+                chart: chart,
+                today: now,
+                selected: bar,
+                onSelected: (value) => selected.value = value,
+                timeLabel: (time) => '$time',
+                barLabel: (bar) => '$bar',
+                coverShape: (bar) =>
+                    bar == 0 ? SoftShape.cookie9 : SoftShape.flower,
+              ),
+            ),
+          ),
+        ),
+      );
+      // During the entrance the axis fades in a narrow strip.
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      final bars = find
+          .descendant(
+            of: find.byType(ListeningBars),
+            matching: find.byType(CustomPaint),
+          )
+          .first;
+      final canvas = TestRecordingCanvas();
+      final size = tester.getSize(bars);
+      tester.widget<CustomPaint>(bars).painter!.paint(canvas, size);
+      final layer = canvas.invocations.singleWhere(
+        (call) => call.invocation.memberName == #saveLayer,
+      );
+      final strip = layer.invocation.positionalArguments.first as Rect;
+      expect(strip.height, lessThan(size.height / 3));
+      await tester.pumpAndSettle();
+      final cover = find.byType(PlayerArtwork);
+      final art = tester.renderObject(cover);
+      final from = tester.getCenter(cover).dx;
+      expect(from, closeTo(bar(tester, 0, 7).dx, .01));
+      selected.value = 6;
+      await tester.pump();
+      late List<Type> built;
+      final painted = await paintedObjects(() async {
+        built = await builtWidgets(() async {
+          for (var i = 0; i < 8; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        });
+      });
+      expect(tester.getCenter(cover).dx, greaterThan(from));
+      expect(built, isNot(contains(AnimatedBuilder)));
+      expect(painted, isNot(contains(art)));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(cover).dx, closeTo(bar(tester, 6, 7).dx, .01));
+    });
+
+    testWidgets('a time already at its next minute keeps its digits', (
+      tester,
+    ) async {
+      await pump(tester, record: week(), still: false);
+      await tester.tapAt(bar(tester, 4, 7));
+      await tester.pumpAndSettle();
+      await tester.tapAt(bar(tester, 5, 7));
+      // Let the bar summary and its playable songs reach the page first.
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      final figure = find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.textSpan != null &&
+            widget.style?.fontSize == 60,
+      );
+      final first = tester.widget<Text>(figure);
+      var changed = 0;
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (!identical(first, tester.widget<Text>(figure))) changed++;
+      }
+      expect(first.textSpan!.toPlainText(), '11 min');
+      expect(changed, 0);
+    });
+
+    testWidgets('a low tier keeps the final time and rows in place', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        record: week(),
+        tier: MaterialMotionTier.low,
+        still: false,
+      );
+      await tester.tapAt(bar(tester, 6, 7));
+      await tester.pump();
+      expect(find.text('10 min', findRichText: true), findsWidgets);
+      await tester.pumpAndSettle();
+      expect(find.text('Top artists · Today'), findsOneWidget);
+      expect(find.text('Copper Fields'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(MovingStack),
+          matching: find.byType(AnimatedPositionedDirectional),
+        ),
+        findsNothing,
+      );
+      expect(find.byType(MovingStack), findsNWidgets(2));
+    });
+
+    testWidgets('a waiting chart can settle early when motion is limited', (
+      tester,
+    ) async {
+      final tier = ValueNotifier(MaterialMotionTier.mid);
+      addTearDown(tier.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder(
+            valueListenable: tier,
+            child: ListeningGhostBars(today: now),
+            builder: (context, value, child) =>
+                MaterialMotionScope(tier: value, child: child!),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      tier.value = MaterialMotionTier.low;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
 
     testWidgets('follows a tapped bar and lets go on the second tap', (
       tester,

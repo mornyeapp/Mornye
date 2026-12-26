@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart'
     show AudioServiceRepeatMode, MediaItem;
@@ -14,6 +13,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/string_utils.dart' show formatClock;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -46,9 +46,9 @@ class UpNextHost extends StatefulWidget {
   State<UpNextHost> createState() => UpNextHostState();
 }
 
-class UpNextHostState extends State<UpNextHost>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
+class UpNextHostState extends State<UpNextHost> with TickerProviderStateMixin {
   late final stage = UpNextStage(this);
+  late final _back = _UpNextBackGesture(this);
 
   /// Opens the queue; false where a sheet or a panel has to.
   bool open() {
@@ -59,7 +59,7 @@ class UpNextHostState extends State<UpNextHost>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addObserver(_back);
   }
 
   @override
@@ -74,6 +74,7 @@ class UpNextHostState extends State<UpNextHost>
   void didUpdateWidget(UpNextHost oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.enabled && !widget.enabled) {
+      _back.interrupt();
       // Turning the phone puts the queue away; not while this one builds.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !widget.enabled) stage.reset();
@@ -83,41 +84,9 @@ class UpNextHostState extends State<UpNextHost>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    _back.detach();
     stage.dispose();
     super.dispose();
-  }
-
-  // Android's back gesture folds the queue back first.
-
-  bool _previewing = false;
-
-  @override
-  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
-    if (backEvent.isButtonEvent ||
-        !stage.opened.value ||
-        stage.pulling ||
-        ModalRoute.of(context)?.isCurrent != true) {
-      return false;
-    }
-    return _previewing = true;
-  }
-
-  @override
-  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
-    if (_previewing) stage.previewBack(backEvent.progress);
-  }
-
-  @override
-  void handleCommitBackGesture() => _endPreview(closes: true);
-
-  @override
-  void handleCancelBackGesture() => _endPreview(closes: false);
-
-  void _endPreview({required bool closes}) {
-    if (!_previewing) return;
-    _previewing = false;
-    stage.endPreview(closes: closes);
   }
 
   @override
@@ -141,9 +110,12 @@ class UpNextHostState extends State<UpNextHost>
                 child: ValueListenableBuilder(
                   valueListenable: stage.covers,
                   child: player,
-                  // Laid out all the time: its parts say where to fold to.
-                  builder: (context, covered, player) =>
-                      Offstage(offstage: covered, child: player),
+                  // The landing still needs its layout, but a covered
+                  // player has no visible wave, artwork or word sweep.
+                  builder: (context, covered, player) => Offstage(
+                    offstage: covered,
+                    child: TickerMode(enabled: !covered, child: player!),
+                  ),
                 ),
               ),
             ),
@@ -163,6 +135,61 @@ class UpNextHostState extends State<UpNextHost>
       ),
     ),
   );
+}
+
+/// Android's back gesture folds the queue back first. Once accepted, keep
+/// the gesture even if the phone turns or the player goes away. Removing
+/// the observer mid-gesture sends a late commit to the next page instead.
+class _UpNextBackGesture with WidgetsBindingObserver {
+  _UpNextBackGesture(this._host);
+
+  UpNextHostState? _host;
+  UpNextStage? _preview;
+  bool _claimed = false;
+
+  void interrupt() => _preview = null;
+
+  void detach() {
+    interrupt();
+    _host = null;
+    if (!_claimed) _remove();
+  }
+
+  void _remove() => WidgetsBinding.instance.removeObserver(this);
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    final host = _host;
+    if (host == null) {
+      _remove();
+      return false;
+    }
+    _claimed =
+        !backEvent.isButtonEvent &&
+        host.widget.enabled &&
+        host.stage.opened.value &&
+        !host.stage.pulling &&
+        ModalRoute.of(host.context)?.isCurrent == true;
+    _preview = _claimed ? host.stage : null;
+    return _claimed;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) =>
+      _preview?.previewBack(backEvent.progress);
+
+  @override
+  void handleCommitBackGesture() => _endPreview(closes: true);
+
+  @override
+  void handleCancelBackGesture() => _endPreview(closes: false);
+
+  void _endPreview({required bool closes}) {
+    if (_host == null) scheduleMicrotask(_remove);
+    _claimed = false;
+    _preview?.endPreview(closes: closes);
+    _preview = null;
+  }
 }
 
 /// The page into which the player folds: the playing song's card, the songs
@@ -187,13 +214,19 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   final _list = GlobalKey();
   final _messages = GlobalKey();
   final _phase = DecorativePhase(const Duration(seconds: 10));
+  final _timerPhase = ValueNotifier<double>(0);
   final _haptic = SwipeProgressHaptic();
   late final _moved = Listenable.merge([widget.stage, _scene, _scroll]);
+  // The playing card is above the list. A decorative tick need not paint
+  // the waiting songs again or move the controls that take touches.
+  late final _flowing = Listenable.merge([_moved, _phase, _scene.position]);
+  late final _behind = Listenable.merge([_moved, _timerPhase]);
   late final Timer _minute;
   Timer? _refused;
 
   double _lastPhase = 0;
-  Object? _shown;
+  bool _canFlow = false;
+  ({Object rows, Object controls})? _shown;
   bool _building = false;
 
   /// A finger that came down on the card folds it, however far the list is
@@ -227,7 +260,9 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       ..findPart = _partOf
       ..onMoved = _move
       ..arranged.addListener(_rearranged);
-    _scroll.addListener(_scene.settleList);
+    _scroll
+      ..addListener(_scene.settleList)
+      ..addListener(_syncFlow);
     _phase.addListener(_flow);
     // The times stay right while nothing plays.
     _minute = Timer.periodic(
@@ -252,6 +287,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     _minute.cancel();
     _refused?.cancel();
     _phase.dispose();
+    _timerPhase.dispose();
     _lift.dispose();
     _grip.dispose();
     _swipe.dispose();
@@ -280,9 +316,20 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     }
   }
 
+  void _syncFlow() {
+    // The playing card and timer both leave the screen when the listener
+    // scrolls far enough back through the played songs.
+    if (_canFlow && _scene.cardY < _scene.metrics.size.height) {
+      _phase.start();
+    } else {
+      _phase.stop();
+    }
+  }
+
   void _flow() {
     final value = _phase.value;
     _scene.flowOn((value - _lastPhase) % 1 * 10);
+    if (_scene.turnsTimer) _timerPhase.value = value;
     _lastPhase = value;
   }
 
@@ -336,11 +383,29 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     _haptic.update(song.swipe / UpNextScene.swipeAt);
   }
 
+  // A queue update can arrive before the swipe starts or between the last
+  // frame and the release. The old index must still hold the same entry.
+  bool _movable(UpNextSong song) {
+    final queue = ref.read(playQueueProvider).value;
+    final current = ref.read(currentQueueIndexProvider);
+    return queue != null &&
+        current >= 0 &&
+        current == _scene.current &&
+        song.index > current &&
+        song.index < queue.length &&
+        identical(queue[song.index], song.item) &&
+        !ref.read(settingsProvider).queueLocked &&
+        (ref.read(queueEditableProvider).value ?? true);
+  }
+
   void _endSwipe(DragEndDetails details) {
     final song = _swiped;
+    if (song == null || !_movable(song)) {
+      _cancelSwipe();
+      return;
+    }
     _swiped = null;
     _haptic.reset();
-    if (song == null) return;
     switch (_scene.endSwipe(song, _outward(details.primaryVelocity ?? 0))) {
       case -1:
         _remove(song);
@@ -352,7 +417,8 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   void _cancelSwipe() {
     final song = _swiped;
     _swiped = null;
-    if (song != null) _scene.endSwipe(song, 0);
+    _haptic.reset();
+    if (song != null) _scene.endSwipe(song, 0, commit: false);
   }
 
   // --- what they ask for
@@ -400,12 +466,16 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
 
   void _seek(double fraction) {
     final length = _scene.playing?.item.duration;
-    if (length != null) {
-      ref
-          .read(musicPlayerControllerProvider)
-          .seek(length * fraction.clamp(0.0, 1.0));
-    }
+    if (length != null) _seekTo(length * fraction.clamp(0.0, 1.0));
     _scene.seeking = null;
+  }
+
+  void _seekTo(Duration target) {
+    final current = ref.read(currentQueueIndexProvider);
+    if (current >= 0 && current != _scene.current) return;
+    final item = ref.read(currentMediaItemProvider).value;
+    if (item == null || item.id != _scene.playing?.item.id) return;
+    ref.read(musicPlayerControllerProvider).seek(target);
   }
 
   // --- what plays
@@ -451,21 +521,30 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     );
     final resized = _scene.dress(context, metrics);
     final key = (
-      queue,
-      current,
-      (songs, playing, loading, locked || !editable),
-      (autoplay, repeat, speed, sleepAt, sleepAfterSong, clock24),
-      Localizations.localeOf(context),
+      rows: (
+        queue,
+        current,
+        songs,
+        (autoplay, repeat, speed, sleepAt, sleepAfterSong, clock24),
+        Localizations.localeOf(context),
+      ),
+      controls: (playing, loading, locked || !editable),
     );
+    if (key != _shown) {
+      if (_pressed case final song? when !_movable(song)) _pressed = null;
+      if (_swiped case final song? when !_movable(song)) _cancelSwipe();
+    }
     if (key == _shown || current < 0) {
       if (resized) _scene.rearrange();
       return;
     }
     final first = _shown == null;
+    final sameRows = songs && key.rows == _shown?.rows;
     _shown = key;
     if (first) _scene.moveTo(ref.read(playbackPositionProvider));
     _scene.show(
       snap: first || resized,
+      sameRows: sameRows,
       UpNextView(
         queue: queue,
         current: current,
@@ -525,16 +604,19 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     _building = true;
     _show();
     _building = false;
-    if (_scene.songs.isEmpty) return const SizedBox.shrink();
-    final view = _scene.view;
-    if (view.playing &&
-        !view.loading &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled) {
-      _phase.start();
-    } else {
+    if (_scene.songs.isEmpty) {
+      _canFlow = false;
       _phase.stop();
+      return const SizedBox.shrink();
     }
+    final view = _scene.view;
+    _canFlow =
+        view.playing &&
+        !view.loading &&
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+        _scene.hasFlow &&
+        TickerMode.valuesOf(context).enabled;
+    _syncFlow();
     final scheme = Theme.of(context).colorScheme;
     return IgnorePointer(
       ignoring: !widget.opened,
@@ -559,14 +641,14 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                     children: [
                       RepaintBoundary(
                         child: CustomPaint(
-                          painter: _ScenePainter(_scene.paintBack, _moved),
+                          painter: _ScenePainter(_scene.paintBack, _behind),
                         ),
                       ),
                       _songs(context),
                       IgnorePointer(
                         child: RepaintBoundary(
                           child: CustomPaint(
-                            painter: _ScenePainter(_scene.paintFront, _moved),
+                            painter: _ScenePainter(_scene.paintFront, _flowing),
                           ),
                         ),
                       ),
@@ -612,7 +694,6 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
 
   Widget _songs(BuildContext context) {
     final m = _scene.metrics;
-    final slots = _scene.slots;
     final view = _scene.view;
     final played = _scene.holdsPlayed ? _scene.current : 0;
     return ScrollConfiguration(
@@ -654,28 +735,16 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
                 ),
               ),
             ),
-            SliverVariedExtentList.builder(
-              itemCount: slots.length,
-              itemExtentBuilder: (index, _) =>
-                  index < slots.length ? slots[index].extent : null,
-              findChildIndexCallback: (key) {
-                final index = slots.indexWhere((slot) => _keyOf(slot) == key);
-                return index < 0 ? null : index;
-              },
-              itemBuilder: (context, index) {
-                final slot = slots[index];
-                return KeyedSubtree(
-                  key: _keyOf(slot),
-                  child: switch (slot.kind) {
-                    UpNextSlotKind.song => _row(slot.song!, corner: 28),
-                    UpNextSlotKind.timer => Semantics(
-                      label: _scene.stopsText,
-                      child: const SizedBox.expand(),
-                    ),
-                    UpNextSlotKind.empty => _empty(context),
-                    UpNextSlotKind.autoplay => _autoplay(context, slot),
-                  },
-                );
+            UpNextRows(
+              scene: _scene,
+              builder: (context, slot) => switch (slot.kind) {
+                UpNextSlotKind.song => _row(slot.song!, corner: 28),
+                UpNextSlotKind.timer => Semantics(
+                  label: _scene.stopsText,
+                  child: const SizedBox.expand(),
+                ),
+                UpNextSlotKind.empty => _empty(context),
+                UpNextSlotKind.autoplay => _autoplay(context, slot),
               },
             ),
             SliverToBoxAdapter(
@@ -688,10 +757,6 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       ),
     );
   }
-
-  static Key _keyOf(UpNextSlot slot) => slot.song == null
-      ? ValueKey(slot.kind)
-      : ValueKey(('up-next-song', slot.song!.id));
 
   /// What a painted row answers to.
   Widget _row(UpNextSong song, {required double corner}) {
@@ -739,6 +804,10 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
               if (!moves) return;
               _lift.addPointer(event);
               _swipe.addPointer(event);
+            },
+            // An accepted drag can report an end even on a pointer cancel.
+            onPointerCancel: (_) {
+              if (identical(_swiped, song)) _cancelSwipe();
             },
             child: Stack(
               fit: StackFit.expand,
@@ -819,7 +888,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     final waits =
         view.autoplay &&
         (view.end == UpNextEnd.repeats || view.end == UpNextEnd.repeatsSong);
-    final follow = _scene.waiting.any((song) => song.suggested);
+    final follow = _scene.hasSuggestions;
     final notifier = ref.read(settingsProvider.notifier);
     final text = Theme.of(context).textTheme;
     return Flow(
@@ -976,12 +1045,9 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     final controller = ref.read(musicPlayerControllerProvider);
     final playing = _scene.playing;
     final length = playing?.item.duration ?? Duration.zero;
-    final position = ref.read(playbackPositionProvider);
     final m = _scene.metrics;
     final bar = context.tokens.minTouchTarget;
-    final waiting = view.fixed
-        ? const <UpNextSong>[]
-        : _scene.waiting.toList(growable: false);
+    final upcoming = _scene.upcoming;
     // Each child, its size and where it is drawn now.
     final parts = <(Widget, Size, Rect Function(), double Function())>[
       if (playing != null)
@@ -1012,26 +1078,30 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
         ),
       if (length > Duration.zero)
         (
-          Semantics(
-            slider: true,
-            label: l10n.playbackSeekBar,
-            value: formatClock(position.inSeconds),
-            increasedValue: formatClock(
-              math.min(position.inSeconds + 5, length.inSeconds),
-            ),
-            decreasedValue: formatClock(math.max(position.inSeconds - 5, 0)),
-            onIncrease: () =>
-                controller.seek(position + const Duration(seconds: 5)),
-            onDecrease: () => controller.seek(
-              position > const Duration(seconds: 5)
-                  ? position - const Duration(seconds: 5)
-                  : Duration.zero,
-            ),
-            child: _Seek(
-              onSeek: (value) => _scene.seeking = value,
-              onDone: _seek,
-              onCancel: () => _scene.seeking = null,
-            ),
+          ValueListenableBuilder(
+            valueListenable: _scene.position,
+            builder: (context, position, child) {
+              Duration bounded(Duration at) {
+                if (at.isNegative) return Duration.zero;
+                return at > length ? length : at;
+              }
+
+              const step = Duration(seconds: 5);
+              final now = bounded(position);
+              final next = bounded(now + step);
+              final previous = bounded(now - step);
+              return Semantics(
+                slider: true,
+                label: l10n.playbackSeekBar,
+                value: formatClock(now.inSeconds),
+                increasedValue: formatClock(next.inSeconds),
+                decreasedValue: formatClock(previous.inSeconds),
+                onIncrease: () => _seekTo(next),
+                onDecrease: () => _seekTo(previous),
+                child: child,
+              );
+            },
+            child: _Seek(key: ObjectKey(playing), scene: _scene, onDone: _seek),
           ),
           Size(_scene.waveRect.width, 28),
           () => _scene.waveRect,
@@ -1081,7 +1151,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       ),
       (
         QueueMenuButton(
-          upcoming: [for (final song in waiting) song.item],
+          upcoming: upcoming,
           color: colors.text,
           items: queuePhoneMenuItems(
             context,
@@ -1089,7 +1159,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
             songs: view.songs,
             locked: ref.watch(settingsProvider.select((s) => s.queueLocked)),
             hasQueue: view.queue.isNotEmpty,
-            upcoming: [for (final song in waiting) song.item],
+            upcoming: upcoming,
           ),
         ),
         Size.square(bar),
@@ -1151,53 +1221,129 @@ class _LiftDrag extends Drag {
   _LiftDrag({required this.onMove, required this.onDone});
 
   final void Function(Offset position) onMove;
-  final VoidCallback onDone;
+  final void Function({required bool commit}) onDone;
 
   @override
   void update(DragUpdateDetails details) => onMove(details.globalPosition);
 
   @override
-  void end(DragEndDetails details) => onDone();
+  void end(DragEndDetails details) => onDone(commit: true);
 
   @override
-  void cancel() => onDone();
+  void cancel() => onDone(commit: false);
 }
 
 /// Taps and drags on the card's timeline.
 class _Seek extends StatelessWidget {
-  const _Seek({
-    required this.onSeek,
-    required this.onDone,
-    required this.onCancel,
-  });
+  const _Seek({super.key, required this.scene, required this.onDone});
 
-  final ValueChanged<double> onSeek;
+  final UpNextScene scene;
   final ValueChanged<double> onDone;
-  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      var at = 0.0;
       double read(Offset position) {
         final x = (position.dx / box.maxWidth).clamp(0.0, 1.0);
         return Directionality.of(context) == TextDirection.rtl ? 1 - x : x;
       }
 
-      return GestureDetector(
-        key: const ValueKey('up-next-seek'),
-        excludeFromSemantics: true,
+      return Listener(
         behavior: HitTestBehavior.translucent,
-        onTapUp: (details) => onDone(read(details.localPosition)),
-        onHorizontalDragStart: (details) =>
-            onSeek(at = read(details.localPosition)),
-        onHorizontalDragUpdate: (details) =>
-            onSeek(at = read(details.localPosition)),
-        onHorizontalDragEnd: (_) => onDone(at),
-        onHorizontalDragCancel: onCancel,
+        onPointerCancel: (_) => scene.seeking = null,
+        child: GestureDetector(
+          key: const ValueKey('up-next-seek'),
+          excludeFromSemantics: true,
+          behavior: HitTestBehavior.translucent,
+          onTapUp: (details) => onDone(read(details.localPosition)),
+          onHorizontalDragStart: (details) =>
+              scene.seeking = read(details.localPosition),
+          onHorizontalDragUpdate: (details) =>
+              scene.seeking = read(details.localPosition),
+          onHorizontalDragEnd: (_) {
+            if (scene.seeking case final value?) onDone(value);
+          },
+          onHorizontalDragCancel: () => scene.seeking = null,
+        ),
       );
     },
   );
+}
+
+/// The touch targets and accessible contents of the waiting rows.
+class UpNextRows extends StatelessWidget {
+  const UpNextRows({super.key, required this.scene, required this.builder});
+
+  final UpNextScene scene;
+  final Widget Function(BuildContext context, UpNextSlot slot) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final slots = scene.slots;
+    return SliverGrid.builder(
+      gridDelegate: _RowDelegate(slots),
+      itemCount: slots.length,
+      findChildIndexCallback: (key) =>
+          key is ObjectKey ? scene.slotOf(key.value) : null,
+      itemBuilder: (context, index) {
+        final slot = slots[index];
+        return KeyedSubtree(
+          key: ObjectKey(slot.song ?? slot.kind),
+          child: builder(context, slot),
+        );
+      },
+    );
+  }
+}
+
+/// One column, with the exact offsets the painter has already worked out.
+/// A varied-extent list would sum all preceding heights for each child.
+class _RowDelegate extends SliverGridDelegate {
+  const _RowDelegate(this.slots);
+
+  final List<UpNextSlot> slots;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) =>
+      _RowLayout(slots, constraints.crossAxisExtent);
+
+  @override
+  bool shouldRelayout(_RowDelegate oldDelegate) =>
+      !identical(slots, oldDelegate.slots);
+}
+
+class _RowLayout extends SliverGridLayout {
+  const _RowLayout(this.slots, this.width);
+
+  final List<UpNextSlot> slots;
+  final double width;
+
+  @override
+  int getMinChildIndexForScrollOffset(double scrollOffset) =>
+      UpNextScene.slotAt(slots, scrollOffset);
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset) =>
+      UpNextScene.slotAt(slots, scrollOffset);
+
+  @override
+  double computeMaxScrollOffset(int childCount) {
+    if (childCount == 0) return 0;
+    final last = slots[childCount - 1];
+    return last.top + last.extent;
+  }
+
+  @override
+  SliverGridGeometry getGeometryForChildIndex(int index) {
+    // An unbounded viewport can ask for one past the end.
+    final slot = index < slots.length ? slots[index] : null;
+    return SliverGridGeometry(
+      scrollOffset: slot?.top ?? computeMaxScrollOffset(slots.length),
+      mainAxisExtent: slot?.extent ?? 0,
+      crossAxisOffset: 0,
+      crossAxisExtent: width,
+    );
+  }
 }
 
 class _ScenePainter extends CustomPainter {

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/link_pairing/link_pairing_flow.dart';
 import 'package:mornye/screens/link_pairing/link_pairing_session.dart';
+import 'package:mornye/screens/link_pairing/link_pairing_step.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
 import 'package:mornye/services/code_scanner.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
@@ -16,6 +17,7 @@ import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_client_fakes.dart';
@@ -70,6 +72,7 @@ void main() {
     Size size = const Size(412, 915),
     double textScale = 1,
     bool still = false,
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
     Locale locale = const Locale('en'),
   }) async {
     tester.view.physicalSize = size;
@@ -92,7 +95,7 @@ void main() {
               disableAnimations: still,
               textScaler: TextScaler.linear(textScale),
             ),
-            child: child!,
+            child: MaterialMotionScope(tier: tier, child: child!),
           ),
           home: Builder(
             builder: (context) => Scaffold(
@@ -488,6 +491,87 @@ void main() {
     await tap(tester, _device);
     await tap(tester, _agree);
     expect(_says(_l10n.linkPairedWithoutLibrary('Desktop b')), findsOneWidget);
+  });
+
+  testWidgets('a still search can time out, sleep and find a new device', (
+    tester,
+  ) async {
+    await open(tester, still: true);
+    await pumpFrames(tester, 190);
+    expect(_says(_l10n.linkNoneFoundTitle), findsOneWidget);
+    final flow = tester.state(find.byType(LinkPairingFlow)) as LinkPairingHost;
+    var updates = 0;
+    flow.stage.addListener(() => updates++);
+    await pumpFrames(tester);
+    expect(updates, 0);
+    await showComputer(tester);
+    expect(find.byKey(_device).hitTestable(), findsOneWidget);
+    await tap(tester, _device, 4);
+    expect(_says(_l10n.linkPairCompareTitle), findsOneWidget);
+    await pumpFrames(tester, 60);
+    updates = 0;
+    await pumpFrames(tester);
+    expect(updates, 0);
+    await tap(tester, _agree, 4);
+    expect(_says(_l10n.linkPairConnectedTitle), findsOneWidget);
+  });
+
+  for (final still in [true, false]) {
+    testWidgets(
+      'Back from the code restores discovery and idle pacing (still $still)',
+      (tester) async {
+        final hold = harness.pairing.requestHold = Completer<void>();
+        addTearDown(hold.complete);
+        await open(tester, tier: MaterialMotionTier.low, still: still);
+        await showComputer(tester);
+        await tap(tester, _device);
+        expect(find.byKey(_agree), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await pumpFrames(tester, 80);
+        final flow =
+            tester.state(find.byType(LinkPairingFlow)) as LinkPairingHost;
+        var updates = 0;
+        flow.stage.addListener(() => updates++);
+        for (var i = 0; i < 120; i++) {
+          await tester.pump(const Duration(microseconds: 8333));
+        }
+        expect(updates, still ? 0 : inInclusiveRange(28, 30));
+        harness.pairing.targets['10.0.0.4'] = linkTestTarget(
+          'c',
+          host: '10.0.0.4',
+          features: const [LinkHostFeatures.pairCompare],
+        );
+        harness.browser.resolve('c', '10.0.0.4');
+        await pumpFrames(tester, 70);
+        const other = ValueKey('link-pair-device-c');
+        expect(find.byKey(other).hitTestable(), findsOneWidget);
+        await tap(tester, other);
+        expect(find.byKey(_agree), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('the idle search runs slower than a page in motion', (
+    tester,
+  ) async {
+    await open(tester, tier: MaterialMotionTier.low);
+    await showComputer(tester);
+    final flow = tester.state(find.byType(LinkPairingFlow)) as LinkPairingHost;
+    var updates = 0;
+    flow.stage.addListener(() => updates++);
+    for (var i = 0; i < 120; i++) {
+      await tester.pump(const Duration(microseconds: 8333));
+    }
+    expect(updates, inInclusiveRange(28, 30));
+    await tester.tap(find.byKey(_device));
+    await pumpFrames(tester, 2);
+    updates = 0;
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(microseconds: 8333));
+    }
+    expect(updates, 12);
+    await pumpFrames(tester, 32);
+    expect(_says(_l10n.linkPairCompareTitle), findsOneWidget);
   });
 
   testWidgets('with reduced motion the pages change at once', (tester) async {

@@ -104,6 +104,8 @@ class PerformanceProbe {
     String name,
     Future<void> Function() action, {
     Future<void> Function()? warmup,
+    Future<void> Function()? beforeRun,
+    Future<void> Function()? afterRun,
     int repetitions = 3,
     bool allowIdle = false,
   }) async {
@@ -111,9 +113,14 @@ class PerformanceProbe {
     final runs = <Map<String, Object?>>[];
     final allFrames = <ui.FrameTiming>[];
     await tester.runAsync(() async {
+      // Route setup and teardown can themselves be expensive. Keep both
+      // outside the timing window and prepare the warmup the same way.
+      if (beforeRun != null) await beforeRun();
       await (warmup ?? action)();
+      if (afterRun != null) await afterRun();
       await wait(const Duration(milliseconds: 300));
       for (var repetition = 0; repetition < repetitions; repetition++) {
+        if (beforeRun != null) await beforeRun();
         final frames = <ui.FrameTiming>[];
         void collect(List<ui.FrameTiming> batch) => frames.addAll(batch);
         binding.addTimingsCallback(collect);
@@ -132,6 +139,7 @@ class PerformanceProbe {
           await wait(const Duration(milliseconds: 1100));
         } finally {
           binding.removeTimingsCallback(collect);
+          if (afterRun != null) await afterRun();
         }
         frames.removeWhere((frame) {
           final vsync = frame.timestampInMicroseconds(ui.FramePhase.vsyncStart);

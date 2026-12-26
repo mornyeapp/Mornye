@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,15 +11,18 @@ import 'package:mornye/screens/settings/appearance_settings_page.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts_provider.dart';
 import 'package:mornye/screens/settings/places/pictures/small_app.dart';
+import 'package:mornye/screens/settings/places/place_motion.dart';
 import 'package:mornye/screens/settings/places/place_parts.dart';
 import 'package:mornye/screens/settings/places/place_tabs.dart';
 import 'package:mornye/screens/settings/places/place_tile.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_page.dart';
 import 'package:mornye/screens/settings/places/settings_place_search.dart';
+import 'package:mornye/screens/settings/profile_settings_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
@@ -43,6 +47,8 @@ Future<ProviderContainer> _pump(
   ValueNotifier<bool>? style,
   bool computer = false,
   bool still = true,
+  bool settle = true,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   double text = 1,
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -79,16 +85,17 @@ Future<ProviderContainer> _pump(
           locale: const Locale('en'),
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
+          builder: (_, child) => MaterialMotionScope(tier: tier, child: child!),
           home: const Scaffold(body: SettingsTab()),
         ),
       ),
     ),
   );
-  await _settle(tester);
+  if (settle) await _settle(tester);
   return container;
 }
 
-/// Past every route and entrance; the pictures of a phone never stop.
+/// Past the entrance, while the pictures can still be drifting.
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 24; i++) {
     await tester.pump(const Duration(milliseconds: 50));
@@ -123,6 +130,27 @@ Future<void> _searchFor(WidgetTester tester, String words) async {
   await _settle(tester);
 }
 
+Future<int> _changedTiles(
+  WidgetTester tester,
+  Finder boxes, {
+  ScrollPosition? scroll,
+}) async {
+  var before = tester.widgetList<PlaceTileBox>(boxes).toList();
+  expect(before.length, greaterThan(2));
+  var changed = 0;
+  for (var frame = 0; frame < 10; frame++) {
+    if (scroll != null) scroll.jumpTo(scroll.pixels + 2);
+    await tester.pump(const Duration(milliseconds: 16));
+    final after = tester.widgetList<PlaceTileBox>(boxes).toList();
+    expect(after.length, before.length);
+    for (final (index, tile) in after.indexed) {
+      if (!identical(tile, before[index])) changed++;
+    }
+    before = after;
+  }
+  return changed;
+}
+
 SettingsSearchCatalog _catalog({bool computer = false}) =>
     SettingsSearchCatalog(
       _l10n,
@@ -134,6 +162,214 @@ SettingsSearchCatalog _catalog({bool computer = false}) =>
     );
 
 void main() {
+  testWidgets('the entrance and scrolling keep the same tile contents', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, settle: false);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    final boxes = find.byType(PlaceTileBox);
+    expect(boxes, findsNWidgets(SettingsPlace.values.length));
+    final entrance = await _changedTiles(tester, boxes);
+    await _settle(tester);
+    final scroll = Scrollable.of(tester.element(_tile(SettingsPlace.lyrics)));
+    final scrolling = await _changedTiles(
+      tester,
+      boxes,
+      scroll: scroll.position,
+    );
+    expect((entrance, scrolling), (0, 0));
+  });
+
+  testWidgets('the settings pictures rest while the profile owns the photo', (
+    tester,
+  ) async {
+    final container = await _pump(tester, still: false);
+    final motion = container.read(placeMotionProvider);
+    expect(motion.isMoving, isTrue);
+    await tester.tap(find.byTooltip(_l10n.profileTitle));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final page = find.byType(ProfileSettingsPage);
+    expect(page, findsOneWidget);
+    expect(motion.isMoving, isFalse);
+    final tiles = tester
+        .renderObjectList<RenderRepaintBoundary>(
+          find.byWidgetPredicate((widget) {
+            if (widget is! RepaintBoundary) return false;
+            final child = widget.child;
+            if (child is! CustomPaint) return false;
+            return child.painter is PlaceTilePainter;
+          }),
+        )
+        .toList();
+    final tile = tiles.first;
+    int drawn() => tiles.where((t) => t.debugLayer?.attached == true).length;
+    final picture = tile.debugLayer!.firstChild;
+    expect(picture, isNotNull);
+    await _settle(tester);
+    final route = tester.widget<ProfileSettingsPage>(page).route!;
+    // The back gesture exposes the page in the navigator before the
+    // background actually starts revealing the tiles.
+    route.holdAt(.6);
+    await tester.pump();
+    expect(drawn(), 0);
+    route.holdAt(.4);
+    await tester.pump();
+    final all = drawn();
+    expect(all, greaterThan(1));
+    expect(tile.debugLayer!.attached, isTrue);
+    expect(tile.debugLayer!.firstChild, same(picture));
+    route.letGo(close: false);
+    await _settle(tester);
+    expect(motion.isMoving, isFalse);
+    Navigator.of(tester.element(page)).pop();
+    await tester.pump();
+    expect(drawn(), 0);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(page, findsOneWidget);
+    expect(motion.isMoving, isFalse);
+    expect(tile.debugLayer!.firstChild, same(picture));
+    // While the page is opaque, spread the returning pictures over
+    // several frames. All are back when the fade becomes visible.
+    expect(drawn(), inExclusiveRange(0, all));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(drawn(), all);
+    expect(tile.debugLayer!.firstChild, same(picture));
+    await _settle(tester);
+    expect(page, findsNothing);
+    expect(motion.isMoving, isTrue);
+    expect(tile.debugLayer!.firstChild, isNot(same(picture)));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the pictures stop when motion is reduced during their drift', (
+    tester,
+  ) async {
+    final container = await _pump(tester, still: false);
+    final motion = container.read(placeMotionProvider);
+    expect(motion.isMoving, isTrue);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pump();
+    await tester.pump();
+    expect(motion.isMoving, isFalse);
+    expect(motion.pictures.look.still, isTrue);
+  });
+
+  testWidgets(
+    'reducing motion mid-opening settles both the place and its rows',
+    (tester) async {
+      await _pump(tester, still: false);
+      await tester.tap(_tile(SettingsPlace.appearance));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final route = tester
+          .widget<SettingsPlacePage>(find.byType(SettingsPlacePage))
+          .route;
+      expect(route.opening.value, inExclusiveRange(0, 1));
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      await tester.pump();
+      expect(route.opening.isCompleted, isTrue);
+      final rows = find.byType(SettingsRowEntrance);
+      expect(
+        tester.widget<SettingsRowEntrance>(rows.first).entrance.isCompleted,
+        isTrue,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SettingsPlacePage), findsNothing);
+    },
+  );
+
+  testWidgets('the low tier opens the picture and its rows together', (
+    tester,
+  ) async {
+    await _pump(tester, tier: MaterialMotionTier.low, still: false);
+    await tester.tap(_tile(SettingsPlace.appearance));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final picture = find.descendant(
+      of: find.byType(SettingsPlacePage),
+      matching: find.byType(PlaceTileBox),
+    );
+    expect(tester.widget<PlaceTileBox>(picture).pose.open, 1);
+    final rows = find.byType(SettingsRowEntrance);
+    expect(rows, findsWidgets);
+    expect(
+      tester.widget<SettingsRowEntrance>(rows.first).entrance.isCompleted,
+      isTrue,
+    );
+    await tester.tap(_tab(SettingsPart.text));
+    await tester.pump();
+    expect(find.text(_l10n.appearanceCustomFont), findsOneWidget);
+    expect(
+      tester.widget<SettingsRowEntrance>(rows.first).entrance.isCompleted,
+      isTrue,
+    );
+  });
+
+  testWidgets('only the two moving tiles rebuild on a wide place switch', (
+    tester,
+  ) async {
+    await _pump(tester, size: _computer, computer: true, still: false);
+    await _open(tester, SettingsPlace.appearance);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit6);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final boxes = find.descendant(
+      of: find.byType(SettingsPlacePage),
+      matching: find.byType(PlaceTileBox),
+    );
+    expect(await _changedTiles(tester, boxes), 20);
+  });
+
+  for (final tier in [MaterialMotionTier.low, MaterialMotionTier.mid]) {
+    testWidgets('the pictures rest after opening Settings on ${tier.name}', (
+      tester,
+    ) async {
+      final container = await _pump(tester, still: false, tier: tier);
+      final motion = container.read(placeMotionProvider);
+      expect(motion.isMoving, isFalse);
+      await _open(tester, SettingsPlace.appearance);
+      await _tap(tester, _tab(SettingsPart.text));
+      expect(find.text(_l10n.appearanceCustomFont), findsOneWidget);
+      expect(motion.isMoving, isFalse);
+    });
+  }
+
+  testWidgets(
+    'the mid tier settles a resized Downloads picture after a scroll',
+    (tester) async {
+      final container = await _pump(
+        tester,
+        still: false,
+        tier: MaterialMotionTier.mid,
+      );
+      final motion = container.read(placeMotionProvider);
+      await _open(tester, SettingsPlace.downloads);
+      await _settle(tester);
+      expect(motion.isMoving, isFalse);
+      expect(motion.pictures.isSettling, isFalse);
+      final list = find.descendant(
+        of: find.byType(SettingsPlacePage),
+        matching: find.byType(CustomScrollView),
+      );
+      await tester.drag(list, const Offset(0, -150));
+      await tester.pump();
+      expect(motion.pictures.isSettling, isTrue);
+      expect(motion.isMoving, isTrue);
+      await _settle(tester);
+      expect(motion.isMoving, isFalse);
+      expect(motion.pictures.isSettling, isFalse);
+    },
+  );
+
   testWidgets('places say how they are set and open at their first part', (
     tester,
   ) async {
@@ -300,6 +536,140 @@ void main() {
     });
   }
 
+  for (final cancel in [true, false]) {
+    testWidgets(
+      'a picture swipe respects ${cancel ? 'cancellation' : 'a resize'}',
+      (tester) async {
+        await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+        await _open(tester, SettingsPlace.appearance);
+        final picture = find.descendant(
+          of: find.byType(SettingsPlacePage),
+          matching: find.byType(PlaceTileBox),
+        );
+        final finger = await tester.startGesture(tester.getCenter(picture));
+        await finger.moveBy(const Offset(-40, 0));
+        await tester.pump();
+        await finger.moveBy(const Offset(-85, 0));
+        await tester.pump(const Duration(milliseconds: 150));
+        if (cancel) {
+          await finger.cancel();
+        } else {
+          tester.view.physicalSize = const Size(422, 915);
+          await tester.pump();
+          await finger.moveBy(const Offset(-1, 0));
+          await tester.pump(const Duration(milliseconds: 150));
+          await finger.up();
+        }
+        await _settle(tester);
+        final tabs = tester.widget<PlaceTabs>(find.byType(PlaceTabs));
+        expect(tabs.selected, cancel ? SettingsPart.theme : SettingsPart.text);
+      },
+    );
+  }
+
+  for (final action in ['release', 'cancel', 'rotate']) {
+    testWidgets('a pull from the top of Settings can $action', (tester) async {
+      await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+      await _open(tester, SettingsPlace.appearance);
+      final route = tester
+          .widget<SettingsPlacePage>(find.byType(SettingsPlacePage))
+          .route;
+      final navigator = route.navigator!;
+      final finger = await tester.startGesture(const Offset(206, 525));
+      await finger.moveBy(const Offset(0, 44));
+      await tester.pump();
+      await finger.moveBy(const Offset(0, 145));
+      await tester.pump();
+      expect(route.opening.value, lessThan(1));
+      if (action == 'cancel') {
+        await finger.cancel();
+      } else {
+        if (action == 'rotate') {
+          tester.view.physicalSize = _tablet;
+          await tester.pump();
+        }
+        await finger.up();
+      }
+      await _settle(tester);
+      expect(navigator.userGestureInProgress, isFalse);
+      if (action == 'release') {
+        expect(find.byType(SettingsPlacePage), findsNothing);
+      } else {
+        expect(find.byType(SettingsPlacePage), findsOneWidget);
+        expect(route.opening.value, 1);
+      }
+    });
+  }
+
+  testWidgets('changing players during a tab switch keeps Controls visible', (
+    tester,
+  ) async {
+    final container = await _pump(
+      tester,
+      still: false,
+      tier: MaterialMotionTier.mid,
+    );
+    await _open(tester, SettingsPlace.playback);
+    await _tap(tester, _tab(SettingsPart.controls));
+    await tester.tap(_tab(SettingsPart.upNext));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    // The outgoing controls can still change the player and remove Up Next.
+    container.read(settingsProvider.notifier).setPlayerMode('external');
+    await tester.pump();
+    await _settle(tester);
+    expect(_tab(SettingsPart.upNext), findsNothing);
+    final fades = find.ancestor(
+      of: find.text(_l10n.libraryBuiltInPreviewPlayer).first,
+      matching: find.byType(SliverFadeTransition),
+    );
+    expect(fades, findsWidgets);
+    for (final fade in tester.widgetList<SliverFadeTransition>(fades)) {
+      expect(fade.opacity.value, 1);
+    }
+  });
+
+  testWidgets('resizing during a tab switch reveals the new rows', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    await _open(tester, SettingsPlace.appearance);
+    await tester.tap(_tab(SettingsPart.text));
+    await tester.pump();
+    // Rebuild beside the picture in the frame the old rows finish fading.
+    tester.view.physicalSize = _tablet;
+    await tester.pump(const Duration(milliseconds: 120));
+    await _settle(tester);
+    final tabs = tester.widget<PlaceTabs>(find.byType(PlaceTabs));
+    expect(tabs.selected, SettingsPart.text);
+    final rows = find.descendant(
+      of: find.byType(SettingsPlacePage),
+      matching: find.byType(SettingsRowEntrance),
+    );
+    expect(
+      tester.widget<SettingsRowEntrance>(rows.first).entrance.isCompleted,
+      isTrue,
+    );
+  });
+
+  testWidgets('resizing keeps the active tab and its controls together', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    await _open(tester, SettingsPlace.appearance);
+    expect(find.text(_l10n.appearanceDynamicColor), findsOneWidget);
+    tester.view.physicalSize = _tablet;
+    await _settle(tester);
+    await _tap(tester, _tab(SettingsPart.text));
+    expect(find.text(_l10n.appearanceCustomFont), findsOneWidget);
+    tester.view.physicalSize = _phone;
+    await _settle(tester);
+    final tabs = tester.widget<PlaceTabs>(find.byType(PlaceTabs));
+    expect(tabs.selected, SettingsPart.text);
+    expect(find.text(_l10n.appearanceCustomFont), findsOneWidget);
+    expect(find.text(_l10n.appearanceDynamicColor), findsNothing);
+  });
+
   testWidgets('system back leaves a place, whichever part is open', (
     tester,
   ) async {
@@ -337,6 +707,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final byHand in [false, true]) {
+    final action = byHand ? 'respects a drag' : 'reaches the heading';
+    testWidgets('Reduce Motion during a tab scroll $action', (tester) async {
+      await _pump(
+        tester,
+        size: _tablet,
+        still: false,
+        tier: MaterialMotionTier.mid,
+      );
+      await _open(tester, SettingsPlace.lyrics);
+      final list = find.descendant(
+        of: find.byType(SettingsPlacePage),
+        matching: find.byType(CustomScrollView),
+      );
+      final scroll = tester.widget<CustomScrollView>(list).controller!;
+      final position = scroll.position;
+      await tester.tap(_tab(SettingsPart.sources));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(position.pixels, inExclusiveRange(0, position.maxScrollExtent));
+      TestGesture? finger;
+      if (byHand) {
+        finger = await tester.startGesture(tester.getCenter(list));
+        await finger.moveBy(const Offset(0, -32));
+        await finger.moveBy(const Offset(0, -44));
+        await tester.pump();
+      }
+      final before = position.pixels;
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      await tester.pump();
+      if (finger != null) {
+        expect(position.pixels, before);
+        await finger.moveBy(const Offset(0, -32));
+        await tester.pump();
+        expect(position.pixels, greaterThan(before));
+        await finger.up();
+      } else {
+        final arrived = position.pixels;
+        expect(arrived, greaterThan(before));
+        expect(position.isScrollingNotifier.value, isFalse);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(position.pixels, arrived);
+        // Compare with a fresh jump to the same heading under Reduce Motion.
+        await _tap(tester, _tab(SettingsPart.reading));
+        await _tap(tester, _tab(SettingsPart.sources));
+        expect(position.pixels, closeTo(arrived, .01));
+      }
+    });
+  }
+
   testWidgets('a computer opens places by 1 to 9, one in the turn of another', (
     tester,
   ) async {
@@ -360,6 +782,50 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
     await _settle(tester);
     expect(find.byType(SettingsPlacePage), findsNothing);
+  });
+
+  testWidgets('typing and a sliding keyboard leave the current results alone', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    await _tap(tester, find.byType(SettingsSearchButton));
+    final list = find.ancestor(
+      of: find.text(_l10n.settingsSearchMostChanged),
+      matching: find.byType(CustomScrollView),
+    );
+    final before = tester.widget<CustomScrollView>(list);
+    var changes = 0;
+    for (final word in ['g', 'ga', 'gap', 'gapl', 'gaple', 'gapless']) {
+      await tester.enterText(find.byType(TextField), word);
+      tester.view.viewInsets = FakeViewPadding(bottom: word.length * 40.0);
+      await tester.pump(const Duration(milliseconds: 16));
+      if (before != tester.widget<CustomScrollView>(list)) changes++;
+    }
+    expect(changes, 0);
+    await _settle(tester);
+    expect(find.text(_l10n.gaplessPlayback), findsOneWidget);
+    await _tap(tester, findByTooltip(_l10n.dialogClear));
+    expect(find.text(_l10n.settingsSearchMostChanged), findsOneWidget);
+  });
+
+  testWidgets('reducing motion during search settles both directions', (
+    tester,
+  ) async {
+    await _pump(tester, still: false);
+    await tester.tap(find.byType(SettingsSearchButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    final route = ModalRoute.of(tester.element(find.byType(TextField)))!;
+    expect(route.animation!.value, inExclusiveRange(0, 1));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    await tester.pump();
+    await tester.pump();
+    expect(route.animation!.isCompleted, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(TextField), findsNothing);
   });
 
   testWidgets('a search shows the switch itself and leads to its part', (

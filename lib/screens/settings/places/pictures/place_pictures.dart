@@ -30,12 +30,16 @@ class PlacePictures {
   static const _look = 3;
   int _awake = _look;
 
+  /// A newly visible part can aim a spring on its first paint, even if the
+  /// underlying settings have not changed.
+  void watchNextPaint() => _awake = _look;
+
   PictureLook get look => _kit.look;
 
   set look(PictureLook value) {
     if (value == _kit.look) return;
     _kit.look = value;
-    _awake = _look;
+    watchNextPaint();
   }
 
   PictureFacts get facts => _kit.facts;
@@ -43,7 +47,7 @@ class PlacePictures {
   set facts(PictureFacts value) {
     if (identical(value, _kit.facts) || value == _kit.facts) return;
     _kit.facts = value;
-    _awake = _look;
+    watchNextPaint();
   }
 
   /// Moves everything on by [seconds]. [drift] is how much of the endless

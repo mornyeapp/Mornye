@@ -8,7 +8,9 @@ import 'package:mornye/controllers/song_sound_check.dart' show SoundMap;
 import 'package:mornye/screens/onboarding/onboarding_motion.dart'
     show mix, segment, springAt;
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/on_screen_listener.dart';
 
 /// A song's sound as dots: along a wave with one dot for every couple of kHz
 /// it holds, and once it was checked, one for every tone heard in it.
@@ -76,10 +78,12 @@ class _SoundPictureState extends State<SoundPicture>
   );
 
   bool get _drawn => widget.map != null || widget.working;
+  double get _targetHeight =>
+      _drawn ? SoundPicture.drawnHeight : SoundPicture.waveHeight;
 
   late final _height = AnimationController.unbounded(
     vsync: this,
-    value: _drawn ? SoundPicture.drawnHeight : SoundPicture.waveHeight,
+    value: _targetHeight,
   );
   late final _dots = AnimationController.unbounded(
     vsync: this,
@@ -93,7 +97,11 @@ class _SoundPictureState extends State<SoundPicture>
   final _run = DecorativePhase(const Duration(milliseconds: 12600));
   final _rush = DecorativePhase(const Duration(milliseconds: 1700));
 
-  bool get _still => MediaQuery.disableAnimationsOf(context);
+  bool _visible = true;
+  bool get _still =>
+      !_visible ||
+      !MaterialMotionScope.allows(context, MaterialMotionTier.mid) ||
+      !TickerMode.valuesOf(context).enabled;
 
   static double _dotsOf(SoundPicture widget) => widget.kiloHertz * 0.56;
 
@@ -111,7 +119,15 @@ class _SoundPictureState extends State<SoundPicture>
   }
 
   void _syncPhases() {
-    final shown = !_still && TickerMode.valuesOf(context).enabled;
+    final shown = !_still;
+    if (!shown) {
+      // A check can finish while the facts are scrolled away. Return to
+      // the complete result without replaying an old sweep.
+      if (_height.isAnimating) _height.value = _targetHeight;
+      if (_dots.isAnimating) _dots.value = _dotsOf(widget);
+      if (_sweep.isAnimating) _sweep.value = 1;
+      if (_words.isAnimating) _words.value = 1;
+    }
     shown && (widget.moves || widget.working) && _sweep.value < 1
         ? _run.start()
         : _run.stop();
@@ -148,11 +164,7 @@ class _SoundPictureState extends State<SoundPicture>
     }
     final drawnBefore = oldWidget.map != null || oldWidget.working;
     if (drawnBefore != _drawn) {
-      _spring(
-        _height,
-        _grow,
-        _drawn ? SoundPicture.drawnHeight : SoundPicture.waveHeight,
-      );
+      _spring(_height, _grow, _targetHeight);
     }
     if (oldWidget.map != widget.map) {
       _map = widget.map;
@@ -199,7 +211,7 @@ class _SoundPictureState extends State<SoundPicture>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return ExcludeSemantics(
+    final picture = ExcludeSemantics(
       child: AnimatedBuilder(
         animation: _height,
         builder: (context, child) => SizedBox(
@@ -239,6 +251,13 @@ class _SoundPictureState extends State<SoundPicture>
           ),
         ),
       ),
+    );
+    return OnScreenListener(
+      onChanged: (visible) {
+        _visible = visible;
+        _syncPhases();
+      },
+      child: picture,
     );
   }
 }

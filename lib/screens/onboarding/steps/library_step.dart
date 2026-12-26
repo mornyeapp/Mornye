@@ -86,7 +86,7 @@ class LibraryStep extends OnboardingStep {
   @override
   void update() {
     final t = time;
-    if (!_touched && !stage.still) {
+    if (!_touched && !stage.still && !stage.isRead) {
       final tab = t > 7.4
           ? _Tab.albums
           : t > 5.7

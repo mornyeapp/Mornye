@@ -25,6 +25,7 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_fakes.dart';
@@ -285,9 +286,10 @@ void main() {
       final title = find.text('Song');
       final playerState = tester.state(find.byType(MiniPlayer));
       final bounds = tester.getRect(find.byType(MiniPlayer));
+      final origin = tester.getCenter(title.hitTestable());
 
-      await tester.timedDrag(
-        title,
+      await tester.timedDragFrom(
+        origin,
         const Offset(-100, 0),
         const Duration(milliseconds: 600),
       );
@@ -296,8 +298,10 @@ void main() {
       expect(title, findsOneWidget);
       expect(tester.getRect(find.byType(MiniPlayer)), bounds);
 
-      await tester.timedDrag(
-        title,
+      // The controller has not supplied a new title yet. Swipe the same
+      // place on the bar while the outgoing text is still held to the side.
+      await tester.timedDragFrom(
+        origin,
         const Offset(100, 0),
         const Duration(milliseconds: 600),
       );
@@ -306,6 +310,87 @@ void main() {
       expect(tester.state(find.byType(MiniPlayer)), same(playerState));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      '${configuration.name}: a touch before the drag threshold belongs to the old song',
+      (tester) async {
+        final songs = StreamController<MediaItem?>();
+        addTearDown(songs.close);
+        final controller = await pumpPlayer(tester, mediaItems: songs.stream);
+        songs.add(const MediaItem(id: 'a', title: 'First'));
+        await tester.pumpAndSettle();
+        final finger = await tester.startGesture(
+          tester.getCenter(find.text('First')),
+        );
+        await finger.moveBy(const Offset(-4, 0));
+        songs.add(const MediaItem(id: 'b', title: 'Next'));
+        // Cross the threshold before a long press opens the song menu.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 240));
+        final next = find.text('Next');
+        // Measure inside the bar so lifting its press effect does not
+        // count as a horizontal swipe of the title.
+        Offset titleOffset() => tester
+            .renderObject<RenderBox>(next)
+            .localToGlobal(
+              Offset.zero,
+              ancestor: tester.renderObject(
+                find.ancestor(
+                  of: next,
+                  matching: find.byType(PlayerTrackSwipeTitles),
+                ),
+              ),
+            );
+        final rest = titleOffset();
+        await finger.moveBy(const Offset(-45, 0));
+        await tester.pump();
+        expect(titleOffset(), rest);
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(controller.calls, isEmpty);
+        await tester.drag(next, const Offset(-90, 0));
+        await tester.pumpAndSettle();
+        expect(controller.calls, ['dismiss']);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    for (final playing in [true, false]) {
+      testWidgets(
+        '${configuration.name}: a sideways hold cannot act on a new song (playing: $playing)',
+        (tester) async {
+          final songs = StreamController<MediaItem?>();
+          addTearDown(songs.close);
+          final controller = await pumpPlayer(
+            tester,
+            playing: playing,
+            mediaItems: songs.stream,
+          );
+          songs.add(const MediaItem(id: 'a', title: 'First'));
+          await tester.pumpAndSettle();
+          final finger = await tester.startGesture(
+            tester.getCenter(find.text('First')),
+          );
+          await finger.moveBy(const Offset(-90, 0));
+          await tester.pump();
+          songs.add(const MediaItem(id: 'b', title: 'Next'));
+          await tester.pumpAndSettle();
+          expect(find.text('First'), findsNothing);
+          final next = find.text('Next');
+          final rest = tester.getTopLeft(next);
+          await finger.moveBy(const Offset(-85, 0));
+          await tester.pump();
+          expect(tester.getTopLeft(next), rest);
+          await finger.up();
+          await tester.pumpAndSettle();
+          expect(controller.calls, isEmpty);
+          await tester.drag(next, const Offset(-90, 0));
+          await tester.pumpAndSettle();
+          expect(controller.calls, [playing ? 'next' : 'dismiss']);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+      );
+    }
 
     {
       for (final dx in [-100.0, 100.0]) {
@@ -360,9 +445,10 @@ void main() {
       testWidgets('${configuration.name}: paused remote swipes keep track '
           'navigation', (tester) async {
         final controller = await pumpPlayer(tester, remote: _RemotePlayback());
+        final origin = tester.getCenter(find.text('Song').hitTestable());
         for (final dx in [-100.0, 100.0]) {
-          await tester.timedDrag(
-            find.text('Song'),
+          await tester.timedDragFrom(
+            origin,
             Offset(dx, 0),
             const Duration(milliseconds: 600),
           );

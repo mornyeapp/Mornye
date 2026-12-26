@@ -3,9 +3,12 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/on_screen_listener.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_tone.dart';
 
 /// What the one button of a sleeve does now.
@@ -64,6 +67,11 @@ class SleeveRoundButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The old results stay mounted while fading out. A finger already
+    // down when they leave must no longer activate a song.
+    final onPressed = TickerMode.valuesOf(context).enabled
+        ? this.onPressed
+        : null;
     final lit =
         strong ||
         !quiet && (action == SleeveAction.play || action == SleeveAction.pause);
@@ -143,6 +151,8 @@ class SleevePillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final menu = this.menu;
+    final visible = TickerMode.valuesOf(context).enabled;
+    final onPressed = visible ? this.onPressed : null;
     final height = math.max(
       sleeveWideButton,
       MediaQuery.textScalerOf(context).scale(20) + 24,
@@ -225,6 +235,7 @@ class SleevePillButton extends StatelessWidget {
       ),
     );
     if (menu == null) return button;
+    final pressMenu = visible ? menu.onPressed : null;
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 4,
@@ -234,7 +245,7 @@ class SleevePillButton extends StatelessWidget {
           button: true,
           label: menu.semanticLabel,
           excludeSemantics: true,
-          onTap: menu.onPressed,
+          onTap: pressMenu,
           child: SizedBox(
             height: height,
             child: ExpressivePressable(
@@ -248,7 +259,7 @@ class SleevePillButton extends StatelessWidget {
               pressedShape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
               ),
-              onTap: menu.onPressed,
+              onTap: pressMenu,
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 12, 0),
                 child: Row(
@@ -331,35 +342,49 @@ class SleeveFill extends StatefulWidget {
   State<SleeveFill> createState() => _SleeveFillState();
 }
 
-class _SleeveFillState extends State<SleeveFill> with TickerProviderStateMixin {
+class _SleeveFillState extends State<SleeveFill>
+    with SingleTickerProviderStateMixin {
   late final _value = AnimationController(vsync: this, value: widget.value);
-  late final _wave = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1700),
+  final _wave = DecorativePhase(
+    MotionPace.duration(const Duration(milliseconds: 1700)),
   );
+  bool _visible = true;
+  bool _animate = false;
+  bool _turn = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _wave.stop();
-    } else if (!_wave.isAnimating) {
-      unawaited(_wave.repeat());
-    }
+    _animate =
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    _turn =
+        _animate &&
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high);
+    _follow();
+  }
+
+  void _follow() {
+    final value = widget.value;
+    if (!_animate || !_visible) _value.value = value;
+    final moves =
+        _visible && _turn && widget.wave > 0 && value > 0 && value < 1;
+    moves ? _wave.start() : _wave.stop();
   }
 
   @override
   void didUpdateWidget(SleeveFill oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.value == widget.value) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _value.value = widget.value;
-    } else {
+    if (oldWidget.value == widget.value && oldWidget.wave == widget.wave) {
+      return;
+    }
+    _follow();
+    if (_animate && _visible && oldWidget.value != widget.value) {
       // Reports come a few times a second; the fill glides between them.
       unawaited(
         _value.animateTo(
           widget.value,
-          duration: const Duration(milliseconds: 520),
+          duration: MotionPace.duration(const Duration(milliseconds: 520)),
           curve: Curves.easeOutCubic,
         ),
       );
@@ -374,15 +399,25 @@ class _SleeveFillState extends State<SleeveFill> with TickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => ClipPath(
-    clipper: _FillClipper(
-      value: _value,
-      phase: _wave,
-      axis: widget.axis,
-      swing: widget.wave,
-      ltr: Directionality.of(context) == TextDirection.ltr,
+  Widget build(BuildContext context) => OnScreenListener(
+    onChanged: (visible) {
+      _visible = visible;
+      _follow();
+    },
+    child: RepaintBoundary(
+      child: ClipPath(
+        clipper: _FillClipper(
+          value: _value,
+          phase: _wave,
+          axis: widget.axis,
+          swing: MaterialMotionScope.of(context) == MaterialMotionTier.low
+              ? 0
+              : widget.wave,
+          ltr: Directionality.of(context) == TextDirection.ltr,
+        ),
+        child: widget.child,
+      ),
     ),
-    child: widget.child,
   );
 }
 
@@ -396,7 +431,7 @@ class _FillClipper extends CustomClipper<Path> {
   }) : super(reclip: Listenable.merge([value, phase]));
 
   final Animation<double> value;
-  final Animation<double> phase;
+  final DecorativePhase phase;
   final Axis axis;
   final double swing;
   final bool ltr;
@@ -410,25 +445,31 @@ class _FillClipper extends CustomClipper<Path> {
     final row = axis == Axis.horizontal;
     final across = row ? size.height : size.width;
     final along = (row ? size.width : size.height) * v;
+    if (swing == 0) {
+      return path..addRect(
+        row
+            ? Rect.fromLTWH(ltr ? 0 : size.width - along, 0, along, across)
+            : Rect.fromLTWH(0, size.height - along, across, along),
+      );
+    }
     // The first and last of it have no room to swing.
-    final swing = this.swing * math.min(1, math.min(v, 1 - v) * 12);
-    Offset at(double t) {
-      final edge =
-          along +
-          swing * math.sin(t / 26 * math.pi + phase.value * 2 * math.pi);
-      return row
-          ? Offset(ltr ? edge : size.width - edge, t)
-          : Offset(t, size.height - edge);
+    final amplitude = swing * math.min(1, math.min(v, 1 - v) * 12);
+    final turn = phase.value * 2 * math.pi;
+    void lineTo(double t) {
+      final edge = along + amplitude * math.sin(t / 26 * math.pi + turn);
+      if (row) {
+        path.lineTo(ltr ? edge : size.width - edge, t);
+      } else {
+        path.lineTo(t, size.height - edge);
+      }
     }
 
     final from = row ? Offset(ltr ? 0 : size.width, 0) : Offset(0, size.height);
     path.moveTo(from.dx, from.dy);
     for (var t = 0.0; t < across; t += 4) {
-      final p = at(t);
-      path.lineTo(p.dx, p.dy);
+      lineTo(t);
     }
-    final end = at(across);
-    path.lineTo(end.dx, end.dy);
+    lineTo(across);
     row
         ? path.lineTo(from.dx, size.height)
         : path.lineTo(size.width, size.height);
@@ -437,5 +478,7 @@ class _FillClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_FillClipper oldClipper) =>
-      axis != oldClipper.axis || ltr != oldClipper.ltr;
+      axis != oldClipper.axis ||
+      swing != oldClipper.swing ||
+      ltr != oldClipper.ltr;
 }

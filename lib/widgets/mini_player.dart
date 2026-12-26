@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
-import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/physics.dart' show SpringSimulation, Tolerance;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsRole;
@@ -28,6 +27,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
@@ -43,9 +43,12 @@ import 'package:mornye/widgets/floating_chrome_row.dart' show PlayerBesideBar;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopSoftwareRenderingFor;
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_drag_region.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
@@ -355,7 +358,6 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   /// Upward travel of the current vertical drag, in logical pixels.
   double _dragUp = 0;
-  bool _dragCancelled = false;
   final _openHaptic = SwipeCommitHaptic();
 
   /// Live 1:1 upward drag preview shown before committing [NowPlayingRoute],
@@ -1200,9 +1202,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final travel = _dragUp;
     _dragUp = 0;
     final velocity = -(details.primaryVelocity ?? 0);
-    if (!_dragCancelled &&
-        (velocity > NowPlayingRoute.flickSpeed ||
-            (velocity >= 0 && travel > 48))) {
+    if (velocity > NowPlayingRoute.flickSpeed ||
+        (velocity >= 0 && travel > 48)) {
       final progress = _dragOverlay != null
           ? (_dragController?.value ?? 0).clamp(
               0.0,
@@ -1237,9 +1238,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// Skips or dismisses for a sideways swipe; true when another song comes.
   bool _onHorizontalRelease(DragEndDetails details, double travel) {
     final velocity = details.primaryVelocity ?? 0;
-    if (_dragCancelled ||
-        (travel.abs() < PlayerTrackSwipe.followCommitDistance &&
-            velocity.abs() < 550)) {
+    if (travel.abs() < PlayerTrackSwipe.followCommitDistance &&
+        velocity.abs() < 550) {
       return false;
     }
     final direction = velocity.abs() >= 550 ? velocity : travel;
@@ -1401,7 +1401,10 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final compact = mornye && widget.compact;
     // Every marquee frame re-filters the glass chrome around it, so Mornye
     // stops the title after a few passes on every glass level.
-    final marqueeCycles = mornye ? 2 : null;
+    final marqueeCycles =
+        mornye || MaterialMotionScope.of(context) == MaterialMotionTier.low
+        ? 2
+        : null;
     final floating = widget.floating;
     final cover = Hero(
       tag: kNowPlayingArtworkHeroTag,
@@ -1564,7 +1567,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       _MiniPlayerProgress(
                         duration: mediaItem.duration ?? Duration.zero,
                         backgroundColor: colorScheme.surfaceContainerHighest,
-                        playing: isPlaying,
+                        playing: isPlaying && !isLoading,
                       ),
                     Padding(
                       padding: EdgeInsets.symmetric(
@@ -1673,11 +1676,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final swipeable = isDesktopPlatform
         ? surface
         : PlayerTrackSwipe.follow(
-            onRelease: _onHorizontalRelease,
-            child: GestureDetector(
-              // Measure from touch-down so the slop counts toward the swipe.
-              dragStartBehavior: DragStartBehavior.down,
-              onVerticalDragStart: (_) {
+            trackId: live?.id,
+            onRelease: (details, travel) =>
+                live != null &&
+                ref.read(currentMediaItemProvider).value?.id == live.id &&
+                _onHorizontalRelease(details, travel),
+            child: PlayerDragRegion(
+              axis: Axis.vertical,
+              onStart: (_) {
                 _dragSettleGen++;
                 // A preview still settling goes on from where it is drawn.
                 final settling = _dragOverlay == null ? null : _dragController;
@@ -1687,20 +1693,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                     : settling.value.clamp(0.0, 1.0) * _dragRange;
                 _openHaptic.update(false);
               },
-              onVerticalDragUpdate: _onVerticalDragUpdate,
-              onVerticalDragEnd: _onVerticalDragEnd,
-              onVerticalDragCancel: () {
+              onUpdate: _onVerticalDragUpdate,
+              onEnd: _onVerticalDragEnd,
+              onCancel: () {
+                if (!mounted) return;
                 _dragUp = 0;
                 _settleDragPreviewClosed();
               },
-              child: PlayerTrackSwipeRegion(
-                child: Listener(
-                  // Flutter ends an accepted drag even after a pointer cancel.
-                  onPointerDown: (_) => _dragCancelled = false,
-                  onPointerCancel: (_) => _dragCancelled = true,
-                  child: surface,
-                ),
-              ),
+              child: PlayerTrackSwipeRegion(child: surface),
             ),
           );
     return mornye
@@ -2438,7 +2438,10 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _visible = TickerMode.valuesOf(context).enabled;
+    _visible =
+        TickerMode.valuesOf(context).enabled &&
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+        !desktopSoftwareRenderingFor(context);
     _sync();
   }
 
@@ -2488,6 +2491,8 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
     final layout = linear.resolveFlat(M3EProgressIndicatorSize.s);
     final progress = widget.progress;
     final amplitude = _amplitude;
+    final direction = Directionality.of(context);
+    final active = linear.activeColor(theme.colorScheme);
     return Semantics(
       role: SemanticsRole.progressBar,
       minValue: '0',
@@ -2505,7 +2510,7 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
               _phase,
               (phase) => M3ELinearProgressPainter(
                 value: progress,
-                active: linear.activeColor(theme.colorScheme),
+                active: active,
                 track: widget.trackColor,
                 strokeWidth: layout.trackHeight,
                 trackStrokeWidth: layout.trackHeight,
@@ -2517,7 +2522,7 @@ class _MiniPlayerWaveState extends State<_MiniPlayerWave>
                 phase: phase * 2 * math.pi,
                 amplitudeFactor: amplitude,
                 trailingMargin: layout.trailingMargin,
-                textDirection: Directionality.of(context),
+                textDirection: direction,
               ),
             ),
           ),

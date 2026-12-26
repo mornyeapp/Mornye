@@ -21,12 +21,14 @@ import 'package:mornye/screens/settings/profile/profile_route.dart';
 import 'package:mornye/services/cache_overview.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/theme_reveal.dart';
 
 /// The first page of Settings in the refreshed Material look: a tile for each
@@ -64,9 +66,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     HardwareKeyboard.instance.addHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      MediaQuery.disableAnimationsOf(context)
-          ? _entrance.value = 1
-          : unawaited(_entrance.forward());
+      if (!_entrance.isCompleted) unawaited(_entrance.forward());
       // The sizes under Storage wait until the page has settled.
       _measuring = Timer(const Duration(milliseconds: 1200), () {
         if (mounted) {
@@ -79,6 +79,10 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_entrance.isCompleted &&
+        !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _entrance.value = 1;
+    }
     ShellNavigationService.registerPageSearch(owner: this, open: _pageSearch);
     ShellNavigationService.registerSettingsDetailNavigator(
       owner: this,
@@ -150,10 +154,8 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     unawaited(Scrollable.ensureVisible(tile, alignment: .5));
   }
 
-  /// Whether [tile] is on the page or within [around] of it. Asks the list
-  /// for its place in it: under an open place the list may have jumped
-  /// without being laid out again.
-  static bool _onScreen(BuildContext tile, {double around = 0}) {
+  /// Under an open place the list may have jumped without another layout.
+  static bool _onScreen(BuildContext tile) {
     final box = tile.findRenderObject();
     final list = Scrollable.maybeOf(tile)?.position;
     if (box is! RenderBox || !box.attached || !box.hasSize) return false;
@@ -163,8 +165,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     final top =
         RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset -
         list.pixels;
-    return top < list.viewportDimension + around &&
-        top + box.size.height > -around;
+    return top < list.viewportDimension && top + box.size.height > 0;
   }
 
   void _open(SettingsPlace place, {SettingsPart? part, String? target}) =>
@@ -184,15 +185,20 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
   final _photo = GlobalKey();
 
   /// Whether the profile is open, which has the small photo then.
-  bool _profileOpen = false;
+  Animation<double>? _profileOpening;
+  bool get _profileOpen => _profileOpening != null;
 
   void _openProfile() {
     final profile = ref.read(userProfileProvider).value;
     if (profile == null || _profileOpen) return;
-    setState(() => _profileOpen = true);
     unawaited(
-      openProfile(context, profile, from: _photo).whenComplete(() {
-        if (mounted) setState(() => _profileOpen = false);
+      openProfile(
+        context,
+        profile,
+        from: _photo,
+        onOpening: (opening) => setState(() => _profileOpening = opening),
+      ).whenComplete(() {
+        if (mounted) setState(() => _profileOpening = null);
       }),
     );
   }
@@ -224,6 +230,9 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
           );
     final places = settingsPlaces(ref, watch: true);
     return PlaceViewer(
+      // The photo moves on the profile route. Let the grid rest through
+      // both transitions, including the frames before TickerMode changes.
+      enabled: !_profileOpen,
       look: placeLookOf(context),
       child: CustomScrollView(
         slivers: [
@@ -237,32 +246,45 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
                   ? SettingsSearchField.widthIn(context) + 8 + 56
                   : 110,
             ),
-          SliverLayoutBuilder(
-            builder: (context, constraints) {
+          SliverLayoutInfoBuilder(
+            select: (constraints) => (
+              width: constraints.crossAxisExtent,
+              height: constraints.viewportMainAxisExtent,
+              before: constraints.precedingScrollExtent,
+            ),
+            builder: (context, room) {
+              const top = 8.0;
               final margin = placeMargin(phone: phone);
-              final width = constraints.crossAxisExtent - margin * 2;
-              final padding = MediaQuery.paddingOf(context);
               final grid = _grid = PlaceGrid(
                 places,
-                width,
+                room.width - margin * 2,
                 height:
-                    constraints.viewportMainAxisExtent -
-                    constraints.precedingScrollExtent -
-                    padding.bottom -
+                    room.height -
+                    room.before -
+                    MediaQuery.paddingOf(context).bottom -
                     24,
                 phone: phone,
                 extra: placeLabelRoom(context) - (phone ? 60 : 78),
               );
               return SliverPadding(
-                padding: EdgeInsets.fromLTRB(margin, 8, margin, 12),
+                padding: EdgeInsets.fromLTRB(margin, top, margin, 12),
                 sliver: SliverToBoxAdapter(
                   child: SizedBox(
                     height: grid.height,
-                    child: _Tiles(
-                      root: this,
-                      places: places,
-                      grid: grid,
-                      wide: beside,
+                    // Keep the same pictures behind both halves of the
+                    // profile transition, even as the route becomes opaque.
+                    child: TickerMode(
+                      enabled: !_profileOpen,
+                      child: _Tiles(
+                        root: this,
+                        places: places,
+                        grid: grid,
+                        start: room.before + top,
+                        wide: beside,
+                        profile: Theme.of(context).colorScheme.surface.a == 1
+                            ? _profileOpening
+                            : null,
+                      ),
                     ),
                   ),
                 ),
@@ -284,13 +306,17 @@ class _Tiles extends ConsumerWidget {
     required this.root,
     required this.places,
     required this.grid,
+    required this.start,
     required this.wide,
+    required this.profile,
   });
 
   final _SettingsPlacesRootState root;
   final List<SettingsPlace> places;
   final PlaceGrid grid;
+  final double start;
   final bool wide;
+  final Animation<double>? profile;
 
   /// How far the other tiles move aside.
   static const double _aside = 46;
@@ -300,6 +326,21 @@ class _Tiles extends ConsumerWidget {
     final facts = watchPlaceFacts(context, ref);
     final route = root._route;
     final opening = route?.opening ?? kAlwaysDismissedAnimation;
+    // Only the transforms and opacity move during an entrance or a push.
+    final tiles = [
+      for (final place in places)
+        _Tile(
+          place: place,
+          fact: facts[place]!,
+          broad: grid.isBroad(place),
+          wide: wide,
+          bounds: grid[place]!.translate(0, start),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            root._open(place);
+          },
+        ),
+    ];
     return AnimatedBuilder(
       animation: Listenable.merge([opening, root._entrance, ?route?.place]),
       builder: (context, _) {
@@ -312,7 +353,7 @@ class _Tiles extends ConsumerWidget {
               _placed(
                 context,
                 place,
-                facts,
+                tiles[index],
                 index: index,
                 opened: opened,
                 open: open,
@@ -326,13 +367,12 @@ class _Tiles extends ConsumerWidget {
   Widget _placed(
     BuildContext context,
     SettingsPlace place,
-    Map<SettingsPlace, String> facts, {
+    Widget tile, {
     required int index,
     required SettingsPlace? opened,
     required double open,
   }) {
     final rect = grid[place]!;
-    final still = MediaQuery.disableAnimationsOf(context);
     var opacity = 1.0;
     var shift = Offset.zero;
     if (opened != null && open > 0) {
@@ -347,7 +387,7 @@ class _Tiles extends ConsumerWidget {
     }
     // Those further down are past the edge of the page as it opens.
     final age = root._entrance.value - math.min(index, 10) * .045;
-    if (!still && root._entrance.value < 1) {
+    if (root._entrance.value < 1) {
       final along = Curves.easeOutCubic.transform((age / .5).clamp(0.0, 1.0));
       opacity *= (along * 1.6).clamp(0.0, 1.0);
       shift += Offset(0, (1 - along) * 34);
@@ -365,22 +405,45 @@ class _Tiles extends ConsumerWidget {
         key: root._keys[place],
         child: Transform.translate(
           offset: shift,
-          child: Opacity(
-            opacity: opacity,
-            child: _Tile(
-              place: place,
-              fact: facts[place]!,
-              broad: grid.isBroad(place),
-              wide: wide,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                root._open(place);
-              },
-            ),
+          child: FadeTransition(
+            opacity: _tileOpacity(index, opacity),
+            child: tile,
           ),
         ),
       ),
     );
+  }
+
+  Animation<double> _tileOpacity(int index, double opacity) {
+    final opening = profile;
+    if (opening == null) {
+      return opacity == 1
+          ? kAlwaysCompleteAnimation
+          : AlwaysStoppedAnimation(opacity);
+    }
+    return opening.drive(_BelowProfile(opening, index, opacity));
+  }
+}
+
+// A cold grid can take several frames to rasterize at once. On the way
+// back, bring its pictures in a few at a time behind the opaque surface.
+// The foreground supplies the fade. Every tile must be there as soon as
+// that surface turns translucent, even on an interrupted swipe.
+class _BelowProfile extends Animatable<double> {
+  const _BelowProfile(this.opening, this.index, this.opacity);
+
+  final Animation<double> opening;
+  final int index;
+  final double opacity;
+
+  @override
+  double transform(double t) {
+    const bands = 7;
+    const covered = ProfileRoute.coveredAt;
+    if (t < covered) return opacity;
+    if (opening.status != AnimationStatus.reverse) return 0;
+    final step = (index % bands + 1) / bands;
+    return t < 1 - (1 - covered) * step ? opacity : 0;
   }
 }
 
@@ -390,6 +453,7 @@ class _Tile extends ConsumerStatefulWidget {
     required this.fact,
     required this.broad,
     required this.wide,
+    required this.bounds,
     required this.onTap,
   });
 
@@ -397,6 +461,7 @@ class _Tile extends ConsumerStatefulWidget {
   final String fact;
   final bool broad;
   final bool wide;
+  final Rect bounds;
   final VoidCallback onTap;
 
   @override
@@ -423,15 +488,28 @@ class _TileState extends ConsumerState<_Tile>
       _list?.removeListener(_look);
       _list = list?..addListener(_look);
     }
-    MediaQuery.sizeOf(context);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _look();
-    });
+    _seen = _nearby;
+  }
+
+  @override
+  void didUpdateWidget(_Tile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _seen = _nearby;
+  }
+
+  /// The grid already knows the tile's range in the list. No walk up the
+  /// render tree per tile on every scroll. Keep a little room for a fling.
+  bool get _nearby {
+    final list = _list;
+    if (list == null || !list.hasPixels || !list.hasViewportDimension) {
+      return true;
+    }
+    return widget.bounds.top < list.pixels + list.viewportDimension + 260 &&
+        widget.bounds.bottom > list.pixels - 260;
   }
 
   void _look() {
-    // A fast throw brings a tile this near before its picture is asked for.
-    final seen = _SettingsPlacesRootState._onScreen(context, around: 260);
+    final seen = _nearby;
     if (seen != _seen) setState(() => _seen = seen);
   }
 

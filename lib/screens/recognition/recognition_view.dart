@@ -23,8 +23,10 @@ import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/expressive_actions.dart';
 
 /// Whether a song that is not in Mornye can be searched for.
@@ -83,9 +85,13 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
     with SingleTickerProviderStateMixin {
   final _stage = RecognitionStage();
   final _frame = ValueNotifier(0);
+  final _background = ValueNotifier(0);
+  bool _surfaceChanged = true;
+  bool _visible = true;
   final _screen = GlobalKey();
   late final Ticker _ticker = createTicker(_tick);
-  Duration _last = Duration.zero;
+  late final _turn = DecorativeFrameTicker(_tick);
+  Duration? _last;
 
   RecognitionRoute<dynamic>? _route;
   bool _started = false;
@@ -124,23 +130,30 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    _surfaceChanged = true;
     _stage
       ..still = MediaQuery.disableAnimationsOf(context)
+      ..tier = MaterialMotionScope.of(context)
       ..box = () => _screen.currentContext?.findRenderObject() as RenderBox?;
-    if (_started) return;
+    if (_started) {
+      _visible ? _wake() : _stop();
+      return;
+    }
     _started = true;
     final route = ModalRoute.of(context);
+    final opens = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
     if (route is RecognitionRoute) {
       _route = route;
       final middle = route.origin.center;
       _stage
         ..pageOrigin = middle
-        ..page.along = _stage.still ? 1 : 0
+        ..page.along = opens ? 0 : 1
         ..hold(#origin, () => (middle: middle, radius: 0));
       route.animation?.addStatusListener(_onRoute);
-      _wordsWait = _stage.still ? 0 : .5;
+      _wordsWait = opens ? .5 : 0;
     }
-    final origin = _route?.origin.center;
+    final origin = opens ? _route?.origin.center : null;
     if (widget.listens) {
       _stage.show(RecognitionLook.listening, recognitionGlyph(Icons.mic));
     } else {
@@ -157,43 +170,66 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
   void dispose() {
     _route?.animation?.removeStatusListener(_onRoute);
     _ticker.dispose();
+    _turn.dispose();
     _art?.dispose();
     _stage.dispose();
     _overSong.dispose();
     _frame.dispose();
+    _background.dispose();
     super.dispose();
   }
 
   // ---- time
 
   void _wake() {
-    if (_ticker.isActive) return;
-    _last = Duration.zero;
+    if (!_visible || _ticker.isActive) return;
+    _turn.stop();
     unawaited(_ticker.start().orCancel.catchError((_) {}));
+  }
+
+  void _stop() {
+    _last = null;
+    _ticker.stop();
+    _turn.stop();
   }
 
   bool get _routeMoves => _route?.animation?.isAnimating ?? false;
 
-  void _tick(Duration now) {
-    final passed = (now - _last).inMicroseconds / 1e6;
+  void _tick(Duration _) {
+    // Switching clocks keeps the current position and speed.
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    final last = _last;
+    final passed = last == null ? 0.0 : (now - last).inMicroseconds / 1e6;
     _last = now;
     final route = _route?.animation;
     if (route != null) {
+      if (_stage.page.along != route.value || _stage.page.opens == _leaving) {
+        _surfaceChanged = true;
+      }
       _stage.page
         ..along = route.value
         ..opens = !_leaving;
     }
-    _stage.step(math.min(passed, .1) / MotionPace.timeScale);
+    final changed = _stage.step(math.min(passed, .1) / MotionPace.timeScale);
     if (!mounted) return;
     _frame.value++;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final top = MediaQuery.paddingOf(context).top + 28;
-    final sides = [
-      _stage.isOverSong(Offset(28, top)),
-      _stage.isOverSong(Offset(_stage.size.width - 28, top)),
-    ];
-    _overSong.value = rtl ? (sides[1], sides[0]) : (sides[0], sides[1]);
-    if (!_stage.isMoving && !_routeMoves) _ticker.stop();
+    // A petal or a playing song moves in front of an unchanged page.
+    if (changed || _surfaceChanged) {
+      _surfaceChanged = false;
+      _background.value++;
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      final top = MediaQuery.paddingOf(context).top + 28;
+      final left = _stage.isOverSong(Offset(28, top));
+      final right = _stage.isOverSong(Offset(_stage.size.width - 28, top));
+      _overSong.value = rtl ? (right, left) : (left, right);
+    }
+    if (_routeMoves || _stage.changing) return;
+    if (!_stage.isMoving) {
+      _stop();
+    } else if (_stage.tier != MaterialMotionTier.flagship && !_turn.isActive) {
+      _ticker.stop();
+      _turn.start();
+    }
   }
 
   void _onRoute(AnimationStatus status) {
@@ -234,7 +270,8 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
       case RecognitionPhase.listening:
         if (isNew) _toListen();
         if (now.isFaint) _wasFaint = true;
-        _stage.hear(now.level, now.shape, faint: now.isFaint);
+        final changed = _stage.hear(now.level, now.shape, faint: now.isFaint);
+        if (!isNew && !changed) return;
       case RecognitionPhase.processing:
         if (!isNew) break;
         _stage.show(RecognitionLook.searching, recognitionGlyph(Icons.search));
@@ -435,7 +472,11 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
     HapticFeedback.mediumImpact();
     _forgetSong();
     _select(song);
-    _art = recognitionArt(context, song, _coverWidth, () => _revealWhenReady());
+    _art = recognitionArt(context, song, _coverWidth, () {
+      _revealWhenReady();
+      // After the timeout the stage owns the picture and may be at rest.
+      _wake();
+    });
     setState(() => _folding = true);
     _stage
       ..fold(song.outline)
@@ -493,10 +534,13 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
           _coverWidth,
         ),
         _Page.song,
-      )
+      );
+    if (_colors != null) {
+      _openColours();
+    } else {
       // The cover is here, so its colours take a moment at most.
-      ..after(.25, _openColours);
-    if (_colors != null) _openColours();
+      _stage.after(.25, _openColours);
+    }
     _go(_Page.song);
     _controller.show(song);
   }
@@ -553,6 +597,9 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
     };
   }
 
+  // Past the first try, which comes after four seconds.
+  static const _longListen = 4.5 / 12;
+
   (String, String?) _words(MusicRecognitionState state) {
     final l10n = context.l10n;
     switch (state.phase) {
@@ -567,8 +614,7 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
         if (state.isFaint) {
           return (l10n.recognizeCloserTitle, l10n.recognizeCloserMessage);
         }
-        // Past the first try, which comes after four seconds.
-        if (state.progress > 4.5 / 12) {
+        if (state.progress > _longListen) {
           return (
             l10n.recognizeStillListening,
             l10n.recognizeStillListeningMessage,
@@ -648,7 +694,21 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
   @override
   Widget build(BuildContext context) {
     ref.listen(musicRecognitionProvider, _changed);
-    final state = ref.watch(musicRecognitionProvider);
+    // Each microphone sample goes to the stage. Only a change of words or
+    // actions needs to rebuild the page around it.
+    ref.watch(
+      musicRecognitionProvider.select(
+        (state) => (
+          state.phase,
+          state.failure,
+          state.canOpenSettings,
+          state.canSendAgain,
+          state.isFaint,
+          state.progress > _longListen,
+        ),
+      ),
+    );
+    final state = ref.read(musicRecognitionProvider);
     final history = ref.watch(recognitionHistoryProvider);
     final scheme = Theme.of(context).colorScheme;
     // Cleared while it was open.
@@ -657,8 +717,8 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
         if (mounted && _page == _Page.wall) _toReady();
       });
     }
-    final media = MediaQuery.of(context);
-    final wide = media.size.width > media.size.height * 1.15;
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width > size.height * 1.15;
     final inner = _inner;
     final page = switch (_page) {
       _Page.listen => _listenPage(state, history, wide),
@@ -688,7 +748,7 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
                     stage: _stage,
                     scheme: scheme,
                     ahead: false,
-                    repaint: _frame,
+                    repaint: _background,
                   ),
                 ),
               ),
@@ -1263,8 +1323,10 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
                   )),
                 );
           final plays = playback?.isPlaying ?? false;
-          _stage.songPlays = plays;
-          if (plays) _wake();
+          if (_stage.songPlays != plays) {
+            _stage.songPlays = plays;
+            _wake();
+          }
           final searches = ref.watch(_searchesProvider);
           final webUrl =
               song.webUrl ??

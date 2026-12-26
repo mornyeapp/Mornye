@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/navigation_pill.dart';
 
 const _tabs = [
   NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
@@ -17,6 +19,7 @@ const _tabs = [
 Widget _bar(
   ValueNotifier<int> index, {
   TextDirection direction = TextDirection.ltr,
+  bool opens = false,
 }) => MaterialApp(
   theme: AppTheme.light(),
   home: Scaffold(
@@ -28,6 +31,7 @@ Widget _bar(
           child: ValueListenableBuilder<int>(
             valueListenable: index,
             builder: (context, value, _) => FloatingNavigationBar(
+              opens: opens,
               destinations: _tabs,
               selectedIndex: value,
               onDestinationSelected: (value) => index.value = value,
@@ -48,6 +52,47 @@ Finder _pill() => find.descendant(
 );
 
 void main() {
+  testWidgets('a tap begun during the bar opening survives the last frame', (
+    tester,
+  ) async {
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(_bar(index, opens: true));
+    final length = AppMotion.materialPage.duration;
+    await tester.pump(length * .8);
+    final button = find.byIcon(Icons.library_music);
+    final target = find.ancestor(of: button, matching: find.byType(InkWell));
+    final before = tester.element(target);
+    final finger = await tester.startGesture(tester.getCenter(button));
+    await tester.pump(length * .25);
+    await tester.pump();
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(index.value, 1);
+    expect(tester.element(target), same(before));
+  });
+
+  testWidgets('the bar opens fully as soon as the motion budget drops', (
+    tester,
+  ) async {
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    final bar = _bar(index, opens: true);
+    Future<void> show(MaterialMotionTier tier) =>
+        tester.pumpWidget(MaterialMotionScope(tier: tier, child: bar));
+    final opening = find.byWidgetPredicate(
+      (widget) => widget is ClipRRect && widget.clipper is NavigationBarOpening,
+    );
+    await show(MaterialMotionTier.mid);
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(opening, findsOneWidget);
+    await show(MaterialMotionTier.low);
+    expect(opening, findsNothing);
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pumpAndSettle();
+    expect(index.value, 4);
+  });
+
   testWidgets('a late first tick moves the pill by one display frame', (
     tester,
   ) async {

@@ -45,8 +45,7 @@ class ClosingPage extends RewindPage with RewindHeading {
   @override
   String get spoken => [
     _headline,
-    '${tale.number(rewind.minutes)} '
-        '${l10n.listeningRewindMinutesUnit(rewind.minutes)}',
+    '$_minuteCount $_unit',
     if (rewind.topArtists.firstOrNull case final artist?)
       '${l10n.listeningRewindTopArtistTitle}: ${artist.key}',
     if (rewind.summary.tracks.firstOrNull case final song?)
@@ -87,6 +86,10 @@ class ClosingPage extends RewindPage with RewindHeading {
     (tale.number(rewind.topArtists.length), l10n.listeningRewindArtistsLabel),
     (tale.number(rewind.topAlbums.length), l10n.listeningRewindAlbumsLabel),
   ];
+  late final _minuteCount = tale.number(rewind.minutes);
+  late final _unit = l10n.listeningRewindMinutesUnit(rewind.minutes);
+  (Rect, bool, CoverHue, CoverHue)? _tileLayout;
+  late List<_Tile> _placed;
 
   /// Where the buttons stand.
   Rect get actionsAt {
@@ -131,15 +134,18 @@ class ClosingPage extends RewindPage with RewindHeading {
         math.min(foot, top + column.width * 1.42),
       );
     }
+    final artist = rewind.topArtists.firstOrNull;
+    final song = rewind.summary.tracks.firstOrNull?.track;
+    final wine = tale.hue(tale.coverOf(artist?.key), const Color(0xFFB03060));
+    final violet = tale.hue(song?.artwork, const Color(0xFF6B52D6));
+    final layout = (room, stage.rtl, wine, violet);
+    if (_tileLayout == layout) return _placed;
+    _tileLayout = layout;
     final rows = room.height - _gap * 2;
     final first = rows * .265;
     final second = rows * .49;
     final third = rows - first - second;
     final half = (room.width - _gap) / 2;
-    final artist = rewind.topArtists.firstOrNull;
-    final song = rewind.summary.tracks.firstOrNull?.track;
-    final wine = tale.hue(tale.coverOf(artist?.key), const Color(0xFFB03060));
-    final violet = tale.hue(song?.artwork, const Color(0xFF6B52D6));
     final y = room.top + first + _gap;
     final facts = _facts.length;
     final each = (room.width - _gap * (facts - 1)) / facts;
@@ -149,7 +155,7 @@ class ClosingPage extends RewindPage with RewindHeading {
       width,
       height,
     );
-    return [
+    return _placed = [
       (
         box: Rect.fromLTWH(room.left, room.top, room.width, first),
         from: const Offset(-430, 70),
@@ -189,10 +195,9 @@ class ClosingPage extends RewindPage with RewindHeading {
   bool get _showsTotals => stage.wide || stage.height > 760;
 
   void _minutes(RewindBrush brush, Size size, Color ink) {
-    final unit = l10n.listeningRewindMinutesUnit(rewind.minutes);
     final small = math.min(22.0, size.height * .24);
     final word = brush.stage.text(
-      unit,
+      _unit,
       size: small,
       color: ink,
       weight: FontWeight.w700,
@@ -201,7 +206,7 @@ class ClosingPage extends RewindPage with RewindHeading {
     );
     final room = size.width - word.width - 58;
     final large = stage.fit(
-      tale.number(rewind.minutes),
+      _minuteCount,
       size: math.min(84, size.height * .66),
       least: 26,
       width: room,
@@ -210,7 +215,7 @@ class ClosingPage extends RewindPage with RewindHeading {
     );
     final start = _start(size, 20);
     brush.text(
-      tale.number(rewind.minutes),
+      _minuteCount,
       Offset(start, large * .345),
       size: large,
       color: ink,
@@ -219,7 +224,7 @@ class ClosingPage extends RewindPage with RewindHeading {
       onBaseline: true,
     );
     brush.text(
-      unit,
+      _unit,
       Offset(-start, large * .345),
       size: small,
       color: ink,
@@ -293,16 +298,15 @@ class ClosingPage extends RewindPage with RewindHeading {
     final line = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2;
+    final ring = stage.mornye
+        ? const Color(0x4DFFFFFF)
+        : hue.at(72, chroma: 46);
+    final accent = stage.mornye ? ring : hue.at(74, chroma: 62, turn: 74);
     for (var j = 0; j < 18; j++) {
       canvas.drawCircle(
         at,
         radius + 6 + j * 6.5,
-        line
-          ..color = stage.mornye
-              ? const Color(0x4DFFFFFF)
-              : j % 5 == 4
-              ? hue.at(74, chroma: 62, turn: 74)
-              : hue.at(72, chroma: 46),
+        line..color = j % 5 == 4 ? accent : ring,
       );
     }
     canvas.restore();

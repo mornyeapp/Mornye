@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/services/artwork_repair.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/genre_card.dart';
@@ -144,6 +146,7 @@ void main() {
   ) async {
     await readSongArt(tester);
     var shown = const <String>[];
+    var builds = 0;
     Future<void> pump(List<String> stored) => tester.pumpWidget(
       GenreCovers(
         entry: LibraryBrowseEntry(
@@ -157,6 +160,7 @@ void main() {
           trackCount: 2,
         ),
         builder: (_, covers) {
+          builds++;
           shown = covers;
           return const SizedBox();
         },
@@ -165,8 +169,64 @@ void main() {
 
     await pump(const []);
     expect(shown.single, startsWith('${directory.path}/previews/'));
+    final before = builds;
+    DownloadedEmbeddedCoverResolver.announcePreviewsCleared();
+    await tester.pump();
+    expect(builds, before + 1);
     await pump(const [url]);
     expect(shown, [url]);
+    final stored = builds;
+    DownloadedEmbeddedCoverResolver.announcePreviewsCleared();
+    await tester.pump();
+    expect(builds, stored);
+    await pump(const []);
+    expect(shown.single, startsWith('${directory.path}/previews/'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a genre reuses its cover tones for the same brightness', (
+    tester,
+  ) async {
+    final path = '${directory.path}/cover.png';
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.green, BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(16, 16);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      picture.dispose();
+      await File(path).writeAsBytes(bytes!.buffer.asUint8List());
+      await CoverPalette.resolveSourceColor(path);
+    });
+    expect(CoverPalette.peekSourceColor(path), isNotNull);
+    Future<Color> fill(Brightness brightness) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          themeAnimationDuration: Duration.zero,
+          home: GenreCard(
+            name: 'Folk',
+            songs: '2 songs',
+            colorSource: path,
+            covers: const [],
+            onTap: () {},
+          ),
+        ),
+      );
+      final card = find.descendant(
+        of: find.byType(GenreCard),
+        matching: find.byWidgetPredicate(
+          (w) => w is Material && w.color != null,
+        ),
+      );
+      return tester.widget<Material>(card).color!;
+    }
+
+    final light = await fill(Brightness.light);
+    final dark = await fill(Brightness.dark);
+    expect(dark, isNot(light));
+    expect(await fill(Brightness.light), same(light));
     await tester.pumpWidget(const SizedBox());
   });
 

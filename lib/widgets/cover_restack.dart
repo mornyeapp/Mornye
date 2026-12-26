@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/soft_cover_path.dart';
 
 /// A cover that [CoverRestack] carries to where the next page shows it.
@@ -159,6 +160,10 @@ class _CoverRestackScope extends InheritedWidget {
 
 enum _Phase { rest, leaving, waiting, flying }
 
+/// The names can involve splitting artist and genre tags. Read them once per
+/// layout and share them between checking the order and matching the covers.
+typedef _Shown = (RenderRestackCover, Rect, List<String>);
+
 /// A cover as it was on screen when a change began.
 class _Held {
   _Held(this.image, this.place, this.corner, this.outline, this.names)
@@ -237,14 +242,21 @@ class _Flight {
   /// The target's own picture, which takes over on the way.
   ui.Image? arriving;
   ui.ImageShader? arrivingShader;
+  bool _samePicture = false;
 
   /// Seconds since it arrived, or null on its way.
   double? landed;
 
   void takeArriving() {
-    if (arriving != null || part != _Part.main) return;
+    if (arriving != null || _samePicture || part != _Part.main) return;
     final picture = target?.picture;
     if (picture == null) return;
+    // Reordering, or a pair of songs on the same album, often keeps the
+    // decoded picture. No second shader or second draw for the same pixels.
+    if (picture.isCloneOf(image)) {
+      _samePicture = true;
+      return;
+    }
     arriving = picture.clone();
     arrivingShader = _coverShader(arriving!);
   }
@@ -285,6 +297,7 @@ class CoverRestackState extends State<CoverRestack>
   final _repaint = ValueNotifier<int>(0);
   Ticker? _ticker;
   Duration _last = Duration.zero;
+  MaterialMotionTier _motion = MaterialMotionTier.low;
 
   _Phase _phase = _Phase.rest;
   double _time = 0;
@@ -317,14 +330,19 @@ class CoverRestackState extends State<CoverRestack>
     Duration patience = const Duration(milliseconds: 260),
     VoidCallback? laidOut,
   }) {
-    // A page out of sight has no frames to move in.
-    if (!mounted ||
-        MediaQuery.disableAnimationsOf(context) ||
-        !TickerMode.getValuesNotifier(context).value.enabled) {
-      if (mounted) _finish();
+    // A lighter change leaves the covers in the list. Taps and the scroll
+    // anchor can follow the new layout straight away.
+    if (!mounted || !_motion.atLeast(MaterialMotionTier.high)) {
+      if (mounted && isRunning) _finish();
       change();
-      if (laidOut != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => laidOut());
+      _afterLayout(laidOut);
+      if (mounted && _motion == MaterialMotionTier.mid) {
+        final fade = AppMotion.effectsFast(
+          context,
+          const AppMotionSpec(Duration.zero, Curves.linear),
+        );
+        _page.value = .8;
+        _page.animateTo(1, duration: fade.duration, curve: fade.curve);
       }
       return;
     }
@@ -332,9 +350,10 @@ class CoverRestackState extends State<CoverRestack>
     if (_phase == _Phase.leaving) {
       _change = change;
     } else {
-      _hold();
+      final shown = _shown();
+      _hold(shown);
       _change = change;
-      _before = _layout();
+      _before = _layout(shown);
       _phase = _Phase.leaving;
     }
     _expectsChange = expectsChange;
@@ -397,14 +416,18 @@ class CoverRestackState extends State<CoverRestack>
     return nearest?.index;
   }
 
+  List<_Shown> _shown() => [
+    for (final (cover, place) in _visible()) (cover, place, cover.names),
+  ];
+
   /// What is shown where, to tell a page that has changed.
-  String _layout() => [
-    for (final (cover, place) in _visible())
-      '${cover.names.firstOrNull}@${place.left.round()},${place.width.round()}',
+  String _layout(List<_Shown> shown) => [
+    for (final (_, place, names) in shown)
+      '${names.firstOrNull}@${place.left.round()},${place.width.round()}',
   ].join('|');
 
   /// Takes the covers on screen, those on their way at the place they are.
-  void _hold() {
+  void _hold(List<_Shown> shown) {
     final held = <_Held>[];
     for (final flight in _flights) {
       if (flight.part == _Part.gone || flight.landed != null) continue;
@@ -419,12 +442,12 @@ class CoverRestackState extends State<CoverRestack>
         ),
       );
     }
-    for (final (cover, place) in _visible()) {
+    for (final (cover, place, names) in shown) {
       if (cover.away) continue;
       final picture = cover.picture;
       if (picture == null) continue;
       held.add(
-        _Held(picture.clone(), place, cover.radius, cover.outline, cover.names),
+        _Held(picture.clone(), place, cover.radius, cover.outline, names),
       );
     }
     _dropHeld();
@@ -485,10 +508,11 @@ class CoverRestackState extends State<CoverRestack>
           // Its scroll takes one more layout.
           laidOut();
         } else {
-          final layout = _layout();
+          final shown = _shown();
           final ready =
-              layout.isNotEmpty && (!_expectsChange || layout != _before);
-          if (ready || _time >= _patience) _fly();
+              shown.isNotEmpty &&
+              (!_expectsChange || _layout(shown) != _before);
+          if (ready || _time >= _patience) _fly(shown);
         }
       case _Phase.flying:
         _time += seconds;
@@ -501,17 +525,24 @@ class CoverRestackState extends State<CoverRestack>
     _repaint.value++;
   }
 
-  void _fly() {
+  void _fly(List<_Shown> shown) {
     for (final cover in _covers) {
       cover.away = false;
     }
     final used = <_Held>{};
     final flights = <_Flight>[];
-    final shown = _visible();
+    // Index the old page once so each destination considers only its matches.
+    final byName = <String, List<_Held>>{};
+    for (final held in _held) {
+      for (final name in held.names) {
+        final matches = byName[name] ??= [];
+        if (matches.lastOrNull != held) matches.add(held);
+      }
+    }
     final drift = _drift;
-    for (final (rank, (cover, place)) in shown.indexed) {
+    for (final (rank, (cover, place, names)) in shown.indexed) {
       final delay = rank / math.max(8, shown.length) * _spread;
-      final sources = _sourcesOf(cover, place, used);
+      final sources = _sourcesOf(names, place, byName, used);
       if (sources.isEmpty) {
         final picture = cover.picture;
         if (picture == null) continue;
@@ -583,28 +614,42 @@ class CoverRestackState extends State<CoverRestack>
     });
   }
 
-  /// The covers that go to [cover]: the nearest with its first shared name,
+  /// The covers that go to [place]: the nearest with its first shared name,
   /// one not yet taken before one that is, and a second one under it where
   /// there is room to see it.
   List<_Held> _sourcesOf(
-    RenderRestackCover cover,
+    List<String> names,
     Rect place,
+    Map<String, List<_Held>> byName,
     Set<_Held> used,
   ) {
-    for (final name in cover.names) {
-      final found = [
-        for (final held in _held)
-          if (held.names.contains(name)) held,
-      ];
-      if (found.isEmpty) continue;
+    for (final name in names) {
+      final found = byName[name];
+      if (found == null) continue;
+      if (found.length == 1) return found;
       double far(_Held held) =>
           (held.place.center - place.center).distanceSquared;
-      found.sort((a, b) {
+      int compare(_Held a, _Held b) {
         final taken = (used.contains(a) ? 1 : 0) - (used.contains(b) ? 1 : 0);
         return taken != 0 ? taken : far(a).compareTo(far(b));
-      });
-      final second = found.length > 1 && !used.contains(found[1]);
-      return place.width > 100 && second ? found.sublist(0, 2) : [found.first];
+      }
+
+      var first = found.first;
+      _Held? second;
+      for (var i = 1; i < found.length; i++) {
+        final next = found[i];
+        if (compare(next, first) < 0) {
+          second = first;
+          first = next;
+        } else if (second == null || compare(next, second) < 0) {
+          second = next;
+        }
+      }
+      return [
+        first,
+        if (place.width > 100 && second != null && !used.contains(second))
+          second,
+      ];
     }
     return const [];
   }
@@ -614,7 +659,7 @@ class CoverRestackState extends State<CoverRestack>
 
   void _land(double seconds) {
     final canvas = _canvas;
-    final done = <_Flight>[];
+    final done = <_Flight>{};
     for (final flight in _flights) {
       if (canvas != null) {
         flight.to = flight.target?.placeOn(canvas) ?? flight.to;
@@ -690,9 +735,18 @@ class CoverRestackState extends State<CoverRestack>
     );
   }
 
-  /// Ends any move where it is headed.
+  void _afterLayout(VoidCallback? laidOut) {
+    if (laidOut == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) laidOut();
+    });
+  }
+
+  /// Ends any move where it is headed, including one whose scroll position
+  /// is still waiting for the new grid.
   void _finish() {
     final change = _change;
+    final laidOut = _laidOut;
     _change = null;
     _laidOut = null;
     _ticker?.stop();
@@ -707,6 +761,7 @@ class CoverRestackState extends State<CoverRestack>
       if (mounted) setState(() {});
     }
     change?.call();
+    _afterLayout(laidOut);
   }
 
   void _paint(Canvas canvas, Size size) {
@@ -770,9 +825,19 @@ class CoverRestackState extends State<CoverRestack>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!isRunning || !MediaQuery.disableAnimationsOf(context)) return;
+    final previous = _motion;
+    _motion =
+        TickerMode.valuesOf(context).enabled &&
+            !MediaQuery.disableAnimationsOf(context)
+        ? MaterialMotionScope.of(context)
+        : MaterialMotionTier.low;
+    if (previous == _motion ||
+        !isRunning && !_page.isAnimating ||
+        _motion.atLeast(MaterialMotionTier.high)) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _finish();
+      if (mounted && !_motion.atLeast(MaterialMotionTier.high)) _finish();
     });
   }
 

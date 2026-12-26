@@ -108,7 +108,8 @@ class _FaceState extends State<_Face> {
 
   /// Whether it shows any of what only an open sleeve has.
   late bool _opened;
-  bool _hovered = false;
+  ValueNotifier<bool>? _hover;
+  ValueNotifier<bool> get _hovered => _hover ??= ValueNotifier(false);
 
   bool get _open => _pose.open.target > 0 || _pose.open.value > .02;
 
@@ -133,6 +134,7 @@ class _FaceState extends State<_Face> {
   @override
   void dispose() {
     _pose.removeListener(_moved);
+    _hover?.dispose();
     super.dispose();
   }
 
@@ -217,21 +219,31 @@ class _FaceState extends State<_Face> {
     );
   }
 
-  Widget get _press => Material(
-    type: MaterialType.transparency,
-    child: InkWell(
-      onTap: widget.face.onTap,
-      canRequestFocus: false,
-      excludeFromSemantics: true,
-      hoverColor: Colors.transparent,
-      splashColor: widget.tone.ink.withValues(alpha: .1),
-      highlightColor: widget.tone.ink.withValues(alpha: .06),
-      onHover: (hovered) => setState(() => _hovered = hovered),
-    ),
+  Widget get _press => Builder(
+    // Leaving Search cancels the tap without rebuilding the whole sleeve.
+    builder: (context) {
+      final tap = TickerMode.valuesOf(context).enabled
+          ? widget.face.onTap
+          : null;
+      return Semantics(
+        onTap: tap,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: tap,
+            canRequestFocus: false,
+            excludeFromSemantics: true,
+            hoverColor: Colors.transparent,
+            splashColor: widget.tone.ink.withValues(alpha: .1),
+            highlightColor: widget.tone.ink.withValues(alpha: .06),
+            onHover: widget.face.view.axis == Axis.horizontal
+                ? (hovered) => _hovered.value = hovered
+                : null,
+          ),
+        ),
+      );
+    },
   );
-
-  Widget _semanticTap(Widget child) =>
-      Semantics(onTap: widget.face.onTap, child: child);
 
   TextStyle _titleStyle(BuildContext context, double size) =>
       Theme.of(context).textTheme.titleLarge!.copyWith(
@@ -386,7 +398,7 @@ class _FaceState extends State<_Face> {
               IgnorePointer(child: face.band!(context, tone)),
             ),
           ),
-        Positioned.fill(child: _semanticTap(_press)),
+        Positioned.fill(child: _press),
         PositionedDirectional(
           start: 24,
           end: face.closedEnd == null ? 24 : 78,
@@ -532,9 +544,15 @@ class _FaceState extends State<_Face> {
               translation: Offset(0, -1.04 * open),
               child: child,
             ),
-            AnimatedOpacity(
-              opacity: _hovered && !_opened ? .84 : 1,
-              duration: const Duration(milliseconds: 160),
+            ValueListenableBuilder(
+              valueListenable: _hovered,
+              builder: (context, hovered, child) => AnimatedOpacity(
+                opacity: hovered && !_opened ? .84 : 1,
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : MotionPace.duration(const Duration(milliseconds: 160)),
+                child: child,
+              ),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -554,13 +572,19 @@ class _FaceState extends State<_Face> {
         ),
         if (_opened) Positioned(left: 0, right: 0, top: 0, child: _shade(230)),
         if (face.band != null)
-          Positioned.fill(
+          // The rest of the full-width face lies behind the next sleeves.
+          // Keep the wave and its visibility check on the exposed strip.
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            bottom: 0,
+            width: view.closed + (view.last ? view.end : sleeveCorner),
             child: _fade(
               (open) => 1 - open * 2,
               IgnorePointer(child: face.band!(context, tone)),
             ),
           ),
-        Positioned.fill(child: _semanticTap(_press)),
+        Positioned.fill(child: _press),
         PositionedDirectional(
           start: 0,
           top: 24,

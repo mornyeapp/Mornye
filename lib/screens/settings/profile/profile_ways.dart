@@ -15,6 +15,7 @@ import 'package:mornye/screens/listening_rewind_screen.dart'
     show listeningRewindPeriodLabel, openListeningRewind;
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
+import 'package:mornye/screens/settings/profile/profile_labels.dart';
 import 'package:mornye/screens/settings/profile/profile_motion.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/listening_rewind.dart';
@@ -110,6 +111,7 @@ class ProfileWays extends ConsumerWidget {
 /// One way: a picture of what is there over its name.
 class _Way extends StatelessWidget {
   const _Way({
+    required this.motion,
     required this.title,
     required this.note,
     required this.color,
@@ -117,6 +119,7 @@ class _Way extends StatelessWidget {
     required this.onTap,
   });
 
+  final ProfileMotion motion;
   final String title;
   final String? note;
   final Color color;
@@ -124,6 +127,10 @@ class _Way extends StatelessWidget {
   final VoidCallback onTap;
 
   static const double _picture = 76;
+
+  void _open() {
+    if (motion.browsing) onTap();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -141,7 +148,7 @@ class _Way extends StatelessWidget {
           pressedShape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
           ),
-          onTap: onTap,
+          onTap: motion.browsing ? _open : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -228,6 +235,7 @@ class _LibraryWay extends ConsumerWidget {
       libraryCollectionsProvider.select((s) => s.playlistCount),
     );
     return _Way(
+      motion: motion,
       title: l10n.tutorialLibraryTitle,
       note: counts == null
           ? null
@@ -294,7 +302,8 @@ class _LibraryWay extends ConsumerWidget {
 
 /// Runs a row of covers by, without an end.
 class _RunningCovers extends FlowDelegate {
-  _RunningCovers(this.motion) : super(repaint: motion);
+  _RunningCovers(this.motion)
+    : super(repaint: motion.framesFor(ProfilePart.ways));
 
   final ProfileMotion motion;
 
@@ -336,6 +345,7 @@ class _StatisticsWay extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final page = settingsGroupColor(context);
     return _Way(
+      motion: motion,
       title: l10n.listeningStats,
       note: months.isEmpty ? null : l10n.profileLast12Months,
       color: page,
@@ -364,7 +374,7 @@ class _MonthBars extends CustomPainter {
     required this.color,
     required this.most,
     required this.rtl,
-  }) : super(repaint: motion);
+  }) : super(repaint: motion.barsIn);
 
   final ProfileMotion motion;
   final List<int> months;
@@ -380,7 +390,9 @@ class _MonthBars extends CustomPainter {
     const top = 16.0;
     final room = size.height - top;
     for (final (i, time) in months.indexed) {
-      final up = springAt(since - .1 - i * .03, stiffness: 190, damping: .7);
+      final up = since >= 1.4
+          ? 1.0
+          : springAt(since - .1 - i * .03, stiffness: 190, damping: .7);
       final height = math.max(6.0, room * time / longest) * up;
       if (height < 1) continue;
       final place = rtl ? months.length - 1 - i : i;
@@ -418,6 +430,7 @@ class _RewindWay extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return _Way(
+      motion: motion,
       title: context.l10n.listeningRewind,
       note: listeningRewindPeriodLabel(context, period),
       color: scheme.tertiaryContainer,
@@ -439,13 +452,13 @@ class _RewindWay extends StatelessWidget {
 }
 
 /// Large digits that bob a little.
-class _Digits extends CustomPainter {
+class _Digits extends ProfileLabelPainter {
   _Digits({
     required this.motion,
     required this.digits,
     required this.style,
     required this.inks,
-  }) : super(repaint: motion);
+  }) : super(repaint: motion.framesFor(ProfilePart.ways));
 
   final ProfileMotion motion;
   final String digits;
@@ -461,25 +474,32 @@ class _Digits extends CustomPainter {
     );
     final step = height * .62;
     for (var i = 0; i < digits.length; i++) {
-      final up = springAt(since - .15 - i * .06, stiffness: 210, damping: .6);
+      final up = since >= 1.4
+          ? 1.0
+          : springAt(since - .15 - i * .06, stiffness: 210, damping: .6);
       if (up <= .01) continue;
-      final line = TextPainter(
-        text: TextSpan(
-          text: digits[i],
-          style: style.copyWith(fontSize: height, color: inks[i % inks.length]),
-        ),
-        // Digits read from left to right in every language.
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final line = lineAt(
+        i,
+        height,
+        () => TextPainter(
+          text: TextSpan(
+            text: digits[i],
+            style: style.copyWith(
+              fontSize: height,
+              color: inks[i % inks.length],
+            ),
+          ),
+          // Digits read from left to right in every language.
+          textDirection: TextDirection.ltr,
+        )..layout(),
+      );
       final x = size.width / 2 + (i - (digits.length - 1) / 2) * step;
       final y = size.height / 2 + 7 + math.sin(motion.time * 1.2 + i * .9) * 2;
       canvas
         ..save()
         ..translate(x, y)
         ..scale(up);
-      line
-        ..paint(canvas, Offset(-line.width / 2, -line.height / 2))
-        ..dispose();
+      line.paint(canvas, Offset(-line.width / 2, -line.height / 2));
       canvas.restore();
     }
   }

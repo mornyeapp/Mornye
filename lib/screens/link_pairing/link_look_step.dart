@@ -57,6 +57,10 @@ class LinkLookStep extends LinkPairingStep {
   bool get _hasGuests => _guests.any((guest) => guest.isShown);
 
   @override
+  bool get waitingWhileStill =>
+      super.waitingWhileStill || !_hasGuests && !_none;
+
+  @override
   Color get background => const Color(0xFF10243F);
   @override
   Color get ink => const Color(0xFFDCEBFF);
@@ -159,9 +163,10 @@ class LinkLookStep extends LinkPairingStep {
       ..target = searching ? 1 : 0
       ..step(stage.frame);
     final t = time;
-    final changed = <bool>[
-      for (final guest in _guests) _updateGuest(guest, t),
-    ].contains(true);
+    var changed = false;
+    for (final guest in _guests) {
+      if (_updateGuest(guest, t)) changed = true;
+    }
     _guests.removeWhere((guest) => guest.leaves && guest.pop.value < .01);
     final none =
         !_hasGuests &&

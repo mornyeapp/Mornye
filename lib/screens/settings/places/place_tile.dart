@@ -6,6 +6,7 @@ import 'package:mornye/screens/settings/places/pictures/place_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/small_app.dart';
 import 'package:mornye/screens/settings/places/place_motion.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/home_stage/stage_layout.dart';
@@ -19,7 +20,7 @@ PictureLook placeLookOf(BuildContext context) {
     fontFamily: theme.textTheme.bodyMedium?.fontFamily,
     computer: isDesktopPlatform,
     tablet: materialWideLayout(context) && !isDesktopPlatform,
-    still: MediaQuery.disableAnimationsOf(context),
+    still: !MaterialMotionScope.allows(context, MaterialMotionTier.mid),
     textDirection: Directionality.of(context),
   );
 }
@@ -114,12 +115,15 @@ class PlaceTilePainter extends CustomPainter {
     required this.wide,
     required this.broad,
     this.seen = true,
+    this.moving = true,
     this.change,
     this.drag,
   }) : super(
-         repaint: seen
-             ? Listenable.merge([motion, ?change?.progress, ?drag])
-             : null,
+         repaint: !seen || !moving
+             ? null
+             : change == null && drag == null
+             ? motion
+             : Listenable.merge([motion, ?change?.progress, ?drag]),
        );
 
   static const double corner = 28;
@@ -151,6 +155,7 @@ class PlaceTilePainter extends CustomPainter {
 
   /// Whether the tile is on the screen, so its picture is drawn and moves.
   final bool seen;
+  final bool moving;
   final PartChange? change;
 
   /// How far a finger holds the picture to the side.
@@ -191,9 +196,16 @@ class PlaceTilePainter extends CustomPainter {
         ..drawRRect(outline, ground)
         ..clipRRect(outline);
     }
-    if (seen) _paintPicture(canvas, size, open, colors.ground, colors.on);
+    if (seen) {
+      _paintPicture(canvas, size, open, colors.ground, colors.on);
+      if (moving) motion.painted();
+    }
     canvas.restore();
   }
+
+  // A small button has no room for a picture or need to hear its clock.
+  static double _shown(Size size) =>
+      ((math.min(size.width, size.height * 1.4) - 92) / 60).clamp(0.0, 1.0);
 
   void _paintPicture(
     Canvas canvas,
@@ -202,11 +214,7 @@ class PlaceTilePainter extends CustomPainter {
     Color ground,
     Color on,
   ) {
-    // A small button has no room for a picture.
-    final shown = ((math.min(size.width, size.height * 1.4) - 92) / 60).clamp(
-      0.0,
-      1.0,
-    );
+    final shown = _shown(size);
     if (shown <= .01) return;
     // The app on Appearance stands on the tile's own edge.
     final free = place == SettingsPlace.appearance;
@@ -328,6 +336,9 @@ class PlaceTilePainter extends CustomPainter {
       old.wide != wide ||
       old.broad != broad ||
       old.seen != seen ||
+      // Pausing detaches the listener but leaves the same picture on
+      // screen. On resuming, another viewer may have advanced the scene.
+      (!old.moving && moving) ||
       old.change != change ||
       old.drag != drag;
 
@@ -394,7 +405,9 @@ class PlaceTileBox extends StatelessWidget {
                 row: row,
                 wide: wide,
                 broad: broad,
-                seen: seen,
+                seen:
+                    seen && PlaceTilePainter._shown(constraints.biggest) > .01,
+                moving: TickerMode.valuesOf(context).enabled,
                 change: change,
                 drag: drag,
               ),

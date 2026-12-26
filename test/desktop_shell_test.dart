@@ -1608,6 +1608,35 @@ void main() {
       }
     });
 
+    testWidgets('a held island slider cannot seek the next song', (
+      tester,
+    ) async {
+      final items = StreamController<MediaItem?>();
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1280,
+        mediaItems: items.stream,
+      );
+      items.add(_track);
+      await tester.pumpAndSettle();
+      final mouse = await openIsland(tester);
+      final card = tester.getRect(island);
+      final at = Offset(card.center.dx, card.bottom - 3);
+      await mouse.down(at);
+      await mouse.moveTo(at + const Offset(100, 0));
+      await tester.pump();
+      items.add(_track.copyWith(id: 'next', title: 'Next song'));
+      await tester.idle();
+      await mouse.up();
+      expect(controller.calls, isEmpty);
+      await tester.pumpAndSettle();
+      await mouse.down(at);
+      await mouse.up();
+      expect(controller.calls, ['seek']);
+    });
+
     testWidgets('the island advances the slider without rebuilding the clock', (
       tester,
     ) async {
@@ -4159,7 +4188,7 @@ void main() {
   testWidgets('desktop mini player drops the touch gestures', (tester) async {
     Future<void> pump() => tester.pumpWidget(
       ProviderScope(
-        overrides: overrides(),
+        overrides: overrides(playing: true),
         child: MaterialApp(
           theme: AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -4169,24 +4198,25 @@ void main() {
       ),
     );
 
-    await pump();
-    await tester.pumpAndSettle();
+    Future<void> swipeTitle() async {
+      await pump();
+      await tester.pumpAndSettle();
+      await tester.timedDrag(
+        find.text(_track.title).hitTestable(),
+        const Offset(-100, 0),
+        const Duration(milliseconds: 600),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await swipeTitle();
     expect(find.byType(Dismissible), findsNothing);
-    Finder touchGestures() => find.descendant(
-      of: find.byType(MiniPlayer),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is GestureDetector && widget.onHorizontalDragEnd != null,
-      ),
-    );
-    expect(touchGestures(), findsNothing);
+    expect(controller.calls, isEmpty);
 
     debugDesktopPlatformOverride = false;
     await tester.pumpWidget(const SizedBox());
-    await pump();
-    await tester.pumpAndSettle();
-    // The surface and its title lines share one sideways swipe.
-    expect(touchGestures(), findsWidgets);
+    await swipeTitle();
+    expect(controller.calls, ['next']);
   });
 
   testWidgets('the Mornye capsule marks an explicit song with the library '

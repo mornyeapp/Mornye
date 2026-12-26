@@ -10,6 +10,8 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart'
     show SoftShape;
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
 import 'package:mornye/widgets/home_stage/cover_kick.dart';
@@ -96,9 +98,23 @@ class FoldedPage {
   }) {
     final context = boundary.currentContext;
     final page = context?.findRenderObject();
-    if (context == null || page is! RenderRepaintBoundary || !page.hasSize) {
+    if (context == null ||
+        page is! RenderRepaintBoundary ||
+        !page.hasSize ||
+        page.size.isEmpty ||
+        !page.size.isFinite ||
+        !WidgetsBinding.instance.framesEnabled ||
+        !RasterSnapshots.ready ||
+        !TickerMode.getValuesNotifier(context).value.enabled ||
+        !MaterialMotionScope.allows(context, MaterialMotionTier.high)) {
       return null;
     }
+    final tier = MaterialMotionScope.of(context);
+    final ratio = tier.snapshotRatio(
+      page.size,
+      View.of(context).devicePixelRatio,
+    );
+    final limit = tier == MaterialMotionTier.flagship ? flights : 1;
     var bar = 0.0;
     final sections = <HomeSection, FoldedSection>{};
     FoldedSection? section;
@@ -143,20 +159,28 @@ class FoldedPage {
       if (widget is FoldSection) {
         final rect = rectOf(element);
         if (rect == null) return;
+        final part = sections[widget.id] = FoldedSection(rect);
+        if (rect.bottom <= bar || rect.top >= page.size.height) return;
         id = widget.id;
-        section = sections[widget.id] = FoldedSection(rect);
+        section = part;
         element.visitChildren(visit);
         section = null;
         return;
       }
       if (section case final section?) {
-        final seen = Rect.fromLTRB(0, bar, page.size.width, page.size.height);
+        if (section.title != null && section.covers.length >= limit) return;
         if (widget is FoldTitle && widget.words == nameOf(id!)) {
           final rect = rectOf(element);
           if (rect != null && rect.top >= bar - 1) section.title = rect;
         }
         if (widget is FoldCover || widget is KickedCover) {
-          if (section.covers.length < flights) {
+          if (section.covers.length < limit) {
+            final seen = Rect.fromLTRB(
+              0,
+              bar,
+              page.size.width,
+              page.size.height,
+            );
             if (coverOf(element, seen) case final cover?) {
               section.covers.add(cover);
             }
@@ -168,14 +192,14 @@ class FoldedPage {
     }
 
     (context as Element).visitChildren(visit);
-    final ratio = math.min(3.0, View.of(context).devicePixelRatio);
-    return FoldedPage._(
-      page.toImageSync(pixelRatio: ratio),
-      ratio,
-      page.size,
-      bar,
-      sections,
-    );
+    final ui.Image image;
+    try {
+      image = page.toImageSync(pixelRatio: ratio);
+    } catch (_) {
+      // The list can still open if the surface was lost during this frame.
+      return null;
+    }
+    return FoldedPage._(image, ratio, page.size, bar, sections);
   }
 
   /// Draws what stood at [from] on the page to [to], but not what the header
@@ -293,20 +317,21 @@ class _FoldRow {
   /// Its box as last drawn, in the list.
   Rect rect = Rect.zero;
 
-  Iterable<StageSpring> get springs => [y, lift, shown];
+  late final springs = [y, lift, shown];
 }
 
 /// Folds a page's sections into rows and back, and lets a row be dragged to
 /// another place.
-class FoldMotion extends ChangeNotifier {
+class FoldMotion extends ChangeNotifier with WidgetsBindingObserver {
   FoldMotion(
     TickerProvider vsync, {
     required FoldForm form,
     required List<HomeSection> order,
     required this.onClosed,
     this.onFrame,
-    this.still = false,
+    bool still = false,
   }) : _form = form,
+       _still = still,
        _order = [...order] {
     _ticker = vsync.createTicker(_tick);
     for (final (index, section) in _order.indexed) {
@@ -316,16 +341,24 @@ class FoldMotion extends ChangeNotifier {
 
   final VoidCallback onClosed;
 
-  /// Before each frame of a drag, with the seconds since the last one.
-  final ValueChanged<double>? onFrame;
+  /// Scrolls a held row at the edge. True requests another frame.
+  final bool Function(double seconds)? onFrame;
 
   /// Reduced motion folds in one step.
-  final bool still;
+  bool _still;
+  bool get still => _still;
+
+  set still(bool value) {
+    if (_still == value) return;
+    _still = value;
+    if (value && _ticker.isActive) _run();
+  }
 
   late final Ticker _ticker;
   Duration _last = Duration.zero;
 
   final _fold = StageSpring(0, stiffness: 170, damping: 0.9);
+  final _transition = ValueNotifier(0);
   final _rows = <HomeSection, _FoldRow>{};
   FoldedPage? _page;
   Map<HomeSection, Rect> _starts = const {};
@@ -339,13 +372,20 @@ class FoldMotion extends ChangeNotifier {
   /// The row a finger holds.
   HomeSection? get held => _held;
 
-  /// From the page as it lies, at 0, to the list, at 1.
-  double get open => _fold.value.clamp(0.0, 1.0);
+  /// The header and the fade change only while folding or unfolding.
+  Listenable get transition => _transition;
+
+  /// Without a picture the list fades in at its final size.
+  double get open => _page == null ? 1 : _fold.value.clamp(0.0, 1.0);
   bool get closes => _fold.target == 0;
-  bool get takesTouch => !closes && open > 0.6;
+  bool get takesTouch => !closes && _fold.value > 0.6;
 
   /// The list as a whole gives way to the page under it at the very end.
-  double get cover => closes ? segment(open, 0, 0.02) : 1;
+  double get cover => _page == null
+      ? _fold.value.clamp(0.0, 1.0)
+      : closes
+      ? segment(open, 0, 0.02)
+      : 1;
 
   /// Where a row's top belongs in the list.
   double topOf(HomeSection section) => _rows[section]?.y.value ?? 0;
@@ -381,7 +421,7 @@ class FoldMotion extends ChangeNotifier {
     }
   }
 
-  void fold(FoldedPage page) {
+  void fold(FoldedPage? page) {
     _take(page);
     _fold
       ..target = 1
@@ -397,10 +437,43 @@ class FoldMotion extends ChangeNotifier {
   }
 
   void _take(FoldedPage? page) {
+    if (identical(_page, page)) return;
+    if (_page == null) {
+      WidgetsBinding.instance.addObserver(this);
+      RasterSnapshots.readiness.addListener(_checkSurface);
+    } else if (page == null) {
+      WidgetsBinding.instance.removeObserver(this);
+      RasterSnapshots.readiness.removeListener(_checkSurface);
+    }
     _page?.dispose();
     _page = page;
     _starts = page == null ? const {} : _startsOn(page);
   }
+
+  // The surface may disappear and return between two frames. Continue
+  // with the simple fade, keeping the edit and its rows in place.
+  void _discardPicture() {
+    if (_page == null) return;
+    _take(null);
+    _transition.value++;
+    notifyListeners();
+  }
+
+  void _checkSurface() {
+    if (!RasterSnapshots.ready) _discardPicture();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _discardPicture();
+    }
+  }
+
+  @override
+  void didHaveMemoryPressure() => _discardPicture();
 
   /// Where each row comes from: its section, or beside the nearest one where
   /// the section was out of sight or hidden.
@@ -468,7 +541,7 @@ class FoldMotion extends ChangeNotifier {
   }
 
   void _run() {
-    if (still) _step(double.infinity);
+    if (still) _step(double.infinity, scrolling: _held != null);
     if (!_ticker.isActive && (!still || _held != null)) {
       _last = Duration.zero;
       _ticker.start();
@@ -478,12 +551,19 @@ class FoldMotion extends ChangeNotifier {
   void _tick(Duration elapsed) {
     final seconds = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, 0.05);
     _last = elapsed;
-    if (_held != null) onFrame?.call(seconds);
-    _step(still ? double.infinity : seconds / MotionPace.timeScale);
+    final scrolling = _held != null && (onFrame?.call(seconds) ?? false);
+    _step(
+      still ? double.infinity : seconds / MotionPace.timeScale,
+      scrolling: scrolling,
+    );
   }
 
-  void _step(double seconds) {
+  void _step(double seconds, {required bool scrolling}) {
+    final folding = !_fold.isResting;
     _fold.step(seconds);
+    // Unfold takes a fresh picture after edits. The first one is no longer
+    // used once the list has settled, even while a row is being dragged.
+    if (_page != null && !closes && _fold.isResting) _take(null);
     var rests = _fold.isResting;
     for (final row in _rows.values) {
       for (final spring in row.springs) {
@@ -493,7 +573,8 @@ class FoldMotion extends ChangeNotifier {
     }
     final closed = closes && _fold.value <= 0.001;
     if (closed) _fold.jump(0);
-    if (closed || (rests && _held == null)) _ticker.stop();
+    if (closed || (rests && !scrolling)) _ticker.stop();
+    if (folding) _transition.value++;
     notifyListeners();
     if (closed) onClosed();
   }
@@ -511,7 +592,8 @@ class FoldMotion extends ChangeNotifier {
   @override
   void dispose() {
     _ticker.dispose();
-    _page?.dispose();
+    _transition.dispose();
+    _take(null);
     super.dispose();
   }
 }
@@ -636,22 +718,29 @@ class _FoldFlow extends FlowDelegate {
   void paintChildren(FlowPaintingContext context) {
     final open = motion.open;
     final origin = open < 1 ? originOf() : Offset.zero;
-    double lift(int i) => motion._rows[sections[i]]!.lift.value;
-    final all = [
-      for (var i = 0; i < sections.length; i++)
-        if (motion._rows.containsKey(sections[i])) i,
-    ];
     // The held row and one on its way down stay above the others.
-    final low = all.where((i) => lift(i) <= 0.001);
-    final high = all.where((i) => lift(i) > 0.001).toList()
-      ..sort(
+    List<int>? raised;
+    for (var i = 0; i < sections.length; i++) {
+      final row = motion._rows[sections[i]];
+      if (row == null) continue;
+      if (row.lift.value > 0.001) {
+        (raised ??= []).add(i);
+      } else {
+        _row(context, i, open, origin);
+      }
+    }
+    if (raised == null) return;
+    if (raised.length > 1) {
+      double lift(int i) => motion._rows[sections[i]]!.lift.value;
+      raised.sort(
         (a, b) => sections[a] == motion._held
             ? 1
             : sections[b] == motion._held
             ? -1
             : lift(a).compareTo(lift(b)),
       );
-    for (final i in [...low, ...high]) {
+    }
+    for (final i in raised) {
       _row(context, i, open, origin);
     }
   }
@@ -809,7 +898,9 @@ class _FoldGround extends CustomPainter {
     final from =
         Offset(mirrored ? box.width - part.rect.width : 0, 0) -
         part.rect.topLeft;
-    final covers = part.covers.take(thumbs).toList();
+    final covers = part.covers.length <= thumbs
+        ? part.covers
+        : part.covers.sublist(0, thumbs);
     _content(canvas, page, part, covers, box, from, open);
     _covers(canvas, page, covers, box, from, open);
   }
@@ -890,22 +981,21 @@ class _FoldGround extends CustomPainter {
         14.0 * segment(along, 0, 0.12),
         to.shortestSide / 2,
       );
-      canvas
-        ..save()
-        ..clipPath(
-          along < 0.5
-              ? (Path()..addRRect(
-                  RRect.fromRectAndRadius(to, Radius.circular(corner)),
-                ))
-              : heroOutline(
-                  center: center,
-                  half: to.shortestSide / 2,
-                  top: corner,
-                  bottom: corner,
-                  melt: segment(along, 0.5, 0.95),
-                  shape: SoftShape.cookie9.radii,
-                ),
+      canvas.save();
+      if (along < 0.5) {
+        canvas.clipRRect(RRect.fromRectAndRadius(to, Radius.circular(corner)));
+      } else {
+        canvas.clipPath(
+          heroOutline(
+            center: center,
+            half: to.shortestSide / 2,
+            top: corner,
+            bottom: corner,
+            melt: segment(along, 0.5, 0.95),
+            shape: SoftShape.cookie9.radii,
+          ),
         );
+      }
       page.draw(
         canvas,
         source,
@@ -935,7 +1025,7 @@ class FoldRest extends StatelessWidget {
 }
 
 class _RestPainter extends CustomPainter {
-  _RestPainter(this.motion) : super(repaint: motion);
+  _RestPainter(this.motion) : super(repaint: motion.transition);
 
   final FoldMotion motion;
 

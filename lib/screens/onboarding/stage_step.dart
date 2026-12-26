@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/onboarding_stage.dart';
 import 'package:mornye/screens/onboarding/onboarding_words.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 /// One page of a flow on the stage: its colours, its words, its picture and
 /// how it comes in over the page before.
@@ -30,14 +31,23 @@ abstract class StageStep {
   /// The most lines of the message.
   int get messageLines => 4;
 
-  /// Seconds since the step came on screen.
-  double get time => _start < 0 ? 0 : stage.now - _start;
-  double _start = -1;
+  /// Seconds since the step came on screen. Restoring an already settled
+  /// step can place its start before the stage's own zero.
+  double get time {
+    final start = _start;
+    return start == null ? 0 : stage.now - start;
+  }
+
+  double? _start;
 
   /// Sideways move of the picture while the next step comes in.
   double push = 0;
 
-  bool get isOpen => _start >= 0;
+  bool get isOpen => _start != null;
+
+  /// Delayed states (including the last controls to appear) still need time
+  /// when the springs themselves settle immediately.
+  bool get waitingWhileStill => time < 1.6;
 
   void open() {
     _start = stage.now;
@@ -57,7 +67,7 @@ abstract class StageStep {
 
   double get wordsHeight => words.height;
 
-  void close() => _start = -1;
+  void close() => _start = null;
 
   /// Puts the clock of this step at [seconds].
   void rewind(double seconds) => _start = stage.now - seconds;
@@ -99,7 +109,7 @@ abstract class StageStep {
     double turn = 0,
   ]) {
     if (radius <= .3) return;
-    path.addPath(placePath(shape.path, x, y, radius, turn), Offset.zero);
+    addPlacedPath(path, shape.path, x, y, radius, turn);
   }
 }
 
@@ -116,17 +126,20 @@ class StageEchoPainter extends CustomPainter {
     final arriving = this.arriving();
     if (arriving == null || arriving.$2 >= .97) return;
     final (step, f) = arriving;
+    final tier = step.stage.tier;
+    if (tier == MaterialMotionTier.low || step.stage.still) return;
     final lead = math.sin(f * math.pi);
     final (first, second) = step.echo;
-    canvas
-      ..drawPath(
+    if (tier.atLeast(MaterialMotionTier.high)) {
+      canvas.drawPath(
         step.entrance(math.min(1, f + .15 * lead)),
         Paint()..color = first,
-      )
-      ..drawPath(
-        step.entrance(math.min(1, f + .075 * lead)),
-        Paint()..color = second,
       );
+    }
+    canvas.drawPath(
+      step.entrance(math.min(1, f + .075 * lead)),
+      Paint()..color = second,
+    );
   }
 
   @override

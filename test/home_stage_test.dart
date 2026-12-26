@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,14 +7,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/arrival_day.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/home_stage/cover_kick.dart';
 import 'package:mornye/widgets/home_stage/home_stage.dart';
+import 'package:mornye/widgets/home_stage/playing_tile.dart';
 import 'package:mornye/widgets/home_stage/shared_run.dart';
 import 'package:mornye/widgets/home_stage/stage_layout.dart';
 import 'package:mornye/widgets/home_stage/stage_songs.dart';
 import 'package:mornye/widgets/progress_wave.dart';
 
+import 'support/painted_objects.dart';
 import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
@@ -112,6 +119,114 @@ Future<void> _swipe(WidgetTester tester, double by) async {
 }
 
 void main() {
+  testWidgets('a held progress wave keeps its phase across a wide row', (
+    tester,
+  ) async {
+    final phase = DecorativePhase(const Duration(seconds: 2))..start();
+    final progress = ValueNotifier(.4);
+    addTearDown(progress.dispose);
+    addTearDown(phase.dispose);
+    await tester.pump(DecorativePhase.interval * 7);
+    final held = phase.value;
+    final painter = ProgressWavePainter(
+      progress: progress,
+      phase: phase,
+      moving: false,
+      swell: 1,
+      color: Colors.teal,
+      textDirection: TextDirection.ltr,
+    );
+    var repaints = 0;
+    void count() => repaints++;
+    painter.addListener(count);
+    await tester.pump(DecorativePhase.interval * 8);
+    phase.stop();
+    expect(phase.value, isNot(held));
+    expect(repaints, 0);
+    progress.value = .9;
+    expect(repaints, 1);
+    painter.removeListener(count);
+
+    const size = Size(1600, 16);
+    final canvas = TestRecordingCanvas();
+    painter.paint(canvas, size);
+    final draw = canvas.invocations.singleWhere(
+      (call) => call.invocation.memberName == #drawPath,
+    );
+    final path = draw.invocation.positionalArguments.first as Path;
+    final wave = path.computeMetrics().single;
+    // Compare with the sine at the centre of the stroke and both tapers.
+    final end = 2 + (size.width - 4) * progress.value;
+    final expected = Path()..moveTo(2, 8);
+    for (var x = 2.0; x < end; x += 1.5) {
+      final near = math.min(1.0, math.min(x - 2, end - x) / 9);
+      final y = 8 + 3.4 * math.sin(((x - 2) / 20 - held) * 2 * math.pi) * near;
+      expected.lineTo(x, y);
+    }
+    expected.lineTo(end, 8);
+    final sine = expected.computeMetrics().single;
+    expect(wave.length, closeTo(sine.length, .01));
+    for (final at in [4.0, wave.length / 2, wave.length - 4]) {
+      final point = wave.getTangentForOffset(at)!.position;
+      final target = sine.getTangentForOffset(at)!.position;
+      expect((point - target).distance, lessThan(.01));
+    }
+  });
+
+  testWidgets('shuffle turns covers without rebuilding and can stop early', (
+    tester,
+  ) async {
+    const picture = ValueKey('picture');
+    Future<void> show(MaterialMotionTier tier, {bool still = false}) =>
+        tester.pumpWidget(
+          _app(
+            still: still,
+            MaterialMotionScope(
+              tier: tier,
+              child: const CoverKickHost(
+                child: SizedBox.square(
+                  dimension: 120,
+                  child: KickedCover(
+                    index: 1,
+                    swell: 0.45,
+                    child: ColoredBox(key: picture, color: Colors.teal),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    final cover = find.byKey(picture);
+    Future<void> shuffle() async {
+      final context = tester.element(cover);
+      CoverKick.maybeOf(context)!.kick(context);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+
+    await show(MaterialMotionTier.high);
+    await tester.pumpAndSettle();
+    final rest = tester.getTopLeft(cover);
+    await shuffle();
+    final before = tester.getTopLeft(cover);
+    expect(before, isNot(rest));
+    final built = await builtWidgets(() => pumpFrames(tester, 6));
+    expect(tester.getTopLeft(cover), isNot(before));
+    expect(built, isNot(contains(AnimatedBuilder)));
+    await show(MaterialMotionTier.mid);
+    expect(tester.getTopLeft(cover), rest);
+    await shuffle();
+    expect(tester.getTopLeft(cover), rest);
+    await show(MaterialMotionTier.flagship, still: true);
+    await shuffle();
+    expect(tester.getTopLeft(cover), rest);
+    await show(MaterialMotionTier.flagship);
+    await shuffle();
+    expect(tester.getTopLeft(cover), isNot(rest));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(cover), rest);
+  });
+
   group('the stage divides its width', () {
     // A small phone, a phone, a tablet upright and lying, a computer.
     for (final width in [270.0, 368.0, 700.0, 1040.0, 1500.0]) {
@@ -133,6 +248,11 @@ void main() {
               moreOrLessEquals(width, epsilon: 0.01),
             );
             expect(places[along.toInt()].front, 1);
+            final front = places[along.toInt()];
+            expect(
+              form.frontEnd(along, count, width),
+              moreOrLessEquals(front.start + front.width),
+            );
             expect(
               places[along.toInt()].width,
               moreOrLessEquals(form.frontWidth(width, count), epsilon: 0.01),
@@ -152,9 +272,109 @@ void main() {
       expect(hovered[2].width, moreOrLessEquals(rest[2].width));
       expect(form.frontEnd(2, 9, width), rest[2].start + rest[2].width);
     });
+
+    test('the next strip wins a tie on either side of the front', () {
+      const width = 1500.0;
+      final form = StageForm.of(width);
+      final rest = form.places(6, 9, width);
+      expect([
+        for (final i in [7, 5, 8, 4, 3]) rest[i].width,
+      ], form.strips);
+      final hovered = form.places(6, 9, width, hovered: 4);
+      expect(hovered[4].width, rest[4].width + StageForm.reach);
+      expect(hovered[6].start, moreOrLessEquals(rest[6].start));
+      expect(hovered[7].width, rest[7].width);
+      expect(hovered[8].width, rest[8].width);
+    });
   });
 
   group('the stage', () {
+    testWidgets('a held Play is cancelled when the front changes', (
+      tester,
+    ) async {
+      final asked = await _open(tester, count: 2);
+      final stage = tester.widget<HomeStage>(find.byType(HomeStage));
+      final play = findByTooltip('Play');
+      final hand = await tester.startGesture(tester.getCenter(play));
+      await tester.pumpWidget(
+        _app(HomeStage(picks: stage.picks.reversed.toList())),
+      );
+      await hand.up();
+      expect(asked.played, isEmpty);
+      await pumpFrames(tester);
+      await tester.tap(play);
+      expect(asked.played, ['1']);
+    });
+
+    for (final gesture in ['Play', 'tap', 'hold', 'swipe']) {
+      testWidgets('leaving the stage cancels a $gesture in progress', (
+        tester,
+      ) async {
+        final asked = await _open(tester, count: 2);
+        final stage = tester.widget<HomeStage>(find.byType(HomeStage));
+        Future<void> show(bool visible) =>
+            tester.pumpWidget(_app(TickerMode(enabled: visible, child: stage)));
+        await show(true);
+        await pumpFrames(tester);
+        final hand = await tester.startGesture(
+          gesture == 'Play'
+              ? tester.getCenter(findByTooltip('Play'))
+              : tester.getTopLeft(_picture(0)) + const Offset(60, 60),
+        );
+        if (gesture == 'swipe') {
+          await hand.moveBy(const Offset(-55, 0));
+          await hand.moveBy(const Offset(-200, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await show(false);
+        if (gesture == 'hold') {
+          await tester.pump(const Duration(milliseconds: 600));
+        }
+        await hand.up();
+        await show(true);
+        await pumpFrames(tester);
+        expect(asked.opened, isEmpty);
+        expect(asked.menus, isEmpty);
+        expect(asked.played, isEmpty);
+        await tester.tap(findByTooltip('Play'));
+        expect(asked.played, ['0']);
+      });
+    }
+
+    testWidgets('a cancelled swipe restores the picture Play acts on', (
+      tester,
+    ) async {
+      final asked = await _open(tester);
+      final hand = await tester.startGesture(
+        tester.getCenter(find.byType(HomeStage)),
+      );
+      await hand.moveBy(const Offset(-55, 0));
+      await tester.pump(const Duration(milliseconds: 30));
+      await hand.moveBy(const Offset(-200, 0));
+      await tester.pump(const Duration(milliseconds: 30));
+      await hand.cancel();
+      await pumpFrames(tester, 80);
+      await tester.tap(findByTooltip('Play'));
+      expect(asked.fronts, ['0']);
+      expect(asked.played, ['0']);
+    });
+
+    testWidgets('reduced motion finishes a turn already under way', (
+      tester,
+    ) async {
+      final asked = await _open(tester);
+      final stage = tester.widget<HomeStage>(find.byType(HomeStage));
+      final bounds = tester.getRect(find.byType(HomeStage));
+      await tester.tapAt(Offset(bounds.right - 20, bounds.top + 80));
+      await pumpFrames(tester, 4);
+      await tester.pumpWidget(_app(stage, still: true));
+      final at = tester.getTopLeft(_picture(1));
+      expect(asked.fronts, ['0', '1']);
+      await pumpFrames(tester, 40);
+      expect(tester.getTopLeft(_picture(1)), at);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
     testWidgets('plays what is in front, and a tap on it opens it', (
       tester,
     ) async {
@@ -321,6 +541,94 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('the playing wave rests behind another picture', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        now: const StageNow(duration: Duration(minutes: 3), playing: true),
+      );
+      expect(PlayingPhase.wave.isRunning, isTrue);
+      await _swipe(tester, -240);
+      // The previous picture is kept ready for a swipe back.
+      expect(_picture(0), findsOneWidget);
+      expect(PlayingPhase.wave.isRunning, isFalse);
+      await _swipe(tester, 240);
+      expect(PlayingPhase.wave.isRunning, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      expect(DecorativePhase.debugClockRunning, isFalse);
+    });
+
+    testWidgets('only a visible playing stage runs its allowed clocks', (
+      tester,
+    ) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final stage = HomeStage(
+        picks: [
+          StagePick(
+            id: 'pick',
+            title: 'Pick',
+            details: 'Artist',
+            covers: [
+              for (var i = 0; i < 3; i++)
+                (context, side) => const ColoredBox(color: Colors.teal),
+            ],
+            onPlay: (_) {},
+            onOpen: () {},
+            now: const StageNow(duration: Duration(minutes: 3), playing: true),
+          ),
+        ],
+      );
+      Future<void> show(
+        MaterialMotionTier tier, {
+        bool still = false,
+        bool enabled = true,
+      }) async {
+        await tester.pumpWidget(
+          _app(
+            still: still,
+            MaterialMotionScope(
+              tier: tier,
+              child: TickerMode(
+                enabled: enabled,
+                child: SingleChildScrollView(
+                  controller: scroll,
+                  child: Column(
+                    children: [stage, const SizedBox(height: 1600)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await show(MaterialMotionTier.low);
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      expect(findByTooltip('Pause'), findsOneWidget);
+      await show(MaterialMotionTier.mid);
+      expect(PlayingPhase.turn.isRunning, isFalse);
+      expect(PlayingPhase.wave.isRunning, isTrue);
+      await show(MaterialMotionTier.high);
+      expect(PlayingPhase.turn.isRunning, isTrue);
+      expect(PlayingPhase.wave.isRunning, isTrue);
+      scroll.jumpTo(350);
+      await tester.pump();
+      expect(find.byType(HomeStage), findsOneWidget);
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      scroll.jumpTo(0);
+      await tester.pump();
+      expect(PlayingPhase.turn.isRunning, isTrue);
+      expect(PlayingPhase.wave.isRunning, isTrue);
+      await show(MaterialMotionTier.flagship, enabled: false);
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      await show(MaterialMotionTier.flagship, still: true);
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      expect(findByTooltip('Pause'), findsOneWidget);
+    });
+
     for (final direction in TextDirection.values) {
       testWidgets('names the first songs beside the covers, clear of Play '
           '(${direction.name})', (tester) async {
@@ -407,6 +715,42 @@ void main() {
       expect(asked.fronts, ['0']);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('a playing cover leaves the other Quick play covers at rest', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        Row(
+          children: [
+            for (var i = 0; i < 6; i++)
+              SizedBox.square(
+                dimension: 56,
+                child: PlayingTileCover(
+                  on: i == 0 ? 1 : 0,
+                  playing: i == 0,
+                  loading: false,
+                  side: 48,
+                  corner: 14,
+                  child: ColoredBox(key: ValueKey(i), color: Colors.teal),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    final painted = await paintedObjects(() => pumpFrames(tester, 10));
+    int paints(int i) {
+      final cover = tester.renderObject(find.byKey(ValueKey(i)));
+      return painted.where((object) => object == cover).length;
+    }
+
+    expect(paints(0), greaterThan(0));
+    expect([for (var i = 1; i < 6; i++) paints(i)], [0, 0, 0, 0, 0]);
+    await tester.pumpWidget(const SizedBox());
+    expect(DecorativePhase.debugClockRunning, isFalse);
   });
 
   testWidgets('the tile that grows takes its room from the others alike', (

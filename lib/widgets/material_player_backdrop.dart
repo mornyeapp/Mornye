@@ -8,15 +8,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mornye/providers/music_player_provider.dart'
-    show playbackPlayingProvider;
+    show playbackLoadingProvider, playbackPlayingProvider;
 import 'package:mornye/providers/runtime_profile_provider.dart'
     show lowEndDeviceProvider;
+import 'package:mornye/providers/settings_provider.dart' show settingsProvider;
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
-import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopSoftwareRenderingFor;
+import 'package:mornye/widgets/mornye_cover_effect.dart';
 import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
@@ -87,7 +91,14 @@ class MaterialPlayerBackdrop extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
     final artUri = mediaItem.artUri?.toString();
     final background = movingBackground
-        ? MaterialMovingBackdrop(artUri: artUri, surface: colorScheme.surface)
+        ? MaterialMovingBackdrop(
+            artUri: artUri,
+            surface: colorScheme.surface,
+            behindMotionArtwork:
+                showArtwork &&
+                (playsMotionArtwork && videoUrl != null ||
+                    mediaItem.extras?['trackArtworkAnimation'] != null),
+          )
         : _BlurredCover(artUri: artUri, colorScheme: colorScheme);
     // Landscape keeps the sharp cover and its Hero in the player pane.
     if (size.width > size.height) return background;
@@ -134,20 +145,22 @@ class MaterialPlayerBackdrop extends StatelessWidget {
                         titleTop: titleTop,
                         color: colorScheme.surface,
                       ),
-                child: !playsMotionArtwork
-                    ? PlayerArtwork(
-                        artUri: artUri,
-                        trackAnimation:
-                            mediaItem.extras?['trackArtworkAnimation']
-                                as String?,
-                        colorScheme: colorScheme,
-                        cacheWidth: PlayerArtwork.transitionCacheWidth(context),
-                        crossfade: trackChange,
-                      )
-                    // Paused while hidden behind lyrics.
-                    : TickerMode(
-                        enabled: showArtwork,
-                        child: MornyePlayerArtwork(
+                // Stop both custom image animations and video behind lyrics.
+                child: TickerMode(
+                  enabled: showArtwork,
+                  child: !playsMotionArtwork
+                      ? PlayerArtwork(
+                          artUri: artUri,
+                          trackAnimation:
+                              mediaItem.extras?['trackArtworkAnimation']
+                                  as String?,
+                          colorScheme: colorScheme,
+                          cacheWidth: PlayerArtwork.transitionCacheWidth(
+                            context,
+                          ),
+                          crossfade: trackChange,
+                        )
+                      : MornyePlayerArtwork(
                           mediaItem: mediaItem,
                           videoUrl: videoUrl,
                           resolvingVideo: resolvingVideo,
@@ -155,7 +168,7 @@ class MaterialPlayerBackdrop extends StatelessWidget {
                           onError: onVideoError,
                           crossfade: trackChange,
                         ),
-                      ),
+                ),
               ),
             ),
           ),
@@ -391,9 +404,13 @@ class MaterialMovingBackdrop extends ConsumerWidget {
     super.key,
     required this.artUri,
     required this.surface,
+    this.behindMotionArtwork = false,
   });
 
   final String? artUri;
+
+  /// A video or animated cover takes priority over the extra drift.
+  final bool behindMotionArtwork;
 
   /// The scheme's surface, which the page background follows.
   final Color surface;
@@ -407,8 +424,20 @@ class MaterialMovingBackdrop extends ConsumerWidget {
         artUri: artUri,
         visible: true,
         moving:
+            artUri != null &&
+            MaterialMotionScope.allows(
+              context,
+              behindMotionArtwork &&
+                      ref.watch(
+                        settingsProvider.select((s) => s.motionArtworkEnabled),
+                      )
+                  ? MaterialMotionTier.flagship
+                  : MaterialMotionTier.high,
+            ) &&
+            !desktopSoftwareRenderingFor(context) &&
+            !ref.watch(lowEndDeviceProvider) &&
             ref.watch(playbackPlayingProvider) &&
-            !ref.watch(lowEndDeviceProvider),
+            !ref.watch(playbackLoadingProvider),
         shaded: false,
         songChange: playerTrackChangeMotion(context),
       ),
@@ -433,17 +462,16 @@ class _BlurredCover extends StatefulWidget {
   State<_BlurredCover> createState() => _BlurredCoverState();
 }
 
-class _BlurredCoverState extends State<_BlurredCover>
+class _BlurredCoverState extends MornyeCoverEffectState<_BlurredCover>
     with SingleTickerProviderStateMixin {
   static const _sigma = 48.0;
-  static const _artWidth = PlayerArtwork.miniCacheWidth;
 
-  late final _listener = ImageStreamListener(
-    _setArt,
-    onError: (_, _) => _setArt(null, false),
-  );
-  ImageStream? _stream;
-  ImageInfo? _art;
+  @override
+  String? get coverSource => widget.artUri;
+
+  @override
+  bool get stillCover => true;
+
   ui.Image? _blur;
   Object? _blurInputs;
 
@@ -468,41 +496,37 @@ class _BlurredCoverState extends State<_BlurredCover>
   @override
   void initState() {
     super.initState();
-    RasterSnapshots.readiness.addListener(_snapshotsChanged);
-    _resolve();
+    resolveCover();
   }
 
-  void _snapshotsChanged() {
-    if (RasterSnapshots.ready && mounted) setState(() {});
+  @override
+  void surfaceReady({required bool redraw}) {
+    setState(() {
+      if (redraw) _blurSize = null;
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motion = playerTrackChangeMotion(context);
+    if (!coverVisible) _resizeSettle?.cancel();
+    if (!coverVisible || _motion.duration == Duration.zero) {
+      _finishFade();
+    }
   }
 
   @override
   void didUpdateWidget(_BlurredCover oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.artUri != widget.artUri) _resolve();
+    if (oldWidget.artUri != widget.artUri) resolveCover();
   }
 
-  /// Requests the same decode as [PlayerArtwork] so both share one cache
-  /// entry. The previous cover stays until the next one decodes.
-  void _resolve() {
-    final provider = coverImageProvider(widget.artUri, cacheWidth: _artWidth);
-    _stream?.removeListener(_listener);
-    _stream = provider == null
-        ? null
-        : (provider.resolve(ImageConfiguration.empty)..addListener(_listener));
-    if (provider == null) _setArt(null, false);
-  }
-
-  void _setArt(ImageInfo? art, bool _) {
-    if (!mounted || (art == null && _art == null)) {
-      art?.dispose();
-      return;
-    }
+  @override
+  void coverChanged(ImageInfo? art) {
     setState(() {
-      _art?.dispose();
-      _art = art;
       if (art == null) {
-        _dropOutgoing();
+        _finishFade();
         _blur?.dispose();
         _blur = _blurInputs = null;
         return;
@@ -524,24 +548,23 @@ class _BlurredCoverState extends State<_BlurredCover>
     _outgoing = null;
   }
 
+  void _finishFade() {
+    if (_outgoing == null) return;
+    _dropOutgoing();
+    _fade.value = 1;
+  }
+
   @override
   void dispose() {
-    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
-    _stream?.removeListener(_listener);
     _resizeSettle?.cancel();
     _fade.dispose();
-    _art?.dispose();
     _blur?.dispose();
     _outgoing?.dispose();
     super.dispose();
   }
 
-  /// Draws at a quarter of the physical resolution, which a 48 dp blur
-  /// leaves without visible detail. The live filter blurs in logical pixels
-  /// under the device pixel ratio; this canvas has no transform, so sigma
-  /// takes the same dpr / 4 scale and still spans 48 dp once drawn back.
-  static ui.Image _render(ui.Image art, Size size, double dpr) {
-    final scale = dpr / 4;
+  /// Scale the blur and the buffer together so the radius remains 48 dp.
+  static ui.Image _render(ui.Image art, Size size, double scale) {
     final width = math.max(1, (size.width * scale).ceil());
     final height = math.max(1, (size.height * scale).ceil());
     final rect = Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
@@ -588,7 +611,7 @@ class _BlurredCoverState extends State<_BlurredCover>
     child: PlayerArtwork(
       artUri: widget.artUri,
       colorScheme: widget.colorScheme,
-      cacheWidth: _artWidth,
+      cacheWidth: coverWidth,
     ),
   );
 
@@ -604,9 +627,8 @@ class _BlurredCoverState extends State<_BlurredCover>
 
   @override
   Widget build(BuildContext context) {
-    _motion = playerTrackChangeMotion(context);
     final surface = widget.colorScheme.surface;
-    final art = _art?.image;
+    final art = coverArt?.image;
     final opaque = PlayerArtworkSurface.staysOpaque(context, surface);
     Widget tinted(Widget layer) => Stack(
       fit: StackFit.expand,
@@ -617,32 +639,43 @@ class _BlurredCoverState extends State<_BlurredCover>
       ],
     );
     if (art == null) {
-      if (coverImageProvider(widget.artUri, cacheWidth: _artWidth) == null) {
+      if (!coverVisible || !hasCoverStream) {
         final background = PlayerArtworkSurface(surface: surface);
         return opaque ? background : tinted(background);
       }
       return tinted(_liveCover());
     }
-    final dpr = MediaQuery.devicePixelRatioOf(context);
+    // At most a quarter of the physical resolution. The lower caps keep
+    // both buffers small during a crossfade on a dense display.
+    final quarter = MediaQuery.devicePixelRatioOf(context) / 4;
+    final scale = switch (MaterialMotionScope.of(context)) {
+      MaterialMotionTier.low => math.min(quarter, .375),
+      MaterialMotionTier.mid => math.min(quarter, .5),
+      _ => quarter,
+    };
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
-        final inputs = (art, dpr);
+        final inputs = (art, scale);
         final drawn = _blurSize;
         final stale =
             inputs != _blurInputs || drawn == null || !_stretches(drawn, size);
-        if (stale && !RasterSnapshots.ready) {
-          // Drawn once the surface shows the app (_snapshotsChanged).
-          if (_blur == null) return tinted(_liveCover());
+        if (stale && (!coverVisible || !RasterSnapshots.ready)) {
+          // Drawn once the surface shows the app.
+          if (_blur == null) {
+            return coverVisible
+                ? tinted(_liveCover())
+                : PlayerArtworkSurface(surface: surface);
+          }
         } else if (stale) {
           _resizeSettle?.cancel();
           _blur?.dispose();
-          _blur = _render(art, size, dpr);
+          _blur = _render(art, size, scale);
           _blurInputs = inputs;
           _blurSize = size;
         } else {
           _resizeSettle?.cancel();
-          if (size != drawn) {
+          if (coverVisible && size != drawn) {
             _resizeSettle = Timer(_resizeSettleDelay, _settleResize);
           }
         }

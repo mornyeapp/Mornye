@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/navigation_pill.dart';
 import 'package:mornye/widgets/page_ground.dart';
@@ -19,11 +20,13 @@ class FloatingChromeSurface extends StatelessWidget {
     required this.borderRadius,
     required this.blur,
     required this.child,
+    this.clipper,
   });
 
   final BorderRadius borderRadius;
   final bool blur;
   final Widget child;
+  final CustomClipper<RRect>? clipper;
 
   /// How much of the fill covers the blurred page: the page's colours still
   /// come through the shapes.
@@ -43,6 +46,7 @@ class FloatingChromeSurface extends StatelessWidget {
     );
     return ClipRRect(
       borderRadius: borderRadius,
+      clipper: clipper,
       child: blur
           ? BackdropFilter.grouped(filter: _filter, child: content)
           : content,
@@ -356,12 +360,18 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) _pill.settle();
     final opening = _opening;
-    if (opening == null || opening.isAnimating) return;
+    if (opening == null) return;
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _opening = null;
+      opening.dispose();
+      return;
+    }
+    if (opening.isAnimating || opening.isCompleted) return;
     final motion = AppMotion.surface(context);
     opening
         .animateTo(1, duration: motion.duration, curve: motion.curve)
         .whenComplete(() {
-          if (!mounted) return;
+          if (!mounted || _opening != opening) return;
           setState(() => _opening = null);
           opening.dispose();
         });
@@ -430,23 +440,19 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   @override
   Widget build(BuildContext context) {
-    final bar = _surface(context);
     final opening = _opening;
-    if (opening == null) return bar;
-    return ClipRRect(
-      clipper: NavigationBarOpening(
-        opening: opening,
-        radius: FloatingNavigationBar.height / 2,
-        pill: _pillEnd,
-        bar: (size) => Offset.zero & size,
-      ),
-      child: bar,
-    );
-  }
-
-  Widget _surface(BuildContext context) {
+    // Animate the surface's own clip. Removing a wrapper at the end would
+    // unmount the destination under a finger that is still down.
     return FloatingChromeSurface(
       borderRadius: BorderRadius.circular(FloatingNavigationBar.height / 2),
+      clipper: opening == null
+          ? null
+          : NavigationBarOpening(
+              opening: opening,
+              radius: FloatingNavigationBar.height / 2,
+              pill: _pillEnd,
+              bar: (size) => Offset.zero & size,
+            ),
       blur: widget.blur,
       child: SizedBox(
         height: FloatingNavigationBar.height,

@@ -31,6 +31,14 @@ class ProfileWords {
   final ProfileFigures figures;
   final DateTime now;
   final String _locale;
+  // The headline, the ring slider and the note measurement read the same
+  // figures. Keep their words only for this snapshot and locale.
+  final _lines = <(ProfileFace, int), ProfileLine>{};
+  late final _hours = DateFormat.j(_locale);
+  late final _days = DateFormat.EEEE(_locale);
+  late final _initials = DateFormat.EEEEE(_locale);
+  late final _monthDay = DateFormat.MMMEd(_locale);
+  late final _percentages = NumberFormat.percentPattern(_locale);
 
   static TextStyle titleStyle(ThemeData theme) =>
       theme.textTheme.titleLarge!.copyWith(
@@ -71,8 +79,7 @@ class ProfileWords {
 
   AppLocalizations get _l10n => context.l10n;
 
-  String _percent(double share) =>
-      NumberFormat.percentPattern(_locale).format(share);
+  String _percent(double share) => _percentages.format(share);
 
   String _time(int milliseconds) => profileDuration(context, milliseconds);
 
@@ -96,14 +103,15 @@ class ProfileWords {
       };
 
   /// What [face] says about the listener.
-  ProfileLine headline(ProfileFace face) => switch (face) {
-    ProfileFace.day => _day(),
-    ProfileFace.week => _week(),
-    ProfileFace.month => _month(),
-    ProfileFace.genres => _genres(),
-    ProfileFace.decades => _decades(),
-    ProfileFace.sound => _sound(),
-  };
+  ProfileLine headline(ProfileFace face) =>
+      _lines[(face, -1)] ??= switch (face) {
+        ProfileFace.day => _day(),
+        ProfileFace.week => _week(),
+        ProfileFace.month => _month(),
+        ProfileFace.genres => _genres(),
+        ProfileFace.decades => _decades(),
+        ProfileFace.sound => _sound(),
+      };
 
   ProfileLine _trait(
     ProfileTrait trait, {
@@ -248,7 +256,10 @@ class ProfileWords {
   }
 
   /// What slice [index] of [face] stands for.
-  ProfileLine slice(ProfileFace face, int index) {
+  ProfileLine slice(ProfileFace face, int index) =>
+      _lines[(face, index)] ??= _slice(face, index);
+
+  ProfileLine _slice(ProfileFace face, int index) {
     final slices = figures.slices[face]!;
     final slice = slices[index];
     final total = switch (face) {
@@ -261,7 +272,7 @@ class ProfileWords {
       case ProfileFace.day:
         return ProfileLine(
           icon,
-          DateFormat.j(_locale).format(DateTime(2000, 1, 1, index)),
+          _hours.format(DateTime(2000, 1, 1, index)),
           _part(_l10n.listeningRewindPlays(slice.amount), share),
         );
       case ProfileFace.week:
@@ -278,7 +289,7 @@ class ProfileWords {
         );
         return ProfileLine(
           icon,
-          DateFormat.MMMEd(_locale).format(day),
+          _monthDay.format(day),
           slice.amount == 0 ? _l10n.profileQuietDay : _time(slice.amount),
         );
       case ProfileFace.genres:
@@ -308,12 +319,8 @@ class ProfileWords {
 
   /// The names around the ring, one for each of [RingLayout.labels].
   String ringName(ProfileFace face, int slice) => switch (face) {
-    ProfileFace.day => DateFormat.j(
-      _locale,
-    ).format(DateTime(2000, 1, 1, slice)),
-    ProfileFace.week => DateFormat.EEEEE(
-      _locale,
-    ).format(DateTime(2024, 1, 1 + slice)),
+    ProfileFace.day => _hours.format(DateTime(2000, 1, 1, slice)),
+    ProfileFace.week => _initials.format(DateTime(2024, 1, 1 + slice)),
     ProfileFace.decades => _decade(figures.decades[slice]),
     _ => '',
   };
@@ -322,8 +329,7 @@ class ProfileWords {
       _l10n.profilePart(amount, _percent(share));
 
   /// The first of January 2024 was a Monday.
-  String _weekday(int day) =>
-      DateFormat.EEEE(_locale).format(DateTime(2024, 1, 1 + day));
+  String _weekday(int day) => _days.format(DateTime(2024, 1, 1 + day));
 
   String _decade(int decade) => _l10n.profileDecade('$decade');
 }

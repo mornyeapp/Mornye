@@ -222,10 +222,37 @@ class SteadyStartTicks implements TickerProvider {
   }
 }
 
+/// Finishing a pop can remove the route and release a Hero placeholder.
+/// Wait until after layout and leave a reversed or held transition alone.
+void settleRouteAfterBuild(AnimationController clock, bool Function() still) {
+  final direction = clock.status;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!clock.isAnimating || clock.status != direction || !still()) return;
+    clock.value = direction == AnimationStatus.reverse ? 0 : 1;
+  });
+}
+
 /// A route whose transition waits out its own slow first frames, on
 /// [SteadyStartTicks].
 mixin SteadyStartRoute<T> on TransitionRoute<T> {
   int _holds = 0;
+
+  @override
+  void handleCancelBackGesture() {
+    if (isCurrent && !controller!.isCompleted) {
+      // The page can be removed mid-return. Disposal cancels the ticker
+      // without a final animation status, and detaches the navigator.
+      final owner = navigator!;
+      controller!.forward().whenCompleteOrCancel(() {
+        if (owner.mounted) owner.didStopUserGesture();
+      });
+      return;
+    }
+    // The framework only restores the current route. A dialog may already
+    // cover a page that the system swipe left partway through its pop.
+    if (!isCurrent && isActive) controller!.value = 1;
+    super.handleCancelBackGesture();
+  }
 
   /// The real transition, even during the offstage layout used by Hero.
   Animation<double>? get entranceAnimation => controller?.view;

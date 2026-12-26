@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -190,6 +191,13 @@ class SleepFlowerMotion {
   }
 }
 
+// Petals at rest have just three outlines. Keep them in units of one
+// radius so a flight can use them even as the flower gets smaller.
+const _full = 1.1;
+final _foldedPetal = _petal(.28, _full * .56, .24);
+final _openPetal = _petal(.28, _full, .47);
+final _secondPetal = _petal(.28, _full * _reach, .36);
+
 /// Draws the flower around [center]. [words] fades the label with it.
 void paintSleepFlower(
   Canvas canvas,
@@ -202,6 +210,10 @@ void paintSleepFlower(
 }) {
   final born = motion._born.value;
   final paint = Paint()..isAntiAlias = true;
+  canvas
+    ..save()
+    ..translate(center.dx, center.dy)
+    ..scale(radius);
   for (final back in const [true, false]) {
     for (var i = 0; i < _petals; i++) {
       final open = math.max(
@@ -209,10 +221,17 @@ void paintSleepFlower(
         (back ? motion._back : motion._front)[i].value,
       );
       if (back && open < .01) continue;
-      final pop = (born * 1.5 - i * .035).clamp(0.0, 1.1);
-      final length =
-          radius * pop * (back ? mix(.4, _reach, open) : mix(.56, 1, open));
-      if (length < radius * .3) continue;
+      final pop = (born * 1.5 - i * .035).clamp(0.0, _full);
+      final Path petal;
+      if (pop == _full && open == 1) {
+        petal = back ? _secondPetal : _openPetal;
+      } else if (pop == _full && open == 0) {
+        petal = _foldedPetal;
+      } else {
+        final length = pop * (back ? mix(.4, _reach, open) : mix(.56, 1, open));
+        if (length < .3) continue;
+        petal = _petal(.28, length, back ? .36 : mix(.24, .47, open));
+      }
       paint.color = back
           ? colors.second
           : Color.lerp(
@@ -222,22 +241,15 @@ void paintSleepFlower(
             )!;
       canvas
         ..save()
-        ..translate(center.dx, center.dy)
         ..rotate(
           (i + (back ? 1 : .5)) * 2 * math.pi / _petals +
               motion._turn.value * .1,
         )
-        ..drawPath(
-          _petal(
-            radius * .28,
-            length,
-            radius * (back ? .36 : mix(.24, .47, open)),
-          ),
-          paint,
-        )
+        ..drawPath(petal, paint)
         ..restore();
     }
   }
+  canvas.restore();
   final middle =
       radius * .44 * born.clamp(0.0, 1.2) * (1 + motion._bump.value * .05);
   canvas
@@ -335,7 +347,9 @@ class _SleepFlowerState extends State<SleepFlower>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _still = MediaQuery.disableAnimationsOf(context);
+    _still =
+        !MaterialMotionScope.allows(context, MaterialMotionTier.mid) ||
+        !TickerMode.valuesOf(context).enabled;
     _write();
     _wake();
   }
@@ -346,7 +360,15 @@ class _SleepFlowerState extends State<SleepFlower>
     if (oldWidget.number != widget.number || oldWidget.unit != widget.unit) {
       _write();
     }
-    if (oldWidget.minutes != widget.minutes) _motion.aim(widget.minutes);
+    final change = (oldWidget.minutes - widget.minutes).abs();
+    if (change > 0) {
+      // A second in the last minute moves the pill's petal by about .06 dp.
+      // Show it on the countdown frame.
+      final tiny =
+          !widget.touchable && change * widget.radius < .5 && !_motion.isMoving;
+      _motion.aim(widget.minutes);
+      if (tiny) _motion.settle();
+    }
     if (oldWidget.bumps != widget.bumps) _motion.bump(4);
     _wake();
   }
@@ -387,15 +409,20 @@ class _SleepFlowerState extends State<SleepFlower>
   }
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size.square(SleepFlower.sideFor(widget.radius)),
-    painter: _SleepFlowerPainter(
-      motion: _motion,
-      radius: widget.radius,
-      colors: SleepFlowerColors(Theme.of(context).colorScheme, rim: widget.rim),
-      label: _label,
-      touchable: widget.touchable,
-      repaint: _frame,
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: Size.square(SleepFlower.sideFor(widget.radius)),
+      painter: _SleepFlowerPainter(
+        motion: _motion,
+        radius: widget.radius,
+        colors: SleepFlowerColors(
+          Theme.of(context).colorScheme,
+          rim: widget.rim,
+        ),
+        label: _label,
+        touchable: widget.touchable,
+        repaint: _frame,
+      ),
     ),
   );
 }

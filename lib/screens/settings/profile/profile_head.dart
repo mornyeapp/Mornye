@@ -56,6 +56,24 @@ class _ProfileHeadState extends State<ProfileHead> {
   final _labels = <(ProfileFace, int, bool), TextPainter>{};
   TextPainter? _name;
   RingInk? _ink;
+  final _travel = ValueNotifier(0.0);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scrolled.addListener(_follow);
+    _follow();
+  }
+
+  // Past the dock the photo and title stay in the bar. On a wide page
+  // only the column beside them scrolls.
+  void _follow() {
+    final plan = widget.plan;
+    final offset = widget.scrolled.value;
+    final dock = plan.docked(offset);
+    if (plan.beside || dock == 1 && plan.docked(_travel.value) == 1) return;
+    _travel.value = offset;
+  }
 
   void _forget() {
     for (final label in _labels.values) {
@@ -76,12 +94,19 @@ class _ProfileHeadState extends State<ProfileHead> {
   @override
   void didUpdateWidget(ProfileHead oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.scrolled != oldWidget.scrolled) {
+      oldWidget.scrolled.removeListener(_follow);
+      widget.scrolled.addListener(_follow);
+    }
+    _follow();
     // The words come from the page, which builds when any of them changes.
     _forget();
   }
 
   @override
   void dispose() {
+    widget.scrolled.removeListener(_follow);
+    _travel.dispose();
     _forget();
     super.dispose();
   }
@@ -135,11 +160,7 @@ class _ProfileHeadState extends State<ProfileHead> {
 
   @override
   Widget build(BuildContext context) {
-    final moves = Listenable.merge([
-      widget.motion,
-      widget.scrolled,
-      widget.opening,
-    ]);
+    final moves = [widget.motion.edited, _travel, widget.opening];
     final photo = widget.plan.photo;
     return IgnorePointer(
       child: ExcludeSemantics(
@@ -148,14 +169,22 @@ class _ProfileHeadState extends State<ProfileHead> {
             fit: StackFit.expand,
             clipBehavior: Clip.none,
             children: [
-              CustomPaint(painter: _HeadPainter(this, repaint: moves)),
+              CustomPaint(
+                painter: _HeadPainter(
+                  this,
+                  repaint: Listenable.merge([widget.motion.ring, ...moves]),
+                ),
+              ),
               Positioned(
                 left: 0,
                 top: 0,
                 width: photo * 2,
                 height: photo * 2,
                 child: AnimatedBuilder(
-                  animation: moves,
+                  animation: Listenable.merge([
+                    widget.motion.outline,
+                    ...moves,
+                  ]),
                   builder: (context, child) {
                     final (:at, :radius, :clear) = place();
                     return Transform(
@@ -167,7 +196,7 @@ class _ProfileHeadState extends State<ProfileHead> {
                       child: Opacity(
                         opacity: clear,
                         child: ClipPath(
-                          clipper: _OutlineClipper(widget.motion.shape.path),
+                          clipper: _OutlineClipper(widget.motion.outline.value),
                           child: child,
                         ),
                       ),
@@ -286,10 +315,9 @@ class _HeadPainter extends CustomPainter {
       inner: plan.ring.inner * grown,
       reach: plan.ring.reach * grown * mix(1, .3, smooth(dock)),
     );
-    // Laid out also while it is hidden, for the finger that comes back.
-    ring.lay(size, ink, motion.time);
-    final clarity = _part(1 - dock * 1.7) * _part(open * 3 - .6);
+    final clarity = ProfileRing.clarityAt(dock) * _part(open * 3 - .6);
     if (clarity <= 0) return;
+    ring.lay(size, ink, motion.time);
     final shown = _part(1 - dock * 1.5);
     ring.paint(canvas, at, size, ink, shown: shown, clarity: clarity);
     final named =

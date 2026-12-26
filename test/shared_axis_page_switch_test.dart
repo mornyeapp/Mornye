@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/shared_axis_page_switch.dart';
 
@@ -21,6 +22,8 @@ void main() {
     WidgetTester tester, {
     Size view = const Size(400, 800),
     bool reducedMotion = false,
+    bool visible = true,
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
     TextDirection direction = TextDirection.ltr,
   }) async {
     tester.view.physicalSize = view;
@@ -29,6 +32,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
+        builder: (_, child) => MaterialMotionScope(
+          tier: tier,
+          child: TickerMode(enabled: visible, child: child!),
+        ),
         home: Builder(
           builder: (context) => MediaQuery(
             data: MediaQuery.of(
@@ -321,6 +328,54 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
   });
+
+  testWidgets('a low tier picks directly and keeps an interactive swipe', (
+    tester,
+  ) async {
+    await pump(tester, tier: MaterialMotionTier.low);
+    go(3);
+    await tester.pump();
+    expect(controller.page, 3);
+    expect(built, [3]);
+    expect(opacity(tester), 1);
+    expect(shift(tester), 0);
+    final finger = await tester.startGesture(const Offset(25, 400));
+    await finger.moveBy(const Offset(35, 0));
+    await finger.moveBy(const Offset(245, 0));
+    await tester.pump();
+    expect(controller.page, inExclusiveRange(2, 3));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(controller.page, 2);
+  });
+
+  for (final hidden in [false, true]) {
+    testWidgets('a switch settles when its budget drops (hidden: $hidden)', (
+      tester,
+    ) async {
+      await pump(tester, tier: MaterialMotionTier.mid);
+      go(2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(opacity(tester), inExclusiveRange(0, 1));
+      await pump(
+        tester,
+        tier: hidden ? MaterialMotionTier.mid : MaterialMotionTier.low,
+        visible: !hidden,
+      );
+      await tester.pump();
+      expect(controller.page, 2);
+      expect(opacity(tester), 1);
+      expect(shift(tester), 0);
+      go(1);
+      await tester.pump();
+      expect(controller.page, 1);
+      await pump(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(shift(tester), 0);
+      expect(opacity(tester), 1);
+    });
+  }
 
   testWidgets('reduced motion shows the page at once', (tester) async {
     await pump(tester, reducedMotion: true);

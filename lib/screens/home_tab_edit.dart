@@ -66,6 +66,7 @@ class _HomeFoldHostState extends ConsumerState<_HomeFoldHost>
   /// Back and Escape close the list through the route's own history.
   LocalHistoryEntry? _back;
   bool _opening = false;
+  bool _visible = true;
   Timer? _rest;
 
   /// Where the finger is, and how far under its row's top it took it.
@@ -79,6 +80,17 @@ class _HomeFoldHostState extends ConsumerState<_HomeFoldHost>
   /// The finger took a section from the page, and has moved it since.
   bool _fromPage = false;
   bool _dragged = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.disableAnimationsOf(context);
+    _visible = TickerMode.valuesOf(context).enabled;
+    // A tab can leave under a finger. Undo that drag and finish the fold
+    // so a muted ticker does not keep a picture of the page alive.
+    if (!_visible) _release(cancelled: true);
+    _motion?.still = !_visible || still;
+  }
 
   @override
   void dispose() {
@@ -142,15 +154,16 @@ class _HomeFoldHostState extends ConsumerState<_HomeFoldHost>
 
   void _fold(HomeSection? taken) {
     _opening = false;
-    if (!mounted) return;
+    if (!mounted || !_visible) return;
+    final box = _page.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
     final page = _picture();
-    if (page == null) return;
     final margin = _marginOf(context);
     final motion = _motion = FoldMotion(
       this,
       form: _formOf(
         context,
-        math.min(page.size.width - margin.horizontal, FoldForm.maxWidth),
+        math.min(box.size.width - margin.horizontal, FoldForm.maxWidth),
       ),
       order: _listed,
       still: MediaQuery.disableAnimationsOf(context),
@@ -232,7 +245,7 @@ class _HomeFoldHostState extends ConsumerState<_HomeFoldHost>
   /// Takes [section] off the page by its heading, or off the list.
   void _grab(HomeSection section, Offset finger, {required bool fromPage}) {
     final motion = _motion;
-    if (fromPage != (motion == null)) return;
+    if (!_visible || fromPage != (motion == null)) return;
     _rest?.cancel();
     _finger = _taken = finger;
     _fromPage = fromPage;
@@ -260,21 +273,27 @@ class _HomeFoldHostState extends ConsumerState<_HomeFoldHost>
     }
   }
 
-  void _release() {
+  void _release({bool cancelled = false}) {
     if (_finger == null) return;
     _finger = null;
     final motion = _motion;
     if (motion != null) {
       // Held only, it goes back to where it was.
       final held = motion.held;
-      if (held != null && !_dragged) motion.place(held, _place);
+      if (held != null && !_dragged && !cancelled) motion.place(held, _place);
       motion.drop();
-      _commit(motion);
+      if (cancelled) {
+        motion.arrange(_listed);
+      } else {
+        _commit(motion);
+      }
       _pageToTop();
     }
     // Moved, the section is where it should be. Held only, the list is what
     // was asked for.
-    if (_fromPage && _dragged) _rest = Timer(_homeFoldRest, close);
+    if (!cancelled && _fromPage && _dragged) {
+      _rest = Timer(_homeFoldRest, close);
+    }
   }
 
   void _nudge(HomeSection section, int by) {
@@ -285,10 +304,12 @@ class _HomeFoldHostState extends ConsumerState<_HomeFoldHost>
   }
 
   /// Scrolls a list longer than the page while a row is held at its edge.
-  void _scrollAlong(double seconds) {
+  bool _scrollAlong(double seconds) {
     final finger = _finger;
     final box = context.findRenderObject();
-    if (finger == null || box is! RenderBox || !_listScroll.hasClients) return;
+    if (finger == null || box is! RenderBox || !_listScroll.hasClients) {
+      return false;
+    }
     const edge = 72.0;
     final at = box.globalToLocal(finger).dy;
     final top = MediaQuery.paddingOf(context).top + kToolbarHeight + edge;
@@ -298,14 +319,17 @@ class _HomeFoldHostState extends ConsumerState<_HomeFoldHost>
         : at < top
         ? math.max(-1.0, (at - top) / edge)
         : 0.0;
+    if (pull == 0) return false;
+    if (seconds == 0) return true;
     final scroll = _listScroll.position;
     final to = (scroll.pixels + pull * 900 * seconds).clamp(
       scroll.minScrollExtent,
       scroll.maxScrollExtent,
     );
-    if (to == scroll.pixels) return;
+    if (to == scroll.pixels) return false;
     _listScroll.jumpTo(to);
     _follow();
+    return true;
   }
 
   @override
@@ -325,7 +349,13 @@ class _HomeFoldHostState extends ConsumerState<_HomeFoldHost>
             excluding: edits,
             child: ExcludeSemantics(
               excluding: edits,
-              child: RepaintBoundary(key: _page, child: widget.child),
+              child: IgnorePointer(
+                ignoring: edits,
+                child: RepaintBoundary(
+                  key: _page,
+                  child: TickerMode(enabled: !edits, child: widget.child),
+                ),
+              ),
             ),
           ),
           if (motion != null) _HomeFoldLayer(fold: this, motion: motion),
@@ -369,9 +399,9 @@ class _HomeFoldDrag extends StatelessWidget {
       ..onStart = ((details) => onGrab(details.globalPosition))
       ..onUpdate = ((details) => fold._drag(details.globalPosition))
       ..onEnd = ((_) => fold._release())
-      ..onCancel = fold._release;
+      ..onCancel = (() => fold._release(cancelled: true));
     return Listener(
-      onPointerCancel: (_) => fold._release(),
+      onPointerCancel: (_) => fold._release(cancelled: true),
       child: RawGestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
@@ -452,7 +482,7 @@ class _HomeFoldFade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: motion,
+    listenable: motion.transition,
     child: child,
     builder: (context, child) {
       final shown = segment(motion.open, from, to);
@@ -634,7 +664,7 @@ class _HomeFoldLayer extends ConsumerWidget {
     );
 
     return ListenableBuilder(
-      listenable: motion,
+      listenable: motion.transition,
       builder: (context, child) => Opacity(
         opacity: motion.cover,
         child: IgnorePointer(ignoring: !motion.takesTouch, child: child),
@@ -652,7 +682,7 @@ class _HomeFoldLayer extends ConsumerWidget {
                 controller: fold._listScroll,
                 slivers: [
                   ListenableBuilder(
-                    listenable: motion,
+                    listenable: motion.transition,
                     builder: (context, header) => SliverOpacity(
                       opacity: segment(motion.open, FoldForm.titleTurn, 0.5),
                       sliver: header,

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +12,7 @@ import 'package:mornye/screens/link_pairing/link_pairing_session.dart';
 import 'package:mornye/screens/link_pairing/link_pairing_step.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_stage.dart';
+import 'package:mornye/screens/onboarding/stage_clock.dart';
 import 'package:mornye/screens/onboarding/stage_step.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
 import 'package:mornye/services/code_scanner.dart';
@@ -21,7 +21,7 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_paired_songs.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/local_network_access.dart';
-import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 
@@ -78,10 +78,9 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
     images: () => createLocalImageConfiguration(context),
   );
 
-  late final Ticker _ticker;
+  late final _clock = StageClock(this, _tick);
   late final VoidCallback _releaseDiscovery;
   ProviderSubscription<Object?>? _songs;
-  Duration? _last;
   bool _started = false;
 
   /// The page below and the one that comes in over it or goes again.
@@ -115,7 +114,6 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
       () => ref.read(linkClientControllerProvider).servers,
     )..addListener(_onSession);
     _releaseDiscovery = _link.acquireDiscovery();
-    _ticker = createTicker(_tick)..start();
     if (widget.place case final place?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(session.reach(place));
@@ -127,6 +125,7 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
   void didChangeDependencies() {
     super.didChangeDependencies();
     stage
+      ..tier = MaterialMotionScope.of(context)
       ..still = MediaQuery.disableAnimationsOf(context)
       ..isRead = MediaQuery.accessibleNavigationOf(context)
       ..textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3)
@@ -139,7 +138,7 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
   @override
   void dispose() {
     _songs?.close();
-    _ticker.dispose();
+    _clock.dispose();
     session
       ..removeListener(_onSession)
       ..dispose();
@@ -160,6 +159,7 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
         SchedulerPhase.persistentCallbacks) {
       return;
     }
+    _clock.wake();
     setState(() {});
   }
 
@@ -190,17 +190,17 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
 
   // ---- the clock
 
-  void _tick(Duration elapsed) {
-    final last = _last;
-    _last = elapsed;
-    if (last == null) return;
-    final seconds = math.min(.05, (elapsed - last).inMicroseconds / 1e6);
-    stage.advance(seconds / MotionPace.timeScale);
+  StagePace _tick(double seconds) {
+    stage.advance(seconds);
     _movePages();
-    for (final step in {_lower, ?_upper}) {
-      step.update();
-    }
+    _lower.update();
+    _upper?.update();
     stage.repaint();
+    if (_upper != null || _wanted != _lower) return StagePace.moving;
+    if (stage.still) {
+      return _lower.waitingWhileStill ? StagePace.waiting : StagePace.still;
+    }
+    return _lower.time < 1.6 ? StagePace.moving : StagePace.idle;
   }
 
   void _movePages() {
@@ -328,6 +328,7 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
 
   @override
   Widget build(BuildContext context) {
+    _clock.sync(context);
     final state = ref.watch(linkClientControllerProvider);
     // A shared phone finds itself on the network; leave it out.
     final ownServerId = ref.watch(

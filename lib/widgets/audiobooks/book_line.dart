@@ -1,11 +1,13 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueListenable, mapEquals;
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/scheduler.dart' show SchedulerPhase, Ticker;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/audiobooks/book_timeline.dart';
 
@@ -69,14 +71,21 @@ class _BookLineState extends State<BookLine>
   final _grown = <int, StageSpring>{};
   final _marks = <String, StageSpring>{};
 
+  // Playback changes the fill, not the outlines of settled chapters.
+  (BookTimeline, double, double)? _geometry;
+  late Float64List _cuts;
+  Path? _blocks;
+
   /// Where a finger or the pressed mouse is, and where a free pointer is, as
   /// shares of the line.
   double? _touch;
   double? _hover;
 
   /// What the bubble said last, kept while it fades.
-  double _said = 0;
-  bool _saidClock = true;
+  final _said = ValueNotifier(0.0);
+  final _caption = ValueNotifier((row: 0, clock: true));
+  final _second = ValueNotifier(0);
+  final _shown = ValueNotifier(0.0);
 
   double get _share => widget.timeline.shareOf(widget.place.value);
 
@@ -85,16 +94,25 @@ class _BookLineState extends State<BookLine>
     super.initState();
     widget.place.addListener(_follow);
     widget.pointed.addListener(_point);
-    for (final id in widget.bookmarks.keys) {
-      _marks[id] = StageSpring(1, stiffness: 300, damping: .55);
-    }
-    _run();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _still = MediaQuery.disableAnimationsOf(context);
+    _still =
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled;
+    // After sixty chapters several start together even on a 120 Hz screen.
+    final tier = MaterialMotionScope.of(context);
+    final minimum = widget.timeline.rows.length > 60
+        ? MaterialMotionTier.high
+        : MaterialMotionTier.mid;
+    if (_age < _LinePainter.popped && (_still || !tier.atLeast(minimum))) {
+      _age = double.infinity;
+      _blocks = null;
+      _frame.next();
+    }
+    if (_age < _LinePainter.popped || _ticker.isActive) _run();
   }
 
   @override
@@ -103,6 +121,7 @@ class _BookLineState extends State<BookLine>
     if (oldWidget.place != widget.place) {
       oldWidget.place.removeListener(_follow);
       widget.place.addListener(_follow);
+      _follow();
     }
     if (oldWidget.pointed != widget.pointed) {
       oldWidget.pointed.removeListener(_point);
@@ -111,16 +130,18 @@ class _BookLineState extends State<BookLine>
     if (!identical(oldWidget.timeline, widget.timeline)) {
       _grown.clear();
       _at.jump(_share);
+      if (_bubble.isShowing) {
+        _describe(_said.value, clock: _caption.value.clock);
+      }
     }
     if (!mapEquals(oldWidget.bookmarks, widget.bookmarks)) {
       _marks.removeWhere((id, _) => !widget.bookmarks.containsKey(id));
       for (final id in widget.bookmarks.keys) {
-        _marks.putIfAbsent(
-          id,
-          () => StageSpring(0, stiffness: 300, damping: .55)..target = 1,
-        );
+        if (!oldWidget.bookmarks.containsKey(id)) {
+          _marks[id] = StageSpring(0, stiffness: 300, damping: .55)..target = 1;
+        }
       }
-      _run();
+      if (_marks.isNotEmpty) _run();
     }
   }
 
@@ -130,10 +151,19 @@ class _BookLineState extends State<BookLine>
     widget.pointed.removeListener(_point);
     _ticker.dispose();
     _frame.dispose();
+    _said.dispose();
+    _caption.dispose();
+    _second.dispose();
+    _shown.dispose();
     super.dispose();
   }
 
   void _run() {
+    if (_still) {
+      _ticker.stop();
+      _tick(Duration.zero);
+      return;
+    }
     if (_ticker.isActive) return;
     _last = Duration.zero;
     _ticker.start();
@@ -146,21 +176,44 @@ class _BookLineState extends State<BookLine>
         ? double.infinity
         : math.min(passed, 0.05) / MotionPace.timeScale;
     // Slow frames may not stretch the opening, only the first one is cut.
-    _age = _still
-        ? double.infinity
-        : _age + math.min(passed, 0.2) / MotionPace.timeScale;
-    final springs = [_at, _grip, _over, ..._grown.values, ..._marks.values];
-    for (final spring in springs) {
+    if (_age < _LinePainter.popped) {
+      _age += math.min(passed, 0.2) / MotionPace.timeScale;
+      _blocks = null;
+    }
+    _at.step(seconds);
+    _grip.step(seconds);
+    _shown.value = _over.step(seconds).clamp(0.0, 1.2);
+    for (final spring in _grown.values) {
+      if (!spring.isResting) _blocks = null;
       spring.step(seconds);
     }
     _grown.removeWhere((_, spring) => spring.isResting && spring.value == 0);
-    if (_over.isResting && _over.value == 0 && _bubble.isShowing) {
-      _bubble.hide();
-    }
+    _marks.removeWhere((_, spring) {
+      spring.step(seconds);
+      return spring.isResting;
+    });
+    _hideIfDone();
     _frame.next();
-    if (_age > _LinePainter.popped &&
-        springs.every((spring) => spring.isResting)) {
+    if (_age >= _LinePainter.popped &&
+        _at.isResting &&
+        _grip.isResting &&
+        _over.isResting &&
+        _marks.isEmpty &&
+        _grown.values.every((spring) => spring.isResting)) {
       _ticker.stop();
+    }
+  }
+
+  void _hideIfDone() {
+    if (!_over.isResting || _over.value != 0 || !_bubble.isShowing) return;
+    // Reduced motion can change while the overlay itself is building.
+    final binding = WidgetsBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      binding.addPostFrameCallback((_) {
+        if (mounted) _hideIfDone();
+      });
+    } else {
+      _bubble.hide();
     }
   }
 
@@ -197,19 +250,23 @@ class _BookLineState extends State<BookLine>
         : x / width;
     final share = along.clamp(0.0, 1.0);
     _touch = share;
-    _say(share, clock: true);
     _grip.target = 1;
-    widget.pointed.value = _rowAt(share);
+    _say(share, clock: true);
     _run();
   }
 
-  int _rowAt(double share) =>
-      widget.timeline.rowAt(widget.timeline.placeAt(share));
+  int _describe(double share, {required bool clock}) {
+    final place = widget.timeline.placeAt(share);
+    final row = widget.timeline.rowAt(place);
+    if (clock) _second.value = place.inSeconds;
+    _caption.value = (row: row, clock: clock);
+    return row;
+  }
 
   void _say(double share, {required bool clock}) {
-    _said = share;
-    _saidClock = clock;
+    _said.value = share;
     _over.target = 1;
+    widget.pointed.value = _describe(share, clock: clock);
     if (!_bubble.isShowing) _bubble.show();
   }
 
@@ -248,8 +305,8 @@ class _BookLineState extends State<BookLine>
         : x / width;
     final share = _hover = along.clamp(0.0, 1.0);
     _say(share, clock: false);
-    widget.pointed.value = _rowAt(share);
-    _run();
+    // Within one chapter a settled hint only has to move.
+    if (!_over.isResting) _run();
   }
 
   /// The start of the chapter after [place], or of the one before.
@@ -308,18 +365,23 @@ class _BookLineState extends State<BookLine>
             cursor: SystemMouseCursors.click,
             onHover: (event) => _hoverAt(event.localPosition.dx),
             onExit: (_) => _hoverAt(null),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onTapDown: (details) => _aim(details.localPosition.dx),
-              onTapUp: (_) => _release(jumps: true),
-              onTapCancel: () => _release(jumps: false),
-              onHorizontalDragStart: (details) =>
-                  _aim(details.localPosition.dx),
-              onHorizontalDragUpdate: (details) =>
-                  _aim(details.localPosition.dx),
-              onHorizontalDragEnd: (_) => _release(jumps: true),
-              child: RepaintBoundary(child: line),
+            child: Listener(
+              // An accepted drag can get an end event even on cancellation.
+              // Drop the prospective jump before the recognizer handles it.
+              onPointerCancel: (_) => _touch = null,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTapDown: (details) => _aim(details.localPosition.dx),
+                onTapUp: (_) => _release(jumps: true),
+                onTapCancel: () => _release(jumps: false),
+                onHorizontalDragStart: (details) =>
+                    _aim(details.localPosition.dx),
+                onHorizontalDragUpdate: (details) =>
+                    _aim(details.localPosition.dx),
+                onHorizontalDragEnd: (_) => _release(jumps: true),
+                child: RepaintBoundary(child: line),
+              ),
             ),
           ),
         ),
@@ -329,8 +391,7 @@ class _BookLineState extends State<BookLine>
 
   Widget _buildBubble(BuildContext context) {
     final width = _link.leaderSize?.width ?? 0;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     return Positioned(
       left: 0,
       top: 0,
@@ -344,64 +405,75 @@ class _BookLineState extends State<BookLine>
           child: ExcludeSemantics(
             child: CustomSingleChildLayout(
               delegate: _BubbleLayout(this, Directionality.of(context)),
-              child: ListenableBuilder(
-                listenable: _frame,
-                builder: (context, _) {
-                  final row = _rowAt(_said);
-                  final shown = _over.value.clamp(0.0, 1.2);
-                  return Opacity(
-                    opacity: shown.clamp(0.0, 1.0),
-                    child: Transform.scale(
-                      scale: mix(.7, 1, shown),
-                      alignment: Alignment.bottomCenter,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: scheme.onSurface,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                widget.titleOf(row),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: scheme.surface,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                _saidClock
-                                    ? audiobookClock(
-                                        widget.timeline.placeAt(_said),
-                                      )
-                                    : _facts(context, row),
-                                maxLines: 1,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.surface.withValues(alpha: .8),
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+              child: ValueListenableBuilder(
+                valueListenable: _shown,
+                builder: (context, shown, child) => Opacity(
+                  opacity: shown.clamp(0.0, 1.0),
+                  child: Transform.scale(
+                    scale: mix(.7, 1, shown),
+                    alignment: Alignment.bottomCenter,
+                    child: child,
+                  ),
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.onSurface,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
                     ),
-                  );
-                },
+                    child: ValueListenableBuilder(
+                      valueListenable: _caption,
+                      builder: _hint,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _hint(
+    BuildContext context,
+    ({int row, bool clock}) caption,
+    Widget? _,
+  ) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.surface;
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: ink.withValues(alpha: .8),
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.titleOf(caption.row),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: ink,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (caption.clock)
+          ValueListenableBuilder(
+            valueListenable: _second,
+            builder: (context, second, _) => Text(
+              audiobookClock(Duration(seconds: second)),
+              maxLines: 1,
+              style: style,
+            ),
+          )
+        else
+          Text(_facts(context, caption.row), maxLines: 1, style: style),
+      ],
     );
   }
 
@@ -423,7 +495,7 @@ class _Frame extends ChangeNotifier {
 
 /// Sets the bubble over the finger, inside the page's edges.
 class _BubbleLayout extends SingleChildLayoutDelegate {
-  _BubbleLayout(this.state, this.textDirection) : super(relayout: state._frame);
+  _BubbleLayout(this.state, this.textDirection) : super(relayout: state._said);
 
   static const room = 72.0;
 
@@ -441,8 +513,8 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final share = textDirection == TextDirection.rtl
-        ? 1 - state._said
-        : state._said;
+        ? 1 - state._said.value
+        : state._said.value;
     return Offset(
       (share * size.width - childSize.width / 2).clamp(
         0.0,
@@ -487,24 +559,26 @@ class _LinePainter extends CustomPainter {
   /// The room on either side of the handle.
   static const _clear = 4.0;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final width = size.width;
+  Path _chapters(double width, double middle) {
     final count = timeline.rows.length;
-    if (width <= 0 || count == 0) return;
-    if (textDirection == TextDirection.rtl) {
-      canvas
-        ..translate(width, 0)
-        ..scale(-1, 1);
+    final geometry = (timeline, width, height);
+    if (state._geometry != geometry) {
+      state._geometry = geometry;
+      state._cuts = Float64List(count + 1);
+      for (var row = 0; row < count; row++) {
+        state._cuts[row] = timeline.shareOf(timeline.startOf(row)) * width;
+      }
+      state._cuts[count] = width;
+      state._blocks = null;
     }
+    if (state._blocks case final known?) return known;
     final gap = math.min(4.0, .14 * width / count);
-    final middle = BookLine.over + height / 2;
     final step = math.min(.022, _spread / count);
-
     final blocks = Path();
     for (var row = 0; row < count; row++) {
-      final left = timeline.shareOf(timeline.startOf(row)) * width;
-      final end = timeline.shareOf(timeline.endOf(row)) * width;
+      if (state._age <= _wait + row * step) break;
+      final left = state._cuts[row];
+      final end = state._cuts[row + 1];
       final right = row == count - 1 ? end : end - gap;
       if (right <= left) continue;
       final pop = state._age >= popped
@@ -525,7 +599,20 @@ class _LinePainter extends CustomPainter {
         ),
       );
     }
+    return state._blocks = blocks;
+  }
 
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = size.width;
+    if (width <= 0 || timeline.rows.isEmpty) return;
+    if (textDirection == TextDirection.rtl) {
+      canvas
+        ..translate(width, 0)
+        ..scale(-1, 1);
+    }
+    final middle = BookLine.over + height / 2;
+    final blocks = _chapters(width, middle);
     final place = state._at.value.clamp(0.0, 1.0) * width;
     final touch = state._touch;
     final at = touch == null ? place : touch * width;
@@ -569,15 +656,16 @@ class _LinePainter extends CustomPainter {
       );
     }
 
+    if (bookmarks.isEmpty) return;
+    final ribbon = Paint()..color = heard;
     for (final MapEntry(key: id, value: mark) in bookmarks.entries) {
       final shown = state._marks[id]?.value ?? 1;
       if (shown <= 0) continue;
       canvas
         ..save()
         ..translate(timeline.shareOf(mark) * width, BookLine.over - 7)
-        ..scale(shown);
-      canvas
-        ..drawPath(_ribbon, Paint()..color = heard)
+        ..scale(shown)
+        ..drawPath(_ribbon, ribbon)
         ..restore();
     }
   }
@@ -596,7 +684,7 @@ class _LinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_LinePainter oldDelegate) =>
       timeline != oldDelegate.timeline ||
-      bookmarks != oldDelegate.bookmarks ||
+      !mapEquals(bookmarks, oldDelegate.bookmarks) ||
       height != oldDelegate.height ||
       heard != oldDelegate.heard ||
       rest != oldDelegate.rest ||

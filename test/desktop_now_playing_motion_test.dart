@@ -121,6 +121,31 @@ void main() {
       tester.widget(find.byType(PlayerPlaybackControls));
 
   for (final mornye in [true, false]) {
+    testWidgets('a paused song can seek after returning in one frame '
+        '(mornye: $mornye)', (tester) async {
+      final items = StreamController<MediaItem?>();
+      addTearDown(items.close);
+      final song = _track('a', _coverA);
+      items.add(song);
+      await pumpPage(tester, items.stream, mornye: mornye);
+      // Both changes arrive before the page next lays out its cached column.
+      items
+        ..add(_track('b', _coverB))
+        ..add(song);
+      await tester.idle();
+      await tester.pump();
+
+      final seek = find.byType(PlaybackSeekSlider);
+      final preview = tester.widget<PlaybackSeekSlider>(seek).preview!;
+      final drag = await tester.startGesture(tester.getCenter(seek));
+      await drag.moveBy(const Offset(40, 0));
+      await tester.pump();
+      expect(preview.value, isNotNull);
+      await drag.up();
+      await tester.pump();
+      expect(preview.value, isNull);
+    });
+
     testWidgets('the page drifts the cover colours once chosen, '
         'mornye $mornye', (tester) async {
       final drift = find.byType(MornyeMovingBackdrop);

@@ -69,7 +69,19 @@ class _PlayerLengthClockState extends State<PlayerLengthClock> {
       // U+2212, the minus that is as wide as a digit.
       child: _time(_left ? '\u2212$left' : widget.format(widget.length)),
     );
-    if (isAndroidTv || widget.length <= 0) return clock;
+    if (isAndroidTv) return clock;
+    // Keep the seek track in place when the player learns the duration.
+    // Only turn the clock into a button once there is time to count down.
+    final area = ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 32),
+      child: Align(
+        alignment: Alignment.centerRight,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: clock,
+      ),
+    );
+    if (widget.length <= 0) return area;
     return Semantics(
       button: true,
       label: _left ? context.l10n.spokenTimeLeft(left) : null,
@@ -81,15 +93,7 @@ class _PlayerLengthClockState extends State<PlayerLengthClock> {
           behavior: HitTestBehavior.opaque,
           onTap: _turn,
           excludeFromSemantics: true,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 32),
-            child: Align(
-              alignment: Alignment.centerRight,
-              widthFactor: 1,
-              heightFactor: 1,
-              child: clock,
-            ),
-          ),
+          child: area,
         ),
       ),
     );

@@ -16,10 +16,14 @@ import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/home_feed/feed_button.dart';
 import 'package:mornye/widgets/home_feed/feed_mosaic.dart';
 import 'package:mornye/widgets/home_feed/feed_opening.dart';
 import 'package:mornye/widgets/home_feed/feed_page.dart';
@@ -685,6 +689,132 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     await _leave(tester);
+  });
+
+  testWidgets('scrolling the whole section keeps the same visible rows', (
+    tester,
+  ) async {
+    await _pump(tester, [_pictured('Songs', 'track', 30)]);
+    await tester.tap(findByTooltip('Show all: Songs'));
+    await _settle(tester);
+    final rows = find.descendant(
+      of: find.byType(FeedPage),
+      matching: find.byType(FeedSongRow),
+    );
+    final scroll = Scrollable.of(tester.element(rows.first)).position;
+    scroll.jumpTo(500);
+    await tester.pump();
+    final row = tester.widget<FeedSongRow>(rows.at(3));
+    for (var i = 0; i < 6; i++) {
+      scroll.jumpTo(scroll.pixels + 4);
+      await tester.pump();
+    }
+    expect(scroll.pixels, 524);
+    expect(find.byWidget(row), findsOneWidget);
+    await _leave(tester);
+  });
+
+  testWidgets('the download flower turns only while its work is in view', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    var pressed = 0;
+    Future<void> show({
+      double? progress = .4,
+      bool enabled = true,
+      bool still = false,
+      MaterialMotionTier tier = MaterialMotionTier.high,
+    }) => tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: still),
+          child: child!,
+        ),
+        home: MaterialMotionScope(
+          tier: tier,
+          child: TickerMode(
+            enabled: enabled,
+            child: SingleChildScrollView(
+              controller: controller,
+              child: Column(
+                children: [
+                  FeedFlowerButton(
+                    icon: Icons.downloading,
+                    label: 'Download',
+                    color: Colors.teal,
+                    ink: Colors.white,
+                    onPressed: () => pressed++,
+                    progress: progress,
+                  ),
+                  const SizedBox(height: 1400),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await show();
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    controller.jumpTo(500);
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    controller.jumpTo(0);
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    await show(enabled: false);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await show(tier: MaterialMotionTier.mid);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await tester.tap(find.bySemanticsLabel('Download'));
+    expect(pressed, 1);
+    await show(still: true);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await show(progress: 0);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    await show(progress: 1);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await show(progress: null);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+  });
+
+  testWidgets('a covered or still feed wall does not keep a clock', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    Future<void> mount(MaterialMotionTier tier) => tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: MaterialMotionScope(
+          tier: tier,
+          child: CustomScrollView(
+            controller: controller,
+            slivers: const [
+              FeedWall(
+                title: 'Songs',
+                edge: 16,
+                turning: true,
+                pieces: [WallPiece(shape: SoftShape.clover)],
+              ),
+              SliverToBoxAdapter(child: SizedBox(height: 1800)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await mount(MaterialMotionTier.high);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    controller.jumpTo(560);
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    controller.jumpTo(0);
+    await tester.pump();
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    await mount(MaterialMotionTier.mid);
+    expect(DecorativePhase.debugClockRunning, isFalse);
   });
 
   testWidgets('the head folds into a bar that keeps its title', (tester) async {

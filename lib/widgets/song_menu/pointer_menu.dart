@@ -2,6 +2,11 @@ part of 'song_menu_sheet.dart';
 
 const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
+AppMotionSpec _pointerMotion(BuildContext context) =>
+    MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+    ? AppMotion.spatialFast(context, _still)
+    : _still;
+
 /// A computer's menu: the cover, up to four small buttons and rows a pointer
 /// can hit. A row with more behind it opens a panel beside the menu, whose
 /// further pages turn inside it, and a question takes the place of its row.
@@ -76,7 +81,7 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
 
   @override
   AnimationStyle? _travel(BuildContext context) {
-    final motion = AppMotion.spatialFast(context, _still);
+    final motion = _pointerMotion(context);
     return AnimationStyle(duration: motion.duration, curve: motion.curve);
   }
 
@@ -121,7 +126,14 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
       if (next.part == null) _focus(next.items.scope);
     } else if (_pages.beside == 0 && open) {
       final within = side.items.scope.hasFocus;
-      setState(() => side.leaving = true);
+      // Escape can come before the first frame. There is no panel to fade
+      // yet, and starting its entrance now would leave it on screen.
+      if (side.key.currentContext == null) {
+        setState(() => _side = null);
+        _letGo(side);
+      } else {
+        setState(() => side.leaving = true);
+      }
       _main.hold(null);
       if (within && side.by.mounted) _main.heat(side.by);
     } else {
@@ -252,9 +264,12 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
     final color = Theme.of(context).colorScheme.surfaceContainerHigh;
     final menu = _session.menu(context, ref);
     final subject = menu.subject;
+    final layout = _session.layoutOf(menu);
+    _enter(subject, layout);
     final side = _side;
-    return PlayerArtworkTheme(
-      artUri: subject?.art ?? subject?.arts.firstOrNull,
+    return _MenuScope(
+      subject: subject,
+      layout: layout,
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
@@ -276,7 +291,7 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
                 color: color,
                 items: _main,
                 child: Builder(
-                  builder: (context) => _menu(context, menu, subject),
+                  builder: (context) => _menu(context, layout, subject),
                 ),
               ),
             ),
@@ -339,8 +354,7 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
     ),
   );
 
-  Widget _menu(BuildContext context, SongMenu menu, MenuSubject? subject) {
-    final layout = _session.layoutOf(menu);
+  Widget _menu(BuildContext context, MenuLayout layout, MenuSubject? subject) {
     final pictured = _session.pictures(subject);
     final lines = [
       if (layout.tiles.isNotEmpty)
@@ -348,7 +362,7 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
       ...layout.lines,
     ];
     return SizedBox(
-      width: _widthOf(context, layout, lines),
+      width: _widthOf(context, lines),
       child: _PointerList(
         header: subject == null
             ? null
@@ -378,11 +392,7 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
   }
 
   /// As wide as its longest row asks, between two bounds that keep it a menu.
-  double _widthOf(
-    BuildContext context,
-    MenuLayout layout,
-    List<List<MenuLine>> lines,
-  ) {
+  double _widthOf(BuildContext context, List<List<MenuLine>> lines) {
     final theme = Theme.of(context);
     final painter = TextPainter(
       textDirection: Directionality.of(context),
@@ -396,13 +406,15 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
       return painter.width;
     }
 
+    const chrome = 2 * _PointerList.inset + _PointerRow.chrome;
+    final labelStyle = _PointerRow.labelStyle(theme);
     var widest = 0.0;
     for (final line in lines.expand((group) => group)) {
       final row = _RowText.of(context, line);
       final value = row.value;
       widest = math.max(
         widest,
-        measure(row.label, _PointerRow.labelStyle(theme)) +
+        measure(row.label, labelStyle) +
             (value == null
                 ? 0
                 : 16 +
@@ -412,27 +424,24 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
                       )) +
             (row.opens || row.checked ? 26 : 0),
       );
+      if (widest + chrome >= 380) break;
     }
     painter.dispose();
-    return (widest + 2 * _PointerList.inset + _PointerRow.chrome).clamp(
-      304.0,
-      380.0,
-    );
+    return (widest + chrome).clamp(304.0, 380.0);
   }
 }
 
 /// A page of the menu for the actions of one kind, beside its row, which
 /// names it.
-class _PointerPart extends ConsumerWidget {
+class _PointerPart extends StatelessWidget {
   const _PointerPart({required this.session, required this.page});
 
   final _Session session;
   final MenuSpot page;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final actions =
-        session.layoutOf(session.menu(context, ref)).pages[page] ?? const [];
+  Widget build(BuildContext context) {
+    final actions = _MenuScope.of(context).layout.pages[page] ?? const [];
     // The menu asks and answers above it, and this page only hears of it.
     final question = session.pages.question;
     return _PointerList(
@@ -515,10 +524,16 @@ class _PanelItems extends ChangeNotifier {
   _PanelItemState? get current =>
       _hot ?? _all.where((item) => item.node.hasFocus).firstOrNull;
 
-  void add(_PanelItemState item) => _all.add(item);
+  void add(_PanelItemState item) {
+    _all.add(item);
+    // The single highlight paints behind the rows. Only the buttons change
+    // their own shape or fill, and only when they gain or lose the pointer.
+    if (!item.widget.marks) addListener(item._light);
+  }
 
   void remove(_PanelItemState item) {
     _all.remove(item);
+    if (!item.widget.marks) removeListener(item._light);
     if (_hot == item) _hot = null;
     if (_held == item) _held = null;
   }
@@ -573,8 +588,9 @@ class _PanelItems extends ChangeNotifier {
   /// Follows the marked row where the list around it changed.
   void settle() {
     final item = _hot ?? _held;
-    if (_gone || item == null || !item.mounted || !item.widget.marks) return;
-    if (_rectOf(item) != _mark) _changed();
+    if (_gone || item == null || !item.mounted) return;
+    if (item.widget.onRun == null) return cool();
+    if (item.widget.marks && _rectOf(item) != _mark) _changed();
   }
 
   /// Gives the keys back to the row called [label], once it is there again.
@@ -651,6 +667,10 @@ class _PanelItems extends ChangeNotifier {
       return _reach(here ?? (by > 0 ? lines.first : lines.last).first);
     }
     final at = from ?? lines.indexWhere((line) => line.contains(hot));
+    // A live answer can disable the marked row before the panel settles.
+    if (from == null && at < 0) {
+      return _reach((by > 0 ? lines.first : lines.last).first);
+    }
     final next = lines[(at + by) % lines.length];
     final column = hot == null || from != null ? 0 : lines[at].indexOf(hot);
     _reach(next[column.clamp(0, next.length - 1)]);
@@ -755,6 +775,12 @@ class _PanelItem extends StatefulWidget {
 class _PanelItemState extends State<_PanelItem> {
   final node = FocusNode();
   _PanelScope? _scope;
+  bool _lit = false;
+
+  void _light() {
+    final lit = _scope!.items.lit(this);
+    if (lit != _lit) setState(() => _lit = lit);
+  }
 
   @override
   void didChangeDependencies() {
@@ -763,6 +789,7 @@ class _PanelItemState extends State<_PanelItem> {
     if (identical(scope.items, _scope?.items)) return;
     _scope?.items.remove(this);
     _scope = scope..items.add(this);
+    _lit = scope.items.lit(this);
   }
 
   @override
@@ -778,42 +805,40 @@ class _PanelItemState extends State<_PanelItem> {
   Widget build(BuildContext context) {
     final scope = _scope!;
     final live = widget.onRun != null;
-    final motion = AppMotion.spatialFast(context, _still);
+    final motion = _pointerMotion(context);
     final ink = Theme.of(context).colorScheme.onSurface;
-    Widget surface(ValueChanged<bool>? onHighlight) => ListenableBuilder(
-      listenable: scope.items,
-      builder: (context, _) {
-        final lit = live && scope.items.lit(this);
-        final shape = widget.shape(lit);
-        final content = Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            focusNode: node,
-            canRequestFocus: live,
-            onTap: live ? _run : null,
-            onHighlightChanged: onHighlight,
-            customBorder: shape,
-            hoverColor: Colors.transparent,
-            focusColor: Colors.transparent,
-            highlightColor: Colors.transparent,
-            splashColor: ink.withValues(alpha: 0.08),
-            child: widget.builder(context, lit),
-          ),
-        );
-        return widget.fill == null
-            ? content
-            : AnimatedContainer(
-                duration: motion.duration,
-                curve: motion.curve,
-                clipBehavior: Clip.antiAlias,
-                decoration: ShapeDecoration(
-                  shape: shape,
-                  color: widget.fill!(lit),
-                ),
-                child: content,
-              );
-      },
-    );
+    Widget surface(ValueChanged<bool>? onHighlight) {
+      final lit = live && _lit;
+      final shape = widget.shape(lit);
+      final content = Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          focusNode: node,
+          canRequestFocus: live,
+          onTap: live ? _run : null,
+          onHighlightChanged: onHighlight,
+          customBorder: shape,
+          hoverColor: Colors.transparent,
+          focusColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          splashColor: ink.withValues(alpha: 0.08),
+          child: widget.builder(context, lit),
+        ),
+      );
+      return widget.fill == null
+          ? content
+          : AnimatedContainer(
+              duration: motion.duration,
+              curve: motion.curve,
+              clipBehavior: Clip.antiAlias,
+              decoration: ShapeDecoration(
+                shape: shape,
+                color: widget.fill!(lit),
+              ),
+              child: content,
+            );
+    }
+
     return Semantics(
       button: true,
       enabled: live,
@@ -944,6 +969,7 @@ class _PointerList extends StatefulWidget {
 
 class _PointerListState extends State<_PointerList> {
   final _scroll = ScrollController();
+  late final _slots = <(int, int), GlobalKey>{};
 
   @override
   void dispose() {
@@ -954,7 +980,7 @@ class _PointerListState extends State<_PointerList> {
   @override
   Widget build(BuildContext context) {
     final scope = _PanelScope.of(context);
-    final motion = AppMotion.spatialFast(context, _still);
+    final motion = _pointerMotion(context);
     final strong = widget.strong;
     const inset = _PointerList.inset;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -990,17 +1016,8 @@ class _PointerListState extends State<_PointerList> {
                         ),
                       for (final (index, group) in widget.groups.indexed) ...[
                         if (index > 0) const _GroupLine(),
-                        for (final line in group)
-                          // Without a duration it would end inside its layout.
-                          if (motion.duration == Duration.zero)
-                            _line(context, line)
-                          else
-                            AnimatedSize(
-                              alignment: Alignment.topCenter,
-                              duration: motion.duration,
-                              curve: motion.curve,
-                              child: _line(context, line),
-                            ),
+                        for (final (row, line) in group.indexed)
+                          _line(line, motion, (index, row)),
                       ],
                     ],
                   ),
@@ -1013,14 +1030,27 @@ class _PointerListState extends State<_PointerList> {
     );
   }
 
-  Widget _line(BuildContext context, MenuLine line) {
-    final question = widget.question;
-    if (question != null &&
-        line is MenuActionLine &&
-        line.action.label == widget.asking) {
-      return _QuestionInPlace(icon: line.action.icon, question: question);
+  Widget _line(MenuLine line, AppMotionSpec motion, (int, int) slot) {
+    // Only a hosted action can grow into a question. Keep its focus when
+    // a motion change adds or removes AnimatedSize around it.
+    if (line is! MenuActionLine || line.action.kind?.hosted != true) {
+      return _PointerRow(line: line);
     }
-    return _PointerRow(line: line);
+    final question = widget.question;
+    final child = KeyedSubtree(
+      key: _slots.putIfAbsent(slot, GlobalKey.new),
+      child: question != null && line.action.label == widget.asking
+          ? _QuestionInPlace(icon: line.action.icon, question: question)
+          : _PointerRow(line: line),
+    );
+    // Without a duration it would end inside its layout.
+    if (motion.duration == Duration.zero) return child;
+    return AnimatedSize(
+      alignment: Alignment.topCenter,
+      duration: motion.duration,
+      curve: motion.curve,
+      child: child,
+    );
   }
 }
 
@@ -1061,24 +1091,33 @@ class _HighlightState extends State<_Highlight> {
       final travels = mark != null && _last != null;
       final rect = mark ?? _last ?? Rect.zero;
       _last = mark;
-      final move = AppMotion.spatialFast(context, _still);
-      final fade = AppMotion.effectsFast(context, _still);
-      return AnimatedPositioned.fromRect(
-        rect: rect,
-        duration: travels ? move.duration : Duration.zero,
-        curve: move.curve,
+      final move = _pointerMotion(context);
+      final fade = move.duration == Duration.zero
+          ? _still
+          : AppMotion.effectsFast(context, _still);
+      final color = widget.items.markRemoves
+          ? scheme.error.withValues(alpha: 0.14)
+          : scheme.onSurface.withValues(alpha: 0.1);
+      // A moving highlight need not lay out the panel on each frame.
+      return Positioned.fill(
         child: IgnorePointer(
-          child: AnimatedOpacity(
-            opacity: mark == null ? 0 : 1,
-            duration: fade.duration,
-            curve: fade.curve,
-            child: AnimatedContainer(
+          child: RepaintBoundary(
+            child: AnimatedOpacity(
+              opacity: mark == null ? 0 : 1,
               duration: fade.duration,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(_PointerRow.radius),
-                color: widget.items.markRemoves
-                    ? scheme.error.withValues(alpha: 0.14)
-                    : scheme.onSurface.withValues(alpha: 0.1),
+              curve: fade.curve,
+              child: TweenAnimationBuilder<Color?>(
+                tween: ColorTween(end: color),
+                duration: fade.duration,
+                builder: (_, fill, _) => TweenAnimationBuilder<Rect?>(
+                  tween: RectTween(end: rect),
+                  duration: travels ? move.duration : Duration.zero,
+                  curve: move.curve,
+                  builder: (_, bounds, _) => CustomPaint(
+                    key: const ValueKey('song-menu-highlight'),
+                    painter: _HighlightPainter(bounds!, fill!),
+                  ),
+                ),
               ),
             ),
           ),
@@ -1086,6 +1125,23 @@ class _HighlightState extends State<_Highlight> {
       );
     },
   );
+}
+
+class _HighlightPainter extends CustomPainter {
+  const _HighlightPainter(this.rect, this.color);
+
+  final Rect rect;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius(rect, const Radius.circular(_PointerRow.radius)),
+    Paint()..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_HighlightPainter oldDelegate) =>
+      rect != oldDelegate.rect || color != oldDelegate.color;
 }
 
 /// One row: what it does, and at its end what it is set to, a check, or the
@@ -1497,31 +1553,37 @@ class _SideEntrance extends StatefulWidget {
 
 class _SideEntranceState extends State<_SideEntrance>
     with SingleTickerProviderStateMixin {
-  late final _shown = AnimationController(vsync: this);
+  late final _shown = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      if (status != AnimationStatus.dismissed || !widget.leaving) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.leaving) widget.onGone();
+      });
+    });
   AppMotionSpec? _grow;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_grow != null) return;
-    final grow = _grow = AppMotion.spatialFast(context, _still);
+    final opening = _grow == null;
+    final grow = _grow = _pointerMotion(context);
     _shown
       ..duration = grow.duration
       ..reverseDuration = grow.duration == Duration.zero
           ? Duration.zero
-          : MotionPace.duration(const Duration(milliseconds: 100))
-      ..forward();
+          : MotionPace.duration(const Duration(milliseconds: 100));
+    if (opening) {
+      _shown.forward();
+    } else if (grow.duration == Duration.zero) {
+      _shown.value = widget.leaving ? 0 : 1;
+    }
   }
 
   @override
   void didUpdateWidget(_SideEntrance oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.leaving || oldWidget.leaving) return;
-    _shown.reverse().whenComplete(
-      () => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.onGone();
-      }),
-    );
+    _shown.reverse();
   }
 
   @override

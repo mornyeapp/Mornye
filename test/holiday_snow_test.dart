@@ -5,10 +5,12 @@ import 'package:mornye/app.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/holiday_snow.dart';
 
 import 'support/fixed_settings.dart';
@@ -122,6 +124,88 @@ Future<void> _run(WidgetTester tester, double seconds) async {
 }
 
 void main() {
+  tearDown(DecorativePhase.debugResetClock);
+
+  testWidgets('a parked tab stops the snow and wakes when revealed', (
+    tester,
+  ) async {
+    _phone(tester);
+    Future<void> show(bool visible, MaterialMotionTier tier) =>
+        tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: MaterialMotionScope(
+              tier: tier,
+              child: Snowfall(
+                falling: true,
+                color: Colors.white,
+                child: TickerMode(
+                  enabled: visible,
+                  child: Offstage(
+                    offstage: !visible,
+                    child: const SnowPage(
+                      child: SnowBackdrop(child: SizedBox.expand()),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    await show(true, MaterialMotionTier.mid);
+    await _run(tester, 1);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    expect(_flakes, paints..circle());
+    await show(false, MaterialMotionTier.mid);
+    await _run(tester, .4);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await show(true, MaterialMotionTier.mid);
+    await _run(tester, 1);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    expect(_flakes, paints..circle());
+    await show(true, MaterialMotionTier.flagship);
+    await _run(tester, 1);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await show(false, MaterialMotionTier.flagship);
+    await _run(tester, .4);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('a light snowfall keeps its ledges and shares the clock', (
+    tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      MaterialMotionScope(
+        tier: MaterialMotionTier.low,
+        child: _app(falling: true),
+      ),
+    );
+    await _run(tester, 1);
+    final painter = tester.widget<CustomPaint>(_flakes).painter! as SnowPainter;
+    expect(painter.flakeLimit, 16);
+    var requests = 0;
+    for (var i = 0; i < 120; i++) {
+      await tester.binding.delayed(const Duration(microseconds: 8333));
+      if (tester.binding.hasScheduledFrame) requests++;
+      await tester.pump();
+    }
+    expect(requests, inInclusiveRange(28, 30));
+    await _run(tester, 10);
+    expect(_bank, paints..path());
+    await _run(tester, 12);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.tapAt(const Offset(200, 300));
+    await _run(tester, .4);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(DecorativePhase.debugClockRunning, isFalse);
+  });
+
   test('the season runs from 15 December to the end of the year', () {
     expect(winterHolidayOn(DateTime(2026, 12, 14)), isFalse);
     expect(winterHolidayOn(DateTime(2026, 12, 15)), isTrue);

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/widgets/album_description.dart';
@@ -200,7 +201,7 @@ class SpokenPill extends StatelessWidget {
     final enabled = onPressed != null;
     final tone = AppMotion.effects(
       context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.linear),
+      const AppMotionSpec(Duration.zero, Curves.linear),
     );
     final color = enabled
         ? ink ?? scheme.onSurface
@@ -363,7 +364,7 @@ class _Chip extends StatelessWidget {
     final height = SpokenChips.height;
     final motion = AppMotion.spatialFast(
       context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
+      const AppMotionSpec(Duration.zero, Curves.linear),
     );
     final count = this.count;
     return Semantics(
@@ -390,6 +391,8 @@ class _Chip extends StatelessWidget {
           final start = corner(first);
           final end = corner(last);
           return Material(
+            // The same spring already moves the corners and changes the ink.
+            animationDuration: Duration.zero,
             color: Color.lerp(
               settingsGroupColor(context),
               scheme.primary,
@@ -661,7 +664,7 @@ class _GroundPainter extends CustomPainter {
 
 /// Fades [sliver] in where it takes the place of another, as the rows of a
 /// new choice of [SpokenChips] do. Give each its own key.
-class SpokenFade extends StatelessWidget {
+class SpokenFade extends StatefulWidget {
   const SpokenFade({super.key, required this.fades, required this.sliver});
 
   /// Off for the rows the page opens with.
@@ -669,19 +672,51 @@ class SpokenFade extends StatelessWidget {
   final Widget sliver;
 
   @override
-  Widget build(BuildContext context) {
+  State<SpokenFade> createState() => _SpokenFadeState();
+}
+
+class _SpokenFadeState extends State<SpokenFade>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _fade;
+  Animation<double>? _opacity;
+  bool _first = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final start = _first && widget.fades;
+    _first = false;
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid) ||
+        !TickerMode.valuesOf(context).enabled) {
+      _fade?.value = 1;
+      return;
+    }
+    if (!start) return;
     final motion = AppMotion.effects(
       context,
-      const AppMotionSpec(Duration(milliseconds: 180), Curves.easeOut),
+      const AppMotionSpec(Duration.zero, Curves.linear),
     );
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: fades ? 0 : 1, end: 1),
+    final fade = _fade = AnimationController(
+      vsync: this,
       duration: motion.duration,
-      curve: motion.curve,
-      builder: (context, shown, sliver) =>
-          SliverOpacity(opacity: shown.clamp(0.0, 1.0), sliver: sliver),
-      child: sliver,
     );
+    _opacity = fade.drive(CurveTween(curve: motion.curve));
+    fade.forward();
+  }
+
+  @override
+  void dispose() {
+    _fade?.dispose();
+    super.dispose();
+  }
+
+  // The opacity layer can update on its own while the list stays painted.
+  @override
+  Widget build(BuildContext context) {
+    final opacity = _opacity;
+    return opacity == null
+        ? widget.sliver
+        : SliverFadeTransition(opacity: opacity, sliver: widget.sliver);
   }
 }
 
@@ -707,7 +742,7 @@ class SpokenReturn extends StatefulWidget {
 
 class _SpokenReturnState extends State<SpokenReturn> {
   /// Kept while the button leaves.
-  String _said = '';
+  String? _said;
 
   @override
   Widget build(BuildContext context) {
@@ -715,17 +750,18 @@ class _SpokenReturnState extends State<SpokenReturn> {
     final scheme = theme.colorScheme;
     final spatial = AppMotion.spatialFast(
       context,
-      const AppMotionSpec(Duration(milliseconds: 220), Curves.easeOut),
+      const AppMotionSpec(Duration.zero, Curves.linear),
     );
     return ValueListenableBuilder(
       valueListenable: widget.to,
       builder: (context, to, child) {
         if (to != null) _said = widget.label(to);
+        final label = _said;
         return TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: to == null ? 0 : 1),
           duration: spatial.duration,
           curve: spatial.curve,
-          builder: (context, shown, child) {
+          builder: (context, shown, button) {
             final fade = shown.clamp(0.0, 1.0);
             return Stack(
               alignment: AlignmentDirectional.centerStart,
@@ -733,60 +769,62 @@ class _SpokenReturnState extends State<SpokenReturn> {
                 if (fade < 1) Opacity(opacity: 1 - fade, child: child),
                 if (fade > 0)
                   Opacity(
+                    key: const ValueKey('return'),
                     opacity: fade,
                     child: Transform.translate(
                       offset: Offset((shown - 1) * 24, 0),
-                      child: IgnorePointer(
-                        ignoring: to == null,
-                        child: Material(
-                          color: scheme.primaryContainer,
-                          shape: const StadiumBorder(),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: widget.onReturn,
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                12,
-                                9,
-                                16,
-                                9,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: 7,
-                                children: [
-                                  AppIcon(
-                                    Icons.undo_rounded,
-                                    size: 20,
-                                    color: scheme.onPrimaryContainer,
-                                  ),
-                                  Flexible(
-                                    child: Text(
-                                      _said,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(
-                                            color: scheme.onPrimaryContainer,
-                                            fontWeight: FontWeight.w600,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: button,
                     ),
                   ),
               ],
             );
           },
-          child: child,
+          child: label == null
+              ? null
+              : IgnorePointer(
+                  ignoring: to == null,
+                  child: Material(
+                    color: scheme.primaryContainer,
+                    shape: const StadiumBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: widget.onReturn,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          12,
+                          9,
+                          16,
+                          9,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 7,
+                          children: [
+                            AppIcon(
+                              Icons.undo_rounded,
+                              size: 20,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                            Flexible(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: scheme.onPrimaryContainer,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
         );
       },
       child: widget.child,

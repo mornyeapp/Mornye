@@ -7,6 +7,7 @@ import 'package:mornye/routes/mornye_zoom_route.dart' show MornyeZoomSource;
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 
@@ -106,6 +107,7 @@ class _AlbumCarouselState extends State<AlbumCarousel>
   Duration _last = Duration.zero;
   double _unit = 1;
   double _dragged = 0;
+  bool _animate = true;
 
   /// The album in front, or the one closest to it.
   int _front = 0;
@@ -113,8 +115,20 @@ class _AlbumCarouselState extends State<AlbumCarousel>
   int get _end => math.max<int>(0, widget.albums.length - 1);
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animate = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+  }
+
+  @override
   void didUpdateWidget(AlbumCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.enabled && !widget.enabled) {
+      // Disabling the drag removes its recognizer without an end event.
+      _ticker.stop();
+      _spring.jump(_front.toDouble());
+      _place.value = _spring.value;
+    }
     if (identical(oldWidget.albums, widget.albums)) return;
     // The same album stays in front when others come or go around it.
     final before = _front < oldWidget.albums.length
@@ -133,7 +147,11 @@ class _AlbumCarouselState extends State<AlbumCarousel>
   void _tick(Duration elapsed) {
     final seconds = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
-    _spring.step(seconds.clamp(0, 0.05) / MotionPace.timeScale);
+    _spring.step(
+      _animate
+          ? seconds.clamp(0, 0.05) / MotionPace.timeScale
+          : double.infinity,
+    );
     _move(_spring.value);
     if (_spring.isResting) _ticker.stop();
   }
@@ -151,7 +169,8 @@ class _AlbumCarouselState extends State<AlbumCarousel>
 
   void _goTo(int index) {
     _spring.target = index.clamp(0, _end).toDouble();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!_animate) {
+      _ticker.stop();
       _spring.step(double.infinity);
       _move(_spring.value);
     } else if (!_ticker.isActive) {
@@ -204,7 +223,8 @@ class _AlbumCarouselState extends State<AlbumCarousel>
     final from = math.max(0, _front - _reach);
     final to = math.min(_end, _front + _reach);
     final front = albums[_front];
-    final still = MediaQuery.disableAnimationsOf(context);
+    final next = widget.enabled && _front < _end;
+    final previous = widget.enabled && _front > 0;
     return Semantics(
       container: true,
       button: true,
@@ -215,18 +235,22 @@ class _AlbumCarouselState extends State<AlbumCarousel>
       onLongPress: widget.enabled && front.onMenu != null
           ? () => front.onMenu!(null)
           : null,
-      increasedValue: _front < _end ? albums[_front + 1].title : null,
-      decreasedValue: _front > 0 ? albums[_front - 1].title : null,
-      onIncrease: _front < _end ? () => _goTo(_front + 1) : null,
-      onDecrease: _front > 0 ? () => _goTo(_front - 1) : null,
+      increasedValue: next && front.details.isNotEmpty
+          ? albums[_front + 1].title
+          : null,
+      decreasedValue: previous && front.details.isNotEmpty
+          ? albums[_front - 1].title
+          : null,
+      onIncrease: next ? () => _goTo(_front + 1) : null,
+      onDecrease: previous ? () => _goTo(_front - 1) : null,
       excludeSemantics: true,
       child: IgnorePointer(
         ignoring: !widget.enabled,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: _dragStart,
-          onHorizontalDragUpdate: _dragUpdate,
-          onHorizontalDragEnd: _dragEnd,
+          onHorizontalDragStart: widget.enabled ? _dragStart : null,
+          onHorizontalDragUpdate: widget.enabled ? _dragUpdate : null,
+          onHorizontalDragEnd: widget.enabled ? _dragEnd : null,
           child: LayoutBuilder(
             builder: (context, constraints) {
               _unit = AlbumCarousel.unitFor(constraints.maxWidth);
@@ -248,6 +272,7 @@ class _AlbumCarouselState extends State<AlbumCarousel>
                         for (var index = from; index <= to; index++)
                           _CarouselCover(
                             key: ValueKey(albums[index].id),
+                            enabled: widget.enabled,
                             album: albums[index],
                             index: index,
                             place: _place,
@@ -264,7 +289,7 @@ class _AlbumCarouselState extends State<AlbumCarousel>
                     album: front,
                     index: _front,
                     place: _place,
-                    still: still,
+                    still: !_animate,
                     direction: _direction,
                   ),
                 ],
@@ -280,6 +305,7 @@ class _AlbumCarouselState extends State<AlbumCarousel>
 class _CarouselCover extends StatelessWidget {
   const _CarouselCover({
     super.key,
+    required this.enabled,
     required this.album,
     required this.index,
     required this.place,
@@ -287,6 +313,7 @@ class _CarouselCover extends StatelessWidget {
     required this.onTap,
   });
 
+  final bool enabled;
   final CarouselAlbum album;
   final int index;
   final _Place place;
@@ -297,9 +324,12 @@ class _CarouselCover extends StatelessWidget {
   Widget build(BuildContext context) => MornyeZoomSource(
     radius: 34,
     child: PhonePressGive(
+      enabled: enabled,
       child: GestureDetector(
-        onTap: onTap,
-        onLongPress: album.onMenu == null ? null : () => album.onMenu!(null),
+        onTap: enabled ? onTap : null,
+        onLongPress: enabled && album.onMenu != null
+            ? () => album.onMenu!(null)
+            : null,
         child: ClipPath(
           clipper: _CoverClipper(index: index, place: place),
           child: SizedBox.square(
@@ -361,12 +391,14 @@ class _CarouselFlow extends FlowDelegate {
 
   @override
   void paintChildren(FlowPaintingContext context) {
-    final order = [for (var i = 0; i < context.childCount; i++) i]
-      ..sort((a, b) {
-        final far = (from + b - place.value).abs();
-        return far.compareTo((from + a - place.value).abs());
-      });
-    for (final i in order) {
+    // Paint from the outside in. The farthest remaining cover is always
+    // at one end, even partway through a drag.
+    var first = 0;
+    var last = context.childCount - 1;
+    while (first <= last) {
+      final left = (from + first - place.value).abs();
+      final right = (from + last - place.value).abs();
+      final i = left >= right ? first++ : last--;
       final away = from + i - place.value;
       final far = away.abs();
       final opacity = (2.6 - far).clamp(0.0, 1.0);

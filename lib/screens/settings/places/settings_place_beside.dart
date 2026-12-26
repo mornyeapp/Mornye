@@ -144,10 +144,11 @@ class _PlaceBeside extends StatelessWidget {
                   ),
                 ),
               ),
-            AnimatedBuilder(
-              animation: Listenable.merge([page._opening, page._switching]),
-              builder: (context, _) =>
-                  _BesideTiles(page: page, side: side, facts: facts),
+            _BesideTiles(
+              page: page,
+              side: side,
+              width: size.width,
+              facts: facts,
             ),
           ],
         );
@@ -305,26 +306,29 @@ class _BesideTiles extends StatelessWidget {
   const _BesideTiles({
     required this.page,
     required this.side,
+    required this.width,
     required this.facts,
   });
 
   final _SettingsPlacePageState page;
   final PlaceSide side;
+  final double width;
   final Map<SettingsPlace, String> facts;
 
   @override
   Widget build(BuildContext context) {
-    final open = page._opening.value;
     final l10n = context.l10n;
     final mirrored = Directionality.of(context) == TextDirection.rtl;
-    final width = MediaQuery.widthOf(context);
+    final labelRoom = placeLabelRoom(context);
+    final motion = page.ref.read(placeMotionProvider);
+    final shown = page._opening.drive(const OpeningRamp(.6, 1));
+    final both = Listenable.merge([page._opening, page._switching]);
+    // Every tile moves when the page opens. Only the old and new pictures
+    // move on a switch, including any still on their way from an earlier tap.
+    bool moves(SettingsPlace place) =>
+        place == page._place || (page._shareFrom[place] ?? 0) != 0;
     Rect placed(Rect rect) => mirrored
-        ? Rect.fromLTWH(
-            _paneWidth(context, width) - rect.right,
-            rect.top,
-            rect.width,
-            rect.height,
-          )
+        ? Rect.fromLTWH(width - rect.right, rect.top, rect.width, rect.height)
         : rect;
     // The place that is open stands over the ones that give way.
     final order = [
@@ -338,65 +342,72 @@ class _BesideTiles extends StatelessWidget {
         for (final place in order)
           if (side.switches)
             Positioned.fromRect(
+              key: ValueKey(place),
               rect: placed(side.slot(place)),
-              child: _PlaceSwitch(
-                place: place,
-                label: place.title(l10n),
-                selected: place == page._place,
-                shown: _Ramp(.6, 1).transform(open),
-                fill: page._shareOf(place).clamp(0.0, 1.0),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  page._openPlace(place);
-                },
-              ),
-            ),
-        for (final place in order)
-          if (_rect(place, open) case (
-            final rect,
-            final share,
-          ) when share > .001 || side.switches || open < 1)
-            Positioned.fromRect(
-              rect: placed(rect),
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: PlaceTileBox(
-                    motion: page.ref.read(placeMotionProvider),
-                    place: place,
-                    part: place == page._place ? page._part : place.parts.first,
-                    pose: PlaceTilePose(
-                      open: open * share,
-                      small: open * (1 - share),
-                      labelRoom: placeLabelRoom(context),
-                    ),
-                    title: place.title(l10n),
-                    fact: facts[place]!,
-                    broad: page._isBroad(place),
-                    wide: true,
-                    change: place == page._place ? page._change : null,
-                  ),
+              child: AnimatedBuilder(
+                animation: moves(place)
+                    ? page._switching
+                    : kAlwaysCompleteAnimation,
+                builder: (_, _) => _PlaceSwitch(
+                  place: place,
+                  label: place.title(l10n),
+                  selected: place == page._place,
+                  shown: shown,
+                  fill: page._shareOf(place).clamp(0.0, 1.0),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    page._openPlace(place);
+                  },
                 ),
               ),
             ),
+        for (final place in order)
+          AnimatedBuilder(
+            key: ValueKey((place, 'picture')),
+            animation: moves(place) ? both : page._opening,
+            builder: (_, _) {
+              final open = page._opening.value;
+              final (rect, share) = _rect(place, open);
+              if (share <= .001 && !side.switches && open >= 1) {
+                return const SizedBox.shrink();
+              }
+              return Positioned.fromRect(
+                rect: placed(rect),
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: PlaceTileBox(
+                      motion: motion,
+                      place: place,
+                      part: place == page._place
+                          ? page._part
+                          : place.parts.first,
+                      pose: PlaceTilePose(
+                        open: open * share,
+                        small: open * (1 - share),
+                        labelRoom: labelRoom,
+                      ),
+                      title: place.title(l10n),
+                      fact: facts[place]!,
+                      broad: page._isBroad(place),
+                      wide: true,
+                      change: place == page._place ? page._change : null,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
       ],
     );
   }
 
-  double _paneWidth(BuildContext context, double fallback) {
-    final box = page.context.findRenderObject();
-    return box is RenderBox && box.hasSize ? box.size.width : fallback;
-  }
-
   (Rect, double) _rect(SettingsPlace place, double open) {
     final share = page._shareOf(place);
-    final stage = side.picture;
-    final small = side.slot(place);
+    final there = Rect.lerp(side.slot(place), side.picture, share)!;
+    if (open == 1) return (there, share);
     // Without a tile to come from, a place grows out of its own middle.
-    final tile =
-        page._route.tileRect(place) ??
-        Rect.lerp(small, stage, share)!.translate(0, 40);
-    final there = Rect.lerp(small, stage, share)!;
-    return (open == 1 ? there : Rect.lerp(tile, there, open)!, share);
+    final tile = page._route.tileRect(place) ?? there.translate(0, 40);
+    return (Rect.lerp(tile, there, open)!, share);
   }
 }
 
@@ -415,7 +426,7 @@ class _PlaceSwitch extends StatelessWidget {
   final SettingsPlace place;
   final String label;
   final bool selected;
-  final double shown;
+  final Animation<double> shown;
   final double fill;
   final VoidCallback onTap;
 
@@ -428,7 +439,7 @@ class _PlaceSwitch extends StatelessWidget {
         button: true,
         selected: selected,
         label: label,
-        child: Opacity(
+        child: FadeTransition(
           opacity: shown,
           child: Material(
             color: scheme.secondaryContainer.withValues(alpha: fill),

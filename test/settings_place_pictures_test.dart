@@ -1,10 +1,13 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/place_pictures.dart';
+import 'package:mornye/screens/settings/places/place_motion.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 
 PictureLook _look({
   Brightness brightness = Brightness.dark,
@@ -130,6 +133,45 @@ void main() {
     });
   }
 
+  testWidgets('the small download cover waits for a surface to rasterize', (
+    tester,
+  ) async {
+    const surface = MethodChannel('com.zarz.mornye/surface');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(surface, (_) async => false);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(surface, null);
+      RasterSnapshots.debugReset();
+    });
+    await RasterSnapshots.start();
+    final motion = PlaceMotion();
+    final kit = PictureCanvas();
+    addTearDown(motion.dispose);
+    addTearDown(kit.dispose);
+    var repaints = 0;
+    motion.addListener(() => repaints++);
+    List<Symbol> draw() {
+      final canvas = TestRecordingCanvas();
+      kit
+        ..canvas = canvas
+        ..coarseCover(0, 26, 60, 20, 20, 0);
+      return [
+        for (final call in canvas.invocations) call.invocation.memberName,
+      ];
+    }
+
+    final waiting = draw();
+    expect(waiting, isNot(contains(#drawImageRect)));
+    expect(waiting, contains(#drawPath));
+    await messenger.handlePlatformMessage(
+      surface.name,
+      surface.codec.encodeMethodCall(const MethodCall('displayed', true)),
+      (_) {},
+    );
+    expect(repaints, 1);
+    expect(draw(), contains(#drawImageRect));
+  });
+
   test('covers have the colors of the theme', () async {
     for (final seed in const [Color(0xFF6750A4), Color(0xFF2E7D32)]) {
       final scheme = ColorScheme.fromSeed(seedColor: seed);
@@ -221,5 +263,41 @@ void main() {
       expect(pictures.isSettling, isFalse, reason: '$part still moves');
       pictures.dispose();
     }
+  });
+
+  testWidgets('drifting pictures leave the display ticker and rest offscreen', (
+    tester,
+  ) async {
+    final motion = PlaceMotion()..update(look: _look());
+    addTearDown(motion.dispose);
+    final grid = Object();
+    final page = Object();
+    motion.show(grid, true);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(motion.isMoving, isTrue);
+    expect(tester.hasRunningAnimations, isFalse);
+    var repaints = 0;
+    motion.addListener(() {
+      repaints++;
+      // The next line starts its own spring during an otherwise idle drift.
+      _paint(motion.pictures, SettingsPart.reading);
+    });
+    for (var i = 0; i < 500; i++) {
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    expect(repaints, inInclusiveRange(116, 118));
+
+    motion.show(page, true);
+    motion.show(grid, false);
+    expect(motion.isMoving, isTrue);
+    motion.show(page, false);
+    expect(motion.isMoving, isFalse);
+    motion.wake();
+    expect(motion.isMoving, isFalse);
+    motion.show(grid, true);
+    await tester.pump(const Duration(seconds: 13));
+    expect(motion.isMoving, isFalse);
   });
 }

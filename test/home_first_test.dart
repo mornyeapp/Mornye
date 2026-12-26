@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
@@ -28,13 +29,17 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
 import 'package:mornye/screens/home_first/home_first_scope.dart';
 import 'package:mornye/screens/home_first/home_first_view.dart';
+import 'package:mornye/screens/home_first/home_places.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/animated_cover.dart';
 import 'support/fixed_settings.dart';
+import 'support/painted_objects.dart';
 
 const _start = 'Your music starts here';
 
@@ -82,6 +87,8 @@ class _Home {
     int stored = 0,
     bool searches = false,
     bool still = false,
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
+    ValueNotifier<bool>? visible,
     bool playerOn = true,
     List<RadioStation> favorites = const [],
     HomeFirstRun run = HomeFirstRun.none,
@@ -159,7 +166,17 @@ class _Home {
             data: MediaQuery.of(context).copyWith(disableAnimations: still),
             child: child!,
           ),
-          home: const HomeTab(mode: HomeTabMode.browse),
+          home: MaterialMotionScope(
+            tier: tier,
+            child: visible == null
+                ? const HomeTab()
+                : ValueListenableBuilder(
+                    valueListenable: visible,
+                    child: const HomeTab(),
+                    builder: (context, shown, child) =>
+                        TickerMode(enabled: shown, child: child!),
+                  ),
+          ),
         ),
       ),
     );
@@ -212,6 +229,107 @@ class _Home {
 }
 
 void main() {
+  testWidgets('a GIF wakes the Home place only for its poster', (tester) async {
+    final art = HomePlaceArt(
+      id: 'local',
+      label: 'My song',
+      image: MemoryImage(base64Decode(animatedCoverGif)),
+      icon: Icons.music_note,
+    );
+    addTearDown(art.dispose);
+    var ready = 0;
+    art.load(ImageConfiguration.empty, () => ready++);
+
+    Future<void> frame() async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+
+    for (var i = 0; i < 100 && !art.ready; i++) {
+      await frame();
+    }
+    final poster = art.picture;
+    expect(poster, isNotNull);
+    for (var i = 0; i < 8; i++) {
+      await frame();
+    }
+    expect(ready, 1);
+    expect(art.picture, same(poster));
+    art.dispose();
+    expect(poster!.debugDisposed, isTrue);
+  });
+
+  testWidgets('offer frames leave the shelves alone until they enter', (
+    tester,
+  ) async {
+    final controller = HomeFirstController()..stage = HomeFirstStage.places;
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: HomeFirstScope(
+          controller: controller,
+          child: const HomeFirstEntrance(
+            delay: 0,
+            child: HomeFirstTile(slot: 0, child: SizedBox.expand()),
+          ),
+        ),
+      ),
+    );
+    bool visible() => TickerMode.getValuesNotifier(
+      tester.element(find.byType(HomeFirstTile)),
+    ).value.enabled;
+    expect(visible(), isFalse);
+    final built = await builtWidgets(() async {
+      for (var i = 0; i < 6; i++) {
+        controller.frame.value++;
+        await tester.pump();
+      }
+    });
+    expect(built, isEmpty);
+    controller.stage = HomeFirstStage.settling;
+    await tester.pump();
+    expect(visible(), isTrue);
+    for (final opacity in tester.widgetList<Opacity>(find.byType(Opacity))) {
+      expect(opacity.opacity, 1);
+    }
+  });
+
+  testWidgets('a covered first Home waits between offers', (tester) async {
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
+    final home = _Home(tester);
+    await home.open(visible: visible);
+    await home.run(2.9);
+    expect(find.text('Songs on this phone'), findsOneWidget);
+    visible.value = false;
+    await tester.pump();
+    final controller = tester
+        .widget<HomeFirstView>(find.byType(HomeFirstView))
+        .controller;
+    final before = controller.frame.value;
+    await tester.pump(const Duration(seconds: 5));
+    expect(controller.frame.value, before);
+    expect(find.text('Songs on this phone'), findsOneWidget);
+    visible.value = true;
+    await home.run(2.2);
+    expect(find.text('Live radio'), findsOneWidget);
+  });
+
+  testWidgets('a low tier keeps the offers and skips the cover flight', (
+    tester,
+  ) async {
+    final home = _Home(tester);
+    await home.open(tier: MaterialMotionTier.low);
+    await home.run(1.6);
+    expect(find.text('Songs on this phone'), findsOneWidget);
+    home.scan(20, 20, stored: 20, done: true);
+    await home.run(2.5);
+    home.expectShelves();
+  });
+
   testWidgets('an empty Home offers what works right away, one at a time', (
     tester,
   ) async {
@@ -371,6 +489,32 @@ void main() {
     expect(find.text('Home is filling up'), findsOneWidget);
     expect(find.text('2 of 9'), findsOneWidget);
     expect(find.text('Add a folder'), findsOneWidget);
+  });
+
+  testWidgets('switching on a screen reader stops offers taking turns', (
+    tester,
+  ) async {
+    final home = _Home(tester);
+    await home.open();
+    await home.run(1.6);
+    expect(find.text('Songs on this phone'), findsOneWidget);
+    final dispatcher = tester.binding.platformDispatcher;
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      accessibleNavigation: true,
+    );
+    await home.run(.7);
+    expect(
+      find.text('Songs you add to your Library or play show up here.'),
+      findsOneWidget,
+    );
+    home.play(0);
+    await home.run(.3);
+    final controller = tester
+        .widget<HomeFirstView>(find.byType(HomeFirstView))
+        .controller;
+    expect(controller.places!.isLanding, isFalse);
+    expect(find.text('Your first song'), findsOneWidget);
   });
 
   testWidgets('reduced motion shows every offer and skips the flight', (

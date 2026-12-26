@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart' show mix;
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
@@ -69,10 +70,21 @@ class _HeroMainButtonState extends State<HeroMainButton>
     value: widget.progress?.clamp(0.0, 1.0) ?? 0,
   );
   final _turn = DecorativePhase(const Duration(seconds: 18));
+  bool _animate = true;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _animate =
+        MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+        TickerMode.valuesOf(context).enabled;
+    if (!_animate) {
+      if (_shape.isAnimating) _shape.value = widget.playing ? 1 : 0;
+      if (_round.isAnimating) _round.value = widget.progress == null ? 0 : 1;
+      if (_done.isAnimating) {
+        _done.value = widget.progress?.clamp(0.0, 1.0) ?? 0;
+      }
+    }
     _syncTurn();
   }
 
@@ -80,25 +92,32 @@ class _HeroMainButtonState extends State<HeroMainButton>
   void didUpdateWidget(HeroMainButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     final progress = widget.progress;
-    if ((oldWidget.progress == null) != (progress == null)) {
+    final busyChanged = (oldWidget.progress == null) != (progress == null);
+    if (busyChanged) {
       _moveTo(_round, progress == null ? 0 : 1);
-      if (progress != null) _done.value = 0;
+      if (progress != null && _animate) _done.value = 0;
     }
     if (progress != null && progress != oldWidget.progress) {
-      // Reports come in steps; the ring glides between them.
-      _done.animateTo(
-        progress.clamp(0.0, 1.0),
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeOutCubic,
-      );
+      final value = progress.clamp(0.0, 1.0);
+      if (_animate) {
+        // Reports come in steps; the ring glides between them.
+        _done.animateTo(
+          value,
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        _done.value = value;
+      }
     }
-    if (oldWidget.playing == widget.playing) return;
-    _moveTo(_shape, widget.playing ? 1 : 0);
-    _syncTurn();
+    if (oldWidget.playing != widget.playing) {
+      _moveTo(_shape, widget.playing ? 1 : 0);
+    }
+    if (oldWidget.playing != widget.playing || busyChanged) _syncTurn();
   }
 
   void _moveTo(AnimationController controller, double to) {
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!_animate) {
       controller.value = to;
       return;
     }
@@ -115,9 +134,10 @@ class _HeroMainButtonState extends State<HeroMainButton>
 
   void _syncTurn() {
     final turns =
+        _animate &&
         widget.playing &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
+        widget.progress == null &&
+        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high);
     turns ? _turn.start() : _turn.stop();
   }
 
@@ -229,12 +249,18 @@ class _DiscPainter extends CustomPainter {
   final Color color;
   final Color ink;
 
+  static final _ring = softPath(
+    List<double>.filled(SoftShape.cookie9.radii.length, .96),
+  );
+
   @override
   void paint(Canvas canvas, Size size) {
     final along = shape.value;
     final circle = round.value.clamp(0.0, 1.0);
     final Path path;
-    if (circle == 0 && along == 0) {
+    if (circle == 1) {
+      path = _ring;
+    } else if (circle == 0 && along == 0) {
       path = SoftShape.cookie9.path;
     } else if (circle == 0 && along == 1) {
       path = SoftShape.cookie4.path;

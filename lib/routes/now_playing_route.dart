@@ -8,7 +8,9 @@ import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/theme/page_transitions.dart' show PageScalePolicy;
+import 'package:mornye/theme/page_transitions.dart'
+    show PageScalePolicy, canFinishBackSwipe;
+import 'package:mornye/widgets/player_drag_region.dart';
 
 /// Hero tag shared by the mini player artwork and the full player artwork so
 /// the cover visually expands when the player opens.
@@ -93,6 +95,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
        );
 
   final Widget child;
+
+  /// The footer, the artwork and the route all drive the same player.
+  final verticalDrags = PlayerDragGroup();
 
   /// Read at dismissal so rotation and collapsing navigation cannot leave a
   /// stale destination from when the player was opened.
@@ -572,8 +577,13 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   @override
   void dispose() {
-    if (_backGesture case final observer?) {
-      WidgetsBinding.instance.removeObserver(observer);
+    _backGesture?.detach();
+    if (_backGestureActive) {
+      _backGestureActive = false;
+      final owner = navigator;
+      scheduleMicrotask(() {
+        if (owner != null && owner.mounted) owner.didStopUserGesture();
+      });
     }
     // A route removed while it moves never reports that it stopped.
     moving.value = false;
@@ -819,7 +829,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     // The finger moves down, the controller toward zero.
     _releaseVelocity = -velocity;
     // Only the player itself is popped, never a route above or below it.
-    if (isCurrent && (velocity > flick || (velocity >= 0 && value < 0.7))) {
+    if (canFinishBackSwipe(this) &&
+        (velocity > flick || (velocity >= 0 && value < 0.7))) {
       _draggedShut = true;
       navigator?.pop();
     } else {
@@ -1021,8 +1032,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   bool _startBackGesture(PredictiveBackEvent event) {
     if (event.isButtonEvent ||
-        !isCurrent ||
-        popDisposition != RoutePopDisposition.pop ||
+        _backGestureActive ||
+        !canFinishBackSwipe(this) ||
         !(controller?.isCompleted ?? false) ||
         !_captureDismiss()) {
       return false;
@@ -1043,18 +1054,15 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   void _commitBackGesture() {
     if (!_backGestureActive) return;
+    if (!canFinishBackSwipe(this)) {
+      _cancelBackGesture();
+      return;
+    }
     _backGestureActive = false;
     // The cover's Hero has flown since the gesture began, so popping inside
     // it carries that flight on to the mini player.
     final navigator = this.navigator;
-    if (isCurrent) {
-      navigator?.pop();
-    } else if (isActive) {
-      // Another route arrived during the gesture; the player stays open.
-      _clearDismiss();
-      _interactiveTransition = false;
-      controller?.value = 1;
-    }
+    navigator?.pop();
     navigator?.didStopUserGesture();
   }
 
@@ -1074,13 +1082,13 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     if (!isActive) return;
     final generation = _dragGeneration;
     void finish() {
-      if (generation != _dragGeneration || !isCurrent) return;
+      if (generation != _dragGeneration || !isActive) return;
       _clearDismiss();
       _interactiveTransition = false;
       changedInternalState();
     }
 
-    if (_reduceMotion) {
+    if (_reduceMotion || !isCurrent) {
       controller?.value = 1;
       finish();
       return;
@@ -1809,21 +1817,39 @@ class _SurfaceContent extends Animatable<double> {
 class _PlayerBackGesture with WidgetsBindingObserver {
   _PlayerBackGesture(this.route);
 
-  final NowPlayingRoute route;
+  NowPlayingRoute? route;
+
+  // Unregistering mid-swipe turns a late commit into an ordinary Back
+  // on the next page. Keep just the empty observer until that gesture
+  // ends or a new one starts, without retaining the disposed player.
+  void detach() {
+    if (route?._backGestureActive != true) _remove();
+    route = null;
+  }
+
+  void _remove() => WidgetsBinding.instance.removeObserver(this);
 
   @override
-  bool handleStartBackGesture(PredictiveBackEvent backEvent) =>
-      route._startBackGesture(backEvent);
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (route == null) _remove();
+    return route?._startBackGesture(backEvent) ?? false;
+  }
 
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) =>
-      route._updateBackGesture(backEvent);
+      route?._updateBackGesture(backEvent);
 
   @override
-  void handleCommitBackGesture() => route._commitBackGesture();
+  void handleCommitBackGesture() {
+    if (route == null) scheduleMicrotask(_remove);
+    route?._commitBackGesture();
+  }
 
   @override
-  void handleCancelBackGesture() => route._cancelBackGesture();
+  void handleCancelBackGesture() {
+    if (route == null) scheduleMicrotask(_remove);
+    route?._cancelBackGesture();
+  }
 }
 
 /// Hands the player's page its route for [NowPlayingRoute.maybeOf].
@@ -1849,11 +1875,13 @@ class _RouteDragRegion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pageHeight = MediaQuery.sizeOf(context).height;
-    return GestureDetector(
-      onVerticalDragStart: (_) => route.startDrag(),
-      onVerticalDragUpdate: (details) => route.updateDrag(details, pageHeight),
-      onVerticalDragEnd: (details) => route.endDrag(details, pageHeight),
-      onVerticalDragCancel: route.cancelDrag,
+    return PlayerDragRegion(
+      axis: Axis.vertical,
+      group: route.verticalDrags,
+      onStart: (_) => route.startDrag(),
+      onUpdate: (details) => route.updateDrag(details, pageHeight),
+      onEnd: (details) => route.endDrag(details, pageHeight),
+      onCancel: route.cancelDrag,
       child: child,
     );
   }

@@ -19,7 +19,7 @@ Future<Object?> _showBeside(
     _MenuRoute(
       point: point,
       dims: !pointer,
-      still: MediaQuery.disableAnimationsOf(context),
+      still: !MaterialMotionScope.allows(context, MaterialMotionTier.mid),
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       menu: pointer
@@ -70,17 +70,25 @@ class _MenuRoute extends PopupRoute<Object?> {
   static const _leaving = Duration(milliseconds: 100);
 
   @override
-  Widget buildModalBarrier() => AnimatedModalBarrier(
-    color: animation!.drive(
-      ColorTween(
-        begin: Colors.transparent,
-        // The sheets' scrim, 32 % rounded to a whole alpha step.
-        end: dims ? Colors.black.withAlpha(82) : Colors.transparent,
+  Widget buildModalBarrier() {
+    if (!dims) {
+      return ModalBarrier(
+        semanticsLabel: barrierLabel,
+        onDismiss: () => navigator?.pop(),
+      );
+    }
+    return AnimatedModalBarrier(
+      color: animation!.drive(
+        ColorTween(
+          begin: Colors.transparent,
+          // The sheets' scrim, 32 % rounded to a whole alpha step.
+          end: Colors.black.withAlpha(82),
+        ),
       ),
-    ),
-    semanticsLabel: barrierLabel,
-    onDismiss: () => navigator?.pop(),
-  );
+      semanticsLabel: barrierLabel,
+      onDismiss: () => navigator?.pop(),
+    );
+  }
 
   @override
   Widget buildPage(
@@ -88,14 +96,10 @@ class _MenuRoute extends PopupRoute<Object?> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) => themes.wrap(
-    AnimatedBuilder(
+    _MenuTransition(
       animation: animation,
-      builder: (context, child) => WideMenuTransition(
-        origin: point,
-        closing: animation.status == AnimationStatus.reverse,
-        onClosed: () {},
-        child: child!,
-      ),
+      point: point,
+      still: still,
       child: Semantics(
         scopesRoute: true,
         namesRoute: true,
@@ -105,6 +109,30 @@ class _MenuRoute extends PopupRoute<Object?> {
       ),
     ),
   );
+}
+
+/// The spring keeps its own time. The route only tells it when to close.
+class _MenuTransition extends StatusTransitionWidget {
+  const _MenuTransition({
+    required super.animation,
+    required this.point,
+    required this.still,
+    required this.child,
+  });
+
+  final Offset point;
+  final bool still;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => still
+      ? child
+      : WideMenuTransition(
+          origin: point,
+          closing: animation.status == AnimationStatus.reverse,
+          onClosed: () {},
+          child: child,
+        );
 }
 
 /// What a menu beside its row is drawn on: raised, with an edge that shows

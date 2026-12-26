@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/on_screen_listener.dart';
 
 /// The round button on a large song, in the shape of the stage's: a flower
 /// that fills from below and turns while the song comes in.
@@ -31,16 +34,19 @@ class FeedFlowerButton extends StatefulWidget {
   State<FeedFlowerButton> createState() => _FeedFlowerButtonState();
 }
 
-class _FeedFlowerButtonState extends State<FeedFlowerButton>
-    with SingleTickerProviderStateMixin {
-  late final _turn = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 9),
+class _FeedFlowerButtonState extends State<FeedFlowerButton> {
+  final _turn = DecorativePhase(
+    MotionPace.duration(const Duration(seconds: 9)),
   );
+  bool _visible = true;
+  bool _enabled = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _enabled =
+        TickerMode.valuesOf(context).enabled &&
+        MaterialMotionScope.allows(context, MaterialMotionTier.high);
     _follow();
   }
 
@@ -51,10 +57,9 @@ class _FeedFlowerButtonState extends State<FeedFlowerButton>
   }
 
   void _follow() {
-    final turns =
-        widget.progress != null && !MediaQuery.disableAnimationsOf(context);
-    if (turns == _turn.isAnimating) return;
-    turns ? _turn.repeat() : _turn.stop();
+    final progress = widget.progress;
+    final turns = _enabled && _visible && progress != null && progress < 1;
+    turns ? _turn.start() : _turn.stop();
   }
 
   @override
@@ -64,7 +69,15 @@ class _FeedFlowerButtonState extends State<FeedFlowerButton>
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) => OnScreenListener(
+    onChanged: (visible) {
+      _visible = visible;
+      _follow();
+    },
+    child: _button(context),
+  );
+
+  Widget _button(BuildContext context) => Semantics(
     container: true,
     button: true,
     label: widget.label,
@@ -80,7 +93,8 @@ class _FeedFlowerButtonState extends State<FeedFlowerButton>
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: widget.progress ?? 0),
             duration:
-                widget.progress == null ||
+                !_visible ||
+                    widget.progress == null ||
                     MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
                 : MotionPace.duration(const Duration(milliseconds: 420)),
@@ -124,7 +138,7 @@ class _FlowerPainter extends CustomPainter {
     required this.ink,
   }) : super(repaint: turn);
 
-  final Animation<double> turn;
+  final DecorativePhase turn;
   final double level;
   final Color color;
   final Color ink;

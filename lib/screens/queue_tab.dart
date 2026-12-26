@@ -159,6 +159,7 @@ import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/motion/fold_away.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/arriving_row.dart' show moveListRows;
 import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/motion/selection_shift.dart';
@@ -1161,9 +1162,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       final slots = _leavingDownloads.slots(
         ids,
         immutable: true,
-        animate:
-            materialRefreshedLayout(context) &&
-            !MediaQuery.disableAnimationsOf(context),
+        animate: moveListRows(context),
       );
       return CustomScrollView(
         slivers: [

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +20,7 @@ import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/screens/settings/places/settings_place_search.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/status_icons.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -28,6 +28,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
+import 'package:mornye/widgets/motion/grown_page_route.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
 
@@ -94,6 +96,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
 
   /// How far a finger holds the picture to the side.
   final _drag = ValueNotifier<double>(0);
+  double? _swipe;
   late final AnimationController _dragBack = AnimationController.unbounded(
     vsync: this,
   )..addListener(() => _drag.value = _dragBack.value);
@@ -101,13 +104,54 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   // Beside the navigation, the part a tab or a touch chose keeps its picture
   // until the list moves on.
   final _headings = <SettingsPart, GlobalKey>{};
+  List<SettingsPart> _visibleParts = const [];
+  bool? _beside;
   double? _heldAt;
-  bool _leading = false;
+  Future<void>? _leading;
 
   /// The button or field that the search grows out of.
   final _searchFrom = GlobalKey();
 
-  bool get _still => MediaQuery.disableAnimationsOf(context);
+  bool get _still =>
+      !MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Switching to the side by side layout removes the gesture detectors.
+    // The scroll view it replaces won't send an end notification.
+    final beside = settingsPlaceBeside(context);
+    if (_beside != null && _beside != beside) {
+      _heldAt = null;
+      _leading = null;
+      _settleRows();
+      if (beside) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _beside != true || _target != null) return;
+          _leadTo(_part, jump: true);
+        });
+      }
+    }
+    _beside = beside;
+    if (beside) {
+      if (_pull.isActive) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _pull.release(null);
+        });
+      }
+      if (_swipe != null) {
+        _swipe = null;
+        _dragBack.value = 0;
+      }
+    }
+    if (!_still) return;
+    if (!_entrance.isCompleted) _entrance.value = _entrance.upperBound;
+    if (_changing.isAnimating) _changing.value = 1;
+    if (_switching.isAnimating) _switching.value = 1;
+    if (_dragBack.isAnimating) _dragBack.value = 0;
+    if (_shown.isAnimating) _shown.value = 0;
+    if (_leading case final leading?) _finishLeading(leading);
+  }
 
   @override
   void initState() {
@@ -119,7 +163,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
       if (!mounted) return;
       _enterRows(delay: _opening.isCompleted ? 0 : .12);
       if (_route.part case final part? when settingsPlaceBeside(context)) {
-        if (_target == null) _leadTo(part, at: 0);
+        if (_target == null) _leadTo(part, jump: true);
         _heldAt = double.infinity;
       }
     });
@@ -150,7 +194,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
 
   void _enterRows({double delay = 0}) {
     if (_still) {
-      _entrance.value = _entrance.upperBound;
+      if (!_entrance.isCompleted) _entrance.value = _entrance.upperBound;
       return;
     }
     // Rows of a page that still grows wait for the room to be theirs.
@@ -183,7 +227,17 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
       );
       unawaited(_changing.forward(from: 0));
     }
-    ref.read(placeMotionProvider).wake();
+    ref.read(placeMotionProvider).wake(changed: true);
+  }
+
+  // The layout or available parts can change while the old rows fade or
+  // before the new rows start rising. Neither callback owns the list then.
+  void _settleRows() {
+    _listed = _part;
+    if (!_shown.isCompleted) _shown.value = 1;
+    if (_change != null && _entrance.isDismissed) {
+      _entrance.value = _entrance.upperBound;
+    }
   }
 
   /// Opens [part] alone, as an upright page shows it.
@@ -194,11 +248,12 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   }) async {
     if (part == _part) return;
     _setPart(part);
+    final change = _change;
     if (from != 0) _settleDrag(from);
     if (!_still) {
       _shown.duration = MotionPace.duration(const Duration(milliseconds: 90));
       await _shown.reverse().orCancel.catchError((_) {});
-      if (!mounted) return;
+      if (!mounted || _change != change || _beside == true) return;
     }
     // The head stays as small as it is, and grows back with the new rows.
     final kept = math.min(
@@ -211,10 +266,10 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
       _target = target;
     });
     _shown.value = 1;
-    _entrance.value = 0;
+    _entrance.value = _still ? _entrance.upperBound : 0;
     if (_scroll.hasClients && _scroll.offset != kept) _scroll.jumpTo(kept);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || _change != change || _beside == true) return;
       _enterRows();
       if (kept > 0 && target == null && _scroll.hasClients) _scrollTo(0);
     });
@@ -225,7 +280,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
 
   void _scrollTo(double offset) {
     final motion = AppMotion.surface(context);
-    if (motion.duration == Duration.zero) {
+    if (_still || motion.duration == Duration.zero) {
       _scroll.jumpTo(offset);
     } else {
       unawaited(
@@ -236,6 +291,12 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
         ),
       );
     }
+  }
+
+  void _cancelSwipe() {
+    if (_swipe == null) return;
+    _swipe = null;
+    _settleDrag(_drag.value);
   }
 
   void _settleDrag(double from) {
@@ -327,47 +388,82 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
         ),
       );
     }
-    ref.read(placeMotionProvider).wake();
+    ref.read(placeMotionProvider).wake(changed: true);
   }
 
   /// Where [part] starts in the list, or null before it is laid out.
   double? _startOf(SettingsPart part) {
     final box = _headings[part]?.currentContext?.findRenderObject();
-    if (box is! RenderSliver) return null;
-    final first = _headings[_partsOf(_place).first]?.currentContext
-        ?.findRenderObject();
-    return box.constraints.precedingScrollExtent -
-        (first is RenderSliver ? first.constraints.precedingScrollExtent : 0);
+    return box is RenderSliver ? box.constraints.precedingScrollExtent : null;
   }
 
-  void _leadTo(SettingsPart part, {double? at}) {
+  // Use the parts already resolved by build. Reading the settings provider
+  // once per heading on every scroll update also allocated a list each time.
+  double get _beforeParts => _startOf(_visibleParts.first) ?? 0;
+
+  SettingsPart? _partAt(double line) {
+    if (_visibleParts.firstOrNull?.place != _place) return null;
+    line += _beforeParts;
+    for (var i = _visibleParts.length - 1; i >= 0; i--) {
+      final part = _visibleParts[i];
+      if ((_startOf(part) ?? double.infinity) <= line) return part;
+    }
+    return null;
+  }
+
+  void _leadTo(SettingsPart part, {bool jump = false}) {
     _setPart(part);
     if (!_scroll.hasClients) return;
     final start = _startOf(part);
     if (start == null) return;
-    final offset = math.min(start, _scroll.position.maxScrollExtent);
-    _heldAt = offset;
-    if (at != null) {
-      _scroll.jumpTo(offset);
-      return;
-    }
-    _leading = true;
-    final motion = AppMotion.surface(context);
-    if (motion.duration == Duration.zero) {
-      _scroll.jumpTo(offset);
-      _leading = false;
-      return;
-    }
-    unawaited(
-      _scroll
-          .animateTo(offset, duration: motion.duration, curve: motion.curve)
-          .whenComplete(() => _leading = false),
+    final offset = (start - _beforeParts).clamp(
+      0.0,
+      _scroll.position.maxScrollExtent,
     );
+    _heldAt = offset;
+    final motion = AppMotion.surface(context);
+    if (jump || _still || motion.duration == Duration.zero) {
+      _leading = null;
+      _scroll.jumpTo(offset);
+      return;
+    }
+    final leading = _scroll.animateTo(
+      offset,
+      duration: motion.duration,
+      curve: motion.curve,
+    );
+    _leading = leading;
+    unawaited(
+      leading.whenComplete(() {
+        if (_leading == leading) _leading = null;
+      }),
+    );
+  }
+
+  // Recheck the heading after layout. Only finish the tab's own scroll,
+  // never a drag or a newer selection that took its place.
+  void _finishLeading(Future<void> leading) {
+    final position = _scroll.positions.singleOrNull;
+    if (position == null) return;
+    final part = _part;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _leading != leading ||
+          _part != part ||
+          _beside != true ||
+          _scroll.positions.singleOrNull != position ||
+          !position.isScrollingNotifier.value ||
+          position.userScrollDirection != ScrollDirection.idle ||
+          !_still) {
+        return;
+      }
+      _leadTo(part, jump: true);
+    });
   }
 
   /// The picture follows the part that the list has come to.
   void _followList() {
-    if (!settingsPlaceBeside(context) || _leading || !_scroll.hasClients) {
+    if (_beside != true || _leading != null || !_scroll.hasClients) {
       return;
     }
     final position = _scroll.position;
@@ -386,22 +482,15 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
     final along = (position.pixels / position.maxScrollExtent).clamp(0.0, 1.0);
     final line =
         position.pixels + 40 + (position.viewportDimension * .7 - 40) * along;
-    SettingsPart? found;
-    for (final part in _partsOf(_place)) {
-      if ((_startOf(part) ?? double.infinity) <= line) found = part;
-    }
+    final found = _partAt(line);
     if (found != null) _setPart(found);
   }
 
   /// A touch on an option shows the picture of its part.
   void _touched(double y) {
     if (!_scroll.hasClients) return;
-    SettingsPart? found;
-    for (final part in _partsOf(_place)) {
-      if ((_startOf(part) ?? double.infinity) <= y + _scroll.offset) {
-        found = part;
-      }
-    }
+    _leading = null;
+    final found = _partAt(y + _scroll.offset);
     if (found == null) return;
     _setPart(found);
     _heldAt = _scroll.offset;
@@ -450,10 +539,12 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
     final beside = settingsPlaceBeside(context);
     final places = settingsPlaces(ref, watch: true);
     final parts = _partsOf(_place, watch: true);
+    _visibleParts = parts;
     final facts = watchPlaceFacts(context, ref);
     // A part can go with the player that has it.
     if (!parts.contains(_part)) {
-      _part = _listed = parts.first;
+      _part = parts.first;
+      _settleRows();
       _change = null;
     }
     return PlaceViewer(
@@ -467,7 +558,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
             children: [
               IgnorePointer(
                 child: FadeTransition(
-                  opacity: _opening.drive(const _Ramp(.15, .75)),
+                  opacity: _opening.drive(const OpeningRamp(.15, .75)),
                   child: ColoredBox(
                     color: Theme.of(context).colorScheme.surface,
                   ),
@@ -480,9 +571,19 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
                       parts: parts,
                       facts: facts,
                     )
-                  : _PlaceUpright(page: this, parts: parts, facts: facts),
+                  : Listener(
+                      onPointerCancel: (_) {
+                        _pull.release(null);
+                        _cancelSwipe();
+                      },
+                      child: _PlaceUpright(
+                        page: this,
+                        parts: parts,
+                        facts: facts,
+                      ),
+                    ),
               if (defaultTargetPlatform != TargetPlatform.android)
-                _EdgeBack(route: _route),
+                GrownPageEdgeBack(route: _route),
             ],
           ),
         ),
@@ -505,55 +606,8 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
       : SettingsSearchHighlightScope(targetLabel: _target!, child: child);
 }
 
-/// 0 up to [from] and 1 past [to], also where the opening springs over.
-class _Ramp extends Animatable<double> {
-  const _Ramp(this.from, this.to);
-
-  final double from;
-  final double to;
-
-  @override
-  double transform(double t) => ((t - from) / (to - from)).clamp(0.0, 1.0);
-}
-
 /// Where the opening shows the options and what belongs to them.
-const _rowsRamp = _Ramp(.5, .95);
+const _rowsRamp = OpeningRamp(.5, .95);
 
 /// The place's name under or beside its picture.
-const _nameRamp = _Ramp(.46, .85);
-
-/// The leading edge of a page without a system back swipe of its own.
-class _EdgeBack extends StatelessWidget {
-  const _EdgeBack({required this.route});
-
-  final SettingsPlaceRoute route;
-
-  static const double _width = 22;
-
-  @override
-  Widget build(BuildContext context) {
-    if (isDesktopPlatform) return const SizedBox.shrink();
-    final forward = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
-    var drawn = 0.0;
-    return PositionedDirectional(
-      start: 0,
-      top: 0,
-      bottom: 0,
-      width: _width,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        dragStartBehavior: DragStartBehavior.down,
-        onHorizontalDragStart: (_) => drawn = 0,
-        onHorizontalDragUpdate: (details) {
-          drawn = math.max(0, drawn + details.primaryDelta! * forward);
-          final width = MediaQuery.widthOf(context);
-          route.holdAt(route.backSwipeValue(drawn / (width * .9)));
-        },
-        onHorizontalDragEnd: (details) => route.letGo(
-          close: drawn > 100 || details.primaryVelocity! * forward > 550,
-        ),
-        onHorizontalDragCancel: () => route.letGo(close: false),
-      ),
-    );
-  }
-}
+const _nameRamp = OpeningRamp(.46, .85);

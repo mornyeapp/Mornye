@@ -164,7 +164,7 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
           animation: page._opening,
           builder: (context, child) {
             final open = page._opening.value;
-            final tile = route.tileRect(place);
+            final tile = open == 1 ? null : route.tileRect(place);
             // Opened from elsewhere, the picture comes up where it stays.
             final rect = open == 1
                 ? room
@@ -261,20 +261,24 @@ class _PictureSwipe extends StatelessWidget {
         final index => index,
       },
     );
-    var moved = 0.0;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
       onHorizontalDragStart: (_) {
-        moved = 0;
+        page._swipe = 0;
         page._dragBack.stop();
       },
       onHorizontalDragUpdate: (details) {
-        moved += details.primaryDelta!;
+        final before = page._swipe;
+        if (before == null) return;
+        final moved = page._swipe = before + details.primaryDelta!;
         // Past the first or the last part the picture holds back.
         page._drag.value = moved * (beside(moved) == null ? .3 : .8);
       },
       onHorizontalDragEnd: (details) {
+        final moved = page._swipe;
+        if (moved == null) return;
+        page._swipe = null;
         final fast = details.primaryVelocity!;
         final part = moved.abs() > 60 || fast.abs() > 500
             ? beside(moved)
@@ -286,7 +290,7 @@ class _PictureSwipe extends StatelessWidget {
         HapticFeedback.selectionClick();
         unawaited(page._openPart(part, from: -moved.sign * 70));
       },
-      onHorizontalDragCancel: () => page._settleDrag(page._drag.value),
+      onHorizontalDragCancel: page._cancelSwipe,
     );
   }
 }

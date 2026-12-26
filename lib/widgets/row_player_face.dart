@@ -15,6 +15,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -22,7 +23,8 @@ import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart'
     show wideCollection;
 import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
-import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopSoftwareRenderingFor;
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart'
     show audiobookLength;
@@ -150,20 +152,11 @@ class RowPlayerFace extends ConsumerStatefulWidget {
 }
 
 class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
-  bool _turns = false;
-
   /// Where a finger drags an episode or a chapter to, in seconds.
   final _scrub = ValueNotifier<int?>(null);
 
-  void _setTurns(bool turns) {
-    if (_turns == turns) return;
-    _turns = turns;
-    turns ? PlayingPhase.retain() : PlayingPhase.release();
-  }
-
   @override
   void dispose() {
-    _setTurns(false);
     _scrub.dispose();
     super.dispose();
   }
@@ -176,12 +169,6 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
     final window = spoken ? ref.watch(spokenWindowProvider) : null;
     final playing = ref.watch(playbackPlayingProvider);
     final loading = ref.watch(playbackLoadingProvider);
-    _setTurns(
-      playing &&
-          !loading &&
-          !MediaQuery.disableAnimationsOf(context) &&
-          TickerMode.valuesOf(context).enabled,
-    );
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final ink = scheme.onPrimaryContainer;
@@ -213,14 +200,18 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
       title = OverflowMarquee(
         resetKey: (item.id, chapter ?? item.title),
         playing: playing,
+        maxCycles: MaterialMotionScope.of(context) == MaterialMotionTier.low
+            ? 2
+            : null,
         child: title,
       );
     }
     Widget seen(double opacity, Widget child) =>
         Opacity(opacity: opacity, child: child);
-    Widget cover = ClipPath(
-      key: widget.coverKey,
-      clipper: _CoverClipper(look, PlayingPhase.turn),
+    Widget cover = _RowCover(
+      coverKey: widget.coverKey,
+      look: look,
+      playing: playing && !loading && widget.showsCover && held > 0,
       child: PlayerArtwork(
         artUri: item.artUri?.toString(),
         colorScheme: scheme,
@@ -522,18 +513,72 @@ class _FaceLayout extends MultiChildLayoutDelegate {
       textDirection != oldDelegate.textDirection;
 }
 
+/// A row may show a moving wave while its cover is still or in a flight.
+class _RowCover extends StatefulWidget {
+  const _RowCover({
+    required this.playing,
+    required this.child,
+    this.look = 0,
+    this.coverKey,
+  });
+
+  final bool playing;
+  final Widget child;
+  final double look;
+  final Key? coverKey;
+
+  @override
+  State<_RowCover> createState() => _RowCoverState();
+}
+
+class _RowCoverState extends State<_RowCover> {
+  bool _turns = false;
+
+  void _setTurns(bool turns) {
+    if (_turns == turns) return;
+    _turns = turns;
+    turns
+        ? PlayingPhase.retain(wave: false)
+        : PlayingPhase.release(wave: false);
+  }
+
+  @override
+  void dispose() {
+    _setTurns(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _setTurns(
+      widget.playing &&
+          widget.look < 1 &&
+          TickerMode.valuesOf(context).enabled &&
+          MaterialMotionScope.allows(context, MaterialMotionTier.high) &&
+          !desktopSoftwareRenderingFor(context),
+    );
+    return ClipPath(
+      key: widget.coverKey,
+      clipper: _CoverClipper(widget.look, moving: _turns),
+      child: widget.child,
+    );
+  }
+}
+
 /// The cover's outline, from the turning soft shape of a row to the floating
 /// card's square.
 class _CoverClipper extends CustomClipper<Path> {
-  _CoverClipper(this.look, this.turn) : super(reclip: turn);
+  _CoverClipper(this.look, {required bool moving})
+    : _held = moving ? null : PlayingPhase.turn.value,
+      super(reclip: moving ? PlayingPhase.turn : null);
 
   final double look;
-  final DecorativePhase turn;
+  final double? _held;
 
   @override
   Path getClip(Size size) {
     final half = size.shortestSide / 2;
-    final angle = turn.value * math.pi * 2;
+    final angle = (_held ?? PlayingPhase.turn.value) * math.pi * 2;
     if (look == 0) {
       return placePath(
         SoftShape.cookie9.path,
@@ -555,7 +600,8 @@ class _CoverClipper extends CustomClipper<Path> {
   }
 
   @override
-  bool shouldReclip(_CoverClipper oldClipper) => look != oldClipper.look;
+  bool shouldReclip(_CoverClipper oldClipper) =>
+      look != oldClipper.look || _held != oldClipper._held;
 }
 
 class _PauseButton extends ConsumerWidget {
@@ -812,21 +858,8 @@ class TableRowPlayer extends ConsumerStatefulWidget {
 class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
   static const _hour = Duration(hours: 1);
 
-  bool _turns = false;
   MediaItem? _item;
   bool _live = true;
-
-  void _setTurns(bool turns) {
-    if (_turns == turns) return;
-    _turns = turns;
-    turns ? PlayingPhase.retain() : PlayingPhase.release();
-  }
-
-  @override
-  void dispose() {
-    _setTurns(false);
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -835,13 +868,6 @@ class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
     final item = live ? _item = now : _item;
     final playing = ref.watch(playbackPlayingProvider);
     final loading = live && ref.watch(playbackLoadingProvider);
-    _setTurns(
-      item != null &&
-          playing &&
-          !loading &&
-          !MediaQuery.disableAnimationsOf(context) &&
-          TickerMode.valuesOf(context).enabled,
-    );
     if (item == null) return const SizedBox.shrink();
     final color = widget.color;
     final textTheme = Theme.of(context).textTheme;
@@ -853,14 +879,16 @@ class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
       fontSize: TableRowPlayer._artistSize,
       color: color,
     );
-    return Padding(
+    final row = Padding(
       padding: EdgeInsetsDirectional.only(
         start: TableRowPlayer._coverStart,
         end: widget.trailing,
       ),
       child: Row(
         children: [
-          _cover(context, item, playing: playing, loading: loading),
+          RepaintBoundary(
+            child: _cover(context, item, playing: playing, loading: loading),
+          ),
           const SizedBox(
             width:
                 TableRowPlayer._titleStart -
@@ -919,6 +947,7 @@ class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
         ],
       ),
     );
+    return PlayingInView(child: row);
   }
 
   Widget _cover(
@@ -946,8 +975,8 @@ class _TableRowPlayerState extends ConsumerState<TableRowPlayer> {
         onTap: toggle,
         child: SizedBox.square(
           dimension: TableRowPlayer._side,
-          child: ClipPath(
-            clipper: _CoverClipper(0, PlayingPhase.turn),
+          child: _RowCover(
+            playing: _live && playing && !loading,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -1041,13 +1070,22 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
   final _shown = ValueNotifier(0.0);
   final _seconds = ValueNotifier(0);
   final _waveKey = GlobalKey();
+  bool _moves = false;
 
   /// Where a finger has dragged the song to, kept until playback is there.
   double? _dragged;
-  final _drags = ValueNotifier(false);
-  bool get _dragging => _drags.value;
-  set _dragging(bool value) => _drags.value = value;
+  // Only the pointer's moves change the tooltip. A playback report doesn't.
+  final _preview = ValueNotifier<double?>(null);
+  bool get _dragging => _preview.value != null;
   Timer? _wait;
+
+  void _move(bool moves) {
+    if (_moves == moves) return;
+    _moves = moves;
+    moves
+        ? PlayingPhase.retain(turn: false)
+        : PlayingPhase.release(turn: false);
+  }
 
   Duration get _from => widget.window?.from ?? Duration.zero;
 
@@ -1087,17 +1125,19 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
     final along = Directionality.of(context) == TextDirection.rtl
         ? 1 - x / width
         : x / width;
-    _dragging = true;
     _dragged = along.clamp(0.0, 1.0);
     _publish(_dragged!, _dragged! * _length);
+    _preview.value = _dragged;
     widget.scrub?.value = _seconds.value;
   }
 
   void _drop({required bool seeks}) {
-    _dragging = false;
+    _preview.value = null;
     widget.scrub?.value = null;
     final to = _dragged;
-    if (!seeks || to == null) {
+    if (!seeks ||
+        to == null ||
+        ref.read(currentMediaItemProvider).value?.id != widget.item.id) {
       _dragged = null;
       _show(ref.read(playbackPositionProvider));
       return;
@@ -1120,13 +1160,15 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
     if (oldWidget.item.id != widget.item.id ||
         oldWidget.window?.from != widget.window?.from) {
       _dragged = null;
+      _preview.value = null;
     }
   }
 
   @override
   void dispose() {
+    _move(false);
     _wait?.cancel();
-    _drags.dispose();
+    _preview.dispose();
     _shown.dispose();
     _seconds.dispose();
     super.dispose();
@@ -1168,10 +1210,10 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
                 left: 0,
                 right: 0,
                 top: -11,
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([_shown, _seconds, _drags]),
-                  builder: (context, _) => AnimatedOpacity(
-                    opacity: _dragging ? 1 : 0,
+                child: ValueListenableBuilder(
+                  valueListenable: _preview,
+                  builder: (context, preview, _) => AnimatedOpacity(
+                    opacity: preview == null ? 0 : 1,
                     duration: fade.duration,
                     curve: fade.curve,
                     child: Align(
@@ -1209,10 +1251,20 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
   @override
   Widget build(BuildContext context) {
     _show(ref.read(playbackPositionProvider));
-    if (TickerMode.valuesOf(context).enabled) {
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        (!widget.pointer || widget.live);
+    if (visible) {
       ref.listen(playbackPositionProvider, (_, next) => _show(next));
     }
     final still = MediaQuery.disableAnimationsOf(context);
+    _move(
+      visible &&
+          widget.playing &&
+          _length > 0 &&
+          MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+          !desktopSoftwareRenderingFor(context),
+    );
     final painted = TweenAnimationBuilder<double>(
       tween: Tween(end: widget.playing && !still ? 1 : 0),
       duration: still
@@ -1224,6 +1276,7 @@ class _RowProgressState extends ConsumerState<_RowProgress> {
         painter: ProgressWavePainter(
           progress: _shown,
           phase: PlayingPhase.wave,
+          moving: _moves,
           swell: swell,
           color: widget.color,
           textDirection: Directionality.of(context),

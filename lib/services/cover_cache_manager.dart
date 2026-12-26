@@ -45,6 +45,49 @@ class CoverCacheManager {
   );
   static String? _cachePath;
 
+  // A decoder with no listeners can still hold the old frame after a
+  // refresh. Keep the latest replacement up to the cover cache's limit.
+  static final _replaced = <String, ({String path, int revision})>{};
+  static final _watching = <String, Set<MultiStreamController<String>>>{};
+  static int _revision = 0;
+
+  /// Remember this before decoding to include changes during the decode.
+  static int get replacementRevision => _revision;
+
+  /// Follow a replacement for a stale cover or a smaller preview without
+  /// requesting the file again. [key] is the one requested, even when a
+  /// different size was served. A late listener gets the latest change
+  /// since [after], even when no listener was active at the time.
+  static Stream<String> replacements(String key, {int after = 0}) =>
+      Stream.multi((listener) {
+        final watching = _watching[key] ??= {};
+        watching.add(listener);
+        final latest = _replaced[key];
+        if (latest != null && latest.revision > after) {
+          listener.add(latest.path);
+        }
+        listener.onCancel = () {
+          watching.remove(listener);
+          if (watching.isEmpty) _watching.remove(key);
+        };
+      });
+
+  static void _fileShown(String key, String? previous, String path) {
+    if (previous == null && _replaced.isEmpty) return;
+    final known = _replaced[key];
+    if (known != null) {
+      if (known.path == path) return;
+      _replaced.remove(key);
+    }
+    // A 304 keeps the cached file in place.
+    if (previous == null || previous == path) return;
+    if (_replaced.length >= _maxCacheObjects) {
+      _replaced.remove(_replaced.keys.first);
+    }
+    _replaced[key] = (path: path, revision: ++_revision);
+    _watching[key]?.forEach((listener) => listener.add(path));
+  }
+
   /// The one cover cache. It works before [initialize] completes: its
   /// directory and index resolve on first use.
   static CacheManager get instance => _instance ??= _createManager();
@@ -197,6 +240,7 @@ class CoverCacheManager {
     final imageCache = PaintingBinding.instance.imageCache;
     imageCache.clear();
     imageCache.clearLiveImages();
+    _replaced.clear();
 
     // Pending downloads publish into this manager when their files finish.
     // Preserve their unindexed files and the single repository writer.
@@ -285,7 +329,7 @@ class _CoverCache extends CacheManager {
     bool withProgress = false,
   }) {
     final side = coverSideOf(url, key);
-    return side == null
+    final files = side == null
         ? super.getFileStream(
             url,
             key: key,
@@ -293,6 +337,15 @@ class _CoverCache extends CacheManager {
             withProgress: withProgress,
           )
         : _sized(url, side, headers: headers, withProgress: withProgress);
+    String? previous;
+    return files.map((response) {
+      if (response is FileInfo) {
+        final path = response.file.path;
+        CoverCacheManager._fileShown(key ?? url, previous, path);
+        previous = path;
+      }
+      return response;
+    });
   }
 
   @override

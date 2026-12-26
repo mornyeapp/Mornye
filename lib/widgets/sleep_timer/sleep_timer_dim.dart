@@ -85,20 +85,16 @@ class _SleepTimerDimState extends ConsumerState<SleepTimerDim> {
         ),
         Positioned.fill(
           child: IgnorePointer(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: _touched ? 0 : _dark()),
+            child: AnimatedOpacity(
+              key: const ValueKey('sleep-timer-dim'),
+              opacity: _touched ? 0 : _dark(),
               // The end of a song has no last minute before it, so the dark
               // comes slowly.
               duration: _asleep && !_touched && motion.duration > Duration.zero
                   ? MotionPace.duration(const Duration(milliseconds: 1600))
                   : motion.duration,
               curve: motion.curve,
-              builder: (context, dark, _) => dark < .002
-                  ? const SizedBox.shrink()
-                  : ColoredBox(
-                      key: const ValueKey('sleep-timer-dim'),
-                      color: Colors.black.withValues(alpha: dark.clamp(0, 1)),
-                    ),
+              child: const ColoredBox(color: Colors.black),
             ),
           ),
         ),

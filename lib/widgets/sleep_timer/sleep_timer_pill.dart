@@ -9,6 +9,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -199,7 +200,13 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
       tween: Tween(end: shown ? 1 : 0),
       duration: motion.duration,
       curve: motion.curve,
-      builder: (context, value, _) {
+      child: LayoutBuilder(
+        // On the narrowest phones more time goes before the flower,
+        // which has folded by then.
+        builder: (context, box) =>
+            _pill(context, flower: !_soon || box.maxWidth > 168),
+      ),
+      builder: (context, value, pill) {
         if (!shown && value < .001) return title;
         final seen = value.clamp(0.0, 1.0);
         return Stack(
@@ -216,15 +223,7 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
                 scale: mix(.7, 1, value),
                 child: Opacity(
                   opacity: (seen * 1.5).clamp(0.0, 1.0),
-                  child: IgnorePointer(
-                    ignoring: !shown,
-                    child: LayoutBuilder(
-                      // On the narrowest phones more time goes before the
-                      // flower, which has folded by then.
-                      builder: (context, box) =>
-                          _pill(context, flower: !_soon || box.maxWidth > 168),
-                    ),
-                  ),
+                  child: IgnorePointer(ignoring: !shown, child: pill),
                 ),
               ),
             ),
@@ -420,6 +419,7 @@ class _SleepFlowerFlightState extends State<_SleepFlowerFlight>
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
   late Offset _target = widget.target() ?? widget.middle;
+  bool _landed = false;
 
   @override
   void initState() {
@@ -427,7 +427,24 @@ class _SleepFlowerFlightState extends State<_SleepFlowerFlight>
     _motion
       ..aim(widget.minutes)
       ..settle();
-    unawaited(_ticker.start().orCancel.catchError((_) {}));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_landed) return;
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.high) ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      _landed = true;
+      _ticker.stop();
+      // The overlay and the pill may both be building.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onLanded();
+      });
+    } else if (!_ticker.isActive) {
+      unawaited(_ticker.start().orCancel.catchError((_) {}));
+    }
   }
 
   @override
@@ -444,6 +461,7 @@ class _SleepFlowerFlightState extends State<_SleepFlowerFlight>
     _way.step(math.min(passed, .05) / MotionPace.timeScale);
     final target = widget.target();
     if (target == null || _way.value > .985) {
+      _landed = true;
       _ticker.stop();
       widget.onLanded();
       return;
@@ -453,16 +471,19 @@ class _SleepFlowerFlightState extends State<_SleepFlowerFlight>
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ExcludeSemantics(
-      child: RepaintBoundary(
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: _FlightPainter(this, repaint: _frame),
+  Widget build(BuildContext context) {
+    if (_landed) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: RepaintBoundary(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _FlightPainter(this, repaint: _frame),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _FlightPainter extends CustomPainter {

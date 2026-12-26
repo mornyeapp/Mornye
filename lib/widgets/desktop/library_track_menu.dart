@@ -333,7 +333,20 @@ String? _named(String name) => name.trim().isEmpty ? null : name;
 
 /// Covers of [items] for a menu's fan, each album's once.
 List<String> menuCoversOf(Iterable<UnifiedLibraryItem> items) =>
-    {for (final item in items) ?_coverOf(item)}.take(3).toList();
+    _firstThree(items, _coverOf);
+
+// Stop as soon as the header is full, even for Select all.
+List<String> _firstThree(
+  Iterable<UnifiedLibraryItem> items,
+  String? Function(UnifiedLibraryItem) read,
+) {
+  final values = <String>{};
+  for (final item in items) {
+    if (read(item) case final value?) values.add(value);
+    if (values.length == 3) break;
+  }
+  return values.toList();
+}
 
 String? _coverOf(UnifiedLibraryItem item) {
   final cover = item.localCoverPath ?? item.coverUrl;
@@ -367,7 +380,7 @@ MenuSubject libraryTrackMenuSubject(
   }
   return MenuSubject(
     title: count,
-    subtitle: {for (final item in items) item.artistName}.take(3).join(', '),
+    subtitle: _firstThree(items, (item) => item.artistName).join(', '),
     arts: menuCoversOf(items),
     icon: Icons.library_music_outlined,
   );

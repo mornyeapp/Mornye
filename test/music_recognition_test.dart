@@ -6,30 +6,42 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/recognized_song.dart';
+import 'package:mornye/models/song_shape.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/music_recognition_provider.dart';
 import 'package:mornye/screens/music_recognition_screen.dart';
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart'
+    show placePath, softPath;
 import 'package:mornye/screens/recognition/recognition_route.dart';
+import 'package:mornye/screens/recognition/recognition_stage.dart';
+import 'package:mornye/screens/recognition/recognition_view.dart';
 import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/painted_objects.dart';
 import 'support/tooltip_finder.dart';
 
 RecognizedSong song({
   String key = '1',
   String title = 'Song',
   String artist = 'Artist',
+  String? coverUrl,
   String? isrc,
   int minute = 0,
 }) => RecognizedSong(
   key: key,
   title: title,
   artist: artist,
+  coverUrl: coverUrl,
   isrc: isrc,
   recognizedAt: DateTime.utc(2026, 1, 1, 0, minute),
 );
@@ -146,6 +158,15 @@ class FakeLibrary implements RecognitionLibrary {
 
 const miss = RecognitionMissed(RecognitionMiss.noMatch);
 const quiet = RecognitionMissed(RecognitionMiss.quiet);
+
+/// Changes in level that do not cross a checkpoint or change the words.
+Future<void> _levels(WidgetTester tester, FakeMicrophone mic) async {
+  const length = recognitionBytesPerSecond ~/ 8;
+  for (var i = 0; i < 6; i++) {
+    mic.audio!.add(Uint8List(length)..fillRange(0, length, i.isEven ? 30 : 60));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
 
 void main() {
   group('native response', () {
@@ -705,6 +726,31 @@ void main() {
         return (mic, recognizer, popped);
       }
 
+      if (!reduceMotion) {
+        testWidgets('desktop levels leave the page alone ($name)', (
+          tester,
+        ) async {
+          debugDesktopPlatformOverride = true;
+          addTearDown(() => debugDesktopPlatformOverride = null);
+          final (mic, _, _) = await open(tester);
+          await tester.tap(find.bySemanticsLabel('Start listening'));
+          await settle(tester);
+          final built = await builtWidgets(() => _levels(tester, mic));
+          expect(
+            built.where((type) => type == MusicRecognitionScreen),
+            isEmpty,
+          );
+          final ring = tester.widget<AppProgressIndicator>(
+            find.byType(AppProgressIndicator),
+          );
+          expect(ring.value, .75 / 12);
+          expect(find.text('Listening…'), findsOneWidget);
+          await tester.tap(find.text('Cancel'));
+          await settle(tester);
+          expect(mic.stops, 1);
+        });
+      }
+
       testWidgets('listens, then searches for an unknown song ($name)', (
         tester,
       ) async {
@@ -975,6 +1021,202 @@ void main() {
   });
 
   group('moving page', () {
+    testWidgets('each new beat replaces the previous outline at rest', (
+      tester,
+    ) async {
+      const seat = (middle: Offset(155, 206), radius: 128.0);
+      final stage = RecognitionStage()
+        ..still = true
+        ..hold(#microphone, () => seat)
+        ..sit(#microphone)
+        ..show(RecognitionLook.listening, Icons.mic);
+      addTearDown(stage.dispose);
+      for (final key in ['first', 'second', 'first']) {
+        final shape = SongShape.fromKey(key);
+        stage.hear(.8, shape, faint: false);
+        stage.step(.05);
+        final canvas = TestRecordingCanvas();
+        stage.paintAhead(canvas, const ColorScheme.light());
+        final draw = canvas.invocations.lastWhere(
+          (call) => call.invocation.memberName == #drawPath,
+        );
+        final path = draw.invocation.positionalArguments.first as Path;
+        final expected = placePath(
+          softPath(shape.radii),
+          seat.middle.dx,
+          seat.middle.dy,
+          seat.radius,
+        );
+        expect(path.getBounds(), expected.getBounds());
+        expect(
+          path.computeMetrics().single.length,
+          closeTo(expected.computeMetrics().single.length, .01),
+        );
+        expect(stage.isMoving, isFalse);
+      }
+    });
+
+    testWidgets('the microphone paints its shape without rebuilding the page', (
+      tester,
+    ) async {
+      final page = _MovingPage(tester);
+      await page.open(listens: true);
+      final ahead = page.paint(true);
+      final behind = page.paint(false);
+      late List<Type> built;
+      final painted = await paintedObjects(() async {
+        built = await builtWidgets(() => _levels(tester, page.mic));
+      });
+      expect(built.where((type) => type == RecognitionView), isEmpty);
+      expect(painted, isNot(contains(behind)));
+      expect(painted, contains(ahead));
+      expect(find.text('Listening…'), findsOneWidget);
+      await page.hear(4);
+      expect(find.text('Still listening…'), findsOneWidget);
+      await page.back();
+      expect(page.mic.stops, 1);
+    });
+
+    for (final (tier, still) in [
+      (MaterialMotionTier.flagship, true),
+      (MaterialMotionTier.low, false),
+      (MaterialMotionTier.mid, false),
+      (MaterialMotionTier.high, false),
+    ]) {
+      final name = still ? 'reduced motion' : tier.name;
+      testWidgets('the shape and the match can come to rest ($name)', (
+        tester,
+      ) async {
+        final page = _MovingPage(tester);
+        await page.open(listens: true, tier: tier, still: still);
+        expect(page.stage.isMoving, isFalse);
+        await page.hear(4);
+        await page.reply(RecognitionMatched(song()));
+        expect(find.bySemanticsLabel('Song by Artist'), findsOneWidget);
+        if (!still && tier.atLeast(MaterialMotionTier.high)) {
+          expect(page.stage.isMoving, isTrue);
+          for (var i = 0; i < 5; i++) {
+            await page.wait();
+          }
+        }
+        expect(page.stage.isMoving, isFalse);
+        final clock = page.stage.clock;
+        await tester.pump(const Duration(seconds: 1));
+        expect(page.stage.clock, clock);
+        await page.tap(find.text('Listen Again'));
+        expect(page.phase, RecognitionPhase.listening);
+        await page.back();
+      });
+    }
+
+    for (final tier in [MaterialMotionTier.low, MaterialMotionTier.mid]) {
+      testWidgets('a late cover paints on the settled match (${tier.name})', (
+        tester,
+      ) async {
+        final page = _MovingPage(tester);
+        await page.open(listens: true, tier: tier);
+        await page.hear(4);
+        final uri = 'file:///late-${tier.name}.png';
+        final width = tester.view.physicalSize.shortestSide.round();
+        final provider = coverImageProvider(uri, cacheWidth: width)!;
+        final key = await provider.obtainKey(ImageConfiguration.empty);
+        final cover = Completer<ImageInfo>();
+        final cache = PaintingBinding.instance.imageCache;
+        cache.putIfAbsent(
+          key,
+          () => OneFrameImageStreamCompleter(cover.future),
+        );
+        addTearDown(() => cache.evict(key));
+        final image = (await tester.runAsync(() => createTestImage()))!;
+        addTearDown(image.dispose);
+
+        await page.reply(RecognitionMatched(song(coverUrl: uri)));
+        await page.wait();
+        final stage = page.stage;
+        expect(stage.song!.art.ready, isFalse);
+        expect(stage.isMoving, isFalse);
+        final ahead = page.paint(true);
+        final painted = await paintedObjects(() async {
+          cover.complete(ImageInfo(image: image.clone()));
+          await tester.pump();
+          await tester.pump();
+        });
+        expect(stage.song!.art.picture, isNotNull);
+        expect(painted, contains(ahead));
+        final clock = stage.clock;
+        await tester.pump(const Duration(seconds: 1));
+        expect(stage.clock, clock);
+        await page.back();
+      });
+    }
+
+    testWidgets('a steady turn rests between decorative frames', (
+      tester,
+    ) async {
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      final page = _MovingPage(tester);
+      await page.open(tier: MaterialMotionTier.high, visible: visible);
+      final ahead = page.paint(true);
+      final before = page.stage.shapeTurn;
+      final painted = await paintedObjects(() async {
+        for (var i = 0; i < 24; i++) {
+          await tester.pump(const Duration(milliseconds: 8));
+        }
+      });
+      final frames = painted.where((object) => object == ahead).length;
+      expect(frames, inInclusiveRange(4, 7));
+      expect(page.stage.shapeTurn, greaterThan(before));
+      expect(DecorativePhase.debugClockRunning, isTrue);
+      visible.value = false;
+      await tester.pump();
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      visible.value = true;
+      await page.wait();
+      await page.tap(find.bySemanticsLabel('Start listening'));
+      expect(page.phase, RecognitionPhase.listening);
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      await page.back();
+    });
+
+    testWidgets('a covered microphone keeps the answer until it can show it', (
+      tester,
+    ) async {
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      final page = _MovingPage(tester);
+      await page.open(listens: true, visible: visible);
+      await page.hear(4);
+      visible.value = false;
+      await tester.pump();
+      final clock = page.stage.clock;
+      await page.reply(RecognitionMatched(song()));
+      expect(page.phase, RecognitionPhase.result);
+      expect(page.stage.clock, clock);
+      visible.value = true;
+      await page.wait();
+      expect(find.bySemanticsLabel('Song by Artist'), findsOneWidget);
+      expect(page.stage.clock, greaterThan(clock));
+      await page.back();
+    });
+
+    testWidgets('quiet samples leave a still microphone at rest', (
+      tester,
+    ) async {
+      final page = _MovingPage(tester);
+      await page.open(listens: true, still: true);
+      final ahead = page.paint(true);
+      final painted = await paintedObjects(() async {
+        for (var i = 0; i < 6; i++) {
+          page.mic.audio!.add(Uint8List(recognitionBytesPerSecond ~/ 8));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      });
+      expect(painted, isNot(contains(ahead)));
+      expect(page.phase, RecognitionPhase.listening);
+      await page.back();
+    });
+
     for (final still in [false, true]) {
       final name = still ? ', reduced motion' : '';
 
@@ -1157,6 +1399,8 @@ class _MovingPage {
     bool searches = true,
     bool listens = false,
     bool still = false,
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
+    ValueNotifier<bool>? visible,
     double textScale = 1,
     Size size = const Size(393, 852),
   }) async {
@@ -1191,7 +1435,17 @@ class _MovingPage {
               disableAnimations: still,
               textScaler: TextScaler.linear(textScale),
             ),
-            child: child!,
+            child: MaterialMotionScope(
+              tier: tier,
+              child: visible == null
+                  ? child!
+                  : ValueListenableBuilder(
+                      valueListenable: visible,
+                      child: child,
+                      builder: (context, shown, child) =>
+                          TickerMode(enabled: shown, child: child!),
+                    ),
+            ),
           ),
           home: Scaffold(
             body: Align(
@@ -1246,6 +1500,19 @@ class _MovingPage {
   }
 
   RecognitionPhase get phase => container.read(musicRecognitionProvider).phase;
+
+  Finder _canvas(bool ahead) => find.byWidgetPredicate(
+    (widget) =>
+        widget is CustomPaint &&
+        widget.painter is RecognitionPainter &&
+        (widget.painter! as RecognitionPainter).ahead == ahead,
+  );
+
+  RenderObject paint(bool ahead) => tester.renderObject(_canvas(ahead));
+
+  RecognitionStage get stage =>
+      (tester.widget<CustomPaint>(_canvas(true)).painter! as RecognitionPainter)
+          .stage;
 }
 
 /// [count] songs, a day between each two.

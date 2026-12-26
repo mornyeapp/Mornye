@@ -1,8 +1,11 @@
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/collection_hero/album_carousel.dart';
 import 'package:mornye/widgets/collection_hero/album_row.dart';
@@ -10,6 +13,9 @@ import 'package:mornye/widgets/collection_hero/collection_collage.dart';
 import 'package:mornye/widgets/collection_hero/collection_hero.dart';
 import 'package:mornye/widgets/collection_hero/cover_collage.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
+import 'package:mornye/widgets/collection_hero/hero_shapes.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/soft_cover_path.dart';
 
 const _cover = Key('cover');
 
@@ -37,6 +43,91 @@ void _phone(WidgetTester tester, [Size size = const Size(412, 892)]) {
 }
 
 void main() {
+  group('cover outlines', () {
+    for (final side in [32.0, 2048.0]) {
+      test('keeps the corners, button and soft outline at $side', () {
+        final half = side / 2;
+        final center = Offset(half, half);
+        final plain = heroOutline(center: center, half: half, bottom: half);
+        expect(plain.getBounds(), Rect.fromLTRB(0, 0, side, side));
+        expect(plain.contains(Offset(side * .02, side * .02)), isTrue);
+        expect(plain.contains(Offset(side * .02, side * .98)), isFalse);
+
+        // A cut at the top straddles the first and last samples.
+        for (final edge in [Offset(half, 0), Offset(half, side)]) {
+          final bite = heroOutline(
+            center: center,
+            half: half,
+            biteCenter: edge,
+            biteRadius: side / 8,
+          );
+          final inside = Offset.lerp(edge, center, .1)!;
+          expect(bite.contains(inside.translate(side * .04, 0)), isFalse);
+          expect(bite.contains(inside.translate(-side * .04, 0)), isFalse);
+          expect(bite.contains(Offset.lerp(edge, center, .3)!), isTrue);
+        }
+
+        const outline = SoftShape.cookie9;
+        final soft = softCoverPath(side, 12, outline, 1);
+        final scaled = softPath([
+          for (final radius in outline.radii) radius * half,
+        ]).shift(center);
+        for (var x = .5; x < 32; x++) {
+          for (var y = .5; y < 32; y++) {
+            final point = Offset(x, y) * (side / 32);
+            expect(soft.contains(point), scaled.contains(point));
+          }
+        }
+      });
+    }
+  });
+
+  testWidgets('the play disc turns only when visible with enough motion', (
+    tester,
+  ) async {
+    addTearDown(DecorativePhase.debugResetClock);
+    var taps = 0;
+    Future<void> show(
+      MaterialMotionTier tier, {
+      bool visible = true,
+      bool reduce = false,
+    }) => tester.pumpWidget(
+      _app(
+        TickerMode(
+          enabled: visible,
+          child: MaterialMotionScope(
+            tier: tier,
+            child: SizedBox.square(
+              dimension: 64,
+              child: HeroMainButton(
+                icon: Icons.pause,
+                label: 'Pause',
+                onPressed: () => taps++,
+                playing: true,
+              ),
+            ),
+          ),
+        ),
+        reduceMotion: reduce,
+      ),
+    );
+
+    await show(MaterialMotionTier.high);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    await show(MaterialMotionTier.mid);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await show(MaterialMotionTier.low);
+    await tester.tap(find.byType(HeroMainButton));
+    expect(taps, 1);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await show(MaterialMotionTier.flagship);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    await show(MaterialMotionTier.flagship, visible: false);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    await show(MaterialMotionTier.flagship, reduce: true);
+    expect(DecorativePhase.debugClockRunning, isFalse);
+  });
+
   group('the header', () {
     var plays = 0;
     late ScrollController scroll;
@@ -396,6 +487,75 @@ void main() {
       ),
     );
 
+    testWidgets('moving a collage piece leaves its unchanged clip alone', (
+      tester,
+    ) async {
+      _phone(tester);
+      const names = ['a', 'b', 'c', 'd', 'e'];
+      await tester.pumpWidget(_app(collage(names)));
+      CustomClipper<Path> outline(String name) => tester
+          .widget<ClipPath>(
+            find
+                .ancestor(
+                  of: find.byKey(ValueKey(name)),
+                  matching: find.byType(ClipPath),
+                )
+                .first,
+          )
+          .clipper!;
+      var moved = 0;
+      var changed = 0;
+      final b = outline('b');
+      final c = outline('c');
+      void move() => moved++;
+      void change() => changed++;
+      b.addListener(move);
+      c.addListener(change);
+      await tester.pumpWidget(_app(collage(names, lead: 'c')));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      b.removeListener(move);
+      c.removeListener(change);
+      expect(changed, greaterThan(0));
+      expect(moved, 0);
+    });
+
+    testWidgets('a quieter collage settles with the right lead', (
+      tester,
+    ) async {
+      _phone(tester);
+      const names = ['a', 'b', 'c', 'd', 'e'];
+      final shown = ValueNotifier((MaterialMotionTier.mid, 'a'));
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (_, value, _) => MaterialMotionScope(
+              tier: value.$1,
+              child: collage(names, lead: value.$2),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      double side(String name) =>
+          tester.getRect(find.byKey(ValueKey(name))).width;
+      final large = side('a');
+      shown.value = (MaterialMotionTier.mid, 'c');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(side('c'), lessThan(large));
+      shown.value = (MaterialMotionTier.low, 'c');
+      await tester.pump();
+      expect(side('c'), closeTo(large, .1));
+      shown.value = (MaterialMotionTier.low, 'b');
+      await tester.pump();
+      expect(side('b'), closeTo(large, .1));
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
     testWidgets('leaves the corner of the button free in both reading '
         'directions', (tester) async {
       _phone(tester);
@@ -443,6 +603,48 @@ void main() {
     }
   });
 
+  testWidgets('scrolling an album row keeps the cover clips', (tester) async {
+    _phone(tester, const Size(900, 700));
+    await tester.pumpWidget(
+      _app(
+        AlbumRow(
+          albums: [
+            for (var i = 0; i < 20; i++)
+              CarouselAlbum(
+                id: 'album $i',
+                title: 'Album $i',
+                details: '',
+                cover: (_, _) =>
+                    ColoredBox(key: Key('cover $i'), color: Colors.teal),
+                onOpen: () {},
+              ),
+          ],
+        ),
+      ),
+    );
+    final art = find.byKey(const Key('cover 0'));
+    final start = tester.getCenter(art);
+    final clipper = tester
+        .widget<ClipPath>(
+          find.ancestor(of: art, matching: find.byType(ClipPath)).first,
+        )
+        .clipper!;
+    var changes = 0;
+    void changed() => changes++;
+    clipper.addListener(changed);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: start, scrollDelta: const Offset(48, 0)),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(art).dx, closeTo(start.dx - 48, .1));
+    expect(changes, 0);
+    await tester.tap(find.byKey(const Key('cover 1')));
+    await tester.pumpAndSettle();
+    expect(changes, greaterThan(0));
+    expect(find.text('Album 1'), findsOneWidget);
+    clipper.removeListener(changed);
+  });
+
   for (final text in TextDirection.values) {
     testWidgets('a long album name at the end of a row leaves its year under '
         'the cover (${text.name})', (tester) async {
@@ -487,6 +689,132 @@ void main() {
       );
     });
   }
+
+  group('album controls during song selection', () {
+    late List<String> calls;
+    late List<CarouselAlbum> albums;
+    final first = find.byKey(_cover);
+
+    setUp(() {
+      calls = [];
+      albums = [
+        for (var i = 0; i < 3; i++)
+          CarouselAlbum(
+            id: '$i',
+            title: 'Album $i',
+            details: i == 1 ? '' : '202$i',
+            cover: (_, _) =>
+                ColoredBox(key: i == 0 ? _cover : null, color: Colors.teal),
+            onOpen: () => calls.add('open $i'),
+            onMenu: (_) => calls.add('menu $i'),
+          ),
+      ];
+    });
+
+    Future<void> show(WidgetTester tester, {required bool enabled}) =>
+        tester.pumpWidget(
+          _app(
+            ListView(
+              children: [
+                ArtistAlbumStrip(
+                  enabled: enabled,
+                  albums: albums,
+                  onFront: (i) => calls.add('front $i'),
+                ),
+              ],
+            ),
+          ),
+        );
+
+    for (final (layout, size) in [
+      ('row', const Size(900, 700)),
+      ('carousel', const Size(412, 892)),
+    ]) {
+      testWidgets('the $layout drops a pending tap and hold', (tester) async {
+        _phone(tester, size);
+        await show(tester, enabled: true);
+        final tap = await tester.startGesture(tester.getCenter(first));
+        await show(tester, enabled: false);
+        await tap.up();
+        await tester.pumpAndSettle();
+
+        await show(tester, enabled: true);
+        final hold = await tester.startGesture(tester.getCenter(first));
+        await show(tester, enabled: false);
+        await show(tester, enabled: true);
+        await tester.pump(const Duration(milliseconds: 600));
+        await hold.up();
+        expect(calls, isEmpty);
+
+        await tester.tap(first);
+        await tester.longPress(first);
+        await tester.pumpAndSettle();
+        expect(calls, ['open 0', 'menu 0']);
+      });
+
+      testWidgets('the $layout stops a drag already in progress', (
+        tester,
+      ) async {
+        _phone(tester, size);
+        await show(tester, enabled: true);
+        final start = tester.getCenter(first);
+        final drag = await tester.startGesture(start);
+        await drag.moveBy(const Offset(-25, 0));
+        await drag.moveBy(const Offset(-25, 0));
+        await tester.pump();
+        await show(tester, enabled: false);
+        await drag.moveBy(const Offset(-115, 0));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(calls, isEmpty);
+        expect(tester.getCenter(first).dx, closeTo(start.dx, 1));
+      });
+    }
+
+    testWidgets('Enter only opens an album in an enabled row', (tester) async {
+      _phone(tester, const Size(900, 700));
+      await show(tester, enabled: true);
+      final focus = Focus.of(tester.element(first));
+      focus.requestFocus();
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+      await show(tester, enabled: false);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(calls, isEmpty);
+      expect(focus.canRequestFocus, isFalse);
+      await show(tester, enabled: true);
+      Focus.of(tester.element(first)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(calls, ['open 0']);
+    });
+
+    testWidgets('a disabled carousel has no screen reader actions', (
+      tester,
+    ) async {
+      _phone(tester);
+      await show(tester, enabled: false);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Album 0')),
+        isSemantics(
+          isEnabled: false,
+          hasTapAction: false,
+          hasLongPressAction: false,
+          hasIncreaseAction: false,
+          hasDecreaseAction: false,
+        ),
+      );
+      await show(tester, enabled: true);
+      tester.semantics.increase(find.semantics.byLabel('Album 0'));
+      await tester.pumpAndSettle();
+      expect(calls, ['front 1']);
+      // Albums without a year or song count can still turn both ways.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Album 1')),
+        isSemantics(hasIncreaseAction: true, hasDecreaseAction: true),
+      );
+    });
+  });
 
   group('the album carousel', () {
     late List<String> opened;
@@ -554,6 +882,33 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('a lower tier keeps the chosen album and follows the finger', (
+      tester,
+    ) async {
+      _phone(tester);
+      Future<void> show(MaterialMotionTier tier) => tester.pumpWidget(
+        _app(MaterialMotionScope(tier: tier, child: carousel())),
+      );
+      await show(MaterialMotionTier.high);
+      final middle = tester.getCenter(find.byKey(const ValueKey('cover-0')));
+      await tester.tapAt(middle.translate(150, 0));
+      await tester.pump();
+      await show(MaterialMotionTier.low);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(fronts, [1]);
+      final next = find.byKey(const ValueKey('cover-1'));
+      expect(tester.getCenter(next).dx, closeTo(middle.dx, 1));
+      final drag = await tester.startGesture(middle);
+      await drag.moveBy(const Offset(-30, 0));
+      await drag.moveBy(const Offset(-95, 0));
+      await tester.pump();
+      expect(tester.getCenter(next).dx, lessThan(middle.dx - 60));
+      await drag.up();
+      await tester.pump();
+      expect(find.text('Album 2'), findsOneWidget);
+      expect(opened, isEmpty);
+    });
 
     testWidgets('follows a drag and stops at the ends', (tester) async {
       _phone(tester);

@@ -1,10 +1,12 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderTransform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
@@ -55,6 +57,14 @@ void _push(String label) {
       builder: (_) => Scaffold(body: Center(child: Text(label))),
     ),
   );
+}
+
+RenderTransform _tabTransform(WidgetTester tester) =>
+    tester.renderObject(find.byType(PictureScaleTransition));
+
+double _tabScale(WidgetTester tester) {
+  final box = _tabTransform(tester);
+  return box.child!.getTransformTo(box).entry(0, 0);
 }
 
 PageTransitionsBuilder _builderFor(ThemeData theme, TargetPlatform platform) {
@@ -542,6 +552,40 @@ void main() {
     });
   }
 
+  testWidgets('the low motion tier slides a full size page both ways', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialMotionScope(
+        tier: MaterialMotionTier.low,
+        child: MaterialApp(
+          navigatorKey: _navigatorKey,
+          theme: material.copyWith(platform: TargetPlatform.android),
+          home: const Scaffold(body: Text('home')),
+        ),
+      ),
+    );
+    final width = tester.getSize(find.byType(Scaffold)).width;
+    _push('second');
+    await tester.pump();
+    await _frames(tester, 5);
+    final page = find.byType(Scaffold).last;
+    final arriving = tester.getRect(page);
+    expect(arriving.left, inExclusiveRange(0, width));
+    expect(arriving.width, closeTo(width, .01));
+    expect(_pictureAbove(tester, 'second'), isFalse);
+    await tester.pumpAndSettle();
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    await _frames(tester, 6);
+    final leaving = tester.getRect(page);
+    expect(leaving.left, inExclusiveRange(0, width));
+    expect(leaving.width, closeTo(width, .01));
+    expect(_pictureAbove(tester, 'second'), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('home'), findsOneWidget);
+  });
+
   testWidgets('low-end Material Android scales a live card without a filter', (
     tester,
   ) async {
@@ -612,10 +656,7 @@ void main() {
           ),
         ),
       );
-      return tester
-          .widget<Transform>(find.byType(Transform))
-          .transform
-          .entry(0, 0);
+      return _tabScale(tester);
     }
 
     // A phone's page starts at 0.92; a wider pane's edges move 36 dp.
@@ -652,6 +693,37 @@ void main() {
     });
   }
 
+  testWidgets('a low Material ceiling fades tabs without scaling their text', (
+    tester,
+  ) async {
+    for (final tier in MaterialMotionTier.values) {
+      await tester.pumpWidget(
+        MaterialMotionScope(
+          tier: tier,
+          child: Theme(
+            data: material,
+            child: SizedBox(
+              width: 400,
+              child: MaterialTabTransition(
+                scale: const AlwaysStoppedAnimation(.93),
+                opacity: const AlwaysStoppedAnimation(.6),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      final basic = tier == MaterialMotionTier.low;
+      expect(_tabScale(tester), basic ? 1 : lessThan(1));
+      expect(
+        _tabTransform(tester).filterQuality,
+        basic ? null : FilterQuality.low,
+      );
+      final layer = tester.widget<FadeTransition>(find.byType(FadeTransition));
+      expect(layer.opacity.value, basic ? 1 : .6);
+    }
+  });
+
   testWidgets('low-end Material tabs fade through the solid shell color', (
     tester,
   ) async {
@@ -679,13 +751,13 @@ void main() {
         .widget<FadeTransition>(find.byType(FadeTransition))
         .opacity
         .value;
-    Transform scale() => tester.widget<Transform>(find.byType(Transform));
+    RenderTransform scale() => _tabTransform(tester);
     final tint = find.byType(CustomPaint);
 
     await show(color);
     expect(layer(), 1);
     expect(scale().filterQuality, isNull);
-    expect(scale().transform.entry(0, 0), closeTo(0.92, 0.0001));
+    expect(_tabScale(tester), closeTo(0.92, 0.0001));
     expect(
       tester.renderObject(tint),
       paints..rect(color: color.withValues(alpha: 0.75)),
@@ -709,11 +781,64 @@ void main() {
     expect(find.byType(SnapshotWidget), findsNothing);
   });
 
+  testWidgets('the tab scale follows the active animation without rebuilding', (
+    tester,
+  ) async {
+    final first = AnimationController(vsync: tester, value: 1);
+    final next = AnimationController(vsync: tester, value: .93);
+    addTearDown(first.dispose);
+    addTearDown(next.dispose);
+    var taps = 0;
+    Future<void> show(Animation<double> scale, FilterQuality? quality) =>
+        tester.pumpWidget(
+          PictureScaleTransition(
+            scale: scale,
+            filterQuality: quality,
+            child: GestureDetector(
+              onTap: () => taps++,
+              behavior: HitTestBehavior.opaque,
+            ),
+          ),
+        );
+    await show(first, FilterQuality.low);
+    final box = _tabTransform(tester);
+    var builds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (element.widget is PictureScaleTransition) builds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    for (var i = 1; i <= 12; i++) {
+      first.value = 1 - i * .01;
+      await tester.pump(const Duration(microseconds: 8333));
+      expect(_tabScale(tester), closeTo(first.value, 1e-6));
+      expect(box.filterQuality, FilterQuality.low);
+    }
+    expect(builds, 0);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.tapAt(tester.getCenter(find.byType(GestureDetector)));
+    await tester.pump();
+    expect(taps, 1);
+    await show(next, null);
+    expect(_tabTransform(tester), same(box));
+    expect(box.filterQuality, isNull);
+    first.value = .4;
+    await tester.pump();
+    expect(_tabScale(tester), closeTo(.93, 1e-6));
+    await show(next, FilterQuality.low);
+    expect(box.filterQuality, FilterQuality.low);
+    next.value = 1;
+    await tester.pump();
+    expect(box.filterQuality, isNull);
+    await tester.pumpWidget(const SizedBox());
+    next.value = .8;
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   testWidgets('a picture scale draws its child as itself at rest', (
     tester,
   ) async {
-    FilterQuality? quality() =>
-        tester.widget<Transform>(find.byType(Transform)).filterQuality;
+    FilterQuality? quality() => _tabTransform(tester).filterQuality;
 
     await tester.pumpWidget(
       const PictureScaleTransition(
@@ -893,6 +1018,129 @@ void main() {
 
     final android = material.copyWith(platform: TargetPlatform.android);
 
+    for (final change in ['an editor', 'a local history entry']) {
+      testWidgets('$change opened during Back keeps the page', (tester) async {
+        await _pumpApp(tester, android, size: _phone);
+        final nav = _navigatorKey.currentState!;
+        observe(() => [nav]);
+        final allowed = ValueNotifier(true);
+        addTearDown(allowed.dispose);
+        final route = SteadyPageRoute<void>(
+          builder: (_) => ValueListenableBuilder(
+            valueListenable: allowed,
+            builder: (_, canPop, child) =>
+                PopScope(canPop: canPop, child: const Text('page')),
+          ),
+        );
+        nav.push(route);
+        await tester.pumpAndSettle();
+        await swipe(tester, 'startBackGesture', 0);
+        await swipe(tester, 'updateBackGestureProgress', .5);
+        await tester.pump();
+        expect(nav.userGestureInProgress, isTrue);
+        expect(route.animation!.value, lessThan(1));
+        final entry = LocalHistoryEntry();
+        if (change == 'an editor') {
+          allowed.value = false;
+        } else {
+          route.addLocalHistoryEntry(entry);
+        }
+        await tester.pump();
+        await swipe(tester, 'commitBackGesture');
+        await tester.pumpAndSettle();
+        expect(nav.userGestureInProgress, isFalse);
+        expect(find.text('page'), findsOneWidget);
+        expect(route.animation!.value, 1);
+        expect(route.willHandlePopInternally, change != 'an editor');
+        entry.remove();
+        allowed.value = true;
+        await tester.pumpAndSettle();
+        await swipe(tester, 'startBackGesture', 0);
+        await swipe(tester, 'commitBackGesture');
+        await tester.pumpAndSettle();
+        expect(find.text('home'), findsOneWidget);
+      });
+    }
+
+    testWidgets('removal during a cancelled swipe releases the navigator', (
+      tester,
+    ) async {
+      await _pumpApp(tester, android, size: _phone);
+      observe(() => [_navigatorKey.currentState]);
+      _push('page');
+      await tester.pumpAndSettle();
+      final nav = _navigatorKey.currentState!;
+      final page = ModalRoute.of(tester.element(find.text('page')))!;
+      await swipe(tester, 'startBackGesture', 0);
+      await swipe(tester, 'updateBackGestureProgress', .5);
+      await tester.pump();
+      await swipe(tester, 'cancelBackGesture');
+      await tester.pump();
+      expect(page.animation!.value, lessThan(1));
+      nav.removeRoute(page);
+      await tester.pumpAndSettle();
+      expect(nav.userGestureInProgress, isFalse);
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    for (final finish in ['commitBackGesture', 'cancelBackGesture']) {
+      testWidgets('a page removed before $finish releases the navigator', (
+        tester,
+      ) async {
+        await _pumpApp(tester, android, size: _phone);
+        observe(() => [_navigatorKey.currentState]);
+        _push('page');
+        await tester.pumpAndSettle();
+        final nav = _navigatorKey.currentState!;
+        final page = ModalRoute.of(tester.element(find.text('page')))!;
+        await swipe(tester, 'startBackGesture', 0);
+        await swipe(tester, 'updateBackGestureProgress', .5);
+        await tester.pump();
+        expect(nav.userGestureInProgress, isTrue);
+        nav.removeRoute(page);
+        await tester.pumpAndSettle();
+        expect(nav.userGestureInProgress, isFalse);
+        _push('replacement');
+        await tester.pumpAndSettle();
+        await swipe(tester, finish);
+        await tester.pumpAndSettle();
+        expect(nav.userGestureInProgress, isFalse);
+        expect(find.text('replacement'), findsOneWidget);
+        await swipe(tester, 'startBackGesture', 0);
+        await swipe(tester, 'commitBackGesture');
+        await tester.pumpAndSettle();
+        expect(find.text('home'), findsOneWidget);
+      });
+
+      testWidgets('a page covered during $finish returns at full size', (
+        tester,
+      ) async {
+        await _pumpApp(tester, android, size: _phone);
+        observe(() => [_navigatorKey.currentState]);
+        _push('page');
+        await tester.pumpAndSettle();
+        final nav = _navigatorKey.currentState!;
+        final page = ModalRoute.of(tester.element(find.text('page')))!;
+        await swipe(tester, 'startBackGesture', 0);
+        await swipe(tester, 'updateBackGestureProgress', .5);
+        await tester.pump();
+        expect(page.animation!.value, lessThan(1));
+        showDialog<void>(
+          context: nav.context,
+          builder: (_) => const AlertDialog(title: Text('new dialog')),
+        );
+        await tester.pumpAndSettle();
+        await swipe(tester, finish);
+        await tester.pumpAndSettle();
+        expect(nav.userGestureInProgress, isFalse);
+        expect(find.text('new dialog'), findsOneWidget);
+        nav.pop();
+        await tester.pumpAndSettle();
+        expect(page.animation!.value, 1);
+        expect(find.text('page'), findsOneWidget);
+      });
+    }
+
     testWidgets('the page follows the finger as a card', (tester) async {
       await _pumpApp(tester, android, size: _phone);
       observe(() => [_navigatorKey.currentState]);
@@ -941,6 +1189,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('page'), findsNothing);
       expect(tester.getRect(find.byType(Scaffold)).width, width);
+    });
+
+    testWidgets('reduced motion keeps a predictive drag under the finger', (
+      tester,
+    ) async {
+      await _pumpApp(tester, android, reducedMotion: true, size: _phone);
+      final nav = _navigatorKey.currentState!;
+      observe(() => [nav]);
+      _push('page');
+      await tester.pumpAndSettle();
+      for (final finish in ['cancelBackGesture', 'commitBackGesture']) {
+        await swipe(tester, 'startBackGesture', 0);
+        await swipe(tester, 'updateBackGestureProgress', .5);
+        await tester.pump();
+        final half = tester.getRect(find.byType(Scaffold).last);
+        expect(half.width, lessThan(_phone.width));
+        await swipe(tester, 'updateBackGestureProgress', 1);
+        await tester.pump();
+        final full = tester.getRect(find.byType(Scaffold).last);
+        expect(full.width, lessThan(half.width));
+        await swipe(tester, finish);
+        await tester.pumpAndSettle();
+        expect(nav.userGestureInProgress, isFalse);
+        expect(
+          find.text('page'),
+          finish == 'cancelBackGesture' ? findsOneWidget : findsNothing,
+        );
+      }
     });
 
     testWidgets('a cover flies back to its row on a swipe as on a press', (

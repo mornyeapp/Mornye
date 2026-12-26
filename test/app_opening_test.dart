@@ -12,6 +12,7 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/home_stage/cover_kick.dart';
 import 'package:mornye/widgets/home_stage/page_fold.dart';
@@ -35,11 +36,13 @@ class _Keep extends OpeningKeep {
   final List<ui.Image> pictures;
   final Duration takes;
   final saved = <int>[];
+  final reads = <int>[];
 
   @override
-  Future<List<ui.Image>> load() async {
+  Future<List<ui.Image>> load({int maxPictures = 12}) async {
+    reads.add(maxPictures);
     if (takes > Duration.zero) await Future<void>.delayed(takes);
-    return [for (final p in pictures) p.clone()];
+    return [for (final p in pictures.take(maxPictures)) p.clone()];
   }
 
   @override
@@ -128,7 +131,10 @@ Future<void> _open(
   AppSettings settings = _done,
   bool mornye = false,
   bool lowEnd = false,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   bool still = false,
+  bool reduceMotion = false,
+  bool ticking = true,
   OpeningKeep? keep,
 }) async {
   tester.view.physicalSize = _phone;
@@ -145,8 +151,16 @@ Future<void> _open(
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: still),
-          child: AppOpening(child: child!),
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: still, reduceMotion: reduceMotion),
+          child: MaterialMotionScope(
+            tier: tier,
+            child: TickerMode(
+              enabled: ticking,
+              child: AppOpening(child: child!),
+            ),
+          ),
         ),
         home: home,
       ),
@@ -236,6 +250,26 @@ void main() {
     expect(image.debugDisposed, isFalse);
   });
 
+  testWidgets('the page stays still while covers fly over it', (tester) async {
+    final image = await _picture(tester);
+    await _open(tester, _Home(covers: 9, image: image));
+    await _pass(tester, 300);
+    final transform = find
+        .ancestor(of: find.byType(Navigator), matching: find.byType(Transform))
+        .first;
+    var previous = tester.widget<Transform>(transform);
+    var replacements = 0;
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final next = tester.widget<Transform>(transform);
+      if (previous != next) replacements++;
+      previous = next;
+    }
+    expect(find.byKey(_field), findsOneWidget);
+    await _frames(tester);
+    expect(replacements, 0);
+  });
+
   testWidgets('a soft shape stays inside the strip it lands in', (
     tester,
   ) async {
@@ -290,6 +324,89 @@ void main() {
     // At most 0.75 s of waiting, then 1.3 s through the shape.
     expect(frames * 16, inInclusiveRange(1900, 2100));
   });
+
+  for (final tier in MaterialMotionTier.values) {
+    testWidgets('the ${tier.name} opening only loads the covers it can show', (
+      tester,
+    ) async {
+      final image = await _picture(tester);
+      final keep = _Keep(List.filled(12, image));
+      await _open(
+        tester,
+        _Home(covers: 9, image: image),
+        keep: keep,
+        tier: tier,
+      );
+      final elapsed = await _frames(tester) * 16;
+      switch (tier) {
+        case MaterialMotionTier.low:
+          expect(elapsed, inInclusiveRange(300, 450));
+          expect(keep.reads, isEmpty);
+          expect(keep.saved, isEmpty);
+        case MaterialMotionTier.mid:
+          expect(elapsed, inInclusiveRange(1300, 1500));
+          expect(keep.reads, isEmpty);
+          expect(keep.saved, isEmpty);
+        case MaterialMotionTier.high:
+          expect(keep.reads, [6]);
+          expect(keep.saved, [6]);
+        case MaterialMotionTier.flagship:
+          expect(keep.reads, [12]);
+          expect(keep.saved, [8]);
+      }
+      expect(find.byKey(_field), findsNothing);
+      expect(image.debugDisposed, isFalse);
+    });
+  }
+
+  for (final change in ['disable animations', 'reduce motion', 'low tier']) {
+    testWidgets('$change during launch releases the page immediately', (
+      tester,
+    ) async {
+      final image = await _picture(tester);
+      final keep = _Keep([image, image, image], const Duration(seconds: 1));
+      var taps = 0;
+      final home = _Home(covers: 9, image: image, onTap: () => taps++);
+      await _open(tester, home, keep: keep);
+      await _pass(tester, 400);
+      expect(find.byKey(_field), findsOneWidget);
+      await _open(
+        tester,
+        home,
+        still: change == 'disable animations',
+        reduceMotion: change == 'reduce motion',
+        tier: change == 'low tier'
+            ? MaterialMotionTier.low
+            : MaterialMotionTier.flagship,
+        keep: keep,
+      );
+      expect(find.byKey(_field), findsNothing);
+      await tester.tap(find.text('Tap'));
+      expect(taps, 1);
+      await tester.pump(const Duration(seconds: 4));
+      expect(keep.saved, isEmpty);
+      expect(image.debugDisposed, isFalse);
+    });
+  }
+
+  testWidgets(
+    'a late software renderer report cancels the pending cover save',
+    (tester) async {
+      final image = await _picture(tester);
+      final keep = _Keep();
+      await _open(tester, const _Home(covers: 9), keep: keep);
+      await _frames(tester);
+      await _open(
+        tester,
+        _Home(covers: 9, image: image),
+        tier: MaterialMotionTier.low,
+        keep: keep,
+      );
+      await tester.pump(const Duration(seconds: 4));
+      expect(keep.saved, isEmpty);
+      expect(image.debugDisposed, isFalse);
+    },
+  );
 
   testWidgets('the covers of the last start circle until Home has its own', (
     tester,
@@ -355,6 +472,64 @@ void main() {
     expect(keep.saved, [8]);
   });
 
+  testWidgets('late covers wait while hidden and save once on return', (
+    tester,
+  ) async {
+    final image = await _picture(tester);
+    final keep = _Keep();
+    await _open(tester, const _Home(covers: 9), keep: keep);
+    expect(await _frames(tester), greaterThan(0));
+    await _open(tester, _Home(covers: 9, image: image), keep: keep);
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    try {
+      // Timers still run without a frame to update Home's visibility.
+      await binding.delayed(const Duration(seconds: 4));
+      expect(keep.saved, isEmpty);
+    } finally {
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    await tester.pump();
+    expect(find.byKey(_field), findsNothing);
+    expect(keep.saved, isEmpty);
+    await tester.pump(const Duration(seconds: 4));
+    expect(keep.saved, [8]);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 4));
+    expect(keep.saved, [8]);
+    expect(keep.reads, [12]);
+    expect(image.debugDisposed, isFalse);
+  });
+
+  testWidgets('late covers wait for TickerMode to return', (tester) async {
+    final keep = _Keep();
+    final home = _Home(covers: 9, image: await _picture(tester));
+    await _open(tester, const _Home(covers: 9), keep: keep);
+    await _frames(tester);
+    await _open(tester, home, keep: keep, ticking: false);
+    await tester.pump(const Duration(seconds: 4));
+    expect(keep.saved, isEmpty);
+    await _open(tester, home, keep: keep);
+    await tester.pump(const Duration(seconds: 4));
+    expect(keep.saved, [8]);
+  });
+
+  testWidgets('reduce motion cancels a muted cover save', (tester) async {
+    final keep = _Keep();
+    final home = _Home(covers: 9, image: await _picture(tester));
+    await _open(tester, const _Home(covers: 9), keep: keep);
+    await _frames(tester);
+    await _open(tester, home, keep: keep, ticking: false);
+    await _open(tester, home, keep: keep, ticking: false, reduceMotion: true);
+    await _open(tester, home, keep: keep);
+    await tester.pump(const Duration(seconds: 4));
+    expect(keep.saved, isEmpty);
+    expect(keep.reads, [12]);
+  });
+
   testWidgets('covers are kept small, in order, and a torn file is none', (
     tester,
   ) async {
@@ -375,6 +550,9 @@ void main() {
 
       const colors = [Color(0xFFFF0000), Color(0xFF0000FF)];
       await keep.save([for (final color in colors) await plain(color)]);
+      final first = await keep.load(maxPictures: 1);
+      expect(first, hasLength(1));
+      first.single.dispose();
       final kept = await keep.load();
       expect([for (final picture in kept) picture.width], [192, 192]);
       final last = (await kept.last.toByteData())!;

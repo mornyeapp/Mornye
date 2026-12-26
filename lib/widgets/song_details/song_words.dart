@@ -13,12 +13,14 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
 import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart'
     show shouldRefreshLyricPreview;
@@ -212,35 +214,33 @@ class SongWordsLines extends StatelessWidget {
       height: size.height / size.size,
       letterSpacing: -0.012 * size.size,
     );
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : MotionPace.duration(const Duration(milliseconds: 300));
+    final duration =
+        lyrics.synced &&
+            MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+        ? MotionPace.duration(const Duration(milliseconds: 300))
+        : Duration.zero;
     return ValueListenableBuilder(
       valueListenable: sung,
-      builder: (context, now, _) {
-        final follows = identical(now?.lyrics, lyrics);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, line) in lyrics.lines.indexed)
-              if (line.text.isEmpty)
-                SizedBox(key: keys?[index], height: 16)
-              else
-                _line(
-                  line,
-                  index,
-                  style: style.copyWith(
-                    color: !follows
-                        ? scheme.onSurface.withValues(alpha: 0.92)
-                        : index == now!.index
-                        ? scheme.primary
-                        : scheme.onSurface.withValues(alpha: 0.42),
-                  ),
-                  duration: duration,
-                ),
-          ],
-        );
-      },
+      builder: (context, now, child) => _SungIndex(
+        identical(now?.lyrics, lyrics) ? now!.index : null,
+        child: child!,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, line) in lyrics.lines.indexed)
+            if (line.text.isEmpty)
+              SizedBox(key: keys?[index], height: 16)
+            else
+              _line(
+                line,
+                index,
+                style: style,
+                scheme: scheme,
+                duration: duration,
+              ),
+        ],
+      ),
     );
   }
 
@@ -248,25 +248,40 @@ class SongWordsLines extends StatelessWidget {
     LyricLine line,
     int index, {
     required TextStyle style,
+    required ColorScheme scheme,
     required Duration duration,
   }) {
     final translation = line.translation?.trim() ?? '';
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(line.text, textDirection: lyrics.directions[index]),
+        if (translation.isNotEmpty)
+          Text(
+            translation,
+            style: TextStyle(fontSize: size.size * 0.68, height: 1.35),
+          ),
+      ],
+    );
     Widget words = Padding(
       padding: EdgeInsets.symmetric(vertical: size.gap),
-      child: AnimatedDefaultTextStyle(
-        style: style,
-        duration: duration,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(line.text, textDirection: lyrics.directions[index]),
-            if (translation.isNotEmpty)
-              Text(
-                translation,
-                style: TextStyle(fontSize: size.size * 0.68, height: 1.35),
-              ),
-          ],
-        ),
+      child: Builder(
+        builder: (context) {
+          final lit = _SungIndex.of(context, index);
+          final colored = style.copyWith(
+            color: lit == index
+                ? scheme.primary
+                : scheme.onSurface.withValues(alpha: lit == null ? .92 : .42),
+          );
+          if (duration == Duration.zero) {
+            return DefaultTextStyle(style: colored, child: text);
+          }
+          return AnimatedDefaultTextStyle(
+            style: colored,
+            duration: duration,
+            child: text,
+          );
+        },
       ),
     );
     if (onLine != null && lyrics.synced) {
@@ -288,6 +303,27 @@ class SongWordsLines extends StatelessWidget {
     }
     return KeyedSubtree(key: keys?[index], child: words);
   }
+}
+
+/// Playback normally changes two colours. Starting or stopping playback
+/// changes every line between its resting and its dimmed colour.
+class _SungIndex extends InheritedModel<int> {
+  const _SungIndex(this.index, {required super.child});
+
+  final int? index;
+
+  static int? of(BuildContext context, int line) =>
+      InheritedModel.inheritFrom<_SungIndex>(context, aspect: line)?.index;
+
+  @override
+  bool updateShouldNotify(_SungIndex oldWidget) => oldWidget.index != index;
+
+  @override
+  bool updateShouldNotifyDependent(_SungIndex oldWidget, Set<int> lines) =>
+      index == null ||
+      oldWidget.index == null ||
+      lines.contains(index) ||
+      lines.contains(oldWidget.index);
 }
 
 /// [SongWordsLines] in a box that keeps the sung line in sight. Scrolling by
@@ -326,7 +362,11 @@ class _FollowingWordsState extends State<FollowingWords> {
   final _scroll = ScrollController();
   late List<GlobalKey> _keys = _newKeys();
   Timer? _held;
-  bool _placed = false;
+  Future<void>? _glide;
+  bool _visible = false;
+  bool _still = false;
+  bool _placing = false;
+  bool _reset = false;
 
   List<GlobalKey> _newKeys() => [
     for (final _ in widget.lyrics.lines) GlobalKey(),
@@ -336,9 +376,27 @@ class _FollowingWordsState extends State<FollowingWords> {
   void initState() {
     super.initState();
     widget.sung.addListener(_follow);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    final still = !MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    if (visible && (!_visible || still != _still)) _placeAfterLayout();
+    _visible = visible;
+    _still = still;
+  }
+
+  // The incoming song's keys are ready only after its lines have been laid
+  // out. A change of motion preference can happen in the same frame.
+  void _placeAfterLayout() {
+    if (_placing) return;
+    _placing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _follow();
-      _placed = true;
+      if (!mounted) return;
+      _placing = false;
+      _follow(jump: true);
     });
   }
 
@@ -348,12 +406,14 @@ class _FollowingWordsState extends State<FollowingWords> {
     if (oldWidget.sung != widget.sung) {
       oldWidget.sung.removeListener(_follow);
       widget.sung.addListener(_follow);
+      _placeAfterLayout();
     }
     if (!identical(oldWidget.lyrics, widget.lyrics)) {
       _keys = _newKeys();
       _held?.cancel();
       _held = null;
-      if (_scroll.hasClients) _scroll.jumpTo(0);
+      _reset = true;
+      _placeAfterLayout();
     }
   }
 
@@ -366,6 +426,7 @@ class _FollowingWordsState extends State<FollowingWords> {
   }
 
   void _pause() {
+    _glide = null;
     _held?.cancel();
     _held = Timer(_hold, () {
       _held = null;
@@ -373,18 +434,28 @@ class _FollowingWordsState extends State<FollowingWords> {
     });
   }
 
-  void _follow() {
-    final now = widget.sung.value;
+  void _follow({bool jump = false}) {
     if (!mounted ||
+        !_visible ||
+        _placing ||
         _held != null ||
-        now == null ||
-        !identical(now.lyrics, widget.lyrics) ||
-        !_scroll.hasClients) {
+        !_scroll.hasClients ||
+        !_scroll.position.hasContentDimensions) {
+      return;
+    }
+    final now = widget.sung.value;
+    final reset = _reset;
+    _reset = false;
+    if (now == null || !identical(now.lyrics, widget.lyrics)) {
+      if (reset) _scroll.jumpTo(0);
       return;
     }
     var to = 0.0;
     if (now.index >= 0) {
-      final line = _keys[now.index].currentContext?.findRenderObject();
+      final line = _keys
+          .elementAtOrNull(now.index)
+          ?.currentContext
+          ?.findRenderObject();
       final box = context.findRenderObject();
       if (line is! RenderBox || box is! RenderBox || !line.hasSize) return;
       to =
@@ -393,15 +464,25 @@ class _FollowingWordsState extends State<FollowingWords> {
           (widget.lineTop ?? box.size.height * 0.3);
     }
     to = to.clamp(0.0, _scroll.position.maxScrollExtent);
-    if ((to - _scroll.offset).abs() < 0.5) return;
-    if (!_placed || MediaQuery.disableAnimationsOf(context)) {
+    final close = (to - _scroll.offset).abs() < 0.5;
+    // A seek can return to this exact spot while we're still gliding away
+    // from it. Cancel that motion without interrupting a user's drag.
+    if (close && _glide == null) return;
+    if (close || jump || _still) {
+      _glide = null;
       _scroll.jumpTo(to);
       return;
     }
-    _scroll.animateTo(
+    final glide = _scroll.animateTo(
       to,
       duration: MotionPace.duration(const Duration(milliseconds: 700)),
       curve: Curves.easeOutCubic,
+    );
+    _glide = glide;
+    unawaited(
+      glide.whenComplete(() {
+        if (_glide == glide) _glide = null;
+      }),
     );
   }
 
@@ -605,9 +686,9 @@ class _SongWordsSectionState extends State<SongWordsSection> {
     final l10n = context.l10n;
     final lyrics = widget.lyrics;
     final fill = FactTile.fill(context);
-    final motion = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : MotionPace.duration(const Duration(milliseconds: 480));
+    final motion = MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+        ? MotionPace.duration(const Duration(milliseconds: 480))
+        : Duration.zero;
     Widget card;
     if (lyrics == null && widget.notice == null) {
       // Most songs have words, so the card waits for them at their height.
@@ -906,7 +987,7 @@ class SongRoundTool extends StatelessWidget {
 
 /// All the words of the song over the whole screen. It opens out of the
 /// card at [from] and folds back into it.
-class SongWordsRoute<T> extends PageRoute<T> {
+class SongWordsRoute<T> extends MaterialMotionRoute<T> {
   SongWordsRoute({required this.from, required this.builder});
 
   final Rect from;
@@ -925,24 +1006,15 @@ class SongWordsRoute<T> extends PageRoute<T> {
   bool get barrierDismissible => false;
 
   @override
-  Color? get barrierColor => null;
-
-  @override
-  String? get barrierLabel => null;
-
-  @override
-  bool get maintainState => true;
-
-  @override
-  Duration get transitionDuration =>
+  Duration get openingTime =>
       MotionPace.duration(const Duration(milliseconds: 520));
 
   @override
-  Duration get reverseTransitionDuration =>
+  Duration get closingTime =>
       MotionPace.duration(const Duration(milliseconds: 420));
 
   @override
-  Simulation? createSimulation({required bool forward}) => SpringSimulation(
+  Simulation simulation({required bool forward}) => SpringSimulation(
     MotionPace.spring(_spring),
     controller?.value ?? (forward ? 0 : 1),
     forward ? 1 : 0,
@@ -958,15 +1030,11 @@ class SongWordsRoute<T> extends PageRoute<T> {
   ) => builder(context);
 
   @override
-  Widget buildTransitions(
+  Widget buildMotion(
     BuildContext context,
     Animation<double> animation,
-    Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      return FadeTransition(opacity: animation, child: child);
-    }
     return FadeTransition(
       opacity: animation.drive(
         Animatable.fromCallback((along) => (along * 8).clamp(0.0, 1.0)),

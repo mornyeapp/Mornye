@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
@@ -9,6 +10,14 @@ import 'package:mornye/utils/desktop_platform.dart';
 /// main.dart via a ProviderScope override). UI uses it to skip expensive
 /// effects like the shell's backdrop blur.
 final lowEndDeviceProvider = Provider<bool>((ref) => false);
+
+/// Hardware ceiling for Material decorations. A preference for glass or a
+/// particular animation speed must not change the hardware profile.
+final materialMotionTierProvider = Provider<MaterialMotionTier>(
+  (ref) => ref.watch(lowEndDeviceProvider)
+      ? MaterialMotionTier.low
+      : MaterialMotionTier.flagship,
+);
 
 /// Raw device capability decided by the startup runtime profile (overridden
 /// in main.dart). Only the `high` tier enables blur by default.

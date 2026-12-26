@@ -8,6 +8,7 @@ import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_look.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_piece.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_type.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/account_logo.dart';
 import 'package:mornye/widgets/home_stage/stage_layout.dart';
 import 'package:mornye/widgets/motion/brand_mark.dart';
@@ -535,6 +536,11 @@ class PictureCanvas {
     double corner,
   ) {
     final image = _coarseImage(index, side);
+    if (image == null) {
+      // Until Android has a surface, use the same artwork without rasterizing.
+      cover(index, x, y, half, corner: corner);
+      return;
+    }
     canvas
       ..save()
       ..translate(x, y)
@@ -551,7 +557,7 @@ class PictureCanvas {
 
   ({int index, int side, ColorScheme scheme, ui.Image image})? _coarse;
 
-  ui.Image _coarseImage(int index, int side) {
+  ui.Image? _coarseImage(int index, int side) {
     final known = _coarse;
     if (known != null &&
         known.index == index &&
@@ -559,6 +565,7 @@ class PictureCanvas {
         known.scheme == scheme) {
       return known.image;
     }
+    if (!RasterSnapshots.ready) return null;
     final recorder = ui.PictureRecorder();
     final (page, alpha) = (canvas, _alpha);
     canvas = Canvas(recorder)

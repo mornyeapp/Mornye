@@ -19,6 +19,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
 import 'package:mornye/widgets/error_card.dart' show StateBadge;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/prompt_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -190,7 +191,7 @@ class AppDialogSurface extends StatelessWidget {
 /// backwards at entrance length. A dismissal during the entrance plays the
 /// entrance back instead of jumping to the exit's start.
 class _MaterialDialogRoute<T> extends RawDialogRoute<T>
-    with _DialogEntrance<T> {
+    with _DialogEntrance<T>, MaterialPopupMotion<T> {
   _MaterialDialogRoute({
     required BuildContext context,
     required WidgetBuilder builder,
@@ -233,16 +234,12 @@ class _MaterialDialogRoute<T> extends RawDialogRoute<T>
       : MotionPace.duration(const Duration(milliseconds: 150));
 
   @override
-  Widget buildTransitions(
+  Widget buildMotion(
     BuildContext context,
     Animation<double> animation,
-    Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    if (_scale.duration == Duration.zero ||
-        MediaQuery.disableAnimationsOf(context)) {
-      return child;
-    }
+    if (_scale.duration == Duration.zero) return child;
     final fadeShare =
         (_fade.duration.inMicroseconds / _scale.duration.inMicroseconds).clamp(
           0.0,

@@ -7,7 +7,7 @@ import 'package:mornye/screens/listening_rewind/opening_pages.dart';
 import 'package:mornye/screens/listening_rewind/rewind_number.dart';
 import 'package:mornye/screens/listening_rewind/rewind_story.dart';
 import 'package:mornye/services/listening_rewind.dart';
-import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 
 /// The card a story opens out of and closes back into.
 class RewindOrigin {
@@ -40,7 +40,7 @@ Future<void> openListeningRewind(
   return route.completed;
 }
 
-class RewindRoute extends PageRoute<void> with SteadyStartRoute<void> {
+class RewindRoute extends MaterialMotionRoute<void> {
   // A full screen dialog leaves the page below where it is.
   RewindRoute({required this.period, this.origin})
     : super(fullscreenDialog: true);
@@ -48,21 +48,11 @@ class RewindRoute extends PageRoute<void> with SteadyStartRoute<void> {
   final ListeningRewindPeriod period;
   final RewindOrigin? origin;
 
-  bool get _still => MediaQuery.disableAnimationsOf(navigator!.context);
+  @override
+  Duration get openingTime => const Duration(milliseconds: 700);
 
   @override
-  Color? get barrierColor => null;
-  @override
-  String? get barrierLabel => null;
-  @override
-  bool get maintainState => true;
-  @override
-  Duration get transitionDuration =>
-      _still ? Duration.zero : const Duration(milliseconds: 700);
-
-  @override
-  Simulation? createSimulation({required bool forward}) {
-    if (_still) return null;
+  Simulation simulation({required bool forward}) {
     return SpringSimulation(
       SpringDescription.withDampingRatio(
         mass: 1,
@@ -89,10 +79,9 @@ class RewindRoute extends PageRoute<void> with SteadyStartRoute<void> {
   );
 
   @override
-  Widget buildTransitions(
+  Widget buildMotion(
     BuildContext context,
     Animation<double> animation,
-    Animation<double> secondaryAnimation,
     Widget child,
   ) {
     final origin = this.origin;

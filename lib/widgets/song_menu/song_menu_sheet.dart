@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -88,6 +89,31 @@ class SongMenu {
   final bool flat;
 }
 
+/// The header and all the pages show the same live choices. Read their
+/// providers and place the actions once, even while two pages are visible.
+class _MenuScope extends InheritedWidget {
+  _MenuScope({
+    required this.subject,
+    required this.layout,
+    required Widget child,
+  }) : super(
+         child: PlayerArtworkTheme(
+           artUri: subject?.art ?? subject?.arts.firstOrNull,
+           child: child,
+         ),
+       );
+
+  final MenuSubject? subject;
+  final MenuLayout layout;
+
+  static _MenuScope of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_MenuScope>()!;
+
+  @override
+  bool updateShouldNotify(_MenuScope oldWidget) =>
+      layout != oldWidget.layout || subject != oldWidget.subject;
+}
+
 /// The row that closed the menu; it runs once the menu is on its way out.
 class _Chosen {
   const _Chosen(this.run);
@@ -165,9 +191,11 @@ class _Session {
 
   Rect? get headerCover {
     final box = headerKey.currentContext?.findRenderObject();
-    return box is RenderBox && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
-        : null;
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
   }
 
   /// Whether the header shows a cover or an icon in its place.
@@ -187,14 +215,15 @@ class _Session {
 
   /// Sends the cover on to the mini player, where the songs now wait.
   void _hop(BuildContext context) {
-    final overlay = Navigator.of(context).overlay;
-    final (cover, place) = (this.cover, headerCover);
-    if (overlay == null ||
-        cover == null ||
-        place == null ||
-        MediaQuery.disableAnimationsOf(context)) {
+    final cover = this.cover;
+    if (cover == null ||
+        !MaterialMotionScope.allows(context, MaterialMotionTier.high) ||
+        !TickerMode.valuesOf(context).enabled) {
       return;
     }
+    final overlay = Navigator.of(context).overlay;
+    final place = headerCover;
+    if (overlay == null || place == null) return;
     hopped.value = hopToMiniPlayer(
       overlay,
       image: cover.image,
@@ -245,6 +274,7 @@ mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
   late final _flight = AnimationController.unbounded(vsync: this, value: 1);
   ModalRoute<Object?>? _route;
   bool _started = false;
+  bool _enabled = false;
 
   _Session get _session;
 
@@ -254,15 +284,38 @@ mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _route ??= ModalRoute.of(context)
+      ?..animation?.addStatusListener(_routeChanged);
+    _enabled =
+        MaterialMotionScope.allows(
+          context,
+          _session.cover == null
+              ? MaterialMotionTier.mid
+              : MaterialMotionTier.high,
+        ) &&
+        TickerMode.valuesOf(context).enabled;
+    if (!_enabled && _flight.value != 1) _flight.value = 1;
+  }
+
+  // A plain list or a header without anything to move needs no ticker.
+  void _enter(MenuSubject? subject, MenuLayout layout) {
     if (_started) return;
     _started = true;
-    _route = ModalRoute.of(context)
-      ?..animation?.addStatusListener(_routeChanged);
+    if (subject == null || !_session.pictures(subject)) return;
+    final cover = _session.cover;
+    if (cover == null && subject.arts.length < 2 && layout.play == null) return;
     if (MediaQuery.disableAnimationsOf(context)) return;
-    _flight.value = 0;
+    if (_enabled) _flight.value = 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _session.cover?.takeAway();
+      if (!mounted || _route?.isActive == false) return;
+      cover?.takeAway();
+      // A dialog can cover the sheet before its first frame. Leave the
+      // picture in the header so it is there when the dialog goes away.
+      if (_route?.isCurrent == false) {
+        _flight.value = 1;
+        return;
+      }
+      if (!_enabled || _flight.value == 1) return;
       final motion = _travel(context);
       unawaited(
         _flight.animateTo(
@@ -280,11 +333,11 @@ mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
     // In the frame that takes the menu away, not the one after it.
     if (status == AnimationStatus.dismissed) cover?.putBack();
     if (status != AnimationStatus.reverse || !mounted) return;
-    if (_session.hopped.value || cover?.rect == null) {
+    if (_session.hopped.value || cover == null || !cover.attached) {
       cover?.putBack();
       return;
     }
-    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (!_enabled) return;
     unawaited(
       _flight.animateTo(
         0,
@@ -299,6 +352,7 @@ mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
     _route?.animation?.removeStatusListener(_routeChanged);
     _flight.dispose();
     _session.cover?.dispose();
+    _session.hopped.dispose();
     _session.pages.dispose();
     super.dispose();
   }
@@ -314,13 +368,30 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
       AppMotion.surfaceEntrance(context);
 
   @override
+  void initState() {
+    super.initState();
+    _session.pages.addListener(_paged);
+  }
+
+  // A hosted page can change an answer without writing a provider.
+  void _paged() => setState(() {});
+
+  @override
+  void dispose() {
+    _session.pages.removeListener(_paged);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final menu = _session.menu(context, ref);
     final subject = menu.subject;
     final pictured = _session.pictures(subject);
-    final play = _session.layoutOf(menu).play;
-    return PlayerArtworkTheme(
-      artUri: subject?.art ?? subject?.arts.firstOrNull,
+    final layout = _session.layoutOf(menu);
+    _enter(subject, layout);
+    return _MenuScope(
+      subject: subject,
+      layout: layout,
       child: SheetPages(
         controller: _session.pages,
         coverInset: pictured
@@ -332,7 +403,7 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
                 child: _HeaderCover(
                   session: _session,
                   subject: subject!,
-                  play: play,
+                  play: layout.play,
                   flight: _flight,
                   inner: inner,
                 ),
@@ -418,63 +489,82 @@ class _HeaderCover extends StatelessWidget {
   final Animation<double> inner;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => AnimatedBuilder(
-      animation: inner,
-      builder: (context, picture) {
-        final t = inner.value;
-        final at = _HeaderSize.of(context);
-        final size = lerpDouble(at.size, at.innerSize, t)!;
-        final end = constraints.maxWidth - context.tokens.gapLg - at.innerSize;
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            PositionedDirectional(
-              start: lerpDouble(at.start, end, t),
-              top: lerpDouble(at.top, at.innerTop, t),
-              width: size,
-              height: size,
-              key: session.headerKey,
-              child: picture!,
-            ),
-            if (play case final play?)
-              PositionedDirectional(
-                start: at.start + at.size - at.badge + at.badgeOver.dx,
-                top: at.top + at.size - at.badge + at.badgeOver.dy,
-                child: _PlayBadge(
-                  size: at.badge,
-                  flight: flight,
-                  inner: inner,
-                  label: play.label,
-                  onPlay: play.onSelected == null
-                      ? null
-                      : () => session.run(context, play),
-                ),
-              ),
-          ],
-        );
-      },
-      child: ExcludeSemantics(
-        child: ValueListenableBuilder(
-          valueListenable: session.hopped,
-          builder: (_, hopped, cover) =>
-              Visibility.maintain(visible: !hopped, child: cover!),
-          child: HandGive(
-            gives: session.pages.coverGives,
-            child: subject.arts.length > 1 ? _fan(context) : _single(context),
-          ),
+  Widget build(BuildContext context) {
+    final at = _HeaderSize.of(context);
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    final gap = context.tokens.gapLg;
+    final picture = ExcludeSemantics(
+      key: session.headerKey,
+      child: ValueListenableBuilder(
+        valueListenable: session.hopped,
+        builder: (_, hopped, cover) =>
+            Visibility.maintain(visible: !hopped, child: cover!),
+        child: HandGive(
+          gives: session.pages.coverGives,
+          child: subject.arts.length > 1 ? _fan(context) : _single(context),
         ),
       ),
-    ),
-  );
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.expand,
+      children: [
+        LayoutBuilder(
+          builder: (_, constraints) {
+            final across = constraints.maxWidth - gap - at.innerSize - at.start;
+            // Keep the image and its clip at the outer size. Turning a page
+            // only moves and scales them, including the position a pocket
+            // reads when it takes the cover from this header.
+            return OverflowBox(
+              alignment: AlignmentDirectional.topStart,
+              minWidth: at.size,
+              maxWidth: at.size,
+              minHeight: at.size,
+              maxHeight: at.size,
+              child: AnimatedBuilder(
+                animation: inner,
+                builder: (_, child) {
+                  final t = inner.value;
+                  final scale = lerpDouble(1, at.innerSize / at.size, t)!;
+                  return Transform(
+                    alignment: AlignmentDirectional.topStart,
+                    transform: Matrix4.translationValues(
+                      direction * (at.start + across * t),
+                      lerpDouble(at.top, at.innerTop, t)!,
+                      0,
+                    )..scaleByDouble(scale, scale, 1, 1),
+                    child: child,
+                  );
+                },
+                child: picture,
+              ),
+            );
+          },
+        ),
+        if (play case final play?)
+          PositionedDirectional(
+            start: at.start + at.size - at.badge + at.badgeOver.dx,
+            top: at.top + at.size - at.badge + at.badgeOver.dy,
+            child: _PlayBadge(
+              size: at.badge,
+              flight: flight,
+              inner: inner,
+              label: play.label,
+              onPlay: play.onSelected == null
+                  ? null
+                  : () => session.run(context, play),
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _single(BuildContext context) {
     final cover = session.cover;
     return CoverFlight(
       flight: flight,
-      from: () => cover?.rect,
+      source: cover,
       to: () => session.headerCover,
-      fromCorner: cover?.corner ?? 0,
       corner: subject.round ? 0.5 : _HeaderSize.corner,
       size: _HeaderSize.of(context).size,
       child: switch (subject.picture) {
@@ -491,7 +581,14 @@ class _HeaderCover extends StatelessWidget {
 
   /// Up to three covers behind each other, the first one in front.
   Widget _fan(BuildContext context) {
-    final arts = subject.arts.take(3).toList();
+    final arts = subject.arts;
+    Widget picture(int index) => SizedBox.square(
+      dimension: 66,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(context.tokens.radiusCover),
+        child: _Picture(art: arts[index], icon: subject.icon),
+      ),
+    );
     return FittedBox(
       child: SizedBox.square(
         dimension: _HeaderSize.sheet.size,
@@ -499,7 +596,7 @@ class _HeaderCover extends StatelessWidget {
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
-            for (final (index, art) in arts.indexed.toList().reversed)
+            for (var index = math.min(3, arts.length) - 1; index > 0; index--)
               AnimatedBuilder(
                 animation: flight,
                 // They open out of one pile as the sheet comes up.
@@ -513,16 +610,10 @@ class _HeaderCover extends StatelessWidget {
                     child: child,
                   ),
                 ),
-                child: SizedBox.square(
-                  dimension: 66,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(
-                      context.tokens.radiusCover,
-                    ),
-                    child: _Picture(art: art, icon: subject.icon),
-                  ),
-                ),
+                child: picture(index),
               ),
+            // The front one stays centred while the others fan out.
+            picture(0),
           ],
         ),
       ),
@@ -651,15 +742,15 @@ class _PlayBadge extends StatelessWidget {
 }
 
 /// The menu itself, the first page.
-class _MenuPage extends ConsumerWidget {
+class _MenuPage extends StatelessWidget {
   const _MenuPage({required this.session});
 
   final _Session session;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final menu = session.menu(context, ref);
-    final layout = session.layoutOf(menu);
+  Widget build(BuildContext context) {
+    final menu = _MenuScope.of(context);
+    final layout = menu.layout;
     final subject = menu.subject;
     void run(ContextMenuAction action) => session.run(context, action);
     return AppScrollableSheet(
@@ -720,16 +811,16 @@ String _pageTitle(BuildContext context, MenuSpot page) => switch (page) {
 };
 
 /// A page of the menu for the actions of one kind.
-class _PartPage extends ConsumerWidget {
+class _PartPage extends StatelessWidget {
   const _PartPage({required this.session, required this.page});
 
   final _Session session;
   final MenuSpot page;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final menu = session.menu(context, ref);
-    final actions = session.layoutOf(menu).pages[page] ?? const [];
+  Widget build(BuildContext context) {
+    final menu = _MenuScope.of(context);
+    final actions = menu.layout.pages[page] ?? const [];
     var tiles = [
       for (final action in actions)
         if (action.kind?.tiled ?? false) action,

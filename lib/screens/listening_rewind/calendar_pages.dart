@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -236,6 +237,8 @@ class LoyalPage extends RewindPage with RewindHeading {
 
   int _count = 0;
   RewindWords? _caption;
+  (Rect, bool, bool, bool)? _dotLayout;
+  ui.Picture? _dots;
 
   @override
   Color get color => const Color(0xFF1D4A38);
@@ -323,8 +326,7 @@ class LoyalPage extends RewindPage with RewindHeading {
     );
   }
 
-  Offset _place(int month, int day) {
-    final grid = _grid;
+  Offset _place(Rect grid, int month, int day) {
     final x = grid.left + 24 + (day - 1) * (grid.width - 28) / 30;
     return Offset(
       stage.rtl ? grid.left + grid.right - x : x,
@@ -332,17 +334,16 @@ class LoyalPage extends RewindPage with RewindHeading {
     );
   }
 
+  late final _heard = _days.where((day) => day.heard).toList();
+
   /// Some of the artist's days all over the year, for the page they become.
   List<Offset> get seeds {
-    final heard = [
-      for (final day in _days)
-        if (day.heard) day,
-    ];
-    if (heard.isEmpty) return [_grid.center];
-    final step = math.max(1, heard.length ~/ 18);
+    final grid = _grid;
+    if (_heard.isEmpty) return [grid.center];
+    final step = math.max(1, _heard.length ~/ 18);
     return [
-      for (var i = step ~/ 2; i < heard.length; i += step)
-        _place(heard[i].month, heard[i].day),
+      for (var i = step ~/ 2; i < _heard.length; i += step)
+        _place(grid, _heard[i].month, _heard[i].day),
     ];
   }
 
@@ -364,15 +365,31 @@ class LoyalPage extends RewindPage with RewindHeading {
     );
   }
 
+  void _paintDays(Canvas canvas, Rect grid, double t, double until) {
+    final dot = math.min(grid.width / 31 * .43, grid.height / 12 * .32);
+    final paint = Paint();
+    for (final (i, day) in _days.indexed) {
+      final come = stage.ramp(t, .2 + day.month * .025, .2);
+      if (come <= 0) continue;
+      final lit = !day.heard || i >= until
+          ? 0.0
+          : stage.rise((until - i) / 110, stiffness: 160, damping: .45);
+      canvas.drawCircle(
+        _place(grid, day.month, day.day),
+        (day.ahead ? dot * .22 : mix(dot * .38, dot, lit)) * come,
+        paint..color = lit > .05 ? _on : _off,
+      );
+    }
+  }
+
   @override
   void paint(RewindBrush brush, double t, double entered) {
     layoutWords();
     final grid = _grid;
     final canvas = brush.canvas;
     final until = stage.still ? 367.0 : smooth((t - .5) / 2.6) * 367;
-    final dot = math.min(grid.width / 31 * .43, grid.height / 12 * .32);
     for (var month = 0; month < 12; month++) {
-      final from = _place(month, 1);
+      final from = _place(grid, month, 1);
       brush.text(
         _initials[month],
         Offset(stage.rtl ? grid.right - 4 : grid.left + 4, from.dy),
@@ -383,20 +400,21 @@ class LoyalPage extends RewindPage with RewindHeading {
         opacity: stage.ramp(t, .2 + month * .025, .2),
       );
     }
-    final paint = Paint();
-    _count = 0;
-    for (final (i, day) in _days.indexed) {
-      final come = stage.ramp(t, .2 + day.month * .025, .2);
-      if (come <= 0) continue;
-      final lit = !day.heard || i >= until
-          ? 0.0
-          : stage.rise((until - i) / 110, stiffness: 160, damping: .45);
-      if (i < until) _count = day.count;
-      canvas.drawCircle(
-        _place(day.month, day.day),
-        (day.ahead ? dot * .22 : mix(dot * .38, dot, lit)) * come,
-        paint..color = lit > .05 ? _on : _off,
-      );
+    final days = math.min(until.ceil(), _days.length);
+    _count = days == 0 ? 0 : _days[days - 1].count;
+    if (until < 367) {
+      _paintDays(canvas, grid, t, until);
+    } else {
+      // The artist can keep turning without recording the whole year again.
+      final layout = (grid, stage.rtl, stage.mornye, stage.still);
+      if (_dotLayout != layout) {
+        final recorder = ui.PictureRecorder();
+        _paintDays(Canvas(recorder), grid, t, until);
+        _dots?.dispose();
+        _dots = recorder.endRecording();
+        _dotLayout = layout;
+      }
+      canvas.drawPicture(_dots!);
     }
     final at = _faceAt;
     brush.shaped(
@@ -425,6 +443,12 @@ class LoyalPage extends RewindPage with RewindHeading {
     super.forgetWords();
     _caption?.dispose();
     _caption = null;
+  }
+
+  @override
+  void dispose() {
+    _dots?.dispose();
+    super.dispose();
   }
 }
 

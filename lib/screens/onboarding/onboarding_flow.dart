@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -15,6 +16,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_opening.dart';
 import 'package:mornye/screens/onboarding/onboarding_stage.dart';
 import 'package:mornye/screens/onboarding/onboarding_step.dart';
+import 'package:mornye/screens/onboarding/stage_clock.dart';
 import 'package:mornye/screens/onboarding/stage_step.dart';
 import 'package:mornye/screens/onboarding/steps/extensions_step.dart';
 import 'package:mornye/screens/onboarding/steps/find_step.dart';
@@ -26,7 +28,8 @@ import 'package:mornye/screens/onboarding/steps/permissions_step.dart';
 import 'package:mornye/screens/onboarding/steps/ready_step.dart';
 import 'package:mornye/screens/onboarding/steps/save_step.dart';
 import 'package:mornye/screens/onboarding/steps/welcome_step.dart';
-import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 
 /// The first run on a phone or tablet: setup and a short tour as one flow.
 /// Each step floods in over the one before as a group of growing shapes and
@@ -74,7 +77,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   @override
   AppLocalizations get l10n => context.l10n;
 
-  late final Ticker _ticker;
+  late final _clock = StageClock(this, _tick);
   final _screen = GlobalKey();
   final _made = <OnboardingPage, OnboardingStep>{};
   final _position = StageSpring(0, stiffness: 90, damping: .95);
@@ -85,7 +88,6 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   final _nextWidth = StageSpring(128, stiffness: 280, damping: .78);
   final _progress = StageSpring(0, stiffness: 120, damping: .8);
 
-  Duration? _last;
   int _index = 0;
 
   /// The step that covers most of the screen. The bars take its colours.
@@ -100,19 +102,20 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   double _inkAt = -9;
   double? _dragFrom;
   bool _leaving = false;
+  bool _finishing = false;
   bool _started = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(stage.loadCovers());
-    _ticker = createTicker(_tick)..start();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     stage
+      ..tier = MaterialMotionScope.of(context)
       ..still = MediaQuery.disableAnimationsOf(context)
       ..isRead = MediaQuery.accessibleNavigationOf(context)
       ..textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3)
@@ -139,7 +142,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _clock.dispose();
     _foot.dispose();
     for (final step in _made.values) {
       step.words.dispose();
@@ -148,7 +151,11 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     super.dispose();
   }
 
-  List<OnboardingPage> get _pages {
+  // Inputs such as the restored backup change with the setup controls. Read
+  // them once per build, not for every painted item of every frame.
+  late List<OnboardingPage> _pages = _pageOrder();
+
+  List<OnboardingPage> _pageOrder() {
     final setup = widget.setup;
     return [
       if (setup != null) ...[
@@ -201,17 +208,15 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
         SchedulerPhase.persistentCallbacks) {
       return;
     }
+    _clock.wake();
     setState(() {});
   }
 
   // ---- the clock
 
-  void _tick(Duration elapsed) {
-    final last = _last;
-    _last = elapsed;
-    if (last == null || _leaving) return;
-    final seconds = math.min(.05, (elapsed - last).inMicroseconds / 1e6);
-    stage.advance(seconds / MotionPace.timeScale);
+  StagePace _tick(double seconds) {
+    if (_leaving) return StagePace.still;
+    stage.advance(seconds);
     if (_dragFrom == null) _position.step(stage.frame);
     _place();
     final open = _position.value.round().clamp(0, _pages.length - 1);
@@ -223,9 +228,9 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
       });
       _covering.open();
     }
-    for (final index in {_lower, _upper}) {
-      _stepAt(index).update();
-    }
+    final lower = _stepAt(_lower);
+    lower.update();
+    if (_upper != _lower) _stepAt(_upper).update();
     final flooded = look.isFlooding;
     look.step(stage.frame);
     if (flooded) setState(() {});
@@ -234,6 +239,13 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     }
     _moveFoot();
     stage.repaint();
+    if (_dragFrom != null || !_position.isResting || look.isFlooding) {
+      return StagePace.moving;
+    }
+    if (stage.still) {
+      return lower.waitingWhileStill ? StagePace.waiting : StagePace.still;
+    }
+    return lower.time < 1.6 ? StagePace.moving : StagePace.idle;
   }
 
   /// Finds the two steps on screen from the position between them.
@@ -294,6 +306,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   };
 
   void _go(int target) {
+    _clock.wake();
     final from = _index;
     target = target.clamp(0, _pages.length - 1);
     _position
@@ -334,7 +347,10 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   }
 
   void _dragStart(DragStartDetails details) {
-    if (!_leaving) _dragFrom = _position.value;
+    if (_leaving) return;
+    _dragFrom = _position.value;
+    // A button can hold the gesture long enough for the stage to rest.
+    _clock.wake();
   }
 
   void _dragUpdate(DragUpdateDetails details) {
@@ -347,10 +363,12 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     _position.jump(at.clamp(math.max(-.08, _index - 1.0), end + .08));
   }
 
-  void _dragEnd(double velocity) {
+  void _dragEnd([DragEndDetails? details]) {
     if (_dragFrom == null) return;
     _dragFrom = null;
-    final at = _position.value;
+    // A cancelled swipe returns to the current step even past halfway.
+    final at = details == null ? _index.toDouble() : _position.value;
+    final velocity = details?.primaryVelocity ?? 0;
     final to = velocity.abs() > 300
         ? (velocity < 0 ? at.ceil() : at.floor())
         : at.round();
@@ -363,9 +381,45 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
 
   // ---- leaving
 
+  ui.Image? _lastPage() {
+    if (stage.still ||
+        !stage.tier.atLeast(MaterialMotionTier.high) ||
+        !RasterSnapshots.ready ||
+        !TickerMode.valuesOf(context).enabled) {
+      return null;
+    }
+    final screen = _screen.currentContext?.findRenderObject();
+    if (screen is! RenderRepaintBoundary ||
+        !screen.attached ||
+        !screen.hasSize ||
+        screen.size.isEmpty) {
+      return null;
+    }
+    try {
+      return screen.toImageSync(
+        pixelRatio: stage.tier.snapshotRatio(
+          screen.size,
+          View.of(context).devicePixelRatio,
+        ),
+      );
+    } on Object {
+      // A surface can go away between a folder picker and the return here.
+      return null;
+    }
+  }
+
   /// The app opens out of the button, through the same kind of shapes.
   Future<void> _finish() async {
-    if (_leaving) return;
+    if (_leaving || _finishing) return;
+    _finishing = true;
+    try {
+      await _openApp();
+    } finally {
+      _finishing = false;
+    }
+  }
+
+  Future<void> _openApp() async {
     HapticFeedback.mediumImpact();
     final setup = widget.setup;
     // A restored backup ends on the folder, which is not stored yet.
@@ -374,19 +428,17 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     await look.store(ref.read(themeProvider.notifier));
     if (!mounted) return;
     final overlay = Navigator.maybeOf(context, rootNavigator: true)?.overlay;
-    final screen = _screen.currentContext?.findRenderObject();
+    final picture = overlay == null ? null : _lastPage();
     // Home greets a new person with what the setup brought.
     final home = setup == null ? null : ref.read(homeFirstRunProvider.notifier);
     home?.cover();
-    if (stage.still || overlay == null || screen is! RenderRepaintBoundary) {
+    if (overlay == null || picture == null) {
       await widget.onDone() ? home?.open() : home?.clear();
       return;
     }
     setState(() => _leaving = true);
     final opening = OnboardingOpening(
-      picture: screen.toImageSync(
-        pixelRatio: MediaQuery.devicePixelRatioOf(context),
-      ),
+      picture: picture,
       from: Offset(
         (stage.barLeft + stage.barWidth / 2) * stage.scale,
         (stage.barTop + 32) * stage.scale,
@@ -408,6 +460,8 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
 
   @override
   Widget build(BuildContext context) {
+    _clock.sync(context, enabled: !_leaving);
+    _pages = _pageOrder();
     final step = _covering;
     final dark = step.background.computeLuminance() < .3;
     final icons = dark ? Brightness.light : Brightness.dark;
@@ -458,18 +512,24 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   Widget _buildStage(BuildContext context) => RepaintBoundary(
     key: _screen,
     child: Listener(
-      onPointerDown: (event) => stage.point(event.position),
+      onPointerDown: (event) {
+        _clock.wake();
+        stage.point(event.position);
+      },
       onPointerMove: (event) => stage.point(event.position),
       onPointerUp: (_) => stage.point(null),
-      onPointerCancel: (_) => stage.point(null),
+      onPointerCancel: (_) {
+        stage.point(null);
+        // An accepted drag can still send onEnd after a pointer cancellation.
+        _dragEnd();
+      },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onHorizontalDragStart: _dragStart,
         onHorizontalDragUpdate: _dragUpdate,
-        onHorizontalDragEnd: (details) =>
-            _dragEnd(details.velocity.pixelsPerSecond.dx),
-        onHorizontalDragCancel: () => _dragEnd(0),
+        onHorizontalDragEnd: _dragEnd,
+        onHorizontalDragCancel: _dragEnd,
         child: Stack(
           fit: StackFit.expand,
           clipBehavior: Clip.hardEdge,
@@ -532,7 +592,9 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
         excluding: !shown,
         child: AnimatedOpacity(
           opacity: shown ? 1 : 0,
-          duration: const Duration(milliseconds: 220),
+          duration: stage.still
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
           child: child,
         ),
       ),

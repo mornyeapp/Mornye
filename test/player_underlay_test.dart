@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/player_underlay.dart';
@@ -17,6 +18,58 @@ void main() {
 
   SnapshotController picture(WidgetTester tester) =>
       tester.widget<SnapshotWidget>(find.byType(SnapshotWidget)).controller;
+
+  testWidgets('the live page follows player growth only when allowed', (
+    tester,
+  ) async {
+    const content = ColoredBox(color: Colors.blue);
+    Future<void> show(MaterialMotionTier tier, {bool reduced = false}) =>
+        tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: MaterialMotionScope(
+              tier: tier,
+              child: const PlayerUnderlay(
+                enabled: false,
+                motionFilterQuality: FilterQuality.low,
+                child: content,
+              ),
+            ),
+          ),
+        );
+
+    await show(MaterialMotionTier.low);
+    final page = tester.renderObject<RenderTransform>(
+      find.byType(PlayerUnderlay),
+    );
+    final width = tester.getSize(find.byWidget(content)).width;
+    void check(double scale) {
+      expect(
+        tester.getRect(find.byWidget(content)).width,
+        closeTo(width * scale, 1e-6),
+      );
+      expect(page.filterQuality, scale == 1 ? null : FilterQuality.low);
+    }
+
+    NowPlayingRoute.growth.value = 0.5;
+    await tester.pump();
+    check(1);
+    await show(MaterialMotionTier.mid);
+    check(1);
+    await show(MaterialMotionTier.high);
+    check(0.97);
+    await show(MaterialMotionTier.high, reduced: true);
+    check(1);
+    NowPlayingRoute.growth.value = 0.75;
+    await tester.pump();
+    check(1);
+    await show(MaterialMotionTier.flagship);
+    check(0.955);
+    NowPlayingRoute.growth.value = 0;
+    await tester.pump();
+    check(1);
+    expect(tester.renderObject(find.byType(PlayerUnderlay)), same(page));
+  });
 
   testWidgets('the page is a picture only while the player moves', (
     tester,

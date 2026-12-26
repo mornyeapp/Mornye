@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/cover_restack.dart';
 
 void main() {
@@ -24,7 +25,12 @@ void main() {
   final pile = GlobalKey<CoverRestackState>();
 
   // Songs, or the albums they are from: two pages of one pile.
-  Widget pages({bool reduceMotion = false, VoidCallback? onTap}) {
+  Widget pages({
+    bool reduceMotion = false,
+    VoidCallback? onTap,
+    ValueChanged<String>? onNames,
+    MaterialMotionTier tier = MaterialMotionTier.flagship,
+  }) {
     Widget cover(String id, double side, List<String> names, int index) =>
         SizedBox.square(
           key: ValueKey(id),
@@ -32,7 +38,10 @@ void main() {
           child: GestureDetector(
             onTap: onTap,
             child: RestackCover(
-              names: () => [id, ...names],
+              names: () {
+                onNames?.call(id);
+                return [id, ...names];
+              },
               radius: side / 8,
               index: index,
               onArrived: () => arrived.add(id),
@@ -41,6 +50,7 @@ void main() {
           ),
         );
     return MaterialApp(
+      builder: (_, child) => MaterialMotionScope(tier: tier, child: child!),
       home: MediaQuery(
         data: MediaQueryData(
           size: const Size(400, 600),
@@ -139,6 +149,56 @@ void main() {
     pile.currentState!.run(() => albums.value = true);
     expect(albums.value, isTrue);
     expect(pile.currentState!.isRunning, isFalse);
+  });
+
+  testWidgets('a restack reads each visible cover once on each page', (
+    tester,
+  ) async {
+    final names = <String>[];
+    await tester.pumpWidget(pages(onNames: names.add));
+    pile.currentState!.run(() => albums.value = true);
+    await tester.pumpAndSettle();
+    expect(names, ['song-1', 'song-2', 'song-3', 'album-a', 'album-b']);
+    expect(arrived, ['album-a', 'album-b']);
+  });
+
+  for (final tier in [MaterialMotionTier.low, MaterialMotionTier.mid]) {
+    testWidgets('a ${tier.name} page keeps taps and scroll placement without '
+        'collecting covers', (tester) async {
+      final names = <String>[];
+      var laidOut = 0;
+      var taps = 0;
+      await tester.pumpWidget(
+        pages(tier: tier, onNames: names.add, onTap: () => taps++),
+      );
+      pile.currentState!.run(
+        () => albums.value = true,
+        laidOut: () => laidOut++,
+      );
+      expect(albums.value, isTrue);
+      await tester.pump();
+      expect(laidOut, 1);
+      await tester.tap(find.byKey(const ValueKey('album-a')));
+      expect(taps, 1);
+      await tester.pumpAndSettle();
+      expect(names, isEmpty);
+      expect(pile.currentState!.isRunning, isFalse);
+    });
+  }
+
+  testWidgets('reducing motion during a restack keeps the page and anchor', (
+    tester,
+  ) async {
+    var laidOut = 0;
+    await tester.pumpWidget(pages());
+    pile.currentState!.run(() => albums.value = true, laidOut: () => laidOut++);
+    await frames(tester, 2);
+    await tester.pumpWidget(pages(reduceMotion: true));
+    await tester.pumpAndSettle();
+    expect(albums.value, isTrue);
+    expect(laidOut, 1);
+    expect(pile.currentState!.isRunning, isFalse);
+    expect(away(tester, 'album-a'), isFalse);
   });
 
   testWidgets('the cover nearest a point is found by its place in the grid', (

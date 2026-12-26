@@ -14,8 +14,10 @@ import 'package:mornye/screens/listening_rewind/rewind_story.dart'
     show listeningRewindPeriodLabel;
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/on_screen_listener.dart';
 
 /// How a Rewind's card is set.
 enum RewindCardForm {
@@ -308,6 +310,8 @@ class _RewindCardState extends ConsumerState<RewindCard>
   late RewindNumber _number = _make(const []);
   List<String>? _covers;
   Timer? _turns;
+  bool _visible = true;
+  bool _automatic = false;
   Duration? _last;
   double _turning = double.infinity;
   int _turned = 0;
@@ -343,6 +347,12 @@ class _RewindCardState extends ConsumerState<RewindCard>
         1.2,
       )
       ..setFonts(theme.displayLarge!, theme.bodyLarge!);
+    final before = _automatic;
+    _automatic =
+        TickerMode.valuesOf(context).enabled &&
+        (_stage.mornye ||
+            MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid));
+    if (_stage.still || before && !_automatic) _settle();
     _scheduleTurns();
   }
 
@@ -350,6 +360,7 @@ class _RewindCardState extends ConsumerState<RewindCard>
   void didUpdateWidget(RewindCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.period != widget.period) _covers = null;
+    if (oldWidget.late != widget.late) _scheduleTurns();
     if (oldWidget.form == widget.form) return;
     _fold.target = widget.form == RewindCardForm.slim ? 1 : 0;
     _move();
@@ -369,34 +380,60 @@ class _RewindCardState extends ConsumerState<RewindCard>
   }
 
   /// The covers turn every few seconds while the card can be seen.
-  void _scheduleTurns() {
+  void _scheduleTurns({bool stagger = true}) {
     _turns?.cancel();
     _turns = null;
     if (_stage.still ||
         _lent ||
-        !TickerMode.valuesOf(context).enabled ||
-        !WidgetsBinding.instance.framesEnabled) {
+        !_visible ||
+        !_automatic ||
+        !WidgetsBinding.instance.framesEnabled ||
+        !_number.digits.any((digit) => digit.covers.length > 1)) {
       return;
     }
-    _turns = Timer(_restBetweenTurns, () {
-      _turning = -widget.late;
+    // Start each card a little later without ticking through its wait.
+    final delay = stagger
+        ? Duration(milliseconds: (widget.late * 1000).round())
+        : Duration.zero;
+    _turns = Timer(_restBetweenTurns + delay, () {
+      _turning = 0;
       _turned = 0;
       _move();
-      _scheduleTurns();
+      _scheduleTurns(stagger: false);
     });
   }
 
+  void _inView(bool visible) {
+    _visible = visible;
+    if (!visible && _ticker.isActive) {
+      _settle();
+      _stage.repaint();
+    }
+    _scheduleTurns();
+  }
+
+  void _settle() {
+    _turned = _number.digits.length;
+    if (!_lent) _number.step(double.infinity);
+    _hover.jump(_hover.target);
+    // Keep the height changing with the page unless motion is reduced.
+    if (_stage.still) _fold.jump(_fold.target);
+    if (_fold.isResting) _ticker.stop();
+  }
+
   void _move() {
-    if (_stage.still) {
-      _stage.frame = double.infinity;
-      _fold.jump(_fold.target);
-      _number.step(double.infinity);
-      setState(() {});
+    if (_stage.still || !_visible && _fold.isResting) {
+      _settle();
+      if (_stage.still) setState(() {});
       _stage.repaint();
     } else if (!_ticker.isActive) {
       _last = null;
       _ticker.start();
     }
+  }
+
+  void _roll(RewindDigit digit) {
+    digit.rollIfReady(_stage.covers, cardSize: _layout.digit * digit.growth);
   }
 
   void _tick(Duration elapsed) {
@@ -405,13 +442,19 @@ class _RewindCardState extends ConsumerState<RewindCard>
         : math.min((elapsed - _last!).inMicroseconds / 1e6, .05);
     _last = elapsed;
     final digits = _number.digits;
+    if (_lent) _turned = digits.length;
     if (_turned < digits.length) {
       _turning += step;
       while (_turned < digits.length && _turning >= _turned * .13) {
         // A digit under the pointer turns by itself.
-        if (_pointed < 0) digits[_turned].roll();
+        if (_pointed < 0) _roll(digits[_turned]);
         _turned++;
       }
+    }
+    // The digits start one after another and some have only one cover.
+    if ((_lent || _number.isResting) && _hover.isResting && _fold.isResting) {
+      if (_turned >= digits.length) _ticker.stop();
+      return;
     }
     if (!_lent) _number.step(step);
     _hover.step(step);
@@ -441,7 +484,7 @@ class _RewindCardState extends ConsumerState<RewindCard>
               math.exp(-math.pow(away / (_layout.digit * .55), 2).toDouble());
       if (away.abs() < _layout.digit * .32) near = i;
     }
-    if (near >= 0 && near != _pointed) digits[near].roll();
+    if (near >= 0 && near != _pointed) _roll(digits[near]);
     _pointed = near;
     _hover.target = 1;
     _move();
@@ -702,6 +745,8 @@ class _RewindCardState extends ConsumerState<RewindCard>
     if (covers != null && covers != _covers && !_lent) {
       _covers = covers;
       _number = _make(covers);
+      _turned = _number.digits.length;
+      _scheduleTurns();
     }
     final mornye = context.isMornye;
     return LayoutBuilder(
@@ -733,9 +778,12 @@ class _RewindCardState extends ConsumerState<RewindCard>
                 onTap: _open,
                 color: mornye ? RewindLook.dark : _look.color,
                 shape: RoundedRectangleBorder(borderRadius: widget.corners),
-                child: CustomPaint(
-                  painter: RewindPainter(_stage, _paint),
-                  size: Size(width, _layout.height),
+                child: OnScreenListener(
+                  onChanged: _inView,
+                  child: CustomPaint(
+                    painter: RewindPainter(_stage, _paint),
+                    size: Size(width, _layout.height),
+                  ),
                 ),
               ),
             ),
@@ -783,6 +831,11 @@ class ListeningRewindBanner extends ConsumerWidget {
             ),
           )
         : const SizedBox(width: double.infinity);
+    // Growing this banner lays out the rest of the Library on every tick.
+    if (!context.isMornye &&
+        MaterialMotionScope.of(context) == MaterialMotionTier.low) {
+      return card;
+    }
     // Grows in on the default spatial spring rather than shifting the list
     // when the check completes. Reduced motion shows it at once: a size
     // animation of no length would finish inside its own layout.

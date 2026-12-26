@@ -37,6 +37,8 @@ class RewindTale {
   final String locale;
   final NumberFormat _number;
   final DateFormat _day;
+  final _fallbacks = <Color, CoverHue>{};
+  final _artistShapes = <String, SoftShape>{};
 
   String number(num value) => _number.format(value);
   String day(DateTime date) => _day.format(date);
@@ -92,13 +94,16 @@ class RewindTale {
 
   /// An artist keeps one shape through the whole story.
   SoftShape shapeOf(String artist) {
+    if (_artistShapes[artist] case final shape?) return shape;
     final rank = rewind.topArtists.indexWhere((entry) => entry.key == artist);
-    return _shapes[(rank < 0 ? artist.length : rank) % _shapes.length];
+    final index = (rank < 0 ? artist.length : rank) % _shapes.length;
+    return _artistShapes[artist] = _shapes[index];
   }
 
   /// The hue of [cover], or of [fallback] while it is not known.
   CoverHue hue(String? cover, Color fallback) =>
-      stage.covers.hueOf(cover) ?? CoverHue.of(fallback);
+      stage.covers.hueOf(cover) ??
+      (_fallbacks[fallback] ??= CoverHue.of(fallback));
 }
 
 /// One page of the story. It draws its own part of the numbers its own way.
@@ -182,9 +187,10 @@ mixin RewindHeading on RewindPage {
 
   /// A cover's hue can come after the page did, so the words follow it.
   RewindWords get words {
-    if (_colors != (page, ink)) forgetWords();
-    _colors = (page, ink);
-    return _words ??= RewindWords(stage, lines, color: ink);
+    final colors = (page, ink);
+    if (_colors != colors) forgetWords();
+    _colors = colors;
+    return _words ??= RewindWords(stage, lines, color: colors.$2);
   }
 
   double layoutWords() => wordsHeight = words.layout(stage.words.width);

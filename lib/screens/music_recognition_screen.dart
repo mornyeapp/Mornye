@@ -139,7 +139,14 @@ class _MusicRecognitionScreenState
         onOpenInShazam: (url) => _openSongPage(context, url),
       );
     }
-    final state = ref.watch(musicRecognitionProvider);
+    // Only the microphone follows the incoming level and progress.
+    ref.watch(
+      musicRecognitionProvider.select(
+        (state) =>
+            (state.phase, state.song, state.failure, state.canOpenSettings),
+      ),
+    );
+    final state = ref.read(musicRecognitionProvider);
     final history = ref.watch(recognitionHistoryProvider);
     final controller = ref.read(musicRecognitionProvider.notifier);
     final l10n = context.l10n;
@@ -151,8 +158,11 @@ class _MusicRecognitionScreenState
 
     final stage = switch (state.phase) {
       RecognitionPhase.idle => _IdleStage(onListen: _listen),
-      RecognitionPhase.listening || RecognitionPhase.processing =>
-        _ListeningStage(state: state, onCancel: controller.cancel),
+      RecognitionPhase.listening ||
+      RecognitionPhase.processing => _ListeningStage(
+        searching: state.phase == RecognitionPhase.processing,
+        onCancel: controller.cancel,
+      ),
       RecognitionPhase.result => _ResultStage(
         song: state.song!,
         onListenAgain: _listen,
@@ -695,27 +705,51 @@ class _IdleStage extends StatelessWidget {
   }
 }
 
-class _ListeningStage extends StatelessWidget {
-  const _ListeningStage({required this.state, required this.onCancel});
+/// Keeps the last reading while the listening controls fade away.
+class _ListeningMicrophone extends ConsumerStatefulWidget {
+  const _ListeningMicrophone();
 
-  final MusicRecognitionState state;
+  @override
+  ConsumerState<_ListeningMicrophone> createState() =>
+      _ListeningMicrophoneState();
+}
+
+class _ListeningMicrophoneState extends ConsumerState<_ListeningMicrophone> {
+  MusicRecognitionState? _last;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(musicRecognitionProvider);
+    if (state.isBusy) _last = state;
+    final reading = _last ?? state;
+    return RepaintBoundary(
+      child: _MicrophoneButton(
+        listening: true,
+        progress: reading.phase == RecognitionPhase.processing
+            ? null
+            : reading.progress,
+        level: reading.level,
+      ),
+    );
+  }
+}
+
+class _ListeningStage extends StatelessWidget {
+  const _ListeningStage({required this.searching, required this.onCancel});
+
+  final bool searching;
   final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final quiet = _quiet(context);
-    final searching = state.phase == RecognitionPhase.processing;
     // A phone steps from listening to searching; the Cancel button stays.
     final phone = materialPhoneLayout(context);
     return Column(
       children: [
         SizedBox(height: tokens.gapXl),
-        _MicrophoneButton(
-          listening: true,
-          progress: searching ? null : state.progress,
-          level: state.level,
-        ),
+        const _ListeningMicrophone(),
         SizedBox(height: quiet ? 20 : tokens.gapXl),
         Semantics(
           liveRegion: true,

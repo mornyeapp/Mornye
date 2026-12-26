@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -19,6 +20,7 @@ const _trailingKey = ValueKey('trailing');
 Widget _app({
   ThemeData? theme,
   bool reduceMotion = false,
+  MaterialMotionTier tier = MaterialMotionTier.flagship,
   bool mark = true,
   ScrollController? controller,
 }) {
@@ -26,6 +28,7 @@ Widget _app({
     overrides: [backdropBlurEnabledProvider.overrideWithValue(true)],
     child: MaterialApp(
       theme: theme ?? AppTheme.dark(),
+      builder: (_, child) => MaterialMotionScope(tier: tier, child: child!),
       home: Builder(
         builder: (context) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
@@ -210,6 +213,46 @@ void main() {
     expect(_progress(tester), 0);
     expect(tester.binding.transientCallbackCount, 0);
   });
+
+  for (final tier in MaterialMotionTier.values) {
+    testWidgets('$tier budgets the title change while scrolling', (
+      tester,
+    ) async {
+      _phone(tester);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final theme = AppTheme.dark();
+      await tester.pumpWidget(
+        _app(tier: tier, controller: controller, theme: theme),
+      );
+      final before = tester.layers.whereType<ImageFilterLayer>().length;
+      controller.jumpTo(70);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 32));
+      if (tier == MaterialMotionTier.low) {
+        expect(_progress(tester), 1);
+        expect(tester.binding.transientCallbackCount, 0);
+      } else {
+        expect(_progress(tester), inExclusiveRange(0, 1));
+      }
+      expect(
+        tester.layers.whereType<ImageFilterLayer>().length - before,
+        tier.atLeast(MaterialMotionTier.high) ? 1 : 0,
+      );
+      await tester.pumpWidget(
+        _app(
+          tier: tier,
+          controller: controller,
+          theme: theme,
+          reduceMotion: true,
+        ),
+      );
+      expect(_progress(tester), 1);
+      expect(tester.layers.whereType<ImageFilterLayer>().length, before);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+  }
 
   testWidgets('a turn cut short goes back from where it stands', (
     tester,

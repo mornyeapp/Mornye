@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
@@ -128,6 +129,10 @@ void main() {
     testWidgets(
       '$style desktop keeps upcoming rows continuous on fast phrases',
       (tester) async {
+        final tier = ValueNotifier(
+          mornye ? MaterialMotionTier.low : MaterialMotionTier.mid,
+        );
+        addTearDown(tier.dispose);
         debugDesktopPlatformOverride = true;
         tester.view.physicalSize = const Size(700, 900);
         tester.view.devicePixelRatio = 1;
@@ -159,6 +164,12 @@ void main() {
             ],
             child: MaterialApp(
               theme: theme,
+              builder: (context, child) => ValueListenableBuilder(
+                valueListenable: tier,
+                child: child,
+                builder: (_, value, child) =>
+                    MaterialMotionScope(tier: value, child: child!),
+              ),
               home: Scaffold(
                 body: SyncedLyricsView(
                   lyrics: lyrics,
@@ -189,18 +200,26 @@ void main() {
         await tester.pumpAndSettle();
         double top(int row) =>
             tester.getTopLeft(find.text('Fixture phrase $row')).dy;
-        await report(9);
-        await tester.pump();
+        var builds = 0;
+        final previous = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          previous?.call(element, builtOnce);
+          if (element.widget case Text(data: 'Fixture phrase 12')) builds++;
+        };
+        try {
+          await report(9);
+          await tester.pump();
+        } finally {
+          debugOnRebuildDirtyWidget = previous;
+        }
+        expect(builds, 1);
         await tester.pump(const Duration(milliseconds: 200));
-        final stagger = find.descendant(
-          of: find.ancestor(
-            of: find.text('Fixture phrase 12'),
-            matching: find.byType(LyricScrollMotion),
-          ),
-          matching: find.byType(Transform),
+        final stagger = find.ancestor(
+          of: find.text('Fixture phrase 12'),
+          matching: find.byType(LyricScrollMotion),
         );
         expect(
-          tester.widget<Transform>(stagger).transform.getTranslation().y,
+          top(12) - tester.getTopLeft(stagger).dy,
           greaterThan(1),
           reason: 'Both styles retain the upward stagger between lyric rows',
         );
@@ -230,6 +249,21 @@ void main() {
               'Becoming active must preserve the remaining row displacement',
         );
         await tester.pumpAndSettle();
+        if (!mornye) {
+          tier.value = MaterialMotionTier.low;
+          await tester.pumpAndSettle();
+          final start = top(15);
+          await report(13);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 200));
+          final next = find.ancestor(
+            of: find.text('Fixture phrase 15'),
+            matching: find.byType(LyricScrollMotion),
+          );
+          expect(top(15), lessThan(start));
+          expect(top(15), closeTo(tester.getTopLeft(next).dy, .01));
+          await tester.pumpAndSettle();
+        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       },

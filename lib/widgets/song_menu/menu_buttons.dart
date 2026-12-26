@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart'
     show ContextMenuAction;
@@ -13,6 +14,7 @@ import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
+import 'package:mornye/widgets/sheet_pages.dart' show SheetPageScope;
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
 
 const _still = AppMotionSpec(Duration.zero, Curves.linear);
@@ -35,7 +37,7 @@ String menuButtonLabel(BuildContext context, ContextMenuAction action) {
 /// The labelled buttons under a menu's header: the strong one in the
 /// cover's colours, then the others as one connected group in which the
 /// pressed one takes room from the rest.
-class MenuButtonRow extends StatelessWidget {
+class MenuButtonRow extends StatefulWidget {
   const MenuButtonRow({
     super.key,
     this.strong,
@@ -47,12 +49,101 @@ class MenuButtonRow extends StatelessWidget {
   final List<ContextMenuAction> buttons;
   final ValueChanged<ContextMenuAction> onSelected;
 
+  @override
+  State<MenuButtonRow> createState() => _MenuButtonRowState();
+}
+
+class _MenuButtonRowState extends State<MenuButtonRow> {
   static const _strongShare = 0.33;
+
+  // A motion change can replace the buttons inside ExpressiveButtonGroup.
+  // Keep the pending action on the row until the check has had its moment.
+  ContextMenuAction? _checked;
+  Timer? _wait;
+  Listenable? _pages;
+  bool _animate = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animate = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    if (!_animate && (_wait?.isActive ?? false)) {
+      _wait!.cancel();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _answer());
+    }
+  }
+
+  @override
+  void didUpdateWidget(MenuButtonRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final kind = _checked?.kind;
+    if (kind == null) return;
+    // Live choices can change before the check has finished.
+    final current = widget.strong?.kind == kind
+        ? widget.strong
+        : widget.buttons.where((action) => action.kind == kind).firstOrNull;
+    if (current?.onSelected == null) {
+      _stopWaiting();
+      _checked = null;
+    } else {
+      _checked = current;
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopWaiting();
+    super.dispose();
+  }
+
+  void _stopWaiting() {
+    _wait?.cancel();
+    _wait = null;
+    _pages?.removeListener(_turned);
+    _pages = null;
+  }
+
+  // A question can open on this same route while the check is showing.
+  // Only that question can now answer the sheet.
+  void _turned() {
+    _stopWaiting();
+    setState(() => _checked = null);
+  }
+
+  void _answer() {
+    final checked = _checked;
+    if (!mounted || checked == null) return;
+    _stopWaiting();
+    // Back may have dismissed the menu before the check was done.
+    if (ModalRoute.isCurrentOf(context) == false) {
+      setState(() => _checked = null);
+      return;
+    }
+    widget.onSelected(checked);
+  }
+
+  void _tap(ContextMenuAction action) {
+    if (_checked != null) return;
+    final scope = context.getInheritedWidgetOfExactType<SheetPageScope>();
+    if (scope != null && scope.pages.depth != scope.depth) return;
+    if (!action.kind!.queues || !_animate) {
+      widget.onSelected(action);
+      return;
+    }
+    unawaited(HapticFeedback.lightImpact());
+    setState(() => _checked = action);
+    _pages = scope?.pages?..addListener(_turned);
+    _wait = Timer(
+      MotionPace.duration(const Duration(milliseconds: 260)),
+      _answer,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final strong = this.strong;
+    final strong = widget.strong;
+    final buttons = widget.buttons;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth - 2 * tokens.gapLg;
@@ -86,7 +177,8 @@ class MenuButtonRow extends StatelessWidget {
                 action: action,
                 first: index == 0,
                 last: index == count - 1,
-                onSelected: onSelected,
+                checking: action.kind == _checked?.kind,
+                onSelected: _tap,
               ),
             );
         return Padding(
@@ -124,67 +216,47 @@ int menuLabelLines(
   List<String> labels,
   double width,
 ) {
-  for (final label in labels) {
-    final text = TextPainter(
-      text: TextSpan(text: label, style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final wide = text.width > width;
+  if (labels.isEmpty) return 1;
+  final text = TextPainter(
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  );
+  try {
+    for (final label in labels) {
+      text
+        ..text = TextSpan(text: label, style: style)
+        ..layout();
+      if (text.width > width) return 2;
+    }
+    return 1;
+  } finally {
     text.dispose();
-    if (wide) return 2;
   }
-  return 1;
 }
 
-class _MenuButton extends StatefulWidget {
+class _MenuButton extends StatelessWidget {
   const _MenuButton({
     super.key,
     required this.action,
     required this.first,
     required this.last,
+    required this.checking,
     required this.onSelected,
   });
 
   final ContextMenuAction action;
   final bool first;
   final bool last;
+  final bool checking;
   final ValueChanged<ContextMenuAction> onSelected;
 
   static const side = 6.0;
 
-  @override
-  State<_MenuButton> createState() => _MenuButtonState();
-}
-
-class _MenuButtonState extends State<_MenuButton>
-    with SingleTickerProviderStateMixin {
-  /// The check that says the songs are in the queue, before the menu goes.
-  late final _done = AnimationController(vsync: this);
-
-  @override
-  void dispose() {
-    _done.dispose();
-    super.dispose();
-  }
-
-  Future<void> _tap() async {
-    final action = widget.action;
-    if (_done.value > 0) return;
-    if (!action.kind!.queues || MediaQuery.disableAnimationsOf(context)) {
-      widget.onSelected(action);
-      return;
-    }
-    unawaited(HapticFeedback.lightImpact());
-    _done.duration = MotionPace.duration(const Duration(milliseconds: 260));
-    await _done.forward();
-    if (mounted) widget.onSelected(action);
-  }
+  void _tap() => onSelected(action);
 
   @override
   Widget build(BuildContext context) {
-    final action = widget.action;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final strong = action.kind!.strong;
@@ -202,8 +274,8 @@ class _MenuButtonState extends State<_MenuButton>
       color: strong ? scheme.primary : settingsGroupColor(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadiusDirectional.horizontal(
-          start: widget.first ? outer : inner,
-          end: widget.last ? outer : inner,
+          start: first ? outer : inner,
+          end: last ? outer : inner,
         ),
       ),
       pressedShape: RoundedRectangleBorder(
@@ -219,15 +291,12 @@ class _MenuButtonState extends State<_MenuButton>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                AnimatedBuilder(
-                  animation: _done,
-                  builder: (context, _) => MenuPopIcon(
-                    icon: _done.value > 0 ? Icons.check_rounded : action.icon,
-                    size: strong ? 28 : 24,
-                    color: filled && action.kind == MenuKind.love
-                        ? scheme.error
-                        : foreground,
-                  ),
+                MenuPopIcon(
+                  icon: checking ? Icons.check_rounded : action.icon,
+                  size: strong ? 28 : 24,
+                  color: filled && action.kind == MenuKind.love
+                      ? scheme.error
+                      : foreground,
                 ),
                 const SizedBox(height: 6),
                 MenuChangingText(
@@ -274,16 +343,21 @@ class MenuFill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final motion = AppMotion.effects(context, _still);
+    final motion = MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+        ? AppMotion.effects(context, _still)
+        : _still;
+    // Both menu forms give the fill a tight box. Its progress only changes
+    // how much is painted, not the size of the button.
     return TweenAnimationBuilder<double>(
       tween: Tween(end: progress.clamp(0.0, 1.0)),
       duration: motion.duration,
       curve: motion.curve,
-      builder: (_, value, _) => FractionallySizedBox(
+      builder: (_, value, child) => Transform.scale(
         alignment: AlignmentDirectional.centerStart,
-        widthFactor: value.clamp(0.0, 1.0),
-        child: ColoredBox(color: color.withValues(alpha: 0.16)),
+        scaleX: value.clamp(0.0, 1.0),
+        child: child,
       ),
+      child: ColoredBox(color: color.withValues(alpha: 0.16)),
     );
   }
 }
@@ -312,9 +386,21 @@ class _MenuPopIconState extends State<MenuPopIcon>
   late final _pop = AnimationController.unbounded(vsync: this, value: 1);
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_pop.isAnimating &&
+        !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      _pop.value = 1;
+    }
+  }
+
+  @override
   void didUpdateWidget(MenuPopIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.icon == widget.icon) return;
+    if (oldWidget.icon == widget.icon ||
+        !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      return;
+    }
     final motion = AppMotion.spatialFast(context, _still);
     if (motion.duration == Duration.zero) return;
     _pop.value = _from;
@@ -353,6 +439,17 @@ class MenuChangingText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final label = Text(
+      text,
+      key: ValueKey(text),
+      style: style,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      textAlign: textAlign,
+    );
+    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+      return label;
+    }
     final motion = AppMotion.effects(context, _still);
     return AnimatedSwitcher(
       duration: motion.duration,
@@ -363,26 +460,16 @@ class MenuChangingText extends StatelessWidget {
         children: [...previous, ?current],
       ),
       transitionBuilder: (child, animation) => FadeTransition(
-        opacity: CurvedAnimation(
-          parent: animation,
-          curve: const Interval(0.4, 1),
-        ),
+        opacity: animation.drive(CurveTween(curve: const Interval(0.4, 1))),
         child: SlideTransition(
           position: Tween(
             begin: const Offset(0, 0.5),
             end: Offset.zero,
-          ).animate(CurvedAnimation(parent: animation, curve: motion.curve)),
+          ).chain(CurveTween(curve: motion.curve)).animate(animation),
           child: child,
         ),
       ),
-      child: Text(
-        text,
-        key: ValueKey(text),
-        style: style,
-        maxLines: maxLines,
-        overflow: TextOverflow.ellipsis,
-        textAlign: textAlign,
-      ),
+      child: label,
     );
   }
 }

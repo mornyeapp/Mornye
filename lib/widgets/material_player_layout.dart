@@ -11,6 +11,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -346,15 +347,9 @@ class MaterialPlayerLayout extends StatelessWidget {
           ),
         );
 
-        // The cover and the lyrics crossfade on the effects spring.
-        final crossfade = AppMotion.effects(
-          context,
-          const AppMotionSpec(Duration.zero, Curves.linear),
-        );
-        Widget visual() => AnimatedSwitcher(
-          duration: crossfade.duration,
-          switchInCurve: crossfade.curve,
-          switchOutCurve: crossfade.leaving,
+        Widget visual() => _PlayerPanels(
+          mediaId: mediaItem.id,
+          lyrics: showLyrics,
           child: showLyrics
               ? KeyedSubtree(
                   key: const ValueKey('material-player-lyrics'),
@@ -384,10 +379,9 @@ class MaterialPlayerLayout extends StatelessWidget {
                       children: [
                         ...landscapeHeader,
                         Expanded(
-                          child: AnimatedSwitcher(
-                            duration: crossfade.duration,
-                            switchInCurve: crossfade.curve,
-                            switchOutCurve: crossfade.leaving,
+                          child: _PlayerPanels(
+                            mediaId: mediaItem.id,
+                            lyrics: showLyrics,
                             child: showLyrics
                                 ? KeyedSubtree(
                                     key: const ValueKey('landscape-lyrics'),
@@ -473,10 +467,9 @@ class MaterialPlayerLayout extends StatelessWidget {
         // cover over the controls: the compact player with a small cover
         // fills it, and the lyrics take all of it.
         if (materialPlayerShort(context) || height < _fullColumnMinHeight) {
-          return AnimatedSwitcher(
-            duration: crossfade.duration,
-            switchInCurve: crossfade.curve,
-            switchOutCurve: crossfade.leaving,
+          return _PlayerPanels(
+            mediaId: mediaItem.id,
+            lyrics: showLyrics,
             child: showLyrics
                 ? KeyedSubtree(
                     key: const ValueKey('material-player-lyrics'),
@@ -770,4 +763,120 @@ class MaterialPlayerLayout extends StatelessWidget {
   /// A part of the controls, which rise with a phone's surface.
   static Widget _band(Widget child) =>
       PlayerMorphPart(role: PlayerMorphRole.band, child: child);
+}
+
+/// The player has just two panels. Reversing their fade can keep the same
+/// lyric scroll position and artwork, even through several quick taps.
+class _PlayerPanels extends StatefulWidget {
+  const _PlayerPanels({
+    required this.mediaId,
+    required this.lyrics,
+    required this.child,
+  });
+
+  final String mediaId;
+  final bool lyrics;
+  final Widget child;
+
+  @override
+  State<_PlayerPanels> createState() => _PlayerPanelsState();
+}
+
+class _PlayerPanelsState extends State<_PlayerPanels>
+    with SingleTickerProviderStateMixin {
+  late final _lyrics = AnimationController(
+    vsync: this,
+    value: widget.lyrics ? 1 : 0,
+  )..addStatusListener(_settled);
+  late final _other = ReverseAnimation(_lyrics);
+  Widget? _leaving;
+  bool _lyricsOnTop = false;
+
+  bool get _moves =>
+      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+      TickerMode.valuesOf(context).enabled;
+
+  void _settled(AnimationStatus status) {
+    if (_leaving != null && !status.isAnimating) {
+      setState(() => _leaving = null);
+    }
+  }
+
+  void _finish() {
+    _leaving = null;
+    _lyrics.value = widget.lyrics ? 1 : 0;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_leaving != null && !_moves) _finish();
+  }
+
+  @override
+  void didUpdateWidget(_PlayerPanels oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mediaId != widget.mediaId) {
+      if (_leaving != null || oldWidget.lyrics != widget.lyrics) _finish();
+      return;
+    }
+    if (oldWidget.lyrics == widget.lyrics) return;
+    if (!_moves) return _finish();
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    // Keep the paint order through a reversal. Even with unchanged opacity,
+    // putting the other translucent layer in front would flash for a frame.
+    if (_leaving == null) _lyricsOnTop = widget.lyrics;
+    _leaving = oldWidget.child;
+    _lyrics.duration = fade.duration;
+    if (widget.lyrics) {
+      _lyrics.animateTo(1, curve: fade.curve);
+    } else {
+      _lyrics.animateBack(0, curve: fade.curve);
+    }
+  }
+
+  @override
+  void dispose() {
+    _lyrics.dispose();
+    super.dispose();
+  }
+
+  // Both sides are still visible. Muting the outgoing side before it has
+  // faded would replace a live cover with its poster and hide lyric dots.
+  // Only the incoming side can receive input or fly back to the player bar.
+  Widget _panel(bool lyrics, Widget child) {
+    final active = widget.lyrics == lyrics;
+    return FadeTransition(
+      key: ValueKey(lyrics),
+      opacity: lyrics ? _lyrics : _other,
+      child: HeroMode(
+        enabled: active,
+        child: ExcludeFocus(
+          excluding: !active,
+          child: ExcludeSemantics(
+            excluding: !active,
+            child: IgnorePointer(ignoring: !active, child: child),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _panel(widget.lyrics, widget.child);
+    final old = _leaving;
+    final leaving = old == null ? null : _panel(!widget.lyrics, old);
+    return Stack(
+      alignment: Alignment.center,
+      children: leaving == null
+          ? [current]
+          : _lyricsOnTop == widget.lyrics
+          ? [leaving, current]
+          : [current, leaving],
+    );
+  }
 }

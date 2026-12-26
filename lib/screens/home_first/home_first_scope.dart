@@ -24,7 +24,9 @@ enum HomeFirstStage {
 /// back while the places show, and says where its covers are.
 class HomeFirstController extends ChangeNotifier {
   /// With [hadMusic] the page had shelves last time, and shows at once.
-  HomeFirstController({bool hadMusic = false}) : _asked = hadMusic;
+  HomeFirstController({bool hadMusic = false}) : _asked = hadMusic {
+    frame.addListener(_onFrame);
+  }
 
   HomeFirstStage _stage = HomeFirstStage.off;
   HomeFirstStage get stage => _stage;
@@ -91,6 +93,15 @@ class HomeFirstController extends ChangeNotifier {
   /// Ticks while something moves.
   final frame = ValueNotifier(0);
 
+  // Until the places leave, only the painter can change. Keep the hidden
+  // shelves listening for a stage change, not for every offer or ripple.
+  final _flight = ValueNotifier(0);
+  late final _shelves = Listenable.merge([this, _flight]);
+
+  void _onFrame() {
+    if (_stage == HomeFirstStage.settling) _flight.value++;
+  }
+
   /// The places while they show or leave.
   HomePlaces? places;
 
@@ -131,6 +142,7 @@ class HomeFirstController extends ChangeNotifier {
   @override
   void dispose() {
     frame.dispose();
+    _flight.dispose();
     super.dispose();
   }
 }
@@ -176,18 +188,21 @@ class HomeFirstEntrance extends StatelessWidget {
     final controller = HomeFirstScope.maybeOf(context);
     if (controller == null) return child;
     return ListenableBuilder(
-      listenable: Listenable.merge([controller, controller.frame]),
+      listenable: controller._shelves,
       child: child,
       builder: (context, child) {
         final along = controller.along(delay);
         final away = 1 - along;
         return ExcludeSemantics(
           excluding: controller.holds,
-          child: Opacity(
-            opacity: (along / opaqueFrom).clamp(0.0, 1.0),
-            child: Transform.translate(
-              offset: sideways ? Offset(away * 130, 0) : Offset(0, away * 22),
-              child: child,
+          child: TickerMode(
+            enabled: !controller.holds,
+            child: Opacity(
+              opacity: (along / opaqueFrom).clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: sideways ? Offset(away * 130, 0) : Offset(0, away * 22),
+                child: child,
+              ),
             ),
           ),
         );
@@ -218,7 +233,7 @@ class HomeFirstTile extends StatelessWidget {
     final slot = this.slot;
     if (controller == null || slot == null) return child;
     return ListenableBuilder(
-      listenable: Listenable.merge([controller, controller.frame]),
+      listenable: controller._shelves,
       child: child,
       builder: (context, child) {
         final along = segment(controller.flown(slot), .8, .99);
@@ -360,7 +375,7 @@ class _HomeFirstCoverState extends State<HomeFirstCover>
     final slot = widget.slot;
     if (controller == null || slot == null) return widget.child;
     return ListenableBuilder(
-      listenable: Listenable.merge([controller, controller.frame]),
+      listenable: controller._shelves,
       child: widget.child,
       builder: (context, child) =>
           Opacity(opacity: controller.landed(slot) ? 1 : 0, child: child),

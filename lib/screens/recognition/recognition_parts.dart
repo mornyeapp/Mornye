@@ -86,8 +86,9 @@ class _RecognitionSeatState extends State<RecognitionSeat> {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     return (
-      middle: widget.stage.toScreen(
-        box.localToGlobal(box.size.center(Offset.zero)),
+      middle: box.localToGlobal(
+        box.size.center(Offset.zero),
+        ancestor: widget.stage.box?.call(),
       ),
       radius: math.min(widget.most, box.size.shortestSide / 2 * widget.fill),
     );

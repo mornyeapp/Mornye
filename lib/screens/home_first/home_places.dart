@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/semantics.dart' show SemanticsProperties;
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/stage_glyphs.dart';
+import 'package:mornye/widgets/cover_poster.dart';
 
 /// What fills a place: a song's cover, or a mark for something without one.
 class HomePlaceArt {
@@ -26,14 +28,8 @@ class HomePlaceArt {
   final IconData icon;
 
   final ImageProvider? _provider;
-  ImageStream? _stream;
-  late final _listener = ImageStreamListener((info, _) {
-    _info?.dispose();
-    _info = info;
-    _settle();
-  }, onError: (_, _) => _settle());
+  CoverPoster? _poster;
   ImageInfo? _info;
-  VoidCallback? _onReady;
 
   /// Whether the cover can be drawn, or is known not to load.
   bool ready = false;
@@ -41,19 +37,28 @@ class HomePlaceArt {
   ui.Image? get picture => _info?.image;
 
   void load(ImageConfiguration configuration, VoidCallback onReady) {
-    if (_stream != null || _provider == null) return;
-    _onReady = onReady;
-    _stream = _provider.resolve(configuration)..addListener(_listener);
-  }
+    if (_poster != null || _provider == null) return;
+    void settle() {
+      ready = true;
+      onReady();
+    }
 
-  void _settle() {
-    ready = true;
-    _onReady?.call();
+    final poster = _poster = CoverPoster(
+      _provider,
+      configuration: configuration,
+      onImage: (info, _) {
+        _info?.dispose();
+        _info = info;
+        settle();
+      },
+      onError: settle,
+    );
+    poster.listen();
   }
 
   void dispose() {
-    _onReady = null;
-    _stream?.removeListener(_listener);
+    _poster?.dispose();
+    _poster = null;
     _info?.dispose();
     _info = null;
   }
@@ -135,12 +140,13 @@ class HomePlaces {
     for (final (index, shape) in _shapes.indexed) HomePlace._(index, shape),
   ];
 
-  /// Reduced motion: every change is there at once.
+  /// Changes land in place when motion is reduced or the budget is low.
   bool still = false;
 
   double clock = 0;
   double? _settledAt;
   final _events = <(double, VoidCallback)>[];
+  double _nextEvent = double.infinity;
 
   Rect _grid = Rect.zero;
   double _pitch = 0;
@@ -213,7 +219,9 @@ class HomePlaces {
   /// Runs [event] in [delay] seconds. Reduced motion skips the wait, except
   /// a [timed] one, which leaves time to read.
   void after(double delay, VoidCallback event, {bool timed = false}) {
-    _events.add((clock + (still && !timed ? 0 : delay), event));
+    final at = clock + (still && !timed ? 0 : delay);
+    _events.add((at, event));
+    _nextEvent = math.min(_nextEvent, at);
   }
 
   void appear(double wait) {
@@ -324,13 +332,22 @@ class HomePlaces {
   void step(double seconds) {
     final spring = still ? double.infinity : seconds;
     clock += seconds;
-    final due = [
-      for (final event in _events)
-        if (event.$1 <= clock) event,
-    ];
-    _events.removeWhere(due.contains);
-    for (final (_, event) in due) {
-      event();
+    if (clock >= _nextEvent) {
+      // A callback can schedule the next one, so take this frame's events
+      // out before running any of them.
+      _nextEvent = double.infinity;
+      final due = <VoidCallback>[];
+      _events.removeWhere((event) {
+        if (event.$1 <= clock) {
+          due.add(event.$2);
+          return true;
+        }
+        _nextEvent = math.min(_nextEvent, event.$1);
+        return false;
+      });
+      for (final event in due) {
+        event();
+      }
     }
     for (final place in places) {
       place.morph.step(spring);
@@ -353,9 +370,8 @@ class HomePlaces {
       );
 
   /// Seconds until something is due, null when nothing is.
-  double? get untilNext => _events.isEmpty
-      ? null
-      : math.max(0, _events.map((event) => event.$1).reduce(math.min) - clock);
+  double? get untilNext =>
+      _events.isEmpty ? null : math.max(0, _nextEvent - clock);
 
   final _glyphs = StageGlyphs();
 
@@ -417,6 +433,19 @@ class HomePlacesPainter extends CustomPainter {
   final String? Function(HomePlace place) describe;
   final ValueChanged<HomePlace> onTap;
 
+  // The endpoints keep their outlines throughout a flight. A resize can
+  // change a shelf's size or corners, so retain just its latest outline.
+  final _ends = <int, (BorderRadius, double, List<double>)>{};
+  static final _mini = _corners(BorderRadius.circular(11), 23);
+
+  List<double> _end(int index, BorderRadius radius, double half) {
+    final old = _ends[index];
+    if (old != null && old.$1 == radius && old.$2 == half) return old.$3;
+    final values = _corners(radius, half);
+    _ends[index] = (radius, half, values);
+    return values;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     places.layOut(area());
@@ -461,7 +490,7 @@ class HomePlacesPainter extends CustomPainter {
         : SoftRadii(
             _mixed(
               place.morph.radii,
-              _corners(slot!.radius, target!.shortestSide / 2),
+              _end(place.index, slot!.radius, target!.shortestSide / 2),
               toward,
             ),
           );
@@ -488,6 +517,7 @@ class HomePlacesPainter extends CustomPainter {
       _paintCover(canvas, picture, outline, middle, radius, turn, full, toward);
     }
     // The shelf may show another song by now: it takes over on the way.
+    if (flown <= .2) return;
     final next = slot?.art;
     if (next != null && next.id != art?.id && next.picture != null) {
       final over = smooth(segment(flown, .2, .75));
@@ -560,11 +590,7 @@ class HomePlacesPainter extends CustomPainter {
     );
     final radius = mix(23, places._radius, eased) * (1 + .22 * arc);
     final outline = SoftRadii(
-      _mixed(
-        _corners(BorderRadius.circular(11), 23),
-        place.morph.radii,
-        smooth(segment(along, .3, 1)),
-      ),
+      _mixed(_mini, place.morph.radii, smooth(segment(along, .3, 1))),
     );
     final turn = mix(-.7, 0, eased) + place.turn.value * eased;
     if (art.picture case final picture?) {
@@ -593,9 +619,15 @@ class HomePlacesPainter extends CustomPainter {
     radius * .86 * mix(.5, 1, shown),
   );
 
-  static List<double> _mixed(List<double> a, List<double> b, double t) => [
-    for (var i = 0; i < a.length; i++) mix(a[i], b[i], t),
-  ];
+  static List<double> _mixed(List<double> a, List<double> b, double t) {
+    if (t == 0) return a;
+    if (t == 1) return b;
+    final radii = Float64List(a.length);
+    for (var i = 0; i < radii.length; i++) {
+      radii[i] = mix(a[i], b[i], t);
+    }
+    return radii;
+  }
 
   /// A square with rounded corners as distances from its middle, one unit to
   /// each side.
