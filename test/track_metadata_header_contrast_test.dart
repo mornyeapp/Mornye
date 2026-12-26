@@ -12,6 +12,7 @@ import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/collection_hero/hero_flight.dart';
 import 'package:mornye/widgets/collection_hero/hero_sliver.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -267,6 +268,10 @@ void main() {
         for (final element in find.byType(ClipRRect).evaluate())
           if ((element.widget as ClipRRect).clipper case final clipper?)
             clipper.getClip(element.size!).tlRadiusX,
+        for (final flight in tester.widgetList<HeroCoverFlight>(
+          find.byType(HeroCoverFlight),
+        ))
+          flight.corners.value!.bottomLeft.x,
       };
       // Corners that changed between two moments of a flight: the cover's.
       Future<Set<double>> movingCorners() async {

@@ -131,6 +131,9 @@ class _CollectionHeroState extends State<CollectionHero>
   Animation<double>? _entrance;
   bool _prepared = false;
 
+  /// Whether the page's way in has let the button go.
+  bool _opened = false;
+
   bool get _hasMain => widget.actions != null;
 
   @override
@@ -138,12 +141,22 @@ class _CollectionHeroState extends State<CollectionHero>
     super.didChangeDependencies();
     if (_prepared) return;
     _prepared = true;
-    final entrance = ModalRoute.of(context)?.animation;
-    if (!_hasMain) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.offstage) return _watchEntrance(route);
+    // A page with a cover that may fly is laid out offstage first, where its
+    // way in reads as over.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _watchEntrance(route);
+    });
+  }
+
+  void _watchEntrance(ModalRoute<Object?>? route) {
+    final entrance = route?.animation;
     if (entrance == null ||
         entrance.isCompleted ||
         MediaQuery.disableAnimationsOf(context)) {
-      _presence.value = 1;
+      _opened = true;
+      _presence.value = _hasMain ? 1 : 0;
       return;
     }
     _entrance = entrance..addListener(_entering);
@@ -157,7 +170,8 @@ class _CollectionHeroState extends State<CollectionHero>
     }
     entrance.removeListener(_entering);
     _entrance = null;
-    _moveMain();
+    _opened = true;
+    if (_hasMain) _moveMain();
   }
 
   void _moveMain() {
@@ -180,7 +194,7 @@ class _CollectionHeroState extends State<CollectionHero>
   @override
   void didUpdateWidget(CollectionHero oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((oldWidget.actions != null) != _hasMain && _entrance == null) {
+    if ((oldWidget.actions != null) != _hasMain && _opened) {
       _moveMain();
     }
   }

@@ -68,6 +68,13 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
   );
 }
 
+/// Flies covers between the pages of one navigator. Material's own path grows
+/// a picture's width before its height, which stretches a square cover.
+HeroController coverHeroController() => HeroController(
+  createRectTween: (begin, end) =>
+      MaterialRectCenterArcTween(begin: begin, end: end),
+);
+
 /// On low-end Android phones, drawing a scaled card, player or tab directly avoids
 /// the extra full-screen render target needed to filter it as a picture.
 class PageScalePolicy extends InheritedWidget {

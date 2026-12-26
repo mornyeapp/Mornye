@@ -14,6 +14,7 @@ import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_hero/hero_flight.dart';
 import 'package:mornye/widgets/metadata_barcode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -339,27 +340,31 @@ void main() {
       expect(tester.getSize(find.byKey(rowCover)).width, greaterThan(56));
 
       final corners = find
-          .ancestor(of: find.byKey(rowCover), matching: find.byType(ClipRRect))
+          .ancestor(
+            of: find.byKey(rowCover),
+            matching: find.byType(mornye ? ClipRRect : HeroCoverFlight),
+          )
           .first;
-      final clip = tester.widget<ClipRRect>(corners);
+      final clip = tester.widget(corners);
+      double radius() => switch (clip) {
+        HeroCoverFlight(:final corners) => corners.value!.topLeft.x,
+        ClipRRect(:final clipper) =>
+          clipper!.getClip(tester.getSize(corners)).tlRadiusX,
+        _ => fail('No corners in flight'),
+      };
       final width = tester.getSize(corners).width;
-      final initialRadius = clip.clipper!
-          .getClip(tester.getSize(corners))
-          .tlRadiusX;
+      final initialRadius = radius();
       final artwork = tester.renderObject(find.byKey(rowCover));
       final painted = await paintedObjects(() async {
         for (var i = 0; i < 5; i++) {
           await tester.pump(const Duration(milliseconds: 16));
-          expect(tester.widget<ClipRRect>(corners), same(clip));
+          expect(tester.widget(corners), same(clip));
         }
       });
       expect(painted, isNotEmpty);
       expect(painted, isNot(contains(artwork)));
       expect(tester.getSize(corners).width, greaterThan(width));
-      expect(
-        clip.clipper!.getClip(tester.getSize(corners)).tlRadiusX,
-        isNot(initialRadius),
-      );
+      expect(radius(), isNot(initialRadius));
 
       await tester.pumpAndSettle();
       expect(find.byKey(rowCover), findsNothing);

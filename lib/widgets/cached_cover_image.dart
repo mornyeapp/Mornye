@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/services/song_file_ahead.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -844,7 +845,8 @@ Future<void> precacheMetadataCover(
   } catch (_) {}
 }
 
-/// Give the file, the backdrop and its colours a single short head start.
+/// Give the file, the backdrop, its colours and the file's tags a single short
+/// head start.
 /// On a slow read the page uses the row's cover and joins the extraction
 /// already in progress. Never start another warmup after the deadline.
 Future<void> prepareTrackDetailsCover(
@@ -855,6 +857,7 @@ Future<void> prepareTrackDetailsCover(
 }) async {
   var expired = false;
   Future<void> warm() async {
+    final said = SongFileAhead.read(filePath);
     String? embedded;
     if (!filePath.startsWith('network://')) {
       try {
@@ -881,6 +884,7 @@ Future<void> prepareTrackDetailsCover(
     } else {
       await precacheMetadataCover(context, embedded ?? fallback);
     }
+    await said;
   }
 
   await warm().timeout(

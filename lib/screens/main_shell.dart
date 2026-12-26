@@ -2203,8 +2203,7 @@ class _TabNavigatorState extends State<_TabNavigator> {
   );
   // Nested navigators get no HeroController from MaterialApp; without one,
   // Hero widgets on routes pushed inside a tab never fly.
-  final HeroController _heroController =
-      MaterialApp.createMaterialHeroController();
+  final HeroController _heroController = coverHeroController();
   final _nowPlayingCloser = DesktopNowPlayingCloser();
 
   /// The navigator as last built. A [Navigator] that is built again builds

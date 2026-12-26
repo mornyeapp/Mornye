@@ -89,13 +89,20 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     final picture = push && !hasArtwork
         ? SizedBox.square(dimension: coverSize, child: rowPicture)
         : (header.widget as Hero).child;
-    final cover = ClipRRect(
-      clipper: _TrackFlightClipper(corners),
-      child: FittedBox(
-        fit: BoxFit.fill,
-        child: RepaintBoundary(child: picture),
-      ),
+    final shown = FittedBox(
+      fit: BoxFit.fill,
+      child: RepaintBoundary(child: picture),
     );
+    final wide = header.findAncestorRenderObjectOfType<RenderHeroSliver>();
+    final cover = wide == null
+        ? ClipRRect(clipper: _TrackFlightClipper(corners), child: shown)
+        : HeroCoverFlight(
+            header: wide,
+            along: animation,
+            corners: corners,
+            leaving: !push,
+            child: shown,
+          );
     if (marked == null) return cover;
     // The mark fades over the flight's row end, out on the way to the header
     // and in on the way back, instead of being cut with the row's cover.

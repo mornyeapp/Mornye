@@ -146,6 +146,9 @@ class SongSoundCheck extends ChangeNotifier {
   bool _working = false;
   bool _watched = false;
 
+  /// Whether an earlier check of the song still has to be looked for.
+  bool _unread = false;
+
   AudioAnalysisData? get data => _data;
 
   /// The drawing of the sound, which may come before the numbers.
@@ -176,20 +179,30 @@ class SongSoundCheck extends ChangeNotifier {
       _extensions.contains(path.toLowerCase().split('.').last);
 
   /// Turns to the file at [path], or to none while it is gone. [authentic]
-  /// says whether the Hi-Res checker reads its format.
-  void open(String? path, {String? codecHint, bool authentic = false}) {
+  /// says whether the Hi-Res checker reads its format. While the page is on
+  /// its way in it is not yet [ready] for the result of an earlier check.
+  void open(
+    String? path, {
+    String? codecHint,
+    bool authentic = false,
+    bool ready = true,
+  }) {
     final wanted = path != null && reads(path) ? path : null;
-    if (wanted == _path && authentic == _authentic) return;
-    _request++;
-    _runner.cancel();
-    _path = wanted;
-    _authentic = authentic;
-    _clear();
-    _unsupportedCodec = wanted == null
-        ? null
-        : unsupportedAudioAnalysisCodecLabel(codecHint);
-    notifyListeners();
-    if (canCheck) unawaited(_readBack(wanted!, _request));
+    if (wanted != _path || authentic != _authentic) {
+      _request++;
+      _runner.cancel();
+      _path = wanted;
+      _authentic = authentic;
+      _clear();
+      _unsupportedCodec = wanted == null
+          ? null
+          : unsupportedAudioAnalysisCodecLabel(codecHint);
+      _unread = canCheck;
+      notifyListeners();
+    }
+    if (!_unread || !ready) return;
+    _unread = false;
+    if (!_working && _data == null) unawaited(_readBack(wanted!, _request));
   }
 
   void _clear() {

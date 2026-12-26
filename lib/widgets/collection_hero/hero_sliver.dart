@@ -112,6 +112,9 @@ class HeroMetrics {
   static const barFade = 18.0;
   static const dockedTitleSize = 18.0;
 
+  /// The radius of the bar's round buttons.
+  static const barButton = 20.0;
+
   double get barBottom => statusBar + barHeight;
   double get barCenter => statusBar + barHeight / 2;
   bool get over => form == CollectionForm.over;
@@ -352,6 +355,28 @@ class RenderHeroSliver extends RenderSliver
 
   @visibleForTesting
   Path? get picturePath => _picturePath;
+
+  /// The circle cut out of the picture around the main button now.
+  ({Offset center, double radius})? get bite => _bite;
+  ({Offset center, double radius})? _bite;
+
+  /// The middles of the bar's buttons that lie on a picture across the
+  /// screen.
+  List<Offset> get barButtons {
+    final m = _metrics;
+    if (!m.spans || _bar > 0) return const [];
+    const target = kMinInteractiveDimension;
+    final inset = m.edgeInset + target / 2;
+    final end = _width - m.barEnd;
+    final trailing = _part(HeroSlot.trailing)?.size.width ?? 0;
+    return [
+      if (_part(HeroSlot.leading) != null)
+        Offset(_mirror(m.barStart + inset, 0), m.barCenter),
+      for (var x = end - inset; x > end - trailing; x -= target)
+        Offset(_mirror(x, 0), m.barCenter),
+    ];
+  }
+
   Rect _pictureRect = Rect.zero;
 
   RenderBox? _part(HeroSlot slot) => childForSlot(slot);
@@ -811,6 +836,7 @@ class RenderHeroSliver extends RenderSliver
     }
 
     final picture = _part(HeroSlot.picture);
+    _bite = null;
     if (picture == null) {
       _picturePath = null;
       return;
@@ -847,6 +873,7 @@ class RenderHeroSliver extends RenderSliver
       biteCenter: Offset(_mirror(center.dx, 0), center.dy),
       biteRadius: bite,
     );
+    _bite = (center: outline.biteCenter, radius: bite);
     // In the bar, or beside the songs, a scroll asks for the same one again.
     if (_picturePath != null && outline == _outline) return;
     _outline = outline;
@@ -903,27 +930,37 @@ class RenderHeroSliver extends RenderSliver
     if (!_titleTravels) _paintPart(context, offset, HeroSlot.title);
     if (_bar > 0) _paintBar(context.canvas, offset);
     _paintPicture(context, offset);
-    if (_metrics.spans && _bar < 1) {
-      // The clock and the icons beside it stay readable on any cover.
-      final shade = offset & Size(_width, _metrics.statusBar + 28);
-      context.canvas.drawRect(
-        shade,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              _surface.withValues(alpha: 0.56 * (1 - _bar)),
-              _surface.withValues(alpha: 0),
-            ],
-          ).createShader(shade),
-      );
-    }
+    paintShade(context.canvas, offset, _width);
     if (_titleTravels) _paintPart(context, offset, HeroSlot.title);
     _paintPart(context, offset, HeroSlot.barTitle);
     _paintPart(context, offset, HeroSlot.leading);
     _paintPart(context, offset, HeroSlot.trailing);
     _paintPart(context, offset, HeroSlot.main);
+  }
+
+  /// Shades the top of a cover across the screen, [width] wide, so the clock
+  /// and the icons beside it stay readable on any cover. One on its way in or
+  /// out has a part of it, [strength].
+  void paintShade(
+    Canvas canvas,
+    Offset offset,
+    double width, [
+    double strength = 1,
+  ]) {
+    if (!_metrics.spans || _bar >= 1) return;
+    final shade = offset & Size(width, _metrics.statusBar + 28);
+    canvas.drawRect(
+      shade,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            _surface.withValues(alpha: 0.56 * (1 - _bar) * strength),
+            _surface.withValues(alpha: 0),
+          ],
+        ).createShader(shade),
+    );
   }
 
   /// The part of the bar the songs pass under, on the page's own colour.

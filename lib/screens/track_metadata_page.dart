@@ -52,6 +52,10 @@ class _SongPageState extends ConsumerState<_SongPage>
   /// Whether an online search for the words runs, for which song.
   String? _lookingFor;
 
+  /// The title that shows, and whether it came without its explicit badge.
+  String? _titled;
+  bool _badgeGrows = false;
+
   /// The song whose details are being looked up, and the one they came for.
   String? _finding;
   String? _found;
@@ -67,7 +71,13 @@ class _SongPageState extends ConsumerState<_SongPage>
     super.initState();
     _read();
     // The neighbours' covers wait for the page's way in.
-    unawaited(_song._entered.future.then((_) => _refresh()));
+    unawaited(
+      _song._entered.future.then((_) {
+        if (!mounted) return;
+        _read();
+        _refresh();
+      }),
+    );
   }
 
   @override
@@ -98,11 +108,17 @@ class _SongPageState extends ConsumerState<_SongPage>
           ? null
           : SongLyrics.parse(song._rawLyrics, song._lyrics);
     }
+    if (song.trackName != _titled) {
+      _titled = song.trackName;
+      _badgeGrows = !song.isExplicit;
+    }
     final path = song.rawFilePath;
+    // Taken to be there until it was looked for, as its buttons are.
     _check.open(
-      song._fileExists ? path : null,
+      song._fileExists || song._fileAccess == null ? path : null,
       codecHint: song._storedAudioFormat,
       authentic: HiResCheckCard.isCandidate(path, song._storedAudioFormat),
+      ready: song._fileExists && song._entered.isCompleted,
     );
   }
 
@@ -255,7 +271,7 @@ class _SongPageState extends ConsumerState<_SongPage>
       titleBuilder: (context, style, lines) => PulledWords(
         pull: _pull,
         child: StepSwap(
-          value: (song.trackName, song.isExplicit),
+          value: song.trackName,
           step: SongTurn.of(context),
           child: Text.rich(
             TextSpan(
@@ -264,8 +280,8 @@ class _SongPageState extends ConsumerState<_SongPage>
                 if (song.isExplicit)
                   WidgetSpan(
                     alignment: PlaceholderAlignment.middle,
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 10),
+                    child: _TitleBadge(
+                      grows: _badgeGrows,
                       child: ExplicitBadge(colorScheme: scheme),
                     ),
                   ),
@@ -1257,6 +1273,37 @@ class _SongPageState extends ConsumerState<_SongPage>
     }
     await song._checkFile(refreshCover: true);
   }
+}
+
+/// The badge after the title. One that comes later, with the file's tags,
+/// [grows] beside the words, which stay as they are.
+class _TitleBadge extends StatelessWidget {
+  const _TitleBadge({required this.grows, required this.child});
+
+  final bool grows;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: grows ? 0 : 1, end: 1),
+    duration: MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+        ? MotionPace.duration(const Duration(milliseconds: 360))
+        : Duration.zero,
+    curve: Curves.easeOutCubic,
+    child: Padding(
+      padding: const EdgeInsetsDirectional.only(start: 10),
+      child: child,
+    ),
+    builder: (context, shown, child) => Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: shown,
+      heightFactor: 1,
+      child: Opacity(
+        opacity: shown,
+        child: Transform.scale(scale: 0.4 + 0.6 * shown, child: child),
+      ),
+    ),
+  );
 }
 
 /// A name in the header that opens its page.

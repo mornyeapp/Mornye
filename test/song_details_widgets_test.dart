@@ -224,6 +224,27 @@ void main() {
       next.dispose();
     });
 
+    test('is offered at once and read back when the page stands', () async {
+      final song = File('${support.path}/song.flac')
+        ..writeAsBytesSync(List.filled(10, 1));
+      check.open(song.path);
+      final running = check.check();
+      await until(() => runner.asked.isNotEmpty);
+      runner.asked[song.path]!.complete();
+      await running;
+
+      final next = SongSoundCheck(runner: _Runner())
+        ..open(song.path, ready: false);
+      addTearDown(next.dispose);
+      expect(next.canCheck, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(next.isDone, isFalse);
+
+      next.open(song.path);
+      await until(() => next.isDone);
+      expect(next.data, isNotNull);
+    });
+
     test('does not land on the song turned to meanwhile', () async {
       check.open('/music/first.flac');
       final running = check.check();
