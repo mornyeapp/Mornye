@@ -484,11 +484,14 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   /// How far a page moves sideways as it comes and goes.
   static const _travel = 40.0;
 
-  late final _turn = AnimationController(vsync: this, value: 1)
+  // One rule for all three: the first build of the next page must not
+  // swallow a part of the turn, the height or the cover's way.
+  late final _ticks = SteadyStartTicks(this);
+  late final _turn = AnimationController(vsync: _ticks, value: 1)
     ..addStatusListener(_turned);
-  late final _height = AnimationController(vsync: this, value: 1)
+  late final _height = AnimationController(vsync: _ticks, value: 1)
     ..addStatusListener(_turned);
-  late final _inner = AnimationController.unbounded(vsync: this, value: 0);
+  late final _inner = AnimationController.unbounded(vsync: _ticks, value: 0);
   bool _wasInner = false;
   bool _animate = true;
 

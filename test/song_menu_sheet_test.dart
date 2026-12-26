@@ -355,6 +355,34 @@ void main() {
     });
   }
 
+  testWidgets('a late first frame does not skip the turn of a page', (
+    tester,
+  ) async {
+    await open(tester, withCover: true);
+    final cover = find.descendant(
+      of: find.byType(CoverFlight),
+      matching: find.byType(RawImage),
+    );
+    Future<double> firstWidth(Duration elapsed) async {
+      await tester.tap(find.byKey(const ValueKey('song-menu-tools')));
+      await tester.pump();
+      await tester.pump(elapsed);
+      final width = tester.getRect(cover).width;
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      return width;
+    }
+
+    // One frame on the test display at 60 Hz.
+    final normal = await firstWidth(const Duration(microseconds: 16667));
+    expect(normal, inExclusiveRange(48, 84));
+    expect(
+      await firstWidth(const Duration(milliseconds: 120)),
+      closeTo(normal, .01),
+    );
+  });
+
   for (final tier in [MaterialMotionTier.mid, MaterialMotionTier.high]) {
     testWidgets('queuing uses the right cover motion on ${tier.name}', (
       tester,
