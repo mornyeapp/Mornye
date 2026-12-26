@@ -10,6 +10,13 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           _lyricsError == null &&
           (_fileExists || _fileAccess == null));
 
+  /// Only the room of the wheel until the file has been found, which mostly
+  /// takes less than a blink.
+  Widget _lyricsWheel({double size = 32, double strokeWidth = 3}) =>
+      _fileAccess == null && !_lyricsLoading
+      ? SizedBox.square(dimension: size)
+      : AppLoadingIndicator(size: size, strokeWidth: strokeWidth);
+
   bool _movesLyrics(BuildContext context) =>
       !MediaQuery.disableAnimationsOf(context) &&
       (!materialRefreshedLayout(context) ||
@@ -132,10 +139,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_awaitsLyrics)
-          const Center(
+          Center(
             child: Padding(
-              padding: EdgeInsets.all(20),
-              child: AppLoadingIndicator(),
+              padding: const EdgeInsets.all(20),
+              child: _lyricsWheel(),
             ),
           )
         // Status rows sit flat on the lyrics card instead of a second box.
@@ -279,7 +286,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       if (_awaitsLyrics)
         Padding(
           padding: rowPadding,
-          child: const Center(child: AppLoadingIndicator()),
+          child: Center(child: _lyricsWheel()),
         )
       else if (_lyricsError != null)
         SettingsItem(
@@ -419,11 +426,11 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
                     ),
                   ),
                 if (_awaitsLyrics)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: AppLoadingIndicator(size: 16, strokeWidth: 2),
+                      child: _lyricsWheel(size: 16, strokeWidth: 2),
                     ),
                   )
                 else if (_lyricsError != null) ...[
