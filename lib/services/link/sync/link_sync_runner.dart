@@ -321,9 +321,10 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
         _checkActive(client);
       }
       if (history) {
+        // A failed attempt counts too, or every edit would repeat it.
+        _lastHistory = now;
         await _syncHistory(client, prefs);
         _checkActive(client);
-        _lastHistory = now;
       }
       if (pushed > 0) {
         client.send({'type': LinkMessageTypes.collectionsChanged});

@@ -503,6 +503,47 @@ void main() {
     },
   );
 
+  test('a failing history sync is not repeated by every edit', () async {
+    final desk = await _side('desk', desktop: true);
+    final phone = await _side(
+      'phone',
+      settings: const LinkSyncSettings(
+        localDebounce: Duration(milliseconds: 20),
+        historyInterval: Duration(hours: 1),
+      ),
+    );
+    await phone.container.read(linkHistorySyncStoreProvider).record([
+      _listen('Song', 60000),
+    ]);
+    final client = phone.connect(desk);
+    var attempts = 0;
+    client.beforeReply = (op) async {
+      if (op != LinkOps.history) return;
+      attempts++;
+      throw const LinkException('timeout', 'dropped');
+    };
+    await phone.sync();
+    expect(phone.status.error, isNotNull);
+    final before = attempts;
+
+    for (final id in ['first', 'second']) {
+      await phone.collections.toggleLoved(linkTestTrack(id));
+      await _eventually(
+        () async =>
+            (await _keys(desk.db, 'loved_tracks')).contains('example:$id') &&
+            !phone.status.syncing,
+      );
+    }
+    expect(attempts, before);
+
+    // A new connection or Sync now does not wait, and nothing was skipped.
+    client.beforeReply = null;
+    await phone.sync();
+    expect(phone.status.error, isNull);
+    final heard = (await desk.listening.query('listening')).single;
+    expect((heard['milliseconds'], heard['plays']), (60000, 1));
+  });
+
   test('a replaced desktop database is pulled again from the start', () async {
     final desk = await _side('desk', desktop: true);
     final phone = await _side('phone');
