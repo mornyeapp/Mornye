@@ -445,13 +445,18 @@ void main() {
 
   group('the cover', () {
     /// A row with a cover; the page opens the sheet for it.
-    Future<RenderImage> row(WidgetTester tester, {bool menu = false}) async {
+    Future<RenderImage> row(
+      WidgetTester tester, {
+      bool menu = false,
+      bool still = false,
+    }) async {
       final image = (await tester.runAsync(
         () => createTestImage(width: 56, height: 56, cache: false),
       ))!;
       addTearDown(image.dispose);
       await page(
         tester,
+        still: still,
         row: (page, open) => Align(
           alignment: Alignment.topCenter,
           child: Builder(
@@ -496,6 +501,14 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(picture.opacity, isNull);
+    });
+
+    testWidgets('stays in its row without a flight', (tester) async {
+      final picture = await row(tester, still: true);
+      await tester.tap(find.text('A song'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DownloadFromSheet), findsOneWidget);
+      expect(picture.opacity?.value ?? 1, 1);
     });
 
     testWidgets('goes on from a menu and still comes home', (tester) async {

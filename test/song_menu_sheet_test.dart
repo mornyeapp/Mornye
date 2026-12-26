@@ -159,7 +159,14 @@ void main() {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (cover != null) RawImage(key: row, image: cover),
+                    if (cover != null)
+                      Consumer(
+                        key: row,
+                        builder: (_, ref, _) => RawImage(
+                          image: cover,
+                          debugImageLabel: '${ref.watch(_loved)}',
+                        ),
+                      ),
                     const Text('More'),
                   ],
                 ),
@@ -354,6 +361,25 @@ void main() {
       expect(row.opacity?.value ?? 1, 1);
     });
   }
+
+  testWidgets('a row built again keeps its lent cover away', (tester) async {
+    await open(tester, withCover: true);
+    final row = tester.renderObject<RenderImage>(
+      find.descendant(
+        of: find.widgetWithText(Row, 'More'),
+        matching: find.byType(RawImage),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('song-menu-love')));
+    await tester.pump();
+    expect(row.debugImageLabel, 'true');
+    expect(row.opacity?.value, 0);
+    await tester.pumpAndSettle();
+    expect(row.opacity?.value, 0);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(row.opacity, isNull);
+  });
 
   testWidgets('a late first frame does not skip the turn of a page', (
     tester,

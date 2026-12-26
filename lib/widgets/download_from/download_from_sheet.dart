@@ -181,13 +181,14 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
         // The repositories are read once their page opens, or here.
         unawaited(ref.read(repoProvider.notifier).initializeToDefaultPaths());
       }
-      widget.lifted?.takeAway();
+      // Without a flight the row keeps its cover.
       if (_still) {
         _flight.value = 1;
         _enter.value = 1;
         widget.lifted?.landed();
         return;
       }
+      widget.lifted?.takeAway();
       unawaited(_enter.forward());
       final motion = AppMotion.surfaceEntrance(context);
       unawaited(

@@ -148,15 +148,24 @@ class LiftedCover {
   void takeAway() {
     if (_away || !_source.attached) return;
     _away = true;
-    final hold = _holds[_source] ??= _Hold(_source.opacity);
-    // A change of the animation itself does not repaint the picture.
-    if (hold.count++ == 0) {
-      _source
-        ..opacity = kAlwaysDismissedAnimation
-        ..markNeedsPaint();
-    }
+    (_holds[_source] ??= _Hold()).holders.add(this);
+    _keepAway();
     _letGo?.call();
     _letGo = null;
+  }
+
+  /// Set by the widget that shows the cover meanwhile. Called when the row was
+  /// built again, which draws its picture anew.
+  VoidCallback? _onRowBuilt;
+
+  void _keepAway() {
+    final hold = _holds[_source];
+    if (!_away || hold == null || identical(_source.opacity, hold.gone)) return;
+    hold.opacity = _source.opacity;
+    // A change of the animation itself does not repaint the picture.
+    _source
+      ..opacity = hold.gone
+      ..markNeedsPaint();
   }
 
   /// From here on it goes home to its row.
@@ -166,7 +175,8 @@ class LiftedCover {
     if (!_away) return;
     _away = false;
     final hold = _holds[_source];
-    if (hold == null || --hold.count > 0) return;
+    hold?.holders.remove(this);
+    if (hold == null || hold.holders.isNotEmpty) return;
     _holds[_source] = null;
     if (!_source.attached) return;
     _source
@@ -180,12 +190,98 @@ class LiftedCover {
   }
 }
 
-/// How a row drew its picture before the first of [count] menus lifted it.
+/// How a row draws its picture while none of [holders] has lifted it.
 class _Hold {
-  _Hold(this.opacity);
+  Animation<double>? opacity;
+  final holders = <LiftedCover>{};
+  late final gone = _Gone(() {
+    for (final holder in holders) {
+      holder._onRowBuilt?.call();
+    }
+  });
+}
 
-  final Animation<double>? opacity;
-  int count = 0;
+/// The opacity of a lifted picture. The picture stops listening to it when
+/// its row is built again and gives it an opacity of its own.
+class _Gone extends Animation<double> {
+  _Gone(this.onReplaced);
+
+  final VoidCallback onReplaced;
+
+  @override
+  double get value => 0;
+
+  @override
+  AnimationStatus get status => AnimationStatus.dismissed;
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) => onReplaced();
+
+  @override
+  void addStatusListener(AnimationStatusListener listener) {}
+
+  @override
+  void removeStatusListener(AnimationStatusListener listener) {}
+}
+
+/// Lifts the picture of [source] again whenever its row was built, in the
+/// same frame: layout comes after every build and before anything is painted.
+class _KeepsAway extends SingleChildRenderObjectWidget {
+  const _KeepsAway({required this.source, required Widget super.child});
+
+  final LiftedCover source;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderKeepsAway(source);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderKeepsAway).source = source;
+}
+
+class _RenderKeepsAway extends RenderProxyBox {
+  _RenderKeepsAway(this._source);
+
+  LiftedCover _source;
+  set source(LiftedCover value) {
+    if (identical(value, _source)) return;
+    _source._onRowBuilt = null;
+    _source = value;
+    if (attached) value._onRowBuilt = _rowBuilt;
+  }
+
+  void _rowBuilt() {
+    // A row that is built while the page lays out waits for the next frame.
+    if (owner?.debugDoingLayout ?? false) {
+      SchedulerBinding.instance.addPostFrameCallback(
+        (_) => _source._keepAway(),
+      );
+      return;
+    }
+    markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _source._onRowBuilt = _rowBuilt;
+  }
+
+  @override
+  void detach() {
+    _source._onRowBuilt = null;
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _source._keepAway();
+  }
 }
 
 /// Shows [child] in its place in the menu's header and, while [flight] is
@@ -292,7 +388,10 @@ class _CoverFlightState extends State<CoverFlight> {
           ),
         ),
       ),
-      child: Visibility.maintain(visible: !_flies, child: header),
+      child: _KeepsAway(
+        source: source,
+        child: Visibility.maintain(visible: !_flies, child: header),
+      ),
     );
   }
 }
