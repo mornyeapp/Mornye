@@ -7,7 +7,9 @@ import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/audio_analysis_widget.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/hires_check_card.dart';
 import 'package:mornye/widgets/song_details/song_sound.dart';
 
@@ -41,6 +43,63 @@ void main() {
     await storage.dispose();
   });
   for (final mornye in [false, true]) {
+    testWidgets('Edit of a server song comes in with the page and stays '
+        '(Mornye=$mornye)', (tester) async {
+      LocalLibraryItem song(String name) => LocalLibraryItem(
+        id: name,
+        filePath: 'network://delete-webdav/$name.flac',
+        trackName: name,
+        artistName: 'Artist',
+        albumName: 'Album',
+        scannedAt: DateTime(2026),
+      );
+      final songs = [song('First'), song('Second')];
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            navigatorKey: navigator,
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : ThemeData.dark(useMaterial3: true),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(),
+          ),
+        ),
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => TrackMetadataScreen(
+            localItem: songs.first,
+            localNavigationItems: songs,
+            navigationIndex: 0,
+          ),
+        ),
+      );
+      final edit = find.byWidgetPredicate(
+        (widget) =>
+            widget is HeroRowButton && widget.icon == Icons.edit_outlined ||
+            widget is HeaderCircleButton && widget.icon == Icons.edit_outlined,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(edit, findsOneWidget);
+      await pumpFrames(tester, 40);
+
+      await tester.flingFrom(
+        const Offset(600, 150),
+        const Offset(-300, 0),
+        1500,
+      );
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(edit, findsWidgets);
+      }
+      expect(find.text('Second'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+    });
     for (final protocol in NetworkProtocol.values) {
       testWidgets('network delete capability: $protocol (Mornye=$mornye)', (
         tester,

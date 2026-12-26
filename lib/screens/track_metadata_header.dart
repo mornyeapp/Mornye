@@ -347,7 +347,7 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       label: l10n.trackMetadataPlay,
       onPressed: hasFile ? () => _openFile(context, rawFilePath) : null,
     );
-    final edit = (unchecked ? !_isNetworkItem : _canEditMetadataFile)
+    final edit = _offersEdit
         ? HeaderCircleButton(
             icon: Icons.edit_outlined,
             tooltip: l10n.trackEditMetadata,

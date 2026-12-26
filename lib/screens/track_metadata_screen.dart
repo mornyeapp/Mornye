@@ -322,6 +322,14 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   bool get _canEditMetadataFile =>
       _fileExists && (!_isNetworkItem || _networkFileDeletable);
 
+  /// Whether Edit is shown: a file nobody has looked for yet is taken to be
+  /// there.
+  bool get _offersEdit =>
+      _fileAccess == null ? _canDeleteFile : _canEditMetadataFile;
+
+  static String? _serverOf(String path) =>
+      path.startsWith('network://') ? Uri.tryParse(path)?.host : null;
+
   /// Save Cover Art and Save Lyrics write beside the song, so a NAS song
   /// needs a connection that accepts writes (SMB or WebDAV).
   bool get _canSaveSidecarFiles => !_isNetworkItem || _networkFileDeletable;
@@ -537,10 +545,16 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       await Future.any([ahead.done, _entered.future]);
       if (mounted && _unseen) _showAhead();
     }
-    final check = ahead?.found ?? await checkFileAccess(filePath);
+    // Known on this device, unlike the file: Edit comes in with the page.
     final networkFileDeletable =
         filePath.startsWith('network://') &&
         await NetworkStorageService.instance.canDeleteFile(filePath);
+    if (networkFileDeletable &&
+        _isCurrentSource(generation, filePath) &&
+        _unseen) {
+      setState(() => _networkFileDeletable = true);
+    }
+    final check = ahead?.found ?? await checkFileAccess(filePath);
     if (!_entered.isCompleted) await _entered.future;
     if (!_isCurrentSource(generation, filePath)) return;
     if (check case FileAccessUnavailable(:final error, :final stack)) {
@@ -968,6 +982,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
     int direction = 0,
   }) {
     final oldPreviewPath = _embeddedCoverPreviewPath;
+    final oldServer = _serverOf(cleanFilePath);
     setState(() {
       _metadataLoadGeneration++;
       _metadataTransitionDirection = direction;
@@ -978,7 +993,9 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       _keepFileMetadata = null;
       _tagsChanged = false;
       _lyricsChanged = false;
-      _networkFileDeletable = false;
+      // The same server takes edits for this song too, until it says no.
+      _networkFileDeletable =
+          _networkFileDeletable && _serverOf(cleanFilePath) == oldServer;
       _lyrics = null;
       _rawLyrics = null;
       _lyricsLoading = false;

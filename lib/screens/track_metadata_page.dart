@@ -332,9 +332,7 @@ class _SongPageState extends ConsumerState<_SongPage>
                       label: l10n.trackAddToQueue,
                       onPressed: () => song._enqueueThis(ref, playNext: false),
                     ),
-                  if (song._fileAccess == null
-                      ? !song._isNetworkItem
-                      : song._canEditMetadataFile)
+                  if (song._offersEdit)
                     HeroRowButton(
                       icon: Icons.edit_outlined,
                       label: l10n.trackEditMetadata,
