@@ -229,6 +229,7 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
       songFile: songFile,
       findSongFile: findSongFile,
       placeholder: none(context),
+      cacheWidth: localCacheWidth ?? networkCacheWidth,
       builder: (_, preview) => LocalOrNetworkCoverImage(
         url: preview,
         width: width,
@@ -490,12 +491,16 @@ class EmbeddedCoverFallback extends StatefulWidget {
     this.findSongFile,
     required this.placeholder,
     required this.builder,
+    this.cacheWidth,
   });
 
   /// The song file; [findSongFile] looks it up once when this is null.
   final String? songFile;
   final Future<String?> Function()? findSongFile;
   final Widget placeholder;
+
+  /// The width in pixels [builder] decodes the artwork at, when it is known.
+  final int? cacheWidth;
 
   /// Shows the artwork read from the song, a file at [preview].
   final Widget Function(BuildContext context, String preview) builder;
@@ -538,7 +543,11 @@ class _EmbeddedCoverFallbackState extends State<EmbeddedCoverFallback> {
   Widget build(BuildContext context) {
     final file = widget.songFile ?? _found;
     final preview = DownloadedEmbeddedCoverResolver.isLocalSource(file)
-        ? DownloadedEmbeddedCoverResolver.resolve(file, onChanged: _changed)
+        ? DownloadedEmbeddedCoverResolver.resolve(
+            file,
+            onChanged: _changed,
+            width: widget.cacheWidth,
+          )
         : null;
     return preview == null
         ? widget.placeholder

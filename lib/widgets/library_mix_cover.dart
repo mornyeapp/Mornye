@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/services/list_cover_copy.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show normalizeLookupText;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -46,6 +47,7 @@ class LibraryItemArtwork extends StatelessWidget {
         child: LocalLibraryArtworkBuilder(
           coverPath: item.localCoverPath,
           filePath: item.filePath,
+          original: cacheWidth > listCoverSize,
           builder: (context, cover) {
             final source = cover ?? item.coverUrl?.trim();
             if (source == null || source.isEmpty) return fallback(context);

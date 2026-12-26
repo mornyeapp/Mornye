@@ -2921,6 +2921,7 @@ class _LibraryAlbumArt extends StatelessWidget {
       ? LocalLibraryArtworkBuilder(
           coverPath: album.cover,
           filePath: album.samplePath,
+          original: true,
           builder: builder,
         )
       : _DownloadedCoverSource(

@@ -37,7 +37,11 @@ class _GenreCoversState extends State<GenreCovers> {
       builder: (context, _) => widget.builder(context, [
         for (final file in files)
           if (DownloadedEmbeddedCoverResolver.isLocalSource(file))
-            ?DownloadedEmbeddedCoverResolver.resolve(file, onChanged: _changed),
+            ?DownloadedEmbeddedCoverResolver.resolve(
+              file,
+              onChanged: _changed,
+              width: listCoverSize,
+            ),
       ]),
     );
   }

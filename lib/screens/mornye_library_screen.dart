@@ -2239,6 +2239,7 @@ class _LibraryBrowseArtworkState extends State<LibraryBrowseArtwork> {
         : DownloadedEmbeddedCoverResolver.resolve(
             entry.samplePath,
             onChanged: _resolveAgain,
+            width: listCoverSize,
           );
     final cover = stored ? entry.cover! : embedded;
     return cover == null

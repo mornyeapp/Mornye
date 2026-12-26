@@ -89,8 +89,8 @@ void main() {
             provider.file.path.startsWith('${directory.path}/previews/');
       });
 
-  // The player has read the song's art already, as when it played. File
-  // work started under the fake clock never ends, so it is read here.
+  // The player has read the song's art and a list has asked for a copy. File
+  // work started under the fake clock never ends, so both are made here.
   Future<void> readSongArt(WidgetTester tester) async {
     final preview = await tester.runAsync(() async {
       final preview = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
@@ -98,6 +98,7 @@ void main() {
       );
       await DownloadedEmbeddedCoverResolver.resolveOrExtract(audio.path);
       await DownloadedEmbeddedCoverResolver.waitForPreviewValidationForTesting();
+      await DownloadedEmbeddedCoverResolver.listCoverForTesting(audio.path);
       return preview;
     });
     expect(preview, isNotNull);

@@ -24,7 +24,10 @@ int? _homeFirstAddedSlot(int index) =>
 String? _homeCoverSource(UnifiedLibraryItem item) {
   final history = item.historyItem;
   if (history == null) return item.localCoverPath;
-  return DownloadedEmbeddedCoverResolver.resolve(history.filePath) ??
+  return DownloadedEmbeddedCoverResolver.resolve(
+        history.filePath,
+        width: listCoverSize,
+      ) ??
       history.coverUrl;
 }
 

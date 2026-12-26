@@ -1107,12 +1107,17 @@ class _DownloadedCoverSource extends StatefulWidget {
     required this.downloadedFilePath,
     required this.builder,
     this.remoteUrl,
+    this.cacheWidth,
   });
 
   final String? downloadedFilePath;
 
   /// The cover's online address; a change of it asks the resolver again.
   final String? remoteUrl;
+
+  /// The width in pixels the cover is decoded at, when the builder decodes
+  /// it at one that is known.
+  final int? cacheWidth;
   final Widget Function(BuildContext context, String? embeddedCoverPath)
   builder;
 
@@ -1159,6 +1164,7 @@ class _DownloadedCoverSourceState extends State<_DownloadedCoverSource> {
     return DownloadedEmbeddedCoverResolver.resolve(
       filePath,
       onChanged: _onEmbeddedCoverChanged,
+      width: widget.cacheWidth,
     );
   }
 
@@ -1223,6 +1229,7 @@ class _DownloadedOrRemoteCover extends StatelessWidget {
     return _DownloadedCoverSource(
       downloadedFilePath: downloadedFilePath,
       remoteUrl: remote,
+      cacheWidth: cacheWidth,
       builder: (context, embeddedCoverPath) {
         Widget child;
         if (embeddedCoverPath != null) {

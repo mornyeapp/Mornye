@@ -1120,9 +1120,14 @@ extension _QueueTabItemWidgets on _QueueTabState {
     }
 
     Widget fadeInFileImage(Widget child, int? frame, bool wasSync) {
-      if (wasSync) return child;
+      if (wasSync) {
+        _webCoverShown.remove(item.id);
+        return child;
+      }
       final Widget backdrop;
-      if (isDownloaded && item.coverUrl != null) {
+      // Only a cell already showing the web cover keeps it under the file's
+      // own: any other would fetch and decode a second picture for the fade.
+      if (item.coverUrl != null && _webCoverShown.contains(item.id)) {
         backdrop = CachedCoverImage(
           imageUrl: item.coverUrl!,
           width: size,
@@ -1142,6 +1147,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         loaded: frame != null,
         backdrop: backdrop,
         child: child,
+        onSettled: () => _webCoverShown.remove(item.id),
       );
       if (size == null) return animated;
       return SizedBox(width: size, height: size, child: animated);
@@ -1179,6 +1185,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     }
 
     if (item.coverUrl != null) {
+      if (isDownloaded) _webCoverShown.add(item.id);
       return CachedCoverImage(
         imageUrl: item.coverUrl!,
         width: size,
@@ -2173,11 +2180,15 @@ class _LocalCoverFade extends StatefulWidget {
     required this.loaded,
     required this.backdrop,
     required this.child,
+    this.onSettled,
   });
 
   final bool loaded;
   final Widget backdrop;
   final Widget child;
+
+  /// Runs once [backdrop] has gone.
+  final VoidCallback? onSettled;
 
   @override
   State<_LocalCoverFade> createState() => _LocalCoverFadeState();
@@ -2203,6 +2214,7 @@ class _LocalCoverFadeState extends State<_LocalCoverFade> {
             MediaQuery.disableAnimationsOf(context) ||
             Scrollable.recommendDeferredLoadingForContext(context))) {
       _settled = true;
+      widget.onSettled?.call();
       return keyedChild;
     }
     final motion = AppMotion.effectsFast(
@@ -2219,6 +2231,7 @@ class _LocalCoverFadeState extends State<_LocalCoverFade> {
           curve: motion.curve,
           onEnd: () {
             if (mounted && widget.loaded && !_settled) {
+              widget.onSettled?.call();
               setState(() => _settled = true);
             }
           },

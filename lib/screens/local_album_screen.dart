@@ -361,6 +361,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     return LocalLibraryArtworkBuilder(
       coverPath: artwork.cover ?? foundCover,
       filePath: artwork.file,
+      original: true,
       builder: (context, coverPath) => context.isMornye
           ? MornyeArtistSurface(
               imageSource: coverPath,

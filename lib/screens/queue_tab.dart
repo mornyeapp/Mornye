@@ -259,6 +259,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   // One extracted embedded cover rebuilds only the rows showing that file,
   // not every visible cover in the tab.
   final _embeddedCoverVersions = EmbeddedCoverVersions();
+
+  /// Songs whose cell shows the web cover until their file's own is in.
+  final _webCoverShown = <String>{};
   final Set<String> _dirtyEmbeddedCoverPaths = {};
   bool _embeddedCoverBroadcastAll = false;
 
@@ -1100,6 +1103,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     return DownloadedEmbeddedCoverResolver.resolve(
       filePath,
       onChanged: _embeddedCoverChangedCallback(filePath),
+      width: listCoverSize,
     );
   }
 

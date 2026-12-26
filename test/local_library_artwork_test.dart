@@ -56,6 +56,7 @@ void main() {
     );
     extractions = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'runNativeDataJob') throw MissingPluginException();
       if (call.method == 'extractCoverToFile') {
         extractions++;
         final args = call.arguments as Map<Object?, Object?>;
@@ -106,15 +107,14 @@ void main() {
     expect(ready(), isTrue);
   }
 
+  // The player has read the song's art, and a list has asked for its copy.
   Future<String?> playerPreview(
     WidgetTester tester,
   ) => tester.runAsync<String?>(() async {
-    final preview = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
-      audio.path,
-    );
+    await DownloadedEmbeddedCoverResolver.resolveOrExtract(audio.path);
     await DownloadedEmbeddedCoverResolver.resolveOrExtract(audio.path);
     await DownloadedEmbeddedCoverResolver.waitForPreviewValidationForTesting();
-    return preview;
+    return DownloadedEmbeddedCoverResolver.listCoverForTesting(audio.path);
   });
 
   for (final missing in [true, false]) {

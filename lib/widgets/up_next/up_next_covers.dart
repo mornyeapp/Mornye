@@ -95,6 +95,7 @@ class UpNextCovers {
       DownloadedEmbeddedCoverResolver.resolve(
         file,
         onChanged: () => _again(cover),
+        width: width,
       ),
       cacheWidth: width,
     );
