@@ -1109,8 +1109,8 @@ class _PlayerColumn extends StatelessWidget {
           ],
         ],
       ),
+      // Unkeyed, as in the phone player.
       PlayerPlaybackControls(
-        key: ValueKey(mediaItem.id),
         mediaId: mediaItem.id,
         duration: mediaItem.duration ?? Duration.zero,
         seekPreview: seekPreview,

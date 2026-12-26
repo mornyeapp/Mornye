@@ -126,8 +126,9 @@ Widget playerTimelineClocks({
       builder: (context, ref, _) {
         final visible = preview == null && TickerMode.valuesOf(context).enabled;
         final follow = visible ? ref.watch : ref.read;
+        // No key for the song: [center] stays, and the pill of the song
+        // before fades out of it.
         return PlaybackTimeBuilder(
-          key: ValueKey(mediaId),
           position: follow(playbackPositionProvider),
           duration: duration,
           playback: follow(playbackStateProvider).value,
@@ -1080,7 +1081,30 @@ class _QualityBadge extends ConsumerWidget {
     );
     return ListenableBuilder(
       listenable: metadata,
-      builder: (context, _) => _buildBadge(context, simple: simple),
+      builder: (context, _) {
+        final fade = AppMotion.effects(
+          context,
+          AppMotionSpec(
+            MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            Curves.easeOut,
+          ),
+        );
+        // The file can name its format after the song shows, or not at all:
+        // the pill fades in its own room, and nothing around it moves.
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: plain ? 0 : PlayerTimelinePillBox.heightOf(context),
+          ),
+          child: AnimatedSwitcher(
+            duration: fade.duration,
+            switchInCurve: fade.curve,
+            switchOutCurve: fade.leaving,
+            child: _buildBadge(context, simple: simple),
+          ),
+        );
+      },
     );
   }
 
@@ -1152,6 +1176,7 @@ class _QualityBadge extends ConsumerWidget {
     );
     final label = context.l10n.audioInfoTitle;
     return Semantics(
+      key: ValueKey(text),
       button: true,
       label: label,
       child: Tooltip(

@@ -97,7 +97,11 @@ Future<void> _tapInPlayer(WidgetTester tester, String key) async {
   }
   await tester.tap(find.byKey(ValueKey(key)));
   await tester.pumpAndSettle();
-  await mouse?.removePointer();
+  if (mouse == null) return;
+  await mouse.removePointer();
+  // A tooltip still open under the mouse would take Escape.
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pumpAndSettle();
 }
 
 void main() {

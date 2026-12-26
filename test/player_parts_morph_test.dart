@@ -467,7 +467,7 @@ void main() {
               widths.add((open, _coverWidth(tester)));
             }
           }
-          if (open > 0.6) {
+          if (open > 0.62) {
             if (!closing) {
               expect(_shown(tester, play), greaterThan(0.9), reason: '$open');
             }

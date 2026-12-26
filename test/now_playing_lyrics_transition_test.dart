@@ -1032,13 +1032,14 @@ void main() {
       expect(find.text('Playing on Studio PC'), findsOneWidget);
       expect(playing.title, idle.title);
       expect(playing.toolbar, idle.toolbar);
-      // The Material length toggle needs a 32 dp row even without a quality
-      // pill. The Mornye timeline has its own pair of rolling clocks.
+      // The Material length toggle is 32 dp high. The Mornye timeline has its
+      // own pair of rolling clocks.
       if (!mornye) {
         expect(tester.getSize(find.byType(PlayerLengthClock)).height, 32);
       }
       expect(915 - idle.toolbar.bottom, 36);
-      expect(idle.title.top, closeTo(mornye ? 568 : 493, 0.5));
+      // Where the title stands with a quality pill, though this file has none.
+      expect(idle.title.top, closeTo(mornye ? 541 : 477, 0.5));
       expect(tester.takeException(), isNull);
     });
   }

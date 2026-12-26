@@ -730,8 +730,9 @@ class MaterialPlayerLayout extends StatelessWidget {
       // They rise with a phone's surface as it opens.
       if (showControls)
         ...[
+          // Unkeyed: a skip keeps the pressed button, and the line glides
+          // back from where it was.
           PlayerPlaybackControls(
-            key: ValueKey(mediaItem.id),
             mediaId: mediaItem.id,
             duration: mediaItem.duration ?? Duration.zero,
             seekPreview: seekPreview,
