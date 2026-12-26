@@ -16,6 +16,7 @@ import 'package:mornye/theme/app_scroll_physics.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
@@ -57,18 +58,29 @@ final _c = _station('C');
 
 /// Saved stations in memory; records what the screen asked for.
 class _Radio extends RadioNotifier {
-  _Radio({this.favorites = const [], this.recents = const []});
+  _Radio({
+    this.favorites = const [],
+    this.recents = const [],
+    this.loaded = true,
+  });
 
   final List<RadioStation> favorites;
   final List<RadioStation> recents;
+
+  /// False waits for [load].
+  final bool loaded;
   final played = <(RadioStation, List<RadioStation>?)>[];
   final added = <(String, String?)>[];
   final moves = <(int, int)>[];
   final imports = <List<RadioStation>>[];
 
   @override
-  RadioState build() =>
+  RadioState build() => loaded ? _saved : RadioState();
+
+  RadioState get _saved =>
       RadioState(favorites: favorites, recents: recents, isLoaded: true);
+
+  void load() => state = _saved;
 
   @override
   Future<bool> toggleFavorite(RadioStation station) async {
@@ -1378,5 +1390,115 @@ void main() {
     expect(find.widgetWithText(ActionChip, 'Germany'), findsOneWidget);
     expect(tester.getSize(find.byType(RadioStationCard).first).width, 148);
     expect(tester.takeException(), isNull);
+  });
+
+  /// How much of [at] shows, as the fades around it have it.
+  double shown(WidgetTester tester, Finder at) {
+    var opacity = 1.0;
+    tester.element(at).visitAncestorElements((element) {
+      opacity *= switch (element.widget) {
+        Opacity(:final opacity) => opacity,
+        FadeTransition(:final opacity) => opacity.value,
+        SliverFadeTransition(:final opacity) => opacity.value,
+        _ => 1,
+      };
+      return true;
+    });
+    return opacity;
+  }
+
+  final popular = find.text('Popular near you');
+
+  testWidgets('a Material phone brings the saved stations in with the '
+      'rest of the page', (tester) async {
+    final radio = _Radio(favorites: [_a], recents: [_b], loaded: false);
+    await _pump(tester, mornye: false, radio: radio, motion: true);
+    radio.load();
+    await tester.pump();
+    expect(shown(tester, popular.last), lessThan(0.5));
+    expect(shown(tester, find.text('Your stations')), lessThan(0.5));
+    final top = tester.getTopLeft(popular.last).dy;
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(popular).dy, top);
+    expect(shown(tester, popular), 1);
+  });
+
+  testWidgets('the first saved station opens its row, the last one closes '
+      'it', (tester) async {
+    final radio = _Radio();
+    await _pump(tester, mornye: false, radio: radio, motion: true);
+    final without = tester.getTopLeft(popular).dy;
+    await radio.toggleFavorite(_a);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getTopLeft(popular).dy, closeTo(without, 20));
+    await tester.pumpAndSettle();
+    final withRow = tester.getTopLeft(popular).dy;
+    expect(withRow, greaterThan(without + 80));
+    await radio.toggleFavorite(_a);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getTopLeft(popular).dy, closeTo(withRow, 20));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(popular).dy, without);
+    expect(find.text('Your stations'), findsNothing);
+  });
+
+  testWidgets('a station that takes a place beside the dial\'s needle fades '
+      'in', (tester) async {
+    // As many as make the dial turn round.
+    final radio = _Radio(
+      favorites: [for (final key in 'ABCEFGH'.split('')) _station(key)],
+    );
+    await _pump(
+      tester,
+      mornye: false,
+      radio: radio,
+      directory: _Directory(),
+      motion: true,
+    );
+    await radio.importStations([_station('D')]);
+    await tester.pump();
+    // The new last one stands before the first, the others stay.
+    expect(shown(tester, _dialLogo(_station('D')).first), 0);
+    expect(shown(tester, _dialLogo(_b).first), 1);
+    await tester.pumpAndSettle();
+    expect(shown(tester, _dialLogo(_station('D')).first), 1);
+  });
+
+  testWidgets('a computer\'s column waits for what the listener played', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    final radio = _Radio(recents: [_a], loaded: false);
+    await _pump(
+      tester,
+      mornye: false,
+      radio: radio,
+      showHeader: false,
+      width: 1200,
+      motion: true,
+    );
+    expect(_inColumn('Your stations'), findsNothing);
+    radio.load();
+    await tester.pumpAndSettle();
+    expect(_inColumn('Your stations'), findsOneWidget);
+    expect(_inColumn('Recently played'), findsOneWidget);
+    debugDesktopPlatformOverride = null;
+  });
+
+  testWidgets('the country opens under the name it had last time', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    PageChoices.restore(await SharedPreferences.getInstance());
+    addTearDown(PageChoices.debugReset);
+    PageChoices.setRadioCountryName('DE', 'Germany');
+    final directory = _Directory(stations: [_a, _b])..countriesFail = true;
+    await _pump(tester, mornye: false, radio: _Radio(), directory: directory);
+    expect(find.widgetWithText(ActionChip, 'Germany'), findsOneWidget);
+    // Another country's name is not taken for it.
+    expect(PageChoices.radioCountryName('JP'), isNull);
   });
 }

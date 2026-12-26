@@ -100,25 +100,40 @@ class _RadioWallState extends ConsumerState<RadioWall> {
     final genres = ref.watch(radioPopularGenresProvider);
     final choices = _choicesOf(context, genres: genres, hasRecents: hasRecents);
     final picked = searching ? null : _pick;
+    MediaColumnRow row(({String label, RadioWallPick pick}) choice) =>
+        MediaColumnRow(
+          label: choice.label,
+          selected: choice.pick == picked,
+          onTap: () => _choose(choice.pick),
+        );
+    final own = choices.length - genres.length;
     return MediaWallPane(
       storageId: 'radio-view',
       controller: _scroll,
       header: widget.header,
-      column: [
-        const _CountryButton(),
-        const SizedBox(height: 10),
-        for (final choice in choices)
-          MediaColumnRow(
-            label: choice.label,
-            selected: choice.pick == picked,
-            onTap: () => _choose(choice.pick),
-          ),
-        MediaColumnRow(
-          label: context.l10n.radioMoreGenres,
-          onTap: () =>
-              pushPage<void>(context, (_) => const RadioGenresScreen()),
-        ),
-      ],
+      // Its rows depend on what the listener played.
+      column: !ref.watch(radioProvider.select((state) => state.isLoaded))
+          ? const []
+          : [
+              const _CountryButton(),
+              const SizedBox(height: 10),
+              ...choices.take(own).map(row),
+              RadioGenreSwitcher(
+                genres: genres,
+                child: Column(
+                  children: [
+                    ...choices.skip(own).map(row),
+                    MediaColumnRow(
+                      label: context.l10n.radioMoreGenres,
+                      onTap: () => pushPage<void>(
+                        context,
+                        (_) => const RadioGenresScreen(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
       chips: (inset) => ChoiceChipRow(
         inset: inset,
         leading: Semantics(

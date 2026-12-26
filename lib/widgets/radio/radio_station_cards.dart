@@ -16,6 +16,7 @@ import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart'
     show DesktopCoverHover;
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/media_wall.dart' show mediaMarkShade;
 import 'package:mornye/widgets/radio/radio_common.dart';
@@ -423,30 +424,30 @@ abstract class _StationTile extends ConsumerWidget {
             playTooltip: context.l10n.tooltipPlay,
             onPlay: play,
           ),
-        if (current && !details)
-          PositionedDirectional(
-            start: 6,
-            bottom: 6,
-            child: RadioOnAirMark(playing: playback.isPlaying),
-          )
-        else if (current)
-          PositionedDirectional(
-            start: 8,
-            bottom: 8,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surface.withValues(alpha: 0.9),
-                shape: BoxShape.circle,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: NowPlayingIndicator(
-                  playing: playback.isPlaying,
-                  color: colors.primary,
-                ),
-              ),
-            ),
+        PositionedDirectional(
+          start: details ? 8 : 6,
+          bottom: details ? 8 : 6,
+          child: GlyphSwap(
+            value: current,
+            child: !current
+                ? const SizedBox.shrink()
+                : !details
+                ? RadioOnAirMark(playing: playback.isPlaying)
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surface.withValues(alpha: 0.9),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: NowPlayingIndicator(
+                        playing: playback.isPlaying,
+                        color: colors.primary,
+                      ),
+                    ),
+                  ),
           ),
+        ),
       ],
     );
     final titleColor = current ? colors.primary : colors.onSurface;

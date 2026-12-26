@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_color_utilities/hct/hct.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 
@@ -295,6 +296,9 @@ class _RadioStationArtworkState extends State<RadioStationArtwork> {
 
   RadioLogoLook? _look;
 
+  /// Whether the tile was seen blank, so what fills it fades in.
+  bool _late = false;
+
   /// No icon came, or none so far.
   bool _failed = false;
   Timer? _waiting;
@@ -329,6 +333,7 @@ class _RadioStationArtworkState extends State<RadioStationArtwork> {
     _waiting?.cancel();
     _failed = false;
     _look = url == null ? null : RadioLogos.peek(url);
+    _late = url != null && _look == null;
     if (url == null || _look != null) return;
     _waiting = Timer(_patience, () => setState(() => _failed = true));
     unawaited(
@@ -379,10 +384,32 @@ class _RadioStationArtworkState extends State<RadioStationArtwork> {
         ),
       );
     }
+    final fade = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
     final radius = widget.borderRadius ?? tokens.borderRadiusThumb;
     final tile = ClipRRect(
       borderRadius: radius,
-      child: SizedBox.square(dimension: dimension, child: child),
+      child: SizedBox.square(
+        dimension: dimension,
+        child: !_late
+            ? child
+            // The blank tile stays whole under what fills it.
+            : AnimatedSwitcher(
+                duration: fade.duration,
+                switchInCurve: fade.curve,
+                switchOutCurve: const Threshold(0),
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey(look != null || _failed),
+                  child: child,
+                ),
+              ),
+      ),
     );
     if (look == null || child == mark) return tile;
     final colors = Theme.of(context).colorScheme;

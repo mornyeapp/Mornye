@@ -79,6 +79,11 @@ class _RadioTunerState extends ConsumerState<RadioTuner> {
   PageController? _controller;
   double _fraction = 0;
 
+  /// What stood by the needle, by its distance, as a new list came. The
+  /// stations that take other places there fade in.
+  Map<int, String>? _before;
+  static const _besideReach = 3;
+
   /// The page nearest the needle.
   final _page = ValueNotifier<int>(0);
 
@@ -157,13 +162,31 @@ class _RadioTunerState extends ConsumerState<RadioTuner> {
         ? lead
         : _stationAt(_page.value);
     _fraction = fraction;
+    final before = _controller == null ? null : _beside();
     _dial = dial;
     if (dial.isEmpty) return;
     var index = kept == null ? -1 : dial.indexOf(kept);
     if (index < 0 && lead != null) index = dial.indexOf(lead);
     index = math.max(0, index);
     _startAt(_loops ? _turnsBefore * dial.length + index : index);
+    _before = before;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _before = null);
   }
+
+  Map<int, String> _beside() {
+    final page = _page.value;
+    return {
+      for (var away = -_besideReach; away <= _besideReach; away++)
+        if (_dial.isNotEmpty &&
+            (_loops || (page + away >= 0 && page + away < _dial.length)))
+          away: _stationAt(page + away).id,
+    };
+  }
+
+  bool _comesNew(int page) => switch (_before) {
+    null => false,
+    final before => before[page - _page.value] != _stationAt(page).id,
+  };
 
   /// Moves to [page] as a swipe would, from near it when it is far.
   void _turnTo(int page) {
@@ -309,6 +332,7 @@ class _RadioTunerState extends ConsumerState<RadioTuner> {
                       key: ValueKey(page),
                       station: _stationAt(page),
                       size: size,
+                      comesNew: _comesNew(page),
                       away: () => (_position - page).abs(),
                       motion: controller,
                       onTap: (current) => page == _page.value
@@ -588,6 +612,7 @@ class _DialLogo extends ConsumerWidget {
     super.key,
     required this.station,
     required this.size,
+    required this.comesNew,
     required this.away,
     required this.motion,
     required this.onTap,
@@ -596,6 +621,9 @@ class _DialLogo extends ConsumerWidget {
 
   final RadioStation station;
   final double size;
+
+  /// Whether it fades in, on its first build.
+  final bool comesNew;
 
   /// How many stations it stands from the needle.
   final double Function() away;
@@ -629,38 +657,50 @@ class _DialLogo extends ConsumerWidget {
       playing: playback.isCurrent && playback.isPlaying && !playback.isLoading,
       loading: playback.isCurrent && playback.isLoading,
     );
-    return Center(
-      child: SizedBox.square(
-        dimension: size,
-        child: _DialFollower(
-          motion: motion,
-          pose: () {
-            final near = 1 - away().clamp(0.0, 1.0);
-            return (
-              opacity: _besideOpacity + (1 - _besideOpacity) * near,
-              scale: _besideScale + (1 - _besideScale) * near,
-              dx: 0,
-            );
-          },
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              RepaintBoundary(child: logo),
-              // Only the station at the needle offers Play.
-              PositionedDirectional(
-                end: size * 0.07,
-                bottom: size * 0.07,
-                child: _DialFollower(
-                  motion: motion,
-                  pose: () => (
-                    opacity: (1 - away() * 3).clamp(0.0, 1.0),
-                    scale: 1,
-                    dx: 0,
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+    // Only its first build reads where it begins.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: comesNew ? 0 : 1, end: 1),
+      duration: fade.duration,
+      curve: fade.curve,
+      builder: (context, opacity, child) =>
+          Opacity(opacity: opacity.clamp(0.0, 1.0), child: child),
+      child: Center(
+        child: SizedBox.square(
+          dimension: size,
+          child: _DialFollower(
+            motion: motion,
+            pose: () {
+              final near = 1 - away().clamp(0.0, 1.0);
+              return (
+                opacity: _besideOpacity + (1 - _besideOpacity) * near,
+                scale: _besideScale + (1 - _besideScale) * near,
+                dx: 0,
+              );
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(child: logo),
+                // Only the station at the needle offers Play.
+                PositionedDirectional(
+                  end: size * 0.07,
+                  bottom: size * 0.07,
+                  child: _DialFollower(
+                    motion: motion,
+                    pose: () => (
+                      opacity: (1 - away() * 3).clamp(0.0, 1.0),
+                      scale: 1,
+                      dx: 0,
+                    ),
+                    child: RepaintBoundary(child: badge),
                   ),
-                  child: RepaintBoundary(child: badge),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

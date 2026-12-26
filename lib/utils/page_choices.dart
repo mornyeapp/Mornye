@@ -11,6 +11,7 @@ abstract final class PageChoices {
   static const _gridExtentKey = 'library_grid_extent';
   static const _columnsKey = 'library_columns_';
   static const _radioCountryKey = 'radio_popular_country';
+  static const _radioCountryNameKey = 'radio_country_name';
   static const _audiobookSortKey = 'audiobook_sort';
   static const _miniPlayerLyricsKey = 'desktop_mini_player_lyrics';
   static const _playerTimeLeftKey = 'player_time_left';
@@ -62,6 +63,17 @@ abstract final class PageChoices {
         ? prefs.remove(_radioCountryKey)
         : prefs.setString(_radioCountryKey, code),
   );
+
+  /// What the directory last called the country [code], or null.
+  static String? radioCountryName(String code) {
+    final kept = _prefs?.getString(_radioCountryNameKey);
+    return kept != null && kept.startsWith('$code:')
+        ? kept.substring(code.length + 1)
+        : null;
+  }
+
+  static void setRadioCountryName(String code, String name) =>
+      _save((prefs) => prefs.setString(_radioCountryNameKey, '$code:$name'));
 
   /// The name of the audiobook grid's order.
   static String? get audiobookSort => _prefs?.getString(_audiobookSortKey);

@@ -29,6 +29,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
+import 'package:mornye/widgets/motion/fold_away.dart';
 import 'package:mornye/widgets/radio/radio_actions.dart';
 import 'package:mornye/widgets/radio/radio_add_station_sheet.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
@@ -284,17 +285,26 @@ class _RadioViewState extends ConsumerState<RadioView> {
                 ),
               ] else if (editing)
                 ..._orderSlivers(context, _order!)
-              else ...[
-                if (tuner)
-                  ..._tunerSlivers(context)
-                else ...[
-                  ..._favoriteSlivers(context),
-                  ..._recentSlivers(context),
-                ],
-                ..._popularSlivers(context, wall: tuner),
-                ..._worldwideSlivers(context),
-                ..._browseSlivers(context, withGenres: !tuner),
-              ],
+              else
+                // What the listener saved and played comes in with the rest,
+                // instead of pushing it down.
+                ...fadeLoadedState(
+                  context,
+                  [
+                    if (tuner)
+                      ..._tunerSlivers(context)
+                    else ...[
+                      ..._favoriteSlivers(context),
+                      ..._recentSlivers(context),
+                    ],
+                    ..._popularSlivers(context, wall: tuner),
+                    ..._worldwideSlivers(context),
+                    ..._browseSlivers(context, withGenres: !tuner),
+                  ],
+                  loading: !ref.watch(radioProvider.select((s) => s.isLoaded)),
+                  key: const ValueKey('radio-home-state'),
+                  delayLoading: true,
+                ),
               const NavBarSliverSpacer(),
             ],
           );
@@ -416,47 +426,67 @@ class _RadioViewState extends ConsumerState<RadioView> {
           .take(_recentCount),
     );
     final inset = radioShelfInset(context);
-    return [
-      if (loading || dial.isNotEmpty || recents.isNotEmpty)
+    // A first or last station opens and closes its row's room.
+    Widget row({required bool shown, required List<Widget> children}) =>
         SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(top: _searchOpen ? 24 : 20),
-            child: loading
-                ? const RadioTunerSkeleton()
-                // Turning the dial repaints the tuner, not the page.
-                : RepaintBoundary(
-                    child: RadioTuner(stations: dial.take(_dialCount).toList()),
+          child: FoldAway(
+            shown: shown,
+            child: !shown
+                ? const SizedBox.shrink()
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
                   ),
           ),
+        );
+    return [
+      if (loading || dial.isNotEmpty || recents.isNotEmpty)
+        ...fadeLoadedState(
+          context,
+          [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.only(top: _searchOpen ? 24 : 20),
+                child: loading
+                    ? const RadioTunerSkeleton()
+                    // Turning the dial repaints the tuner, not the page.
+                    : RepaintBoundary(
+                        child: RadioTuner(
+                          stations: dial.take(_dialCount).toList(),
+                        ),
+                      ),
+              ),
+            ),
+          ],
+          loading: loading,
+          key: const ValueKey('radio-tuner-state'),
         ),
-      if (favorites.isNotEmpty) ...[
-        SliverToBoxAdapter(
-          child: MediaSectionHeading(title: l10n.radioYourStations),
-        ),
-        SliverToBoxAdapter(
-          child: RadioLogoRow(
+      row(
+        shown: favorites.isNotEmpty,
+        children: [
+          MediaSectionHeading(title: l10n.radioYourStations),
+          RadioLogoRow(
             storageId: 'favorites',
             stations: favorites,
             inset: inset,
           ),
-        ),
-      ],
-      if (lately.isNotEmpty) ...[
-        SliverToBoxAdapter(
-          child: MediaSectionHeading(
+        ],
+      ),
+      row(
+        shown: lately.isNotEmpty,
+        children: [
+          MediaSectionHeading(
             title: l10n.radioRecentlyPlayed,
             trailing: _clearRecentsButton(context),
           ),
-        ),
-        SliverToBoxAdapter(
-          child: RadioLogoRow(
+          RadioLogoRow(
             storageId: 'recents',
             stations: lately,
             inset: inset,
             inRecents: true,
           ),
-        ),
-      ],
+        ],
+      ),
     ];
   }
 
@@ -688,7 +718,8 @@ class _RadioViewState extends ConsumerState<RadioView> {
           // Mornye ends the heading's line with the country, as a pull-down;
           // Material leads the chip row with it.
           trailing: mornye ? _country : null,
-          onShowAll: stations == null || stations.isEmpty
+          // The arrow stands there while the list loads, too.
+          onShowAll: stations?.isEmpty ?? top.hasError && !top.isLoading
               ? null
               : () => pushPage<void>(
                   context,
@@ -713,18 +744,21 @@ class _RadioViewState extends ConsumerState<RadioView> {
                 if (tag.isNotEmpty && !own.contains(tag)) tag,
                 ...own,
               ];
-              return ChoiceChipRow(
-                inset: browseTileInset(context) + radioPageInset(context),
-                leading: context.isMornye ? null : _country,
-                labels: [
-                  context.l10n.historyFilterAll,
-                  for (final genre in genres) radioTagLabel(genre),
-                ],
-                selected: genres.indexOf(tag) + 1,
-                onSelected: (index) => setState(() {
-                  _tag = index == 0 ? '' : genres[index - 1];
-                  _genreFilters = null;
-                }),
+              return RadioGenreSwitcher(
+                genres: own,
+                child: ChoiceChipRow(
+                  inset: browseTileInset(context) + radioPageInset(context),
+                  leading: context.isMornye ? null : _country,
+                  labels: [
+                    context.l10n.historyFilterAll,
+                    for (final genre in genres) radioTagLabel(genre),
+                  ],
+                  selected: genres.indexOf(tag) + 1,
+                  onSelected: (index) => setState(() {
+                    _tag = index == 0 ? '' : genres[index - 1];
+                    _genreFilters = null;
+                  }),
+                ),
               );
             },
           ),
@@ -839,15 +873,13 @@ class _RadioViewState extends ConsumerState<RadioView> {
       SliverToBoxAdapter(
         child: MediaSectionHeading(
           title: l10n.radioPopularWorldwide,
-          onShowAll: stations == null
-              ? null
-              : () => pushPage<void>(
-                  context,
-                  (_) => RadioStationListScreen(
-                    title: l10n.radioPopularWorldwide,
-                    query: const RadioStationQuery(),
-                  ),
-                ),
+          onShowAll: () => pushPage<void>(
+            context,
+            (_) => RadioStationListScreen(
+              title: l10n.radioPopularWorldwide,
+              query: const RadioStationQuery(),
+            ),
+          ),
         ),
       ),
       SliverToBoxAdapter(

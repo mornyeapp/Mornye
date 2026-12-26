@@ -16,6 +16,8 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
 import 'package:mornye/widgets/desktop/control_cursor.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/kept_builder.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
+    show loadedFadeEnabled;
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -41,6 +43,8 @@ class MediaWallPane extends StatelessWidget {
 
   /// The slivers over it, with the page's title and tools.
   final List<Widget> header;
+
+  /// Empty while the choices load; Material fades them in after that.
   final List<Widget> column;
 
   /// The column's choices as a row, from the inset on.
@@ -87,14 +91,26 @@ class MediaWallPane extends StatelessWidget {
                     alignment: AlignmentDirectional.topStart,
                     child: SizedBox(
                       width: _columnWidth,
-                      child: ListView(
-                        key: const ValueKey('media-wall-column'),
-                        primary: false,
-                        padding: EdgeInsets.only(
-                          top: top,
-                          bottom: context.navBarBottomInset + 24,
+                      child: AnimatedOpacity(
+                        opacity: column.isEmpty ? 0 : 1,
+                        duration: mornye || !loadedFadeEnabled(context)
+                            ? Duration.zero
+                            : AppMotion.effects(
+                                context,
+                                const AppMotionSpec(
+                                  Duration(milliseconds: 150),
+                                  Curves.easeOut,
+                                ),
+                              ).duration,
+                        child: ListView(
+                          key: const ValueKey('media-wall-column'),
+                          primary: false,
+                          padding: EdgeInsets.only(
+                            top: top,
+                            bottom: context.navBarBottomInset + 24,
+                          ),
+                          children: column,
                         ),
-                        children: column,
                       ),
                     ),
                   ),
