@@ -13,6 +13,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/lyric_scroll_motion.dart';
+import 'package:mornye/widgets/lyric_supplement_transition.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 
 void main() {
@@ -447,6 +448,25 @@ void main() {
 
       // It opens with its lead, dim until it is sung, and moves nothing then.
       preview.value = const Duration(seconds: 6);
+      var opening = 0;
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final row = find.byType(LyricBackingTransition);
+        if (row.evaluate().isEmpty) continue;
+        if (tester.widget<LyricBackingTransition>(row).visibility == 1) break;
+        opening++;
+        // The whole text shows on every frame, clear of the next line.
+        expect(
+          find.descendant(of: row, matching: find.byType(ClipRect)),
+          findsNothing,
+        );
+        expect(
+          place('Backing phrase').bottom,
+          lessThanOrEqualTo(place('Second phrase').top),
+          reason: 'frame $frame',
+        );
+      }
+      expect(opening, greaterThan(5));
       await tester.pumpAndSettle();
       expect(find.text('Backing phrase'), findsOneWidget);
       expect(opacity('Lead phrase'), 1);

@@ -48,8 +48,8 @@ class LyricSupplementTransition extends StatelessWidget {
   );
 }
 
-/// Backing vocals drop out from under their lead line: the row opens while
-/// the full-size text slides down into it, instead of growing in place.
+/// Backing vocals come in below their lead line: the row opens while the
+/// whole text fades in and settles down into it, never cut in two.
 class LyricBackingTransition extends StatelessWidget {
   const LyricBackingTransition({
     super.key,
@@ -64,21 +64,20 @@ class LyricBackingTransition extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Text emerges from the lead's lower edge, so clip to the opening row.
-    // A shown row keeps the same tree unclipped, leaving blur halos intact.
-    return ClipRect(
-      clipBehavior: visibility >= 1 ? Clip.none : Clip.hardEdge,
-      child: Align(
-        alignment: alignment,
-        heightFactor: visibility,
-        child: Opacity(
-          opacity: Curves.easeOut.transform(visibility.clamp(0.0, 1.0)),
-          child: FractionalTranslation(
-            translation: Offset(0, visibility - 1),
-            child: child,
-          ),
+    // The text is taller than the opening row. It waits until the gap kept
+    // below the row can hold the rest.
+    return Align(
+      alignment: alignment,
+      heightFactor: visibility,
+      child: Opacity(
+        opacity: const Interval(0.35, 1).transform(visibility.clamp(0.0, 1.0)),
+        child: Transform.translate(
+          offset: Offset(0, (visibility - 1) * _drop),
+          child: child,
         ),
       ),
     );
   }
+
+  static const _drop = 10.0;
 }
