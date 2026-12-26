@@ -135,6 +135,80 @@ void main() {
     });
   }
 
+  Future<void> openRows(WidgetTester tester, ValueNotifier<double> rows) =>
+      _open(
+        tester,
+        (context) => showAppModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          builder: (context) => Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: AppScrollableSheet(
+              builder: (_, controller) => SingleChildScrollView(
+                controller: controller,
+                child: ValueListenableBuilder(
+                  valueListenable: rows,
+                  builder: (_, height, _) =>
+                      SizedBox(key: const ValueKey('rows'), height: height),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+  final rowsBox = find.byKey(const ValueKey('rows'));
+  double sheetTop(WidgetTester tester) => tester
+      .getTopLeft(
+        find.ancestor(of: rowsBox, matching: find.byType(SheetResizeBox)).last,
+      )
+      .dy;
+
+  testWidgets('content that gets shorter stays at the top of its sheet', (
+    tester,
+  ) async {
+    final rows = ValueNotifier(300.0);
+    addTearDown(rows.dispose);
+    await openRows(tester, rows);
+    final top = sheetTop(tester);
+    final above = tester.getTopLeft(rowsBox).dy - top;
+
+    rows.value = 180;
+    await tester.pump();
+    expect(sheetTop(tester), moreOrLessEquals(top));
+    for (var i = 0; i < 30; i++) {
+      expect(
+        tester.getTopLeft(rowsBox).dy - sheetTop(tester),
+        moreOrLessEquals(above, epsilon: .5),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pumpAndSettle();
+    expect(sheetTop(tester), moreOrLessEquals(top + 120, epsilon: 1));
+  });
+
+  testWidgets('a sheet comes down with the keyboard', (tester) async {
+    final rows = ValueNotifier(200.0);
+    addTearDown(rows.dispose);
+    addTearDown(tester.view.resetViewInsets);
+    final ratio = tester.view.devicePixelRatio;
+    void keyboard(double height) =>
+        tester.view.viewInsets = FakeViewPadding(bottom: height * ratio);
+    await openRows(tester, rows);
+    keyboard(300);
+    await tester.pumpAndSettle();
+    final foot = _screenHeight(tester);
+    expect(tester.getBottomLeft(rowsBox).dy, closeTo(foot - 300, 1));
+    for (var left = 270.0; left >= 0; left -= 30) {
+      keyboard(left);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getBottomLeft(rowsBox).dy, closeTo(foot - left, 31));
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(rowsBox).dy, closeTo(foot, 1));
+  });
+
   testWidgets('a list that fills the sheet ends at its last row', (
     tester,
   ) async {

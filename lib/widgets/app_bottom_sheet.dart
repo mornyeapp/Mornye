@@ -539,6 +539,7 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
       _hasInitialFit = true;
       if ((initial - _initialSize).abs() * _availableHeight < 1 &&
           (maximum - _maxSize).abs() * _availableHeight < 1) {
+        if (wasInitialFit) setState(() {});
         return;
       }
       final resize = (initial - _initialSize).abs() * _availableHeight >= 1;
@@ -621,8 +622,12 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
               snapSizes: [_initialSize],
               builder: (context, controller) {
                 _scrollController = controller;
+                // Shorter content stays under the handle; only before the
+                // first fit is the foot of the sheet its place.
                 return Align(
-                  alignment: Alignment.bottomCenter,
+                  alignment: _hasInitialFit
+                      ? Alignment.topCenter
+                      : Alignment.bottomCenter,
                   child: SizeChangedLayoutNotifier(
                     key: _contentKey,
                     child: widget.builder(context, controller),
