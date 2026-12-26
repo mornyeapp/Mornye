@@ -1112,6 +1112,51 @@ void main() {
     });
   });
 
+  test(
+    'a ReplayGain edit replaces the gain of a gapless song already queued',
+    () async {
+      final deck = _QueuedDeck();
+      var gain = '-6 dB';
+      final player = await _runtime(
+        settings: const AppSettings(
+          playbackNormalization: true,
+          autoMix: false,
+          gaplessPlayback: true,
+        ),
+        createDeck: (_) => deck,
+        readMetadata: (_, {displayName}) async => {
+          'replaygain_track_gain': gain,
+        },
+      ).initialize();
+      const next = PlayableMedia(
+        id: 'two',
+        source: '/two.flac',
+        title: 'Two',
+        artist: 'Artist',
+      );
+      await player.setQueueAndPlay([_track, next]);
+      Future<void> prepare(int seconds) async {
+        deck.positionEvents.add(Duration(seconds: seconds));
+        for (var i = 0; i < 30 && deck.nextSource == null; i++) {
+          await _settle();
+        }
+        expect(deck.nextSource, next.source);
+      }
+
+      await prepare(45);
+      expect(deck.nextVolume, closeTo(0.501, 0.001));
+      gain = '-12 dB';
+      await player.onReplayGainChanged(next.source);
+      expect(deck.nextSource, isNull);
+      await prepare(46);
+      expect(deck.nextVolume, closeTo(0.251, 0.001));
+      expect(deck.volumes.last, closeTo(0.501, 0.001));
+      deck.advance();
+      await _settle();
+      expect(player.processing.normalizationGain, closeTo(0.251, 0.001));
+    },
+  );
+
   test('exclusive gapless advances metadata on one continuous deck', () async {
     final deck = _QueuedDeck();
     var created = 0;
@@ -1939,6 +1984,99 @@ void main() {
         (store.active!['media'] as List).map((item) => (item as Map)['source']),
         ['/new-folder/song.flac', '/new-folder/song.flac'],
       );
+    },
+  );
+
+  test(
+    'SAF ReplayGain uses the document when the playback handle cannot read tags',
+    () async {
+      const source = 'content://music/document/42';
+      final decks = <_Deck>[];
+      final reads = <String>[];
+      var opens = 0;
+      const settings = AppSettings(playbackNormalization: true);
+      final runtime = _runtime(
+        isAndroid: true,
+        settings: settings,
+        decks: decks,
+        openPlaybackLease: (_) async {
+          opens++;
+          return const ContentUriPlaybackLease(
+            path: '/proc/self/fd/7',
+            token: 'lease',
+            displayName: 'Song.flac',
+          );
+        },
+        readMetadata: (path, {displayName}) async {
+          reads.add(path);
+          if (path != source) return {'error': 'descriptor read failed'};
+          return {
+            'replaygain_track_gain': '-6 dB',
+            'replaygain_album_gain': '-12 dB',
+          };
+        },
+      );
+      final player = await runtime.initialize();
+      await player.setQueueAndPlay([
+        PlayableMedia.fromJson({..._track.toJson(), 'source': source})!,
+      ]);
+      expect(decks.single.volumes.last, closeTo(0.501, 0.001));
+      runtime.configure(settings.copyWith(playbackNormalizationMode: 'album'));
+      await _settle();
+      expect(decks.single.volumes.last, closeTo(0.251, 0.001));
+      runtime.configure(settings.copyWith(playbackNormalization: false));
+      await _settle();
+      expect(decks.single.volumes.last, 1);
+      expect(opens, 1);
+      expect(decks.single.sources, ['/proc/self/fd/7']);
+      expect(reads.where((path) => path == source), hasLength(1));
+    },
+  );
+
+  test(
+    'batch ReplayGain edits leave the active SAF volume update intact',
+    () async {
+      const source = 'content://music/document/42';
+      final decks = <_Deck>[];
+      final tags = Completer<Map<String, dynamic>>();
+      final runtime = _runtime(
+        isAndroid: true,
+        settings: const AppSettings(playbackNormalization: true),
+        decks: decks,
+        openPlaybackLease: (_) async => const ContentUriPlaybackLease(
+          path: '/proc/self/fd/7',
+          token: 'lease',
+          displayName: 'Song.flac',
+        ),
+        readMetadata: (path, {displayName}) async {
+          if (path == source) return tags.future;
+          return {'format': 'flac', 'replaygain_track_gain': ''};
+        },
+      );
+      final player = await runtime.initialize();
+      await player.setQueueAndPlay([
+        PlayableMedia.fromJson({..._track.toJson(), 'source': source})!,
+      ]);
+      expect(decks.single.volumes.last, 1);
+      await player.onReplayGainChanged(source);
+      await _settle();
+      await player.onReplayGainChanged('content://music/document/43');
+      tags.complete({'replaygain_track_gain': '-6 dB'});
+      await _settle();
+      expect(decks.single.volumes.last, closeTo(0.501, 0.001));
+      expect(decks.single.sources, ['/proc/self/fd/7']);
+      runtime.configure(runtime.settings.copyWith(usbBitPerfect: true));
+      await _settle();
+      expect(decks.single.volumes.last, 1);
+      runtime.configure(runtime.settings.copyWith(usbBitPerfect: false));
+      await _settle();
+      expect(decks.single.volumes.last, closeTo(0.501, 0.001));
+      runtime.configure(
+        runtime.settings.copyWith(playbackNormalization: false),
+      );
+      await player.onReplayGainChanged(source);
+      await _settle();
+      expect(decks.single.volumes.last, 1);
     },
   );
 

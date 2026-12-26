@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/automix_analysis.dart';
 import 'package:mornye/services/music_player_service.dart';
@@ -1053,6 +1054,45 @@ void main() {
       () => native.calls.any((call) => call.$2 == 'setPlaybackRate'),
     );
   }
+
+  test(
+    'a ReplayGain edit replaces only the affected AutoMix preparation',
+    () async {
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final original = musicPlayerRuntime.settings;
+      addTearDown(() {
+        native.messenger.setMockMethodCallHandler(channel, null);
+        musicPlayerRuntime.configure(original);
+      });
+      var gain = '-6 dB';
+      native.messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readFileMetadata') {
+          return {'replaygain_track_gain': gain};
+        }
+        return null;
+      });
+      musicPlayerRuntime.configure(
+        original.copyWith(playbackNormalization: true),
+      );
+      await prepare();
+      await _until(() => !autoMixPreparing.value);
+      final prepared = native.prepared;
+      await handler.onReplayGainChanged(_tracks.last.source);
+      expect(native.prepared, prepared);
+      gain = '-12 dB';
+      await handler.onReplayGainChanged(_tracks[1].source);
+      expect(native.live, isNot(contains(prepared)));
+      expect(native.playing, {'music-player'});
+      expect(native.lastVolume('music-player'), closeTo(0.501, 0.001));
+      await _until(() => native.live.length == 2 && !autoMixPreparing.value);
+      final incoming = native.prepared;
+      native.positions['music-player'] = 55000;
+      await _until(() => handler.mediaItem.value?.id == 'two');
+      await _until(() => (native.lastVolume(incoming) ?? 0) > 0);
+      await handler.pause();
+      expect(native.lastVolume(incoming), closeTo(0.251, 0.001));
+    },
+  );
 
   Future<String> startMix({int startPosition = 55000}) async {
     await prepare();

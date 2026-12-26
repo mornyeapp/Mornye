@@ -173,6 +173,8 @@ class _MusicGapless {
           handler._sourceCache.ownsPath(path) ||
           handler._formats.owns(path);
       if (isCopy) _pins.add(path);
+      // Tag edits must also invalidate a gain read still in flight.
+      _next = next;
       final volume = await handler._normalizationVolumeFor(
         path,
         cacheKey: audio.isContentUri ? audio.source : null,
@@ -187,7 +189,6 @@ class _MusicGapless {
         final queuedRead = Object();
         safPlayerLyrics.retain(read, queuedRead);
         _queuedRead = queuedRead;
-        _next = next;
         _nextIndex = nextIndex;
         _nextPath = path;
         _nextDuration = next.duration;
@@ -260,7 +261,6 @@ class _MusicGapless {
       _prepared = deck;
       safPlayerLyrics.transfer(read, deck);
       deck = null;
-      _next = next;
       _nextIndex = nextIndex;
       _nextPath = path;
       _nextDuration = duration != null && duration > Duration.zero
@@ -279,7 +279,10 @@ class _MusicGapless {
       safPlayerLyrics.release(read);
       if (generation == _generation) {
         _preparing = false;
-        if (_prepared == null && _queuedDeck == null) _pins.clear();
+        if (_prepared == null && _queuedDeck == null) {
+          _next = null;
+          _pins.clear();
+        }
       }
       await handler._cleanupPendingResolvedPaths();
     }

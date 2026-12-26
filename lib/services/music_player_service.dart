@@ -162,7 +162,7 @@ class PlaybackProcessing {
 /// Refreshes gain tags after a successful file update, including SAF copies.
 void refreshPlaybackNormalization(String source) {
   final handler = musicPlayerRuntime.handler;
-  if (handler != null) unawaited(handler._refreshNormalizationSource(source));
+  if (handler != null) unawaited(handler.onReplayGainChanged(source));
 }
 
 Future<void> notifyPlaybackSourceRelocated(
@@ -430,7 +430,14 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.playerMode != settings.playerMode) {
       _configurePersonalization();
     }
+    if (!previous.playbackNormalization && settings.playbackNormalization) {
+      // Tags may have changed in another app while normalization was off.
+      final source = _current?.source;
+      if (source != null) _normalizationCache.invalidate(source);
+    }
     if (previous.playbackNormalization != settings.playbackNormalization ||
+        (settings.playbackNormalization &&
+            previous.usbBitPerfect != settings.usbBitPerfect) ||
         previous.playbackNormalizationPreamp !=
             settings.playbackNormalizationPreamp ||
         previous.playbackNormalizationMode !=
@@ -1919,14 +1926,21 @@ class MusicPlayerHandler extends BaseAudioHandler
   late final PlaybackNormalizationCache _normalizationCache;
   int _normalizationGeneration = 0;
 
-  Future<void> _refreshNormalizationSource(String source) async {
-    _normalizationGeneration++;
+  /// A batch can finish other songs while the playing song's gain is being
+  /// read. Only invalidate the volume request or transition using this file.
+  Future<void> onReplayGainChanged(String source) async {
     _normalizationCache.invalidate(source);
+    if (_settings.playbackNormalization) {
+      if (_current?.source == source) _normalizationGeneration++;
+      if (_gapless._next?.source == source) await _gapless.cancel();
+      if (_autoMix._next?.source == source && !_autoMix.crossfading) {
+        await _autoMix.cancel();
+      }
+    }
     await _retireTaggedCopies(source);
-    if (_disposed) return;
-    if (_index >= 0 &&
-        _index < _media.length &&
-        _media[_index].source == source) {
+    if (!_disposed &&
+        _settings.playbackNormalization &&
+        _current?.source == source) {
       reapplyNormalization();
     }
   }
@@ -2034,50 +2048,28 @@ class MusicPlayerHandler extends BaseAudioHandler
     final generation = _playRequestGeneration;
     final normalizationGeneration = ++_normalizationGeneration;
     if (index < 0 || index >= _media.length) return;
+    bool current() =>
+        !_disposed &&
+        _index == index &&
+        index < _media.length &&
+        generation == _playRequestGeneration &&
+        normalizationGeneration == _normalizationGeneration;
     unawaited(() async {
       await _cancelTransitions();
-      if (generation != _playRequestGeneration ||
-          index != _index ||
-          index >= _media.length ||
-          _disposed) {
-        return;
-      }
+      if (!current()) return;
       var media = _media[index];
       if (isCueVirtualPath(media.source)) {
         final cue = await _cue.resolve(media.source);
         if (cue == null) return;
         media = _cueAudio(media, cue);
       }
-      var resolved = media.isContentUri
-          ? _sourceCache.cachedPath(media.source)
-          : media.source;
-      ContentUriPlaybackLease? playbackLease;
-      if (resolved == null && media.isContentUri) {
-        try {
-          playbackLease = await PlatformBridge.openContentUriPlaybackLease(
-            media.source,
-          );
-          resolved = playbackLease?.path;
-        } catch (_) {}
-        resolved ??= await _resolveSource(media);
-      }
-      if (resolved == null) return;
-      final volume = await _normalizationVolumeFor(
-        resolved,
-        cacheKey: media.isContentUri ? media.source : null,
-        displayName: playbackLease?.displayName,
-      );
-      if (playbackLease != null) {
-        await PlatformBridge.closeContentUriPlaybackLease(playbackLease.token);
-      }
-      if (_index != index ||
-          generation != _playRequestGeneration ||
-          normalizationGeneration != _normalizationGeneration) {
-        return;
-      }
+      // The decoder may still hold a copy from before the edit. The native
+      // metadata reader opens the original document on a cache miss.
+      final volume = await _normalizationVolumeFor(media.source);
+      if (!current()) return;
       try {
         await _player.setVolume(volume);
-        _normalizationVolume = volume;
+        if (current()) _normalizationVolume = volume;
       } catch (e) {
         _log.w('Failed to apply normalization volume: $e');
       }
