@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
@@ -41,6 +43,7 @@ Future<ProviderContainer> _pump(
   AppSettings settings = const AppSettings(),
   bool permission = true,
   int downloadsSize = 0,
+  Future<int>? pendingSize,
   List<String>? asked,
   List<({String folder, String label})?>? folders,
   Size size = const Size(400, 900),
@@ -54,7 +57,9 @@ Future<ProviderContainer> _pump(
       initialSettingsProvider.overrideWithValue(settings),
       localLibraryProvider.overrideWith(_Library.new),
       extensionProvider.overrideWith(_Extensions.new),
-      podcastDownloadsSizeProvider.overrideWith((ref) async => downloadsSize),
+      podcastDownloadsSizeProvider.overrideWith(
+        (ref) async => pendingSize ?? downloadsSize,
+      ),
       notificationPermissionRequestProvider.overrideWithValue(() async {
         asked?.add('notification');
         return permission;
@@ -279,6 +284,27 @@ void main() {
     await _tap(tester, 'Episode downloads');
     expect(find.byType(PodcastsScreen), findsOneWidget);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('the download size has its room before it is read ($mornye)', (
+      tester,
+    ) async {
+      final size = Completer<int>();
+      await _pump(
+        tester,
+        const PodcastsSettingsPage(),
+        mornye: mornye,
+        size: const Size(400, 2000),
+        pendingSize: size.future,
+      );
+      double below() => tester.getTopLeft(find.text('Audiobook folders')).dy;
+      final before = below();
+      size.complete(3 * 1024 * 1024);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('used'), findsOneWidget);
+      expect(below(), before);
+    });
+  }
 
   testWidgets('Audiobook folders opens Audiobooks', (tester) async {
     await _pump(tester, const PodcastsSettingsPage());

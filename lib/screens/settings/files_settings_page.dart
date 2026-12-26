@@ -63,8 +63,11 @@ class FilesSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
-  int _androidSdkVersion = 0;
-  bool _hasAllFilesAccess = false;
+  /// The last device read, so the page opens again with its last section.
+  static ({int sdk, bool allFiles})? _lastDevice;
+
+  int _androidSdkVersion = _lastDevice?.sdk ?? 0;
+  bool _hasAllFilesAccess = _lastDevice?.allFiles ?? false;
   bool _artistFolderFiltersExpanded = false;
   bool _safAccessLost = false;
 
@@ -109,6 +112,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       final androidInfo = await deviceInfo.androidInfo;
       final sdkVersion = androidInfo.version.sdkInt;
       final hasAccess = await Permission.manageExternalStorage.isGranted;
+      _lastDevice = (sdk: sdkVersion, allFiles: hasAccess);
       if (mounted) {
         setState(() {
           _androidSdkVersion = sdkVersion;
@@ -122,6 +126,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     final status = await Permission.manageExternalStorage.request();
     if (status.isGranted) {
       ref.read(settingsProvider.notifier).setUseAllFilesAccess(true);
+      _lastDevice = (sdk: _androidSdkVersion, allFiles: true);
       if (mounted) setState(() => _hasAllFilesAccess = true);
     } else if (status.isPermanentlyDenied && mounted) {
       final shouldOpen = await showAppConfirmDialog(
@@ -212,6 +217,13 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       settings.storageMode == 'saf' &&
       settings.downloadTreeUri.isNotEmpty;
 
+  // Whether the folder still opens is known only after the page is up.
+  Widget _safAccessLostSliver() => SliverToBoxAdapter(
+    child: SettingsRevealSlot(
+      child: _safAccessLostShown ? _safAccessLostCard() : null,
+    ),
+  );
+
   Widget _safAccessLostCard() => SettingsInfoCard(
     icon: Icons.warning_amber_outlined,
     tone: SettingsInfoTone.error,
@@ -296,7 +308,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
             _useLocalDownloadsRow(),
         ],
       ),
-      if (_safAccessLostShown) SliverToBoxAdapter(child: _safAccessLostCard()),
+      _safAccessLostSliver(),
 
       ...settingsSectionSlivers(
         title: context.l10n.sectionFileSettings,
@@ -334,43 +346,51 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
         children: [_reorganizeRow(), _removeEmptyFoldersRow()],
       ),
 
-      if (_android && _androidSdkVersion >= 33) ...[
-        ...settingsSectionSlivers(
-          title: context.l10n.sectionStorageAccess,
-          children: [_allFilesAccessRow()],
+      SliverToBoxAdapter(
+        child: SettingsRevealSlot(
+          child: _android && _androidSdkVersion >= 33
+              ? _storageAccess(colorScheme)
+              : null,
         ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              16 + wideListInset(context),
-              8,
-              16 + wideListInset(context),
-              0,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppIcon(
-                  Icons.info_outline,
-                  size: 16,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    context.l10n.allFilesAccessDescription,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+      ),
     ];
   }
+
+  Widget _storageAccess(ColorScheme colorScheme) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SettingsSectionHeader(title: context.l10n.sectionStorageAccess),
+      SettingsGroup(children: [_allFilesAccessRow()]),
+      Padding(
+        padding: EdgeInsets.fromLTRB(
+          16 + wideListInset(context),
+          8,
+          16 + wideListInset(context),
+          0,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppIcon(
+              Icons.info_outline,
+              size: 16,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                context.l10n.allFilesAccessDescription,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   Widget _separateSinglesRow() => SettingsSwitchItem(
     icon: Icons.library_music_outlined,
@@ -544,7 +564,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
           ],
         ),
       ),
-      if (_safAccessLostShown) SliverToBoxAdapter(child: _safAccessLostCard()),
+      _safAccessLostSliver(),
       ...settingsSectionSlivers(
         title: l10n.filesNamesTitle,
         connected: true,
@@ -560,12 +580,14 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
         ],
       ),
       // Rarely needed, so last; Android 13 and later only.
-      if (_android && _androidSdkVersion >= 33)
-        ...settingsSectionSlivers(
+      SliverToBoxAdapter(
+        child: SettingsRevealSlot.section(
+          visible: _android && _androidSdkVersion >= 33,
           title: l10n.sectionStorageAccess,
           connected: true,
           children: [_allFilesAccessRow(withNote: true)],
         ),
+      ),
     ];
   }
 

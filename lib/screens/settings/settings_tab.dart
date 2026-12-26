@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/lyrics_translation_provider.dart'
+    show lyricsAiKeyProvider;
 import 'package:mornye/providers/profile_overview_provider.dart'
     show ProfileTraitFact, profileTraitsProvider;
 import 'package:mornye/providers/settings_provider.dart';
@@ -200,7 +202,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   static const int _unlistedSelection = -2;
   _Destination? _unlisted;
 
-  /// Waits to read the sizes the Storage page opens with.
+  /// Waits to read what the Storage and lyrics pages open with.
   Timer? _measuring;
 
   /// A computer shows the categories beside the open page once the window
@@ -210,14 +212,17 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // The places of Material measure on their own.
-    if (!materialRefreshedLayout(context)) {
-      _measuring ??= Timer(const Duration(milliseconds: 1200), () {
-        if (mounted) {
-          unawaited(ref.read(cacheOverviewProvider.notifier).ensure());
-        }
-      });
-    }
+    _measuring ??= Timer(const Duration(milliseconds: 1200), () {
+      if (!mounted) return;
+      // The places of Material measure on their own.
+      if (!materialRefreshedLayout(context)) {
+        unawaited(ref.read(cacheOverviewProvider.notifier).ensure());
+      }
+      // The lyrics pages name the provider once its key is known.
+      ref.read(
+        lyricsAiKeyProvider(ref.read(settingsProvider).lyricsAiProvider),
+      );
+    });
     if (_supportsListDetail && !materialRefreshedLayout(context)) {
       ShellNavigationService.registerSettingsDetailNavigator(
         owner: this,

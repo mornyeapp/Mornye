@@ -239,7 +239,8 @@ class PodcastsSettingsPage extends ConsumerWidget {
               icon: Icons.sd_storage_outlined,
               title: l10n.settingsPodcastDownloads,
               subtitle: switch (downloadsSize) {
-                null => null,
+                // The line's room, or the size would push the rest down.
+                null => ' ',
                 <= 0 => l10n.settingsPodcastDownloadsNone,
                 final bytes => l10n.settingsPodcastDownloadsSize(
                   formatBytes(bytes),

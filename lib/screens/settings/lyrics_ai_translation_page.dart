@@ -252,8 +252,9 @@ class _LyricsAiTranslationPageState
         key: const ValueKey('lyrics-ai-clear'),
         icon: Icons.delete_outline,
         title: l10n.lyricsAiClearCache,
+        // A blank line keeps the count's room while it is read.
         subtitle: _cachedCount == null
-            ? null
+            ? ' '
             : l10n.lyricsAiClearCacheSubtitle(_cachedCount!),
         onTap: (_cachedCount ?? 0) > 0 ? _clearCache : null,
         showDivider: false,

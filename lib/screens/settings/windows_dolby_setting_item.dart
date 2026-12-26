@@ -26,7 +26,12 @@ class WindowsDolbySettingItem extends ConsumerStatefulWidget {
 class _WindowsDolbySettingItemState
     extends ConsumerState<WindowsDolbySettingItem> {
   /// Read once per visit: decoders rarely change while the page is open.
-  late final Future<WindowsDolbySupport?> _support = widget.loadSupport();
+  late final Future<WindowsDolbySupport?> _support = widget.loadSupport().then(
+    (support) => _last = support,
+  );
+
+  /// What the last visit read, so its lines stand from the first frame.
+  static WindowsDolbySupport? _last;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +39,7 @@ class _WindowsDolbySettingItemState
     final settings = ref.watch(settingsProvider);
     return FutureBuilder<WindowsDolbySupport?>(
       future: _support,
+      initialData: _last,
       builder: (context, snapshot) {
         final support = snapshot.data;
         return SettingsSwitchItem(

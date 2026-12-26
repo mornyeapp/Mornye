@@ -310,8 +310,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   }
 
   /// Windows: Mornye sets the Dolby loudness of at least one format, so the
-  /// choice does something on this PC.
-  bool _dolbyLoudnessSupported = false;
+  /// choice does something on this PC. Kept, so the next visit opens with it.
+  static bool _dolbyLoudnessSupported = false;
 
   Future<void> _readDolbyLoudnessSupport() async {
     final support = await windowsDolbySupport();
@@ -1036,8 +1036,12 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         .setPlaybackNormalizationBoost(value),
   );
 
+  // One future for the page: a new one in every build greyed the row out for
+  // a frame each time a setting changed.
+  late final Future<void> _volumeRestored = FinePlayerVolume.instance.restore();
+
   Widget _preciseVolumeRow() => FutureBuilder<void>(
-    future: FinePlayerVolume.instance.restore(),
+    future: _volumeRestored,
     builder: (context, snapshot) => ValueListenableBuilder<int?>(
       valueListenable: FinePlayerVolume.instance,
       builder: (context, percent, _) => _preciseVolumeSwitch(snapshot, percent),
@@ -2041,13 +2045,16 @@ class _AlsaDeviceItem extends ConsumerStatefulWidget {
 }
 
 class _AlsaDeviceItemState extends ConsumerState<_AlsaDeviceItem> {
-  final _devices = listAlsaOutputDevices();
+  /// The devices of the last visit, until this one has read them again.
+  static List<AlsaOutputDevice>? _last;
+  final _devices = listAlsaOutputDevices().then((devices) => _last = devices);
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return FutureBuilder<List<AlsaOutputDevice>>(
       future: _devices,
+      initialData: _last,
       builder: (context, snapshot) {
         final devices = snapshot.data ?? const <AlsaOutputDevice>[];
         final chosen = devices
@@ -2109,7 +2116,10 @@ class _SpatialAudioItem extends ConsumerStatefulWidget {
 class _SpatialAudioItemState extends ConsumerState<_SpatialAudioItem>
     with WidgetsBindingObserver {
   StreamSubscription<SpatialAudioState>? _states;
-  SpatialAudioState? _state;
+
+  /// The state of the last visit, so its line stands from the first frame.
+  static final _last = <SpatialAudioPlatform, SpatialAudioState>{};
+  late SpatialAudioState? _state = _last[widget.platform];
 
   @override
   void initState() {
@@ -2122,6 +2132,7 @@ class _SpatialAudioItemState extends ConsumerState<_SpatialAudioItem>
   void _listen() {
     unawaited(_states?.cancel());
     _states = spatialAudioStates(widget.platform).listen((state) {
+      _last[widget.platform] = state;
       if (mounted) setState(() => _state = state);
     });
   }
