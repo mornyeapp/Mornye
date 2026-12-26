@@ -26,7 +26,6 @@ final desktopTrayProvider = Provider.autoDispose<DesktopTrayState?>((ref) {
   final behavior = ref.watch(
     settingsProvider.select((s) => s.desktopCloseBehavior),
   );
-  if (behavior == DesktopCloseBehavior.quit) return null;
   final song = ref.watch(
     currentMediaItemProvider.select(
       (item) => (item.value?.title ?? '', item.value?.artist ?? ''),
@@ -74,7 +73,7 @@ Map<String, Object> desktopTrayMenu(
   DesktopTrayState? state,
   AppLocalizations l10n,
 ) {
-  if (state == null || state.behavior == DesktopCloseBehavior.quit) {
+  if (state == null) {
     return const {};
   }
   final title = [state.title, state.artist]
@@ -84,8 +83,8 @@ Map<String, Object> desktopTrayMenu(
   return {
     'hide':
         state.behavior == DesktopCloseBehavior.always ||
-        state.playing ||
-        state.downloading,
+        (state.behavior == DesktopCloseBehavior.whileActive &&
+            (state.playing || state.downloading)),
     'show': l10n.desktopShowMornye,
     if (state.title.isNotEmpty) ...{
       'title': String.fromCharCodes(title.runes.take(120)),
