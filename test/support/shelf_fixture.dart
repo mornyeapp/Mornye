@@ -134,10 +134,11 @@ class ShelfRepo extends RepoNotifier {
 
   final RepoState initial;
 
-  /// Whether an extension can be installed.
-  bool adds = true;
+  bool _installSucceeds = true;
   final installed = <(String, String?)>[];
   final updated = <String>[];
+
+  void failInstalls() => _installSucceeds = false;
 
   @override
   RepoState build() => initial;
@@ -182,7 +183,7 @@ class ShelfRepo extends RepoNotifier {
     String? registryUrl,
   }) async {
     installed.add((extensionId, registryUrl));
-    return adds;
+    return _installSucceeds;
   }
 
   @override

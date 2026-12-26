@@ -87,9 +87,11 @@ class PocketPlaylists extends LibraryCollectionsNotifier {
 
   final List<UserPlaylistCollection> _first;
 
-  /// Thrown by the next writes, when set.
-  Object? failure;
+  Object? _writeFailure;
   final names = <String>[];
+
+  /// Fail writes until the test clears the error.
+  void setWriteFailure(Object? error) => _writeFailure = error;
 
   @override
   LibraryCollectionsState build() =>
@@ -113,7 +115,7 @@ class PocketPlaylists extends LibraryCollectionsNotifier {
 
   Future<void> _write() async {
     await null;
-    if (failure case final failure?) throw failure;
+    if (_writeFailure case final failure?) throw failure;
   }
 
   @override

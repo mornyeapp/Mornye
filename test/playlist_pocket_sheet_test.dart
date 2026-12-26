@@ -189,13 +189,13 @@ void main() {
     tester,
   ) async {
     await open(tester, [pocketSong(8)]);
-    playlists.failure = StateError('disk full');
+    playlists.setWriteFailure(StateError('disk full'));
     await tester.tap(pocket('Late, 6 songs'));
     await pumpFrames(tester, 40);
     isChecked(tester, 'Late, 6 songs', false);
     expect(find.textContaining('disk full'), findsOneWidget);
 
-    playlists.failure = null;
+    playlists.setWriteFailure(null);
     await tester.tap(pocket('Late, 6 songs'));
     await pumpFrames(tester, 30);
     isChecked(tester, 'Late, 7 songs', true);
@@ -240,7 +240,7 @@ void main() {
   });
 
   testWidgets('a playlist that cannot be made keeps its name', (tester) async {
-    playlists.failure = StateError('disk full');
+    playlists.setWriteFailure(StateError('disk full'));
     await open(tester, [pocketSong(8)], naming: true);
     await tester.enterText(find.byType(EditableText), 'Evening');
     await tester.tap(find.byKey(const ValueKey('new-playlist-create')));
@@ -252,7 +252,7 @@ void main() {
     );
 
     // Opened for a new playlist, it closes on it.
-    playlists.failure = null;
+    playlists.setWriteFailure(null);
     await tester.tap(find.byKey(const ValueKey('new-playlist-create')));
     await pumpFrames(tester, 70);
     expect(playlists.songsOf('Evening'), ['Song 8']);

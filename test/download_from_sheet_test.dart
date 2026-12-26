@@ -328,7 +328,7 @@ void main() {
         ],
       ),
     );
-    repo.adds = false;
+    repo.failInstalls();
     await open(tester);
     await tester.tap(find.text('Harbour'));
     await tester.pumpAndSettle();

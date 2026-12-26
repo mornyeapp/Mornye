@@ -65,10 +65,8 @@ void main() {
               locale: const Locale('en'),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
-              // A phone keeps these rows in its Downloads part; Mornye
-              // shows every row on one page.
               home: const LyricsSettingsPage(
-                section: LyricsSettingsSection.downloads,
+                section: LyricsSettingsSection.sources,
               ),
             ),
           ),
@@ -157,7 +155,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const LyricsSettingsPage(section: LyricsSettingsSection.line),
+            home: const LyricsSettingsPage(
+              section: LyricsSettingsSection.reading,
+            ),
           ),
         ),
       );
