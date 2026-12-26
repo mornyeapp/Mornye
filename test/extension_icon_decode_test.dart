@@ -17,6 +17,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/repo/extension_details_screen.dart';
 import 'package:mornye/screens/settings/extension_detail_page.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/extension_icon_image.dart';
 
@@ -245,6 +246,7 @@ void main() {
             ProviderScope(
               overrides: [repoProvider.overrideWith(_Repo.new)],
               child: MaterialApp(
+                theme: MornyeTheme.build(Brightness.light),
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
                 supportedLocales: AppLocalizations.supportedLocales,
                 builder: (context, child) => MediaQuery(
@@ -328,6 +330,7 @@ void main() {
                   ],
                 ],
                 child: MaterialApp(
+                  theme: home ? null : MornyeTheme.build(Brightness.light),
                   localizationsDelegates:
                       AppLocalizations.localizationsDelegates,
                   supportedLocales: AppLocalizations.supportedLocales,

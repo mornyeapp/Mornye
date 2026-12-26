@@ -128,7 +128,7 @@ class RepositoriesScreen extends ConsumerWidget {
                         label: l10n.storeRemoveRepoTooltip,
                         color: red,
                         onPressed: () =>
-                            _confirmRemove(context, ref, url, name),
+                            confirmRemoveRepository(context, ref, url, name),
                       ),
                     ),
                   );
@@ -187,8 +187,12 @@ class RepositoriesScreen extends ConsumerWidget {
                                     ? colorScheme.onSurfaceVariant
                                     : colorScheme.error,
                               ),
-                              onPressed: () =>
-                                  _confirmRemove(context, ref, url, name),
+                              onPressed: () => confirmRemoveRepository(
+                                context,
+                                ref,
+                                url,
+                                name,
+                              ),
                             ),
                           );
                         },
@@ -218,36 +222,37 @@ class RepositoriesScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Future<void> _confirmRemove(
-    BuildContext context,
-    WidgetRef ref,
-    String url,
-    String name,
-  ) async {
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: context.l10n.storeRemoveRepoTooltip,
-      message: context.l10n.storeRemoveRepoMessage(name),
-      confirmLabel: context.l10n.dialogRemove,
-      destructive: true,
-      filled: false,
-      cancelIsDefault: true,
-      errorConfirm: true,
-    );
-    if (!confirmed) return;
-    if (await ref.read(repoProvider.notifier).removeRegistryUrl(url)) return;
-    if (!context.mounted) return;
-    showAppSnackBar(
-      context,
-      content: Text(
-        context.l10n.extensionRemoveFailed(
-          name,
-          context.friendlyError(ref.read(repoProvider).error),
-        ),
+/// Removes the repository at [url] once the listener agrees.
+Future<void> confirmRemoveRepository(
+  BuildContext context,
+  WidgetRef ref,
+  String url,
+  String name,
+) async {
+  final confirmed = await showAppConfirmDialog(
+    context,
+    title: context.l10n.storeRemoveRepoTooltip,
+    message: context.l10n.storeRemoveRepoMessage(name),
+    confirmLabel: context.l10n.dialogRemove,
+    destructive: true,
+    filled: false,
+    cancelIsDefault: true,
+    errorConfirm: true,
+  );
+  if (!confirmed) return;
+  if (await ref.read(repoProvider.notifier).removeRegistryUrl(url)) return;
+  if (!context.mounted) return;
+  showAppSnackBar(
+    context,
+    content: Text(
+      context.l10n.extensionRemoveFailed(
+        name,
+        context.friendlyError(ref.read(repoProvider).error),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Asks for a repository link and adds it. The dialog stays open while the

@@ -12,6 +12,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/repo/shelf/shelf_parts.dart' show ShelfIconBox;
 import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
 import 'package:mornye/screens/settings/extension_detail_page.dart';
 import 'package:mornye/screens/settings/metadata_provider_priority_page.dart';

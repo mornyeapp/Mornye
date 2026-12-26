@@ -136,6 +136,7 @@ void main() {
             extensionProvider.overrideWith(_IconExtensions.new),
           ],
           child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.light),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (context, child) => MediaQuery(
@@ -415,37 +416,59 @@ void main() {
     expect(find.text('Shared account'), findsOneWidget);
   });
 
-  testWidgets('extension permissions read in the app language', (tester) async {
-    tester.view.physicalSize = const Size(800, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          channel,
-          (call) async => call.method == 'getExtensionSettings' ? '{}' : null,
-        );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsProvider.overrideWith(FixedSettingsNotifier.new),
-          extensionProvider.overrideWith(_PermissionExtensions.new),
-        ],
-        child: const MaterialApp(
-          locale: Locale('id'),
-          localizationsDelegates: appLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: ExtensionDetailPage(extensionId: 'example.account'),
+  for (final mornye in [false, true]) {
+    testWidgets('extension permissions read in the app language ($mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            channel,
+            (call) async => call.method == 'getExtensionSettings' ? '{}' : null,
+          );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            extensionProvider.overrideWith(_PermissionExtensions.new),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+            locale: const Locale('id'),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ExtensionDetailPage(extensionId: 'example.account'),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Akses jaringan ke semua domain'), findsOneWidget);
-    expect(find.text('Koneksi HTTP tanpa enkripsi diizinkan'), findsOneWidget);
-    expect(find.text('Akses jaringan ke example.com'), findsOneWidget);
-    expect(find.text('Akses penyimpanan: cache'), findsOneWidget);
-    expect(find.textContaining('Network access'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          mornye
+              ? 'Akses jaringan ke semua domain'
+              : 'Boleh mengakses semua alamat',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Koneksi HTTP tanpa enkripsi diizinkan'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          mornye
+              ? 'Akses jaringan ke example.com'
+              : 'Boleh mengakses example.com',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Akses penyimpanan: cache'), findsOneWidget);
+      expect(find.textContaining('Network access'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final page in [
     const ExtensionDetailPage(extensionId: 'example.account'),

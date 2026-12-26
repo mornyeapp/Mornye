@@ -20281,5 +20281,300 @@
   "profileNewNote": "Your ring grows as you listen",
   "@profileNewNote": {
     "description": "Under profileNewTitle: the ring is the drawing around the profile picture"
+  },
+  "shelfTabSongs": "Songs",
+  "@shelfTabSongs": {
+    "description": "Tab of the Extensions page: what brings songs"
+  },
+  "shelfTabLyrics": "Lyrics",
+  "@shelfTabLyrics": {
+    "description": "Tab of the Extensions page: what brings lyrics"
+  },
+  "shelfTabNewMusic": "New music",
+  "@shelfTabNewMusic": {
+    "description": "Tab of the Extensions page: what brings new releases and charts"
+  },
+  "shelfTabCovers": "Covers",
+  "@shelfTabCovers": {
+    "description": "Tab of the Extensions page: what brings titles and cover art"
+  },
+  "shelfTabPlaylists": "Playlists",
+  "@shelfTabPlaylists": {
+    "description": "Tab of the Extensions page: what brings playlists over from other services"
+  },
+  "shelfSongsLine": "Find songs and download them",
+  "@shelfSongsLine": {
+    "description": "Under the picture of the Songs tab of the Extensions page"
+  },
+  "shelfLyricsLine": "Word by word, while a song plays",
+  "@shelfLyricsLine": {
+    "description": "Under the picture of the Lyrics tab of the Extensions page"
+  },
+  "shelfNewMusicLine": "What is new and what everybody plays",
+  "@shelfNewMusicLine": {
+    "description": "Under the picture of the New music tab of the Extensions page"
+  },
+  "shelfCoversLine": "The right name and cover on every file",
+  "@shelfCoversLine": {
+    "description": "Under the picture of the Covers tab of the Extensions page"
+  },
+  "shelfPlaylistsLine": "Your playlists, brought over",
+  "@shelfPlaylistsLine": {
+    "description": "Under the picture of the Playlists tab of the Extensions page"
+  },
+  "shelfSongsMissing": "Nothing finds songs yet",
+  "@shelfSongsMissing": {
+    "description": "Under the picture of the Songs tab while no installed extension brings them"
+  },
+  "shelfLyricsMissing": "Nothing brings lyrics yet",
+  "@shelfLyricsMissing": {
+    "description": "Under the picture of the Lyrics tab while no installed extension brings them"
+  },
+  "shelfNewMusicMissing": "Nothing brings charts yet",
+  "@shelfNewMusicMissing": {
+    "description": "Under the picture of the New music tab while no installed extension brings them"
+  },
+  "shelfCoversMissing": "Nothing fixes names and covers yet",
+  "@shelfCoversMissing": {
+    "description": "Under the picture of the Covers tab while no installed extension brings them"
+  },
+  "shelfPlaylistsMissing": "Nothing brings playlists over yet",
+  "@shelfPlaylistsMissing": {
+    "description": "Under the picture of the Playlists tab while no installed extension brings them"
+  },
+  "shelfBringsDownloads": "Finds and downloads songs",
+  "@shelfBringsDownloads": {
+    "description": "What one extension does, on its page"
+  },
+  "shelfBringsSongs": "Finds songs",
+  "@shelfBringsSongs": {
+    "description": "What one extension does, on its page, when it does not download"
+  },
+  "shelfBringsLyrics": "Brings lyrics for your songs",
+  "@shelfBringsLyrics": {
+    "description": "What one extension does, on its page"
+  },
+  "shelfBringsNewMusic": "Shows new music and charts",
+  "@shelfBringsNewMusic": {
+    "description": "What one extension does, on its page"
+  },
+  "shelfBringsCovers": "Fills in titles and covers",
+  "@shelfBringsCovers": {
+    "description": "What one extension does, on its page"
+  },
+  "shelfBringsPlaylists": "Brings your playlists over",
+  "@shelfBringsPlaylists": {
+    "description": "What one extension does, on its page"
+  },
+  "shelfOnPhone": "On this phone",
+  "@shelfOnPhone": {
+    "description": "Heading over the installed extensions"
+  },
+  "shelfOnTablet": "On this tablet",
+  "@shelfOnTablet": {
+    "description": "Heading over the installed extensions"
+  },
+  "shelfOnComputer": "On this computer",
+  "@shelfOnComputer": {
+    "description": "Heading over the installed extensions"
+  },
+  "shelfToAdd": "To add",
+  "@shelfToAdd": {
+    "description": "Heading over the extensions that are not installed"
+  },
+  "shelfUpdatesReady": "{count, plural, =1{1 update is ready} other{{count} updates are ready}}",
+  "@shelfUpdatesReady": {
+    "description": "Under the picture of the Extensions page",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shelfUpdateAll": "Update all",
+  "@shelfUpdateAll": {
+    "description": "Button that updates every extension with an update"
+  },
+  "shelfInstalledCount": "{count, plural, =1{1 extension installed} other{{count} extensions installed}}",
+  "@shelfInstalledCount": {
+    "description": "Under the picture of the Extensions page",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shelfPickFirst": "Pick your first one",
+  "@shelfPickFirst": {
+    "description": "Under the picture of the Extensions page while no extension is installed"
+  },
+  "shelfInstalling": "Installing",
+  "@shelfInstalling": {
+    "description": "An extension being installed"
+  },
+  "shelfUpdating": "Updating",
+  "@shelfUpdating": {
+    "description": "Extensions being updated"
+  },
+  "shelfGetting": "Getting version {version}",
+  "@shelfGetting": {
+    "description": "An extension whose version is being downloaded",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shelfVersionReady": "Version {version} is ready",
+  "@shelfVersionReady": {
+    "description": "An installed extension with an update",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shelfVersionAndReady": "Version {version}, and {newest} is ready",
+  "@shelfVersionAndReady": {
+    "description": "An installed extension with an update, on its page",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "newest": {
+        "type": "String"
+      }
+    }
+  },
+  "shelfNotAnswering": "Not answering",
+  "@shelfNotAnswering": {
+    "description": "An extension whose service gives no answer"
+  },
+  "shelfServiceSilent": "Its service is not answering",
+  "@shelfServiceSilent": {
+    "description": "On the page of an extension whose service gives no answer"
+  },
+  "shelfAsking": "Asking its service",
+  "@shelfAsking": {
+    "description": "While the service of an extension is checked"
+  },
+  "shelfCheck": "Check",
+  "@shelfCheck": {
+    "description": "Button that checks the service of an extension"
+  },
+  "shelfCheckAgain": "Check again",
+  "@shelfCheckAgain": {
+    "description": "Button that checks the service of an extension that did not answer"
+  },
+  "shelfNotStarting": "Could not start",
+  "@shelfNotStarting": {
+    "description": "An installed extension that failed to load"
+  },
+  "shelfNeedsApp": "Needs app version {version}",
+  "@shelfNeedsApp": {
+    "description": "An extension that only runs in a newer version of the app",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shelfUpdateTo": "Update to {version}",
+  "@shelfUpdateTo": {
+    "description": "Button on the page of an extension",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shelfWhatItBrings": "What it brings",
+  "@shelfWhatItBrings": {
+    "description": "Heading on the page of an extension, over what it does"
+  },
+  "shelfSongsFromHere": "{count, plural, =1{1 song came from here} other{{count} songs came from here}}",
+  "@shelfSongsFromHere": {
+    "description": "On the page of an extension: how many songs were downloaded with it",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shelfConnection": "Connection",
+  "@shelfConnection": {
+    "description": "Heading on the page of an extension, over its service and the addresses it may use"
+  },
+  "shelfAnswersIn": "Answers in {milliseconds} ms",
+  "@shelfAnswersIn": {
+    "description": "How fast the service of an extension answers",
+    "placeholders": {
+      "milliseconds": {
+        "type": "int"
+      }
+    }
+  },
+  "shelfSwitchedOff": "Switched off",
+  "@shelfSwitchedOff": {
+    "description": "An installed extension that is off"
+  },
+  "shelfMayReach": "May reach {address}",
+  "@shelfMayReach": {
+    "description": "An internet address an extension may use",
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "shelfMayReachCount": "{count, plural, other{May reach {count} addresses}}",
+  "@shelfMayReachCount": {
+    "description": "How many internet addresses an extension may use, when there are more than a few; a tap lists them",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shelfMayReachAll": "May reach every address",
+  "@shelfMayReachAll": {
+    "description": "An extension that may use the whole internet"
+  },
+  "shelfMayKeepData": "May keep data of its own",
+  "@shelfMayKeepData": {
+    "description": "An extension that may store settings and sign-ins of its own"
+  },
+  "shelfMaySaveFiles": "May save files in its own folder",
+  "@shelfMaySaveFiles": {
+    "description": "An extension that may write files, never outside its own folder"
+  },
+  "shelfWorksWith": "Works with",
+  "@shelfWorksWith": {
+    "description": "On the page of an extension: the app version it needs"
+  },
+  "shelfWorksWithVersion": "Version {version} and newer",
+  "@shelfWorksWithVersion": {
+    "description": "The app versions an extension works with",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shelfAdd": "Add",
+  "@shelfAdd": {
+    "description": "Button that adds the repository whose address was typed"
+  },
+  "shelfRepoNote": "Extensions come from repositories. Paste the address of one you trust, and everything it offers shows up here.",
+  "@shelfRepoNote": {
+    "description": "On the Extensions page before the first repository is added"
+  },
+  "shelfOpen": "Open",
+  "@shelfOpen": {
+    "description": "Button of the message after an extension was installed; it opens the page of that extension"
+  },
+  "shelfNobodyBrings": "Your repositories have nothing for this yet",
+  "@shelfNobodyBrings": {
+    "description": "A tab of the Extensions page without extensions"
   }
 }

@@ -140,16 +140,6 @@ class _CapabilityItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    // A Material phone lists only what the extension provides, as plain
-    // Settings rows.
-    if (materialPhoneLayout(context)) {
-      return SettingsItem(
-        icon: icon,
-        title: title,
-        subtitle: enabled ? subtitle : null,
-        showDivider: showDivider,
-      );
-    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -393,13 +383,6 @@ class _PermissionItem extends StatelessWidget {
       );
     }
 
-    if (materialPhoneLayout(context)) {
-      return SettingsItem(
-        icon: icon,
-        title: description,
-        showDivider: showDivider,
-      );
-    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -816,7 +799,7 @@ class _ExtensionFeatureRow extends StatelessWidget {
   final String? description;
   final Widget? extra;
 
-  /// What [extra] says, as one quiet line for a Material phone.
+  /// What [extra] says, as one quiet line for Material.
   final String? plainExtra;
   final String? pill;
   final Color pillColor;
@@ -826,9 +809,9 @@ class _ExtensionFeatureRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    // A Material phone: a Settings row with the glyph bare, the details as
-    // quiet lines and the pill as plain trailing text.
-    if (materialPhoneLayout(context)) {
+    // Material: a Settings row with the glyph bare, the details as quiet
+    // lines and the pill as plain trailing text.
+    if (materialRefreshedLayout(context)) {
       final quiet = Theme.of(
         context,
       ).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant);
@@ -1059,149 +1042,12 @@ class _QualityOptionItem extends StatelessWidget {
                 fontFamily: 'monospace',
               ),
             ),
-      plainExtra: quality.id,
       pill: quality.settingsCount > 0
           ? context.l10n.extensionSettingsCount(quality.settingsCount)
           : null,
       pillColor: colorScheme.surfaceContainerHighest,
       pillTextColor: colorScheme.onSurfaceVariant,
       showDivider: showDivider,
-    );
-  }
-}
-
-/// A quiet line under a Material phone group, lined up with its text.
-class _GroupNote extends StatelessWidget {
-  const _GroupNote(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final inset =
-            settingsHorizontalInset(context, constraints.maxWidth) +
-            context.tokens.rowPaddingH;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(inset, 8, inset, 0),
-          child: Text(
-            text,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// The head of an installed extension's page on a Material phone, on the
-/// page itself: a neutral icon tile, the version and id as plain text and
-/// the switch, then any load error and the folded description.
-class _ExtensionPhoneOverview extends StatelessWidget {
-  const _ExtensionPhoneOverview({
-    required this.extension,
-    required this.onToggle,
-  });
-
-  final Extension extension;
-  final ValueChanged<bool>? onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final hasError = extension.status == 'error';
-    final iconPath = extension.iconPath;
-    final glyph = Center(
-      child: AppIcon(
-        hasError ? Icons.error_outline : Icons.extension,
-        size: 28,
-        color: hasError ? colorScheme.error : colorScheme.onSurfaceVariant,
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: ColoredBox(
-                color: hasError
-                    ? colorScheme.errorContainer
-                    : colorScheme.surfaceContainerHigh,
-                child: SizedBox.square(
-                  dimension: 56,
-                  child: iconPath != null && iconPath.isNotEmpty
-                      ? Image(
-                          image: ExtensionIconImage(
-                            FileImage(File(iconPath)),
-                            extent:
-                                (56 * MediaQuery.devicePixelRatioOf(context))
-                                    .ceil(),
-                          ),
-                          width: 56,
-                          height: 56,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => glyph,
-                        )
-                      : glyph,
-                ),
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.extensionsVersion(extension.version),
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    extension.id,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            AppSwitch(
-              value: extension.enabled,
-              semanticLabel: extension.displayName,
-              onChanged: onToggle,
-            ),
-          ],
-        ),
-        if (hasError && extension.errorMessage != null) ...[
-          const SizedBox(height: 16),
-          ErrorCard(
-            inline: true,
-            title: context.l10n.extensionsErrorLoading,
-            error: context.friendlyError(
-              extension.errorMessage,
-              fallback: context.l10n.extensionsErrorLoading,
-            ),
-            colorScheme: colorScheme,
-          ),
-        ],
-        if (extension.description.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          ExtensionDescription(text: extension.description),
-        ],
-      ],
     );
   }
 }
@@ -1214,9 +1060,11 @@ class ExtensionDescription extends StatefulWidget {
     super.key,
     required this.text,
     this.maxLines = 4,
+    this.style,
   });
 
   final String text;
+  final TextStyle? style;
   final int maxLines;
 
   @override
@@ -1231,9 +1079,11 @@ class _ExtensionDescriptionState extends State<ExtensionDescription> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurface,
-    );
+    final style =
+        widget.style ??
+        theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurface,
+        );
     return LayoutBuilder(
       builder: (context, constraints) {
         final painter = TextPainter(

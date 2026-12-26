@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
-import 'package:mornye/screens/settings/places/settings_place_route.dart';
+import 'package:mornye/widgets/motion/grown_page_route.dart';
 
-/// Lets a finger at the top of a place's list draw the whole page down,
-/// back toward its tile.
+/// Lets a finger at the top of a page's list draw the whole page down, back
+/// toward what it grew out of.
 class PlacePull {
   PlacePull(this.route);
 
-  final SettingsPlaceRoute route;
+  final GrownPageRoute route;
 
   /// The travel at which the page is half way back.
   static const double _reach = 460;

@@ -798,6 +798,32 @@ class HistoryDatabase {
     return Sqflite.firstIntValue(result) ?? 0;
   }
 
+  /// How many songs came from any of [services], with the covers of the last
+  /// few of them.
+  Future<({int count, List<String> covers})> songsFrom(
+    List<String> services,
+  ) async {
+    if (services.isEmpty) return (count: 0, covers: const <String>[]);
+    final db = await database;
+    final any = List.filled(services.length, '?').join(', ');
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) as count FROM history WHERE service IN ($any)',
+      services,
+    );
+    final count = Sqflite.firstIntValue(rows) ?? 0;
+    if (count == 0) return (count: 0, covers: const <String>[]);
+    final last = await db.rawQuery(
+      'SELECT cover_url, MAX(downloaded_at) AS last FROM history '
+      "WHERE service IN ($any) AND TRIM(COALESCE(cover_url, '')) != '' "
+      'GROUP BY cover_url ORDER BY last DESC LIMIT 4',
+      services,
+    );
+    return (
+      count: count,
+      covers: [for (final row in last) row['cover_url']! as String],
+    );
+  }
+
   Future<void> close() async {
     final db = await database;
     await db.close();
