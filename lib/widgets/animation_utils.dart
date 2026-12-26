@@ -2528,7 +2528,6 @@ class _LoadingLayer {
   Widget child;
   final AnimationController? clock;
   final Animation<double> opacity;
-  Animation<double>? leaving;
 }
 
 class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
@@ -2576,9 +2575,6 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
       duration: fade.duration,
     );
     final opacity = clock.drive(CurveTween(curve: fade.curve));
-    previous.leaving = opacity.drive(
-      Tween<double>(begin: previous.opacity.value, end: 0),
-    );
     final layer = _LoadingLayer(widget.child, clock: clock, opacity: opacity);
     _layers.add(layer);
     clock.forward().then((_) {
@@ -2618,9 +2614,8 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
 
   @override
   Widget build(BuildContext context) {
-    // Material keeps the loading page whole underneath the new one. Only
-    // the incoming cover can fly, even when both pages use the same tag.
-    final dissolve = materialRefreshedLayout(context);
+    // The loading page stays whole beneath the new one: were both see-through,
+    // the page behind them would show and what they share would dim.
     return Stack(
       alignment: widget.part ? Alignment.topCenter : Alignment.center,
       fit: widget.part ? StackFit.passthrough : StackFit.loose,
@@ -2628,7 +2623,7 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
         for (final layer in _layers)
           FadeTransition(
             key: ObjectKey(layer),
-            opacity: dissolve ? layer.opacity : layer.leaving ?? layer.opacity,
+            opacity: layer.opacity,
             child: _page(layer),
           ),
       ],

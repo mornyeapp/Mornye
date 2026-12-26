@@ -456,13 +456,13 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
 
-    testWidgets('Material dissolves a loaded screen over its loading one, '
+    testWidgets('a loaded screen dissolves over its loading one, '
         'which stays whole', (tester) async {
       addTearDown(() => debugAndroidTvOverride = null);
-      for (final (size, tv, phone) in [
-        (const Size(412, 915), false, true),
-        (const Size(1280, 800), false, true),
-        (const Size(1280, 800), true, false),
+      for (final (size, tv) in [
+        (const Size(412, 915), false),
+        (const Size(1280, 800), false),
+        (const Size(1280, 800), true),
       ]) {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
@@ -487,11 +487,7 @@ void main() {
             .opacity
             .value;
         expect(opacityOf('loaded'), inExclusiveRange(0, 1));
-        if (phone) {
-          expect(opacityOf('loading'), 1);
-        } else {
-          expect(opacityOf('loading'), lessThan(1));
-        }
+        expect(opacityOf('loading'), 1);
         await tester.pumpAndSettle();
         expect(find.text('loading'), findsNothing);
       }

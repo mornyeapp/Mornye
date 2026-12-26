@@ -25,6 +25,7 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_stand_in.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
@@ -414,7 +415,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
             imageUrl: highResCoverUrl(_coverUrl) ?? _coverUrl!,
             fit: BoxFit.cover,
             memCacheWidth: bgCacheWidth,
-            placeholder: (_, _) => Container(color: colorScheme.surface),
+            placeholder: (_, _) => CoverStandIn([
+              _coverUrl,
+              widget.coverUrl,
+            ], orElse: Container(color: colorScheme.surface)),
             errorWidget: (_, _, _) => Container(color: colorScheme.surface),
           )
         : playlistPlaceholder();
@@ -480,7 +484,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                         imageUrl: highResCoverUrl(_coverUrl) ?? _coverUrl!,
                         fit: BoxFit.cover,
                         memCacheWidth: cacheWidth,
-                        placeholder: (_, _) => playlistPlaceholder(),
+                        placeholder: (_, _) => CoverStandIn([
+                          _coverUrl,
+                          widget.coverUrl,
+                        ], orElse: playlistPlaceholder(size: 48)),
                         errorWidget: (_, _, _) => playlistPlaceholder(size: 48),
                       ),
                     ),

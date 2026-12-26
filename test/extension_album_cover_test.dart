@@ -223,20 +223,15 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(find.byType(AlbumScreen), findsOneWidget);
-        // A Material phone dissolves the album over the loading page, whose
-        // cover sits in the same place; Mornye switches at once.
-        expect(
-          find.byType(SkeletonCrossfade),
-          mornye ? findsNothing : findsOneWidget,
-        );
+        // The album dissolves over the loading page, whose cover sits in the
+        // same place.
+        expect(find.byType(SkeletonCrossfade), findsOneWidget);
         expect(preview, findsWidgets);
         expect(tester.getRect(preview.last), area);
         await _checkCover(tester, area.center);
-        if (!mornye) {
-          for (var frame = 0; frame < 20; frame++) {
-            await tester.pump(const Duration(milliseconds: 16));
-            await _checkCover(tester, area.center);
-          }
+        for (var frame = 0; frame < 40; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          await _checkCover(tester, area.center);
         }
         expect(titleBone, findsNothing);
         expect(find.text('Example Album'), findsWidgets);

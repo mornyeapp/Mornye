@@ -51,6 +51,7 @@ import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/album_related_shelves.dart';
+import 'package:mornye/widgets/cover_stand_in.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/downloadable_cover.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
@@ -660,9 +661,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           fadeInDuration: isHttpCoverUrl(url) ? null : Duration.zero,
           placeholder: (_) =>
               widget.coverPreview ??
-              (size == null
-                  ? ColoredBox(color: colorScheme.surface)
-                  : missingCover(48)),
+              CoverStandIn(
+                [url, widget.coverUrl],
+                orElse: size == null
+                    ? ColoredBox(color: colorScheme.surface)
+                    : missingCover(48),
+              ),
         );
 
     final headerImage = _backdrop.resolve(

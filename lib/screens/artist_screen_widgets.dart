@@ -159,6 +159,11 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 alignment: Alignment.topCenter,
                 // The desktop hero spans the content pane.
                 memCacheWidth: isDesktopPlatform ? 1600 : 800,
+                placeholder: (_, url) => CoverStandIn(
+                  [url, widget.coverUrl],
+                  alignment: Alignment.topCenter,
+                  orElse: ColoredBox(color: colorScheme.surface),
+                ),
                 errorWidget: (_, _, _) =>
                     const Center(child: Icon(CupertinoIcons.person, size: 80)),
               ),
@@ -341,8 +346,13 @@ extension _ArtistScreenSections on _ArtistScreenState {
                   fit: BoxFit.cover,
                   alignment: Alignment.topCenter,
                   memCacheWidth: detailHeaderCoverCacheWidth(context),
-                  placeholder: (context, url) =>
-                      ColoredBox(color: colorScheme.surfaceContainerHighest),
+                  placeholder: (context, url) => CoverStandIn(
+                    [url, widget.coverUrl],
+                    alignment: Alignment.topCenter,
+                    orElse: ColoredBox(
+                      color: colorScheme.surfaceContainerHighest,
+                    ),
+                  ),
                   errorWidget: (context, url, error) => placeholder,
                 ),
               );
@@ -555,8 +565,12 @@ extension _ArtistScreenSections on _ArtistScreenState {
                         fit: BoxFit.cover,
                         alignment: Alignment.topCenter,
                         memCacheWidth: 800,
-                        placeholder: (context, url) => Container(
-                          color: colorScheme.surfaceContainerHighest,
+                        placeholder: (context, url) => CoverStandIn(
+                          [url, widget.coverUrl],
+                          alignment: Alignment.topCenter,
+                          orElse: ColoredBox(
+                            color: colorScheme.surfaceContainerHighest,
+                          ),
                         ),
                         errorWidget: (context, url, error) => Container(
                           color: colorScheme.surfaceContainerHighest,
@@ -586,8 +600,13 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 fit: BoxFit.cover,
                 alignment: Alignment.topCenter,
                 memCacheWidth: 800,
-                placeholder: (context, url) =>
-                    Container(color: colorScheme.surfaceContainerHighest),
+                placeholder: (context, url) => CoverStandIn(
+                  [url, widget.coverUrl],
+                  alignment: Alignment.topCenter,
+                  orElse: ColoredBox(
+                    color: colorScheme.surfaceContainerHighest,
+                  ),
+                ),
                 errorWidget: (context, url, error) => Container(
                   color: colorScheme.surfaceContainerHighest,
                   child: Icon(
