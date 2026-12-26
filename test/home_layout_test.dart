@@ -410,6 +410,48 @@ void main() {
       expect(moving, lessThan(_top(tester, 'Recently added')));
     });
 
+    testWidgets('Mornye opens the shelves of a quick Library together', (
+      tester,
+    ) async {
+      final added = Completer<HomeRecentlyAdded>();
+      final quick = Completer<List<UnifiedLibraryItem>>();
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(400, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          ProviderScope(
+            overrides: [
+              homeRecentlyAddedProvider.overrideWith((ref) => added.future),
+              homeQuickSongsProvider.overrideWith((ref) => quick.future),
+            ],
+            child: _home,
+          ),
+          settings: const AppSettings(
+            homeFeedProvider: AppSettings.homeFeedProviderOff,
+          ),
+          mornye: true,
+        ),
+      );
+      Future<void> frames(int count) async {
+        for (var i = 0; i < count; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+
+      added.complete((items: [_song], trackCount: 1));
+      await frames(6);
+      expect(find.text('Recently added'), findsNothing);
+
+      quick.complete([_song]);
+      await frames(3);
+      final top = _top(tester, 'Recently added');
+      expect(top, greaterThan(_top(tester, 'Quick play')));
+      await _settle(tester);
+      expect(_top(tester, 'Recently added'), top);
+    });
+
     testWidgets(
       'Recently Played falls back to the song when its album disappears',
       (tester) async {

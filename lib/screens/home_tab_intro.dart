@@ -427,6 +427,25 @@ class _HomeSections extends ConsumerStatefulWidget {
 class _HomeSectionsState extends ConsumerState<_HomeSections> {
   bool _hasShownContent = false;
 
+  /// Runs while Mornye's shelves may still open together.
+  Timer? _gather;
+
+  @override
+  void initState() {
+    super.initState();
+    // A slow read only holds back what is there for so long.
+    _gather = Timer(const Duration(milliseconds: 400), () {
+      _gather = null;
+      if (mounted && !_hasShownContent && context.isMornye) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _gather?.cancel();
+    super.dispose();
+  }
+
   /// The sections the refreshed Home had before it opened, whose places it
   /// holds while they are read again.
   final _before = PageChoices.homeSections;
@@ -1204,6 +1223,25 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         ),
       );
     }
+
+    // Mornye keeps no places, so the first shelf to answer would stand at the
+    // top and be pushed off the page by those above it.
+    if (mornye &&
+        !_hasShownContent &&
+        _gather != null &&
+        sections.isNotEmpty &&
+        !{
+              ...shownLoads,
+              if (showPlayer && layout.shows(HomeSection.quickPlay))
+                homeQuickSongsProvider,
+            }
+            .difference({..._homeNetworkLoads, homeTopPicksProvider})
+            .every(answered)) {
+      return widget.sliverMotion == null
+          ? const SizedBox.shrink()
+          : const SliverToBoxAdapter();
+    }
+    if (sections.isNotEmpty) _hasShownContent = true;
 
     final notice = mornye && sections.isEmpty ? nothingYet ?? allHidden : null;
     // The refreshed way to Edit Home waits for the Library's shelves;
