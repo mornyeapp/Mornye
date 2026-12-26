@@ -740,28 +740,32 @@ class _Cover extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final decode = CachedCoverImage.cacheExtentForLogicalSize(context, size);
-    Widget waiting(BuildContext _) => switch (row?.image) {
+    // The note says that there is no cover, not that one is on its way.
+    Widget ground({required bool none}) => switch (row?.image) {
       final picture? => RawImage(image: picture, fit: BoxFit.cover),
       null => ColoredBox(
         color: scheme.surfaceContainerHighest,
-        child: Center(
-          child: AppIcon(
-            Icons.music_note,
-            size: size * .4,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
+        child: !none
+            ? null
+            : Center(
+                child: AppIcon(
+                  Icons.music_note,
+                  size: size * .4,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
       ),
     };
     return SizedBox.expand(
       child: (art ?? '').isEmpty
-          ? waiting(context)
+          ? ground(none: true)
           : LocalOrNetworkCoverImage(
               url: art!,
               localCacheWidth: decode,
               networkCacheWidth: decode,
               fadeInDuration: Duration.zero,
-              placeholder: waiting,
+              placeholder: (_) => ground(none: false),
+              unavailable: (_) => ground(none: true),
             ),
     );
   }

@@ -273,7 +273,11 @@ class _SourcesState extends State<_Sources>
             children: [
               Transform.scale(
                 scale: 1 + pop,
-                child: Opacity(
+                // Its service answers after the sheet is up.
+                child: AnimatedOpacity(
+                  duration: widget.still
+                      ? Duration.zero
+                      : const Duration(milliseconds: 260),
                   opacity: silent ? .4 : 1,
                   child: ShelfIconBox(source.id.toLowerCase(), size: 36),
                 ),

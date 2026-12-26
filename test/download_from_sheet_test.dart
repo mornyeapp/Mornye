@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/screens/repo/shelf/shelf_parts.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/download_from/download_from_sheet.dart';
 import 'package:mornye/widgets/download_from/last_quality.dart';
@@ -277,6 +278,54 @@ void main() {
     await tester.tap(find.text('Second'));
     await tester.pumpAndSettle();
     expect(find.text('Download from Second'), findsOneWidget);
+  });
+
+  testWidgets('a service that turns out silent fades its icon', (tester) async {
+    final (_, installed) = await page(tester);
+    await open(tester);
+    double shown() => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byType(ShelfIconBox).first,
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    expect(shown(), 1);
+    installed.state = installed.state.copyWith(
+      healthStatuses: const {'first': ExtensionHealthStatus(status: 'offline')},
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(shown(), inExclusiveRange(.4, 1));
+    await tester.pumpAndSettle();
+    expect(shown(), .4);
+  });
+
+  testWidgets('the note stands for no cover, not for one that loads', (
+    tester,
+  ) async {
+    final note = find.descendant(
+      of: find.byType(DownloadFromSheet),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is AppIcon && widget.icon == Icons.music_note,
+      ),
+    );
+    await page(tester, covers: ['https://example.com/cover.jpg']);
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.byType(DownloadFromSheet), findsOneWidget);
+    expect(note, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    // The palette of the cover gives up.
+    await tester.pump(const Duration(seconds: 5));
+    await page(tester);
+    await open(tester);
+    expect(note, findsOneWidget);
   });
 
   testWidgets('without a source, one is added here and brings its qualities', (
