@@ -94,37 +94,42 @@ void downloadSingleTrack(
   }
 }
 
-/// Shared "download all" confirmation dialog for detail screens
-/// (album/playlist/library-folder).
-void confirmDownloadAllDialog(
+bool _openingPicker = false;
+
+/// Runs [onConfirm] for a whole list. The quality picker that follows names
+/// the number of songs and can be closed, so only without it a dialog asks.
+Future<void> confirmDownloadAll(
   BuildContext context,
+  WidgetRef ref,
   int trackCount,
-  VoidCallback onConfirm,
-) {
+  Future<void> Function() onConfirm, {
+  String? message,
+}) async {
   if (trackCount == 0) return;
-  showAppDialog<void>(
-    context: context,
-    builder: (dialogContext) {
-      return AppAlertDialog(
-        title: Text(context.l10n.dialogDownloadAllTitle),
-        content: Text(context.l10n.dialogDownloadAllMessage(trackCount)),
-        actions: [
-          AppDialogAction(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(context.l10n.dialogCancel),
-          ),
-          AppDialogAction(
-            filled: true,
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              onConfirm();
-            },
-            child: Text(context.l10n.dialogDownload),
-          ),
-        ],
-      );
-    },
+  final settings = ref.read(settingsProvider);
+  if (shouldShowBatchDownloadPicker(
+    forceQualityPicker: false,
+    askQualityBeforeDownload: settings.askQualityBeforeDownload,
+    allowQualityVariants: settings.allowQualityVariants,
+  )) {
+    // Known songs are looked up before the picker shows; a second tap
+    // meanwhile would open it twice.
+    if (_openingPicker) return;
+    _openingPicker = true;
+    try {
+      await onConfirm();
+    } finally {
+      _openingPicker = false;
+    }
+    return;
+  }
+  final confirmed = await showAppConfirmDialog(
+    context,
+    title: context.l10n.dialogDownloadAllTitle,
+    message: message ?? context.l10n.dialogDownloadAllMessage(trackCount),
+    confirmLabel: context.l10n.dialogDownload,
   );
+  if (confirmed && context.mounted) await onConfirm();
 }
 
 /// Shared "added N / skipped N" snackbar shown after queueing a batch of

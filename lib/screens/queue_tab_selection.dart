@@ -385,7 +385,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
   Future<void> _downloadAllSelectedPlaylists(BuildContext context) async {
     final selectedIds = _shownSelectedPlaylistIds;
     final collectionsState = ref.read(libraryCollectionsProvider);
-    var selectedPlaylists = collectionsState.playlists
+    final selectedPlaylists = collectionsState.playlists
         .where((p) => selectedIds.contains(p.id))
         .toList();
 
@@ -402,25 +402,28 @@ extension _QueueTabSelectionActions on _QueueTabState {
       return;
     }
 
-    final confirmed = await showAppConfirmDialog(
+    await confirmDownloadAll(
       context,
-      title: context.l10n.dialogDownloadAllTitle,
+      ref,
+      totalTracks,
+      () => _queuePlaylists(context, selectedIds, totalTracks),
       message: context.l10n.dialogDownloadPlaylistsMessage(
         totalTracks,
         selectedPlaylists.length,
       ),
-      confirmLabel: context.l10n.dialogDownload,
     );
+  }
 
-    if (!confirmed || !context.mounted) return;
-
+  Future<void> _queuePlaylists(
+    BuildContext context,
+    Set<String> selectedIds,
+    int totalTracks,
+  ) async {
     await ref
         .read(libraryCollectionsProvider.notifier)
-        .ensurePlaylistsLoaded(
-          selectedPlaylists.map((playlist) => playlist.id),
-        );
+        .ensurePlaylistsLoaded(selectedIds);
     if (!context.mounted) return;
-    selectedPlaylists = ref
+    final selectedPlaylists = ref
         .read(libraryCollectionsProvider)
         .playlists
         .where((playlist) => selectedIds.contains(playlist.id))

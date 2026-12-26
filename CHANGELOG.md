@@ -67,6 +67,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Accounts you recognize**: In the Material style, Discord, Last.fm, Libre.fm and ListenBrainz stand in *Settings > Accounts* with their own logos, and a check marks each account that is connected.
 - **Romanized lyrics outside the player**: Under *Settings > Lyrics > Lyrics on lock screen*, choose *Romanization* in *Preferred lyrics*, and the lock screen, the notification, the widget and Android Auto now show the same romanization as the player. It is worked out on your device for Punjabi, Hindi, Korean, Chinese, Cyrillic and Japanese kana. Before, only romanization saved in the song showed there. AI translations you have already made show too. For Android Auto, also turn on *Also in the notification*.
 - **Mornye Link in your language**: Its pages, which were still partly in English in most languages, are now translated into every language the app offers. Older texts that said the wrong thing are corrected, and Russian and Ukrainian count 21, 31 and so on correctly in more places.
+- **Download All asks once**: *Download All* on a playlist, in Loved or on a page from an extension now goes straight to the choice of quality, which already says how many songs there are. The question before it only comes when you turned that choice off, because the download would start right away.
 
 ### Fixed
 

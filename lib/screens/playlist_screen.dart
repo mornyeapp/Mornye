@@ -428,8 +428,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       onLoveAll: () => loveAllTracks(this.context, ref, tracks),
       downloadIcon: Icons.download_rounded,
       tonalDownload: !plain,
-      onDownloadAll: () => confirmDownloadAllDialog(
+      onDownloadAll: () => confirmDownloadAll(
         context,
+        ref,
         tracks.length,
         () => _downloadAll(context),
       ),

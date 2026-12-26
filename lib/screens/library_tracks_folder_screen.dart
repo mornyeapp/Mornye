@@ -1680,11 +1680,7 @@ class _LibraryTracksFolderScreenState
   }
 
   void _confirmDownloadAll(List<Track> tracks) {
-    confirmDownloadAllDialog(
-      context,
-      tracks.length,
-      () => _downloadAll(tracks),
-    );
+    confirmDownloadAll(context, ref, tracks.length, () => _downloadAll(tracks));
   }
 
   Future<void> _downloadAll(

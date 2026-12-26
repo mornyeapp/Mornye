@@ -168,22 +168,21 @@ _OnlineSong _watchFeedSong(
   );
 }
 
-/// Downloads those of [tracks] that are not here yet, once asked.
+/// Downloads those of [tracks] that are not here yet.
 void _confirmTakeAll(
   BuildContext context,
   WidgetRef ref,
   List<Track> tracks, {
   required String title,
-}) => confirmDownloadAllDialog(
+}) => confirmDownloadAll(
   context,
+  ref,
   tracks.length,
-  () => unawaited(
-    queueTracksSkippingDownloaded(
-      context,
-      ref,
-      tracks,
-      artistNameForPicker: title,
-    ),
+  () => queueTracksSkippingDownloaded(
+    context,
+    ref,
+    tracks,
+    artistNameForPicker: title,
   ),
 );
 
