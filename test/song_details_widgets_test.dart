@@ -12,9 +12,12 @@ import 'package:mornye/services/audio_analysis_models.dart';
 import 'package:mornye/services/audio_analysis_runner.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/song_details/fact_tile.dart';
+import 'package:mornye/widgets/song_details/song_sound.dart';
 import 'package:mornye/widgets/song_details/song_verdict.dart';
 import 'package:mornye/widgets/song_details/song_words.dart';
+import 'package:mornye/widgets/song_details/sound_picture.dart';
 
 AudioAnalysisData _data({double? cutoff}) => AudioAnalysisData(
   filePath: '/music/song.flac',
@@ -56,6 +59,33 @@ class _Runner extends AudioAnalysisRunner {
       spectrogramImage: await _image(),
     );
   }
+}
+
+/// A check that is where the test says.
+class _Shown extends SongSoundCheck {
+  SoundMap? _map;
+  AudioAnalysisData? _data;
+  bool _working = false;
+
+  void show({SoundMap? map, AudioAnalysisData? data, bool working = false}) {
+    _map = map;
+    _data = data;
+    _working = working;
+    notifyListeners();
+  }
+
+  @override
+  SoundMap? get map => _map;
+  @override
+  AudioAnalysisData? get data => _data;
+  @override
+  bool get working => _working;
+  @override
+  bool get isDone => !_working && _data != null;
+  @override
+  bool get canCheck => true;
+  @override
+  bool get watched => true;
 }
 
 Future<void> _pump(WidgetTester tester, double width, Widget child) =>
@@ -174,6 +204,79 @@ void main() {
     expect(top('Save'), top('All of the numbers'));
     await _pump(tester, 180, const RunButtons(buttons: buttons));
     expect(top('Save'), greaterThan(top('All of the numbers')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a pill that goes quiet does so in steps', (tester) async {
+    Future<Color> fill({required bool quiet}) async {
+      await _pump(
+        tester,
+        300,
+        Center(
+          child: SongPill(
+            label: quiet ? 'Checking' : 'Check',
+            quiet: quiet,
+            onPressed: () {},
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 40));
+      return tester
+          .widget<ExpressivePressable>(find.byType(ExpressivePressable))
+          .color!;
+    }
+
+    final loud = await fill(quiet: false);
+    final first = await fill(quiet: true);
+    await tester.pumpAndSettle();
+    final last = await fill(quiet: true);
+    expect(first, isNot(loud));
+    expect(first, isNot(last));
+  });
+
+  testWidgets('one drawing lasts from a check to the next', (tester) async {
+    final check = _Shown();
+    addTearDown(check.dispose);
+    await _pump(
+      tester,
+      380,
+      SingleChildScrollView(
+        child: SongSoundSection(
+          check: check,
+          facts: const SongSoundFacts(
+            title: '16-bit, 44.1 kHz',
+            details: 'FLAC, 3:20',
+            format: 'FLAC',
+            length: '3:20',
+            kiloHertz: 44.1,
+            bitDepth: 16,
+            lossy: false,
+            path: '/music/song.flac',
+            codecHint: null,
+            exportName: 'song',
+            songName: 'Song',
+          ),
+          actions: FactActions(copy: (_) {}, menu: (_, _, _) {}),
+        ),
+      ),
+    );
+    final drawing = tester.state(find.byType(SoundPicture));
+
+    // The drawing comes before the numbers, and must not start over for them.
+    check.show(map: SoundMap(1, 1, Float32List.fromList([1])), working: true);
+    await tester.pump(const Duration(milliseconds: 40));
+    check.show(map: check.map, data: _data(cutoff: 20000));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.state(find.byType(SoundPicture)), same(drawing));
+    await tester.pumpAndSettle();
+
+    // It leaves the way it came.
+    check.show(working: true);
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.state(find.byType(SoundPicture)), same(drawing));
+    expect(tester.hasRunningAnimations, isTrue);
+    check.show();
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

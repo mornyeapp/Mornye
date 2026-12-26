@@ -491,19 +491,46 @@ class SongPill extends StatelessWidget {
     final dim = quiet || onPressed == null;
     final height = isDesktopPlatform ? 38.0 : 44.0;
     final surface = dim ? FactTile.hoverFill(context) : scheme.primary;
+    final change = MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+        ? MotionPace.duration(const Duration(milliseconds: 200))
+        : Duration.zero;
+    Widget words = StepSwap(
+      value: label,
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        maxLines: 1,
+        style: SongTextStyles.value(context).copyWith(
+          color: dim ? scheme.onSurface : scheme.onPrimary,
+          fontSize: isDesktopPlatform ? 14 : 15,
+        ),
+      ),
+    );
+    if (change > Duration.zero) {
+      words = AnimatedSize(
+        duration: change,
+        curve: Curves.easeOutCubic,
+        child: words,
+      );
+    }
     final pill = MergeSemantics(
       child: Semantics(
         button: true,
         enabled: onPressed != null,
-        child: ExpressivePressable(
-          color: surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(height / 2),
+        child: TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: surface),
+          duration: change,
+          builder: (context, color, child) => ExpressivePressable(
+            color: color,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(height / 2),
+            ),
+            pressedShape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(13)),
+            ),
+            onTap: onPressed,
+            child: child!,
           ),
-          pressedShape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(13)),
-          ),
-          onTap: onPressed,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               minHeight: height,
@@ -511,22 +538,7 @@ class SongPill extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-              child: Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: StepSwap(
-                  value: label,
-                  alignment: Alignment.center,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: SongTextStyles.value(context).copyWith(
-                      color: dim ? scheme.onSurface : scheme.onPrimary,
-                      fontSize: isDesktopPlatform ? 14 : 15,
-                    ),
-                  ),
-                ),
-              ),
+              child: Center(widthFactor: 1, heightFactor: 1, child: words),
             ),
           ),
         ),

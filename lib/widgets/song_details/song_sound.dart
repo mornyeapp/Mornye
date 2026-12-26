@@ -262,22 +262,25 @@ class _SongSoundSectionState extends State<SongSoundSection> {
       cut: cut,
       end: facts.length,
     );
-    if (data != null) {
-      picture = Semantics(
-        button: true,
-        label: l10n.audioAnalysisTitle,
-        child: MouseRegion(
-          cursor: isDesktopPlatform
-              ? SystemMouseCursors.click
-              : MouseCursor.defer,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _showPicture,
-            child: picture,
-          ),
+    // The same widgets with and without numbers, or the drawing would start
+    // over when they come.
+    final opens = data != null;
+    picture = Semantics(
+      button: opens ? true : null,
+      label: opens ? l10n.audioAnalysisTitle : null,
+      child: MouseRegion(
+        cursor: opens && isDesktopPlatform
+            ? SystemMouseCursors.click
+            : MouseCursor.defer,
+        child: GestureDetector(
+          behavior: opens
+              ? HitTestBehavior.opaque
+              : HitTestBehavior.deferToChild,
+          onTap: opens ? _showPicture : null,
+          child: picture,
         ),
-      );
-    }
+      ),
+    );
     return Material(
       color: FactTile.fill(context),
       shape: FactTile.shape,

@@ -91,7 +91,15 @@ class _SoundPictureState extends State<SoundPicture>
   );
   late final _sweep = AnimationController(vsync: this);
   late final _words = AnimationController(vsync: this);
+
+  /// The drawing and what it says of its height. Both stay until the dots are
+  /// back on the wave.
   late SoundMap? _map = widget.map;
+  late ({double? reach, String? label, bool cut}) _said = _saidBy(widget);
+
+  static ({double? reach, String? label, bool cut}) _saidBy(
+    SoundPicture widget,
+  ) => (reach: widget.reach, label: widget.reachLabel, cut: widget.cut);
 
   /// The wave's own slow run, and the quick one of a check at work.
   final _run = DecorativePhase(const Duration(milliseconds: 12600));
@@ -125,8 +133,8 @@ class _SoundPictureState extends State<SoundPicture>
       // the complete result without replaying an old sweep.
       if (_height.isAnimating) _height.value = _targetHeight;
       if (_dots.isAnimating) _dots.value = _dotsOf(widget);
-      if (_sweep.isAnimating) _sweep.value = 1;
-      if (_words.isAnimating) _words.value = 1;
+      if (_sweep.isAnimating) _sweep.value = widget.map == null ? 0 : 1;
+      if (_words.isAnimating) _words.value = widget.reachLabel == null ? 0 : 1;
     }
     shown && (widget.moves || widget.working) && _sweep.value < 1
         ? _run.start()
@@ -167,24 +175,38 @@ class _SoundPictureState extends State<SoundPicture>
       _spring(_height, _grow, _targetHeight);
     }
     if (oldWidget.map != widget.map) {
-      _map = widget.map;
-      if (widget.map == null) {
-        _sweep.value = 0;
-      } else if (_still) {
-        _sweep.value = 1;
+      if (widget.map != null) _map = widget.map;
+      if (_still) {
+        _sweep.value = widget.map == null ? 0 : 1;
+      } else if (widget.map == null) {
+        _sweep.animateBack(
+          0,
+          duration: MotionPace.duration(const Duration(milliseconds: 280)),
+        );
       } else {
         _sweep
           ..duration = MotionPace.duration(
             Duration(milliseconds: widget.watched ? 1500 : 620),
           )
-          ..forward(from: 0).whenCompleteOrCancel(() {
-            if (mounted) _syncPhases();
-          });
+          // From where the last drawing has got to on its way back.
+          ..forward(from: _sweep.value == 1 ? 0 : null).whenCompleteOrCancel(
+            () {
+              if (mounted) _syncPhases();
+            },
+          );
       }
     }
+    if (widget.reachLabel != null) _said = _saidBy(widget);
     if ((oldWidget.reachLabel == null) != (widget.reachLabel == null)) {
       if (widget.reachLabel == null) {
-        _words.value = 0;
+        _still
+            ? _words.value = 0
+            : _words.animateBack(
+                0,
+                duration: MotionPace.duration(
+                  const Duration(milliseconds: 160),
+                ),
+              );
       } else if (_still) {
         _words.value = 1;
       } else {
@@ -237,9 +259,9 @@ class _SoundPictureState extends State<SoundPicture>
               ),
               lossy: widget.lossy,
               gone: widget.gone,
-              reach: widget.reach,
-              reachLabel: widget.reachLabel,
-              cut: widget.cut,
+              reach: _said.reach,
+              reachLabel: _said.label,
+              cut: _said.cut,
               end: widget.end,
               style: (theme.textTheme.labelMedium ?? const TextStyle())
                   .copyWith(height: 1),
