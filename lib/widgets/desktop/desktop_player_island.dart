@@ -1142,6 +1142,24 @@ class _IslandControls extends StatelessWidget {
         SizedBox(width: _IslandMetrics.button, child: button);
     // The menus and sheets a button opens keep the app scheme.
     Widget app(Widget button) => slot(Theme(data: appTheme, child: button));
+    // A button that shows only while it matters takes its room from the
+    // volume, as gently as it comes. Without the volume none can give way.
+    final motion = AppMotion.surface(context);
+    Widget live(bool shown, Widget button) => AnimatedSwitcher(
+      duration: fit.volume ? motion.duration : Duration.zero,
+      switchInCurve: motion.curve,
+      switchOutCurve: motion.leaving,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SizeTransition(
+          axis: Axis.horizontal,
+          alignment: AlignmentDirectional.centerEnd,
+          sizeFactor: animation,
+          child: child,
+        ),
+      ),
+      child: shown ? app(button) : const SizedBox.shrink(key: ValueKey(0)),
+    );
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
@@ -1167,8 +1185,8 @@ class _IslandControls extends StatelessWidget {
                 ? const SizedBox.shrink()
                 : DesktopAirPlayButton(playerId: airPlay!, onMenu: onMenu),
           ),
-        if (downloading) app(const DesktopDownloadsButton()),
-        if (casting) app(const DesktopCastButton()),
+        live(downloading, const DesktopDownloadsButton()),
+        live(casting, const DesktopCastButton()),
         if (fit.volume)
           Expanded(
             child: Padding(

@@ -339,7 +339,8 @@ void main() {
     bool? reducedMotion,
     double? interfaceSize,
     String? nextCover,
-    int downloads = 0,
+    int? downloads,
+    bool settle = true,
     String? airPlayPlayerId,
     TextDirection? direction,
     Widget body = const Center(child: Text('content')),
@@ -368,7 +369,7 @@ void main() {
             desktopAirPlayPlayerProvider.overrideWithValue(airPlayPlayerId),
           if (nextCover != null)
             nextQueueArtUriProvider.overrideWithValue(nextCover),
-          if (downloads > 0)
+          if (downloads != null)
             downloadQueueLookupProvider.overrideWithValue(
               DownloadQueueLookup.fromItems([
                 for (var i = 0; i < downloads; i++)
@@ -429,7 +430,7 @@ void main() {
     if (loading) {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-    } else {
+    } else if (settle) {
       await tester.pumpAndSettle();
     }
   }
@@ -1978,6 +1979,38 @@ void main() {
       keepOpen(false);
       await tester.pumpAndSettle();
       expect(tester.getSize(island), rest);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the downloads button makes its room in an open island', (
+      tester,
+    ) async {
+      Future<void> pump(int downloads) => pumpShell(
+        tester,
+        mornye: false,
+        width: 1400,
+        playerExpanded: true,
+        downloads: downloads,
+        settle: false,
+      );
+      final button = find.byKey(const ValueKey('desktop-downloads-button'));
+      double volume() => tester.getSize(find.byType(PlayerVolumeControl)).width;
+      await pump(0);
+      await tester.pumpAndSettle();
+      expect(button, findsNothing);
+      final whole = volume();
+      for (final (count, from, to) in [
+        (1, whole, whole - 40),
+        (0, whole - 40, whole),
+      ]) {
+        await pump(count);
+        expect(volume(), closeTo(from, 2));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(volume(), inExclusiveRange(whole - 39, whole - 1));
+        await tester.pumpAndSettle();
+        expect(volume(), closeTo(to, 0.1));
+      }
+      expect(button, findsNothing);
       expect(tester.takeException(), isNull);
     });
 
