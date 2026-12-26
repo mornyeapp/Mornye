@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
@@ -111,6 +112,10 @@ class _DesktopLibraryDropTargetState
   @override
   Widget build(BuildContext context) {
     if (!isDesktopPlatform) return widget.child;
+    final fade = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
+    );
     return DropTarget(
       onDragEntered: (_) => setState(() => _dragging = true),
       onDragExited: (_) => setState(() => _dragging = false),
@@ -121,7 +126,16 @@ class _DesktopLibraryDropTargetState
       child: Stack(
         children: [
           widget.child,
-          if (_dragging) const Positioned.fill(child: _DropOverlay()),
+          Positioned.fill(
+            child: AnimatedSwitcher(
+              duration: fade.duration,
+              switchInCurve: fade.curve,
+              // Without a key of its own the page would leave in one frame.
+              child: _dragging
+                  ? const _DropOverlay(key: ValueKey('drop-overlay'))
+                  : const SizedBox.shrink(),
+            ),
+          ),
         ],
       ),
     );
@@ -129,7 +143,7 @@ class _DesktopLibraryDropTargetState
 }
 
 class _DropOverlay extends StatelessWidget {
-  const _DropOverlay();
+  const _DropOverlay({super.key});
 
   @override
   Widget build(BuildContext context) {
