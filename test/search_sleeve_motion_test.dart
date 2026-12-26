@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/material_motion.dart';
@@ -54,6 +55,22 @@ Widget _stack({
   ),
 );
 
+Future<Color> _pixel(WidgetTester tester, Key key, (int, int) at) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+  return (await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    final data = (await image.toByteData())!;
+    final i = (at.$2 * image.width + at.$1) * 4;
+    image.dispose();
+    return Color.fromARGB(
+      data.getUint8(i + 3),
+      data.getUint8(i),
+      data.getUint8(i + 1),
+      data.getUint8(i + 2),
+    );
+  }))!;
+}
+
 void main() {
   testWidgets('the low tier skips entrance motion and still opens sleeves', (
     tester,
@@ -87,6 +104,52 @@ void main() {
     final cover = tester.renderObject(face);
     expect(painted.where((object) => object == cover), isEmpty);
   });
+
+  for (final axis in Axis.values) {
+    testWidgets('nothing shows past the last sleeve as they arrive '
+        '(${axis.name})', (tester) async {
+      tester.view.physicalSize = const Size(800, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const picture = ValueKey('picture');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RepaintBoundary(
+            key: picture,
+            child: ColoredBox(
+              color: Colors.white,
+              child: SleeveStack(
+                ids: const [0, 1, 2, 3],
+                closed: 60,
+                axis: axis,
+                lastTail: 40,
+                itemBuilder: (context, index, view) =>
+                    ColoredBox(key: ValueKey(index), color: Colors.teal),
+              ),
+            ),
+          ),
+        ),
+      );
+      final last = find.byKey(const ValueKey(3));
+      final down = axis == Axis.vertical;
+      // Its own 60, and what the last one of a column runs on for.
+      final length = down ? 100 : 60;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final start = tester.getTopLeft(last);
+        final past = ((down ? start.dy : start.dx) + length + 4).round();
+        if (past >= 800) continue;
+        final at = down ? (400, past) : (past, 400);
+        // The page, under no more than the last sleeve's gray shadow.
+        final color = await _pixel(tester, picture, at);
+        expect(color.r, moreOrLessEquals(color.b, epsilon: .02));
+      }
+      expect(
+        tester.getTopLeft(last),
+        down ? const Offset(0, 180) : const Offset(180, 0),
+      );
+    });
+  }
 
   for (final axis in Axis.values) {
     testWidgets('a deep scroll visits only nearby sleeves (${axis.name})', (

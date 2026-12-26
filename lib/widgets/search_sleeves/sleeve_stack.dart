@@ -915,6 +915,8 @@ class _SleeveStackState extends State<SleeveStack>
       slivers: [
         _SliverSleeves(
           layout: _layout,
+          loose: _loose,
+          end: _end,
           delegate: SliverChildBuilderDelegate(
             _item,
             childCount: widget.ids.length,
@@ -1174,9 +1176,18 @@ class _SleeveShadow extends CustomPainter {
 /// A lazy list whose rows change size while they are on screen, and whose
 /// leading row waits at the edge until the next one has covered it.
 class _SliverSleeves extends SliverMultiBoxAdaptorWidget {
-  const _SliverSleeves({required super.delegate, required this.layout});
+  const _SliverSleeves({
+    required super.delegate,
+    required this.layout,
+    required this.loose,
+    required this.end,
+  });
 
   final _SleeveLayout layout;
+  final ValueListenable<bool> loose;
+
+  /// How far the last sleeve shows past its extent.
+  final double end;
 
   @override
   _RenderSliverSleeves createRenderObject(BuildContext context) =>
@@ -1184,13 +1195,17 @@ class _SliverSleeves extends SliverMultiBoxAdaptorWidget {
         childManager: context as SliverMultiBoxAdaptorElement,
         itemExtentBuilder: layout.extentOf,
         changes: layout,
+        loose: loose,
+        end: end,
       );
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderSliverSleeves renderObject,
-  ) => renderObject.changes = layout;
+  ) => renderObject
+    ..changes = layout
+    ..end = end;
 }
 
 class _RenderSliverSleeves extends RenderSliverVariedExtentList {
@@ -1198,7 +1213,20 @@ class _RenderSliverSleeves extends RenderSliverVariedExtentList {
     required super.childManager,
     required super.itemExtentBuilder,
     required _SleeveLayout changes,
-  }) : _changes = changes;
+    required this.loose,
+    required double end,
+  }) : _changes = changes,
+       _end = end;
+
+  final ValueListenable<bool> loose;
+  final _clip = LayerHandle<ClipPathLayer>();
+
+  double _end;
+  set end(double value) {
+    if (value == _end) return;
+    _end = value;
+    markNeedsPaint();
+  }
 
   _SleeveLayout _changes;
   set changes(_SleeveLayout value) {
@@ -1212,11 +1240,13 @@ class _RenderSliverSleeves extends RenderSliverVariedExtentList {
   void _follow() {
     _changes.addListener(markNeedsLayout);
     _changes.shifts.addListener(_moved);
+    loose.addListener(markNeedsPaint);
   }
 
   void _unfollow() {
     _changes.removeListener(markNeedsLayout);
     _changes.shifts.removeListener(_moved);
+    loose.removeListener(markNeedsPaint);
   }
 
   void _moved() {
@@ -1234,6 +1264,80 @@ class _RenderSliverSleeves extends RenderSliverVariedExtentList {
   void detach() {
     _unfollow();
     super.detach();
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
+
+  /// A sleeve that runs on while the stack moves stops where the last one
+  /// ends. Cut here, as a clip in its box would paint its face each frame.
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final last = lastChild;
+    if (!loose.value ||
+        _end >= _lastTail ||
+        last == null ||
+        indexOf(last) != _changes.ids.length - 1) {
+      _clip.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    final start = childMainAxisPosition(last);
+    final end = start + paintExtentOf(last) + _end;
+    final aside = childCrossAxisPosition(last);
+    final across = constraints.crossAxisExtent;
+    Rect along(double from, double to, double near, double far) =>
+        switch (constraints.axisDirection) {
+          AxisDirection.down ||
+          AxisDirection.up => Rect.fromLTRB(near, from, far, to),
+          AxisDirection.right => Rect.fromLTRB(from, near, to, far),
+          AxisDirection.left => Rect.fromLTRB(
+            geometry!.paintExtent - to,
+            near,
+            geometry!.paintExtent - from,
+            far,
+          ),
+        };
+    // Past the panel's sides and before it nothing is cut, for the shadows.
+    final before = along(
+      -_lastTail,
+      end - sleeveCorner,
+      -_lastTail,
+      across + _lastTail,
+    );
+    final cap = along(start, end, aside, aside + across);
+    // The last one is painted after the cut, with its whole shadow.
+    void draw(PaintingContext context, Offset offset, RenderBox child) {
+      final at = childMainAxisPosition(child);
+      final extent = paintExtentOf(child);
+      if (at >= constraints.remainingPaintExtent || at + extent <= 0) return;
+      final aside = childCrossAxisPosition(child);
+      final place = along(at, at + extent, aside, aside + across);
+      context.paintChild(child, offset + place.topLeft);
+    }
+
+    _clip.layer = context.pushClipPath(
+      needsCompositing,
+      offset,
+      before.expandToInclude(cap),
+      Path()
+        ..addRect(before)
+        ..addRRect(
+          RRect.fromRectAndRadius(cap, const Radius.circular(sleeveCorner)),
+        ),
+      (context, offset) {
+        var child = firstChild;
+        while (child != null && child != last) {
+          draw(context, offset, child);
+          child = childAfter(child);
+        }
+      },
+      oldLayer: _clip.layer,
+    );
+    draw(context, offset, last);
   }
 
   @override
