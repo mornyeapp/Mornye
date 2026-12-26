@@ -178,15 +178,8 @@ class SettingsSearchRoute extends MaterialMotionRoute<SettingsFound> {
   );
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => Semantics(
-    scopesRoute: true,
-    explicitChildNodes: true,
-    child: _SearchPage(opening: animation, from: from),
-  );
+  Widget buildContent(BuildContext context) =>
+      _SearchPage(opening: entrance, from: from);
 }
 
 /// The rows of one part that match, or the part itself.

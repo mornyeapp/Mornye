@@ -14,7 +14,14 @@ import 'package:mornye/widgets/motion/material_motion_route.dart';
 abstract class GrownPageRoute extends MaterialMotionRoute<void>
     implements SwipedBackRoute {
   /// How far the page is open, past 1 where the spring runs over.
-  Animation<double> get opening => controller!.view;
+  Animation<double> get opening => entrance;
+
+  @override
+  Animation<double> get entranceClock => controller!.view;
+
+  /// How far the page has taken its place from the one below. A page that
+  /// slides over leaves everything there as it is.
+  Animation<double> get taken => slides ? kAlwaysDismissedAnimation : opening;
 
   NavigatorState? _heldBy;
 
@@ -83,8 +90,9 @@ abstract class GrownPageRoute extends MaterialMotionRoute<void>
   }
 
   @override
-  double backSwipeValue(double progress) =>
-      1 - .42 * Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
+  double backSwipeValue(double progress) => slides
+      ? MaterialPhonePageTransitionsBuilder.backSwipeValue(progress)
+      : 1 - .42 * Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
 
   /// Where [box] is in the page's own room, or null while it has no place.
   Rect? placeOf(RenderObject? box) {
@@ -119,7 +127,10 @@ class _GrownPageEdgeBackState extends State<GrownPageEdgeBack> {
 
   @override
   Widget build(BuildContext context) {
-    if (isDesktopPlatform) return const SizedBox.shrink();
+    // A sliding page has the edge of an ordinary one around it.
+    if (isDesktopPlatform || widget.route.slides) {
+      return const SizedBox.shrink();
+    }
     final forward = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
     final route = widget.route;
     return PositionedDirectional(

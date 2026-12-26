@@ -1023,11 +1023,10 @@ class SongWordsRoute<T> extends MaterialMotionRoute<T> {
   );
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => builder(context);
+  bool get includeRouteSemantics => false;
+
+  @override
+  Widget buildContent(BuildContext context) => builder(context);
 
   @override
   Widget buildMotion(
@@ -1097,7 +1096,8 @@ class SongWordsSheet extends StatelessWidget {
     final wide = MediaQuery.sizeOf(context).width >= 600;
     final inset = MediaQuery.paddingOf(context);
     final buttons = tools.buttons(l10n);
-    final route = ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
+    final route =
+        MaterialMotionRoute.entranceOf(context) ?? kAlwaysCompleteAnimation;
     final late = route.drive(CurveTween(curve: const Interval(0.45, 0.95)));
     // A Scaffold, so messages show over it.
     return Scaffold(

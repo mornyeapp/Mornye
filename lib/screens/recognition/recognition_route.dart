@@ -30,15 +30,7 @@ class RecognitionRoute<T> extends MaterialMotionRoute<T> {
       MotionPace.duration(const Duration(milliseconds: 760));
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => Semantics(
-    scopesRoute: true,
-    explicitChildNodes: true,
-    child: builder(context),
-  );
+  Widget buildContent(BuildContext context) => builder(context);
 }
 
 Route<String>? _open;

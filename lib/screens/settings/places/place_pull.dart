@@ -21,9 +21,11 @@ class PlacePull {
   late final ScrollPhysics physics = _PullPhysics(this);
 
   /// Takes what a finger's move of [offset] pulls, and returns the rest.
+  /// A page that slid in has nothing to be drawn back to.
   double take(ScrollMetrics position, double offset) {
     if (!isActive &&
         (offset <= 0 ||
+            route.slides ||
             position.pixels > position.minScrollExtent ||
             !route.animation!.isCompleted)) {
       return offset;

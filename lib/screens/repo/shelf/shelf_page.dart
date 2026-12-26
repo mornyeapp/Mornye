@@ -61,6 +61,10 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
   Timer? _pointing;
   ShelfRoute? _route;
 
+  /// The page that has the picture and an icon of this one. One that slides
+  /// in leaves them here.
+  ShelfRoute? get _taker => (_route?.slides ?? true) ? null : _route;
+
   ShelfMotion get _motion => ref.read(shelfMotionProvider);
 
   @override
@@ -506,7 +510,7 @@ class _View {
     items: items,
     ability: page._ability,
     // The page of an extension has it for now.
-    away: page._route != null,
+    away: page._taker != null,
     onTap: (key) {
       final item = items.where((item) => item.key == key).firstOrNull;
       if (item != null) page.openItem(item);
@@ -527,7 +531,7 @@ class _View {
             width: width,
             columns: beside || phone ? 1 : 2,
             actions: page,
-            away: page._route?.id.toLowerCase(),
+            away: page._taker?.id.toLowerCase(),
             least: least,
           ),
         ),

@@ -79,13 +79,6 @@ class ShelfRoute extends GrownPageRoute {
   Rect? get iconRect => _icon = placeOf(places.iconOf(id)) ?? _icon;
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => Semantics(
-    scopesRoute: true,
-    explicitChildNodes: true,
-    child: ShelfExtensionPage(id: id, offer: offer, route: this),
-  );
+  Widget buildContent(BuildContext context) =>
+      ShelfExtensionPage(id: id, offer: offer, route: this);
 }

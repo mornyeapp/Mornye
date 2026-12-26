@@ -188,6 +188,10 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
   Animation<double>? _profileOpening;
   bool get _profileOpen => _profileOpening != null;
 
+  /// A profile that slides in brings a photo of its own.
+  bool get _photoTaken =>
+      _profileOpen && _profileOpening != kAlwaysDismissedAnimation;
+
   void _openProfile() {
     final profile = ref.read(userProfileProvider).value;
     if (profile == null || _profileOpen) return;
@@ -211,7 +215,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     final search = SettingsSearchButton(key: _searchFrom, onPressed: _search);
     final profile = _ProfileButton(
       photo: _photo,
-      hidden: _profileOpen,
+      hidden: _photoTaken,
       onPressed: _openProfile,
     );
     // A computer has room for the field itself, where its open pages have it.
@@ -325,7 +329,7 @@ class _Tiles extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final facts = watchPlaceFacts(context, ref);
     final route = root._route;
-    final opening = route?.opening ?? kAlwaysDismissedAnimation;
+    final opening = route?.taken ?? kAlwaysDismissedAnimation;
     // Only the transforms and opacity move during an entrance or a push.
     final tiles = [
       for (final place in places)

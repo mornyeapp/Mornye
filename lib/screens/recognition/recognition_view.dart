@@ -193,7 +193,11 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
     _turn.stop();
   }
 
-  bool get _routeMoves => _route?.animation?.isAnimating ?? false;
+  bool get _routeMoves => _route?.entrance.isAnimating ?? false;
+
+  /// Whether everything goes back to the button. A page that slides away
+  /// goes as it is.
+  bool get _returns => _leaving && !(_route?.slides ?? true);
 
   void _tick(Duration _) {
     // Switching clocks keeps the current position and speed.
@@ -201,14 +205,14 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
     final last = _last;
     final passed = last == null ? 0.0 : (now - last).inMicroseconds / 1e6;
     _last = now;
-    final route = _route?.animation;
+    final route = _route?.entrance;
     if (route != null) {
-      if (_stage.page.along != route.value || _stage.page.opens == _leaving) {
+      if (_stage.page.along != route.value || _stage.page.opens == _returns) {
         _surfaceChanged = true;
       }
       _stage.page
         ..along = route.value
-        ..opens = !_leaving;
+        ..opens = !_returns;
     }
     final changed = _stage.step(math.min(passed, .1) / MotionPace.timeScale);
     if (!mounted) return;
@@ -249,15 +253,17 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
     _wake();
   }
 
-  /// Everything goes back to the button it came from.
+  /// Everything goes back to the button it came from, unless the page slides.
   void _leave() {
     if (_leaving) return;
     setState(() => _leaving = true);
-    _stage
-      ..forgetEvents()
-      ..leaveWithSong()
-      ..letGo(#origin)
-      ..sit(#origin);
+    if (_returns) {
+      _stage
+        ..forgetEvents()
+        ..leaveWithSong()
+        ..letGo(#origin)
+        ..sit(#origin);
+    }
     unawaited(_controller.cancel());
   }
 
@@ -763,7 +769,7 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
                   child: IgnorePointer(
                     ignoring: _leaving || _folding,
                     child: AnimatedOpacity(
-                      opacity: _leaving && _route != null ? 0 : 1,
+                      opacity: _returns ? 0 : 1,
                       duration: const Duration(milliseconds: 120),
                       child: _PageSwap(
                         child: KeyedSubtree(key: ValueKey(_page), child: page),
@@ -822,7 +828,7 @@ class _RecognitionViewState extends ConsumerState<RecognitionView>
             child: Align(
               alignment: Alignment.topCenter,
               child: AnimatedOpacity(
-                opacity: _leaving && _route != null ? 0 : 1,
+                opacity: _returns ? 0 : 1,
                 duration: const Duration(milliseconds: 120),
                 child: Padding(
                   padding: const EdgeInsets.all(4),

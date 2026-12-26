@@ -17,6 +17,7 @@ import 'package:mornye/screens/settings/places/place_tabs.dart';
 import 'package:mornye/screens/settings/places/place_tile.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_page.dart';
+import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/screens/settings/places/settings_place_search.dart';
 import 'package:mornye/screens/settings/profile_settings_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
@@ -298,6 +299,11 @@ void main() {
       of: find.byType(SettingsPlacePage),
       matching: find.byType(PlaceTileBox),
     );
+    // The page slides whole over tiles that stay where they are.
+    final page = find.byType(SettingsPlacePage);
+    final route = ModalRoute.of(tester.element(page))! as SettingsPlaceRoute;
+    expect(route.animation!.value, inExclusiveRange(0, 1));
+    expect(route.taken.value, 0);
     expect(tester.widget<PlaceTileBox>(picture).pose.open, 1);
     final rows = find.byType(SettingsRowEntrance);
     expect(rows, findsWidgets);

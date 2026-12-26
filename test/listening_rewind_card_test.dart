@@ -11,6 +11,7 @@ import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind/rewind_card.dart';
 import 'package:mornye/screens/listening_rewind/rewind_covers.dart';
+import 'package:mornye/screens/listening_rewind/rewind_route.dart';
 import 'package:mornye/screens/listening_rewind/rewind_stage.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/services/listening_rewind.dart';
@@ -312,13 +313,20 @@ void main() {
     );
     await tester.tap(find.byType(RewindCard));
     await tester.pump();
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
     final story = find.byType(ListeningRewindScreen);
-    final route = ModalRoute.of(tester.element(story))!;
+    final route = ModalRoute.of(tester.element(story))! as RewindRoute;
+    // It slides in whole.
+    expect(route.animation!.value, inExclusiveRange(0, 1));
+    expect(route.entrance.value, 1);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(route.animation!.isCompleted, isTrue);
     route.navigator!.pop();
-    await tester.pump();
-    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(story, findsNothing);
     expect(_cards(tester).single.form, RewindCardForm.slim);
   });

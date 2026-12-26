@@ -67,6 +67,10 @@ class RewindRoute extends MaterialMotionRoute<void> {
   }
 
   @override
+  Widget buildContent(BuildContext context) =>
+      ListeningRewindScreen(period: period, origin: origin);
+
+  @override
   Widget buildPage(
     BuildContext context,
     Animation<double> animation,
@@ -75,7 +79,7 @@ class RewindRoute extends MaterialMotionRoute<void> {
     scopesRoute: true,
     explicitChildNodes: true,
     label: MaterialLocalizations.of(context).dialogLabel,
-    child: ListeningRewindScreen(period: period, origin: origin),
+    child: buildContent(context),
   );
 
   @override

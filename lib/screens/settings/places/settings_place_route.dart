@@ -143,15 +143,7 @@ class SettingsPlaceRoute extends GrownPageRoute {
   }
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => Semantics(
-    scopesRoute: true,
-    explicitChildNodes: true,
-    child: SettingsPlacePage(route: this),
-  );
+  Widget buildContent(BuildContext context) => SettingsPlacePage(route: this);
 
   @override
   void dispose() {

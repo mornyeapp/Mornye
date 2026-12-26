@@ -21,15 +21,8 @@ class ProfileRoute extends GrownPageRoute {
   Rect? get source => placeOf(from?.currentContext?.findRenderObject());
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => Semantics(
-    scopesRoute: true,
-    explicitChildNodes: true,
-    child: ProfileSettingsPage(profile: profile, route: this),
-  );
+  Widget buildContent(BuildContext context) =>
+      ProfileSettingsPage(profile: profile, route: this);
 }
 
 /// Opens the profile out of [from], where the places of Settings open.
@@ -42,6 +35,6 @@ Future<void> openProfile(
 }) {
   final route = ProfileRoute(profile: profile, from: from);
   settingsPlaceNavigator(context).push(route);
-  onOpening?.call(route.opening);
+  onOpening?.call(route.taken);
   return route.completed;
 }

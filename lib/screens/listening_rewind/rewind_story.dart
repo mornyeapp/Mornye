@@ -39,6 +39,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show DesktopTitleBarColor;
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/played_songs_actions.dart';
 
 String listeningRewindPeriodLabel(
@@ -130,6 +131,9 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   (String, bool, TextDirection)? _made;
 
   Animation<double>? _entrance;
+
+  /// How far the number has come from its card.
+  Animation<double>? _coming;
   Duration? _last;
   var _index = 0;
   var _forward = true;
@@ -186,6 +190,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
       _entrance?.removeStatusListener(_entranceChanged);
       _entrance = entrance?..addStatusListener(_entranceChanged);
     }
+    _coming = MaterialMotionRoute.entranceOf(context);
     final made = (
       Localizations.localeOf(context).toString(),
       context.isMornye,
@@ -542,10 +547,8 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
       ..save()
       ..clipRect(Offset.zero & size)
       ..scale(_stage.scale);
-    final entrance = _entrance;
-    final opened = entrance == null || widget.origin == null
-        ? 1.0
-        : entrance.value;
+    final coming = _coming;
+    final opened = coming == null || widget.origin == null ? 1.0 : coming.value;
     _intro.opened = opened;
     // Closing leads back to the number. Once it fills the window, there
     // is no page to see behind it and no fade layer to composite.
