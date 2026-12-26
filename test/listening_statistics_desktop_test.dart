@@ -10,6 +10,7 @@ import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -35,6 +36,8 @@ Future<void> _pump(
   required bool mornye,
   required bool desktop,
   ListeningSummary? summary,
+  Duration? wait,
+  bool settle = true,
 }) async {
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
@@ -45,13 +48,15 @@ Future<void> _pump(
     ProviderScope(
       overrides: [
         settingsProvider.overrideWith(FixedSettingsNotifier.new),
-        listeningRewindPeriodsProvider.overrideWith(
-          (ref) async => ListeningRewindPeriod.values,
-        ),
+        listeningRewindPeriodsProvider.overrideWith((ref) async {
+          if (wait != null) await Future<void>.delayed(wait);
+          return ListeningRewindPeriod.values;
+        }),
         listeningRewindCoversProvider.overrideWith((ref, period) async => []),
-        listeningSummaryProvider.overrideWith(
-          (ref, period) async => summary ?? _summary(),
-        ),
+        listeningSummaryProvider.overrideWith((ref, period) async {
+          if (wait != null) await Future<void>.delayed(wait);
+          return summary ?? _summary();
+        }),
       ],
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
@@ -61,7 +66,7 @@ Future<void> _pump(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await (settle ? tester.pumpAndSettle() : tester.pump());
 }
 
 void main() {
@@ -88,6 +93,51 @@ void main() {
     expect(find.text('Clear listening statistics'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (mornye, desktop) in [
+    (true, true),
+    (true, false),
+    (false, true),
+  ]) {
+    final form = '(Mornye: $mornye, computer: $desktop)';
+    testWidgets('the last period stays until the next is read $form', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        mornye: mornye,
+        desktop: desktop,
+        wait: const Duration(milliseconds: 100),
+      );
+      expect(find.byType(SkeletonBox), findsNothing);
+      await tester.tap(find.text('30 days'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('12 min'), findsOneWidget);
+      expect(find.byType(SkeletonBox), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('12 min'), findsOneWidget);
+    });
+
+    testWidgets('the Rewind strip grows into its place $form', (tester) async {
+      await _pump(
+        tester,
+        mornye: mornye,
+        desktop: desktop,
+        wait: const Duration(milliseconds: 100),
+        settle: false,
+      );
+      final strip = find.byType(ListeningRewindStrip, skipOffstage: false);
+      expect(tester.getSize(strip).height, 0);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final growing = tester.getSize(strip).height;
+      await tester.pumpAndSettle();
+      expect(growing, greaterThan(0));
+      expect(growing, lessThan(tester.getSize(strip).height * .9));
+    });
+  }
 
   testWidgets('Mornye on a computer toggles recording with a checkbox', (
     tester,

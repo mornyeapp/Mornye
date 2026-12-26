@@ -30,9 +30,13 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
+    show LoadedSliverFadeIn;
 import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart'
+    show SettingsMovingGroup;
 
 /// Listening time as "7 h 50 min", or in seconds before the first minute.
 String listeningTime(AppLocalizations l10n, int milliseconds) {
@@ -286,7 +290,11 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
     final recording = ref.watch(
       settingsProvider.select((s) => s.listeningStatisticsEnabled),
     );
+    // Read with the chart, so the stories are there when it comes.
+    ref.listen(listeningRewindPeriodsProvider, (_, _) {});
     final nothing = chart != null && chart.firstDay == null;
+    final failed = value.hasError && !value.isLoading;
+    final loading = chart == null && !failed;
     return Scaffold(
       body: AppRefreshIndicator(
         onRefresh: _refresh,
@@ -295,53 +303,61 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
             AppSliverHeader.page(title: l10n.listeningStats),
             AppRefreshIndicator.sliver(),
             WideListSliverPadding(
-              sliver: SliverList.list(
-                children: [
-                  if (value.hasError && !value.isLoading)
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: ErrorCard(
-                        error: l10n.listeningStatsLoadError,
-                        colorScheme: Theme.of(context).colorScheme,
-                        onRetry: () =>
-                            ref.invalidate(listeningChartProvider(_window)),
-                      ),
-                    )
-                  else if (nothing)
-                    _nothing(context, recording: recording)
-                  else if (chart == null) ...[
-                    _periods(context),
-                    _loading(context),
-                  ] else
-                    ..._loaded(context, chart),
-                  const SizedBox(height: 24),
-                  SettingsGroup(
-                    children: [
-                      SettingsSwitchItem(
-                        icon: Icons.insights_outlined,
-                        title: l10n.listeningStatsRecord,
-                        subtitle: l10n.listeningStatsDescription,
-                        value: recording,
-                        enabled: !widget.clearing,
-                        onChanged: ref
-                            .read(settingsProvider.notifier)
-                            .setListeningStatisticsEnabled,
-                        showDivider: false,
-                      ),
-                      if (!nothing)
-                        SettingsItem(
-                          icon: Icons.delete_outline,
-                          iconColor: Theme.of(context).colorScheme.error,
-                          title: l10n.listeningStatsClear,
-                          titleColor: Theme.of(context).colorScheme.error,
-                          showChevron: false,
-                          showDivider: false,
-                          onTap: widget.clearing ? null : widget.onClear,
+              sliver: LoadedSliverFadeIn(
+                key: const ValueKey('listening-chart-state'),
+                loading: loading,
+                sliver: SliverList.list(
+                  children: [
+                    if (failed)
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: ErrorCard(
+                          error: l10n.listeningStatsLoadError,
+                          colorScheme: Theme.of(context).colorScheme,
+                          onRetry: () =>
+                              ref.invalidate(listeningChartProvider(_window)),
                         ),
+                      )
+                    else if (nothing)
+                      _nothing(context, recording: recording)
+                    else if (chart == null) ...[
+                      _periods(context),
+                      _loading(context),
+                    ] else
+                      ..._loaded(context, chart),
+                    // The rows below stand far lower under a chart than under
+                    // its skeleton, so they wait for it.
+                    if (!loading) ...[
+                      const SizedBox(height: 24),
+                      SettingsMovingGroup(
+                        children: [
+                          SettingsSwitchItem(
+                            icon: Icons.insights_outlined,
+                            title: l10n.listeningStatsRecord,
+                            subtitle: l10n.listeningStatsDescription,
+                            value: recording,
+                            enabled: !widget.clearing,
+                            onChanged: ref
+                                .read(settingsProvider.notifier)
+                                .setListeningStatisticsEnabled,
+                            showDivider: false,
+                          ),
+                          if (!nothing)
+                            SettingsItem(
+                              icon: Icons.delete_outline,
+                              iconColor: Theme.of(context).colorScheme.error,
+                              title: l10n.listeningStatsClear,
+                              titleColor: Theme.of(context).colorScheme.error,
+                              showChevron: false,
+                              showDivider: false,
+                              onTap: widget.clearing ? null : widget.onClear,
+                            ),
+                        ],
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                    const SizedBox(height: 24),
+                  ],
+                ),
               ),
             ),
             const NavBarSliverSpacer(),

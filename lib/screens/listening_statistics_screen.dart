@@ -34,13 +34,15 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
-import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
+    show LoadedSliverFadeIn;
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeSegmentedControl;
 import 'package:mornye/widgets/played_songs_actions.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaRowColumns, RadioSectionHeading, mediaRowColumns;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart' show SettingsReveal;
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 export 'package:mornye/providers/listening_statistics_provider.dart';
@@ -61,6 +63,9 @@ class _ListeningStatisticsScreenState
   int _days = 7;
   int _year = DateTime.now().year;
   bool _clearing = false;
+
+  /// The last period read, which stays until the next one is.
+  ListeningSummary? _shown;
 
   Future<void> _clear() async {
     final confirmed = await showAppConfirmDialog(
@@ -97,7 +102,12 @@ class _ListeningStatisticsScreenState
       return ListeningTouchPage(clearing: _clearing, onClear: _clear);
     }
     final period = (days: _days, year: _year);
-    final summary = ref.watch(listeningSummaryProvider(period));
+    var summary = ref.watch(listeningSummaryProvider(period));
+    if (summary.value case final read?) {
+      _shown = read;
+    } else if (_shown case final shown? when summary.isLoading) {
+      summary = AsyncData(shown);
+    }
     final colors = Theme.of(context).colorScheme;
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(context, period, summary);
@@ -150,29 +160,32 @@ class _ListeningStatisticsScreenState
                       ),
                     ),
                     _periodSliver(context),
-                    ...fadeLoadedState(
-                      context,
-                      loading: !summary.hasValue && !summary.hasError,
+                    LoadedSliverFadeIn(
                       key: const ValueKey('listening-summary-state'),
-                      summary.when(
-                        loading: () => [
-                          SliverToBoxAdapter(child: _summarySkeleton(context)),
-                        ],
-                        error: (error, _) => [
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: ErrorCard(
-                                error: context.l10n.listeningStatsLoadError,
-                                colorScheme: colors,
-                                onRetry: () => ref.invalidate(
-                                  listeningSummaryProvider(period),
+                      loading: !summary.hasValue && !summary.hasError,
+                      sliver: SliverMainAxisGroup(
+                        slivers: summary.when(
+                          loading: () => [
+                            SliverToBoxAdapter(
+                              child: _summarySkeleton(context),
+                            ),
+                          ],
+                          error: (error, _) => [
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: ErrorCard(
+                                  error: context.l10n.listeningStatsLoadError,
+                                  colorScheme: colors,
+                                  onRetry: () => ref.invalidate(
+                                    listeningSummaryProvider(period),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                        data: (data) => _summarySlivers(context, data),
+                          ],
+                          data: (data) => _summarySlivers(context, data),
+                        ),
                       ),
                     ),
                     SliverToBoxAdapter(
@@ -255,7 +268,7 @@ class _ListeningStatisticsScreenState
                   ),
                 ),
               ),
-              if (_days == 0) ...arrows,
+              _yearArrows(context, arrows),
             ],
           ),
         ),
@@ -276,10 +289,16 @@ class _ListeningStatisticsScreenState
                   SettingsSegmentOption(value: days, label: label(days)),
               ],
             ),
-            if (_days == 0) ...[
-              const SizedBox(height: 8),
-              Row(mainAxisAlignment: MainAxisAlignment.end, children: arrows),
-            ],
+            SettingsReveal(
+              visible: _days == 0,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: arrows,
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -294,7 +313,7 @@ class _ListeningStatisticsScreenState
     AsyncValue<ListeningSummary> summary,
   ) {
     final edge = wideListInset(context) + desktopPageEdge;
-    final data = summary.value;
+    final loading = !summary.hasValue && !summary.hasError;
     final recording = ref.watch(
       settingsProvider.select((s) => s.listeningStatisticsEnabled),
     );
@@ -307,60 +326,86 @@ class _ListeningStatisticsScreenState
             AppRefreshIndicator.sliver(),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(edge, 4, edge, 48),
-              sliver: SliverList.list(
-                children: [
-                  _desktopPeriodBar(context),
-                  const SizedBox(height: 22),
-                  _desktopFigures(context, summary),
-                  ListeningRewindStrip(
-                    margin: const EdgeInsets.only(top: 20),
-                    heading: RadioSectionHeading(
-                      title: context.l10n.listeningRewind,
-                      inset: 0,
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverList.list(
+                    children: [
+                      _desktopPeriodBar(context),
+                      const SizedBox(height: 22),
+                    ],
+                  ),
+                  LoadedSliverFadeIn(
+                    key: const ValueKey('listening-figures'),
+                    loading: loading,
+                    sliver: SliverToBoxAdapter(
+                      child: _desktopFigures(context, summary),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  const DesktopHairline(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: DesktopCheckRow(
-                      title: context.l10n.listeningStatsRecord,
-                      note: context.l10n.listeningStatsDescription,
-                      value: recording,
-                      onChanged: _clearing
-                          ? null
-                          : (value) => ref
-                                .read(settingsProvider.notifier)
-                                .setListeningStatisticsEnabled(value),
-                    ),
-                  ),
-                  const DesktopHairline(),
-                  ...summary.when(
-                    loading: () => [_desktopSkeleton(context)],
-                    error: (_, _) => [
-                      _desktopNote(
-                        context,
-                        context.l10n.listeningStatsLoadError,
-                        action: DesktopTextAction(
-                          label: context.l10n.dialogRetry,
-                          onPressed: () =>
-                              ref.invalidate(listeningSummaryProvider(period)),
+                  SliverList.list(
+                    children: [
+                      ListeningRewindStrip(
+                        margin: const EdgeInsets.only(top: 20),
+                        heading: RadioSectionHeading(
+                          title: context.l10n.listeningRewind,
+                          inset: 0,
                         ),
                       ),
-                    ],
-                    data: (data) => _desktopSections(context, data, recording),
-                  ),
-                  if (data != null || !summary.isLoading) ...[
-                    const SizedBox(height: 32),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: DesktopTextAction(
-                        label: context.l10n.listeningStatsClear,
-                        color: CupertinoColors.systemRed.resolveFrom(context),
-                        onPressed: _clearing ? null : _clear,
+                      const SizedBox(height: 20),
+                      const DesktopHairline(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: DesktopCheckRow(
+                          title: context.l10n.listeningStatsRecord,
+                          note: context.l10n.listeningStatsDescription,
+                          value: recording,
+                          onChanged: _clearing
+                              ? null
+                              : (value) => ref
+                                    .read(settingsProvider.notifier)
+                                    .setListeningStatisticsEnabled(value),
+                        ),
                       ),
+                      const DesktopHairline(),
+                    ],
+                  ),
+                  LoadedSliverFadeIn(
+                    key: const ValueKey('listening-summary-state'),
+                    loading: loading,
+                    sliver: SliverList.list(
+                      children: [
+                        ...summary.when(
+                          loading: () => [_desktopSkeleton(context)],
+                          error: (_, _) => [
+                            _desktopNote(
+                              context,
+                              context.l10n.listeningStatsLoadError,
+                              action: DesktopTextAction(
+                                label: context.l10n.dialogRetry,
+                                onPressed: () => ref.invalidate(
+                                  listeningSummaryProvider(period),
+                                ),
+                              ),
+                            ),
+                          ],
+                          data: (data) =>
+                              _desktopSections(context, data, recording),
+                        ),
+                        if (!loading) ...[
+                          const SizedBox(height: 32),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: DesktopTextAction(
+                              label: context.l10n.listeningStatsClear,
+                              color: CupertinoColors.systemRed.resolveFrom(
+                                context,
+                              ),
+                              onPressed: _clearing ? null : _clear,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -407,31 +452,40 @@ class _ListeningStatisticsScreenState
               onChanged: (index) => setState(() => _days = _periods[index]),
             ),
           ),
-          if (_days == 0)
-            PositionedDirectional(
-              end: 0,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DesktopGlyphButton(
-                    icon: Icons.chevron_left,
-                    label: context.l10n.listeningStatsPreviousYear,
-                    onPressed: () => setState(() => _year--),
-                  ),
-                  DesktopGlyphButton(
-                    icon: Icons.chevron_right,
-                    label: context.l10n.listeningStatsNextYear,
-                    onPressed: _year >= DateTime.now().year
-                        ? null
-                        : () => setState(() => _year++),
-                  ),
-                ],
+          PositionedDirectional(
+            end: 0,
+            child: _yearArrows(context, [
+              DesktopGlyphButton(
+                icon: Icons.chevron_left,
+                label: context.l10n.listeningStatsPreviousYear,
+                onPressed: () => setState(() => _year--),
               ),
-            ),
+              DesktopGlyphButton(
+                icon: Icons.chevron_right,
+                label: context.l10n.listeningStatsNextYear,
+                onPressed: _year >= DateTime.now().year
+                    ? null
+                    : () => setState(() => _year++),
+              ),
+            ]),
+          ),
         ],
       ),
     );
   }
+
+  /// The arrows at the end of the periods' row, which fade in and out with
+  /// the year.
+  Widget _yearArrows(BuildContext context, List<Widget> arrows) =>
+      AnimatedSwitcher(
+        duration: AppMotion.effects(
+          context,
+          const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+        ).duration,
+        child: _days == 0
+            ? Row(mainAxisSize: MainAxisSize.min, children: arrows)
+            : const SizedBox.shrink(),
+      );
 
   /// The total as an album page sets its title (26 pt bold) with the counts
   /// as its 12 pt gray details.

@@ -18,6 +18,8 @@ import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/on_screen_listener.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart'
+    show SettingsRevealSlot;
 
 /// How a Rewind's card is set.
 enum RewindCardForm {
@@ -890,7 +892,14 @@ class ListeningRewindStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final periods = ref.watch(listeningRewindPeriodsProvider).value ?? const [];
-    if (periods.isEmpty) return const SizedBox.shrink();
+    // The stories are looked for once the page is open, so the strip makes
+    // its room with motion.
+    return SettingsRevealSlot(
+      child: periods.isEmpty ? null : _cards(context, periods),
+    );
+  }
+
+  Widget _cards(BuildContext context, List<ListeningRewindPeriod> periods) {
     final mornye = context.isMornye;
     return Padding(
       padding: margin ?? EdgeInsets.zero,
