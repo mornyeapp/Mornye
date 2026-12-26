@@ -137,9 +137,9 @@ class _DownloadRun {
   String? fakeHiResOriginalPath;
 
   Future<void> _run() async {
-    final normalizedService = n._availableQueuedService(item.service);
-    if (normalizedService != null && normalizedService != item.service) {
-      item = item.copyWith(service: normalizedService);
+    final selection = n._queuedDownload(item);
+    if (selection != null && selection.service != item.service) {
+      item = item.copyWith(service: selection.service);
       n.state = n.state.copyWith(
         items: [
           for (final existing in n.state.items)
@@ -152,7 +152,7 @@ class _DownloadRun {
       n._saveQueueToStorage();
     }
 
-    if (!isNetworkDownload && normalizedService == null) {
+    if (!isNetworkDownload && selection == null) {
       _log.w('No active download provider "${item.service}" for ${item.id}');
       n._recordFailedDownload(
         item.id,
@@ -196,17 +196,20 @@ class _DownloadRun {
             Map<String, dynamic>.from(prepared['result'] as Map),
           );
           filePath = prepared['localPath'] as String;
-          actualQuality = prepared['quality'] as String;
+          // A staged retry skips provider selection and output planning.
+          quality = prepared['quality'] as String;
+          actualQuality = quality;
           externalLrcWritten = prepared['externalLrcWritten'] == true;
           networkRelativeDir = prepared['relativeDir'] as String;
           await _persistCompletionAndNotify();
           return;
         }
-        if (normalizedService == null) {
-          throw StateError('Download provider is no longer available');
-        }
       }
 
+      if (selection == null) {
+        throw StateError('Download provider is no longer available');
+      }
+      quality = selection.quality;
       if (!await _enrichDeezerTrackIfNeeded()) return;
 
       trackToDownload = await n._resolveDownloadAlbumCredit(
@@ -368,8 +371,6 @@ class _DownloadRun {
   }
 
   Future<void> _resolveOutputTarget() async {
-    quality = item.qualityOverride ?? n.state.audioQuality;
-    if (quality == 'DEFAULT') quality = n.state.audioQuality;
     customFolderPath = await n._resolveCustomFolderPath(
       trackToDownload,
       item,

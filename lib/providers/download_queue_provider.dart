@@ -520,23 +520,19 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
 
     // Keep unavailable selections until execution, when extensions are ready
     // and we know the current Auto Fallback settings.
-    return ref
-            .read(extensionProvider)
-            .queuedDownloadService(
-              normalized,
-              autoFallback: false,
-              fallbackIds: null,
-            ) ??
+    return ref.read(extensionProvider).activeDownloadService(normalized) ??
         normalized;
   }
 
-  String? _availableQueuedService(String service) {
+  ({String service, String quality})? _queuedDownload(DownloadItem item) {
     return ref
         .read(extensionProvider)
-        .queuedDownloadService(
-          service,
+        .queuedDownloadSelection(
+          item.service,
           autoFallback: state.autoFallback,
           fallbackIds: ref.read(settingsProvider).downloadFallbackExtensionIds,
+          savedQuality: state.audioQuality,
+          qualityOverride: item.qualityOverride,
         );
   }
 

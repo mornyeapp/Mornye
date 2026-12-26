@@ -878,12 +878,12 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     DownloadItem item,
     AppSettings settings,
   ) async {
-    final service = _availableQueuedService(item.service);
-    if (service == null) return null;
-    if (service != item.service) item = item.copyWith(service: service);
-
-    var quality = item.qualityOverride ?? state.audioQuality;
-    if (quality == 'DEFAULT') quality = state.audioQuality;
+    final selection = _queuedDownload(item);
+    if (selection == null) return null;
+    if (selection.service != item.service) {
+      item = item.copyWith(service: selection.service);
+    }
+    final quality = selection.quality;
 
     // The fake Hi-Res check and its LOSSLESS re-download live in the Dart
     // run (_DownloadRun._replaceFakeHiResIfNeeded); the native finalizer has

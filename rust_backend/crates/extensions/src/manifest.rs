@@ -557,6 +557,11 @@ impl ExtensionManifest {
             .find(|option| option.id.trim().eq_ignore_ascii_case(requested))
     }
 
+    pub(crate) fn is_lossy_quality(&self, quality: &str) -> bool {
+        self.find_quality(quality)
+            .is_some_and(|option| extension_quality_kind(option, Some(self)) == "lossy")
+    }
+
     pub fn resolve_download_quality(
         &self,
         requested: &str,

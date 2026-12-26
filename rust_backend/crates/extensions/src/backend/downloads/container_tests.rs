@@ -128,6 +128,50 @@ fn downloads_publish_the_actual_container_for_regular_and_explicit_working_paths
 }
 
 #[test]
+fn a_lossy_choice_does_not_reuse_or_replace_an_existing_flac() {
+    for returns_flac in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let payload = if returns_flac {
+            b"fLaCnew audio".as_slice()
+        } else {
+            b"OggSnew audio".as_slice()
+        };
+        let encoded = base64::engine::general_purpose::STANDARD.encode(payload);
+        let (backend, output) = container_fixture_with_manifest(
+            directory.path(),
+            &format!(
+                "const path={returns_flac}?outputPath:outputPath.replace(/\\.flac$/,'.opus');
+                file.writeBytes(path,'{encoded}');
+                return {{success:true,file_path:path}};"
+            ),
+            |manifest| {
+                manifest["qualityOptions"] = json!([{"id":"best","label":"Best audio"}]);
+                manifest["capabilities"] = json!({"downloadFallbackTier":"low_res"});
+            },
+        );
+        let original = output.join("Track.flac");
+        std::fs::write(&original, b"fLaCexisting audio").unwrap();
+        let mut request = container_request(&output, false);
+        request["quality"] = "best".into();
+        let raw = backend
+            .download_by_strategy(&request.to_string(), &|| Ok(()))
+            .unwrap();
+        let response: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(std::fs::read(&original).unwrap(), b"fLaCexisting audio");
+        assert_ne!(response["already_exists"], true, "{response}");
+        if returns_flac {
+            assert_eq!(response["success"], false, "{response}");
+            assert_eq!(response["error_type"], "file_error", "{response}");
+        } else {
+            assert_eq!(response["success"], true, "{response}");
+            assert_eq!(response["actual_extension"], ".opus");
+            assert_eq!(std::fs::read(output.join("Track.opus")).unwrap(), payload);
+        }
+        backend.shutdown();
+    }
+}
+
+#[test]
 fn a_flac_label_on_unrecognized_bytes_fails_without_publishing() {
     let directory = tempfile::tempdir().unwrap();
     let encoded = base64::engine::general_purpose::STANDARD.encode(b"<!DOCTYPE html>");
@@ -248,16 +292,21 @@ fn measured_duration_rejects_a_short_file_and_resumes_after_conversion() {
 /// A download provider running `body` as its download function, with an
 /// allowed output directory.
 fn container_fixture(directory: &Path, body: &str) -> (Backend, std::path::PathBuf) {
+    container_fixture_with_manifest(directory, body, |_| {})
+}
+
+fn container_fixture_with_manifest(
+    directory: &Path,
+    body: &str,
+    configure: impl FnOnce(&mut Value),
+) -> (Backend, std::path::PathBuf) {
     let source = directory.join("sources/example.audio");
     std::fs::create_dir_all(&source).unwrap();
-    std::fs::write(
-        source.join("manifest.json"),
-        json!({"name":"example.audio","version":"1",
+    let mut manifest = json!({"name":"example.audio","version":"1",
             "description":"Generic native-container fixture","type":["download_provider"],
-            "permissions":{"file":true},"skipMetadataEnrichment":true})
-        .to_string(),
-    )
-    .unwrap();
+            "permissions":{"file":true},"skipMetadataEnrichment":true});
+    configure(&mut manifest);
+    std::fs::write(source.join("manifest.json"), manifest.to_string()).unwrap();
     std::fs::write(
         source.join("index.js"),
         format!(
