@@ -17,6 +17,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/late_part.dart';
 import 'package:mornye/widgets/prompt_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -122,7 +123,10 @@ class AlbumMissingSongsSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final missing = gap?.missing;
-    if (missing == null) return const SliverToBoxAdapter();
+    return LateSliver(sliver: missing == null ? null : _note(context, missing));
+  }
+
+  Widget _note(BuildContext context, int missing) {
     final theme = Theme.of(context);
     final inset =
         wideListInset(context) +
