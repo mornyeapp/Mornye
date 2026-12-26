@@ -69,6 +69,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Extensions that could not start**: On some phones the system loses the key that protects the settings of your extensions. After that, extensions that need a browser check stopped starting for good, with "device verification storage unavailable". They start again and ask you to sign in once more.
 - **Song titles on busy covers**: In the Material style with the full screen cover, the title and artist in the player could disappear into the picture behind them. The cover now blends into the page's color just above the title, so the text stays readable on any cover, in the light and dark theme.
 - **Leaving a search with Back**: On Android, Back took you out of the results but left your words in the search field, with "No results" below them. Back now clears the field too.
 - **Messages beside the sidebar**: On computers, a short message such as "Added to queue" stretched over the whole window and covered the sidebar, and in the Mornye style the player too. In both styles it now has the width of the player and stands just above it.

@@ -185,6 +185,35 @@ void main() {
     }
   });
 
+  test('losing the secure key ends the identity of the device', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final original = await ExtensionStorageService.prepare();
+    final marker = File('${original.dataDir}/.v2-device-install');
+    expect(await marker.exists(), isTrue);
+    final receipt = await seed('support/extension_data/.v2-device-a.enc', [1]);
+    values.clear();
+    for (var i = 0; i < 2; i++) {
+      ExtensionStorageService.resetForTesting();
+      final recovered = await ExtensionStorageService.prepare();
+      expect(recovered.masterKey, isNot(original.masterKey));
+      expect(await marker.exists(), isFalse);
+      expect(await receipt.exists(), isFalse);
+      expect(await File('${receipt.path}.lost').readAsBytes(), [1]);
+    }
+  });
+
+  test('a phone that lost its key in 5.6.0 recovers', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final key = base64Encode(List.filled(32, 7));
+    await seed(
+      'support/extension_data/.master_key_unsecured',
+      utf8.encode(key),
+    );
+    final marker = await seed('support/extension_data/.v2-device-install', []);
+    expect((await ExtensionStorageService.prepare()).masterKey, key);
+    expect(await marker.exists(), isFalse);
+  });
+
   test('mode changes serialize with startup and waiting preparation', () async {
     linux();
     final reading = Completer<void>();

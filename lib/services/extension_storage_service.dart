@@ -260,7 +260,11 @@ class ExtensionStorageService {
     required bool fresh,
   }) async {
     final local = await _readLocalMasterKey(dataDir);
-    if (local != null) return local;
+    if (local != null) {
+      // 5.6.0 left the identity behind when it lost the key.
+      await _forgetDevice(dataDir);
+      return local;
+    }
     // A read that fails (a locked keyring, a keystore that is not ready)
     // says nothing about the key: it propagates and nothing is touched.
     final existing = await _secureStorage.read(key: _extensionMasterKeyName);
@@ -311,8 +315,7 @@ class ExtensionStorageService {
     _KeyRecord record,
   ) async {
     // A recovered key must not inherit permission to enroll old identities.
-    final upgrade = File(p.join(dataDir.path, _upgradeMarker));
-    if (await upgrade.exists()) await upgrade.delete();
+    await _forgetDevice(dataDir);
     final setAside = await _setAsideEncryptedData(dataDir);
     final _KeyRecord next = (
       issued: false,
@@ -325,6 +328,21 @@ class ExtensionStorageService {
       '$setAside encrypted files set aside',
     );
     return next;
+  }
+
+  /// Ends the device's shared identity, which only the lost key could prove.
+  /// With any of it left, the extensions that use it refuse to start.
+  static Future<void> _forgetDevice(Directory dataDir) async {
+    for (final marker in [_deviceMarker, _upgradeMarker]) {
+      final file = File(p.join(dataDir.path, marker));
+      if (await file.exists()) await file.delete();
+    }
+    for (final entry in await dataDir.list(followLinks: false).toList()) {
+      final name = p.basename(entry.path);
+      if (name.startsWith('.v2-device') && name.endsWith('.enc')) {
+        await _setAside(entry.path);
+      }
+    }
   }
 
   /// Whether the secure store took [key] and gives it back. A store that
