@@ -95,14 +95,29 @@ class LinkHistoryArtwork {
     _exports.clear();
     _storedBytes = null;
     _readAt = DateTime.now();
+    // Keep the hashes of songs whose names did not change since last time.
+    final known = {
+      for (final track in _tracks ?? const <_ArtworkTrack>[])
+        track.key: track.song,
+    };
+    _ArtworkSong song(String key, String title, String artist, String album) {
+      final same = known[key];
+      return same != null && same.isNamed(title, artist, album)
+          ? same
+          : _ArtworkSong(title, artist, album);
+    }
+
     // Both peers compare cursors as Dart strings, including non-BMP keys.
     return _tracks = [
       for (final row in rows)
         _ArtworkTrack(
           row['track_key']! as String,
-          row['title']! as String,
-          row['artist']! as String,
-          row['album']! as String,
+          song(
+            row['track_key']! as String,
+            row['title']! as String,
+            row['artist']! as String,
+            row['album']! as String,
+          ),
           row['artwork'] as String?,
         ),
     ]..sort((a, b) => a.key.compareTo(b.key));
@@ -375,7 +390,13 @@ class LinkHistoryArtwork {
     }
     if (available.isEmpty) return 0;
     final missing = <_ArtworkTrack>[];
-    for (final track in rows) {
+    for (final (index, track) in rows.indexed) {
+      // The first sync hashes the songs here: let frames in between.
+      if (index % 50 == 49) {
+        await Future<void>.delayed(Duration.zero);
+        checkActive?.call();
+      }
+      if (linkSyncRemoteArtwork(track.artwork) != null) continue;
       if ((available.contains(track.identity) ||
               available.contains(track.withoutAlbum)) &&
           !await _available(track)) {
@@ -403,11 +424,12 @@ class LinkHistoryArtwork {
   }
 }
 
-class _ArtworkTrack {
-  _ArtworkTrack(this.key, this.title, this.artist, this.album, [this.artwork]);
+/// A song's names and what follows from them alone, so later snapshots can
+/// share it. The cover can change and stays with [_ArtworkTrack].
+class _ArtworkSong {
+  _ArtworkSong(this.title, this.artist, this.album);
 
-  final String key, title, artist, album;
-  String? artwork;
+  final String title, artist, album;
   late final titleKey = _normalize(title);
   late final artistKey = _normalize(artist);
   late final albumKey = _normalize(album);
@@ -421,11 +443,28 @@ class _ArtworkTrack {
   static String _normalize(String value) =>
       value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
+  bool isNamed(String title, String artist, String album) =>
+      this.title == title && this.artist == artist && this.album == album;
+}
+
+class _ArtworkTrack {
+  _ArtworkTrack(this.key, this.song, [this.artwork]);
+
+  final String key;
+  final _ArtworkSong song;
+  String? artwork;
+
+  String get titleKey => song.titleKey;
+  String get artistKey => song.artistKey;
+  String get albumKey => song.albumKey;
+  String get identity => song.identity;
+  String get withoutAlbum => song.withoutAlbum;
+
   Map<String, dynamic> toJson() => {
     'key': key,
-    'title': title,
-    'artist': artist,
-    'album': album,
+    'title': song.title,
+    'artist': song.artist,
+    'album': song.album,
   };
 
   static _ArtworkTrack? fromJson(Object? value) {
@@ -442,9 +481,7 @@ class _ArtworkTrack {
     }
     return _ArtworkTrack(
       parts[0] as String,
-      parts[1] as String,
-      parts[2] as String,
-      parts[3] as String,
+      _ArtworkSong(parts[1] as String, parts[2] as String, parts[3] as String),
     );
   }
 }
