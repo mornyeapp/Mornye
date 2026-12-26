@@ -1,5 +1,9 @@
 part of 'queue_tab.dart';
 
+class _DismissQueueItemIntent extends Intent {
+  const _DismissQueueItemIntent();
+}
+
 final _libraryRowDateFormats = <(String, bool), DateFormat>{};
 
 /// A Material phone or tablet: boxed dense song rows, the phone's grid
@@ -126,39 +130,64 @@ extension _QueueTabItemWidgets on _QueueTabState {
         item.status == DownloadStatus.downloading ||
         item.status == DownloadStatus.finalizing;
 
+    Future<bool> confirmRemove() async {
+      if (!isActive) return true;
+      return await showAppDialog<bool>(
+            context: context,
+            builder: (ctx) => AppAlertDialog(
+              title: Text(context.l10n.cancelDownloadTitle),
+              content: Text(
+                context.l10n.cancelDownloadContent(item.track.name),
+              ),
+              actions: [
+                AppDialogAction(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: Text(context.l10n.cancelDownloadKeep),
+                ),
+                AppDialogAction(
+                  isDestructive: true,
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  child: Text(context.l10n.dialogCancel),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+    }
+
+    Future<void> dismissNow() async {
+      if (await confirmRemove() && context.mounted) {
+        ref.read(downloadQueueProvider.notifier).dismissItem(item.id);
+      }
+    }
+
     return SmoothedProgressScope(
       value: item.progress,
       animate: _shouldAnimateDownloadProgress(context, item),
-      child: SwipeDeleteDismissible(
-        dismissKey: ValueKey('dismiss_${item.id}'),
-        confirmDismiss: isActive
-            ? (_) async {
-                return await showAppDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AppAlertDialog(
-                        title: Text(context.l10n.cancelDownloadTitle),
-                        content: Text(
-                          context.l10n.cancelDownloadContent(item.track.name),
-                        ),
-                        actions: [
-                          AppDialogAction(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: Text(context.l10n.cancelDownloadKeep),
-                          ),
-                          AppDialogAction(
-                            isDestructive: true,
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            child: Text(context.l10n.dialogCancel),
-                          ),
-                        ],
-                      ),
-                    ) ??
-                    false;
+      child: Shortcuts(
+        shortcuts: isDesktopPlatform
+            ? const {
+                SingleActivator(LogicalKeyboardKey.delete):
+                    _DismissQueueItemIntent(),
+                SingleActivator(LogicalKeyboardKey.backspace):
+                    _DismissQueueItemIntent(),
               }
-            : null,
-        onDismissed: (_) {
-          ref.read(downloadQueueProvider.notifier).dismissItem(item.id);
-        },
+            : const {},
+        child: Actions(
+          actions: {
+            _DismissQueueItemIntent: CallbackAction<_DismissQueueItemIntent>(
+              onInvoke: (_) {
+                unawaited(dismissNow());
+                return null;
+              },
+            ),
+          },
+          child: SwipeDeleteDismissible(
+            dismissKey: ValueKey('dismiss_${item.id}'),
+            confirmDismiss: isActive ? (_) => confirmRemove() : null,
+            onDismissed: (_) {
+              ref.read(downloadQueueProvider.notifier).dismissItem(item.id);
+            },
         child: context.isMornye && isDesktopPlatform
             ? _buildDesktopQueueRow(context, item, colorScheme)
             : TrackCard(
@@ -240,6 +269,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
                   child: _buildActionButtons(context, item, colorScheme),
                 ),
               ),
+          ),
+        ),
       ),
     );
   }
