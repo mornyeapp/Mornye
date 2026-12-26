@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ImpellerCompatibilityTest {
     @Test
-    fun playerFreezeFallbackOnlyAppliesToTecnoPova6OnAndroid15() {
+    fun tecnoPlayerFreezeFallbackOnlyAppliesToPova6OnAndroid15() {
         assertTrue(hasReportedPlayerFreeze(35, "TECNO", "TECNO LI7"))
         assertTrue(hasReportedPlayerFreeze(35, "tecno", "tecno li7"))
         assertTrue(hasReportedPlayerFreeze(35, "Tecno", "LI7"))
@@ -14,6 +14,16 @@ class ImpellerCompatibilityTest {
         assertFalse(hasReportedPlayerFreeze(36, "TECNO", "TECNO LI7"))
         assertFalse(hasReportedPlayerFreeze(35, "TECNO", "TECNO LI7A"))
         assertFalse(hasReportedPlayerFreeze(35, "Other", "LI7"))
+    }
+
+    @Test
+    fun xiaomiPlayerFreezeFallbackOnlyAppliesToReportedPocoOnAndroid17() {
+        assertTrue(hasReportedPlayerFreeze(37, "Xiaomi", "2511FPC34G"))
+        assertTrue(hasReportedPlayerFreeze(37, "XIAOMI", "2511fpc34g"))
+        assertFalse(hasReportedPlayerFreeze(36, "Xiaomi", "2511FPC34G"))
+        assertFalse(hasReportedPlayerFreeze(38, "Xiaomi", "2511FPC34G"))
+        assertFalse(hasReportedPlayerFreeze(37, "Xiaomi", "2511FPC34I"))
+        assertFalse(hasReportedPlayerFreeze(37, "Other", "2511FPC34G"))
     }
 
     @Test

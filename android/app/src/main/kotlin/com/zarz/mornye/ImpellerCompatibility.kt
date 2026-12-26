@@ -89,11 +89,13 @@ internal fun hasReportedImpellerSurfaceAnr(sdk: Int, manufacturer: String, model
             (model.equals("Pixel 10 Pro", ignoreCase = true) ||
                 model.equals("Pixel 10 Pro XL", ignoreCase = true)))
 
-// #1124 and #1235: the Pova 6 stopped drawing mid-fade while the media
-// session kept advancing. The Android 15 recording identifies the LI7.
 internal fun hasReportedPlayerFreeze(sdk: Int, manufacturer: String, model: String): Boolean =
-    sdk == 35 && manufacturer.equals("tecno", ignoreCase = true) &&
-        (model.equals("TECNO LI7", ignoreCase = true) || model.equals("LI7", ignoreCase = true))
+    // #1124 and #1235: the Pova 6 stopped drawing mid-fade while audio continued.
+    (sdk == 35 && manufacturer.equals("tecno", ignoreCase = true) &&
+        (model.equals("TECNO LI7", ignoreCase = true) || model.equals("LI7", ignoreCase = true))) ||
+        // #1246: the POCO X8 Pro stopped responding when leaving the player.
+        (sdk == 37 && manufacturer.equals("xiaomi", ignoreCase = true) &&
+            model.equals("2511FPC34G", ignoreCase = true))
 
 internal fun flutterRendererShellArgs(): Array<String> =
     if (shouldDisableImpeller()) arrayOf("--enable-impeller=false") else emptyArray()
