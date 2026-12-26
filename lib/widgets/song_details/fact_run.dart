@@ -44,20 +44,48 @@ class FactRun extends StatefulWidget {
   State<FactRun> createState() => _FactRunState();
 }
 
-class _FactRunState extends State<FactRun> with SingleTickerProviderStateMixin {
+class _FactRunState extends State<FactRun> with TickerProviderStateMixin {
   static const _length = Duration(milliseconds: 640);
 
   late final _move = AnimationController(vsync: this, value: 1);
+
+  /// Fades the tiles of [_leaving] out where they stood.
+  late final _leave = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      if (status.isCompleted) setState(() => _leaving = const []);
+    });
+  List<FactCell> _leaving = const [];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _move.duration = MotionPace.duration(_length);
+    _leave.duration = MotionPace.duration(const Duration(milliseconds: 160));
+  }
+
+  @override
+  void didUpdateWidget(FactRun oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final ids = {for (final cell in widget.cells) cell.id};
+    final gone = [
+      for (final cell in oldWidget.cells)
+        if (!ids.contains(cell.id)) cell,
+    ];
+    if (gone.isNotEmpty && !MediaQuery.disableAnimationsOf(context)) {
+      _leaving = gone;
+      _leave.forward(from: 0);
+    } else if (_leaving.any((cell) => ids.contains(cell.id))) {
+      _leaving = [
+        for (final cell in _leaving)
+          if (!ids.contains(cell.id)) cell,
+      ];
+    }
   }
 
   @override
   void dispose() {
     _move.dispose();
+    _leave.dispose();
     super.dispose();
   }
 
@@ -73,18 +101,22 @@ class _FactRunState extends State<FactRun> with SingleTickerProviderStateMixin {
     child: _FactGrid(
       columns: widget.columns,
       move: _move,
+      leave: _leave,
       onMoved: MediaQuery.disableAnimationsOf(context) ? null : _start,
       textDirection: Directionality.of(context),
       children: [
-        for (final cell in widget.cells)
-          _FactSlot(
-            key: ValueKey(cell.id),
-            wide: cell.wide,
-            resizesItself: cell.resizesItself,
-            child: cell.child,
-          ),
+        for (final cell in widget.cells) _slot(cell),
+        for (final cell in _leaving) _slot(cell, leaving: true),
       ],
     ),
+  );
+
+  Widget _slot(FactCell cell, {bool leaving = false}) => _FactSlot(
+    key: ValueKey(cell.id),
+    wide: cell.wide,
+    resizesItself: cell.resizesItself,
+    leaving: leaving,
+    child: cell.child,
   );
 }
 
@@ -93,20 +125,29 @@ class _FactSlot extends ParentDataWidget<_FactData> {
     required super.key,
     required this.wide,
     required this.resizesItself,
+    required this.leaving,
     required super.child,
   });
 
   final bool wide;
   final bool resizesItself;
+  final bool leaving;
 
   @override
   void applyParentData(RenderObject renderObject) {
     final data = renderObject.parentData! as _FactData;
-    if (data.wide == wide && data.resizesItself == resizesItself) return;
+    if (data.wide == wide &&
+        data.resizesItself == resizesItself &&
+        data.leaving == leaving) {
+      return;
+    }
     data
       ..wide = wide
-      ..resizesItself = resizesItself;
-    renderObject.parent?.markNeedsLayout();
+      ..resizesItself = resizesItself
+      ..leaving = leaving;
+    renderObject.parent
+      ?..markNeedsLayout()
+      ..markNeedsSemanticsUpdate();
   }
 
   @override
@@ -116,6 +157,9 @@ class _FactSlot extends ParentDataWidget<_FactData> {
 class _FactData extends ContainerBoxParentData<RenderBox> {
   bool wide = false;
   bool resizesItself = false;
+
+  /// No longer one of the facts: it only fades out where it stood.
+  bool leaving = false;
 
   /// The tile's place, null until it is first laid out.
   Rect? place;
@@ -131,6 +175,7 @@ class _FactGrid extends MultiChildRenderObjectWidget {
   const _FactGrid({
     required this.columns,
     required this.move,
+    required this.leave,
     required this.onMoved,
     required this.textDirection,
     required super.children,
@@ -138,12 +183,13 @@ class _FactGrid extends MultiChildRenderObjectWidget {
 
   final int columns;
   final Animation<double> move;
+  final Animation<double> leave;
   final VoidCallback? onMoved;
   final TextDirection textDirection;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFactGrid(columns, move, onMoved, textDirection);
+      _RenderFactGrid(columns, move, leave, onMoved, textDirection);
 
   @override
   void updateRenderObject(BuildContext context, _RenderFactGrid renderObject) {
@@ -158,9 +204,16 @@ class _RenderFactGrid extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _FactData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _FactData> {
-  _RenderFactGrid(this._columns, this.clock, this.onMoved, this._textDirection);
+  _RenderFactGrid(
+    this._columns,
+    this.clock,
+    this.leave,
+    this.onMoved,
+    this._textDirection,
+  );
 
   final Animation<double> clock;
+  final Animation<double> leave;
 
   /// Starts the clock of a move; null puts every tile in its place at once.
   VoidCallback? onMoved;
@@ -196,11 +249,13 @@ class _RenderFactGrid extends RenderBox
   void attach(PipelineOwner owner) {
     super.attach(owner);
     clock.addListener(_tick);
+    leave.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
     clock.removeListener(_tick);
+    leave.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -230,7 +285,9 @@ class _RenderFactGrid extends RenderBox
     }
 
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      if ((child.parentData! as _FactData).wide) {
+      final data = child.parentData! as _FactData;
+      if (data.leaving) continue;
+      if (data.wide) {
         close();
         lines.add((tiles: [child], lastSpan: _columns));
         continue;
@@ -287,7 +344,16 @@ class _RenderFactGrid extends RenderBox
     final stays = _width == null || _width != width || onMoved == null;
     final painted = _heightAt(_along);
     final newcomers = <_FactData>[];
-    var changed = childCount != _count;
+    var count = 0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final data = child.parentData! as _FactData;
+      if (data.leaving) {
+        child.layout(BoxConstraints.tight(data.place?.size ?? Size.zero));
+      } else {
+        count++;
+      }
+    }
+    var changed = count != _count;
     var top = 0.0;
     // How far a tile that sizes itself has carried the ones below it.
     var carried = 0.0;
@@ -338,7 +404,7 @@ class _RenderFactGrid extends RenderBox
     }
     _width = width;
     _height = top;
-    _count = childCount;
+    _count = count;
     if (stays) {
       _fromHeight = top;
       _eachTile((data) {
@@ -370,7 +436,8 @@ class _RenderFactGrid extends RenderBox
 
   void _eachTile(void Function(_FactData data) visit) {
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      visit(child.parentData! as _FactData);
+      final data = child.parentData! as _FactData;
+      if (!data.leaving) visit(data);
     }
   }
 
@@ -379,9 +446,23 @@ class _RenderFactGrid extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    // The tiles that leave lie under the ones that take their place.
+    final left = ((1 - leave.value) * 255).round();
+    for (var child = lastChild; child != null; child = childBefore(child)) {
+      final tile = child;
+      final data = tile.parentData! as _FactData;
+      if (!data.leaving) break;
+      if (left == 0) continue;
+      context.pushOpacity(
+        offset + data.offset,
+        left,
+        (context, offset) => context.paintChild(tile, offset),
+      );
+    }
     for (var child = firstChild; child != null; child = childAfter(child)) {
       final tile = child;
       final data = tile.parentData! as _FactData;
+      if (data.leaving) break;
       final turn = data.arrival;
       final along = turn == null ? 1.0 : _arrived(turn);
       if (along == 1) {
@@ -406,6 +487,25 @@ class _RenderFactGrid extends RenderBox
   }
 
   @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      defaultHitTestChildren(result, position: position);
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    visitChildren((child) {
+      if (!(child.parentData! as _FactData).leaving) visitor(child);
+    });
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (var child = lastChild; child != null; child = childBefore(child)) {
+      final tile = child;
+      final data = tile.parentData! as _FactData;
+      if (data.leaving) continue;
+      final hit = result.addWithPaintOffset(
+        offset: data.offset,
+        position: position,
+        hitTest: (result, position) => tile.hitTest(result, position: position),
+      );
+      if (hit) return true;
+    }
+    return false;
+  }
 }
