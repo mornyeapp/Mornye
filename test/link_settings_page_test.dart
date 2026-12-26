@@ -1333,6 +1333,14 @@ void main() {
           const downloads = [LinkHostFeatures.downloads];
           final row = find.byKey(const ValueKey('link-download-host'));
 
+          // A sheet eases in over its first frames, so one long pump leaves
+          // it low.
+          Future<void> settleSheet() async {
+            for (var i = 0; i < 12; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+          }
+
           // One computer that downloads needs no choice.
           await controller.pair(
             linkTestTarget('a', features: downloads),
@@ -1374,7 +1382,7 @@ void main() {
           );
 
           await tester.tap(row);
-          await _settle(tester);
+          await settleSheet();
           expect(
             find.text(_l10n.linkDownloadHostSheetSubtitle),
             findsOneWidget,
@@ -1403,7 +1411,7 @@ void main() {
           );
 
           await tester.tap(row);
-          await _settle(tester);
+          await settleSheet();
           await tester.tap(
             find.byKey(const ValueKey('link-download-host-auto')),
           );

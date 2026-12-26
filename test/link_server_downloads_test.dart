@@ -203,7 +203,10 @@ void main() {
   // Material's progress bar moves forever, so the tests never settle.
   Future<void> settle(WidgetTester tester) async {
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    // A sheet eases in over its first frames, so one long pump leaves it low.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
   }
 
   for (final style in ['material', 'mornye']) {
