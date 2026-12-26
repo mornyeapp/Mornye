@@ -20,6 +20,7 @@ import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
@@ -283,10 +284,13 @@ void main() {
   Future<void> checkAlbumCache(
     WidgetTester tester, {
     required bool slide,
+    bool mornye = false,
   }) async {
     final navigator = await mount(
       tester,
-      theme: slide ? null : ThemeData.dark(useMaterial3: true),
+      theme: mornye
+          ? null
+          : AppTheme.dark().copyWith(platform: TargetPlatform.android),
     );
     final result = Completer<List<LocalLibraryItem>>();
     Widget build(BuildContext context) => LocalAlbumScreen(
@@ -327,10 +331,13 @@ void main() {
     'a growing album builds visible songs before offscreen songs',
     (tester) => checkAlbumCache(tester, slide: false),
   );
-  testWidgets(
-    'a sliding Mornye album builds visible songs before offscreen songs',
-    (tester) => checkAlbumCache(tester, slide: true),
-  );
+  for (final mornye in [false, true]) {
+    testWidgets(
+      'a sliding album builds visible songs before offscreen songs '
+      '(Mornye: $mornye)',
+      (tester) => checkAlbumCache(tester, slide: true, mornye: mornye),
+    );
+  }
 
   for (final downloaded in [false, true]) {
     testWidgets('Material album on its side keeps its blur until the artwork '

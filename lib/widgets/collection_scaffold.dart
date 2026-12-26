@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show PageColumn;
@@ -68,15 +69,14 @@ class _CollectionScrollViewState extends State<CollectionScrollView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_entered) return;
-    // A card already signals the end of its zoom. A regular Mornye slide
-    // needs the actual route clock, even in the offstage Hero layout.
+    // A card already signals the end of its zoom. A regular slide needs
+    // the actual route clock, even in the offstage Hero layout.
     final Object? route =
-        context.isMornye &&
-            !isDesktopPlatform &&
-            !MediaQuery.disableAnimationsOf(context) &&
-            context.getInheritedWidgetOfExactType<CardEntrance>() == null
-        ? ModalRoute.of(context)
-        : null;
+        isDesktopPlatform ||
+            MaterialMotionScope.reduced(context) ||
+            context.getInheritedWidgetOfExactType<CardEntrance>() != null
+        ? null
+        : ModalRoute.of(context);
     final animation = route is SteadyStartRoute<dynamic>
         ? route.entranceAnimation
         : null;
@@ -115,7 +115,7 @@ class _CollectionScrollViewState extends State<CollectionScrollView> {
     );
     // Keep the same scroll view when the slide ends. The shelves use the
     // same signal as a zoom, so existing matches can still show mid-slide.
-    if (card != null || !context.isMornye || isDesktopPlatform) return view;
+    if (card != null || isDesktopPlatform) return view;
     return CardEntrance(opening: opening, child: view);
   }
 }
