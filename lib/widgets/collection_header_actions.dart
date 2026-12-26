@@ -8,10 +8,15 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
+import 'package:mornye/widgets/link/link_download_to_host.dart';
 
 /// Love all, download all and add to playlist buttons of a track collection
 /// header, laid out for desktop, Mornye or Material. All three are disabled
 /// while [tracks] is empty.
+///
+/// While a paired host runs downloads (Mornye Link), a long press or a
+/// secondary click on Download asks where the tracks go: this device, which
+/// is what a plain press does, or that host.
 class CollectionHeaderActions extends StatelessWidget {
   const CollectionHeaderActions({
     super.key,
@@ -22,6 +27,8 @@ class CollectionHeaderActions extends StatelessWidget {
     required this.addToPlaylistIcon,
     required this.onAddToPlaylist,
     this.tonalDownload = false,
+    this.downloadService,
+    this.playlistName,
   });
 
   final List<Track> tracks;
@@ -33,6 +40,10 @@ class CollectionHeaderActions extends StatelessWidget {
   final bool tonalDownload;
   final IconData addToPlaylistIcon;
   final VoidCallback onAddToPlaylist;
+
+  /// The service and playlist name the host downloads [tracks] with.
+  final String? downloadService;
+  final String? playlistName;
 
   @override
   Widget build(BuildContext context) {
@@ -56,13 +67,37 @@ class CollectionHeaderActions extends StatelessWidget {
         );
       },
     );
-    final download = HeaderFilledButton(
+    final downloadButton = HeaderFilledButton(
       icon: mornye ? CupertinoIcons.arrow_down_circle_fill : downloadIcon,
       tonal: tonalDownload,
       label: mornye
           ? context.l10n.dialogDownload
           : context.l10n.downloadAllCount(tracks.length),
       onPressed: enabled ? onDownloadAll : null,
+    );
+    final download = Consumer(
+      builder: (context, ref, _) {
+        final host = watchLinkDownloadHost(ref);
+        if (host == null || !enabled) return downloadButton;
+        void choose() => showLinkDownloadDestinationSheet(
+          context,
+          host: host,
+          onThisDevice: onDownloadAll,
+          onHost: () => linkDownloadTracksToHost(
+            context,
+            ref,
+            tracks,
+            service: downloadService,
+            playlistName: playlistName,
+          ),
+        );
+        return GestureDetector(
+          key: const ValueKey('collection-download-all'),
+          onLongPress: choose,
+          onSecondaryTap: choose,
+          child: downloadButton,
+        );
+      },
     );
     final addToPlaylist = HeaderCircleButton(
       icon: addToPlaylistIcon,

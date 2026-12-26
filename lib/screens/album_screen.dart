@@ -43,6 +43,7 @@ import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
+import 'package:mornye/widgets/link/link_download_to_host.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -755,6 +756,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               onLoveAll: () => loveAllTracks(this.context, ref, tracks),
               downloadIcon: Icons.download,
               onDownloadAll: () => _downloadAll(context),
+              downloadService: _recommendedDownloadService(),
               addToPlaylistIcon: Icons.add,
               onAddToPlaylist: () => showAddTracksToPlaylistSheet(
                 context,
@@ -1017,6 +1019,16 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           : () => _downloadSelected(context, tracks),
       colorScheme: colorScheme,
     );
+    // Only the chosen songs go to the host that runs downloads.
+    final onHost = linkDownloadToHostSelectionAction(
+      barContext,
+      ref,
+      tracks: () => _selectedTracks(tracks),
+      count: selectedCount,
+      colorScheme: colorScheme,
+      onDone: exitSelectionMode,
+      service: _recommendedDownloadService(),
+    );
     return (bottomPadding) => buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
@@ -1024,7 +1036,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       children: barContext.isMornye && isDesktopPlatform
           ? [
               SelectionActionGrid(
-                children: [addToPlaylist, ?transfer, download],
+                children: [addToPlaylist, ?transfer, download, ?onHost],
               ),
             ]
           : [
@@ -1035,6 +1047,10 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               ],
               const SizedBox(height: 8),
               SizedBox(width: double.infinity, child: download),
+              if (onHost != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(width: double.infinity, child: onHost),
+              ],
             ],
     );
   }

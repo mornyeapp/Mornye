@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
 import 'package:flutter/foundation.dart';
@@ -206,6 +207,8 @@ import 'package:mornye/widgets/downloadable_cover.dart';
 import 'package:mornye/widgets/app_crash_banner.dart';
 import 'package:mornye/widgets/desktop/desktop_link_devices_sheet.dart'
     show showDesktopLinkDevicesSheet;
+import 'package:mornye/widgets/link/link_download_to_host.dart'
+    show linkDownloadTracksToHost;
 import 'package:mornye/widgets/link/link_devices_sheet.dart'
     show showLinkDevicesSheet;
 import 'package:mornye/models/home_pin.dart';

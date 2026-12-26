@@ -154,6 +154,11 @@ abstract final class LinkOps {
   static const handoffCurrent = 'handoff/current';
   static const queueAdd = 'queue/add';
   static const downloads = 'downloads';
+
+  /// `POST downloads/<job>/<action>` with a [LinkDownloadJobActions] value;
+  /// the reply is the job after the change.
+  static String downloadJob(String jobId, String action) =>
+      'downloads/${Uri.encodeComponent(jobId)}/$action';
   static const open = 'open';
   static const resolve = 'resolve';
 
@@ -195,6 +200,12 @@ abstract final class LinkMessageTypes {
   static const downloadsChanged = 'downloads.changed';
   static const downloadsSubscribe = 'downloads.subscribe';
   static const downloadsDelta = 'downloads.delta';
+
+  /// The host's whole download jobs, after `downloads.subscribe` with
+  /// `jobs: 1` ([LinkHostFeatures.downloadsJobs]): `{"jobs":[...]}` first,
+  /// then deltas `{"jobs","removed","order"?}` as for [downloadsDelta].
+  static const downloadsJobsChanged = 'downloads.jobs.changed';
+  static const downloadsJobsDelta = 'downloads.jobs.delta';
   static const collectionsChanged = 'collections.changed';
   static const catalogChanged = 'catalog.changed';
   static const lyricsTranslation = 'lyrics.translation';
@@ -259,7 +270,9 @@ String newLinkTransferId([Random? random]) {
 
 /// A desktop song offered to the phone (`transfers.offer`): its catalog id,
 /// which the phone downloads over Subsonic, and the tags the phone names
-/// and records the copy with.
+/// and records the copy with. [urls], when the desktop sends them, fetch the
+/// same file straight from the server its library is on (a NAS), tried in
+/// order before Subsonic.
 class LinkTransferSong {
   const LinkTransferSong({
     required this.songId,
@@ -279,6 +292,7 @@ class LinkTransferSong {
     this.sampleRate,
     this.bitDepth,
     this.explicit = false,
+    this.urls = const [],
   });
 
   /// The desktop catalog id (`l:<library id>` or `d:<history id>`).
@@ -306,6 +320,10 @@ class LinkTransferSong {
   final int? bitDepth;
   final bool explicit;
 
+  /// Signed http(s) urls of the stored file on the library's server, in the
+  /// order to try (home first); empty when it goes only through the desktop.
+  final List<String> urls;
+
   Map<String, dynamic> toJson() => {
     'songId': songId,
     'suffix': suffix,
@@ -324,6 +342,8 @@ class LinkTransferSong {
     if (sampleRate != null) 'sampleRate': sampleRate,
     if (bitDepth != null) 'bitDepth': bitDepth,
     if (explicit) 'explicit': true,
+    if (urls.isNotEmpty) 'url': urls.first,
+    if (urls.isNotEmpty) 'urls': urls,
   };
 
   /// Null for a song without a [songId], [title] or a short alphanumeric
@@ -358,7 +378,27 @@ class LinkTransferSong {
       sampleRate: _int(json['sampleRate']),
       bitDepth: _int(json['bitDepth']),
       explicit: json['explicit'] == true,
+      urls: _directUrls(json['urls'], json['url']),
     );
+  }
+
+  /// The http(s) urls of `urls`, else of `url`; at most four, no repeats.
+  static List<String> _directUrls(Object? list, Object? single) {
+    final values = list is List ? list : [single];
+    final urls = <String>[];
+    for (final value in values) {
+      if (value is! String || urls.length >= 4 || urls.contains(value)) {
+        continue;
+      }
+      final uri = Uri.tryParse(value);
+      if (uri == null ||
+          !(uri.isScheme('http') || uri.isScheme('https')) ||
+          uri.host.isEmpty) {
+        continue;
+      }
+      urls.add(value);
+    }
+    return List.unmodifiable(urls);
   }
 }
 
@@ -1085,6 +1125,12 @@ abstract final class LinkHostFeatures {
   /// The host downloads what a phone asks for ([LinkOps.downloads]).
   static const downloads = 'downloads';
 
+  /// The host lists its downloads as whole jobs with their progress
+  /// (`GET downloads` with `jobs=1`) and pauses, resumes, cancels or retries
+  /// them ([LinkOps.downloadJob]). Opt-in like [connectDevices]: a missing
+  /// feature list does not mean support.
+  static const downloadsJobs = 'downloads.jobs';
+
   /// The host opens a link a phone shares ([LinkOps.open]).
   static const open = 'open';
 
@@ -1160,6 +1206,14 @@ abstract final class LinkDeviceWhy {
 
   /// This host does not let the device play (section 17).
   static const offHere = 'off_here';
+}
+
+/// The actions of [LinkOps.downloadJob].
+abstract final class LinkDownloadJobActions {
+  static const pause = 'pause';
+  static const resume = 'resume';
+  static const cancel = 'cancel';
+  static const retry = 'retry';
 }
 
 /// `GET /mornye/v1/info`.

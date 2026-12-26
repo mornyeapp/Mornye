@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/link/features/link_desktop_remote.dart';
+import 'package:mornye/services/link/features/link_download_jobs.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_fakes.dart';
 
@@ -519,4 +521,141 @@ void main() {
       expect(read().downloads.single.id, 'reconnected');
     },
   );
+
+  group('on a host with downloads.jobs', () {
+    Map<String, dynamic> job(String id, String status, {int completed = 0}) => {
+      'id': id,
+      'title': 'Album $id',
+      'status': status,
+      'total': 4,
+      'completed': completed,
+      'current': status == 'downloading' ? 'Track $id' : '',
+    };
+
+    late FakeLinkClient host;
+    late ProviderContainer phone;
+
+    /// What the host would push: like Mornye-Python, one download stream
+    /// per phone, whole jobs once it subscribed with `jobs`.
+    var jobsSubscriber = false;
+    void hostPush(List<Map<String, dynamic>> jobs) {
+      if (jobsSubscriber) {
+        host.push({
+          'type': LinkMessageTypes.downloadsJobsDelta,
+          'jobs': jobs,
+          'removed': <String>[],
+        });
+      } else {
+        host.push({
+          'type': LinkMessageTypes.downloadsDelta,
+          'items': <Object>[],
+          'removed': <String>[],
+        });
+      }
+    }
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      jobsSubscriber = false;
+      host = FakeLinkClient(
+        server: const LinkServerRecord(
+          serverId: 'server-1',
+          name: 'NAS',
+          connectionId: 'conn-1',
+          address: 'https://192.0.2.10:47710',
+          fingerprint: 'ab:cd',
+          platform: 'linux',
+          features: [
+            LinkHostFeatures.downloads,
+            LinkHostFeatures.downloadsJobs,
+          ],
+        ),
+        onGet: (op, query) => switch (op) {
+          LinkOps.state => _desktopState(),
+          LinkOps.downloads when query['jobs'] == '1' => {
+            'jobs': [job('a', 'queued')],
+          },
+          LinkOps.downloads => {'items': <Object>[]},
+          _ => null,
+        },
+      );
+      phone = ProviderContainer(
+        overrides: [
+          linkPhoneClientProvider.overrideWith(
+            (ref) => ref.watch(linkActiveClientProvider),
+          ),
+        ],
+      );
+      phone.read(linkActiveClientProvider.notifier).set(host);
+    });
+
+    tearDown(() async {
+      phone.dispose();
+      await host.close();
+    });
+
+    test(
+      'the Devices sheet follows jobs while the jobs list is open',
+      () async {
+        phone.listen(linkDownloadJobsProvider('server-1'), (_, _) {});
+        phone.listen(linkDesktopRemoteProvider, (_, _) {});
+        await pumpEventQueue();
+
+        final subscribes = [
+          for (final message in host.sent)
+            if (message['type'] == LinkMessageTypes.downloadsSubscribe) message,
+        ];
+        // Neither view takes the stream away from the other.
+        expect(subscribes, isNotEmpty);
+        expect(subscribes.every((message) => message['jobs'] == 1), isTrue);
+        jobsSubscriber = subscribes.last['jobs'] == 1;
+        host.push({
+          'type': LinkMessageTypes.downloadsJobsChanged,
+          'jobs': [job('a', 'queued')],
+        });
+        expect(
+          phone.read(linkDesktopRemoteProvider).downloads.single.status,
+          'queued',
+        );
+
+        hostPush([job('a', 'downloading', completed: 2), job('b', 'queued')]);
+        final rows = phone.read(linkDesktopRemoteProvider).downloads;
+        expect(rows.map((row) => (row.id, row.status)), [
+          ('b', 'queued'),
+          ('a', 'downloading'),
+        ]);
+        expect(rows.last.artist, 'Track a');
+        expect(rows.last.progress, closeTo(0.5, 1e-9));
+        expect(
+          phone
+              .read(linkDownloadJobsProvider('server-1'))
+              .jobs
+              .map((j) => j.id),
+          ['b', 'a'],
+        );
+
+        // The jobs list closing leaves the sheet on jobs.
+        host.sent.clear();
+        phone.invalidate(linkDownloadJobsProvider('server-1'));
+        await pumpEventQueue();
+        expect(
+          host.sent.where(
+            (message) =>
+                message['type'] == LinkMessageTypes.downloadsSubscribe &&
+                message['jobs'] != 1,
+          ),
+          isEmpty,
+        );
+        hostPush([job('a', 'completed', completed: 4)]);
+        expect(
+          phone
+              .read(linkDesktopRemoteProvider)
+              .downloads
+              .firstWhere((row) => row.id == 'a')
+              .finished,
+          isTrue,
+        );
+      },
+    );
+  });
 }

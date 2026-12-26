@@ -30,6 +30,7 @@ import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart'
     show linkTransferPercent;
+import 'package:mornye/widgets/link/server_downloads/link_server_downloads_view.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -131,6 +132,7 @@ class LinkDevicesSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final connected = remote.connection == LinkConnectionState.connected;
     final together = ref.watch(linkPlayTogetherProvider);
+    final showAllDownloads = ref.watch(linkServerDownloadsAvailableProvider);
     // Every paired host lists its own devices: one list of everything the
     // music can play on, as nothing is picked by hand beforehand.
     final hostDevices = {
@@ -420,7 +422,17 @@ class LinkDevicesSheet extends ConsumerWidget {
                     LinkDesktopDownloadRow(
                       key: ValueKey('link-download-${remote.downloads[i].id}'),
                       download: remote.downloads[i],
-                      showDivider: i < remote.downloads.length - 1,
+                      showDivider:
+                          i < remote.downloads.length - 1 || showAllDownloads,
+                    ),
+                  // Every job of the download server, with its controls.
+                  if (showAllDownloads)
+                    SettingsItem(
+                      key: const ValueKey('link-downloads-show-all'),
+                      icon: Icons.download,
+                      title: l10n.serverDownloadsShowAll,
+                      onTap: () => choose(openServerDownloadsSection),
+                      showDivider: false,
                     ),
                 ],
               ),

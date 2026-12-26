@@ -31,7 +31,7 @@ Future<ProviderContainer> _open(
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
   // Tall enough that every row is laid out.
-  tester.view.physicalSize = Size(desktop ? 1280 : 412, 1800);
+  tester.view.physicalSize = Size(desktop ? 1280 : 412, 1900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(

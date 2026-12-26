@@ -79,6 +79,9 @@ import 'package:mornye/providers/library_source_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
+import 'package:mornye/widgets/link/link_download_to_host.dart'
+    show linkDownloadTracksToHost;
+import 'package:mornye/widgets/link/server_downloads/link_server_downloads_view.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -1058,6 +1061,20 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       final colors = Theme.of(context).colorScheme;
       // Mornye on a computer keeps the queue's tools in the page toolbar.
       final desktopList = context.isMornye && isDesktopPlatform;
+      // A paired computer that downloads adds "This device | Server".
+      final serverSegment = ref.watch(linkServerDownloadsAvailableProvider);
+      final showServer =
+          serverSegment && ref.watch(linkDownloadsShowServerProvider);
+      if (showServer) {
+        return CustomScrollView(
+          slivers: [
+            AppSliverHeader.page(title: context.l10n.libraryDownloads),
+            const SliverToBoxAdapter(child: LinkDownloadsSegment()),
+            const LinkServerDownloadsSection(),
+            const NavBarSliverSpacer(),
+          ],
+        );
+      }
       final slots = _leavingDownloads.slots(
         ids,
         animate:
@@ -1072,6 +1089,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                 ? _buildDesktopQueueToolbar(context)
                 : null,
           ),
+          if (serverSegment)
+            const SliverToBoxAdapter(child: LinkDownloadsSegment()),
           const SliverToBoxAdapter(child: MinimizedBatchList()),
           _buildQueueHeaderSliver(context, colors),
           // The rows share the header's centered column on wide windows.

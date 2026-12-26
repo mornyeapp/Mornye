@@ -1514,7 +1514,7 @@
   "@setupLanguageSystemDefault": {
     "description": "Option to use the system language"
   },
-  "dialogCancel": "Cancella",
+  "dialogCancel": "Annulla",
   "@dialogCancel": {
     "description": "Dialog button - cancel action"
   },
@@ -1894,7 +1894,7 @@
   "@actionResume": {
     "description": "Action button - resume download"
   },
-  "actionCancel": "Cancella",
+  "actionCancel": "Annulla",
   "@actionCancel": {
     "description": "Action button - cancel operation"
   },
@@ -7818,6 +7818,31 @@
       }
     }
   },
+  "linkDownloadHostTitle": "Server per i download",
+  "@linkDownloadHostTitle": {
+    "description": "Mornye Link settings row: picks which paired computer runs the downloads sent from this phone"
+  },
+  "linkDownloadHostAutomatic": "Automatico ({name})",
+  "@linkDownloadHostAutomatic": {
+    "description": "Mornye Link settings: the download server is picked automatically; name is the computer picked now",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadHostAutomaticOption": "Automatico",
+  "@linkDownloadHostAutomaticOption": {
+    "description": "Mornye Link download server sheet: let the app pick the computer that downloads"
+  },
+  "linkDownloadHostAutomaticHint": "Il computer che suona, se può scaricare",
+  "@linkDownloadHostAutomaticHint": {
+    "description": "Mornye Link download server sheet: how the automatic choice works"
+  },
+  "linkDownloadHostSheetSubtitle": "Brani, album e link che scarichi su un computer vanno a questo, qualunque computer stia suonando.",
+  "@linkDownloadHostSheetSubtitle": {
+    "description": "Mornye Link download server sheet subtitle"
+  },
   "linkDownloadQueuedOnDesktop": "{count, plural, =1{1 brano in coda su {name}} other{{count} brani in coda su {name}}}",
   "@linkDownloadQueuedOnDesktop": {
     "description": "Mornye Link: the paired desktop queued downloads",
@@ -10737,5 +10762,151 @@
   "networkStreamOnMobile": "Su rete mobile",
   "networkStreamOriginal": "Originale",
   "networkStreamKbps": "{kbps} kbps",
-  "networkStreamQualityDescription": "Sotto Originale, il server converte durante la riproduzione i brani lossless e quelli compressi oltre il limite. I brani già entro il limite vengono riprodotti così come sono."
+  "networkStreamQualityDescription": "Sotto Originale, il server converte durante la riproduzione i brani lossless e quelli compressi oltre il limite. I brani già entro il limite vengono riprodotti così come sono.",
+  "serverDownloadsThisDevice": "Questo dispositivo",
+  "serverDownloadsServer": "Server",
+  "serverDownloadsSegments": "Dove girano i download",
+  "serverDownloadsReconnecting": "In riconnessione",
+  "serverDownloadsOffline": "Offline",
+  "serverDownloadsChangeHost": "Cambia server",
+  "serverDownloadsNoHost": "Nessun server per i download",
+  "serverDownloadsNoHostBody": "Accoppia Mornye su un computer o un NAS per avviare lì i download e seguirli da qui.",
+  "serverDownloadsPair": "Accoppia un server",
+  "serverDownloadsPasteLink": "Incolla link",
+  "serverDownloadsPasteLinkTitle": "Scarica su {name}",
+  "serverDownloadsLinkLabel": "Link di album, playlist o brano",
+  "serverDownloadsDownload": "Scarica",
+  "serverDownloadsSearch": "Cerca da scaricare",
+  "serverDownloadsEmpty": "Nessun download su {name}",
+  "serverDownloadsProgress": "{done} di {total, plural, =1{1 brano} other{{total} brani}}",
+  "serverDownloadsCurrent": "Ora: {title}",
+  "serverDownloadsStatusPaused": "In pausa",
+  "serverDownloadsStatusCancelled": "Annullato",
+  "serverDownloadsFailedCount": "{count, plural, =1{1 non trovato} other{{count} non trovati}}",
+  "serverDownloadsRemoveCompleted": "Rimuovi completati",
+  "serverDownloadsJobActions": "Azioni sul download",
+  "serverDownloadsOldHost": "Aggiorna Mornye su {name} per mettere in pausa, riprendere e riprovare i download.",
+  "serverDownloadsTrackSkipped": "Già presente",
+  "serverDownloadsNoTracks": "Nessun brano da mostrare",
+  "serverDownloadsShowAll": "Mostra tutti",
+  "offlineSave": "Salva offline",
+  "linkDownloadDestinationTitle": "Scarica su",
+  "@linkDownloadDestinationTitle": {
+    "description": "Mornye Link: title of the sheet that asks where Download all goes, this device or the paired host that runs downloads"
+  },
+  "linkDownloadDestinationThisDevice": "Questo dispositivo",
+  "@linkDownloadDestinationThisDevice": {
+    "description": "Mornye Link: option of the download destination sheet that downloads on the phone itself"
+  },
+  "linkDownloadDiscographyOnHost": "Scarica discografia su {name}",
+  "@linkDownloadDiscographyOnHost": {
+    "description": "Mornye Link: queues an artist's whole discography on the paired host that runs downloads",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "selectionButtonLinkDownload": "Scarica sul tuo server",
+  "linkDownloadTurnedOff": "I download sono disattivati su {name}",
+  "@linkDownloadTurnedOff": {
+    "description": "Mornye Link: a download sent to a paired server failed because the server turned off downloads from phones",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadNoQueue": "{name} non può eseguire download",
+  "@linkDownloadNoQueue": {
+    "description": "Mornye Link: a download sent to a paired server failed because the computer has no download queue",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadLinkUnresolved": "{name} non è riuscito ad aprire questo link. Controlla che abbia un'estensione per questo servizio",
+  "@linkDownloadLinkUnresolved": {
+    "description": "Mornye Link: a download sent to a paired server failed because the server could not resolve the link",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadRefused": "{name} ha rifiutato il download: {message}",
+  "@linkDownloadRefused": {
+    "description": "Mornye Link: a download sent to a paired server failed because the server refused it; message is the server's own reason, in English",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadPickerHostNote": "{name} scarica con le sue estensioni e le sue Impostazioni (formato, qualità, ALAC).",
+  "@linkDownloadPickerHostNote": {
+    "description": "Mornye Link: note under the This device / host switch of the download quality picker, with the host chosen; the host downloads with its own extensions and settings",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadDone": "{count, plural, =1{1 brano scaricato su {name}} other{{count} brani scaricati su {name}}}",
+  "@linkServerDownloadDone": {
+    "description": "Mornye Link: notice when a download job on a paired server (such as a NAS) finished; count is the number of songs it downloaded, name is the server's name",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadPartial": "Download su {name} finito: scaricati {count}, non trovati {failed}",
+  "@linkServerDownloadPartial": {
+    "description": "Mornye Link: notice when a download job on a paired server finished with some songs downloaded and some not found",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "linkServerDownloadFailed": "Download non riuscito su {name}",
+  "@linkServerDownloadFailed": {
+    "description": "Mornye Link: notice when a download job on a paired server finished without downloading any song",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadSaveNothing": "Questi brani non sono ancora nella libreria di {name} su questo telefono",
+  "@linkServerDownloadSaveNothing": {
+    "description": "Mornye Link: snackbar after Save offline on a finished server download whose songs the phone's Library does not list yet; name is the server's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadNoticesTitle": "Avvisi dei download sul server",
+  "@linkServerDownloadNoticesTitle": {
+    "description": "Mornye Link settings: switch title for the notices of finished downloads on a paired server"
+  },
+  "linkServerDownloadNoticesSubtitle": "Avvisa quando finisce un download su un server accoppiato",
+  "@linkServerDownloadNoticesSubtitle": {
+    "description": "Mornye Link settings: switch subtitle for the notices of finished downloads on a paired server"
+  }
 }

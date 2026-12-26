@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/services/link/features/link_download_jobs.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_client_api.dart';
@@ -96,13 +97,23 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
   int _downloadPushes = 0;
   bool _downloadsReady = false;
 
+  /// The host lists whole jobs ([LinkHostFeatures.downloadsJobs]). It sends
+  /// this phone either jobs or the flat list, and the download host's jobs
+  /// may be followed at the same time, so here the sheet reads jobs too.
+  bool _jobs = false;
+  List<LinkDownloadJob> _jobList = const [];
+
   @override
   LinkRemoteState build() {
     _generation++;
     _downloadsReady = false;
+    _jobList = const [];
     _clock.clear();
     final client = _client = ref.watch(linkPhoneClientProvider);
     if (client == null) return const LinkRemoteState();
+    _jobs =
+        client.server.features?.contains(LinkHostFeatures.downloadsJobs) ??
+        false;
     final messages = client.messages.listen((message) {
       if (_client == client && ref.read(linkPhoneClientProvider) == client) {
         _onMessage(message);
@@ -187,11 +198,27 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
         if (client != null && _clock.wantsSample(_nowMs())) {
           unawaited(_sampleClock(client));
         }
-      case LinkMessageTypes.downloadsChanged:
+      case LinkMessageTypes.downloadsJobsChanged when _jobs:
+        _downloadPushes++;
+        _downloadsReady = true;
+        _jobList = linkParseDownloadJobs(message);
+        state = state.copyWith(downloads: linkDownloadsFromJobs(_jobList));
+      case LinkMessageTypes.downloadsJobsDelta when _jobs:
+        if (!_downloadsReady) return;
+        final jobs = linkApplyDownloadJobDelta(_jobList, message);
+        if (jobs == null) {
+          _downloadsReady = false;
+          _subscribeDownloads();
+          return;
+        }
+        _downloadPushes++;
+        _jobList = jobs;
+        state = state.copyWith(downloads: linkDownloadsFromJobs(jobs));
+      case LinkMessageTypes.downloadsChanged when !_jobs:
         _downloadPushes++;
         _downloadsReady = true;
         state = state.copyWith(downloads: linkParseDownloads(message));
-      case LinkMessageTypes.downloadsDelta:
+      case LinkMessageTypes.downloadsDelta when !_jobs:
         if (!_downloadsReady) return;
         final downloads = linkApplyDownloadDelta(state.downloads, message);
         if (downloads == null) {
@@ -238,10 +265,21 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
     // A phone host keeps no download queue for other phones.
     if (!client.server.supports(LinkHostFeatures.downloads)) return;
     final pushes = _downloadPushes;
+    final jobs = _jobs;
     try {
-      final downloads = linkParseDownloads(await client.get(LinkOps.downloads));
+      final reply = await client.get(
+        LinkOps.downloads,
+        jobs ? const {'jobs': '1'} : const {},
+      );
       if (!current()) return;
       if (_downloadPushes == pushes) {
+        final List<LinkDesktopDownload> downloads;
+        if (jobs) {
+          _jobList = linkParseDownloadJobs(reply);
+          downloads = linkDownloadsFromJobs(_jobList);
+        } else {
+          downloads = linkParseDownloads(reply);
+        }
         state = state.copyWith(downloads: downloads);
       }
     } on Object {
@@ -254,7 +292,10 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
   void _subscribeDownloads() {
     final client = _client;
     if (client?.connectionState == LinkConnectionState.connected) {
-      client!.send({'type': LinkMessageTypes.downloadsSubscribe, 'deltas': 1});
+      client!.send({
+        'type': LinkMessageTypes.downloadsSubscribe,
+        if (_jobs) 'jobs': 1 else 'deltas': 1,
+      });
     }
   }
 

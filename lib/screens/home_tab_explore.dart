@@ -799,6 +799,10 @@ extension _HomeTabExploreUI on _HomeTabState {
               .addToQueue(track, service, qualityOverride: quality);
           showAddedToQueueSnackBar(context, track.name);
         },
+        onSelectOnHost: () {
+          if (!mounted) return;
+          linkDownloadTracksToHost(context, ref, [track]);
+        },
       );
     } else {
       final extensionState = ref.read(extensionProvider);

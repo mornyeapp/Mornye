@@ -26,6 +26,14 @@ void main() {
     expect(body['playlistName'], 'Road Trip');
     expect(body.containsKey('quality'), isFalse);
 
+    final chosen = linkDownloadTracksBody(
+      [track],
+      service: 'example-service',
+      quality: 'HI_RES_LOSSLESS',
+    );
+    expect(chosen['quality'], 'HI_RES_LOSSLESS');
+    expect(chosen['service'], 'example-service');
+
     final bare = linkDownloadTracksBody([track], service: '', quality: null);
     expect(bare.keys, ['tracks']);
   });
@@ -71,6 +79,23 @@ void main() {
       await linkQueueDesktopDownloads(client, linkDownloadUrlBody('x')),
       0,
     );
+  });
+
+  test('queueing names the job on a host with downloads.jobs', () async {
+    expect(linkParseQueuedDownloads({'queued': 3, 'job': 'j1'}), (
+      queued: 3,
+      job: 'j1',
+    ));
+    expect(linkParseQueuedDownloads({'queued': 2}), (queued: 2, job: null));
+    expect(linkParseQueuedDownloads({'queued': 1, 'job': ''}).job, isNull);
+    expect(linkParseQueuedDownloads(null), (queued: 0, job: null));
+    final client = FakeLinkClient(onPost: (_, _) => {'queued': 4, 'job': 'j9'});
+    expect(await linkQueueDownloads(client, {'url': 'u'}), (
+      queued: 4,
+      job: 'j9',
+    ));
+    expect(await linkQueueDesktopDownloads(client, {'url': 'u'}), 4);
+    await client.close();
   });
 
   test('opening a link posts it to the desktop', () async {
@@ -134,5 +159,45 @@ void main() {
       expect(linkApplyDownloadDelta(before, message), isNull);
       expect(before.single.title, 'A');
     }
+  });
+
+  group('linkDownloadFailure', () {
+    test('sorts the host answers', () {
+      expect(
+        linkDownloadFailure(Exception('socket')),
+        LinkDownloadFailure.unreachable,
+      );
+      for (final code in ['unavailable', 'timeout', 'unauthorized']) {
+        expect(
+          linkDownloadFailure(LinkException(code)),
+          LinkDownloadFailure.unreachable,
+        );
+      }
+      expect(
+        linkDownloadFailure(
+          const LinkException(
+            'not_found',
+            'Downloads are turned off on this computer',
+          ),
+        ),
+        LinkDownloadFailure.turnedOff,
+      );
+      expect(
+        linkDownloadFailure(
+          const LinkException('not_found', 'Downloads are not available'),
+        ),
+        LinkDownloadFailure.noQueue,
+      );
+      expect(
+        linkDownloadFailure(
+          const LinkException('not_found', 'Could not resolve that link'),
+        ),
+        LinkDownloadFailure.linkUnresolved,
+      );
+      expect(
+        linkDownloadFailure(const LinkException('invalid', 'Malformed track')),
+        LinkDownloadFailure.refused,
+      );
+    });
   });
 }

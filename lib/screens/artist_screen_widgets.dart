@@ -1311,6 +1311,10 @@ extension _ArtistScreenSections on _ArtistScreenState {
           if (!mounted) return;
           enqueue(service, quality: quality);
         },
+        onSelectOnHost: () {
+          if (!mounted) return;
+          linkDownloadTracksToHost(context, ref, [track]);
+        },
       );
       return;
     }

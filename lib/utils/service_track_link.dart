@@ -167,3 +167,25 @@ ServiceTrackLink? serviceTrackLinkFor(
   }
   return null;
 }
+
+/// The catalog page of the artist [artistId] on its streaming service, or
+/// null when the id does not say which service it belongs to (an
+/// extension's own id).
+String? serviceArtistUrlFor(String artistId) {
+  final raw = artistId.trim();
+  final service = serviceForTrackId(raw, fallbackService: '');
+  if (service.isEmpty) return null;
+  final uri = Uri.tryParse(raw);
+  if (uri != null && uri.scheme.startsWith('http') && uri.host.isNotEmpty) {
+    return uri.pathSegments.contains('artist') ? raw : null;
+  }
+  final id = displayServiceTrackId(raw);
+  if (id.isEmpty || id.contains('/') || id.contains(':')) return null;
+  return switch (service) {
+    MusicServices.deezer => 'https://www.deezer.com/artist/$id',
+    MusicServices.tidal => 'https://listen.tidal.com/artist/$id',
+    MusicServices.qobuz => 'https://play.qobuz.com/artist/$id',
+    MusicServices.spotify => 'https://open.spotify.com/artist/$id',
+    _ => null,
+  };
+}

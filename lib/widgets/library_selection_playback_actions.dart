@@ -13,6 +13,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
+import 'package:mornye/widgets/link/link_download_to_host.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/services/network_offline_saver.dart';
@@ -126,6 +127,15 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
         items,
         onClose: onClose,
       ).whereType<SelectionActionButton>(),
+      // Downloading the chosen songs on the host that runs downloads.
+      ?linkDownloadToHostSelectionAction(
+        context,
+        ref,
+        tracks: () => [for (final item in items) item.toTrack()],
+        count: items.length,
+        colorScheme: colors,
+        onDone: onClose,
+      ),
       if (hiResCheckableItems(items).isNotEmpty)
         SelectionActionButton(
           id: SelectionActionId.hiResCheck,

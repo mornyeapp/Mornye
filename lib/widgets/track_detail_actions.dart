@@ -19,6 +19,7 @@ import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/link/link_download_to_host.dart';
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
 
 /// Shared single-track "add to queue" flow for detail screens: shows the
@@ -45,6 +46,7 @@ void downloadSingleTrack(
   if (settings.askQualityBeforeDownload || forceQualityPicker) {
     // A context menu may be disposed before the quality picker is submitted.
     final container = ProviderScope.containerOf(context, listen: false);
+    final root = Navigator.of(context, rootNavigator: true).context;
     DownloadServicePicker.show(
       context,
       trackName: track.name,
@@ -64,6 +66,11 @@ void downloadSingleTrack(
               keepBoth: keepBoth,
             );
         notifyQueued();
+      },
+      onSelectOnHost: () {
+        final host = readLinkDownloadHostIn(container);
+        if (host == null) return;
+        linkSendTracksToHost(root, host, [track], playlistName: playlistName);
       },
     );
   } else {
@@ -280,6 +287,8 @@ Future<void> queueTracksSkippingDownloaded(
     askQualityBeforeDownload: settings.askQualityBeforeDownload,
     allowQualityVariants: settings.allowQualityVariants,
   )) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final root = Navigator.of(context, rootNavigator: true).context;
     DownloadServicePicker.show(
       context,
       trackName: context.l10n.tracksCount(tracksToQueue.length),
@@ -296,6 +305,14 @@ Future<void> queueTracksSkippingDownloaded(
             );
         onQueued?.call();
         showQueuedSnackbar(context, tracksToQueue.length, skippedCount);
+      },
+      // The host skips what it already has: its own history decides, so
+      // it gets every song, also those this device already has.
+      onSelectOnHost: () {
+        final host = readLinkDownloadHostIn(container);
+        if (host == null) return;
+        onQueued?.call();
+        linkSendTracksToHost(root, host, tracks, playlistName: playlistName);
       },
     );
     return;

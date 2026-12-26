@@ -473,6 +473,19 @@ extension _QueueTabSelectionActions on _QueueTabState {
             content: Text(context.l10n.snackbarAddedTracksToQueue(totalTracks)),
           );
         },
+        onSelectOnHost: () async {
+          if (!mounted) return;
+          final root = Navigator.of(context, rootNavigator: true).context;
+          _exitPlaylistSelectionMode();
+          // One request per playlist keeps each one's name on the host;
+          // each is split in batches of linkDownloadTracksPerRequest.
+          for (final playlist in selectedPlaylists) {
+            if (!root.mounted) return;
+            await linkDownloadTracksToHost(root, ref, [
+              for (final entry in playlist.tracks) entry.track,
+            ], playlistName: playlist.name);
+          }
+        },
       );
     } else {
       if (!enqueueAll()) return;

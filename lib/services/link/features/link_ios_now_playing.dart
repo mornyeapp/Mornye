@@ -10,6 +10,71 @@ import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('LinkNowPlaying');
 
+/// Shows a paired computer's playback as this app's own on iOS, as a
+/// Connect remote does: while it plays, and for [pausedHold] after it
+/// pauses, the native side holds the audio session with a silent loop, so
+/// the Lock Screen, Dynamic Island and headset show the app's Now Playing,
+/// which the app's media session fills with the computer's song and drives
+/// it with.
+class IosLinkRemoteKeepAlive {
+  IosLinkRemoteKeepAlive({
+    required this.remote,
+    this.pausedHold = const Duration(minutes: 10),
+    Future<Object?> Function(String, Map<String, Object?>?)? invoke,
+  }) : _invoke = invoke ?? IosLinkNowPlaying._channel.invokeMethod<Object?>;
+
+  final RemotePlayback remote;
+
+  /// How long a paused computer keeps the card, so it can be resumed from
+  /// the Lock Screen.
+  final Duration pausedHold;
+  final Future<Object?> Function(String, Map<String, Object?>?) _invoke;
+  StreamSubscription<PlaybackState>? _states;
+  Timer? _release;
+  bool? _on;
+  bool _disposed = false;
+
+  void start() {
+    _states = remote.playbackStates.listen((state) {
+      if (state.playing) {
+        _release?.cancel();
+        _release = null;
+        _set(true);
+      } else if (_on == true) {
+        _release ??= Timer(pausedHold, () {
+          _release = null;
+          _set(false);
+        });
+      }
+    });
+  }
+
+  void _set(bool on) {
+    if (_disposed || _on == on) return;
+    _on = on;
+    unawaited(
+      _invoke('keepAlive', {'on': on}).then<void>(
+        (_) {},
+        onError: (Object error) =>
+            _log.w('Could not hold the remote card (${error.runtimeType})'),
+      ),
+    );
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _release?.cancel();
+    unawaited(_states?.cancel());
+    if (_on == true) {
+      _on = false;
+      unawaited(
+        _invoke('keepAlive', {'on': false}).then<void>((_) {}, onError: (_) {}),
+      );
+    }
+    _disposed = true;
+  }
+}
+
 /// iOS 27 publishes remote playback through a Now Playing app extension.
 /// Pairing credentials use a separate channel call and a shared Keychain
 /// item. Only an install without the app group, and so without that

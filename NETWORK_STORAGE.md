@@ -62,6 +62,10 @@ succeed before the selection is saved. **Use local download folder** restores
 the previously configured local/SAF destination. HTTP directory indexes are
 read-only.
 
+To have the NAS download by itself instead of the phone uploading to it, run
+Mornye for Python on it and pair it over Mornye Link: see
+[Downloads on a server](docs/server_downloads.md).
+
 Each queued download records its selected network destination. Audio is first
 downloaded to a private per-item staging directory. Metadata, embedded cover,
 lyrics, track ReplayGain, extension post-processing and automatic conversion

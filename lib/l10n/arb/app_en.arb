@@ -11805,6 +11805,31 @@
       }
     }
   },
+  "linkDownloadHostTitle": "Server for downloads",
+  "@linkDownloadHostTitle": {
+    "description": "Mornye Link settings row: picks which paired computer runs the downloads sent from this phone"
+  },
+  "linkDownloadHostAutomatic": "Automatic ({name})",
+  "@linkDownloadHostAutomatic": {
+    "description": "Mornye Link settings: the download server is picked automatically; name is the computer picked now",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadHostAutomaticOption": "Automatic",
+  "@linkDownloadHostAutomaticOption": {
+    "description": "Mornye Link download server sheet: let the app pick the computer that downloads"
+  },
+  "linkDownloadHostAutomaticHint": "The computer that plays, when it can download",
+  "@linkDownloadHostAutomaticHint": {
+    "description": "Mornye Link download server sheet: how the automatic choice works"
+  },
+  "linkDownloadHostSheetSubtitle": "Tracks, albums and links you download on a computer go to this one, whichever computer plays.",
+  "@linkDownloadHostSheetSubtitle": {
+    "description": "Mornye Link download server sheet subtitle"
+  },
   "linkDownloadQueuedOnDesktop": "{count, plural, =1{Queued 1 track on {name}} other{Queued {count} tracks on {name}}}",
   "@linkDownloadQueuedOnDesktop": {
     "description": "Mornye Link: the paired desktop queued downloads",
@@ -18695,5 +18720,264 @@
   "liveActivityWaiting": "Open Mornye to go on",
   "@liveActivityWaiting": {
     "description": "Live Activity on the iPhone's Lock Screen: iOS put the app to sleep, so downloads, an action on many songs or a transfer wait until the app is opened"
+  },
+  "serverDownloadsThisDevice": "This device",
+  "@serverDownloadsThisDevice": {
+    "description": "Downloads page: segment that shows the downloads running on this device"
+  },
+  "serverDownloadsServer": "Server",
+  "@serverDownloadsServer": {
+    "description": "Downloads page: segment that shows the downloads running on a paired Mornye server"
+  },
+  "serverDownloadsSegments": "Where downloads run",
+  "@serverDownloadsSegments": {
+    "description": "Downloads page: accessibility label of the This device / Server choice"
+  },
+  "serverDownloadsReconnecting": "Reconnecting",
+  "@serverDownloadsReconnecting": {
+    "description": "Server downloads: the download server's connection is being restored"
+  },
+  "serverDownloadsOffline": "Offline",
+  "@serverDownloadsOffline": {
+    "description": "Server downloads: the download server cannot be reached"
+  },
+  "serverDownloadsChangeHost": "Change server",
+  "@serverDownloadsChangeHost": {
+    "description": "Server downloads: picks another paired server to download on"
+  },
+  "serverDownloadsNoHost": "No download server",
+  "@serverDownloadsNoHost": {
+    "description": "Server downloads: no paired computer or server can download"
+  },
+  "serverDownloadsNoHostBody": "Pair Mornye on a computer or a NAS to start downloads there and follow them from here.",
+  "@serverDownloadsNoHostBody": {
+    "description": "Server downloads: explains how to get a download server"
+  },
+  "serverDownloadsPair": "Pair a server",
+  "@serverDownloadsPair": {
+    "description": "Server downloads: opens Mornye Link pairing"
+  },
+  "serverDownloadsPasteLink": "Paste link",
+  "@serverDownloadsPasteLink": {
+    "description": "Server downloads: asks for a link that the server downloads"
+  },
+  "serverDownloadsPasteLinkTitle": "Download on {name}",
+  "@serverDownloadsPasteLinkTitle": {
+    "description": "Server downloads: title of the paste link dialog",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDownloadsLinkLabel": "Album, playlist or track link",
+  "@serverDownloadsLinkLabel": {
+    "description": "Server downloads: label of the link field"
+  },
+  "serverDownloadsDownload": "Download",
+  "@serverDownloadsDownload": {
+    "description": "Server downloads: confirms the pasted link"
+  },
+  "serverDownloadsSearch": "Search to download",
+  "@serverDownloadsSearch": {
+    "description": "Server downloads: opens Search to find something to download"
+  },
+  "serverDownloadsEmpty": "Nothing is downloading on {name}",
+  "@serverDownloadsEmpty": {
+    "description": "Server downloads: the server's queue is empty",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDownloadsProgress": "{done} of {total, plural, =1{1 track} other{{total} tracks}}",
+  "@serverDownloadsProgress": {
+    "description": "Server downloads: how many tracks of a job are done",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "serverDownloadsCurrent": "Now: {title}",
+  "@serverDownloadsCurrent": {
+    "description": "Server downloads: the track a job downloads now",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDownloadsStatusPaused": "Paused",
+  "@serverDownloadsStatusPaused": {
+    "description": "Server downloads: a paused job"
+  },
+  "serverDownloadsStatusCancelled": "Cancelled",
+  "@serverDownloadsStatusCancelled": {
+    "description": "Server downloads: a cancelled job"
+  },
+  "serverDownloadsFailedCount": "{count, plural, =1{1 not found} other{{count} not found}}",
+  "@serverDownloadsFailedCount": {
+    "description": "Server downloads: tracks of a job the server could not find",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverDownloadsRemoveCompleted": "Remove completed",
+  "@serverDownloadsRemoveCompleted": {
+    "description": "Server downloads: hides finished jobs in this app only"
+  },
+  "serverDownloadsJobActions": "Job actions",
+  "@serverDownloadsJobActions": {
+    "description": "Server downloads: tooltip of a job's actions menu"
+  },
+  "serverDownloadsOldHost": "Update Mornye on {name} to pause, resume and retry downloads.",
+  "@serverDownloadsOldHost": {
+    "description": "Server downloads: the server is too old for job actions",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDownloadsTrackSkipped": "Already there",
+  "@serverDownloadsTrackSkipped": {
+    "description": "Server downloads: a track the server already had"
+  },
+  "serverDownloadsNoTracks": "No tracks to show",
+  "@serverDownloadsNoTracks": {
+    "description": "Server downloads: a job's track list is empty"
+  },
+  "serverDownloadsShowAll": "Show all",
+  "@serverDownloadsShowAll": {
+    "description": "Devices sheet: opens the Server downloads section"
+  },
+  "linkDownloadDestinationTitle": "Download to",
+  "@linkDownloadDestinationTitle": {
+    "description": "Mornye Link: title of the sheet that asks where Download all goes, this device or the paired host that runs downloads"
+  },
+  "linkDownloadDestinationThisDevice": "This device",
+  "@linkDownloadDestinationThisDevice": {
+    "description": "Mornye Link: option of the download destination sheet that downloads on the phone itself"
+  },
+  "linkDownloadDiscographyOnHost": "Download discography on {name}",
+  "@linkDownloadDiscographyOnHost": {
+    "description": "Mornye Link: queues an artist's whole discography on the paired host that runs downloads",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "selectionButtonLinkDownload": "Download on your server",
+  "@selectionButtonLinkDownload": {
+    "description": "Selection buttons settings: the action that downloads the selected songs on the paired computer or server that runs downloads (Mornye Link)"
+  },
+  "linkDownloadTurnedOff": "Downloads are turned off on {name}",
+  "@linkDownloadTurnedOff": {
+    "description": "Mornye Link: a download sent to a paired server failed because the server turned off downloads from phones",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadNoQueue": "{name} cannot run downloads",
+  "@linkDownloadNoQueue": {
+    "description": "Mornye Link: a download sent to a paired server failed because the computer has no download queue",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadLinkUnresolved": "{name} could not open this link. Check that it has an extension for this service",
+  "@linkDownloadLinkUnresolved": {
+    "description": "Mornye Link: a download sent to a paired server failed because the server could not resolve the link",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadRefused": "{name} refused the download: {message}",
+  "@linkDownloadRefused": {
+    "description": "Mornye Link: a download sent to a paired server failed because the server refused it; message is the server's own reason, in English",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadPickerHostNote": "{name} downloads with its own extensions and Settings (format, quality, ALAC).",
+  "@linkDownloadPickerHostNote": {
+    "description": "Mornye Link: note under the This device / host switch of the download quality picker, with the host chosen; the host downloads with its own extensions and settings",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadDone": "{count, plural, =1{1 song downloaded on {name}} other{{count} songs downloaded on {name}}}",
+  "@linkServerDownloadDone": {
+    "description": "Mornye Link: notice when a download job on a paired server (such as a NAS) finished; count is the number of songs it downloaded, name is the server's name",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadPartial": "Download on {name} finished: {count} downloaded, {failed} not found",
+  "@linkServerDownloadPartial": {
+    "description": "Mornye Link: notice when a download job on a paired server finished with some songs downloaded and some not found",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "linkServerDownloadFailed": "Download failed on {name}",
+  "@linkServerDownloadFailed": {
+    "description": "Mornye Link: notice when a download job on a paired server finished without downloading any song",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadSaveNothing": "These songs are not in {name}'s library on this phone yet",
+  "@linkServerDownloadSaveNothing": {
+    "description": "Mornye Link: snackbar after Save offline on a finished server download whose songs the phone's Library does not list yet; name is the server's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadNoticesTitle": "Server download alerts",
+  "@linkServerDownloadNoticesTitle": {
+    "description": "Mornye Link settings: switch title for the notices of finished downloads on a paired server"
+  },
+  "linkServerDownloadNoticesSubtitle": "Tell me when a download on a paired server finishes",
+  "@linkServerDownloadNoticesSubtitle": {
+    "description": "Mornye Link settings: switch subtitle for the notices of finished downloads on a paired server"
   }
 }

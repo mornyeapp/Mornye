@@ -119,18 +119,84 @@ Map<String, dynamic> linkDownloadTracksBody(
 /// The `POST downloads` body that lets the desktop resolve a whole link.
 Map<String, dynamic> linkDownloadUrlBody(String url) => {'url': url.trim()};
 
+/// What a `POST downloads` reply says: how many tracks the host queued, and
+/// the job they became on a host with [LinkHostFeatures.downloadsJobs].
+typedef LinkQueuedDownloads = ({int queued, String? job});
+
+/// Reads a `POST downloads` [reply].
+LinkQueuedDownloads linkParseQueuedDownloads(Object? reply) {
+  final queued = reply is Map ? reply['queued'] : null;
+  final job = reply is Map ? reply['job'] : null;
+  return (
+    queued: queued is num ? queued.toInt() : 0,
+    job: job is String && job.isNotEmpty ? job : null,
+  );
+}
+
+/// Sends a `POST downloads` [body]; returns how many tracks the host queued
+/// and, from a host with [LinkHostFeatures.downloadsJobs], their job.
+Future<LinkQueuedDownloads> linkQueueDownloads(
+  LinkClientApi client,
+  Map<String, dynamic> body,
+) async => linkParseQueuedDownloads(await client.post(LinkOps.downloads, body));
+
 /// Sends a `POST downloads` [body]; returns how many tracks the desktop
 /// queued.
 Future<int> linkQueueDesktopDownloads(
   LinkClientApi client,
   Map<String, dynamic> body,
-) async {
-  final reply = await client.post(LinkOps.downloads, body);
-  final queued = reply is Map ? reply['queued'] : null;
-  return queued is num ? queued.toInt() : 0;
-}
+) async => (await linkQueueDownloads(client, body)).queued;
 
 /// Opens [url] in the desktop app (`POST open`).
 Future<void> linkOpenOnDesktop(LinkClientApi client, String url) async {
   await client.post(LinkOps.open, {'url': url.trim()});
+}
+
+/// Why a `POST downloads` failed, as far as the phone can tell.
+enum LinkDownloadFailure {
+  /// The host did not answer: offline, asleep, or no longer pairs this phone.
+  unreachable,
+
+  /// The host answered, but downloads from phones are turned off there.
+  turnedOff,
+
+  /// The host answered, but has no download queue (the desktop app).
+  noQueue,
+
+  /// The host could not resolve the link it was sent with its extensions.
+  linkUnresolved,
+
+  /// The host answered and refused for another reason.
+  refused,
+}
+
+/// Codes that mean the request never got an answer from the host.
+const _unreachableCodes = {
+  'unavailable',
+  'timeout',
+  'local_network_permission',
+  'certificate',
+  'unauthorized',
+  'identity_mismatch',
+  'incompatible',
+  'stale',
+};
+
+/// Sorts a failed `POST downloads` [error]. A host answers `not_found` for
+/// several reasons, so the answer's message tells them apart; the messages
+/// are Mornye-Python's own (`core/connect/link_bridge.py`).
+LinkDownloadFailure linkDownloadFailure(Object error) {
+  if (error is! LinkException || _unreachableCodes.contains(error.code)) {
+    return LinkDownloadFailure.unreachable;
+  }
+  final message = error.message.toLowerCase();
+  if (message.contains('turned off')) return LinkDownloadFailure.turnedOff;
+  if (message.contains('could not resolve') ||
+      message.contains('unsupported link')) {
+    return LinkDownloadFailure.linkUnresolved;
+  }
+  if (message.contains('downloads are not available')) {
+    return LinkDownloadFailure.noQueue;
+  }
+  return LinkDownloadFailure.refused;
 }

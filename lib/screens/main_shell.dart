@@ -585,17 +585,15 @@ class _MainShellState extends ConsumerState<MainShell>
     if (!mounted) return;
     ref.read(settingsProvider.notifier).setHasSearchedBefore();
     if (mounted) {
-      final linkClient = ref.read(linkPhoneClientProvider);
+      final linkHost = linkSharedUrlHostName(ref);
       showAppSnackBar(
         context,
         content: Text(context.l10n.loadingSharedLink),
         // A paired desktop can take the link instead.
-        action: linkClient == null || !linkTakesSharedUrls(linkClient)
+        action: linkHost == null
             ? null
             : SnackBarAction(
-                label: context.l10n.linkSendToDesktop(
-                  linkDesktopName(linkClient),
-                ),
+                label: context.l10n.linkSendToDesktop(linkHost),
                 onPressed: () => showLinkSharedUrlSheet(context, ref, url),
               ),
       );
