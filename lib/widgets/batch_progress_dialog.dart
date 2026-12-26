@@ -274,7 +274,9 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
     final textTheme = Theme.of(context).textTheme;
 
     final current = widget._progressNotifier.value.current;
-    final detail = widget._progressNotifier.value.detail;
+    final item = widget._progressNotifier.value.detail ?? '';
+    // Its line keeps its room until the first item starts.
+    final detail = item.isEmpty ? ' ' : item;
     final progress = _fraction(current, widget.total);
     // Running on is the expected choice, so it takes the confirm emphasis:
     // the end of a Material dialog, first in a Mornye alert.
@@ -333,13 +335,12 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            if (detail != null && detail.isNotEmpty)
-              Text(
-                detail,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: gray,
-              ),
+            Text(
+              detail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: gray,
+            ),
           ],
         ),
         actions: actions,
@@ -381,18 +382,16 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          if (detail != null && detail.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              detail,
-              style: textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
+          const SizedBox(height: 4),
+          Text(
+            detail,
+            style: textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
-          ],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 12),
           _bar(context, progress),
         ],
