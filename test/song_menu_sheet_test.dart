@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderImage;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -334,6 +335,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(RawImage, skipOffstage: false), findsOneWidget);
   });
+
+  for (final tier in MaterialMotionTier.values) {
+    testWidgets('a row lends its cover only to a flight (${tier.name})', (
+      tester,
+    ) async {
+      await open(tester, tier: tier, withCover: true);
+      final row = tester.renderObject<RenderImage>(
+        find.descendant(
+          of: find.widgetWithText(Row, 'More'),
+          matching: find.byType(RawImage),
+        ),
+      );
+      final lent = tier.index >= MaterialMotionTier.high.index;
+      expect(row.opacity?.value ?? 1, lent ? 0 : 1);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(row.opacity?.value ?? 1, 1);
+    });
+  }
 
   for (final tier in [MaterialMotionTier.mid, MaterialMotionTier.high]) {
     testWidgets('queuing uses the right cover motion on ${tier.name}', (

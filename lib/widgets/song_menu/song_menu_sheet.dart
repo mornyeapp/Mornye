@@ -324,7 +324,8 @@ mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
     if (_enabled) _flight.value = 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _route?.isActive == false) return;
-      cover?.takeAway();
+      // Without a flight the row keeps its cover.
+      if (_enabled) cover?.takeAway();
       // A dialog can cover the sheet before its first frame. Leave the
       // picture in the header so it is there when the dialog goes away.
       if (_route?.isCurrent == false) {
