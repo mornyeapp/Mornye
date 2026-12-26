@@ -6,11 +6,13 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart'
     show mornyeLabelBackgroundLuminance;
 import 'package:mornye/widgets/mornye_cover_effect.dart';
 import 'package:mornye/widgets/mornye_motion_glow.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
+import 'package:mornye/widgets/player_artwork.dart';
 
 /// What a still cover in the Mornye player ends in, the look moving artwork
 /// has ([MornyeMotionGlow]): the cover turns softer and softer where it
@@ -170,10 +172,13 @@ class _MornyeCoverGlowState extends MornyeCoverEffectState<MornyeCoverGlow>
       return;
     }
     final image = art.image.clone();
+    // Before the sharp cover changes, the new glow would show its edge.
+    final sharp = _glow == null || !widget.visible ? null : _sharpCover();
     unawaited(
       image
           .toByteData(format: ui.ImageByteFormat.rawRgba)
-          .then((pixels) {
+          .then((pixels) async {
+            await sharp;
             if (pixels == null || !mounted || !identical(coverArt, art)) return;
             setState(() {
               _pixels = pixels;
@@ -182,6 +187,17 @@ class _MornyeCoverGlowState extends MornyeCoverEffectState<MornyeCoverGlow>
           }, onError: (Object _) {})
           .whenComplete(image.dispose),
     );
+  }
+
+  /// Completes once the page's own decode of the cover is there, or failed.
+  Future<void>? _sharpCover() {
+    final cover = coverImageProvider(
+      widget.artUri,
+      cacheWidth: PlayerArtwork.transitionCacheWidth(context),
+    );
+    return cover == null
+        ? null
+        : precacheImage(cover, context, onError: (_, _) {});
   }
 
   /// Makes the shown glow the outgoing one, which the next one replaces.

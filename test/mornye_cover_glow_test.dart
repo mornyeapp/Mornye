@@ -338,6 +338,11 @@ void main() {
     expect(before[1][3], 255);
 
     await pumpGlow(tester, artUri: blue);
+    // The change starts once the sharp cover is decoded.
+    for (var i = 0; i < 100 && layers(tester).isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
 
@@ -359,6 +364,39 @@ void main() {
     expect(layers(tester).single.image, isNot(same(first)));
     expect(layers(tester).single.opacity!.value, 1);
     expect((await painted(tester, 200, row))[3], closeTo(before[0][3], 3));
+  });
+
+  testWidgets('a new glow waits for the sharp cover above it', (tester) async {
+    final red = await _cover(tester, directory, const Color(0xffd02020));
+    final blue = await _cover(tester, directory, const Color(0xff2040d0));
+    await pumpGlow(tester, artUri: red);
+    await tester.pumpAndSettle();
+    final before = layers(tester).single.image;
+
+    // The player's own decode of the blue cover is still on its way.
+    final sharp = coverImageProvider(
+      blue,
+      cacheWidth: PlayerArtwork.transitionCacheWidth(
+        tester.element(find.byType(MornyeCoverGlow)),
+      ),
+    )!;
+    final decode = Completer<ImageInfo>();
+    PaintingBinding.instance.imageCache.putIfAbsent(
+      await sharp.obtainKey(ImageConfiguration.empty),
+      () => OneFrameImageStreamCompleter(decode.future),
+    );
+    await pumpGlow(tester, artUri: blue);
+    expect(layers(tester).single.image, same(before));
+
+    decode.complete(ImageInfo(image: before!.clone()));
+    await tester.pump();
+    await tester.pump();
+    // Both glows are mixed now.
+    expect(layers(tester), isEmpty);
+    await tester.pumpAndSettle();
+    expect(layers(tester).single.image, isNot(same(before)));
+    // No other test may find this picture.
+    PaintingBinding.instance.imageCache.clear();
   });
 
   testWidgets('reduced motion swaps the glow at once', (tester) async {
