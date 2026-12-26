@@ -2701,7 +2701,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(await wordPixels(), firstWord);
 
-    for (final (milliseconds, alpha) in [(33333, 0.25), (36667, 1.0)]) {
+    // The break counts down to the line's arrival, 300 ms before it is sung.
+    for (final (milliseconds, alpha) in [(33233, 0.25), (36467, 1.0)]) {
       await preview(milliseconds);
       final dot = tester.widget<AnimatedContainer>(
         find.byKey(const ValueKey('lyric-gap-dot-1')),
@@ -6670,11 +6671,12 @@ void main() {
 
           await seek(2000);
           expect(timed('Lead'), findsOneWidget);
+          // The echo is there to read before it is sung.
           expect(timed('Echo'), findsNothing);
-          expect(find.text('Echo'), findsNothing);
+          expect(find.text('Echo'), findsOneWidget);
           final leadOffset = offset();
           final leadTop = tester.getTopLeft(timed('Lead')).dy;
-          var nextTop = tester.getTopLeft(find.text('Next')).dy;
+          final nextTop = tester.getTopLeft(find.text('Next')).dy;
           playback.add(
             PlaybackState(
               processingState: AudioProcessingState.ready,
@@ -6687,8 +6689,7 @@ void main() {
             await tester.pump(const Duration(milliseconds: 80));
             expect(tester.getTopLeft(timed('Lead')).dy, closeTo(leadTop, 0.1));
             final top = tester.getTopLeft(find.text('Next')).dy;
-            expect(top, greaterThan(nextTop));
-            nextTop = top;
+            expect(top, closeTo(nextTop, 0.1));
           }
           await seek(4000);
           expect(timed('Lead'), findsOneWidget);
@@ -6724,7 +6725,7 @@ void main() {
           await seek(2000);
           expect(timed('Lead'), findsOneWidget);
           expect(timed('Echo'), findsNothing);
-          expect(find.text('Echo'), findsNothing);
+          expect(offset(), closeTo(leadOffset, 0.1));
           expect(tester.takeException(), isNull);
         },
       );
@@ -7062,7 +7063,8 @@ void main() {
         ),
         matching: find.byType(CustomPaint),
       );
-      for (final milliseconds in [1500, 2500, 6999, 7000, 8000, 6999]) {
+      // The next lead comes 300 ms before it is sung.
+      for (final milliseconds in [1500, 2500, 6699, 6700, 8000, 6699]) {
         playback.add(
           PlaybackState(
             playing: false,
@@ -7071,7 +7073,7 @@ void main() {
           ),
         );
         await settlePlayer(tester);
-        final text = milliseconds < 7000 ? 'Held' : 'Next';
+        final text = milliseconds < 6700 ? 'Held' : 'Next';
         expect(timed(text), findsOneWidget);
         final opacity = tester.widget<AnimatedOpacity>(
           find

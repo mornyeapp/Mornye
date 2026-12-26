@@ -238,8 +238,19 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   /// through, which read as lyrics behind the song when it began on time.
   bool _easedLineChanges = false;
 
-  /// A word sweep keeps exact time; an early change would cut its last word.
+  /// A word sweep keeps exact time, so its lines only start early where the
+  /// singing pauses; see [lyricsStartedInPauses].
   bool _wordTimed = false;
+
+  /// When each of [_lines] is sung, which may be after it is shown.
+  List<Duration> _sungStarts = const [];
+
+  /// How the last move to a line was paced; see [lyricLinePace].
+  double _pace = 1;
+
+  /// [duration] of a line change at this pace, never longer than usual.
+  Duration _hurried(Duration duration) =>
+      _pace < 1 ? duration * _pace : duration;
 
   /// How early a line change starts, so that it is half done at the line.
   Duration get _anticipation =>
@@ -249,10 +260,13 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   /// while playing ([lyricsDisplayLead]) and [_anticipation]. None scrubbing.
   Duration get _lead {
     if (widget.seekPreview.value != null) return Duration.zero;
-    final speed = ref.read(playbackStateProvider).value?.speed ?? 1.0;
-    if (!speed.isFinite || speed <= 0) return Duration.zero;
     final display = _playing && !_loading ? _displayLead : Duration.zero;
-    return (display + _anticipation) * speed;
+    return (display + _anticipation) * _speed;
+  }
+
+  double get _speed {
+    final speed = ref.read(playbackStateProvider).value?.speed ?? 1.0;
+    return speed.isFinite && speed > 0 ? speed : 0;
   }
 
   /// The position the lines were last set for, and how far [_steady] held
@@ -325,10 +339,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   /// The [LyricsRoomAbove] of the last build.
   double _roomAbove = 0;
   late final AnimationController _rowReveal =
-      AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 420),
-        )
+      AnimationController(vsync: this, duration: _lineEmphasis)
         ..addListener(_refreshExtents)
         ..addStatusListener(_revealStatusChanged);
   // Rows are rebuilt only when their inputs change. A reveal tick moves row
@@ -377,7 +388,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       revision: _staggerTarget.value.revision + 1,
       previous: _scrollMotion.value,
     );
-    _scrollMotion.forward(from: 0);
+    _scrollMotion
+      ..duration = LyricScrollMotion.duration * _pace
+      ..forward(from: 0);
   }
 
   @override
@@ -408,7 +421,10 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     double visibility(int index) {
       final line = _lines[index];
       if (line.text.isEmpty) return _activeLines.contains(index) ? 1.0 : 0.0;
-      return index <= _active ? 1.0 : 0.0;
+      // Backing vocals come in with their lead, ready to be read.
+      return index <= _active || _displayLayout.leadForLine[index] <= _active
+          ? 1.0
+          : 0.0;
     }
 
     final snap = immediate || MediaQuery.disableAnimationsOf(context);
@@ -433,7 +449,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     }
     _revealFrom = List.of(_rowVisibility);
     _revealTo = target;
-    _rowReveal.forward(from: 0);
+    _rowReveal
+      ..duration = _hurried(_lineEmphasis)
+      ..forward(from: 0);
   }
 
   // The header stays fixed when controls collapse. Anchor lyrics to it, not
@@ -589,11 +607,14 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _lineLayoutKey = null;
     _lines = lyricsWithDisplayEnds(
       lyricsTimelineWithGaps(lyricsShiftedBy(widget.lyrics.lines, _offset)),
+      pause: lyricsPauseLead,
     );
     _lineDirections = lyricLineDirections(_lines.map((line) => line.text));
     _wordTimed = _lines.any(
       (line) => line.hasWordTiming || line.romanizationWords.isNotEmpty,
     );
+    _sungStarts = [for (final line in _lines) line.time];
+    if (_wordTimed) _lines = lyricsStartedInPauses(_lines);
     _timeline = LyricTimelineIndex(_lines);
     _rowReveal.stop();
     _conditionalLines = [
@@ -716,10 +737,10 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// Where a line shown at [shown] is sung in the track, before the lyrics
-  /// timing setting moved it, for seeking to it and sharing it.
-  Duration _sungTime(Duration shown) {
-    final time = shown - _offset;
+  /// Where line [index] is sung in the track, before the lyrics timing
+  /// setting moved it, for seeking to it and sharing it.
+  Duration _sungTime(int index) {
+    final time = _sungStarts[index] - _offset;
     return time < Duration.zero ? Duration.zero : time;
   }
 
@@ -832,6 +853,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       return;
     }
     final focus = _focusFor(active, activeLines, position);
+    if (focus != previousFocus) _pace = _paceOf(focus);
     setState(() {
       _active = active;
       _activeLines = activeLines;
@@ -839,6 +861,20 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       _updateRowVisibility(sameFocus: focus >= 0 && focus == previousFocus);
     });
     if (focus != previousFocus) _queueAutoScroll();
+  }
+
+  /// The pace of the move to [focus], from the time until the next one.
+  double _paceOf(int focus) {
+    final speed = _speed;
+    if (focus < 0 || speed == 0) return 1;
+    final start = _lines[focus].time;
+    for (var i = focus + 1; i < _lines.length; i++) {
+      final line = _lines[i];
+      if (!line.isBackground && line.time > start) {
+        return lyricLinePace((line.time - start) * (1 / speed));
+      }
+    }
+    return 1;
   }
 
   void _scheduleNextLine(Duration position) {
@@ -1184,7 +1220,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         ? Duration.zero
         : seeking
         ? const Duration(milliseconds: 220)
-        : LyricScrollMotion.scrollDuration;
+        : LyricScrollMotion.scrollDuration * _pace;
     // Scrubbing follows the finger quickly; playback eases between lines.
     final curve = seeking ? Curves.easeOutCubic : LyricScrollMotion.scrollCurve;
     if (duration == Duration.zero) _stopScrollMotion();
@@ -1192,17 +1228,17 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     final nearest = extents != null && row < extents.length
         ? (row, extents.offsetForRow(row))
         : _nearestRow(row);
-    // Keep the lead steady as backing rows expand. On the upper sliver an
-    // echo after it pushes it up. On the lower sliver a delayed echo from
-    // a previous group can appear before the lead and push it down. A
-    // seek can also pass a backing part or countdown still changing size.
+    // Keep the lead steady as backing rows expand. On the upper sliver its
+    // own backing part pushes it up. A seek can also pass a backing part or
+    // countdown still changing size.
     final origin = _materialAnchor?.row ?? 0;
     bool movesLead(int line) {
       final at = _displayLayout.rowForLine[line];
       if (row < origin) return at > row && at < origin;
-      if (at < origin || at >= row) return false;
-      return line > index ||
-          (_rowReveal.isAnimating && _revealFrom[line] != _revealTo[line]);
+      return at >= origin &&
+          at < row &&
+          _rowReveal.isAnimating &&
+          _revealFrom[line] != _revealTo[line];
     }
 
     // A countdown that has just run out closes while the view scrolls. Aim
@@ -1332,7 +1368,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     // as it arrives instead of switching ahead of the movement.
     final motion = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : _lineEmphasis;
+        : _hurried(_lineEmphasis);
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -1410,6 +1446,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 _revealTo,
                 (index) => _lines[index].text.isEmpty ? 1.0 : lyricScale,
                 (index) => _linePadding(index).vertical,
+                _keptGap,
               );
             } else {
               for (final row in _changedMeasurementRows) {
@@ -1544,7 +1581,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
               // reveal rebuilds it.
               if (rowVisibility[index] == 0 &&
                   !(_rowReveal.isAnimating && _revealTo[index] != 0)) {
-                return SizedBox.shrink(key: _keyFor(index));
+                return SizedBox(key: _keyFor(index), height: _keptGap(index));
               }
               final isActive = _activeLines.contains(index);
               final isPast = index < active;
@@ -1718,18 +1755,20 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 textAlign,
                 lineDirection,
                 Padding(
-                  padding: _linePadding(index),
+                  padding: _linePadding(
+                    index,
+                  ).copyWith(bottom: _keptGap(index) > 0 ? 0 : null),
                   child: TvTapTarget(
                     onTap: () => ref
                         .read(musicPlayerControllerProvider)
-                        .seek(_sungTime(line.time)),
+                        .seek(_sungTime(index)),
                     onLongPress: widget.onLongPressLine == null
                         ? null
                         : () {
                             HapticFeedback.mediumImpact();
                             widget.onLongPressLine!(
                               LyricLine(
-                                time: _sungTime(line.time),
+                                time: _sungTime(index),
                                 text: line.text,
                               ),
                             );
@@ -1831,10 +1870,13 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                   return IgnorePointer(
                     ignoring: visibility < 1,
                     child: _lines[index].isBackground
-                        ? LyricBackingTransition(
-                            visibility: visibility,
-                            alignment: alignment,
-                            child: fullHeight!,
+                        ? Padding(
+                            padding: EdgeInsets.only(bottom: _keptGap(index)),
+                            child: LyricBackingTransition(
+                              visibility: visibility,
+                              alignment: alignment,
+                              child: fullHeight!,
+                            ),
                           )
                         : LyricSupplementTransition(
                             visibility: visibility,
@@ -1861,6 +1903,12 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       bottom: hasBackingBelow ? 0 : context.tokens.lyricsLinePaddingV,
     );
   }
+
+  /// The gap a closed backing row keeps below its lead, which leaves its own
+  /// to the row: every line stands as far from the next, sung or not.
+  double _keptGap(int index) => _displayLayout.leadForLine[index] == index
+      ? 0
+      : _linePadding(index).bottom;
 }
 
 /// A list whose built rows stay as they are until [revision]
@@ -2276,6 +2324,7 @@ class _LyricExtentGeometry {
     this.revealTo,
     this.scaleForLine,
     this.paddingForLine,
+    this.keptForLine,
   ) : starts = List.filled(measurements.length, (0, 0, 0)),
       changes = List.filled(measurements.length, (0, 0, 0)),
       prefixStarts = List.filled(measurements.length + 1, (0, 0, 0)),
@@ -2305,6 +2354,9 @@ class _LyricExtentGeometry {
   final List<double> revealTo;
   final double Function(int) scaleForLine;
   final double Function(int) paddingForLine;
+
+  /// The part of a line's padding that stays while its row is closed.
+  final double Function(int) keptForLine;
   final List<(double, double, double)> starts;
   final List<(double, double, double)> changes;
   final List<(double, double, double)> prefixStarts;
@@ -2319,11 +2371,12 @@ class _LyricExtentGeometry {
     final (primary, pronunciation, translation) = measurement;
     final scale = scaleForLine(index);
     final padding = paddingForLine(index);
-    final base = padding + (primary - padding) * scale;
+    final kept = keptForLine(index);
+    final base = padding - kept + (primary - padding) * scale;
     final from = revealFrom[index];
     final delta = revealTo[index] - from;
     final start = (
-      base * from,
+      kept + base * from,
       pronunciation * scale * from,
       translation * scale * from,
     );

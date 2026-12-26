@@ -189,9 +189,13 @@ List<LyricLine> lyricsTimelineWithGaps(Iterable<LyricLine> lines) {
 /// word keeps sweeping slowly into it. A distant line usually follows a break:
 /// the word then ends after a duration derived from the line's own pace.
 /// Apply after [lyricsTimelineWithGaps]; countdown rows never use estimates.
+///
+/// An estimated word before a near line leaves it up to [pause], for
+/// [lyricsStartedInPauses], and never more than a quarter of its own time.
 List<LyricLine> lyricsWithDisplayEnds(
   List<LyricLine> timeline, {
   Duration nearGap = const Duration(seconds: 4),
+  Duration pause = Duration.zero,
 }) {
   final result = <LyricLine>[];
   for (var i = 0; i < timeline.length; i++) {
@@ -212,6 +216,7 @@ List<LyricLine> lyricsWithDisplayEnds(
               line.words,
               _nextBoundary(timeline, i),
               nearGap,
+              pause,
             );
       words = [
         ...line.words.take(line.words.length - 1),
@@ -223,21 +228,73 @@ List<LyricLine> lyricsWithDisplayEnds(
       result.add(line);
       continue;
     }
-    result.add(
-      LyricLine(
-        time: line.time,
-        end: end,
-        text: line.text,
-        words: words,
-        romanization: line.romanization,
-        romanizationWords: line.romanizationWords,
-        translationWords: line.translationWords,
-        translation: line.translation,
-        voice: line.voice,
-        isBackground: line.isBackground,
-        vocalGroup: line.vocalGroup,
-      ),
-    );
+    result.add(_retimed(line, line.time, end, words: words));
+  }
+  return List.unmodifiable(result);
+}
+
+LyricLine _retimed(
+  LyricLine line,
+  Duration time,
+  Duration? end, {
+  List<LyricWord>? words,
+}) => LyricLine(
+  time: time,
+  end: end,
+  text: line.text,
+  words: words ?? line.words,
+  romanization: line.romanization,
+  romanizationWords: line.romanizationWords,
+  translationWords: line.translationWords,
+  translation: line.translation,
+  voice: line.voice,
+  isBackground: line.isBackground,
+  vocalGroup: line.vocalGroup,
+);
+
+/// How far into the pause before it a line may start in the player: most of
+/// the way it scrolls.
+const lyricsPauseLead = Duration(milliseconds: 300);
+
+/// Starts each line up to [lead] early, in the pause before it, so the view
+/// has moved by its first word. A line never starts while anything before it
+/// is still sung, nor after a line whose end is not known. Words keep their
+/// times. Apply after [lyricsWithDisplayEnds].
+List<LyricLine> lyricsStartedInPauses(
+  List<LyricLine> lines, {
+  Duration lead = lyricsPauseLead,
+}) {
+  final result = <LyricLine>[];
+  var sungUntil = Duration.zero;
+  var endKnown = true;
+  for (var i = 0; i < lines.length;) {
+    final time = lines[i].time;
+    final early = time - lead;
+    final start = !endKnown || sungUntil >= time
+        ? time
+        : early > sungUntil
+        ? early
+        : sungUntil;
+    final before = result.lastOrNull;
+    if (before != null && before.text.isEmpty) {
+      // A countdown runs out as its line starts.
+      result.last = _retimed(before, before.time, start);
+    }
+    endKnown = true;
+    // Singers who start together stay together.
+    for (; i < lines.length && lines[i].time == time; i++) {
+      final line = lines[i];
+      final sung = line.words.lastOrNull?.end;
+      final end = sung != null && sung > time ? sung : line.end;
+      if (line.text.isNotEmpty) {
+        if (end == null) {
+          endKnown = false;
+        } else if (end > sungUntil) {
+          sungUntil = end;
+        }
+      }
+      result.add(_retimed(line, start, end));
+    }
   }
   return List.unmodifiable(result);
 }
@@ -257,6 +314,7 @@ Duration _estimatedFinalWordEnd(
   List<LyricWord> words,
   Duration? next,
   Duration nearGap,
+  Duration pause,
 ) {
   final start = words.last.time;
   final paces = <int>[
@@ -271,7 +329,10 @@ Duration _estimatedFinalWordEnd(
   if (next <= start) {
     return start + Duration(milliseconds: pace.clamp(150, 400));
   }
-  if (next - start <= nearGap) return next;
+  if (next - start <= nearGap) {
+    final quarter = (next - start) ~/ 4;
+    return next - (pause < quarter ? pause : quarter);
+  }
   return estimate;
 }
 

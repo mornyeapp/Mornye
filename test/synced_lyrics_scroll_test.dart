@@ -71,6 +71,19 @@ void main() {
     expect(steady(4, 9000), 4);
   });
 
+  test('a quick line is reached sooner than a slow one', () {
+    double pace(int milliseconds) =>
+        lyricLinePace(Duration(milliseconds: milliseconds));
+
+    expect(lyricLinePace(null), 1);
+    expect(pace(2600), 1);
+    expect(pace(2000), inExclusiveRange(0.65, 1));
+    expect(pace(3000), inExclusiveRange(1, 1.3));
+    // Neither a snap nor a crawl at the ends.
+    expect(pace(300), 0.65);
+    expect(pace(20000), 1.3);
+  });
+
   test('only held words glow, rising while sung and fading after', () {
     double glowAt(int position, {required int end}) => syncedLyricSegmentGlow(
       position: Duration(milliseconds: position),

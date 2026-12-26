@@ -287,13 +287,19 @@ void main() {
         wordSynced: false,
         plainText: '',
         lines: [
+          // Still sung as the lead starts, so the view holds here.
           LyricLine(
             time: Duration.zero,
+            end: Duration(milliseconds: 3500),
+            text: 'Opening phrase',
+          ),
+          LyricLine(
+            time: Duration(seconds: 1),
             end: Duration(seconds: 4),
             text: 'Lead phrase',
           ),
           LyricLine(
-            time: Duration(seconds: 1),
+            time: Duration(seconds: 2),
             end: Duration(seconds: 3),
             text: 'Backing phrase',
             isBackground: true,
@@ -368,6 +374,89 @@ void main() {
         expect(tops[frame], greaterThanOrEqualTo(tops[frame - 1] - 0.01));
       }
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$style keeps lines evenly apart around a backing part', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 892);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final playback = StreamController<PlaybackState>.broadcast();
+      final preview = ValueNotifier<Duration?>(Duration.zero);
+      addTearDown(playback.close);
+      addTearDown(preview.dispose);
+      final theme = mornye
+          ? MornyeTheme.build(Brightness.dark)
+          : AppTheme.dark();
+      const lyrics = ParsedLyrics(
+        synced: true,
+        wordSynced: false,
+        plainText: '',
+        lines: [
+          LyricLine(time: Duration.zero, text: 'Opening phrase'),
+          LyricLine(time: Duration(seconds: 5), text: 'Lead phrase'),
+          LyricLine(
+            time: Duration(seconds: 7),
+            end: Duration(seconds: 8),
+            text: 'Backing phrase',
+            isBackground: true,
+          ),
+          LyricLine(time: Duration(seconds: 9), text: 'Second phrase'),
+          LyricLine(time: Duration(seconds: 12), text: 'Third phrase'),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playbackStateProvider.overrideWith((ref) => playback.stream),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: SyncedLyricsView(
+                lyrics: lyrics,
+                seekPreview: preview,
+                colorScheme: theme.colorScheme,
+                isActive: true,
+                showPronunciation: false,
+                showTranslation: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Rect place(String text) => tester.getRect(find.text(text));
+      double gap(String above, String below) =>
+          place(below).top - place(above).bottom;
+      double opacity(String text) => tester
+          .widget<AnimatedOpacity>(
+            find.ancestor(
+              of: find.text(text),
+              matching: find.byType(AnimatedOpacity),
+            ),
+          )
+          .opacity;
+
+      final usual = gap('Second phrase', 'Third phrase');
+      expect(find.text('Backing phrase'), findsNothing);
+      expect(gap('Lead phrase', 'Second phrase'), closeTo(usual, 0.5));
+
+      // It opens with its lead, dim until it is sung, and moves nothing then.
+      preview.value = const Duration(seconds: 6);
+      await tester.pumpAndSettle();
+      expect(find.text('Backing phrase'), findsOneWidget);
+      expect(opacity('Lead phrase'), 1);
+      expect(opacity('Backing phrase'), lessThan(1));
+      expect(gap('Backing phrase', 'Second phrase'), closeTo(usual, 1.5));
+      final next = place('Second phrase');
+      preview.value = const Duration(milliseconds: 7500);
+      await tester.pumpAndSettle();
+      expect(opacity('Backing phrase'), 1);
+      expect(place('Second phrase').top, closeTo(next.top, 0.01));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

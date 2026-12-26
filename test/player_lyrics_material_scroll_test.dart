@@ -578,7 +578,7 @@ void main() {
       panel.seek.value = const Duration(seconds: 90);
       await tester.pumpAndSettle();
       expect(tester.getCenter(_shortRow(30)).dy, closeTo(400, 2));
-      expect(_shortRow(31), findsNothing);
+      expect(_shortRow(31), findsOneWidget);
       panel.seek.value = const Duration(seconds: 93);
       await tester.pumpAndSettle();
       final lead = tester.getCenter(_shortRow(30)).dy;
@@ -656,7 +656,7 @@ void main() {
     testWidgets('a seek past an opening echo centres the next lead', (
       tester,
     ) async {
-      final panel = _narrowPanel(tester, start: 29, still: false);
+      final panel = _narrowPanel(tester, start: 28, still: false);
       panel.lyrics.value = _shortLines(backing: const {30});
       await tester.pumpWidget(panel.page);
       await tester.pumpAndSettle();
@@ -1004,11 +1004,13 @@ void main() {
             expect(places.first, greaterThan(420));
             var moved = 0;
             final frames = line == 0 ? 60 : 16;
+            // Line 30 is short, so the view hurries to it.
+            final fastest = line == 0 ? 8 : 8 / 0.65;
             for (var i = 0; i < frames; i++) {
               await play(tester, frame);
               places.add(centre(tester, line));
               final step = places[i] - places[i + 1];
-              expect(step, inInclusiveRange(-0.5, 8), reason: 'frame $i');
+              expect(step, inInclusiveRange(-0.5, fastest), reason: 'frame $i');
               if (step > 0.05) moved++;
             }
             expect(moved, greaterThan(8));
@@ -1025,7 +1027,9 @@ void main() {
               for (var i = 0; i < 60; i++) {
                 await play(tester, frame);
                 final next = centre(tester, 31);
-                expect(last - next, inInclusiveRange(-0.5, 12));
+                // Between the frame that changes the line and the one that
+                // hands its rows over, they read a little further along.
+                expect(last - next, inInclusiveRange(-1.5, 12));
                 last = next;
               }
               expect(last, closeTo(400, 1));

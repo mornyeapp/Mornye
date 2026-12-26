@@ -62,6 +62,12 @@ Duration lyricsDisplayLead(double? refreshRate) {
   return Duration(microseconds: (2e6 / rate).round().clamp(8000, 40000));
 }
 
+/// How long the move to a line takes, relative to the usual one, given how
+/// long the line is [shown]: quick phrases hurry in, slow songs glide.
+double lyricLinePace(Duration? shown) => shown == null
+    ? 1
+    : (shown.inMilliseconds / 2600).clamp(0.65, 1.3).toDouble();
+
 /// Extrapolates the latest player position for the lyrics animation only.
 ///
 /// The global playback state intentionally updates at a lower frequency to
