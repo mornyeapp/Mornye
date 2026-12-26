@@ -156,7 +156,11 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
     final album = materialRefreshedLayout(context);
     final inset = album ? wideListInset(context) : 0.0;
     final theme = Theme.of(context);
+    // The buttons stand from the first frame and answer once the file is read.
+    final reading = contents.isLoading && !contents.hasValue;
+    final ready = reading || tracks.isNotEmpty;
     final findable =
+        reading ||
         !contents.isLoading && !contents.hasError && tracks.length > 1;
     // Where each shown song stands in [tracks], which it plays on through.
     final findRows = findable ? _findMatcher.rows(tracks, _find.query) : null;
@@ -164,26 +168,36 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
     int whole(int index) => findRows?[index] ?? index;
     final skipped =
         (contents.value?.missing ?? 0) + (contents.value?.ambiguous ?? 0);
-    void transfer() => showDeviceTransfer(
-      context,
-      media(),
-      missing: skipped,
-      playlist: (
-        title: file.name,
-        id: 'folder:${file.source.id}:${file.relativePath}',
-      ),
-    );
-    final canTransfer = deviceTransferSupported && tracks.isNotEmpty;
-    void playAll() => play(0, shuffle: false);
-    void shuffleAll() => play(Random().nextInt(tracks.length), shuffle: true);
-    final canShuffle = tracks.isNotEmpty && ref.watch(playerUiEnabledProvider);
+    void transfer() {
+      if (reading) return;
+      showDeviceTransfer(
+        context,
+        media(),
+        missing: skipped,
+        playlist: (
+          title: file.name,
+          id: 'folder:${file.source.id}:${file.relativePath}',
+        ),
+      );
+    }
+
+    final canTransfer = deviceTransferSupported && ready;
+    void playAll() {
+      if (!reading) play(0, shuffle: false);
+    }
+
+    void shuffleAll() {
+      if (!reading) play(Random().nextInt(tracks.length), shuffle: true);
+    }
+
+    final canShuffle = ready && ref.watch(playerUiEnabledProvider);
     // A phone keeps two controls: Play, and More with the rest. A computer
     // has room for all but the queue and saving.
     final subject = tracks.isEmpty
         ? null
         : libraryTrackMenuSubject(context, tracks, title: file.name);
     List<List<ContextMenuAction>> more() => [
-      if (!isDesktopPlatform && findable)
+      if (!isDesktopPlatform && findable && !reading)
         [collectionFindAction(context, _openFind)],
       if (tracks.isNotEmpty) ...[
         [
@@ -239,9 +253,9 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                     AppIconButton(
                       icon: const Icon(Icons.play_arrow_rounded),
                       tooltip: context.l10n.tooltipPlay,
-                      onPressed: tracks.isEmpty ? null : playAll,
+                      onPressed: ready ? playAll : null,
                     ),
-                    if (tracks.isNotEmpty)
+                    if (ready)
                       Builder(
                         builder: (button) => CompactMenuPress(
                           builder: (context, onPressed) => AppIconButton(
@@ -265,14 +279,28 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                         HeaderCircleButton(
                           icon: Icons.play_arrow_rounded,
                           tooltip: context.l10n.tooltipPlay,
-                          onPressed: tracks.isEmpty ? null : playAll,
+                          onPressed: ready ? playAll : null,
                         ),
-                        if (tracks.isNotEmpty)
+                        if (ready)
                           HeaderMoreButton(groups: more, subject: subject),
                       ],
                     ),
                   ],
           );
+    // Empty while the file is read, so the songs do not start higher.
+    Widget countLine(String text) => SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 20 + inset, vertical: 12),
+        child: RollingCountText(
+          text,
+          style: album
+              ? theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                )
+              : null,
+        ),
+      ),
+    );
     final scaffold = CollectionScaffold(
       scrollController: _scroll,
       isSelectionMode: false,
@@ -284,7 +312,8 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
         loading: contents.isLoading,
         key: const ValueKey('folder-playlist-state'),
         [
-          if (contents.isLoading)
+          if (contents.isLoading) ...[
+            if (album) countLine(''),
             SliverToBoxAdapter(
               child: album
                   ? Padding(
@@ -292,8 +321,8 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                       child: const AlbumTrackListSkeleton(itemCount: 8),
                     )
                   : const Center(child: AppLoadingIndicator()),
-            )
-          else if (contents.hasError)
+            ),
+          ] else if (contents.hasError)
             SliverToBoxAdapter(
               child: ErrorCard(
                 error: context.l10n.folderPlaylistReadFailed,
@@ -303,27 +332,14 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
             )
           // A phone's results start right under its Find bar.
           else if (contents.value case final data? when !_find.isOpen)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 20 + inset,
-                  vertical: 12,
-                ),
-                child: RollingCountText(
-                  [
-                    context.l10n.tracksCount(tracks.length),
-                    if (data.missing > 0)
-                      context.l10n.folderPlaylistMissing(data.missing),
-                    if (data.ambiguous > 0)
-                      context.l10n.folderPlaylistAmbiguous(data.ambiguous),
-                  ].join(' · '),
-                  style: album
-                      ? theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        )
-                      : null,
-                ),
-              ),
+            countLine(
+              [
+                context.l10n.tracksCount(tracks.length),
+                if (data.missing > 0)
+                  context.l10n.folderPlaylistMissing(data.missing),
+                if (data.ambiguous > 0)
+                  context.l10n.folderPlaylistAmbiguous(data.ambiguous),
+              ].join(' · '),
             ),
           if (findRows != null && findRows.isEmpty)
             const CollectionFindNoMatch(),

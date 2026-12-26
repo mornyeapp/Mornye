@@ -129,6 +129,52 @@ void main() {
     );
   }
 
+  testWidgets('the header and its buttons stand while the file is read', (
+    tester,
+  ) async {
+    const file = FolderPlaylist(
+      LocalLibrarySource(id: 'disk', path: '/music', displayName: 'Disk'),
+      'set.m3u',
+      '/music/set.m3u',
+      {},
+    );
+    final read = Completer<FolderPlaylistContents>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          folderPlaylistContentsProvider((
+            sourceId: 'disk',
+            relativePath: 'set.m3u',
+          )).overrideWith((ref) => read.future),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FolderPlaylistScreen(playlist: file),
+        ),
+      ),
+    );
+    final play = find.byTooltip('Play');
+    final more = find.byTooltip('Show menu');
+    final places = [tester.getRect(play), tester.getRect(more)];
+    final songs = tester.getTopLeft(find.byType(AlbumTrackListSkeleton)).dy;
+    // Neither answers yet.
+    await tester.tap(play);
+    await tester.tap(more);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Find in this list'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    read.complete((
+      tracks: [_song('a', 'First'), _song('b', 'Second')],
+      missing: 0,
+      ambiguous: 0,
+    ));
+    await tester.pumpAndSettle();
+    expect([tester.getRect(play), tester.getRect(more)], places);
+    expect(tester.getTopLeft(find.byType(TrackCard).first).dy, songs);
+  });
+
   Future<(_Queue, _Collections)> openMore(
     WidgetTester tester, {
     required List<UnifiedLibraryItem> songs,
