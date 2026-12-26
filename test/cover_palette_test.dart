@@ -502,6 +502,57 @@ void main() {
     }
   });
 
+  testWidgets('a player keeps the last colour until the next is read', (
+    tester,
+  ) async {
+    late Directory directory;
+    Future<String> cover(String name, Color color) async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(color, BlendMode.src);
+      final image = await recorder.endRecording().toImage(16, 16);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final file = File('${directory.path}/$name.png');
+      await file.writeAsBytes(bytes!.buffer.asUint8List());
+      return file.path;
+    }
+
+    late String green, blue;
+    await tester.runAsync(() async {
+      directory = await Directory.systemTemp.createTemp('kept-colour-');
+      green = await cover('green', Colors.green);
+      blue = await cover('blue', Colors.blue);
+      await CoverPalette.resolveSourceColor(green);
+    });
+    addTearDown(() => directory.deleteSync(recursive: true));
+    Color? built;
+    Future<void> show(String source) => tester.pumpWidget(
+      CoverSourceColorBuilder(
+        imageSource: source,
+        keepsLast: true,
+        builder: (context, color) {
+          built = color;
+          return const SizedBox();
+        },
+      ),
+    );
+    Future<void> read(String source, {required Color? before}) async {
+      await tester.runAsync(() async {
+        await show(source);
+        expect(built?.toARGB32(), before?.toARGB32());
+        await CoverPalette.resolveSourceColor(source);
+      });
+      await tester.pump();
+    }
+
+    await show(green);
+    expect(built?.toARGB32(), Colors.green.toARGB32());
+    await read(blue, before: Colors.green);
+    expect(built?.toARGB32(), Colors.blue.toARGB32());
+    // A cover that cannot be read has no colour to keep.
+    await read('${directory.path}/missing.png', before: Colors.blue);
+    expect(built, isNull);
+  });
+
   testWidgets('white and near-black artwork keeps a neutral source colour', (
     tester,
   ) async {

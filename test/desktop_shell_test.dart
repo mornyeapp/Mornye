@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -21,6 +24,8 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playing_playlist_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/backend/native_backend_transport.dart';
+import 'package:mornye/services/backend/rust_ffi_backend.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/remote_playback.dart';
@@ -28,6 +33,7 @@ import 'package:mornye/services/music_player_service.dart' show SleepTimerMode;
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -61,6 +67,7 @@ import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
@@ -73,10 +80,14 @@ class _FakeController implements MusicPlayerController {
   final calls = <String>[];
   VoidCallback? onDismiss;
 
+  /// What [dismiss] still waits for once the song is gone.
+  Future<void>? dismissed;
+
   @override
   Future<void> dismiss() async {
     calls.add('dismiss');
     onDismiss?.call();
+    await dismissed;
   }
 
   @override
@@ -4524,4 +4535,191 @@ void main() {
       expect(menu, width < 1200 ? findsNothing : findsOneWidget);
     }
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('a dismissed player leaves with its song (Mornye $mornye)', (
+      tester,
+    ) async {
+      final items = StreamController<MediaItem?>()..add(_track);
+      addTearDown(items.close);
+      final ended = Completer<void>();
+      controller
+        ..onDismiss = (() => items.add(null))
+        ..dismissed = ended.future;
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1400,
+        mediaItems: items.stream,
+        playerExpanded: true,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dismiss'));
+      final bar = find.byType(DesktopPlayerBar);
+      final song = find.descendant(of: bar, matching: find.text('A song'));
+      // The song ends at once, the call that ends it only later.
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.text('Not playing'), findsNothing);
+        if (bar.evaluate().isNotEmpty) expect(song, findsOneWidget);
+      }
+      expect(bar, findsNothing);
+      ended.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the first song fades in over the idle player '
+        '(Mornye $mornye)', (tester) async {
+      final items = StreamController<MediaItem?>()..add(null);
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1400,
+        mediaItems: items.stream,
+      );
+      await tester.pumpAndSettle();
+      items.add(_track);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final title = find.descendant(
+        of: find.byType(DesktopPlayerBar),
+        matching: find.text('A song'),
+      );
+      double opacity() => tester
+          .widgetList<FadeTransition>(
+            find.ancestor(of: title, matching: find.byType(FadeTransition)),
+          )
+          .fold(1, (shown, fade) => shown * fade.opacity.value);
+      expect(opacity(), lessThan(0.5));
+      await tester.pumpAndSettle();
+      expect(opacity(), 1);
+    });
+  }
+
+  testWidgets('the player bar readies the colour Now Playing opens on', (
+    tester,
+  ) async {
+    final cover = await tester.runAsync(() async {
+      final directory = await Directory.systemTemp.createTemp('bar-cover-');
+      final recorder = PictureRecorder();
+      Canvas(recorder).drawColor(Colors.green, BlendMode.src);
+      final image = await recorder.endRecording().toImage(16, 16);
+      final bytes = await image.toByteData(format: ImageByteFormat.png);
+      final file = File('${directory.path}/cover.png');
+      return file.writeAsBytes(bytes!.buffer.asUint8List());
+    });
+    addTearDown(() => cover!.parent.deleteSync(recursive: true));
+    await tester.runAsync(() async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        item: _track.copyWith(artUri: cover!.uri),
+      );
+      await tester.pump();
+      for (var i = 0; i < 100; i++) {
+        if (CoverPalette.peekSourceColor('${cover.uri}') != null) return;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    expect(
+      CoverPalette.peekSourceColor(cover!.uri.toString())?.toARGB32(),
+      Colors.green.toARGB32(),
+    );
+    // Its cover is the decode the large one shows until its own is there.
+    final artwork = tester.widget<PlayerArtwork>(
+      find.descendant(
+        of: find.byType(DesktopPlayerBar),
+        matching: find.byType(PlayerArtwork),
+      ),
+    );
+    expect(artwork.cacheWidth, PlayerArtwork.miniCacheWidth);
+  });
+
+  testWidgets('the lossless mark stays while the next song is read', (
+    tester,
+  ) async {
+    RustFfiBackend.debugShared = RustFfiBackend(
+      openTransport: _SlowReads.new,
+      loadConfig: () async => const DesktopBackendConfig(
+        appSupportDir: '/support',
+        documentsDir: '/documents',
+        tempDir: '/tmp',
+      ),
+    );
+    addTearDown(() => RustFfiBackend.debugShared = null);
+    MediaItem song(String name, String type) => MediaItem(
+      id: name,
+      title: name,
+      artist: 'An artist',
+      duration: const Duration(minutes: 3),
+      extras: {'source': '/music/$name.$type'},
+    );
+    final items = StreamController<MediaItem?>()..add(song('one', 'flac'));
+    addTearDown(items.close);
+    await pumpShell(
+      tester,
+      mornye: true,
+      width: 1400,
+      mediaItems: items.stream,
+    );
+    final mark = find.byKey(const ValueKey('desktop-player-lossless'));
+    Future<void> wait() async {
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await wait();
+    expect(mark, findsOneWidget);
+    final place = tester.getRect(mark);
+    items.add(song('two', 'flac'));
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getRect(mark), place);
+    }
+    items.add(song('three', 'mp3'));
+    await wait();
+    expect(mark, findsNothing);
+  });
+}
+
+/// Reads a file's tags after 100 ms.
+class _SlowReads implements NativeBackendTransport {
+  late NativeMessageListener _listener;
+
+  @override
+  void init(Uint8List configJson, NativeMessageListener listener) =>
+      _listener = listener;
+
+  @override
+  void call(int id, String method, Uint8List argsJson, Uint8List? bytes) {
+    final lossless = utf8.decode(argsJson).contains('.flac');
+    final answer = method == 'readFileMetadata'
+        ? {
+            'format': lossless ? 'flac' : 'mp3',
+            if (lossless) 'bit_depth': 16,
+            'sample_rate': 44100,
+            // Its own lyrics, so no file beside it is looked for.
+            'lyrics': '[00:01.00]A line',
+          }
+        : null;
+    Timer(
+      const Duration(milliseconds: 100),
+      () => _listener(
+        id,
+        NativeMessageKind.result,
+        utf8.encode(jsonEncode(answer)),
+      ),
+    );
+  }
+
+  @override
+  void subscribe(int kind) {}
+
+  @override
+  void unsubscribe(int kind) {}
 }

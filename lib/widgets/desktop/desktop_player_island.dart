@@ -825,7 +825,6 @@ class _IslandSong extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final item = mediaItem;
-    final theme = Theme.of(context);
     final content = Padding(
       padding: const EdgeInsets.all(4),
       child: Row(
@@ -838,28 +837,19 @@ class _IslandSong extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
-              child: item == null
-                  ? Text(
-                      context.l10n.desktopPlayerIdle,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    )
-                  : _TitleAndArtist(mediaItem: item, twoLines: true),
+              child: _TitleAndArtist(mediaItem: item, twoLines: true),
             ),
           ),
         ],
       ),
     );
-    if (item == null) return content;
     final press = desktopRowInk(context);
+    // Kept around the idle line too, so the first song fades in over it.
     return PhonePressable(
       pressedGive: ExpressivePressable.defaultPressedGive,
       builder: (context, onPress) => InkWell(
         borderRadius: BorderRadius.circular(coverRadius + 4),
-        onTap: _toggleNowPlaying,
+        onTap: item == null ? null : _toggleNowPlaying,
         onHighlightChanged: onPress,
         splashFactory: press.splashFactory,
         highlightColor: press.highlightColor,

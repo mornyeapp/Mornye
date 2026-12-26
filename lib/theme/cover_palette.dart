@@ -785,6 +785,7 @@ class CoverSourceColorBuilder extends StatefulWidget {
     super.key,
     required this.imageSource,
     required this.builder,
+    this.keepsLast = false,
   });
 
   /// A cover string in any form [coverImageSource] reads. Null disables
@@ -793,6 +794,10 @@ class CoverSourceColorBuilder extends StatefulWidget {
 
   /// Receives null until the colour is known, or when there is none.
   final Widget Function(BuildContext context, Color? sourceColor) builder;
+
+  /// Shows the last cover's colour until the next one's is known, so a
+  /// player goes from one to the other without a stop at null.
+  final bool keepsLast;
 
   @override
   State<CoverSourceColorBuilder> createState() =>
@@ -806,6 +811,9 @@ class _CoverSourceColorBuilderState extends State<CoverSourceColorBuilder> {
   DateTime? _lastLocalCheck;
   Timer? _recheck;
   int _resolveGeneration = 0;
+
+  /// The [CoverSourceColorBuilder.imageSource] whose colour was looked up.
+  String? _known;
 
   @override
   void initState() {
@@ -853,6 +861,7 @@ class _CoverSourceColorBuilderState extends State<CoverSourceColorBuilder> {
     }
     CoverPalette.resolveSourceColor(source).then((color) {
       if (!mounted || _resolveGeneration != requestGeneration) return;
+      _known = source;
       if (_built != color) setState(() {});
     });
   }
@@ -860,9 +869,14 @@ class _CoverSourceColorBuilderState extends State<CoverSourceColorBuilder> {
   @override
   Widget build(BuildContext context) {
     final source = widget.imageSource;
-    _built = source == null || source.isEmpty
-        ? null
-        : CoverPalette.peekSourceColor(source);
+    if (source == null || source.isEmpty) {
+      _built = null;
+    } else {
+      final color = CoverPalette.peekSourceColor(source);
+      if (color != null || !widget.keepsLast || _known == source) {
+        _built = color;
+      }
+    }
     return widget.builder(context, _built);
   }
 }

@@ -56,6 +56,7 @@ import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
+import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
@@ -360,6 +361,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
       // The top of the window takes the color the page's gradient starts on.
       return CoverSourceColorBuilder(
         imageSource: mediaItem?.artUri?.toString(),
+        keepsLast: true,
         builder: (context, sourceColor) => DesktopTitleBarColor(
           layer: 2,
           color: mornyePlayerGradient(
@@ -955,12 +957,14 @@ class _PlayerColumn extends StatelessWidget {
   Widget build(BuildContext context) {
     final mornye = context.isMornye;
     final corners = BorderRadius.circular(mornye ? 12 : 28);
+    final coverWidth = (decodeSize * MediaQuery.devicePixelRatioOf(context))
+        .round();
     final artwork = PlayerArtwork(
       artUri: mediaItem.artUri?.toString(),
       trackAnimation: mediaItem.extras?['trackArtworkAnimation'] as String?,
       colorScheme: colorScheme,
       iconSize: 96,
-      cacheWidth: (decodeSize * MediaQuery.devicePixelRatioOf(context)).round(),
+      cacheWidth: coverWidth,
       crossfade: playerTrackChangeMotion(context),
     );
     final cover = DecoratedBox(
@@ -982,7 +986,11 @@ class _PlayerColumn extends StatelessWidget {
     Widget column(Widget cover) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [cover, ...details],
+      children: [
+        cover,
+        PlayerNextArtworkPrewarmer(coverWidth: coverWidth),
+        ...details,
+      ],
     );
     if (!mornye) {
       // A short window shrinks the cover inside the column, which keeps the

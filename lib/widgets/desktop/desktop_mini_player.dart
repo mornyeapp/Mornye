@@ -198,6 +198,7 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
       // The window buttons over the panel read on its own dark ground.
       return CoverSourceColorBuilder(
         imageSource: mediaItem?.artUri?.toString(),
+        keepsLast: true,
         builder: (context, sourceColor) => DesktopTitleBarColor(
           layer: 2,
           color: mornyePlayerGradient(
@@ -389,16 +390,7 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
       size: cover,
       radius: cover > 120 ? (mornye ? 10 : 20) : (mornye ? 8 : 12),
     );
-    final title = mediaItem == null
-        ? Text(
-            l10n.desktopPlayerIdle,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          )
-        : _TitleAndArtist(mediaItem: mediaItem);
+    final title = _TitleAndArtist(mediaItem: mediaItem);
     final expand = widget.windowed
         ? null
         : AppIconButton(

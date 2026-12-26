@@ -21,7 +21,7 @@ import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/theme/cover_palette.dart' show CoverSourceColorBuilder;
+import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
@@ -72,6 +72,7 @@ import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart'
     show shouldRefreshLyricPreview;
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
@@ -97,7 +98,7 @@ final desktopPlayerDismissed = ValueNotifier<bool>(false);
 /// Mornye draws a glass capsule: shuffle and transport, a center display
 /// with the track and its progress, then lyrics, Up Next, downloads and
 /// volume.
-class DesktopPlayerBar extends ConsumerWidget {
+class DesktopPlayerBar extends ConsumerStatefulWidget {
   const DesktopPlayerBar({super.key});
 
   /// Height of the Material island.
@@ -135,9 +136,64 @@ class DesktopPlayerBar extends ConsumerWidget {
       math.min(mornyeWidth, math.max(0.0, paneWidth - 24));
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DesktopPlayerBar> createState() => _DesktopPlayerBarState();
+}
+
+class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
+  /// The song a dismissed bar still shows while it leaves.
+  MediaItem? _last;
+  Timer? _nextTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    desktopPlayerDismissed.addListener(_followDismissed);
+    ref.listenManual(
+      currentMediaItemProvider.select((item) => item.value?.artUri),
+      (_, cover) => _warm(cover?.toString()),
+    );
+    ref.listenManual(nextQueueArtUriProvider, (_, cover) => _warmNext(cover));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _warm(ref.read(currentMediaItemProvider).value?.artUri?.toString());
+    _warmNext(ref.read(nextQueueArtUriProvider));
+  }
+
+  @override
+  void dispose() {
+    desktopPlayerDismissed.removeListener(_followDismissed);
+    _nextTimer?.cancel();
+    super.dispose();
+  }
+
+  void _followDismissed() => setState(() {});
+
+  // Now Playing takes its colours from the cover. Known ahead, it opens and
+  // changes songs on them instead of on gray.
+  void _warm(String? cover) {
+    if (cover == null || cover.isEmpty) return;
+    if (context.isMornye) {
+      unawaited(CoverPalette.resolveSourceColor(cover));
+    } else {
+      PlayerArtworkTheme.warm(cover, Theme.of(context).brightness);
+    }
+  }
+
+  void _warmNext(String? cover) {
+    _nextTimer?.cancel();
+    if (cover == null) return;
+    _nextTimer = Timer(PlayerNextArtworkPrewarmer.settle, () => _warm(cover));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     if (!ref.watch(playerUiEnabledProvider)) return const SizedBox.shrink();
-    final mediaItem = ref.watch(currentMediaItemProvider).value;
+    final current = ref.watch(currentMediaItemProvider).value;
+    if (current != null || !desktopPlayerDismissed.value) _last = current;
+    final mediaItem = _last;
     return context.isMornye
         ? _OpaqueLabels(
             child: _MornyePlayerBar(
@@ -348,7 +404,8 @@ class _MornyeModeButton extends ConsumerWidget {
 class _TitleAndArtist extends StatelessWidget {
   const _TitleAndArtist({required this.mediaItem, this.twoLines = false});
 
-  final MediaItem mediaItem;
+  /// Null shows that nothing plays.
+  final MediaItem? mediaItem;
 
   /// Shows what this computer follows in place of the artist, where a third
   /// line has no room.
@@ -358,9 +415,27 @@ class _TitleAndArtist extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
+    final mediaItem = this.mediaItem;
+    final alignment = twoLines
+        ? AlignmentDirectional.centerStart
+        : AlignmentDirectional.topStart;
+    if (mediaItem == null) {
+      return PlayerTrackCrossfade(
+        trackKey: null,
+        alignment: alignment,
+        child: Text(
+          context.l10n.desktopPlayerIdle,
+          style: textTheme.titleSmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
     return PlayerTrackCrossfade(
       trackKey: mediaItem.id,
-      alignment: AlignmentDirectional.topStart,
+      alignment: alignment,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,7 +494,11 @@ class _Artwork extends StatelessWidget {
         child: PlayerArtwork(
           artUri: mediaItem?.artUri?.toString(),
           colorScheme: Theme.of(context).colorScheme,
-          cacheWidth: (size * 2).round(),
+          // The decode a large cover falls back on until its own is there.
+          cacheWidth: math.max(
+            PlayerArtwork.miniCacheWidth,
+            (size * 2).round(),
+          ),
           iconSize: size * 0.4,
           crossfade: playerTrackChangeMotion(context),
         ),
@@ -791,7 +870,13 @@ class _MornyeLcdState extends State<_MornyeLcd> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PlayerTrackCrossfade(
+    // The first song fades in over the idle glyph.
+    trackKey: widget.mediaItem == null,
+    child: _content(context),
+  );
+
+  Widget _content(BuildContext context) {
     final item = widget.mediaItem;
     final colorScheme = Theme.of(context).colorScheme;
     if (item == null) {
@@ -882,6 +967,10 @@ class _MornyeLcdTrailing extends ConsumerStatefulWidget {
 class _MornyeLcdTrailingState extends ConsumerState<_MornyeLcdTrailing> {
   final _metadata = PlayerMetadataController();
 
+  /// The mark's word, kept from the last song until the next one's file is
+  /// read, so it does not blink between two lossless songs.
+  String? _lossless;
+
   @override
   void initState() {
     super.initState();
@@ -962,26 +1051,51 @@ class _MornyeLcdTrailingState extends ConsumerState<_MornyeLcdTrailing> {
           listenable: _metadata,
           builder: (context, _) {
             final word = _metadata.simpleQualityLabel;
-            if (word != simpleQualityLossless && word != simpleQualityHiRes) {
-              return const SizedBox.shrink();
+            if (word != null || !_metadata.loading) {
+              _lossless =
+                  word == simpleQualityLossless || word == simpleQualityHiRes
+                  ? word
+                  : null;
             }
-            final label = playerQualityBadgeLabel(word)!;
-            return Tooltip(
-              message: label,
-              excludeFromSemantics: true,
-              child: Semantics(
-                label: label,
-                child: Padding(
-                  // The top inset sets its ink 0.5pt lower, on the
-                  // reference's rows.
-                  padding: const EdgeInsetsDirectional.only(top: 1, end: 7.5),
-                  child: LosslessMark(
-                    key: const ValueKey('desktop-player-lossless'),
-                    size: 13,
-                    color: colorScheme.onSurface.withValues(alpha: 0.26),
-                  ),
+            final label = playerQualityBadgeLabel(_lossless);
+            final motion = playerTrackChangeMotion(context);
+            return AnimatedSwitcher(
+              duration: motion.duration,
+              switchInCurve: motion.curve,
+              switchOutCurve: motion.leaving,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SizeTransition(
+                  axis: Axis.horizontal,
+                  alignment: AlignmentDirectional.centerEnd,
+                  sizeFactor: animation,
+                  child: child,
                 ),
               ),
+              child: label == null
+                  ? const SizedBox.shrink()
+                  : Tooltip(
+                      message: label,
+                      excludeFromSemantics: true,
+                      child: Semantics(
+                        label: label,
+                        child: Padding(
+                          // The top inset sets its ink 0.5pt lower, on the
+                          // reference's rows.
+                          padding: const EdgeInsetsDirectional.only(
+                            top: 1,
+                            end: 7.5,
+                          ),
+                          child: LosslessMark(
+                            key: const ValueKey('desktop-player-lossless'),
+                            size: 13,
+                            color: colorScheme.onSurface.withValues(
+                              alpha: 0.26,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
             );
           },
         ),
@@ -1490,8 +1604,10 @@ bool _canDismissDesktopPlayer(WidgetRef ref) =>
 
 /// Ends paused playback and hides the bar with its panels.
 Future<void> _dismissDesktopPlayer(WidgetRef ref) async {
-  await ref.read(musicPlayerControllerProvider).dismiss();
+  final controller = ref.read(musicPlayerControllerProvider);
+  // Set first: the bar leaves with its song, not after it.
   desktopPlayerDismissed.value = true;
+  await controller.dismiss();
   desktopInspectorPanel.value = null;
   closeDesktopNowPlaying();
 }
