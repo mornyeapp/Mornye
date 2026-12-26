@@ -4429,4 +4429,40 @@ void main() {
       semantics.dispose();
     });
   }
+
+  for (final (mornye, beside, over) in [
+    (false, 1240.0, 700.0),
+    (true, 1210.0, 1190.0),
+  ]) {
+    testWidgets('the inspector is never in two places as the window crosses '
+        'its limit (Mornye $mornye)', (tester) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: mornye, width: beside);
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      await tester.pumpAndSettle();
+      final inspector = find.byType(DesktopInspector);
+      final capsule = find.byType(DesktopPlayerBar);
+      for (final width in [over, beside]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pump();
+        final player = tester.getRect(capsule);
+        for (var frame = 0; frame < 30; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(tester.getRect(inspector).right, closeTo(width, 0.01));
+          expect(
+            tester.getRect(inspector).left,
+            closeTo(width - tester.getSize(inspector).width, 0.01),
+          );
+          if (mornye) expect(tester.getRect(capsule), player);
+        }
+      }
+      // Closing and opening it still moves it.
+      desktopInspectorPanel.value = null;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(inspector, findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(inspector, findsNothing);
+    });
+  }
 }

@@ -1077,7 +1077,6 @@ class _DesktopContentArea extends StatelessWidget {
     final navigationInset = _navigationInset(context);
     final mornye = context.isMornye;
     Widget buildContent(bool beside) {
-      final motion = desktopInspectorMotion(context);
       final inspectorRoom = mornye && beside && panel != null
           ? mornyeGlassInspectorWidth
           : 0.0;
@@ -1099,12 +1098,9 @@ class _DesktopContentArea extends StatelessWidget {
               bottom: navigation == null
                   ? DesktopPlayerBar.floatingMargin
                   : navigationInset + 8,
-              child: AnimatedPadding(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : motion.duration,
-                curve: motion.curve,
-                padding: EdgeInsetsDirectional.only(end: inspectorRoom),
+              child: _CapsuleRoom(
+                end: inspectorRoom,
+                floats: overlayInspector,
                 child: LayoutBuilder(
                   builder: (context, constraints) => Center(
                     child: SizedBox(
@@ -1153,6 +1149,7 @@ class _DesktopContentArea extends StatelessWidget {
             child: DesktopInspectorTransition(
               key: const ValueKey('desktop-inspector-overlay'),
               panel: overlayInspector ? panel : null,
+              elsewhere: overlayInspector ? null : panel,
               overlay: true,
               builder: (context, panel) =>
                   DesktopInspector(panel: panel, overlay: true),
@@ -1192,6 +1189,7 @@ class _DesktopContentArea extends StatelessWidget {
         DesktopInspectorTransition(
           key: const ValueKey('desktop-inspector-beside'),
           panel: overlayInspector ? null : panel,
+          elsewhere: overlayInspector ? panel : null,
           builder: (context, panel) => DesktopInspector(panel: panel),
         ),
       ],
@@ -1224,6 +1222,51 @@ class _DesktopContentArea extends StatelessWidget {
           child: const DesktopWindowDragArea(),
         ),
       ],
+    );
+  }
+}
+
+/// Keeps the Mornye capsule clear of the glass inspector over its pane. It
+/// eases aside as the inspector opens; one that only starts or stops
+/// floating leaves the capsule where it is.
+class _CapsuleRoom extends StatefulWidget {
+  const _CapsuleRoom({
+    required this.end,
+    required this.floats,
+    required this.child,
+  });
+
+  final double end;
+
+  /// Whether an inspector floats over the pane in this window.
+  final bool floats;
+  final Widget child;
+
+  @override
+  State<_CapsuleRoom> createState() => _CapsuleRoomState();
+}
+
+class _CapsuleRoomState extends State<_CapsuleRoom> {
+  bool _still = false;
+
+  @override
+  void didUpdateWidget(_CapsuleRoom oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.end != oldWidget.end) {
+      _still = widget.floats != oldWidget.floats;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = desktopInspectorMotion(context);
+    return AnimatedPadding(
+      duration: _still || MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : motion.duration,
+      curve: motion.curve,
+      padding: EdgeInsetsDirectional.only(end: widget.end),
+      child: widget.child,
     );
   }
 }

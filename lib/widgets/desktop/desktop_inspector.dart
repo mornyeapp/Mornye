@@ -455,11 +455,16 @@ class DesktopInspectorTransition extends StatefulWidget {
   const DesktopInspectorTransition({
     super.key,
     required this.panel,
+    this.elsewhere,
     required this.builder,
     this.overlay = false,
   });
 
   final DesktopInspectorPanel? panel;
+
+  /// The panel while its other place, beside or over the page, shows it. A
+  /// panel that only changes places is there at once, never in both.
+  final DesktopInspectorPanel? elsewhere;
 
   /// Called once per panel shown; it must depend on nothing but the panel.
   final Widget Function(BuildContext context, DesktopInspectorPanel panel)
@@ -501,7 +506,9 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
       if (panel != null) _shown = panel;
       return;
     }
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final moved =
+        (panel == null ? widget.elsewhere : oldWidget.elsewhere) != null;
+    final reduce = MediaQuery.disableAnimationsOf(context) || moved;
     // Mornye's pane takes its timed curve for the share of the way left.
     final mornye = desktopInspectorMotion(context);
     Duration mornyeTime(double distance) =>
@@ -671,8 +678,26 @@ class _InspectorLyrics extends ConsumerStatefulWidget {
   ConsumerState<_InspectorLyrics> createState() => _InspectorLyricsState();
 }
 
+/// The tags and lyrics the inspector's views share, so a view that takes
+/// over from another has them from its first frame.
+class _InspectorMetadata {
+  static PlayerMetadataController? _shared;
+  static int _views = 0;
+
+  static PlayerMetadataController hold() {
+    _views++;
+    return _shared ??= PlayerMetadataController();
+  }
+
+  static void release() {
+    if (--_views > 0) return;
+    _shared?.dispose();
+    _shared = null;
+  }
+}
+
 class _InspectorLyricsState extends ConsumerState<_InspectorLyrics> {
-  final _metadata = PlayerMetadataController();
+  final _metadata = _InspectorMetadata.hold();
   final _seekPreview = PlaybackSeekPreview();
   ProviderSubscription<AsyncValue<MediaItem?>>? _mediaItemSub;
   late final LyricsTranslationController _lyricsTranslation;
@@ -700,7 +725,7 @@ class _InspectorLyricsState extends ConsumerState<_InspectorLyrics> {
   void dispose() {
     _mediaItemSub?.close();
     _lyricsTranslation.cancel(owner: this);
-    _metadata.dispose();
+    _InspectorMetadata.release();
     _seekPreview.dispose();
     super.dispose();
   }
