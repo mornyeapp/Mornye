@@ -136,6 +136,7 @@ class MaterialPlayerBackdrop extends StatelessWidget {
               // On the route's own time, as the surface moves.
               curve: Curves.linear,
               transitionOnUserGestures: true,
+              placeholderBuilder: NowPlayingRoute.landingCover,
               // The flying cover must keep its fade in the route overlay.
               child: _FadedArtwork(
                 fadeStart: fadeStart,
@@ -207,9 +208,9 @@ class MaterialPlayerBackdrop extends StatelessWidget {
 }
 
 /// The cover whole down to [fadeStart] of its height, then fading out.
-LinearGradient _fade(double fadeStart) => mornyeEasedGradient(
+LinearGradient _fade(double fadeStart, double strength) => mornyeEasedGradient(
   Colors.white,
-  Colors.white.withValues(alpha: 0),
+  Colors.white.withValues(alpha: 1 - strength),
   start: fadeStart,
 );
 
@@ -309,26 +310,38 @@ class _FadeBand extends SingleChildRenderObjectWidget {
   final double fadeStart;
   final double devicePixelRatio;
 
+  /// The mini player's cover has no fade: it comes and goes on the way.
+  static double _strengthOf(BuildContext context) =>
+      (PlayerCoverFlight.toPlayerOf(context) ?? 1).clamp(0.0, 1.0);
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFadeBand(fadeStart, devicePixelRatio);
+      _RenderFadeBand(fadeStart, devicePixelRatio, _strengthOf(context));
 
   @override
   void updateRenderObject(BuildContext context, _RenderFadeBand renderObject) =>
       renderObject
         ..fadeStart = fadeStart
-        ..devicePixelRatio = devicePixelRatio;
+        ..devicePixelRatio = devicePixelRatio
+        ..strength = _strengthOf(context);
 }
 
 /// Paints its child from [_fadeTop] down, masked by [_fade] laid over the
 /// whole box, so the mask's offscreen layer spans only that band.
 class _RenderFadeBand extends RenderProxyBox {
-  _RenderFadeBand(this._fadeStart, this._devicePixelRatio);
+  _RenderFadeBand(this._fadeStart, this._devicePixelRatio, this._strength);
 
   double _fadeStart;
   set fadeStart(double value) {
     if (value == _fadeStart) return;
     _fadeStart = value;
+    markNeedsPaint();
+  }
+
+  double _strength;
+  set strength(double value) {
+    if (value == _strength) return;
+    _strength = value;
     markNeedsPaint();
   }
 
@@ -371,6 +384,7 @@ class _RenderFadeBand extends RenderProxyBox {
     layer = (layer ?? ShaderMaskLayer())
       ..shader = _fade(
         _fadeStart,
+        _strength,
       ).createShader(Rect.fromLTWH(0, -top, size.width, size.height))
       ..maskRect = mask.shift(offset)
       ..blendMode = BlendMode.dstIn;

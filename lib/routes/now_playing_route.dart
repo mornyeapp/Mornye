@@ -249,7 +249,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   ) {
     final push = direction == HeroFlightDirection.push;
     final player = push ? toHeroContext : fromHeroContext;
-    final cover = (player.widget as Hero).child;
+    final hero = player.widget as Hero;
+    final cover = hero.child;
     final card = player
         .getInheritedWidgetOfExactType<_NowPlayingRouteScope>()
         ?.route
@@ -258,13 +259,49 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     final playerSize = _sizeOf(player);
     final miniSize = _sizeOf(push ? fromHeroContext : toHeroContext);
     if (card == null || playerSize == null || miniSize == null) return cover;
-    return _CardCoverShuttle(
+    final shuttle = _CardCoverShuttle(
       playerSize: playerSize,
       miniSize: miniSize,
       radius: card.coverRadius,
       child: cover,
     );
+    final route = maybeOf(player);
+    if (!push || route == null || hero.placeholderBuilder != landingCover) {
+      return shuttle;
+    }
+    return FadeTransition(
+      opacity: animation.drive(_FlightEnd(route)),
+      child: shuttle,
+    );
   }
+
+  /// What a page shows in place of its cover while that flies. The flying
+  /// one lies over the page's bar, so it gives way to the page's own, under
+  /// the bar, as soon as it is as good as there.
+  static Widget landingCover(BuildContext context, Size size, Widget child) {
+    final route = routeOf(context);
+    final animation = route?.animation;
+    return SizedBox.fromSize(
+      size: size,
+      child: route is! NowPlayingRoute || animation == null
+          ? null
+          : AnimatedBuilder(
+              animation: animation,
+              child: TickerMode(enabled: false, child: child),
+              builder: (context, child) => route._landed(animation.value) > 0
+                  ? child!
+                  : const SizedBox.shrink(),
+            ),
+    );
+  }
+
+  /// How far the flying cover has given way at [value] of the opening.
+  double _landed(double value) =>
+      morph == null ||
+          _dismissTarget != null ||
+          controller?.status != AnimationStatus.forward
+      ? 0
+      : ((_openingGeometry(value) - 0.98) / 0.018).clamp(0.0, 1.0);
 
   /// Read as a flight starts, while both covers are still laid out.
   static Size? _sizeOf(BuildContext context) {
@@ -1769,6 +1806,15 @@ class _SurfaceSimulation extends Simulation {
 
   @override
   bool isDone(double time) => _spring.isDone(time);
+}
+
+class _FlightEnd extends Animatable<double> {
+  _FlightEnd(this.route);
+
+  final NowPlayingRoute route;
+
+  @override
+  double transform(double t) => 1 - route._landed(t);
 }
 
 class _HeldAfterPop extends Animatable<double> {

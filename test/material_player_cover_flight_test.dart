@@ -118,6 +118,12 @@ void main() {
   double? flyingFill(WidgetTester tester) {
     final flight = find.byKey(_flight);
     if (flight.evaluate().isEmpty) return null;
+    // Nothing is under a square cover: it flies whole to the end.
+    for (final fade in tester.widgetList<FadeTransition>(
+      find.ancestor(of: flight, matching: find.byType(FadeTransition)),
+    )) {
+      expect(fade.opacity.value, 1);
+    }
     final cover = find.descendant(
       of: flight,
       matching: find.byType(PlayerArtwork),
