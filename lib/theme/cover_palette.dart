@@ -123,6 +123,9 @@ class CoverPalette {
   /// page opened again on a cover seen this session has its colour at once.
   static const int _maxColours = 512;
 
+  /// The palette seed by versioned source, which brings a dropped scheme back.
+  static final Map<String, int> _seeds = {};
+
   /// [sourceColor] by versioned source, from either resolver. A null value
   /// marks a decoded cover without opaque pixels or a failed pixel readback.
   static final Map<String, Color?> _coverColors = {};
@@ -168,8 +171,22 @@ class CoverPalette {
     Brightness brightness, {
     bool neutralGrayscale = false,
   }) {
-    final scheme = _cache[_sourceKeys['${_source(source)}|${brightness.name}']];
+    final scheme = _kept(_source(source), brightness);
     return neutralGrayscale ? _neutralFor(scheme) : scheme;
+  }
+
+  /// The scheme of the last known version of [source], made again from its
+  /// seed when newer covers took its place.
+  static ColorScheme? _kept(String source, Brightness brightness) {
+    final key = _sourceKeys['$source|${brightness.name}'];
+    if (key == null) return null;
+    final version = key.substring(0, key.lastIndexOf('|'));
+    final seed = _seeds[version];
+    // A gray cover needs its colour as well for its neutral scheme.
+    return _cache[key] ??
+        (seed == null || !_coverColors.containsKey(version)
+            ? null
+            : _keepScheme(version, brightness, seed));
   }
 
   static ColorScheme? _neutralFor(ColorScheme? scheme) =>
@@ -211,15 +228,16 @@ class CoverPalette {
             final key = '$version|${brightness.name}';
             final previous = _sourceKeys.remove(sourceKey);
             final replaced = previous != null && previous != key;
-            if (!_cache.containsKey(key) || replaced) {
+            if (!_seeds.containsKey(version) || replaced) {
               await _evictSample(source, replaced: replaced);
             }
             _sourceKeys[sourceKey] = key;
-            while (_sourceKeys.length > _maxEntries) {
+            while (_sourceKeys.length > _maxColours) {
               _sourceKeys.remove(_sourceKeys.keys.first);
             }
             _trackVersion(source, version);
-            return _cache[key] ?? await _resolve(source, brightness, version);
+            return _kept(source, brightness) ??
+                await _resolve(source, brightness, version);
           })().whenComplete(() {
             _pending.remove(sourceKey);
           }),
@@ -333,35 +351,48 @@ class CoverPalette {
         colors == null ? premultiplied : null,
         straight,
       ));
-      final scheme = ColorScheme.fromSeed(
-        seedColor: Color(seed),
-        brightness: brightness,
-      );
-      final key = '$version|${brightness.name}';
       _storeSourceColor(version, sourceColor);
-      if (sourceColor != null) {
-        _sourceColors[key] = sourceColor;
-        if (isNearGrayscaleCover(sourceColor)) {
-          _neutralSchemes[scheme] = ColorScheme.fromSeed(
-            seedColor: sourceColor,
-            brightness: brightness,
-            dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
-          );
-        }
+      _seeds[version] = seed;
+      if (_seeds.length > _maxColours) {
+        _seeds.remove(_seeds.keys.first);
       }
-      _cache[key] = scheme;
-      _cacheOrder.add(key);
-      while (_cacheOrder.length > _maxEntries) {
-        final oldest = _cacheOrder.removeAt(0);
-        _cache.remove(oldest);
-        _sourceColors.remove(oldest);
-      }
-      return scheme;
+      return _keepScheme(version, brightness, seed);
     } catch (_) {
       // Unreachable URL, unsupported format, decode failure: callers fall back
       // to the app scheme.
       return null;
     }
+  }
+
+  static ColorScheme _keepScheme(
+    String version,
+    Brightness brightness,
+    int seed,
+  ) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: Color(seed),
+      brightness: brightness,
+    );
+    final key = '$version|${brightness.name}';
+    final sourceColor = _coverColors[version];
+    if (sourceColor != null) {
+      _sourceColors[key] = sourceColor;
+      if (isNearGrayscaleCover(sourceColor)) {
+        _neutralSchemes[scheme] = ColorScheme.fromSeed(
+          seedColor: sourceColor,
+          brightness: brightness,
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+        );
+      }
+    }
+    _cache[key] = scheme;
+    _cacheOrder.add(key);
+    while (_cacheOrder.length > _maxEntries) {
+      final oldest = _cacheOrder.removeAt(0);
+      _cache.remove(oldest);
+      _sourceColors.remove(oldest);
+    }
+    return scheme;
   }
 
   static const _sampleSide = 112;
