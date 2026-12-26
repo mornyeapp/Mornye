@@ -187,8 +187,11 @@ Future<void> _pass(WidgetTester tester, int milliseconds) async {
   }
 }
 
-/// The colour in the middle of what the app shows at [at].
-Future<Color> _colorAt(WidgetTester tester, Offset at) async {
+/// The colour of what the app shows at [at].
+Future<Color> _colorAt(WidgetTester tester, Offset at) async =>
+    (await _colorsAt(tester, [at])).single;
+
+Future<List<Color>> _colorsAt(WidgetTester tester, List<Offset> places) async {
   final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
   final data = await tester.runAsync(() async {
     final image = await layer.toImage(Offset.zero & _phone);
@@ -196,13 +199,17 @@ Future<Color> _colorAt(WidgetTester tester, Offset at) async {
     image.dispose();
     return bytes;
   });
-  final start = (at.dy.toInt() * _phone.width.toInt() + at.dx.toInt()) * 4;
-  return Color.fromARGB(
-    data!.getUint8(start + 3),
-    data.getUint8(start),
-    data.getUint8(start + 1),
-    data.getUint8(start + 2),
-  );
+  Color color(Offset at) {
+    final start = (at.dy.toInt() * _phone.width.toInt() + at.dx.toInt()) * 4;
+    return Color.fromARGB(
+      data!.getUint8(start + 3),
+      data.getUint8(start),
+      data.getUint8(start + 1),
+      data.getUint8(start + 2),
+    );
+  }
+
+  return [for (final at in places) color(at)];
 }
 
 void main() {
@@ -734,6 +741,40 @@ void main() {
       expect(find.byKey(_field), findsNothing);
       expect(pageWidth(tester), _phone.width);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a wide page fills the window it grows in', (tester) async {
+      await _open(tester, const _Home(hasMusic: false), mornye: true);
+      tester.view.physicalSize = const Size(800, 400);
+      await tester.pump();
+      final down = [for (var y = 200.0; y < 400; y += 4) Offset(390, y)];
+      for (var at = 0; at < 900; at += 96) {
+        await _pass(tester, 96);
+        expect(
+          await _colorsAt(tester, down),
+          everyElement(isA<Color>().having((c) => c.a, 'alpha', 1)),
+          reason: 'after ${at + 96} ms',
+        );
+      }
+    });
+
+    testWidgets('the icon stays when Home has no covers after all', (
+      tester,
+    ) async {
+      final image = await _picture(tester);
+      final keep = _Keep(List.filled(4, image));
+      await _open(tester, const _Home(), mornye: true, keep: keep);
+      await _pass(tester, 500);
+      // Under the mark, on the icon.
+      const tile = Offset(200, 464);
+      for (var at = 500; at < 1700; at += 32) {
+        expect(
+          await _colorAt(tester, tile),
+          isNot(AppIconVariant.brand.background),
+          reason: 'after $at ms',
+        );
+        await _pass(tester, 32);
+      }
     });
 
     testWidgets('a slower phone leaves the page in its place', (tester) async {

@@ -29,7 +29,7 @@ class _MornyeOpening extends _Opening {
 
   /// How far the icon is off the field, and how much of the page's size it
   /// has.
-  double get lifted => smooth(at / .22);
+  double get lifted => smooth(circled / .22);
   double get grown => settle(at - leaves, .56);
 
   /// How far a cover, [step] places from the icon, is on its way to the page.
@@ -60,12 +60,17 @@ class _MornyeOpening extends _Opening {
     );
   }
 
-  /// The page is as wide as the icon it grows out of, from its top down.
+  /// The page fills the icon it grows out of, from its top down.
   @override
   _PageMove move(Size size, double mark) {
     if (!_opens || !_bare) return _pageRests;
-    final window = this.window(size, mark);
-    final scale = window.width / size.width;
+    // A little over its edge, which would show as a dark line.
+    final over = math.min(1.0, (1 - grown) * 100);
+    final window = this.window(size, mark).inflate(over);
+    final scale = math.max(
+      window.width / size.width,
+      window.height / size.height,
+    );
     return (scale: scale, down: window.top - size.height / 2 * (1 - scale));
   }
 
