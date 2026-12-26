@@ -503,6 +503,8 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
   AppMotionSpec _grow = _still;
   AppMotionSpec _fade = _still;
   double _closedScale = 1;
+  double _closedOpacity = 1;
+  double _closedFrom = 1;
   bool _started = false;
 
   @override
@@ -531,7 +533,9 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
   }
 
   void _close() {
-    _closedScale = _scale(_controller.value);
+    _closedFrom = _controller.value;
+    _closedScale = _scale(_closedFrom);
+    _closedOpacity = _opacity(_closedFrom);
     _controller.reverse().then((_) {
       if (mounted) widget.onClosed();
     });
@@ -539,6 +543,16 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
 
   double _scale(double t) =>
       _startScale + (1 - _startScale) * _grow.curve.transform(t);
+
+  double _opacity(double t) {
+    final share = _grow.duration == Duration.zero
+        ? 1.0
+        : (_fade.duration.inMicroseconds / _grow.duration.inMicroseconds).clamp(
+            0.0,
+            1.0,
+          );
+    return share == 0 ? 1 : _fade.curve.transform((t / share).clamp(0.0, 1.0));
+  }
 
   @override
   void dispose() {
@@ -555,16 +569,16 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
       final double scale;
       if (widget.closing) {
         // Leaving is a fade alone, fastest at the end, from where it stood.
-        opacity = 1 - Easing.standardAccelerate.transform(1 - t);
+        opacity = _closedFrom <= 0
+            ? 0
+            : _closedOpacity *
+                  (1 -
+                      Easing.standardAccelerate.transform(
+                        (1 - t / _closedFrom).clamp(0.0, 1.0),
+                      ));
         scale = _closedScale;
       } else {
-        final share = _grow.duration == Duration.zero
-            ? 1.0
-            : (_fade.duration.inMicroseconds / _grow.duration.inMicroseconds)
-                  .clamp(0.0, 1.0);
-        opacity = share == 0
-            ? 1.0
-            : _fade.curve.transform((t / share).clamp(0.0, 1.0));
+        opacity = _opacity(t);
         scale = _scale(t);
       }
       return Opacity(
