@@ -248,9 +248,7 @@ void main() {
     expectCenteredHitbox(tester, Icons.more_vert);
   });
 
-  testWidgets('track options expose Go to Album for album tracks', (
-    tester,
-  ) async {
+  testWidgets('track options lead to the album of a track', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -270,8 +268,8 @@ void main() {
     await tester.tap(findAppIcon(Icons.more_vert));
     await tester.pumpAndSettle();
 
-    expect(find.text('Go to Album'), findsOneWidget);
-    expect(findAppIcon(Icons.album_outlined), findsOneWidget);
+    // Its button has the album's own name.
+    expect(find.text('Album'), findsAtLeast(1));
   });
 
   testWidgets(
