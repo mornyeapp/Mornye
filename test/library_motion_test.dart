@@ -375,6 +375,24 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('picking songs in Mornye slides the list, never jumps it', (
+    tester,
+  ) async {
+    await open(tester, section: 'all');
+    await live(tester, 60);
+    final list = find.text('Playlist');
+    final rest = tester.getTopLeft(list).dy;
+    await tester.longPress(find.text('Song 1'));
+    final tops = <double>{rest};
+    for (var i = 0; i < 60; i++) {
+      await live(tester);
+      tops.add(tester.getTopLeft(list).dy);
+    }
+    expect(tops.last, lessThan(rest - 40));
+    expect(tops.length, greaterThan(6));
+    await close(tester);
+  });
+
   testWidgets('artists fade in when their page is read', (tester) async {
     await open(tester, page: 'artists');
     final names = await strengths(tester, find.text('Artist 2'), frames: 90);

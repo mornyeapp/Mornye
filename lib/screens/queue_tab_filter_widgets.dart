@@ -79,6 +79,11 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               // computer keeps the room, so the rows stay under the pointer.
               child: toolsShown == null
                   ? tools
+                  : context.isMornye
+                  ? RoomSwitcher(
+                      fillsWidth: false,
+                      child: toolsShown ? tools : null,
+                    )
                   : FoldAway(
                       shown: toolsShown,
                       keepRoom: isDesktopPlatform,
@@ -663,8 +668,6 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           ),
         };
 
-    final shuffles =
-        totalTrackCount > 0 && showShuffle && context.isMornye && !songsTable;
     final counted =
         totalTrackCount > 0 && filterMode == 'all' && !songsTable && !covers;
     // The page's first read, or one in another order. Collections over the
@@ -723,14 +726,19 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         if (!covers)
           LoadedSliverFadeIn(
             key: const ValueKey('library-head'),
-            loading: !shuffles && !counted && !albumsCountRow,
+            loading: !counted && !albumsCountRow,
             sliver: SliverMainAxisGroup(
               slivers: [
-                if (shuffles)
+                // Closes its room while songs are picked, so they slide.
+                if (counted && context.isMornye)
                   SliverToBoxAdapter(
-                    child: _buildLibraryShuffleButton(
-                      context,
-                      onPressed: shuffleSongs,
+                    child: RoomSwitcher(
+                      child: showShuffle
+                          ? _buildLibraryShuffleButton(
+                              context,
+                              onPressed: shuffleSongs,
+                            )
+                          : null,
                     ),
                   ),
                 if (counted) trackCountHeader(),

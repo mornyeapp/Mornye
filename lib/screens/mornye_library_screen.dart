@@ -68,6 +68,7 @@ import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart'
     show enqueueLibraryItemsWithFeedback;
+import 'package:mornye/widgets/motion/room_switcher.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/mornye_library_sections.dart';
@@ -1305,7 +1306,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       ),
       child: _searchField(compact: false),
     );
-    final fieldMotion = AppMotion.surface(context);
     final scrollView = AppRefreshIndicator(
       onRefresh: () async {
         if (searchingLibrary) return;
@@ -1358,17 +1358,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             AppRefreshIndicator.sliver(enabled: !searchingLibrary && !_editing),
             SliverToBoxAdapter(
               // The field opens its room, so the page slides under it.
-              child: AnimatedSwitcher(
-                duration: fieldMotion.duration,
-                switchInCurve: fieldMotion.curve,
-                switchOutCurve: fieldMotion.curve.flipped,
-                transitionBuilder: (child, animation) => SizeTransition(
-                  sizeFactor: animation,
-                  alignment: Alignment.topCenter,
-                  child: FadeTransition(opacity: animation, child: child),
-                ),
+              child: RoomSwitcher(
                 child: !_showSearch
-                    ? const SizedBox(width: double.infinity)
+                    ? null
                     // Editing folds the field away and keeps what it holds.
                     : _phoneOverview
                     ? SizeTransition(
