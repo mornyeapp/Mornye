@@ -187,12 +187,13 @@ class AppearanceSettingsPage extends ConsumerWidget {
             AppSliverHeader.page(title: context.l10n.appearanceTitle),
 
             if (isDesktopPlatform)
-              const SliverToBoxAdapter(
+              SliverToBoxAdapter(
                 child: SettingsGroup(
                   children: [
-                    DesktopWindowModeSetting(),
-                    _BorderlessTitleBarSetting(),
-                    _DesktopCloseSetting(),
+                    const DesktopWindowModeSetting(),
+                    if (defaultTargetPlatform != TargetPlatform.macOS)
+                      const _BorderlessTitleBarSetting(),
+                    const _DesktopCloseSetting(),
                   ],
                 ),
               ),
@@ -678,7 +679,8 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
           children: [
             if (isDesktopPlatform) ...[
               const DesktopWindowModeSetting(),
-              const _BorderlessTitleBarSetting(),
+              if (defaultTargetPlatform != TargetPlatform.macOS)
+                const _BorderlessTitleBarSetting(),
               const _DesktopCloseSetting(),
             ],
             const _InterfaceSizeSlider(short: true),
