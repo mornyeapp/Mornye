@@ -219,7 +219,9 @@ class _Fill {
   bool _drains = false;
   List<ExtensionAbility> abilities = const [];
 
-  bool get finishes => !busy && value != (installed ? 1 : 0);
+  /// Where it comes to rest: one that is off sleeps.
+  double get end => installed && enabled ? 1 : 0;
+  bool get finishes => !busy && value != end;
 
   void take(ShelfItem item, {required bool first}) {
     if (item.busy && !busy) _drains = installed && !first;
@@ -227,7 +229,7 @@ class _Fill {
     enabled = item.enabled;
     busy = item.busy;
     abilities = item.abilities;
-    if (first) value = installed && !busy ? 1 : 0;
+    if (first) value = busy ? 0 : end;
   }
 
   void step(double seconds) {
@@ -241,7 +243,6 @@ class _Fill {
       return;
     }
     _drains = false;
-    final end = installed ? 1.0 : 0.0;
     value = value < end
         ? math.min(end, value + seconds * 2.6)
         : math.max(end, value - seconds * 3.4);
@@ -478,14 +479,11 @@ class ShelfPicture {
   }
 
   double _wake() {
-    if (_fills[_only] case final fill?) {
-      return fill.enabled || fill.busy ? fill.value : 0;
-    }
-    if (_only != null) return 0;
+    final only = _only;
+    if (only != null) return _fills[only]?.value ?? 0;
     var most = 0.0;
     for (final fill in _fills.values) {
       if (_ability != null && !fill.abilities.contains(_ability)) continue;
-      if (!fill.enabled && !fill.busy) continue;
       most = math.max(most, fill.value);
     }
     return most;
@@ -503,7 +501,7 @@ class ShelfPicture {
         slot.age = double.infinity;
       }
       for (final fill in _fills.values) {
-        fill.value = fill.installed ? 1 : 0;
+        fill.value = fill.end;
       }
       for (final spring in [..._focus.values, ..._awake.values]) {
         spring.step(double.infinity);

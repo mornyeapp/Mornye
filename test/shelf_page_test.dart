@@ -209,10 +209,13 @@ void main() {
     expect(find.text('Answers in 142 ms'), findsOneWidget);
     expect(find.text('May reach api.example.com'), findsOneWidget);
     expect(find.text('Prefer explicit versions'), findsOneWidget);
+    expect(_motion(tester).picture.fillOf('north-songs'), 1);
     await tester.tap(find.byType(AppSwitch).first);
     await tester.pumpAndSettle();
     expect(installed.switched, [('north-songs', false)]);
     expect(find.text('Switched off'), findsOneWidget);
+    // It sleeps in the picture like one that is not here.
+    expect(_motion(tester).picture.fillOf('north-songs'), 0);
 
     await tester.tap(find.byKey(const ValueKey('remove')));
     await tester.pumpAndSettle();
