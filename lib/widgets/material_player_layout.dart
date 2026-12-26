@@ -757,7 +757,11 @@ class MaterialPlayerLayout extends StatelessWidget {
                     ? const PlayerVolumeControl()
                     : null,
               ),
-            ),
+            )
+          else if (compact)
+            // A phone on its side: the wide transport ends right over the
+            // footer's buttons.
+            const SizedBox(height: 12),
         ].map(_band),
     ];
   }

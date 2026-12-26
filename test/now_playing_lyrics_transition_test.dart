@@ -959,6 +959,51 @@ void main() {
       });
     }
 
+    if (!mornye) {
+      for (final size in const [
+        Size(1280, 800),
+        Size(800, 1280),
+        Size(852, 393),
+        Size(640, 320),
+      ]) {
+        testWidgets('the transport ends under the times and the title '
+            '(${size.width.toInt()} wide)', (tester) async {
+          await pumpNowPlaying(tester, theme: theme, size: size);
+          mediaItems.add(item('first'));
+          await settlePlayer(tester);
+          final buttons = find.descendant(
+            of: find.byType(ExpressivePlaybackTransport),
+            matching: find.byType(IconButton),
+          );
+          expect(buttons, findsNWidgets(3));
+          final previous = tester.getRect(buttons.first);
+          final next = tester.getRect(buttons.last);
+          expect(
+            previous.left,
+            closeTo(tester.getRect(find.text('0:00')).left, 0.01),
+          );
+          expect(
+            previous.left,
+            closeTo(
+              tester.getRect(find.byType(PlayerMetadataTitle)).left,
+              0.01,
+            ),
+          );
+          expect(
+            next.right,
+            closeTo(tester.getRect(find.byType(PlayerLengthClock)).right, 0.01),
+          );
+          expect(previous.width, closeTo(next.width, 0.01));
+          // It keeps off the footer, also where the pane is scaled to fit.
+          expect(
+            tester.getRect(find.byType(AudioOutputButton)).top - next.bottom,
+            greaterThan(8),
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
     testWidgets('portrait stays put while a computer takes over '
         '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
       Future<({Rect title, Rect toolbar})> measure(

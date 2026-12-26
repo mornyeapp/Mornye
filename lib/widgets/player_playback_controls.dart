@@ -482,11 +482,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
             )
           else if (!mornye && materialExpressiveEnabled(context))
             Padding(
-              // A phone's group spans the column of the title, the times
-              // and the footer.
-              padding: EdgeInsets.symmetric(
-                horizontal: edgeAligned ? 0 : (phone ? 28 : 16),
-              ),
+              // The group spans the column of the title, the times and the
+              // volume, held either way.
+              padding: EdgeInsets.symmetric(horizontal: edgeAligned ? 0 : 28),
               child: ExpressivePlaybackTransport(
                 colorScheme: colorScheme,
                 playing: isPlaying,
@@ -494,10 +492,8 @@ class PlayerPlaybackControls extends ConsumerWidget {
                 compact: compact,
                 sideFill: controlFill,
                 // Shuffle and repeat line up with the timeline's ends. Without
-                // them, the full-size transport spans the timeline alone.
-                fill:
-                    edgeAligned ||
-                    ((!showPlaybackModes || !kind.isSong) && !compact),
+                // them, the transport spans the column alone.
+                fill: edgeAligned || !showModes,
                 playTooltip: isPlaying
                     ? context.l10n.actionPause
                     : context.l10n.tooltipPlay,
