@@ -345,6 +345,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     // The rows keep their places while the pointer is still over them.
     expect(tester.getTopLeft(find.text('Road trip')), rows);
+    // The list closes over the row, which does not leave a hole first.
+    var frames = 0;
+    while (tester.getTopLeft(find.text('Road trip')) == rows) {
+      expect(frames++, lessThan(80));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(start, findsOneWidget);
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(start, findsNothing);
     final sheet = tester.widget<PlaylistPocketSheet>(

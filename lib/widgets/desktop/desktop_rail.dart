@@ -1057,6 +1057,9 @@ class _RailNewPlaylist extends ConsumerStatefulWidget {
 class _RailNewPlaylistState extends ConsumerState<_RailNewPlaylist> {
   final _songs = SongDragSource.dragging;
   late bool _shown = _songs.value;
+
+  /// Whether the row is still there while the list closes over it.
+  late bool _present = _shown;
   Timer? _leave;
 
   @override
@@ -1075,7 +1078,7 @@ class _RailNewPlaylistState extends ConsumerState<_RailNewPlaylist> {
   void _follow() {
     _leave?.cancel();
     if (_songs.value) {
-      setState(() => _shown = true);
+      setState(() => _shown = _present = true);
       return;
     }
     // The rows stay under the pointer while a pocket takes the songs in.
@@ -1115,11 +1118,21 @@ class _RailNewPlaylistState extends ConsumerState<_RailNewPlaylist> {
         ),
       ),
     );
-    return AnimatedSize(
+    return TweenAnimationBuilder<double>(
       duration: motion.duration,
       curve: motion.curve,
-      alignment: Alignment.bottomCenter,
-      child: _shown ? row() : const SizedBox(width: double.infinity),
+      tween: Tween(end: _shown ? 1 : 0),
+      onEnd: () {
+        if (!_shown && _present) setState(() => _present = false);
+      },
+      builder: (context, open, child) => ClipRect(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: math.max(0, open),
+          child: child,
+        ),
+      ),
+      child: _present ? row() : const SizedBox(width: double.infinity),
     );
   }
 }
