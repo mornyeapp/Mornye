@@ -11087,6 +11087,8 @@
   "linkPhoneHostSection": "Partager ce téléphone",
   "linkPhoneHostTitle": "Partager avec d’autres téléphones",
   "linkPhoneHostSubtitle": "D’autres téléphones peuvent parcourir et lire vos titres tant que Mornye est ouvert ou en lecture",
+  "linkPhoneHostAndroidSubtitle": "Les téléphones associés peuvent parcourir et lire vos titres même lorsque cet écran est éteint",
+  "linkPhoneHostActive": "Partage avec d’autres téléphones en cours",
   "linkPhoneHostNameHint": "Les autres téléphones affichent ce nom lorsqu’ils détectent ce téléphone",
   "linkPhoneHostSecurityCodeHint": "L’autre téléphone affiche le même code pendant l’association",
   "linkPhoneHostPairSubtitle": "Afficher un code à saisir sur l’autre téléphone",

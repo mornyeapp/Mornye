@@ -11318,6 +11318,8 @@
   "linkPhoneHostSection": "Compartir este teléfono",
   "linkPhoneHostTitle": "Compartir con otros teléfonos",
   "linkPhoneHostSubtitle": "Otros teléfonos pueden explorar y reproducir tus canciones mientras Mornye está abierto o reproduciendo",
+  "linkPhoneHostAndroidSubtitle": "Los teléfonos vinculados pueden explorar y reproducir tus canciones incluso con esta pantalla apagada",
+  "linkPhoneHostActive": "Compartiendo con otros teléfonos",
   "linkPhoneHostNameHint": "Los demás teléfonos muestran este nombre cuando encuentran este teléfono",
   "linkPhoneHostSecurityCodeHint": "El otro teléfono muestra el mismo código al emparejarse",
   "linkPhoneHostPairSubtitle": "Mostrar un código para introducirlo en el otro teléfono",

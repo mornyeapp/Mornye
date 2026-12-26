@@ -10992,6 +10992,8 @@
   "linkPhoneHostSection": "Dieses Handy teilen",
   "linkPhoneHostTitle": "Mit anderen Handys teilen",
   "linkPhoneHostSubtitle": "Andere Handys können deine Titel durchstöbern und abspielen, solange Mornye geöffnet ist oder Musik spielt",
+  "linkPhoneHostAndroidSubtitle": "Gekoppelte Handys können deine Titel auch bei ausgeschaltetem Bildschirm durchsuchen und abspielen",
+  "linkPhoneHostActive": "Freigabe für andere Handys aktiv",
   "linkPhoneHostNameHint": "Andere Handys zeigen diesen Namen, wenn sie dieses Handy finden",
   "linkPhoneHostSecurityCodeHint": "Das andere Handy zeigt beim Koppeln denselben Code",
   "linkPhoneHostPairSubtitle": "Einen Code anzeigen, den du auf dem anderen Handy eingibst",

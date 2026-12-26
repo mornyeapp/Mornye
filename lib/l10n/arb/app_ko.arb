@@ -11070,6 +11070,8 @@
   "linkPhoneHostSection": "이 휴대폰 공유",
   "linkPhoneHostTitle": "다른 휴대폰과의 공유",
   "linkPhoneHostSubtitle": "Mornye가 열려 있거나 재생 중일 때 다른 휴대폰에서 내 노래를 탐색하고 재생할 수 있습니다",
+  "linkPhoneHostAndroidSubtitle": "이 휴대폰의 화면이 꺼져 있어도 페어링된 휴대폰에서 내 노래를 탐색하고 재생할 수 있습니다",
+  "linkPhoneHostActive": "다른 휴대폰과 공유 중",
   "linkPhoneHostNameHint": "다른 휴대폰에서 이 휴대폰을 찾으면 이 이름으로 표시됩니다",
   "linkPhoneHostSecurityCodeHint": "페어링할 때 다른 휴대폰에도 같은 코드가 표시됩니다",
   "linkPhoneHostPairSubtitle": "다른 휴대폰에 입력할 코드를 표시합니다",

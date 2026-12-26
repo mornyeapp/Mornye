@@ -11,7 +11,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 
 /**
- * Partial wake lock held by a dataSync foreground service while it works.
+ * Partial wake lock held by a foreground service while its work needs the CPU.
  *
  * The lock is not reference-counted and every acquire uses a 30-minute
  * timeout, so a lock that is never released expires on its own. Callers keep

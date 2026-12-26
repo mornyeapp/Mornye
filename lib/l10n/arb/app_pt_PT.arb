@@ -11013,6 +11013,8 @@
   "linkPhoneHostSection": "Compartilhar este celular",
   "linkPhoneHostTitle": "Compartilhar com outros celulares",
   "linkPhoneHostSubtitle": "Outros celulares podem explorar e tocar suas músicas enquanto o Mornye está aberto ou tocando",
+  "linkPhoneHostAndroidSubtitle": "Os celulares emparelhados podem explorar e tocar suas músicas mesmo com esta tela apagada",
+  "linkPhoneHostActive": "Compartilhando com outros celulares",
   "linkPhoneHostNameHint": "Outros celulares mostram este nome quando encontram este celular",
   "linkPhoneHostSecurityCodeHint": "O outro celular mostra o mesmo código ao parear",
   "linkPhoneHostPairSubtitle": "Mostrar um código para digitar no outro celular",

@@ -16440,6 +16440,8 @@
     "description": "Switch that lets other phones running Mornye pair with this phone and play its songs"
   },
   "linkPhoneHostSubtitle": "当 Mornye 处于打开状态或正在播放时，其他手机可以浏览并播放你的歌曲",
+  "linkPhoneHostAndroidSubtitle": "即使本机屏幕关闭，已配对的手机也能浏览和播放你的歌曲",
+  "linkPhoneHostActive": "正在与其他手机共享",
   "@linkPhoneHostSubtitle": {
     "description": "Subtitle of the Share with other phones switch while it is off"
   },

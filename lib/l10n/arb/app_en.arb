@@ -17538,6 +17538,14 @@
   "@linkPhoneHostSubtitle": {
     "description": "Subtitle of the Share with other phones switch while it is off"
   },
+  "linkPhoneHostAndroidSubtitle": "Paired phones can browse and play your songs even when this screen is off",
+  "@linkPhoneHostAndroidSubtitle": {
+    "description": "Android description of Share with other phones, which can run in the background"
+  },
+  "linkPhoneHostActive": "Sharing with other phones",
+  "@linkPhoneHostActive": {
+    "description": "Android foreground service notification while this phone shares its library"
+  },
   "linkPhoneHostNameHint": "Other phones show this name when they find this phone",
   "@linkPhoneHostNameHint": {
     "description": "Hint in the rename dialog of a phone shared with other phones"

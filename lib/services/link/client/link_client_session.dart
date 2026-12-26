@@ -652,11 +652,16 @@ class LinkClientSession
   }
 
   Future<void> _discardSocket() async {
-    await _subscription?.cancel();
+    // A new network can install another socket while cancellation is pending.
+    final subscription = _subscription;
     _subscription = null;
     final socket = _socket;
     _socket = null;
-    if (socket != null) await socket.close(1001).catchError((Object _) {});
+    try {
+      await subscription?.cancel();
+    } finally {
+      if (socket != null) await socket.close(1001).catchError((Object _) {});
+    }
   }
 
   /// Checks that [origin] answers as the paired host before any key is sent
@@ -863,8 +868,8 @@ class LinkClientSession
           _log.i('The LAN address did not answer, trying public: $error');
           lanError = error;
           await _discardSocket();
-          _activeOrigin = null;
           if (attempt != _attempt) return;
+          _activeOrigin = null;
         }
       }
       if (reply == null) {
@@ -934,10 +939,9 @@ class LinkClientSession
       _setState(LinkConnectionState.connected);
       _scheduleLanRecheck();
     } catch (error) {
-      if (attempt != _attempt || _disposed) {
-        await _discardSocket();
-        return;
-      }
+      // _dropSocket detached this attempt. A late open closes its own
+      // socket in openSocketAt, and the session may already have a new one.
+      if (attempt != _attempt || _disposed) return;
       _issue = _issueFor(error);
       // The route that worked here failed: try the LAN first again.
       _preferPublic = false;

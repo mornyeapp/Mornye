@@ -534,6 +534,110 @@ void main() {
       },
     );
 
+    for (final outcome in ['opens', 'fails']) {
+      test(
+        'the replacement socket survives when the old attempt $outcome',
+        () async {
+          final timers = _Timers();
+          final opening = Completer<LinkSocket>();
+          final replacement = _FakeSocket();
+          var attempts = 0;
+          final session = LinkClientSession(
+            server: _record('https://10.0.0.2:47710'),
+            apiKey: 'key-1',
+            device: _device,
+            ensureAccess: (_) async {},
+            timer: timers.call,
+            connectSocket: (_, _, _) =>
+                attempts++ == 0 ? opening.future : Future.value(replacement),
+          );
+          addTearDown(session.dispose);
+          session.start();
+          await pumpEventQueue();
+          expect(attempts, 1);
+          session.networkChanged(localNetwork: true);
+          await pumpEventQueue();
+          expect(session.connectionState, LinkConnectionState.connected);
+
+          if (outcome == 'opens') {
+            final old = _FakeSocket();
+            opening.complete(old);
+            await pumpEventQueue();
+            expect(old.closed, isTrue);
+            expect(old.sent, isEmpty);
+          } else {
+            opening.completeError(const SocketException('network changed'));
+            await pumpEventQueue();
+          }
+          expect(replacement.closed, isFalse);
+          expect(replacement.incoming.hasListener, isTrue);
+          expect(session.connectionState, LinkConnectionState.connected);
+          expect(timers.delays, isEmpty);
+          expect(attempts, 2);
+          session.send({'type': 'player.state'});
+          expect(replacement.sent.last['type'], 'player.state');
+          final received = session.messages.first;
+          replacement.push({'type': 'catalog.changed'});
+          expect((await received)['type'], 'catalog.changed');
+
+          replacement.serverClose();
+          await pumpEventQueue();
+          expect(timers.delays, [LinkClientSession.minBackoff]);
+        },
+      );
+    }
+
+    test(
+      'the replacement socket survives slow cancellation of a LAN listener',
+      () async {
+        final server = _record(
+          'https://10.0.0.2:47710',
+        ).copyWith(publicAddress: 'https://link.example.org');
+        final cancelled = Completer<void>();
+        final old = _FakeSocket(welcome: const {'type': 'unexpected'});
+        old.incoming.onCancel = () => cancelled.future;
+        final replacement = _FakeSocket();
+        final session = LinkClientSession(
+          server: server,
+          apiKey: 'key-1',
+          device: _device,
+          checkAccess: (_) async => true,
+          timer: _Timers().call,
+          publicHttpClient: (_) => HttpClient(),
+          probeInfo: (_, _, _) async => LinkProbedInfo(
+            LinkServerInfo(
+              serverId: server.serverId,
+              name: server.name,
+              protocol: linkProtocolVersion,
+              appVersion: _device.appVersion,
+              fingerprint: server.fingerprint,
+              pairing: false,
+            ),
+          ),
+          connectSocket: (uri, _, _) async =>
+              uri.host == 'link.example.org' ? replacement : old,
+        );
+        addTearDown(session.dispose);
+        session.start();
+        await pumpEventQueue();
+        expect(old.sent.single['type'], 'hello');
+        expect(old.incoming.hasListener, isFalse);
+        expect(session.connectionState, LinkConnectionState.connecting);
+
+        session.networkChanged(localNetwork: false);
+        await pumpEventQueue();
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin.host, 'link.example.org');
+        cancelled.complete();
+        await pumpEventQueue();
+        expect(old.closed, isTrue);
+        expect(replacement.closed, isFalse);
+        expect(replacement.incoming.hasListener, isTrue);
+        expect(session.activeOrigin.host, 'link.example.org');
+        expect(session.connectionState, LinkConnectionState.connected);
+      },
+    );
+
     test('pause closes the link and resume reconnects at once', () async {
       final timers = _Timers();
       final sockets = <_FakeSocket>[];

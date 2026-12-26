@@ -11236,6 +11236,8 @@
   "linkPhoneHostSection": "分享這支手機",
   "linkPhoneHostTitle": "與其他手機分享",
   "linkPhoneHostSubtitle": "Mornye 開啟或播放時，其他手機可以瀏覽及播放你的歌曲",
+  "linkPhoneHostAndroidSubtitle": "即使這支手機的螢幕關閉，已配對的手機也能瀏覽及播放你的歌曲",
+  "linkPhoneHostActive": "正在與其他手機分享",
   "linkPhoneHostNameHint": "其他手機找到這支手機時會顯示此名稱",
   "linkPhoneHostSecurityCodeHint": "另一支手機配對時會顯示相同的安全碼",
   "linkPhoneHostPairSubtitle": "顯示可在另一支手機上輸入的配對碼",

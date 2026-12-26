@@ -12515,6 +12515,8 @@
   "linkPhoneHostSection": "Bagikan ponsel ini",
   "linkPhoneHostTitle": "Bagikan ke ponsel lain",
   "linkPhoneHostSubtitle": "Ponsel lain dapat menjelajah dan memutar lagu Anda selama Mornye terbuka atau memutar musik",
+  "linkPhoneHostAndroidSubtitle": "Ponsel yang dipasangkan dapat menelusuri dan memutar lagu Anda meski layar ponsel ini mati",
+  "linkPhoneHostActive": "Berbagi dengan ponsel lain",
   "linkPhoneHostNameHint": "Ponsel lain menampilkan nama ini saat menemukan ponsel ini",
   "linkPhoneHostSecurityCodeHint": "Ponsel lain menampilkan kode yang sama saat dipasangkan",
   "linkPhoneHostPairSubtitle": "Tampilkan kode untuk dimasukkan di ponsel lain",

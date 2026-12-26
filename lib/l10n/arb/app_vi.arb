@@ -11257,6 +11257,8 @@
   "linkPhoneHostSection": "Chia sẻ điện thoại này",
   "linkPhoneHostTitle": "Chia sẻ với điện thoại khác",
   "linkPhoneHostSubtitle": "Các điện thoại khác có thể duyệt và phát bài hát của bạn khi Mornye đang mở hoặc đang phát",
+  "linkPhoneHostAndroidSubtitle": "Điện thoại đã ghép nối có thể duyệt và phát bài hát của bạn ngay cả khi màn hình này tắt",
+  "linkPhoneHostActive": "Đang chia sẻ với các điện thoại khác",
   "linkPhoneHostNameHint": "Các điện thoại khác sẽ thấy tên này khi tìm thấy điện thoại này",
   "linkPhoneHostSecurityCodeHint": "Điện thoại kia hiện cùng một mã khi ghép nối",
   "linkPhoneHostPairSubtitle": "Hiện mã để nhập trên điện thoại kia",

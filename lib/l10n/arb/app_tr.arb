@@ -11252,6 +11252,8 @@
   "linkPhoneHostSection": "Bu telefonu paylaş",
   "linkPhoneHostTitle": "Diğer telefonlarla paylaş",
   "linkPhoneHostSubtitle": "Mornye açıkken veya müzik çalarken diğer telefonlar şarkılarınıza göz atabilir ve onları çalabilir",
+  "linkPhoneHostAndroidSubtitle": "Bu telefonun ekranı kapalıyken bile eşleştirilmiş telefonlar şarkılarınıza göz atabilir ve onları çalabilir",
+  "linkPhoneHostActive": "Diğer telefonlarla paylaşılıyor",
   "linkPhoneHostNameHint": "Diğer telefonlar bu telefonu bulduklarında bu adı gösterir",
   "linkPhoneHostSecurityCodeHint": "Eşleştirirken diğer telefon aynı kodu gösterir",
   "linkPhoneHostPairSubtitle": "Diğer telefonda gireceğiniz bir kod gösterin",

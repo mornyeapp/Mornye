@@ -10946,6 +10946,8 @@
   "linkPhoneHostSection": "このスマートフォンを共有",
   "linkPhoneHostTitle": "他のスマートフォンとの共有",
   "linkPhoneHostSubtitle": "Mornyeを開いている間や再生中に、他のスマートフォンから曲を閲覧、再生できます",
+  "linkPhoneHostAndroidSubtitle": "この端末の画面がオフでも、ペア設定済みのスマートフォンから曲を閲覧、再生できます",
+  "linkPhoneHostActive": "他のスマートフォンと共有中",
   "linkPhoneHostNameHint": "他のスマートフォンでこのスマートフォンを探すと、この名前で表示されます",
   "linkPhoneHostSecurityCodeHint": "ペアリングのとき、もう1台のスマートフォンにも同じコードが表示されます",
   "linkPhoneHostPairSubtitle": "もう1台のスマートフォンに入力するコードを表示します",

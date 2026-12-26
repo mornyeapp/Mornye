@@ -155,7 +155,9 @@ internal fun MainActivity.repairAppIcon() {
 
 /** On stop: switches the icon once the person has left for the home screen or another app. */
 internal fun MainActivity.applyAppIconAfterLeaving() {
-    if (isChangingConfigurations) return
+    // Disabling the current alias removes the task, including the Link service
+    // that stops with it. Leave the icon pending until Link is no longer in use.
+    if (isChangingConfigurations || LinkConnectionService.requested) return
     try {
         val switcher = AppIconSwitcher(applicationContext)
         if (!switcher.pending() || !leftTheApp()) return

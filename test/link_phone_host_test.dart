@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,26 @@ class _Playing extends Notifier<bool> {
 }
 
 final _playingProvider = NotifierProvider<_Playing, bool>(_Playing.new);
+
+class _Service extends AndroidLinkHostService {
+  _Service() : super('Sharing');
+
+  final runs = <StreamController<bool>>[];
+  final awake = <bool>[];
+  bool promote = true;
+  int stopped = 0;
+
+  @override
+  Stream<bool> start() {
+    final stream = StreamController<bool>(onCancel: () => stopped++);
+    runs.add(stream);
+    if (promote) stream.add(true);
+    return stream.stream;
+  }
+
+  @override
+  Future<void> keepAwake(bool value) async => awake.add(value);
+}
 
 void main() {
   group('LinkPhoneHostLifetime', () {
@@ -99,6 +121,13 @@ void main() {
   });
 
   group('phone host', () {
+    const peer = LinkClientInfo(
+      deviceId: 'peer',
+      name: 'A phone',
+      platform: 'android',
+      connectedMs: 42,
+    );
+    late _Service service;
     late FakeLinkBackend backend;
     late ProviderContainer container;
     late List<String> lent;
@@ -106,6 +135,7 @@ void main() {
 
     setUp(() {
       debugDesktopPlatformOverride = false;
+      service = _Service();
       backend = FakeLinkBackend()..catalogSongs = 1;
       lent = [];
       returned = [];
@@ -142,6 +172,7 @@ void main() {
             exporter: FakeLinkCatalogExporter(songs: [catalogSong('l:a')]),
           ),
           linkClientSupportedProvider.overrideWithValue(true),
+          linkPhoneHostServiceProvider.overrideWithValue(service),
           linkPhoneHostIdentityProvider.overrideWithValue((
             name: () async => 'Test phone',
             platform: platform,
@@ -196,6 +227,7 @@ void main() {
       expect(hostState().enabled, isFalse);
       expect(hostState().name, 'Test phone');
       expect(backend.calls, isEmpty);
+      expect(service.runs, isEmpty);
       await shutdown(tester);
     });
 
@@ -259,38 +291,149 @@ void main() {
       expect(backend.calls, contains('stop'));
       expect(prefs.getBool(linkPhoneHostEnabledKey), isFalse);
       expect(returned, ['token-1'], reason: 'its server is gone');
+      expect(service.stopped, 1);
       await shutdown(tester);
     });
 
-    testWidgets(
-      'stops in the background with nothing playing, back on return',
-      (tester) async {
-        await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
-        expect(hostState().running, isTrue);
-        backend.calls.clear();
+    testWidgets('a silent background launch waits for a visible activity', (
+      tester,
+    ) async {
+      toBackground(tester);
+      await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      expect(hostState().enabled, isTrue);
+      expect(hostState().running, isFalse);
+      expect(service.runs, isEmpty);
+      toForeground(tester);
+      await flush(tester);
+      expect(hostState().running, isTrue);
+      expect(service.runs, hasLength(1));
+      expect(service.awake, isEmpty);
+      await shutdown(tester);
+    });
 
-        toBackground(tester);
-        await tester.pump(const Duration(seconds: 5));
-        await flush(tester);
-        expect(hostState().running, isTrue);
-        await tester.pump(const Duration(seconds: 6));
-        await flush(tester);
-        expect(hostState().phase, LinkHostPhase.stopped);
-        expect(hostState().enabled, isTrue);
-        expect(backend.calls, ['stop', 'devices']);
+    testWidgets('a late promotion supersedes a stop queued behind startup', (
+      tester,
+    ) async {
+      service.promote = false;
+      final gate = backend.startGate = Completer<void>();
+      await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      expect(hostState().phase, LinkHostPhase.starting);
+      toBackground(tester);
+      await tester.pump(const Duration(seconds: 11));
+      service.runs.single.add(true);
+      await flush(tester);
+      gate.complete();
+      await flush(tester);
+      expect(hostState().running, isTrue);
+      expect(backend.calls, isNot(contains('stop')));
+      expect(backend.calls.where((c) => c.startsWith('start:')), hasLength(1));
+      expect(service.runs, hasLength(1));
+      await shutdown(tester);
+    });
 
-        toForeground(tester);
-        await flush(tester);
-        expect(hostState().running, isTrue);
-        expect(backend.calls, contains('start:Test phone'));
-        await shutdown(tester);
-      },
-    );
-
-    testWidgets('keeps running in the background while playing', (
+    testWidgets('a silent Android host keeps the original socket on lock', (
       tester,
     ) async {
       await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      backend.connect([peer]);
+      await flush(tester);
+      final original = hostState().server;
+      expect(service.awake, isEmpty);
+      toBackground(tester);
+      await tester.pump(const Duration(minutes: 2));
+      expect(service.awake, [true]);
+      expect(hostState().server, same(original));
+      expect(hostState().clients, [peer]);
+      expect(backend.calls, isNot(contains('stop')));
+
+      toForeground(tester);
+      await flush(tester);
+      expect(service.awake, [true, false]);
+      expect(hostState().server, same(original));
+      expect(hostState().clients, [peer]);
+      expect(service.runs, hasLength(1));
+      expect(backend.calls.where((c) => c.startsWith('start:')), hasLength(1));
+      await shutdown(tester);
+      expect(service.stopped, 1);
+    });
+
+    testWidgets('only connected peers need the background CPU lock', (
+      tester,
+    ) async {
+      await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      toBackground(tester);
+      await tester.pump(const Duration(seconds: 11));
+      expect(hostState().running, isTrue);
+      expect(service.awake, isEmpty);
+      backend.connect([peer]);
+      backend.connect([peer]);
+      await flush(tester);
+      expect(service.awake, [true]);
+      backend.connect([]);
+      await flush(tester);
+      expect(service.awake, [true, false]);
+      expect(hostState().running, isTrue);
+      await host().setEnabled(false);
+      toForeground(tester);
+      await flush(tester);
+      expect(hostState().running, isFalse);
+      expect(service.stopped, 1);
+      await shutdown(tester);
+    });
+
+    testWidgets('a delayed promotion cancels the pending stop', (tester) async {
+      service.promote = false;
+      await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      backend.connect([peer]);
+      toBackground(tester);
+      await tester.pump(const Duration(seconds: 5));
+      expect(service.awake, isEmpty);
+      service.runs.single.add(true);
+      await flush(tester);
+      await tester.pump(const Duration(seconds: 20));
+      expect(service.awake, [true]);
+      expect(hostState().clients, [peer]);
+      expect(backend.calls, isNot(contains('stop')));
+      await shutdown(tester);
+    });
+
+    testWidgets('a denied service falls back to grace and retries on return', (
+      tester,
+    ) async {
+      service.promote = false;
+      await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      await service.runs.single.close();
+      expect(hostState().running, isTrue);
+      backend.calls.clear();
+
+      toBackground(tester);
+      await tester.pump(const Duration(seconds: 5));
+      await flush(tester);
+      expect(hostState().running, isTrue);
+      await tester.pump(const Duration(seconds: 6));
+      await flush(tester);
+      expect(hostState().phase, LinkHostPhase.stopped);
+      expect(hostState().enabled, isTrue);
+      expect(backend.calls, ['stop', 'devices']);
+
+      service.promote = true;
+      toForeground(tester);
+      await flush(tester);
+      expect(hostState().running, isTrue);
+      expect(backend.calls, contains('start:Test phone'));
+      expect(service.runs, hasLength(2));
+      toBackground(tester);
+      await tester.pump(const Duration(seconds: 11));
+      expect(hostState().running, isTrue);
+      await shutdown(tester);
+    });
+
+    testWidgets('without service, local playback still keeps sharing alive', (
+      tester,
+    ) async {
+      service.promote = false;
+      await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      await service.runs.single.close();
       container.read(_playingProvider.notifier).set(true);
       toBackground(tester);
       await tester.pump(const Duration(minutes: 1));
@@ -312,6 +455,59 @@ void main() {
       await shutdown(tester);
     });
 
+    testWidgets('pausing local playback does not stop remote playback', (
+      tester,
+    ) async {
+      await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      backend.connect([peer]);
+      container.read(_playingProvider.notifier).set(true);
+      toBackground(tester);
+      await flush(tester);
+      container.read(_playingProvider.notifier).set(false);
+      await tester.pump(const Duration(seconds: 11));
+      expect(hostState().clients, [peer]);
+      expect(hostState().running, isTrue);
+      // Unexpected service loss restores the ordinary lifecycle policy.
+      await service.runs.single.close();
+      await tester.pump(const Duration(seconds: 11));
+      expect(hostState().running, isFalse);
+      expect(service.runs, hasLength(1));
+      toForeground(tester);
+      await flush(tester);
+      expect(hostState().running, isTrue);
+      expect(service.runs, hasLength(2));
+      await shutdown(tester);
+    });
+
+    testWidgets('service ends on startup failure and is reacquired on retry', (
+      tester,
+    ) async {
+      backend.startError = StateError('unavailable');
+      await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      expect(hostState().phase, LinkHostPhase.failed);
+      expect(service.stopped, 1);
+      backend.startError = null;
+      await host().retry();
+      expect(hostState().running, isTrue);
+      expect(service.runs, hasLength(2));
+      await shutdown(tester);
+      expect(service.stopped, 2);
+    });
+
+    testWidgets('disposal during startup also stops the late server', (
+      tester,
+    ) async {
+      final gate = backend.startGate = Completer<void>();
+      await boot(tester, prefs: {linkPhoneHostEnabledKey: true});
+      expect(hostState().phase, LinkHostPhase.starting);
+      await shutdown(tester);
+      expect(service.stopped, 1);
+      gate.complete();
+      await flush(tester);
+      expect(backend.running, isFalse);
+      expect(backend.calls.where((call) => call == 'stop'), hasLength(1));
+    });
+
     testWidgets('an iPhone stops as soon as it goes silent in the background', (
       tester,
     ) async {
@@ -322,6 +518,7 @@ void main() {
       );
       expect(hostState().running, isTrue);
       expect(backend.startPlatform, 'ios');
+      expect(service.runs, isEmpty);
       toBackground(tester);
       // Well inside the grace an Android phone would get.
       await tester.pump(const Duration(seconds: 1));

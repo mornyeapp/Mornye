@@ -958,7 +958,7 @@ void main() {
           final toggle = find.byKey(LinkPhoneHostSection.switchKey);
           await tester.scrollUntilVisible(toggle, 300);
           expect(find.text(_l10n.linkPhoneHostTitle), findsOneWidget);
-          expect(find.text(_l10n.linkPhoneHostSubtitle), findsOneWidget);
+          expect(find.text(_l10n.linkPhoneHostAndroidSubtitle), findsOneWidget);
           expect(find.byKey(LinkPhoneHostSection.contentKey), findsNothing);
           expect(backend.calls, isEmpty);
 
