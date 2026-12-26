@@ -12,9 +12,9 @@ import 'package:mornye/widgets/home_feed/feed_shelves.dart';
 import 'package:mornye/widgets/home_feed/feed_songs.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
-/// Every entry of a section: songs as rows, a chart under its first three,
-/// playlists that say something of themselves as posters, and everything else
-/// as a mosaic.
+/// Every entry of a section: songs as rows, a chart and what was chosen for
+/// someone under their first three, playlists that say something of themselves
+/// as posters, and everything else as a mosaic.
 class FeedWhole extends StatelessWidget {
   const FeedWhole({
     super.key,
@@ -51,7 +51,7 @@ class FeedWhole extends StatelessWidget {
       return SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: edge),
         sliver: switch (block.form) {
-          FeedForm.songs => _songs(context, width),
+          FeedForm.songs || FeedForm.picks => _songs(context, width),
           FeedForm.lists when _speak => _posters(context, width),
           _ => FeedMosaic(
             items: block.items,
@@ -103,7 +103,9 @@ class FeedWhole extends StatelessWidget {
 
   Widget _songs(BuildContext context, double width) {
     final songs = block.items;
-    final leads = ranked && songs.length > FeedPodium.places;
+    final leads =
+        (ranked || block.form == FeedForm.picks) &&
+        songs.length > FeedPodium.places;
     final from = leads ? FeedPodium.places : 0;
     final columns = width >= 1240
         ? 3
@@ -121,6 +123,7 @@ class FeedWhole extends StatelessWidget {
                 section: tags,
                 songs: songs,
                 width: width,
+                ranked: ranked,
               ),
             ),
           ),

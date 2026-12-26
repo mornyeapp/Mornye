@@ -34,6 +34,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/home_feed/feed_preview.dart';
 import 'package:mornye/widgets/preview_button.dart';
 
 import 'support/fixed_settings.dart';
@@ -285,14 +286,18 @@ void main() {
       expect(find.text('Example song'), findsOneWidget);
       expect(find.text('Example artist'), findsOneWidget);
       // Only a song with a preview offers one.
-      expect(find.byType(PreviewButton), findsNWidgets(2));
-      expect(
-        find.descendant(
-          of: find.byType(PreviewButton),
-          matching: find.byType(AppIconButton),
-        ),
-        findsOneWidget,
-      );
+      if (mornye) {
+        expect(find.byType(PreviewButton), findsNWidgets(2));
+        expect(
+          find.descendant(
+            of: find.byType(PreviewButton),
+            matching: find.byType(AppIconButton),
+          ),
+          findsOneWidget,
+        );
+      } else {
+        expect(find.byType(FeedPreviewMark), findsOneWidget);
+      }
     });
   }
 

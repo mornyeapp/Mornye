@@ -169,14 +169,26 @@ class FeedWall extends StatelessWidget {
         : const [(46.0, 1), (41.0, 1), (36.0, 1), (36.0, 2), (30.0, 2)];
     late TextStyle style;
     var lines = 2;
-    for (final (size, most) in steps) {
+    void measure(double size, int most) {
       style = base.copyWith(fontSize: size, letterSpacing: size * -0.025);
       painter
         ..maxLines = most
         ..text = TextSpan(text: title, style: style)
         ..layout(maxWidth: math.max(0, width));
       lines = painter.computeLineMetrics().length;
-      if (!painter.didExceedMaxLines) break;
+    }
+
+    for (final (size, most) in steps) {
+      measure(size, most);
+      // No word is cut in two either.
+      if (!painter.didExceedMaxLines && painter.minIntrinsicWidth <= width) {
+        break;
+      }
+    }
+    final longest = painter.minIntrinsicWidth;
+    if (longest > width && width > 0) {
+      final (size, most) = steps.last;
+      measure(math.max(16, size * width / longest - 0.5), most);
     }
     final height = painter.height;
     painter.dispose();
@@ -563,11 +575,10 @@ class _WallState extends State<_Wall> {
           bottom: 14,
           child: Opacity(
             opacity: 1 - smooth(along / 0.5),
-            child: Text(
-              meta,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: head.metaStyle,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.bottomStart,
+              child: Text(meta, maxLines: 1, style: head.metaStyle),
             ),
           ),
         ),

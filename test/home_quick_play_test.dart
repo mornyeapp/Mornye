@@ -405,6 +405,8 @@ void main() {
         );
         final tile = tester.element(find.text(action));
         await tester.tap(find.text(action));
+        // The ripple keeps its row until it has gone.
+        await _settle(tester);
         await _scrollToEnd(tester, tile);
         expect(tile.mounted, isFalse);
         if (shuffle) {

@@ -33,6 +33,9 @@ class FeedPage extends ConsumerStatefulWidget {
     this.section,
     this.page,
     this.mood,
+    this.form,
+    this.note,
+    this.below = const [],
   }) : assert(section != null || page != null);
 
   final String title;
@@ -46,6 +49,15 @@ class FeedPage extends ConsumerStatefulWidget {
 
   /// The colour of the mood whose page this is.
   final Color? mood;
+
+  /// The form of [section], in place of the one its entries suggest.
+  final FeedForm? form;
+
+  /// Said after the count under the title.
+  final String? note;
+
+  /// Slivers that go on under the whole of [section].
+  final List<Widget> below;
 
   @override
   ConsumerState<FeedPage> createState() => _FeedPageState();
@@ -78,7 +90,7 @@ class _FeedPageState extends ConsumerState<FeedPage> {
     _chosen = null;
     final all = read == null || read.isEmpty ? own : read.first;
     final whole = all.items.length > own.items.length ? all : own;
-    return _all = FeedBlock(whole, FeedPlan.formOf(whole));
+    return _all = FeedBlock(whole, widget.form ?? FeedPlan.formOf(whole));
   }
 
   FeedBlock _chosenOf(FeedBlock all) {
@@ -137,13 +149,14 @@ class _FeedPageState extends ConsumerState<FeedPage> {
         body: Builder(
           builder: (context) => CustomScrollView(
             slivers: [
-              _head(context, block, items, loading: loading),
+              ..._head(context, block, items, loading: loading),
               if (block == null)
                 ..._sections(context, read, loading: loading)
               else
                 ..._list(context, block, loading: loading),
               if (answer != null && answer.hasError && !loading)
                 SliverToBoxAdapter(child: _failed(context)),
+              ...widget.below,
               const SliverToBoxAdapter(child: SizedBox(height: 24)),
               const NavBarSliverSpacer(),
             ],
@@ -216,7 +229,7 @@ class _FeedPageState extends ConsumerState<FeedPage> {
 
   /// The page's covers at once, or shapes where it has none of its own. A
   /// page with too few of either keeps the plain title.
-  Widget _head(
+  List<Widget> _head(
     BuildContext context,
     FeedBlock? block,
     List<ExploreItem> items, {
@@ -224,10 +237,30 @@ class _FeedPageState extends ConsumerState<FeedPage> {
   }) {
     final pieces = _piecesOf(context, block, items);
     if (pieces.length < FeedWall.fewest) {
-      return AppSliverHeader.page(title: widget.title);
+      final theme = Theme.of(context);
+      return [
+        AppSliverHeader.page(title: widget.title),
+        if (widget.note case final note?)
+          SliverPadding(
+            padding: EdgeInsets.symmetric(
+              horizontal: searchSectionEdge(context) + 8,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Text(
+                note,
+                style: theme.textTheme.bodyLarge!.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+      ];
     }
-    final songs = block?.form == FeedForm.songs ? block!.items : null;
-    return FeedWall(
+    final songs = switch (block?.form) {
+      FeedForm.songs || FeedForm.picks => block!.items,
+      _ => null,
+    };
+    final wall = FeedWall(
       title: widget.title,
       pieces: pieces,
       edge: searchSectionEdge(context),
@@ -244,6 +277,7 @@ class _FeedPageState extends ConsumerState<FeedPage> {
                   widget.host.takeAll(context, ref, songs, title: widget.title),
             ),
     );
+    return [wall];
   }
 
   List<WallPiece> _piecesOf(
@@ -301,6 +335,7 @@ class _FeedPageState extends ConsumerState<FeedPage> {
           'artist' => l10n.collectionArtistCount(total ?? count),
           _ => l10n.tracksCount(total ?? count),
         },
+      ?widget.note,
     ].join(' · ');
   }
 

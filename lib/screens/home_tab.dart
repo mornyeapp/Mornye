@@ -151,10 +151,10 @@ import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/home_recommendations.dart'
-    show homeRecommendationShelvesApart;
+    show homeRecommendationKey, homeRecommendationShelvesApart;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_mixes.dart'
-    show LibraryMixKind, stableTextHash;
+    show LibraryMix, LibraryMixKind, stableTextHash;
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/playback_session_restore.dart'
@@ -208,6 +208,8 @@ import 'package:mornye/widgets/home_feed/feed_art.dart';
 import 'package:mornye/widgets/home_feed/feed_host.dart';
 import 'package:mornye/widgets/home_feed/feed_moods.dart' show feedMoodColor;
 import 'package:mornye/widgets/home_feed/feed_page.dart';
+import 'package:mornye/widgets/home_feed/feed_picks.dart';
+import 'package:mornye/widgets/home_feed/feed_plan.dart';
 import 'package:mornye/widgets/home_feed/feed_sections.dart';
 import 'package:mornye/widgets/home_feed/feed_skeleton.dart';
 import 'package:mornye/widgets/home_feed/feed_tone.dart' show feedCoverOf;
@@ -247,6 +249,7 @@ import 'package:mornye/widgets/search_sleeves/sleeve_button.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_face.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_stack.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_tone.dart';
+import 'package:mornye/widgets/steady_sliver_box.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/widgets/track_card.dart'
     show materialRowCoverRadius, materialRowCoverSize;
@@ -280,6 +283,7 @@ part 'home_tab_import.dart';
 part 'home_tab_intro.dart';
 part 'home_tab_pins.dart';
 part 'home_tab_quick.dart';
+part 'home_tab_recommended.dart';
 part 'home_tab_search_desktop.dart';
 part 'home_tab_search_results.dart';
 part 'home_tab_search_sleeves.dart';
@@ -1272,7 +1276,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
                       else
                         _buildHeaderSliver(greeting: greeting),
                       if (_showsHome)
-                        const SliverToBoxAdapter(child: _HomeStatusLine()),
+                        const SteadySliverBox(child: _HomeStatusLine()),
                       AppRefreshIndicator.sliver(
                         enabled: showExplore || showFeedError,
                       ),

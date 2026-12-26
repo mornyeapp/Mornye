@@ -17,10 +17,12 @@ import 'package:mornye/widgets/home_feed/feed_art.dart';
 import 'package:mornye/widgets/home_feed/feed_button.dart';
 import 'package:mornye/widgets/home_feed/feed_host.dart';
 import 'package:mornye/widgets/home_feed/feed_plan.dart';
+import 'package:mornye/widgets/home_feed/feed_preview.dart';
 import 'package:mornye/widgets/home_feed/feed_snap.dart';
 import 'package:mornye/widgets/home_feed/feed_tone.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/preview_button.dart' show SongPreview;
 import 'package:mornye/widgets/search_sleeves/sleeve_button.dart'
     show SleeveAction, SleeveFill;
 import 'package:mornye/widgets/settings_group.dart';
@@ -300,9 +302,16 @@ class FeedSongRow extends StatelessWidget {
       among: among,
       builder: (context, state) {
         final on = state.current;
-        final ink = on ? scheme.onPrimaryContainer : scheme.onSurface;
-        final quiet = on
-            ? scheme.onPrimaryContainer.withValues(alpha: 0.8)
+        final heard = state.heard && !on;
+        final preview = on ? null : state.preview;
+        final lit = on
+            ? scheme.onPrimaryContainer
+            : heard
+            ? scheme.onSecondaryContainer
+            : null;
+        final ink = lit ?? scheme.onSurface;
+        final quiet = lit != null
+            ? lit.withValues(alpha: 0.8)
             : scheme.onSurfaceVariant;
         final motion = AppMotion.surface(context);
         return LayoutBuilder(
@@ -316,8 +325,10 @@ class FeedSongRow extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: on
                       ? scheme.primaryContainer
+                      : heard
+                      ? scheme.secondaryContainer
                       : settingsGroupColor(context),
-                  borderRadius: on
+                  borderRadius: lit != null
                       ? BorderRadius.circular(box.maxHeight / 2.4)
                       : corners ??
                             connectedRowRadius(
@@ -348,9 +359,7 @@ class FeedSongRow extends StatelessWidget {
                       type: MaterialType.transparency,
                       child: InkWell(
                         onHighlightChanged: onPress,
-                        onTap: state.owned
-                            ? state.press
-                            : () => host.menu(context, song),
+                        onTap: state.tap ?? () => host.menu(context, song),
                         onLongPress: () => host.menu(context, song),
                         child: Row(
                           children: [
@@ -392,6 +401,12 @@ class FeedSongRow extends StatelessWidget {
                                   side: cover,
                                   radius: 12,
                                 ),
+                                if (preview != null)
+                                  FeedCoverPreview(
+                                    preview: preview,
+                                    heard: heard,
+                                    side: cover,
+                                  ),
                                 if (on && rank == null)
                                   SizedBox.square(
                                     dimension: cover,
@@ -510,8 +525,8 @@ class _RowButton extends StatelessWidget {
   );
 }
 
-/// One of the first of a chart: its picture, its place in large and its own
-/// button.
+/// A large song: its picture, its own button, and its place in large or, for
+/// one without a place, what lets it be heard.
 class FeedLeadSong extends StatelessWidget {
   const FeedLeadSong({
     super.key,
@@ -529,7 +544,9 @@ class FeedLeadSong extends StatelessWidget {
   final ExploreSection section;
   final ExploreItem song;
   final List<ExploreItem> among;
-  final int place;
+
+  /// Null for a song outside a chart.
+  final int? place;
 
   /// As wide as the rows under it rather than a square beside them.
   final bool flat;
@@ -580,12 +597,13 @@ class FeedLeadSong extends StatelessWidget {
                         type: MaterialType.transparency,
                         child: InkWell(
                           onHighlightChanged: onPress,
-                          onTap: state.owned
-                              ? state.press
-                              : () => host.menu(context, song),
+                          onTap: state.tap ?? () => host.menu(context, song),
                           onLongPress: () => host.menu(context, song),
                           child: Semantics(
-                            label: '$place, ${song.name}, ${song.artists}',
+                            label: [?place, song.name, song.artists].join(', '),
+                            onTapHint: state.preview == null
+                                ? null
+                                : FeedPreviewMark.hint(context, state.preview!),
                           ),
                         ),
                       ),
@@ -593,7 +611,7 @@ class FeedLeadSong extends StatelessWidget {
                     Positioned.fill(
                       child: IgnorePointer(
                         child: ExcludeSemantics(
-                          child: _words(context, size, tone),
+                          child: _words(context, size, tone, state.preview),
                         ),
                       ),
                     ),
@@ -630,22 +648,25 @@ class FeedLeadSong extends StatelessWidget {
   );
 
   List<Widget> _picture(Size size, FeedTone tone) {
+    // How much of a flat one the picture takes. A cover fills its height
+    // however narrow that is.
+    final wide = math.min(size.height * 1.2, size.width * 0.5);
     final side = flat
-        ? math.min(size.height * 1.2, size.width * 0.5)
+        ? math.max(wide, size.height)
         : math.max(size.width, size.height * 0.92);
     final cover = FeedArt(item: song, width: side, fill: tone.fill);
     return flat
         ? [
             PositionedDirectional(
-              end: 0,
+              end: (wide - side) / 2,
               top: (size.height - side) / 2,
               child: cover,
             ),
             PositionedDirectional(
-              end: side * 0.42,
+              end: wide * 0.42,
               top: 0,
               bottom: 0,
-              width: side * 0.58 + 1,
+              width: (wide + side) / 2 - wide * 0.42 + 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: feedFade(
@@ -660,17 +681,18 @@ class FeedLeadSong extends StatelessWidget {
         : [
             Positioned(left: (size.width - side) / 2, top: 0, child: cover),
             // The number reads on any picture.
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: feedFade(
-                    tone.fill.withValues(alpha: 0.7),
-                    begin: const AlignmentDirectional(0.3, -0.1),
-                    end: AlignmentDirectional.topStart,
+            if (place != null)
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: feedFade(
+                      tone.fill.withValues(alpha: 0.7),
+                      begin: const AlignmentDirectional(0.3, -0.1),
+                      end: AlignmentDirectional.topStart,
+                    ),
                   ),
                 ),
               ),
-            ),
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -687,24 +709,42 @@ class FeedLeadSong extends StatelessWidget {
           ];
   }
 
-  Widget _words(BuildContext context, Size size, FeedTone tone) {
+  Widget _words(
+    BuildContext context,
+    Size size,
+    FeedTone tone,
+    SongPreview? preview,
+  ) {
     final text = Theme.of(context).textTheme;
     final small = !flat && _small(size);
-    final one = Text(
-      '$place',
-      textScaler: TextScaler.noScaling,
-      style: text.displayLarge!.copyWith(
-        fontSize: flat
-            ? math.min(size.height > 180 ? 100 : 82, size.height * 0.7)
-            : small
-            ? 58
-            : 92,
-        height: 1,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -3,
-        color: tone.ink,
+    final one = switch (place) {
+      final place? => Text(
+        '$place',
+        textScaler: TextScaler.noScaling,
+        style: text.displayLarge!.copyWith(
+          fontSize: flat
+              ? math.min(size.height > 180 ? 100 : 82, size.height * 0.7)
+              : small
+              ? 58
+              : 92,
+          height: 1,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -3,
+          color: tone.ink,
+        ),
       ),
-    );
+      null when preview != null => FeedPreviewMark(
+        preview: preview,
+        side: small ? 36 : 44,
+        // On the tile's own colour, or on the picture.
+        color: Color.alphaBlend(
+          tone.ink.withValues(alpha: flat ? 0.14 : 0),
+          tone.fill.withValues(alpha: flat ? 1 : 0.86),
+        ),
+        ink: tone.ink,
+      ),
+      null => const SizedBox.shrink(),
+    };
     final lines = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -737,16 +777,14 @@ class FeedLeadSong extends StatelessWidget {
         ),
       ],
     );
-    return flat
+    // Up to where the picture is clear.
+    final clear = math.max(
+      66.0,
+      math.min(size.height * 1.2, size.width * .5) * .74,
+    );
+    return flat && place != null
         ? Padding(
-            // Up to where the picture is clear.
-            padding: EdgeInsetsDirectional.only(
-              start: 18,
-              end: math.max(
-                66,
-                math.min(size.height * 1.2, size.width * .5) * .74,
-              ),
-            ),
+            padding: EdgeInsetsDirectional.only(start: 18, end: clear),
             child: Row(
               children: [
                 one,
@@ -756,7 +794,11 @@ class FeedLeadSong extends StatelessWidget {
             ),
           )
         : Padding(
-            padding: small
+            padding: flat
+                ? EdgeInsetsDirectional.fromSTEB(16, 14, clear, 15)
+                : place == null
+                ? EdgeInsetsDirectional.fromSTEB(14, 12, small ? 62 : 78, 14)
+                : small
                 ? const EdgeInsetsDirectional.fromSTEB(16, 10, 62, 14)
                 : const EdgeInsetsDirectional.fromSTEB(20, 14, 78, 18),
             child: Column(

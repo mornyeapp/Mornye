@@ -6,6 +6,10 @@ enum FeedForm {
   /// Rows of songs, a chart with its places.
   songs,
 
+  /// Songs chosen for one person: some of them large, none with a place. The
+  /// app's own, never the form of an extension's section.
+  picks,
+
   /// People in shapes of their own.
   artists,
 

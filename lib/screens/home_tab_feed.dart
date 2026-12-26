@@ -138,6 +138,55 @@ class _FeedSongBatch {
   int placeOf(ExploreItem song) => _places[song] ?? 0;
 }
 
+/// Follows [song] for its row, which shows how the download goes, so that no
+/// message has to.
+_OnlineSong _watchFeedSong(
+  BuildContext context,
+  WidgetRef ref,
+  _FeedSongBatch batch,
+  ExploreItem song,
+) {
+  final place = batch.placeOf(song);
+  final track = batch.tracks[place];
+  return _watchOnlineSong(
+    context,
+    ref,
+    track,
+    history: batch.history(place),
+    showLocalLibraryIndicator: ref.watch(
+      settingsProvider.select(
+        (s) => s.localLibraryEnabled && s.localLibraryShowDuplicates,
+      ),
+    ),
+    onDownload: ({bool forceQualityPicker = false}) => downloadSingleTrack(
+      context,
+      ref,
+      track,
+      forceQualityPicker: forceQualityPicker,
+      announce: false,
+    ),
+  );
+}
+
+/// Downloads those of [tracks] that are not here yet, once asked.
+void _confirmTakeAll(
+  BuildContext context,
+  WidgetRef ref,
+  List<Track> tracks, {
+  required String title,
+}) => confirmDownloadAllDialog(
+  context,
+  tracks.length,
+  () => unawaited(
+    queueTracksSkippingDownloaded(
+      context,
+      ref,
+      tracks,
+      artistNameForPicker: title,
+    ),
+  ),
+);
+
 /// Answers the page of a home extension with what Search can do.
 class _ExploreHost implements FeedHost {
   _ExploreHost(this._home);
@@ -214,21 +263,9 @@ class _ExploreHost implements FeedHost {
     WidgetRef ref,
     List<ExploreItem> songs, {
     required String title,
-  }) {
-    final tracks = [for (final song in songs) _home._trackOfExploreItem(song)];
-    confirmDownloadAllDialog(
-      context,
-      tracks.length,
-      () => unawaited(
-        queueTracksSkippingDownloaded(
-          context,
-          ref,
-          tracks,
-          artistNameForPicker: title,
-        ),
-      ),
-    );
-  }
+  }) => _confirmTakeAll(context, ref, [
+    for (final song in songs) _home._trackOfExploreItem(song),
+  ], title: title);
 
   String? _providerOf(ExploreSection section) => section.items.isEmpty
       ? null
@@ -245,26 +282,7 @@ class _ExploreHost implements FeedHost {
       among,
       _home._trackOfExploreItem,
     );
-    final place = batch.placeOf(song);
-    final track = batch.tracks[place];
-    final state = _watchOnlineSong(
-      context,
-      ref,
-      track,
-      history: batch.history(place),
-      showLocalLibraryIndicator: ref.watch(
-        settingsProvider.select(
-          (s) => s.localLibraryEnabled && s.localLibraryShowDuplicates,
-        ),
-      ),
-      onDownload: ({bool forceQualityPicker = false}) => downloadSingleTrack(
-        context,
-        ref,
-        track,
-        forceQualityPicker: forceQualityPicker,
-        announce: false,
-      ),
-    );
+    final state = _watchFeedSong(context, ref, batch, song);
     return FeedSong(
       action: state.action,
       owned: state.owned,

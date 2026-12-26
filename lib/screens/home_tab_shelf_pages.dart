@@ -132,7 +132,8 @@ class _HomeTopPicksPage extends ConsumerWidget {
 }
 
 /// Recommended for you: the day's songs, then songs like the Library's own
-/// in each of its main genres. A song shows on one shelf only.
+/// in each of its main genres. A song shows on one shelf only. The refreshed
+/// Material has [_HomeRecommendedFeed].
 class _HomeRecommendedPage extends ConsumerWidget {
   const _HomeRecommendedPage();
 
@@ -146,15 +147,7 @@ class _HomeRecommendedPage extends ConsumerWidget {
     final daily =
         ref.watch(homeRecommendationsProvider.select((s) => s.value)) ??
         const <Track>[];
-    // The genre mixes name the genres the Library holds most; like the
-    // mixes, they need the built-in player.
-    final genres = [
-      if (ref.watch(playerUiEnabledProvider))
-        for (final view
-            in ref.watch(libraryMixesProvider.select((s) => s.value)) ??
-                const <LibraryMixView>[])
-          if (view.mix.kind == LibraryMixKind.genre) view.mix,
-    ];
+    final genres = _watchRecommendedGenres(ref);
     final loads = {
       for (final mix in genres)
         mix.key: ref.watch(homeGenreRecommendationsProvider(mix.key)),

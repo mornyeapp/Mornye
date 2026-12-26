@@ -49,8 +49,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/home_feed/feed_preview.dart';
 import 'package:mornye/widgets/home_stage/home_stage.dart';
-import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/progress_wave.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1088,16 +1088,13 @@ void main() {
       expect(find.text('Show details'), findsOneWidget);
     });
 
-    testWidgets('brings up the preview of a recommended song', (tester) async {
+    testWidgets('a right click opens the menu of a recommended song', (
+      tester,
+    ) async {
       await _open(tester, content: const _Content(everything: true));
-      final preview = find.descendant(
-        of: _key('0:recommended'),
-        matching: find.byType(PreviewButton),
-      );
-      // No pointer was in the window yet, as right after the app starts.
-      expect(preview, findsNothing);
-      await _hover(tester, _key('0:recommended'));
-      expect(preview, findsOneWidget);
+      expect(find.byType(FeedPreviewMark), findsOneWidget);
+      await _rightClick(tester, find.text('Recommended song'));
+      expect(find.byKey(const ValueKey('song-menu')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

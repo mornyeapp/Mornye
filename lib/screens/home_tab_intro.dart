@@ -812,14 +812,9 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           if (readsUnfinished && _HomeUnfinishedSection.hasContent(ref))
             HomeSection.unfinished: _HomeUnfinishedSection(inset: inset),
           if (recommended.isNotEmpty && !offline)
-            HomeSection.recommended: _HomeCoverSection(
-              title: l10n.homeRecommendedForYou,
-              onShowAll: () =>
-                  pushPage<void>(context, (_) => const _HomeRecommendedPage()),
-              covers: [
-                for (final (rank, track) in recommended.indexed)
-                  _homeRecommendationCover(context, ref, track, rank),
-              ],
+            HomeSection.recommended: _HomeRecommendedSection(
+              tracks: recommended,
+              inset: inset,
             ),
           if (hasReleases)
             HomeSection.newReleases: const _HomeNewReleasesCovers(),
@@ -999,22 +994,30 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         if (readsRecommendations &&
             hasItems(homeRecommendationsProvider) &&
             !offline)
-          HomeSection.recommended: _HomeSection(
-            title: l10n.homeRecommendedForYou,
-            inset: inset,
-            shelf: true,
-            onShowAll: () =>
-                pushPage<void>(context, (_) => const _HomeRecommendedPage()),
-            child: Consumer(
-              builder: (context, ref, _) => _HomeRecommendationsShelf(
-                tracks:
-                    ref.watch(
-                      homeRecommendationsProvider.select((s) => s.value),
-                    ) ??
-                    const <Track>[],
-                inset: mornye ? inset + 8 : inset,
-              ),
-            ),
+          HomeSection.recommended: Consumer(
+            builder: (context, ref, _) {
+              final tracks =
+                  ref.watch(
+                    homeRecommendationsProvider.select((s) => s.value),
+                  ) ??
+                  const <Track>[];
+              if (refreshed) {
+                return _HomeRecommendedSection(tracks: tracks, inset: inset);
+              }
+              return _HomeSection(
+                title: l10n.homeRecommendedForYou,
+                inset: inset,
+                shelf: true,
+                onShowAll: () => pushPage<void>(
+                  context,
+                  (_) => const _HomeRecommendedPage(),
+                ),
+                child: _HomeRecommendationsShelf(
+                  tracks: tracks,
+                  inset: mornye ? inset + 8 : inset,
+                ),
+              );
+            },
           ),
         if (hasReleases)
           HomeSection.newReleases: _HomeSection(

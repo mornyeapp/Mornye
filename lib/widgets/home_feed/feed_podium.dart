@@ -5,8 +5,9 @@ import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/widgets/home_feed/feed_host.dart';
 import 'package:mornye/widgets/home_feed/feed_songs.dart';
 
-/// The first three of a chart over its rows: the first one large, the second
-/// and the third beside each other, all in one line where there is room.
+/// The first three of a chart, or of songs chosen for someone, over the rows
+/// of the others: the first one large, the second and the third beside each
+/// other, all in one line where there is room.
 class FeedPodium extends StatelessWidget {
   const FeedPodium({
     super.key,
@@ -14,6 +15,7 @@ class FeedPodium extends StatelessWidget {
     required this.section,
     required this.songs,
     required this.width,
+    this.ranked = true,
   });
 
   static const places = 3;
@@ -23,6 +25,9 @@ class FeedPodium extends StatelessWidget {
   final List<ExploreItem> songs;
   final double width;
 
+  /// Whether they say their places.
+  final bool ranked;
+
   @override
   Widget build(BuildContext context) {
     const gap = 2.0;
@@ -30,7 +35,7 @@ class FeedPodium extends StatelessWidget {
     // Larger text needs more room under the numbers.
     final more = math.max(
       0.0,
-      (MediaQuery.textScalerOf(context).scale(40) - 40) * 1.5,
+      (MediaQuery.textScalerOf(context).scale(40) - 40) * 1.8,
     );
     const outer = Radius.circular(20), inner = Radius.circular(4);
     Widget place(int index, {required BorderRadiusDirectional corners}) =>
@@ -39,7 +44,7 @@ class FeedPodium extends StatelessWidget {
           section: section,
           song: songs[index],
           among: songs,
-          place: index + 1,
+          place: ranked ? index + 1 : null,
           flat: index == 0,
           corners: corners.resolve(Directionality.of(context)),
         );

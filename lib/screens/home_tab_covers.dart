@@ -438,9 +438,6 @@ class _HomeCover {
     this.playback,
     this.progress,
     this.round = false,
-    this.corner,
-    this.shownAs,
-    this.onShown,
   });
 
   /// Its key, unique in the shelf.
@@ -469,14 +466,6 @@ class _HomeCover {
 
   /// An artist's round picture.
   final bool round;
-
-  /// Another button in Play's corner, told whether the pointer or the
-  /// keyboard is on the item.
-  final Widget Function(BuildContext context, bool lit)? corner;
-
-  /// What [onShown] reports, once for each value.
-  final Object? shownAs;
-  final VoidCallback? onShown;
 }
 
 /// A computer section of covers under its heading.
@@ -704,20 +693,6 @@ class _HomeCoverItemState extends ConsumerState<_HomeCoverItem> {
   bool _focused = false;
   bool _menuOpen = false;
 
-  @override
-  void initState() {
-    super.initState();
-    widget.cover.onShown?.call();
-  }
-
-  @override
-  void didUpdateWidget(_HomeCoverItem oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.cover.shownAs != widget.cover.shownAs) {
-      widget.cover.onShown?.call();
-    }
-  }
-
   Future<void> _openMenu(Offset position) async {
     setState(() => _menuOpen = true);
     await widget.cover.onMenu?.call(context, position);
@@ -932,12 +907,6 @@ class _HomeCoverItemState extends ConsumerState<_HomeCoverItem> {
                 ),
               ),
             ),
-          if (cover.corner case final corner?)
-            PositionedDirectional(
-              end: _buttonInset,
-              bottom: _buttonInset,
-              child: corner(context, lit),
-            ),
         ],
       ),
     );
@@ -1097,39 +1066,6 @@ class _HomePlayButton extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A recommended song's preview in Play's corner: with the pointer or
-/// the keyboard on the song, and while it previews.
-class _HomePreviewCorner extends ConsumerWidget {
-  const _HomePreviewCorner({
-    required this.track,
-    required this.lit,
-    required this.onPreview,
-  });
-
-  final Track track;
-  final bool lit;
-  final VoidCallback onPreview;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final active = ref.watch(
-      previewPlayerProvider.select((s) => s.isActiveUrl(track.previewUrl)),
-    );
-    return _HomeReveal(
-      shown: lit || active,
-      child: ExcludeFocus(
-        child: PreviewButton(
-          track: track,
-          size: 28,
-          dense: true,
-          overArtwork: true,
-          onPreview: onPreview,
         ),
       ),
     );
@@ -2363,57 +2299,6 @@ _HomeCover _homeStationCover(
     playback: radioStationPlaybackProvider(station.id),
     onMenu: (tile, position) =>
         showRadioStationMenu(tile, ref, station, position: position),
-  );
-}
-
-/// A recommended song: a click downloads it, and learning logs that it
-/// showed at [rank] and what the listener did with it.
-_HomeCover _homeRecommendationCover(
-  BuildContext context,
-  WidgetRef ref,
-  Track track,
-  int rank,
-) {
-  final outcomes = ref.read(musicPlayerRuntimeProvider).suggestionOutcomes;
-  void acted(SuggestionAction action) => outcomes.recommendationActed(
-    artist: track.artistName,
-    title: track.name,
-    action: action,
-  );
-  return _HomeCover(
-    id: '$rank:${track.id}',
-    title: track.name,
-    subtitle: track.artistName,
-    label: '${context.l10n.dialogDownload}: ${track.name}, ${track.artistName}',
-    art: (context, size) => PlayerArtwork(
-      artUri: track.coverUrl,
-      colorScheme: Theme.of(context).colorScheme,
-      cacheWidth: _homeCacheWidth(context, size),
-      iconSize: 32,
-    ),
-    shownAs: (track, rank),
-    onShown: () => outcomes.recommendationShown(
-      artist: track.artistName,
-      title: track.name,
-      rank: rank,
-    ),
-    corner: (context, lit) => _HomePreviewCorner(
-      track: track,
-      lit: lit,
-      onPreview: () => acted(SuggestionAction.previewed),
-    ),
-    onTap: () {
-      acted(SuggestionAction.downloaded);
-      downloadSingleTrack(context, ref, track);
-    },
-    onMenu: (tile, position) async =>
-        TrackCollectionQuickActions.showTrackOptionsSheet(
-          tile,
-          ref,
-          track,
-          position: position,
-          onAction: acted,
-        ),
   );
 }
 

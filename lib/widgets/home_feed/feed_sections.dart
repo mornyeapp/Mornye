@@ -6,6 +6,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/home_feed/feed_host.dart';
 import 'package:mornye/widgets/home_feed/feed_moods.dart';
 import 'package:mornye/widgets/home_feed/feed_opening.dart';
+import 'package:mornye/widgets/home_feed/feed_picks.dart';
 import 'package:mornye/widgets/home_feed/feed_plan.dart';
 import 'package:mornye/widgets/home_feed/feed_shelves.dart';
 import 'package:mornye/widgets/home_feed/feed_songs.dart';
@@ -100,6 +101,11 @@ class FeedSection extends StatelessWidget {
         ],
         switch (block.form) {
           FeedForm.songs => FeedSongs(block: block, host: host, edge: edge),
+          FeedForm.picks => FeedPicks(
+            block: block,
+            host: host,
+            padding: EdgeInsetsDirectional.symmetric(horizontal: edge),
+          ),
           FeedForm.artists => FeedArtists(block: block, host: host, edge: edge),
           FeedForm.records => FeedRecords(block: block, host: host, edge: edge),
           FeedForm.lists => FeedLists(block: block, host: host, edge: edge),

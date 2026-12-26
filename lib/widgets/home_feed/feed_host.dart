@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/explore_provider.dart';
+import 'package:mornye/providers/preview_player_provider.dart';
+import 'package:mornye/widgets/preview_button.dart' show SongPreview;
 import 'package:mornye/widgets/search_sleeves/sleeve_button.dart'
     show SleeveAction;
 
@@ -15,6 +17,7 @@ class FeedSong {
     required this.current,
     required this.playing,
     required this.press,
+    this.preview,
   });
 
   /// What its one button does.
@@ -25,6 +28,15 @@ class FeedSong {
   final bool current;
   final bool playing;
   final VoidCallback press;
+
+  /// What can be heard of a song that is not here yet.
+  final SongPreview? preview;
+
+  /// Its preview is on its way, playing or paused.
+  bool get heard => preview != null && preview!.status != PreviewStatus.idle;
+
+  /// A press on the song itself; null where only its menu is left.
+  VoidCallback? get tap => owned ? press : preview?.press;
 }
 
 /// What the pieces of the page ask of the screen that shows them.
