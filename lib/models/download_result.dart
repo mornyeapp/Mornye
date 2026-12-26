@@ -160,6 +160,12 @@ class DownloadFailure {
         'rate_limited',
       }.contains(backendType.trim().toLowerCase()) &&
       (retryAfterSeconds == null || retryAfterSeconds! <= 300);
+  // Gateway limits still stop provider fallback because the signed ticket was
+  // consumed, but a short server-requested wait can use the bounded automatic
+  // backoff instead of failing the item permanently.
+  bool get allowsRateLimitBackoff =>
+      backendType.trim().toLowerCase() == 'rate_limited' &&
+      (retryAfterSeconds == null || retryAfterSeconds! <= 300);
   DownloadErrorType? get type => downloadErrorTypeFromBackend(backendType);
   String get retryMessage => retryAfterSeconds == null
       ? message

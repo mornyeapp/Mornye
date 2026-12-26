@@ -225,24 +225,59 @@ extension _DownloadQueueVerificationGate on DownloadQueueNotifier {
     return Duration(seconds: seconds);
   }
 
-  Future<bool> _handleRateLimitedDownload(
+  /// Whether [errorMsg] reports a provider or upstream temporarily failing.
+  /// Generic phrases only count alongside a provider, upstream, or gateway
+  /// signal, or an HTTP 5xx status, so local errors such as a filesystem
+  /// "Resource temporarily unavailable" are not mistaken for a provider outage.
+  bool _isTransientProviderFailure(String errorMsg) {
+    final lower = errorMsg.toLowerCase();
+    final providerScoped =
+        lower.contains('provider') ||
+        lower.contains('upstream') ||
+        lower.contains('gateway') ||
+        RegExp(r'\b50[234]\b').hasMatch(lower);
+    if (!providerScoped) return false;
+    return lower.contains('temporarily unavailable') ||
+        lower.contains('service unavailable') ||
+        lower.contains('bad gateway');
+  }
+
+  Future<bool> _handleTransientRetry(
     DownloadItem item,
-    String errorMsg,
-  ) async {
-    if (_rateLimitRetriedItemIds.contains(item.id)) {
+    String errorMsg, {
+    required DownloadErrorType errorType,
+  }) async {
+    final isRateLimit = errorType == DownloadErrorType.rateLimit;
+    final attempts = _rateLimitRetryCounts[item.id] ?? 0;
+    if (attempts >= 4) {
+      _log.w(
+        'Giving up automatic retries for ${item.track.name} after $attempts attempts',
+      );
       return false;
     }
-    final delay = _rateLimitBackoffDelay(errorMsg);
-    if (delay == null) return false;
-    _rateLimitRetriedItemIds.add(item.id);
+    final parsed = _rateLimitBackoffDelay(errorMsg);
+    if (parsed == null) return false;
+    // Honor the server's retry-after but widen the gap on each further
+    // automatic retry so a shared upstream limit can actually clear.
+    final floorSeconds = (5 * (1 << attempts)).clamp(5, 120).toInt();
+    final delay = Duration(
+      seconds: parsed.inSeconds < floorSeconds
+          ? floorSeconds
+          : parsed.inSeconds,
+    );
+    _rateLimitRetryCounts[item.id] = attempts + 1;
     _log.i(
-      'Rate limited while downloading ${item.track.name}; retrying after ${delay.inSeconds}s',
+      isRateLimit
+          ? 'Rate limited while downloading ${item.track.name}; retrying after ${delay.inSeconds}s (attempt ${attempts + 1})'
+          : 'Provider temporarily unavailable while downloading ${item.track.name}; retrying after ${delay.inSeconds}s (attempt ${attempts + 1})',
     );
     updateItemStatus(
       item.id,
       DownloadStatus.downloading,
-      error: 'Rate limited, retrying after ${delay.inSeconds}s',
-      errorType: DownloadErrorType.rateLimit,
+      error: isRateLimit
+          ? 'Rate limited, retrying after ${delay.inSeconds}s'
+          : 'Provider temporarily unavailable, retrying after ${delay.inSeconds}s',
+      errorType: errorType,
     );
 
     // A synchronous state listener may already have cancelled or paused when
@@ -270,8 +305,10 @@ extension _DownloadQueueVerificationGate on DownloadQueueNotifier {
       DownloadStatus.queued,
       progress: 0,
       speedMBps: 0,
-      error: 'Retrying after rate limit',
-      errorType: DownloadErrorType.rateLimit,
+      error: isRateLimit
+          ? 'Retrying after rate limit'
+          : 'Retrying after provider error',
+      errorType: errorType,
     );
     _saveQueueToStorage();
     return true;

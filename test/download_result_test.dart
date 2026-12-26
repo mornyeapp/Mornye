@@ -24,12 +24,18 @@ void main() {
             : DownloadErrorType.unknown,
       );
       expect(failure.allowsQueueRetry, type == 'rate_limit');
+      expect(failure.allowsRateLimitBackoff, type == 'rate_limited');
     }
     final daily = DownloadResult.fromMap({
       'error_type': 'rate_limit',
       'retry_after_seconds': 86400,
     }).failure!;
     expect(daily.allowsQueueRetry, isFalse);
+    final gatewayDaily = DownloadResult.fromMap({
+      'error_type': 'rate_limited',
+      'retry_after_seconds': 86400,
+    }).failure!;
+    expect(gatewayDaily.allowsRateLimitBackoff, isFalse);
   });
 
   test('typed updates retain unknown extension fields in the original map', () {

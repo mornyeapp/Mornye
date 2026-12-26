@@ -312,19 +312,19 @@ const _expectedDigests = <String, String>{
   'filter:metadata-missing-replaygain':
       '7536d33a843abd51150c71dbeb21ab59af997507141dc64c5a99ced2d4361d74',
   'filter:metadata-incomplete-album':
-      '70f12e11c5d81392efae1c797a902952542a565b6b6c0ae7af9abb396e74530d',
+      '46a60da2dd28f0854588c9c27ab59335d81a6eaa7bce6ae14d453893c6194636',
   'filter:metadata-unknown-album-completeness':
-      '2a1c396675373405c9634c085fc3c3c1fec045f312ce41c97c32347754fd71be',
+      'be62650cd40e95255ba319167dfe917d283a19a04735ab401c308993c6cfdef7',
   'filter:metadata-unknown-metadata':
       '9f25753b1c609d056b0e92b8a5180569e375e7fa83bf81e619ef3e987a6b9927',
   'filter:single-track-albums':
       'a8922e5ab92d853ae298a20416237073f6527f4b66bdbc11ac8f61577137fe22',
   'filter:single-track-albums-incomplete':
-      '70f12e11c5d81392efae1c797a902952542a565b6b6c0ae7af9abb396e74530d',
+      '46a60da2dd28f0854588c9c27ab59335d81a6eaa7bce6ae14d453893c6194636',
   'filter:combined':
       '598a5f3f254ccc0feca33e97650963cca451ed2bd1cc33d387932ffd108821a0',
   'filter:combined-local':
-      '853fdf79274c4135dd6ea9da3179584ccf11f83b5dc48537e3b5d9e5aaf7a828',
+      '542db6ba6ffe8a3ed200bc71a27f25fb7ef8b9828051e9ffd3929174c39f7ac2',
 };
 
 /// Each shadow check of the snapshot SQL, with the row check it replaces.

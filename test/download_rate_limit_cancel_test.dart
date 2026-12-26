@@ -103,6 +103,90 @@ void main() {
     }
   });
 
+  test(
+    'retries transient gateway rate limit and provider failures automatically',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('backoff-');
+      addTearDown(() => directory.delete(recursive: true));
+      SharedPreferences.setMockInitialValues({
+        'app_state_migrated_queue_to_sqlite_v1': true,
+      });
+      messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+      messenger.setMockMethodCallHandler(connectivity, (_) async => null);
+      messenger.setMockMethodCallHandler(progress, (_) async => null);
+      messenger.setMockMethodCallHandler(
+        notifications,
+        (call) async => call.method == 'initialize' ? true : null,
+      );
+      messenger.setMockMethodCallHandler(sqlite, (call) async {
+        if (call.method == 'openDatabase') return {'id': 1};
+        if (call.method != 'query') return null;
+        final sql = (call.arguments as Map)['sql'] as String;
+        return sql.toLowerCase().contains('pragma user_version')
+            ? {
+                'columns': ['user_version'],
+                'rows': [
+                  [4],
+                ],
+              }
+            : {'columns': <String>[], 'rows': <List<Object?>>[]};
+      });
+      var attempts = 0;
+      messenger.setMockMethodCallHandler(backend, (call) async {
+        if (call.method == 'getProviderMetadata') {
+          return {'album_artist': 'Artist'};
+        }
+        if (call.method != 'downloadByStrategy') return null;
+        attempts++;
+        if (attempts == 1) {
+          return {
+            'success': false,
+            'error_type': 'rate_limited',
+            'error':
+                'Download rate limit reached, retry shortly retry-after: 1',
+          };
+        }
+        if (attempts == 2) {
+          return {
+            'success': false,
+            'error_type': 'unknown',
+            'error':
+                'All providers failed. deezer reported Provider temporarily unavailable retry-after: 1',
+          };
+        }
+        return {
+          'success': false,
+          'error_type': 'not_found',
+          'error': 'Fresh attempt reached provider',
+        };
+      });
+      final container = ProviderContainer(
+        overrides: [
+          settingsProvider.overrideWith(() => _Settings(directory.path)),
+          extensionProvider.overrideWith(_Extensions.new),
+          downloadQueueProvider.overrideWith(_Queue.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      final queue = container.read(downloadQueueProvider.notifier);
+      await queue.flushQueuePersistence();
+      final settled = Completer<void>();
+      container.listen(downloadQueueProvider, (previous, next) {
+        final item = next.items.firstOrNull;
+        if (item?.errorType == DownloadErrorType.notFound &&
+            !next.isProcessing &&
+            !settled.isCompleted) {
+          settled.complete();
+        }
+      });
+      queue.resumeQueue();
+      await settled.future.timeout(const Duration(seconds: 25));
+      expect(attempts, 3);
+      await queue.flushQueuePersistence();
+    },
+    timeout: const Timeout(Duration(seconds: 40)),
+  );
+
   for (final synchronous in [true, false]) {
     for (final action in ['retry', 'retryAll', 'pause', 'dismiss', 'clear']) {
       test(
@@ -226,4 +310,73 @@ void main() {
       );
     }
   }
+
+  test(
+    'does not retry local filesystem unavailable errors as rate limits',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('backoff-');
+      addTearDown(() => directory.delete(recursive: true));
+      SharedPreferences.setMockInitialValues({
+        'app_state_migrated_queue_to_sqlite_v1': true,
+      });
+      messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+      messenger.setMockMethodCallHandler(connectivity, (_) async => null);
+      messenger.setMockMethodCallHandler(progress, (_) async => null);
+      messenger.setMockMethodCallHandler(
+        notifications,
+        (call) async => call.method == 'initialize' ? true : null,
+      );
+      messenger.setMockMethodCallHandler(sqlite, (call) async {
+        if (call.method == 'openDatabase') return {'id': 1};
+        if (call.method != 'query') return null;
+        final sql = (call.arguments as Map)['sql'] as String;
+        return sql.toLowerCase().contains('pragma user_version')
+            ? {
+                'columns': ['user_version'],
+                'rows': [
+                  [4],
+                ],
+              }
+            : {'columns': <String>[], 'rows': <List<Object?>>[]};
+      });
+      var attempts = 0;
+      messenger.setMockMethodCallHandler(backend, (call) async {
+        if (call.method == 'getProviderMetadata') {
+          return {'album_artist': 'Artist'};
+        }
+        if (call.method != 'downloadByStrategy') return null;
+        attempts++;
+        throw FileSystemException(
+          'Resource temporarily unavailable',
+          '${directory.path}/song.m4a',
+        );
+      });
+      final container = ProviderContainer(
+        overrides: [
+          settingsProvider.overrideWith(() => _Settings(directory.path)),
+          extensionProvider.overrideWith(_Extensions.new),
+          downloadQueueProvider.overrideWith(_Queue.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      final queue = container.read(downloadQueueProvider.notifier);
+      await queue.flushQueuePersistence();
+      final settled = Completer<void>();
+      container.listen(downloadQueueProvider, (previous, next) {
+        final item = next.items.firstOrNull;
+        if (item?.errorType == DownloadErrorType.unknown &&
+            !next.isProcessing &&
+            !settled.isCompleted) {
+          settled.complete();
+        }
+      });
+      queue.resumeQueue();
+      await settled.future.timeout(const Duration(seconds: 10));
+      expect(attempts, 1);
+      final item = container.read(downloadQueueProvider).items.first;
+      expect(item.errorType, DownloadErrorType.unknown);
+      expect(item.error, isNot(contains('Rate limited')));
+      await queue.flushQueuePersistence();
+    },
+  );
 }
