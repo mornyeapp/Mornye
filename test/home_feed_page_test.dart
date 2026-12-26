@@ -613,6 +613,120 @@ void main() {
     });
   }
 
+  testWidgets('the rest of a list waits until its covers have landed', (
+    tester,
+  ) async {
+    _answerFeed(
+      tester,
+      (section) => {
+        'success': true,
+        'sections': [
+          {
+            'uri': 'mixed',
+            'title': 'Mixed',
+            'items': [
+              for (var i = 1; i <= 9; i++) _entry('album', 'Mixed $i'),
+              for (var i = 1; i <= 9; i++) _entry('playlist', 'List $i'),
+            ],
+          },
+        ],
+      },
+    );
+    await _pump(tester, [
+      _read(_section('Mixed', 'album', 6, more: {'more': 'mixed-page'})),
+    ]);
+    await tester.tap(findByTooltip('Show all: Mixed'));
+    await tester.pump();
+    final page = find.byType(FeedPage);
+    final kinds = find.descendant(of: page, matching: find.text('Playlists'));
+    final flight = find.ancestor(
+      of: find.text('Mixed 1'),
+      matching: find.byType(FittedBox),
+    );
+    var flew = 0;
+    double? first;
+    final tops = <double>[];
+    for (var i = 0; i < 90; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 2)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      if (flight.evaluate().isNotEmpty) {
+        flew++;
+        expect(kinds, findsNothing);
+      } else if (page.evaluate().isNotEmpty) {
+        final tile = find.descendant(of: page, matching: find.text('Mixed 1'));
+        final top = tester.getTopLeft(tile.first).dy;
+        first ??= top;
+        tops.add(top);
+      }
+    }
+    expect(flew, greaterThan(2));
+    expect(kinds, findsOneWidget);
+    // The kinds push the covers down little by little.
+    expect(tops.last, greaterThan(first! + 30));
+    for (var i = 1; i < tops.length; i++) {
+      expect(tops[i] - tops[i - 1], lessThan(20));
+    }
+    await _leave(tester);
+  });
+
+  testWidgets('sections dissolve over the shelves that stood for them', (
+    tester,
+  ) async {
+    _answerFeed(
+      tester,
+      (section) => {
+        'success': true,
+        'sections': [_section('For a quiet hour', 'playlist', 6)],
+      },
+    );
+    await _pump(tester, [_read(_moods)]);
+    await tester.tap(find.text('Mood 3'));
+    var both = 0;
+    for (var i = 0; i < 90; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 2)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      if (find.byType(FeedPoster).evaluate().isNotEmpty &&
+          find.byType(FeedSkeleton).evaluate().isNotEmpty) {
+        both++;
+      }
+    }
+    expect(both, greaterThan(2));
+    expect(find.byType(FeedSkeleton), findsNothing);
+  });
+
+  testWidgets('a cover of the wall stays whole until the next covers it', (
+    tester,
+  ) async {
+    Widget wall(String title) => MaterialApp(
+      theme: AppTheme.dark(),
+      home: CustomScrollView(
+        slivers: [
+          FeedWall(
+            title: 'Wall',
+            edge: 16,
+            pieces: WallPiece.of(_pictured(title, 'album', 8).items),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(wall('Before'));
+    await tester.pumpWidget(wall('After'));
+    await tester.pump(const Duration(milliseconds: 200));
+    final piece = find.byType(AnimatedSwitcher).first;
+    final shown = tester
+        .widgetList<FadeTransition>(
+          find.descendant(of: piece, matching: find.byType(FadeTransition)),
+        )
+        .map((fade) => fade.opacity.value);
+    expect(shown.first, 1);
+    expect(shown.last, inExclusiveRange(0, 1));
+    await _leave(tester);
+  });
+
   testWidgets('a page of covers can be narrowed to one kind', (tester) async {
     final mixed = _pictured('Mixed', 'album', 8);
     await _pump(tester, [

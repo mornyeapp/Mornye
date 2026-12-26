@@ -578,7 +578,11 @@ class _WallState extends State<_Wall> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.bottomStart,
-              child: Text(meta, maxLines: 1, style: head.metaStyle),
+              child: AnimatedOpacity(
+                opacity: meta.isEmpty ? 0 : 1,
+                duration: _fadeOf(context),
+                child: Text(meta, maxLines: 1, style: head.metaStyle),
+              ),
             ),
           ),
         ),
@@ -695,14 +699,36 @@ class _WallFlow extends FlowDelegate {
   bool shouldRelayout(_WallFlow old) => side != old.side;
 }
 
-class _Piece extends StatelessWidget {
+/// How long what comes in late takes to show.
+Duration _fadeOf(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : MotionPace.duration(const Duration(milliseconds: 420));
+
+class _Piece extends StatefulWidget {
   const _Piece({required this.piece, required this.side});
 
   final WallPiece piece;
   final double side;
 
   @override
+  State<_Piece> createState() => _PieceState();
+}
+
+class _PieceState extends State<_Piece> {
+  /// The entry this place had before.
+  ExploreItem? _before;
+
+  @override
+  void didUpdateWidget(_Piece oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.piece.item;
+    if (before?.id != widget.piece.item?.id) _before = before;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _Piece(:piece, :side) = widget;
     final item = piece.item;
     final shape = piece.shape;
     final inside = item == null
@@ -712,15 +738,22 @@ class _Piece extends StatelessWidget {
                 Theme.of(context).colorScheme.surfaceContainerHighest,
             child: SizedBox.square(dimension: side),
           )
-        : FeedArt(item: item, width: side, fill: piece.color);
+        : FeedArt(
+            item: item,
+            width: side,
+            fill: piece.color,
+            meanwhile: _before == null || piece.color != null
+                ? null
+                : feedCoverOf(_before!),
+          );
     // A cover that comes in for a bare shape grows into its place. One that
     // comes in for another cover fades over it.
     final grows = piece.color != null;
     return AnimatedSwitcher(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : MotionPace.duration(const Duration(milliseconds: 420)),
+      duration: _fadeOf(context),
       switchInCurve: grows ? Curves.easeOutBack : Curves.easeOut,
+      // The old cover stays whole until the new one has covered it.
+      switchOutCurve: grows ? Curves.linear : const Threshold(0),
       transitionBuilder: (child, value) => grows
           ? ScaleTransition(scale: value, child: child)
           : FadeTransition(opacity: value, child: child),

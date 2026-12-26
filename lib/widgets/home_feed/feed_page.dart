@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/explore_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_choice_chip.dart' show AppChoiceChipGroup;
@@ -22,6 +23,7 @@ import 'package:mornye/widgets/home_feed/feed_tone.dart';
 import 'package:mornye/widgets/home_feed/feed_wall.dart';
 import 'package:mornye/widgets/home_feed/feed_whole.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 
 /// A page behind the page of a home extension: the whole of a section, or
 /// the sections of a mood.
@@ -81,6 +83,44 @@ class _FeedPageState extends ConsumerState<FeedPage> {
   FeedBlock? _chosen;
   bool _arriving = false;
 
+  Animation<double>? _entrance;
+
+  /// Whether the page has come in. Its covers fly to their places until
+  /// then, so the rest of a list waits for them to land.
+  bool _stands = false;
+
+  /// Whether the kinds to choose from come in under a head already seen.
+  bool _filtersLate = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_stands || _entrance != null) return;
+    // The offstage layout for Hero reports an entrance that has ended.
+    final TransitionRoute<dynamic>? route = ModalRoute.of(context);
+    final entrance = route is SteadyStartRoute<dynamic>
+        ? route.entranceAnimation
+        : route?.animation;
+    if (entrance == null || entrance.isCompleted) {
+      _stands = true;
+    } else {
+      _entrance = entrance..addStatusListener(_onEntrance);
+    }
+  }
+
+  void _onEntrance(AnimationStatus status) {
+    if (!status.isCompleted) return;
+    _entrance?.removeStatusListener(_onEntrance);
+    _entrance = null;
+    setState(() => _stands = true);
+  }
+
+  @override
+  void dispose() {
+    _entrance?.removeStatusListener(_onEntrance);
+    super.dispose();
+  }
+
   /// One whole list. The rows look their songs up by the list they are in,
   /// so it changes only when the extension has answered.
   FeedBlock _blockOf(List<ExploreSection>? read) {
@@ -125,9 +165,10 @@ class _FeedPageState extends ConsumerState<FeedPage> {
     final answer = page == null
         ? null
         : ref.watch(exploreSectionPageProvider(page));
-    final read = answer?.value;
-    final loading = answer?.isLoading ?? false;
     final own = widget.section;
+    final waits = answer != null && own != null && !_stands;
+    final read = waits ? null : answer?.value;
+    final loading = waits || (answer?.isLoading ?? false);
     // A service may answer with a page of sections instead of a list.
     final asSections = own == null || (read != null && read.length > 1);
     final block = asSections ? null : _blockOf(read);
@@ -154,7 +195,10 @@ class _FeedPageState extends ConsumerState<FeedPage> {
                 ..._sections(context, read, loading: loading)
               else
                 ..._list(context, block, loading: loading),
-              if (answer != null && answer.hasError && !loading)
+              if (answer != null &&
+                  answer.hasError &&
+                  !loading &&
+                  (block != null || read != null))
                 SliverToBoxAdapter(child: _failed(context)),
               ...widget.below,
               const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -173,20 +217,25 @@ class _FeedPageState extends ConsumerState<FeedPage> {
   }) {
     final edge = searchSectionEdge(context);
     return [
-      if (read != null)
-        FeedSectionsSliver(
-          sections: read,
-          host: widget.host,
-          edge: edge,
-          opens: false,
-        )
-      else if (loading)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: FeedSkeleton(edge: edge, opens: false),
-          ),
-        ),
+      LoadedSliverFadeIn(
+        key: const ValueKey('feed-sections'),
+        loading: read == null && loading,
+        sliver: read != null
+            ? FeedSectionsSliver(
+                sections: read,
+                host: widget.host,
+                edge: edge,
+                opens: false,
+              )
+            : loading
+            ? SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: FeedSkeleton(edge: edge, opens: false),
+                ),
+              )
+            : SliverToBoxAdapter(child: _failed(context)),
+      ),
     ];
   }
 
@@ -194,25 +243,32 @@ class _FeedPageState extends ConsumerState<FeedPage> {
     BuildContext context,
     FeedBlock block, {
     required bool loading,
-  }) => [
-    ?_filters(context, block),
-    const SliverToBoxAdapter(child: SizedBox(height: 16)),
-    FeedWhole(
-      block: _chosenOf(block),
-      tags: widget.section!,
-      ranked: widget.section!.isRanked && _type == null,
-      host: widget.host,
-      edge: searchSectionEdge(context),
-      arriving: () => _arriving,
-    ),
-    if (loading)
-      const SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.all(28),
-          child: Center(child: AppLoadingIndicator()),
+  }) {
+    final filters = _filters(context, block);
+    if (filters == null) _filtersLate = true;
+    return [
+      if (filters != null)
+        SliverToBoxAdapter(
+          child: _GrowIn(late: _filtersLate, child: filters),
         ),
+      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+      FeedWhole(
+        block: _chosenOf(block),
+        tags: widget.section!,
+        ranked: widget.section!.isRanked && _type == null,
+        host: widget.host,
+        edge: searchSectionEdge(context),
+        arriving: () => _arriving,
       ),
-  ];
+      if (loading)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(28),
+            child: Center(child: AppLoadingIndicator()),
+          ),
+        ),
+    ];
+  }
 
   Widget _failed(BuildContext context) {
     final edge = searchSectionEdge(context);
@@ -354,31 +410,60 @@ class _FeedPageState extends ConsumerState<FeedPage> {
     final l10n = context.l10n;
     // Pills carry 4 of their gap on each side.
     final edge = searchSectionEdge(context) - 4;
-    return SliverToBoxAdapter(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.fromLTRB(edge, 12, edge, 0),
-        child: AppChoiceChipGroup(
-          child: Row(
-            children: [
-              for (final type in [null, ...types])
-                LibraryPill(
-                  key: ValueKey('feed-type-$type'),
-                  label: switch (type) {
-                    null => l10n.historyFilterAll,
-                    'album' => l10n.searchAlbums,
-                    'playlist' => l10n.searchPlaylists,
-                    'artist' => l10n.searchArtists,
-                    _ => l10n.searchSongs,
-                  },
-                  selection: type == _type ? 1 : 0,
-                  selected: type == _type,
-                  onTap: () => _choose(type),
-                ),
-            ],
-          ),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.fromLTRB(edge, 12, edge, 0),
+      child: AppChoiceChipGroup(
+        child: Row(
+          children: [
+            for (final type in [null, ...types])
+              LibraryPill(
+                key: ValueKey('feed-type-$type'),
+                label: switch (type) {
+                  null => l10n.historyFilterAll,
+                  'album' => l10n.searchAlbums,
+                  'playlist' => l10n.searchPlaylists,
+                  'artist' => l10n.searchArtists,
+                  _ => l10n.searchSongs,
+                },
+                selection: type == _type ? 1 : 0,
+                selected: type == _type,
+                onTap: () => _choose(type),
+              ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+/// Makes room for [child] in place where it comes in [late], under what is
+/// already in sight.
+class _GrowIn extends StatelessWidget {
+  const _GrowIn({required this.late, required this.child});
+
+  final bool late;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.surface(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: late ? 0 : 1, end: 1),
+      duration: motion.duration,
+      curve: motion.curve,
+      child: child,
+      builder: (context, value, child) {
+        final shown = value.clamp(0.0, 1.0);
+        return ClipRect(
+          clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            heightFactor: shown,
+            child: Opacity(opacity: shown, child: child),
+          ),
+        );
+      },
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_stand_in.dart';
 import 'package:mornye/widgets/home_feed/feed_host.dart';
 import 'package:mornye/widgets/home_feed/feed_tone.dart';
 
@@ -38,6 +39,7 @@ class FeedArt extends StatelessWidget {
     required this.width,
     double? height,
     this.url,
+    this.meanwhile,
     this.fill,
   }) : height = height ?? width;
 
@@ -47,6 +49,9 @@ class FeedArt extends StatelessWidget {
 
   /// Another picture than the entry's cover.
   final String? url;
+
+  /// A picture already seen here, which stays until this one is there.
+  final String? meanwhile;
 
   /// Behind a picture that is not there. One that is still on its way has the
   /// colour of its own by default.
@@ -76,9 +81,14 @@ class FeedArt extends StatelessWidget {
       width: width,
       height: height,
       memCacheWidth: feedDecodeOf(context, width),
-      placeholder: (_, _) => ColoredBox(
-        color: fill ?? feedToneNow(context, item).fill,
-        child: SizedBox(width: width, height: height),
+      placeholder: (_, _) => SizedBox(
+        width: width,
+        height: height,
+        // A copy of another size, as the section it came from has it.
+        child: CoverStandIn([
+          source,
+          meanwhile,
+        ], orElse: ColoredBox(color: fill ?? feedToneNow(context, item).fill)),
       ),
       errorWidget: (_, _, _) => empty(),
     );
