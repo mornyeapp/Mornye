@@ -114,7 +114,12 @@ SingleActivator? defaultDesktopShortcut(
     DesktopCommand.previous => _primary(LogicalKeyboardKey.arrowLeft, target),
     DesktopCommand.volumeUp => _primary(LogicalKeyboardKey.arrowUp, target),
     DesktopCommand.volumeDown => _primary(LogicalKeyboardKey.arrowDown, target),
-    DesktopCommand.shuffle || DesktopCommand.repeat => null,
+    DesktopCommand.shuffle => _primary(LogicalKeyboardKey.keyS, target),
+    DesktopCommand.repeat => _primary(
+      LogicalKeyboardKey.keyR,
+      target,
+      shift: true,
+    ),
     DesktopCommand.search => _primary(LogicalKeyboardKey.keyF, target),
     DesktopCommand.settings => _primary(LogicalKeyboardKey.comma, target),
     DesktopCommand.back => _primary(LogicalKeyboardKey.bracketLeft, target),
