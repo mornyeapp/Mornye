@@ -332,7 +332,17 @@ class _MornyeDialogRoute<T> extends RawDialogRoute<T>
     final scale = _mornyeScale ??= scaleAnimation.drive(
       Tween<double>(begin: 0.96, end: 1),
     );
-    return ScaleTransition(scale: scale, child: child);
+    // A scrolling body finds its height in the first frame, which would show
+    // the dialog as tall as the window.
+    return ScaleTransition(
+      scale: scale,
+      child: AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (_, child) =>
+            Visibility.maintain(visible: animation.value > 0, child: child!),
+      ),
+    );
   }
 
   @override

@@ -445,9 +445,14 @@ class AppScrollableSheet extends StatefulWidget {
     required this.builder,
     this.initialSize = 0.85,
     this.maxSize = 0.95,
+    this.keyboardInside = false,
   });
 
   final ScrollableWidgetBuilder builder;
+
+  /// Whether what [builder] gives leaves the keyboard's room below itself, as
+  /// an [AppBottomSheet] does.
+  final bool keyboardInside;
 
   /// The most of the screen the sheet opens at.
   final double initialSize;
@@ -470,6 +475,8 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
     ..addListener(_followResize);
   ScrollController? _scrollController;
   double _availableHeight = 0;
+  double _contentHeight = 0;
+  double _keyboard = 0;
   late double _initialSize = widget.initialSize;
   late double _maxSize = widget.maxSize;
   bool _fitScheduled = false;
@@ -512,6 +519,30 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
     WidgetsBinding.instance.addPostFrameCallback(_watchUnused);
   }
 
+  /// Moves the sheet with a [keyboard] that takes some of its [room], or
+  /// lifts the content in it: its size is a part of that room.
+  void _followRoom(double room, double keyboard) {
+    final before = _availableHeight;
+    final lifted = keyboard - _keyboard;
+    _availableHeight = room;
+    _keyboard = keyboard;
+    if (!_hasInitialFit || room <= 0) return;
+    if (room == before && lifted == 0) return;
+    _contentHeight += lifted;
+    final fitted =
+        _resize.isAnimating ||
+        _sheetController.isAttached &&
+            (_sheetController.size - _initialSize).abs() * before < 1;
+    _initialSize = (_contentHeight / room).clamp(0.01, widget.initialSize);
+    _maxSize = (_contentHeight / room).clamp(_initialSize, widget.maxSize);
+    if (!fitted || _userDragging) return;
+    _resize.stop();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_sheetController.isAttached || _userDragging) return;
+      _sheetController.jumpTo(_initialSize);
+    });
+  }
+
   void _scheduleFit() {
     if (_fitScheduled) return;
     _fitScheduled = true;
@@ -532,6 +563,7 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
           box.size.height +
           overflow -
           (scroll.hasClients ? _unusedViewport(scroll) : 0.0);
+      _contentHeight = contentHeight;
       final contentFraction = contentHeight / _availableHeight;
       final initial = contentFraction.clamp(0.01, widget.initialSize);
       final maximum = contentFraction.clamp(initial, widget.maxSize);
@@ -588,7 +620,10 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
 
   Widget _draggable() => LayoutBuilder(
     builder: (context, constraints) {
-      _availableHeight = constraints.maxHeight;
+      _followRoom(
+        constraints.maxHeight,
+        widget.keyboardInside ? MediaQuery.viewInsetsOf(context).bottom : 0,
+      );
       _scheduleFit();
       return NotificationListener<ScrollNotification>(
         onNotification: (notification) {
@@ -756,6 +791,7 @@ Future<T?> showAppScrollableBottomSheet<T>({
   isScrollControlled: true,
   dialogSize: dialogSize,
   builder: (context) => AppScrollableSheet(
+    keyboardInside: true,
     builder: (context, controller) => AppBottomSheet(
       title: title,
       subtitle: subtitle,

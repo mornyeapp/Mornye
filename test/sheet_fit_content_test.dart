@@ -135,29 +135,45 @@ void main() {
     });
   }
 
-  Future<void> openRows(WidgetTester tester, ValueNotifier<double> rows) =>
-      _open(
-        tester,
-        (context) => showAppModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          builder: (context) => Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: AppScrollableSheet(
-              builder: (_, controller) => SingleChildScrollView(
-                controller: controller,
-                child: ValueListenableBuilder(
-                  valueListenable: rows,
-                  builder: (_, height, _) =>
-                      SizedBox(key: const ValueKey('rows'), height: height),
+  Future<void> openRows(
+    WidgetTester tester,
+    ValueNotifier<double> rows, {
+    ThemeData? theme,
+    bool settle = true,
+    bool keyboardInside = false,
+  }) {
+    Widget body(BuildContext _, ScrollController controller) =>
+        SingleChildScrollView(
+          controller: controller,
+          child: ValueListenableBuilder(
+            valueListenable: rows,
+            builder: (_, height, _) =>
+                SizedBox(key: const ValueKey('rows'), height: height),
+          ),
+        );
+    return _open(
+      tester,
+      (context) => keyboardInside
+          ? showAppScrollableBottomSheet<void>(
+              context: context,
+              title: 'Rows',
+              builder: body,
+            )
+          : showAppModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              builder: (context) => Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom,
                 ),
+                child: AppScrollableSheet(builder: body),
               ),
             ),
-          ),
-        ),
-      );
+      theme: theme,
+      settle: settle,
+    );
+  }
+
   final rowsBox = find.byKey(const ValueKey('rows'));
   double sheetTop(WidgetTester tester) => tester
       .getTopLeft(
@@ -188,26 +204,75 @@ void main() {
     expect(sheetTop(tester), moreOrLessEquals(top + 120, epsilon: 1));
   });
 
-  testWidgets('a sheet comes down with the keyboard', (tester) async {
-    final rows = ValueNotifier(200.0);
-    addTearDown(rows.dispose);
-    addTearDown(tester.view.resetViewInsets);
-    final ratio = tester.view.devicePixelRatio;
-    void keyboard(double height) =>
-        tester.view.viewInsets = FakeViewPadding(bottom: height * ratio);
-    await openRows(tester, rows);
-    keyboard(300);
-    await tester.pumpAndSettle();
-    final foot = _screenHeight(tester);
-    expect(tester.getBottomLeft(rowsBox).dy, closeTo(foot - 300, 1));
-    for (var left = 270.0; left >= 0; left -= 30) {
-      keyboard(left);
+  testWidgets(
+    'a Mornye computer never shows a dialog taller than its content',
+    (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final rows = ValueNotifier(200.0);
+      addTearDown(rows.dispose);
+      await openRows(
+        tester,
+        rows,
+        theme: MornyeTheme.build(Brightness.light),
+        settle: false,
+      );
+      await tester.pump();
+      final box = find
+          .ancestor(of: rowsBox, matching: find.byType(SheetResizeBox))
+          .last;
+      var shown = 0;
+      for (var i = 0; i < 12; i++) {
+        final visible = tester
+            .widgetList<Visibility>(
+              find.ancestor(of: rowsBox, matching: find.byType(Visibility)),
+            )
+            .every((each) => each.visible);
+        if (visible) {
+          shown++;
+          expect(tester.getSize(box).height, lessThan(320));
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(shown, greaterThan(8));
+    },
+  );
+
+  for (final inside in [false, true]) {
+    testWidgets('a sheet goes up and down with the keyboard '
+        '(${inside ? 'inside' : 'below'} it)', (tester) async {
+      final rows = ValueNotifier(120.0);
+      addTearDown(rows.dispose);
+      addTearDown(tester.view.resetViewInsets);
+      final ratio = tester.view.devicePixelRatio;
+      void keyboard(double height) =>
+          tester.view.viewInsets = FakeViewPadding(bottom: height * ratio);
+      await openRows(tester, rows, keyboardInside: inside);
+      final foot = _screenHeight(tester);
+      // The rows scroll in a sheet that is too short, so their top is measured.
+      final above = foot - tester.getTopLeft(rowsBox).dy;
+      Future<void> move(double height) async {
+        keyboard(height);
+        await tester.pump(const Duration(milliseconds: 16));
+        // One step behind at most.
+        expect(
+          tester.getTopLeft(rowsBox).dy,
+          closeTo(foot - height - above, 25),
+        );
+      }
+
+      for (var i = 1; i <= 10; i++) {
+        await move(24.0 * i);
+      }
       await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.getBottomLeft(rowsBox).dy, closeTo(foot - left, 31));
-    }
-    await tester.pumpAndSettle();
-    expect(tester.getBottomLeft(rowsBox).dy, closeTo(foot, 1));
-  });
+      expect(tester.getTopLeft(rowsBox).dy, closeTo(foot - 240 - above, 1));
+      for (var i = 9; i >= 0; i--) {
+        await move(24.0 * i);
+      }
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(rowsBox).dy, closeTo(foot - above, 1));
+    });
+  }
 
   testWidgets('a list that fills the sheet ends at its last row', (
     tester,
