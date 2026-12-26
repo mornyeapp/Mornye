@@ -10,6 +10,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/stage_glyphs.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyeEasedGradient;
 import 'package:mornye/widgets/up_next/song_face.dart';
@@ -1506,7 +1507,11 @@ class UpNextScene extends ChangeNotifier {
         words == null ? 28 : _logical(words).left,
         title?.baseline ?? size.height * .58,
       ),
-      wordsWidth: words?.width ?? size.width - 56,
+      // Room for the longer of the two, which this page may set a little
+      // wider than the player.
+      wordsWidth: words == null
+          ? size.width - 56
+          : math.max(words.width, artist?.rect.width ?? 0) * 1.06,
       titleSize: title?.fontSize ?? 24,
       artistDrop: title != null && artist != null
           ? artist.baseline - title.baseline
@@ -1766,6 +1771,11 @@ class UpNextScene extends ChangeNotifier {
 
   /// How much of the card covers the player that folds into it.
   double get covered => (_open * 5).clamp(0.0, 1.0);
+
+  /// The page's two bar buttons: as white as the player's own over its
+  /// full-screen cover, under which those lie while it flies.
+  Color barInk({required bool overCover}) =>
+      Color.lerp(overCover ? Colors.white : colors.text, colors.text, covered)!;
 
   /// The heading and everything that comes with it.
   double get _arrived => (_open * 1.6 - .6).clamp(0.0, 1.0);
@@ -2314,9 +2324,17 @@ class UpNextScene extends ChangeNotifier {
     final large = partOf(UpNextPartRole.cover)?.pictureWidth ?? 0;
     final wide = face.cover.longestSide > 110;
     final small = (104 * _dpr).round();
-    final picture =
-        (wide && large > small ? covers.of(song.item, large) : null) ??
-        covers.of(song.item, small);
+    covers.still = _still;
+    final row = covers.of(song.item, small);
+    // The player's own picture stands in until the small one is there.
+    final player = large <= small
+        ? null
+        : wide
+        ? covers.of(song.item, large)
+        : row == null || row.shown < 1
+        ? covers.known(song.item, large)
+        : null;
+    final drawn = player ?? row;
     canvas.save();
     final box = face.coverBox;
     if (box != null) {
@@ -2330,7 +2348,8 @@ class UpNextScene extends ChangeNotifier {
       height: face.picture,
     );
     void draw(double alpha) {
-      if (picture == null) {
+      final shown = drawn?.shown ?? 0;
+      if (shown < 1) {
         canvas.drawRect(square, Paint()..color = _faded(colors.noCover, alpha));
         _glyphs.paint(
           canvas,
@@ -2340,8 +2359,9 @@ class UpNextScene extends ChangeNotifier {
           // The player's own note keeps this size on any cover.
           math.min(40, square.width * .42),
         );
-        return;
       }
+      if (drawn == null) return;
+      final picture = drawn.image;
       final side = math.min(picture.width, picture.height).toDouble();
       canvas.save();
       if (_rtl) {
@@ -2359,7 +2379,7 @@ class UpNextScene extends ChangeNotifier {
           ),
           square,
           Paint()
-            ..color = Color.fromRGBO(0, 0, 0, alpha.clamp(0.0, 1.0))
+            ..color = Color.fromRGBO(0, 0, 0, (alpha * shown).clamp(0.0, 1.0))
             ..filterQuality = FilterQuality.medium,
         )
         ..restore();
@@ -2377,7 +2397,18 @@ class UpNextScene extends ChangeNotifier {
         fadeStart: start,
         strength: face.fade * alpha,
       );
+      // The player's own shade under its bar, which this cover hides.
+      final bar = metrics.bar;
+      final under =
+          Offset.zero &
+          Size(metrics.size.width, bar + MaterialPlayerBackdrop.barShadeTail);
       canvas
+        ..drawRect(
+          under.intersect(face.cover),
+          Paint()
+            ..color = Color.fromRGBO(0, 0, 0, face.fade * alpha)
+            ..shader = MaterialPlayerBackdrop.barShade(bar).createShader(under),
+        )
         ..drawRect(
           face.cover,
           Paint()
@@ -2426,7 +2457,12 @@ class UpNextScene extends ChangeNotifier {
     final c = _collapsed;
     if (_length > Duration.zero) {
       final seek = partOf(UpNextPartRole.seek);
-      final from = seek == null ? null : _logical(seek.rect);
+      // A phone's slider keeps its touch radius free at both ends.
+      final from = seek == null
+          ? null
+          : const EdgeInsets.symmetric(
+              horizontal: 24,
+            ).deflateRect(_logical(seek.rect));
       final to = waveRect;
       final place = from == null ? to : Rect.lerp(from, to, open)!;
       final shown =
@@ -2447,7 +2483,7 @@ class UpNextScene extends ChangeNotifier {
           ),
           rest: _faded(
             Color.lerp(
-              colors.off,
+              colors.track,
               Color.lerp(colors.card, colors.onCard, .28),
               on,
             )!,
@@ -2521,6 +2557,14 @@ class UpNextScene extends ChangeNotifier {
         Offset(place.right - cap, y),
         paint..color = rest,
       );
+      if (bar > .02 && end + gap < place.right - 8) {
+        // The mark at the end of the player's track.
+        canvas.drawCircle(
+          Offset(place.right - 4, y),
+          2 * bar,
+          Paint()..color = color,
+        );
+      }
     }
     final stop = end - gap * bar;
     final start = place.left + cap;

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
@@ -10,6 +11,10 @@ import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_poster.dart';
+
+/// A cover to draw, and how much of it a painter shows: one that comes
+/// after its row fades in over the note there.
+typedef UpNextPicture = ({ui.Image image, double shown});
 
 /// The covers of the queue as pictures a painter can draw, found the way the
 /// queue's rows find them. Only those drawn lately are kept.
@@ -22,16 +27,24 @@ class UpNextCovers {
   /// Runs when a picture that was asked for can be drawn.
   final VoidCallback changed;
 
+  /// Reduced motion: a late cover shows at once.
+  bool still = false;
+
   static const _most = 40;
+  static const _fade = Duration(milliseconds: 160);
 
   final _covers = <(String, int), _Cover>{};
   final _fetched = <String>{};
+  final _fading = <_Cover>[];
   bool _disposed = false;
 
+  static (String, int) _keyOf(MediaItem item, int width) =>
+      ('${item.id}\n${item.artUri}', width);
+
   /// [item]'s cover at [width] pixels; null while it loads or without one.
-  ui.Image? of(MediaItem item, int width) {
-    final key = ('${item.id}\n${item.artUri}', width);
-    final cover = _covers.remove(key) ?? _Cover(changed);
+  UpNextPicture? of(MediaItem item, int width) {
+    final key = _keyOf(item, width);
+    final cover = _covers.remove(key) ?? _Cover(changed, _arrived);
     _covers[key] = cover;
     _look(cover, item, width);
     while (_covers.length > _most) {
@@ -39,6 +52,34 @@ class UpNextCovers {
     }
     return cover.picture;
   }
+
+  /// As [of], but never asks for a cover that nobody asked for yet.
+  UpNextPicture? known(MediaItem item, int width) =>
+      _covers[_keyOf(item, width)]?.picture;
+
+  void _arrived(_Cover cover) {
+    if (!still) {
+      cover.shown = 0;
+      cover.since = null;
+      _fading.add(cover);
+      if (_fading.length == 1) _step();
+    }
+    changed();
+  }
+
+  void _step() => SchedulerBinding.instance.scheduleFrameCallback((now) {
+    if (_disposed) return;
+    _fading.removeWhere((cover) {
+      final since = cover.since ??= now;
+      cover.shown = ((now - since).inMicroseconds / _fade.inMicroseconds).clamp(
+        0.0,
+        1.0,
+      );
+      return cover.shown == 1;
+    });
+    changed();
+    if (_fading.isNotEmpty) _step();
+  });
 
   void _look(_Cover cover, MediaItem item, int width) {
     if (cover.settled) return;
@@ -146,9 +187,10 @@ class UpNextCovers {
 }
 
 class _Cover {
-  _Cover(this._changed);
+  _Cover(this._changed, this._arrived);
 
   final VoidCallback _changed;
+  final void Function(_Cover) _arrived;
   CoverPoster? _poster;
   ImageInfo? _info;
 
@@ -159,7 +201,14 @@ class _Cover {
   /// The stored cover could not be read: the song's own artwork is next.
   bool failed = false;
 
-  ui.Image? get picture => _info?.image;
+  /// How far a cover that came late has faded in, and since when.
+  double shown = 1;
+  Duration? since;
+
+  UpNextPicture? get picture => switch (_info?.image) {
+    final image? => (image: image, shown: shown),
+    null => null,
+  };
 
   void show(ImageProvider provider) {
     settled = true;
@@ -168,10 +217,12 @@ class _Cover {
     final poster = _poster = CoverPoster(
       provider,
       onImage: (info, atOnce) {
+        final first = _info == null;
         _info?.dispose();
         _info = info;
         // A memory hit is drawn by the painter that asks for it.
-        if (!atOnce) _changed();
+        if (atOnce) return;
+        first ? _arrived(this) : _changed();
       },
       onError: () {
         if (failed) return;

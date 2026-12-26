@@ -183,10 +183,23 @@ class UpNextStage extends ChangeNotifier {
 
   final _parts = <RenderUpNextPart>{};
 
+  /// Whether the player shows its cover full-screen, fading into the page.
+  bool get coverFades => _parts.any(
+    (part) =>
+        part._look.shown &&
+        part.role == UpNextPartRole.cover &&
+        part._look.fadeStart < 1,
+  );
+
   /// The player's [role] as it lies in [page]; null while it does not show.
   UpNextPartPlace? partOf(UpNextPartRole role, RenderBox page) {
     for (final part in _parts) {
-      if (part.role != role || !part.hasSize || part.size.isEmpty) continue;
+      if (part.role != role ||
+          !part._look.shown ||
+          !part.hasSize ||
+          part.size.isEmpty) {
+        continue;
+      }
       final toPage = part.getTransformTo(page);
       final rect = MatrixUtils.transformRect(toPage, Offset.zero & part.size);
       if (rect.isEmpty || !rect.overlaps(Offset.zero & page.size)) continue;
@@ -233,6 +246,7 @@ class UpNextScope extends InheritedWidget {
 
 /// How the player draws one of its parts.
 typedef UpNextPartLook = ({
+  bool shown,
   double fontSize,
   double corner,
   double fadeStart,
@@ -246,6 +260,7 @@ class UpNextPart extends SingleChildRenderObjectWidget {
   const UpNextPart({
     super.key,
     required this.role,
+    this.shown = true,
     this.fontSize = 0,
     this.corner = 0,
     this.fadeStart = 1,
@@ -255,6 +270,9 @@ class UpNextPart extends SingleChildRenderObjectWidget {
   });
 
   final UpNextPartRole role;
+
+  /// False while the player keeps the part but hides it.
+  final bool shown;
   final double fontSize;
   final double corner;
   final double fadeStart;
@@ -262,6 +280,7 @@ class UpNextPart extends SingleChildRenderObjectWidget {
   final int pictureWidth;
 
   UpNextPartLook get _look => (
+    shown: shown,
     fontSize: fontSize,
     corner: corner,
     fadeStart: fadeStart,

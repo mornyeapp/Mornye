@@ -1052,11 +1052,8 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       children: [
         // The buttons are a veil of the text colour: the page's own colour
         // under them keeps the rows they pass from showing through.
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: const StadiumBorder(),
-            color: scheme.surface,
-          ),
+        CustomPaint(
+          painter: _ModesGround(_scene, scheme.surface, widget.stage),
           child: PlayerPlaybackModeToolbar(
             colorScheme: playerControlScheme(scheme),
           ),
@@ -1075,6 +1072,14 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     final m = _scene.metrics;
     final bar = context.tokens.minTouchTarget;
     final upcoming = _scene.upcoming;
+    final menu = queuePhoneMenuItems(
+      context,
+      ref,
+      songs: view.songs,
+      locked: ref.watch(settingsProvider.select((s) => s.queueLocked)),
+      hasQueue: view.queue.isNotEmpty,
+      upcoming: upcoming,
+    );
     // Each child, its size and where it is drawn now.
     final parts = <(Widget, Size, Rect Function(), double Function())>[
       if (playing != null)
@@ -1160,12 +1165,13 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
           () => 1,
         ),
       (
-        AppIconButton(
-          key: const ValueKey('up-next-close'),
-          tooltip: l10n.nowPlayingTabPlayer,
-          color: colors.text,
-          icon: const AppIcon(Icons.keyboard_arrow_down),
-          onPressed: widget.stage.close,
+        _barButton(
+          (ink) => AppIconButton(
+            key: const ValueKey('up-next-close'),
+            tooltip: l10n.nowPlayingTabPlayer,
+            icon: AppIcon(Icons.keyboard_arrow_down, color: ink),
+            onPressed: widget.stage.close,
+          ),
         ),
         Size.square(bar),
         // Where the player's own bar has its two.
@@ -1174,20 +1180,11 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
           width: bar,
           height: bar,
         ),
-        () => _scene.covered,
+        () => 1,
       ),
       (
-        QueueMenuButton(
-          upcoming: upcoming,
-          color: colors.text,
-          items: queuePhoneMenuItems(
-            context,
-            ref,
-            songs: view.songs,
-            locked: ref.watch(settingsProvider.select((s) => s.queueLocked)),
-            hasQueue: view.queue.isNotEmpty,
-            upcoming: upcoming,
-          ),
+        _barButton(
+          (ink) => QueueMenuButton(upcoming: upcoming, color: ink, items: menu),
         ),
         Size.square(bar),
         () => Rect.fromCenter(
@@ -1195,7 +1192,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
           width: bar,
           height: bar,
         ),
-        () => _scene.covered,
+        () => 1,
       ),
       if (_scene.current > 0)
         (
@@ -1241,6 +1238,42 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       children: [for (final (child, _, _, _) in parts) child],
     );
   }
+
+  /// Built again only when its ink changes, not on every frame that moves.
+  Widget _barButton(Widget Function(Color ink) button) {
+    Widget? built;
+    Color? drawn;
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.stage, _scene]),
+      builder: (context, _) {
+        final ink = _scene.barInk(overCover: widget.stage.coverFades);
+        if (built case final same? when ink == drawn) return same;
+        return built = button(drawn = ink);
+      },
+    );
+  }
+}
+
+/// Under shuffle and repeat. On the player they lie on its backdrop.
+class _ModesGround extends CustomPainter {
+  _ModesGround(this.scene, this.color, Listenable moved)
+    : super(repaint: moved);
+
+  final UpNextScene scene;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(size.shortestSide / 2),
+    ),
+    Paint()..color = color.withValues(alpha: color.a * scene.covered),
+  );
+
+  @override
+  bool shouldRepaint(_ModesGround old) =>
+      scene != old.scene || color != old.color;
 }
 
 /// A held song on its way.

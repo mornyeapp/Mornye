@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart'
     show MultiImageStreamCompleter;
 import 'package:flutter/rendering.dart'
-    show RenderCustomPaint, debugOnProfilePaint;
+    show OffsetLayer, RenderCustomPaint, debugOnProfilePaint;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +61,15 @@ List<RenderCustomPaint> _layers(WidgetTester tester) {
     find.ancestor(of: rows, matching: find.byType(CustomScrollView)),
   );
   return (tester.widget<UpNextRows>(rows).scene, scroll.controller!);
+}
+
+/// The pixels of the whole screen.
+Future<Uint8List> _screen(WidgetTester tester) async {
+  final view = tester.binding.renderViews.first;
+  final image = (view.debugLayer! as OffsetLayer).toImageSync(view.paintBounds);
+  addTearDown(image.dispose);
+  final data = await tester.runAsync(image.toByteData);
+  return data!.buffer.asUint8List();
 }
 
 void main() {
@@ -122,14 +131,101 @@ void main() {
         for (var i = 0; i < 100 && covers.of(song, 80) == null; i++) {
           await frame();
         }
-        final poster = covers.of(song, 80);
+        final poster = covers.of(song, 80)?.image;
         expect(poster, isNotNull);
+        // One that comes late fades in first.
+        await frame();
+        await frame();
+        await frame();
         final before = paints;
         for (var i = 0; i < 8; i++) {
           await frame();
         }
         expect(paints, before);
-        expect(covers.of(song, 80), same(poster));
+        expect(covers.of(song, 80)?.image, same(poster));
+      });
+    }
+
+    testWidgets('a cover that comes late fades in over its note', (
+      tester,
+    ) async {
+      final song = queueSong('Late', cover: file.uri);
+      final covers = UpNextCovers(() {});
+      addTearDown(covers.dispose);
+      Future<UpNextPicture> load(int width) async {
+        for (var i = 0; i < 100 && covers.of(song, width) == null; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+          await tester.pump(const Duration(milliseconds: 1));
+        }
+        return covers.of(song, width)!;
+      }
+
+      expect(covers.of(song, 91), isNull);
+      expect((await load(91)).shown, lessThan(.2));
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(covers.of(song, 91)!.shown, inExclusiveRange(.2, .8));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(covers.of(song, 91)!.shown, 1);
+
+      covers.still = true;
+      expect((await load(92)).shown, 1);
+    });
+
+    for (final lyrics in [false, true]) {
+      testWidgets('the fold starts as the player looks'
+          '${lyrics ? ' over lyrics' : ''}', (tester) async {
+        final player = QueuePlayer([
+          for (final title in ['One', 'Two']) queueSong(title, cover: file.uri),
+        ], position: const Duration(seconds: 20))..playing = false;
+        await pumpQueuePlayer(
+          tester,
+          player,
+          settings: const AppSettings(playerCoverStyle: 'fullscreen'),
+        );
+        Future<void> settle() async {
+          for (var i = 0; i < 30; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 5)),
+            );
+            await tester.pump(const Duration(milliseconds: 40));
+          }
+        }
+
+        if (lyrics) await tester.tap(_key('material-lyrics-toggle'));
+        await settle();
+        final before = await _screen(tester);
+        // As far as nothing can be seen to move yet.
+        upNextHost(tester).stage.pull(-.4);
+        await settle();
+        expect(find.byType(UpNextPage), findsOneWidget);
+        final after = await _screen(tester);
+        final width = tester.view.physicalSize.width.toInt();
+        int changed(double from, double to) {
+          var pixels = 0;
+          for (
+            var i = from.toInt() * width * 4;
+            i < to.toInt() * width * 4;
+            i += 4
+          ) {
+            if ((before[i] - after[i]).abs() > 40 ||
+                (before[i + 1] - after[i + 1]).abs() > 40 ||
+                (before[i + 2] - after[i + 2]).abs() > 40) {
+              pixels++;
+            }
+          }
+          return pixels;
+        }
+
+        final seek = tester.getRect(find.byType(ExpressiveSeekTrack));
+        expect(changed(40, 80), lessThan(100), reason: 'the bar');
+        expect(changed(100, 450), lessThan(500), reason: 'the cover');
+        expect(changed(seek.top, seek.bottom), lessThan(80), reason: 'seek');
+        expect(changed(830, 900), lessThan(200), reason: 'the modes');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 1));
       });
     }
   });

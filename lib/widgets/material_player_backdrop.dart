@@ -53,6 +53,18 @@ class MaterialPlayerBackdrop extends StatelessWidget {
   /// Where the cover starts to fade at the medium Cover fade setting.
   static const mediumFadeStart = 0.72;
 
+  /// How far the shade under the app bar reaches past it.
+  static const barShadeTail = 32.0;
+
+  /// A light shade that eases out across a bar of [height] and its tail:
+  /// enough for white icons without darkening the top of the cover.
+  static LinearGradient barShade(double height) => LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    stops: [0, height / (height + barShadeTail), 1],
+    colors: const [Color(0x40000000), Color(0x14000000), Color(0x00000000)],
+  );
+
   final MediaItem mediaItem;
   final ColorScheme colorScheme;
 
@@ -139,6 +151,7 @@ class MaterialPlayerBackdrop extends StatelessWidget {
               placeholderBuilder: NowPlayingRoute.landingCover,
               // The flying cover must keep its fade in the route overlay.
               child: _FadedArtwork(
+                shown: showArtwork,
                 fadeStart: fadeStart,
                 shade: titleTop == null
                     ? null
@@ -179,25 +192,14 @@ class MaterialPlayerBackdrop extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          height: appBarHeight + 32,
+          height: appBarHeight + MaterialPlayerBackdrop.barShadeTail,
           child: AnimatedOpacity(
             opacity: showArtwork ? 1 : 0,
             duration: motion.duration,
             curve: motion.curve,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  // A light shade that eases out across the bar: enough for
-                  // white icons without darkening the top of the cover.
-                  stops: [0, appBarHeight / (appBarHeight + 32), 1],
-                  colors: const [
-                    Color(0x40000000),
-                    Color(0x14000000),
-                    Color(0x00000000),
-                  ],
-                ),
+                gradient: MaterialPlayerBackdrop.barShade(appBarHeight),
               ),
             ),
           ),
@@ -227,10 +229,14 @@ double _fadeTop(double height, double fadeStart, double devicePixelRatio) {
 /// draws the rows above it directly.
 class _FadedArtwork extends StatelessWidget {
   const _FadedArtwork({
+    required this.shown,
     required this.fadeStart,
     required this.shade,
     required this.child,
   });
+
+  /// False behind lyrics, where Up next has no cover to fold.
+  final bool shown;
 
   final double fadeStart;
   final PlayerTitleShade? shade;
@@ -267,6 +273,7 @@ class _FadedArtwork extends StatelessWidget {
     // fade inside that transform so only changes to the artwork repaint it.
     return UpNextPart(
       role: UpNextPartRole.cover,
+      shown: shown,
       fadeStart: fadeStart,
       shade: shade,
       pictureWidth: PlayerArtwork.transitionCacheWidth(context),

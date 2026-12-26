@@ -20,6 +20,7 @@ class UpNextColors {
     required this.text,
     required this.quiet,
     required this.off,
+    required this.track,
     required this.noCover,
     required this.remove,
     required this.onRemove,
@@ -44,6 +45,7 @@ class UpNextColors {
       text: scheme.onSurface,
       quiet: scheme.onSurfaceVariant,
       off: Color.alphaBlend(scheme.onSurface.withValues(alpha: .16), row),
+      track: scheme.secondaryContainer,
       noCover: scheme.surfaceContainerHighest,
       remove: scheme.error,
       onRemove: scheme.onError,
@@ -63,6 +65,9 @@ class UpNextColors {
   final Color text;
   final Color quiet;
   final Color off;
+
+  /// The rest of the player's seek track.
+  final Color track;
 
   /// Behind the note of a song without a cover, as in `PlayerArtwork`.
   final Color noCover;
@@ -86,6 +91,7 @@ class UpNextColors {
       text: mix(a.text, b.text),
       quiet: mix(a.quiet, b.quiet),
       off: mix(a.off, b.off),
+      track: mix(a.track, b.track),
       noCover: mix(a.noCover, b.noCover),
       remove: mix(a.remove, b.remove),
       onRemove: mix(a.onRemove, b.onRemove),
