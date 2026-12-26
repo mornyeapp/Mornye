@@ -91,6 +91,9 @@ void main() {
           recentlyPlayed: Future.value(const <HomeRepeatTrack>[]),
         );
         await tester.pumpAndSettle();
+        // Mornye waits this long for a Library that does not answer.
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
         expect(find.text('Last session'), findsOneWidget);
         if (mornye) {
           expect(find.text('Continue listening'), findsOneWidget);
@@ -2351,6 +2354,9 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      // Home waits this long for a Library that does not answer.
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
 
       expect(find.text('Continue listening'), findsOneWidget);
