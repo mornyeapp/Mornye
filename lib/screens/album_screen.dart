@@ -627,9 +627,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     final showSquareCover = context.isMornye || !hasMotion;
     final expandedHeight = calculateExpandedHeight(context);
     final cacheWidth = detailHeaderCoverCacheWidth(context);
-    final bgCacheWidth = !context.isMornye && showSquareCover
+    final bgCacheWidth = context.isMornye
+        ? cacheWidth
+        : showSquareCover
         ? metadataBackdropCacheExtent(context)
-        : cacheWidth;
+        : coverCacheWidthForViewport(context);
     final headerBgUrl =
         _headerImageUrl ?? widget.headerImageUrl ?? widget.coverUrl;
     final fullCoverUrl = highResCoverUrl(coverThumbUrl);

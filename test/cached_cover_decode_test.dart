@@ -69,12 +69,10 @@ void main() {
 
   for (final source in [
     'network cover',
-    'network backdrop',
-    'local backdrop',
+    'network metadata',
+    'local metadata',
   ]) {
-    testWidgets('metadata $source prewarm reuses the display bitmap', (
-      tester,
-    ) async {
+    testWidgets('$source prewarm reuses the display bitmap', (tester) async {
       final cache = PaintingBinding.instance.imageCache;
       cache.clear();
       cache.clearLiveImages();
@@ -95,20 +93,15 @@ void main() {
           ),
         ),
       );
-      final network = source != 'local backdrop';
-      final backdrop = source != 'network cover';
+      final network = source != 'local metadata';
+      final metadata = source != 'network cover';
       const url = 'https://example.invalid/metadata-prewarm.png';
       final ImageProvider provider = network
           ? cachedCoverImageProvider(url)
           : FileImage(File('/metadata-prewarm.png'));
-      final width = backdrop
-          ? metadataBackdropCacheExtent(context)
-          : coverCacheWidthForViewport(context);
-      final display = ResizeImage(
-        provider,
-        width: width,
-        height: network ? null : width,
-      );
+      // An upright phone shows the cover across the screen.
+      final width = coverCacheWidthForViewport(context);
+      final display = ResizeImage(provider, width: width);
       final key = await display.obtainKey(ImageConfiguration.empty);
       final image = await tester.runAsync(() async {
         final recorder = ui.PictureRecorder();
@@ -127,8 +120,8 @@ void main() {
       await tester.pump();
       try {
         await tester.runAsync(() async {
-          if (backdrop) {
-            await precacheMetadataBackdrop(
+          if (metadata) {
+            await precacheMetadataCover(
               context,
               network ? url : '/metadata-prewarm.png',
             );
@@ -138,7 +131,7 @@ void main() {
           }
         });
         expect(cache.statusForKey(key).live, isTrue);
-        // The backdrop prewarm also starts the header's palette, which
+        // The metadata prewarm also starts the header's palette, which
         // reads its own small sample of the cover; only the display
         // picture must not be decoded again.
         expect(cache.statusForKey(key).pending, isFalse);
@@ -146,16 +139,8 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: network
-                ? CachedCoverImage(
-                    imageUrl: url,
-                    memCacheWidth: width,
-                    memCacheHeight: backdrop ? width : null,
-                  )
-                : Image.file(
-                    File('/metadata-prewarm.png'),
-                    cacheWidth: width,
-                    cacheHeight: width,
-                  ),
+                ? CachedCoverImage(imageUrl: url, memCacheWidth: width)
+                : Image.file(File('/metadata-prewarm.png'), cacheWidth: width),
           ),
         );
         expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
@@ -169,7 +154,7 @@ void main() {
     });
   }
 
-  testWidgets('downloaded metadata warms both display sizes of the upgraded '
+  testWidgets('downloaded metadata warms one decode of the upgraded '
       'cover', (tester) async {
     const stored = 'https://i.scdn.co/image/ab67616d00001e02abcdef';
     const displayed = 'https://i.scdn.co/image/ab67616d0000b273abcdef';
@@ -196,7 +181,7 @@ void main() {
     }
 
     final cover = await seed(
-      ResizeImage(provider, width: coverCacheWidthForViewport(context)),
+      ResizeImage(provider, width: detailHeaderCoverCacheWidth(context)),
     );
     final backdrop = await seed(
       ResizeImage(provider, width: metadataBackdropCacheExtent(context)),
@@ -220,10 +205,10 @@ void main() {
       ),
     );
     expect(cache.statusForKey(cover).live, isTrue);
-    expect(cache.statusForKey(backdrop).live, isTrue);
+    expect(cache.statusForKey(backdrop).live, isFalse);
   });
 
-  testWidgets('the backdrop prewarm starts a file cover at the header size', (
+  testWidgets('the metadata prewarm starts a file cover at the header size', (
     tester,
   ) async {
     final cache = PaintingBinding.instance.imageCache;
@@ -257,7 +242,7 @@ void main() {
       );
       final key = await header.obtainKey(ImageConfiguration.empty);
       expect(cache.statusForKey(key).tracked, isFalse);
-      await tester.runAsync(() => precacheMetadataBackdrop(context, path));
+      await tester.runAsync(() => precacheMetadataCover(context, path));
       expect(cache.statusForKey(key).tracked, isTrue);
       expect(tester.takeException(), isNull);
     } finally {
@@ -266,6 +251,35 @@ void main() {
       cache.clearLiveImages();
       await tester.runAsync(() => directory.delete(recursive: true));
     }
+  });
+
+  testWidgets('a header cover decodes for the size its page shows it at', (
+    tester,
+  ) async {
+    late int width;
+    late int across;
+    Future<void> show(Size size) => tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(size: size, devicePixelRatio: 2),
+          child: Builder(
+            builder: (context) {
+              width = detailHeaderCoverCacheWidth(context);
+              across = coverCacheWidthForViewport(context);
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    // Upright, the cover runs across the phone.
+    await show(const Size(393, 852));
+    expect(width, 786);
+    // On its side the cover is 240 dp at most, and a 16:9 one fills it.
+    await show(const Size(852, 393));
+    expect(across, 1704);
+    expect(width, inInclusiveRange(240 * 2, 240 * 2 * 16 / 9 + 1));
+    await tester.pumpWidget(const SizedBox());
   });
 
   for (final explicit in [false, true]) {
@@ -910,7 +924,7 @@ void _desktopDecodeTests() {
           FileImage(File(path)),
           width: coverCacheWidthForViewport(context),
         );
-        await tester.runAsync(() => precacheMetadataBackdrop(context, path));
+        await tester.runAsync(() => precacheMetadataCover(context, path));
         final headerKey = await header.obtainKey(ImageConfiguration.empty);
         final windowKey = await window.obtainKey(ImageConfiguration.empty);
         expect(cache.statusForKey(headerKey).tracked, isTrue);

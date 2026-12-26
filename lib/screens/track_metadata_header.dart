@@ -124,7 +124,6 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
   /// stays pinned once the cover and details have scrolled away.
   List<Widget> _buildHeader(BuildContext context, ColorScheme colorScheme) {
     final coverCacheWidth = detailHeaderCoverCacheWidth(context);
-    final backdropCacheWidth = metadataBackdropCacheExtent(context);
     // Downloaded-item entry points must await resolveOrExtract within the
     // opening budget. This lookup shares its cache or pending read so the
     // Hero and backdrop always agree, including on an in-page swipe.
@@ -143,20 +142,14 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
 
     // [landing] is the cover a list row's picture flies into: until its own
     // picture is decoded it shows the row's, read when it is built.
-    Widget artworkImage({
-      required int cacheWidth,
-      int? cacheHeight,
-      required double iconSize,
-      bool landing = false,
-    }) {
+    Widget artworkImage({required double iconSize, bool landing = false}) {
       final source = artworkSource;
       if (source == null) return placeholder(iconSize);
       if (isHttpCoverUrl(source)) {
         return CachedCoverImage(
           imageUrl: source,
           fit: BoxFit.cover,
-          memCacheWidth: cacheWidth,
-          memCacheHeight: cacheHeight,
+          memCacheWidth: coverCacheWidth,
           placeholder: (_, _) =>
               (landing ? _landedCover : null) ??
               ColoredBox(color: colorScheme.surface),
@@ -169,8 +162,7 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         File(filePath),
         key: landing ? null : ValueKey<String>('metadata_backdrop_$_itemId'),
         fit: BoxFit.cover,
-        cacheWidth: cacheWidth,
-        cacheHeight: cacheHeight,
+        cacheWidth: coverCacheWidth,
         gaplessPlayback: true,
         filterQuality: FilterQuality.low,
         frameBuilder: landing
@@ -181,19 +173,11 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       );
     }
 
-    final backdropKey = (
-      _itemId,
-      artworkSource,
-      backdropCacheWidth,
-      colorScheme,
-    );
+    final backdropKey = (_itemId, artworkSource, coverCacheWidth, colorScheme);
     if (backdropKey != _backdropKey) {
       _backdropKey = backdropKey;
-      final picture = artworkImage(
-        cacheWidth: backdropCacheWidth,
-        cacheHeight: backdropCacheWidth,
-        iconSize: 80,
-      );
+      // The cover's own decode: blurred, a smaller one looks the same.
+      final picture = artworkImage(iconSize: 80);
       // SettledBlur is itself a repaint boundary and can reuse a ready photo
       // on the first visible frame. Keep network fades on their own layer.
       _backdrop = picture is Image
@@ -256,11 +240,7 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
               ),
           child: SizedBox.square(
             dimension: coverSize,
-            child: artworkImage(
-              cacheWidth: coverCacheWidth,
-              iconSize: 48,
-              landing: true,
-            ),
+            child: artworkImage(iconSize: 48, landing: true),
           ),
         ),
       ),

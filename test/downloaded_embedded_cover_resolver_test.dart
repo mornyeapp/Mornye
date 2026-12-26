@@ -1263,13 +1263,8 @@ void main() {
     );
     expect(
       headerSource,
-      matches(
-        RegExp(
-          r'child: artworkImage\(\s*cacheWidth: coverCacheWidth,\s*'
-          r'iconSize: 48,',
-        ),
-      ),
+      matches(RegExp(r'child: artworkImage\(\s*iconSize: 48,')),
     );
-    expect(headerSource, contains('cacheHeight: backdropCacheWidth'));
+    expect(headerSource, isNot(contains('metadataBackdropCacheExtent')));
   });
 }

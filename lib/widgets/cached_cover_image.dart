@@ -771,9 +771,9 @@ String? resolveMetadataArtworkSource({
   return null;
 }
 
-/// Decode size shared by Track Metadata's blurred backdrop and its prewarm.
-/// The backdrop is heavily blurred, so a modest square bitmap is sufficient
-/// and avoids allocating a second full-viewport image beside the Hero cover.
+/// Decode size of a collection header's blurred backdrop and its prewarm.
+/// The backdrop is heavily blurred, so a modest bitmap is sufficient and
+/// avoids allocating a second full-viewport image beside the Hero cover.
 int metadataBackdropCacheExtent(BuildContext context) {
   final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
   final logicalWidth = MediaQuery.sizeOf(context).width;
@@ -785,7 +785,7 @@ int metadataBackdropCacheExtent(BuildContext context) {
 String? metadataRemoteCoverUrl(String? url) =>
     highResCoverUrl(normalizeRemoteHttpUrl(url));
 
-/// Warms the cover and backdrop of a downloaded song after the embedded
+/// Warms the cover of a downloaded song after the embedded
 /// artwork lookup, while the opener checks the file's modification time.
 Future<void> precacheDownloadedTrackDetailsCover(
   BuildContext context, {
@@ -793,22 +793,17 @@ Future<void> precacheDownloadedTrackDetailsCover(
   required String? coverUrl,
 }) {
   if (context.isMornye) return Future<void>.value();
-  final source =
-      embeddedCoverPath ?? metadataRemoteCoverUrl(coverUrl) ?? coverUrl;
-  if (isHttpCoverUrl(source)) {
-    precacheCoverImage(
-      context,
-      source,
-      cacheWidth: detailHeaderCoverCacheWidth(context),
-    );
-  }
-  return precacheMetadataBackdrop(context, source);
+  return precacheMetadataCover(
+    context,
+    embeddedCoverPath ?? metadataRemoteCoverUrl(coverUrl) ?? coverUrl,
+  );
 }
 
-/// Warms the exact resized image used by Track Metadata's blurred backdrop.
+/// Warms the one decode Track Metadata shows as its cover and, where it has
+/// one, its blurred backdrop, and the colours taken from the cover.
 /// Navigation waits for the common memory/disk-cache path, but a bounded budget
 /// prevents a cold network request from delaying the route for too long.
-Future<void> precacheMetadataBackdrop(
+Future<void> precacheMetadataCover(
   BuildContext context,
   String? source, {
   bool waitForLocalCover = false,
@@ -816,25 +811,13 @@ Future<void> precacheMetadataBackdrop(
   final normalized = source?.trim();
   if (normalized == null || normalized.isEmpty) return;
 
-  // The row flies in while the file decodes. Only an already visible
-  // header waits for the new picture before replacing its old one.
   final network = isHttpCoverUrl(normalized);
-  final header = network
-      ? null
-      : coverImageProvider(
-          normalized,
-          cacheWidth: detailHeaderCoverCacheWidth(context),
-        );
-  final ready = header == null
-      ? null
-      : precacheImage(header, context, onError: (_, _) {});
-  final extent = metadataBackdropCacheExtent(context);
   final provider = coverImageProvider(
     normalized,
-    cacheWidth: extent,
-    cacheHeight: network ? null : extent,
+    cacheWidth: detailHeaderCoverCacheWidth(context),
   );
   if (provider == null) return;
+  final ready = precacheImage(provider, context, onError: (_, _) {});
   // The header takes its colours from the cover as well. Worked out before
   // the page shows, it opens in them; left to the page, it opens in the
   // app's colours and changes to the cover's a moment later, the first time
@@ -844,13 +827,13 @@ Future<void> precacheMetadataBackdrop(
   final neutral = !context.isMornye;
   try {
     await Future.wait([
-      if (waitForLocalCover && ready != null)
-        ready.timeout(const Duration(milliseconds: 400), onTimeout: () {}),
-      precacheImage(
-        provider,
-        context,
-        onError: (_, _) {},
-      ).timeout(const Duration(milliseconds: 200), onTimeout: () {}),
+      // The row flies in while a file decodes. Only an already visible
+      // header waits for the new picture before replacing its old one.
+      if (network || waitForLocalCover)
+        ready.timeout(
+          Duration(milliseconds: network ? 200 : 400),
+          onTimeout: () {},
+        ),
       if (paletteSource != null)
         CoverPalette.resolve(
           paletteSource,
@@ -896,7 +879,7 @@ Future<void> prepareTrackDetailsCover(
         cacheWidth: detailHeaderCoverCacheWidth(context),
       );
     } else {
-      await precacheMetadataBackdrop(context, embedded ?? fallback);
+      await precacheMetadataCover(context, embedded ?? fallback);
     }
   }
 

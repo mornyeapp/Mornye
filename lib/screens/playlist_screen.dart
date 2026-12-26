@@ -387,9 +387,11 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         motionUrl != null &&
         motionUrl.trim().isNotEmpty &&
         Uri.tryParse(motionUrl)?.hasAuthority == true;
-    final bgCacheWidth = !context.isMornye && !hasMotion
-        ? metadataBackdropCacheExtent(context)
-        : cacheWidth;
+    final bgCacheWidth = context.isMornye
+        ? cacheWidth
+        : hasMotion
+        ? coverCacheWidthForViewport(context)
+        : metadataBackdropCacheExtent(context);
     // A Mornye computer sets this header as the album pages': the style's
     // own glyph on an empty cover, a plain song count, and Download as the
     // one bright capsule.

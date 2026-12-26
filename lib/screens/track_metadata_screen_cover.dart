@@ -169,7 +169,7 @@ extension _TrackMetadataCover on _TrackMetadataScreenState {
     // picture is there in the frame the cover lands or changes; otherwise
     // the cover blinks empty for a frame.
     if (newPreviewPath != null && newPreviewPath != oldPreviewPath) {
-      await precacheMetadataBackdrop(
+      await precacheMetadataCover(
         context,
         newPreviewPath,
         waitForLocalCover: true,
