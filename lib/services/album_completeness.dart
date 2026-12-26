@@ -29,9 +29,12 @@ String albumInventorySql({
             AND source.enabled = 1 AND source.available = 0
         )'''
       : '''EXISTS (
-          SELECT 1 FROM library l JOIN library_sources source ON source.id = l.source_id
-          WHERE source.enabled = 1 AND source.available = 0
-            AND EXISTS ($sameStoredFile AND hpk.item_id = h.id)
+          SELECT 1 FROM history_db.history_path_keys hpk
+          JOIN library_path_keys lpk ON lpk.path_key = hpk.path_key
+          JOIN library l ON l.id = lpk.item_id
+          JOIN library_sources source ON source.id = l.source_id
+          WHERE hpk.item_id = h.id
+            AND source.enabled = 1 AND source.available = 0
         )''';
   final notShadowed = shadowSnapshot
       ? libraryNotShadowedSql('l', snapshot: true)
