@@ -350,7 +350,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
     with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
   bool get _showsSearch => widget.mode == HomeTabMode.search;
   bool get _showsHome => widget.mode == HomeTabMode.browse;
-  var _historySnapshot = TrackHistorySnapshot();
+  late final _historySnapshot = TrackHistorySnapshot(ref);
   final _urlController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
 
@@ -729,7 +729,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       // result building, so release the previous search's derived lists here.
       _searchBucketsSourceTracks = null;
       _searchBucketsCache = null;
-      _historySnapshot = TrackHistorySnapshot();
+      _historySnapshot.clear();
     }
     if (previous != null &&
         !next.hasContent &&

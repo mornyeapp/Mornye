@@ -115,7 +115,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     with
         SelectionModeMixin<AlbumScreen>,
         CollapsingHeaderScrollMixin<AlbumScreen> {
-  final _historySnapshot = TrackHistorySnapshot();
+  late final _historySnapshot = TrackHistorySnapshot(ref);
   final _backdrop = CollectionBackdrop();
   List<Track>? _tracks;
   String? _fetchedName;

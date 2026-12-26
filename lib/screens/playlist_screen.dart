@@ -71,7 +71,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     with
         SelectionModeMixin<PlaylistScreen>,
         CollapsingHeaderScrollMixin<PlaylistScreen> {
-  final _historySnapshot = TrackHistorySnapshot();
+  late final _historySnapshot = TrackHistorySnapshot(ref);
   final _backdrop = CollectionBackdrop();
 
   late final _selection = CatalogTrackSelection(_trackSelectionId);

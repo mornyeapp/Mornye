@@ -446,7 +446,8 @@ void main() {
     expect(batches, [64]);
     await tester.enterText(_field, 'Final pair');
     await tester.pumpAndSettle();
-    expect(batches, [64, 32]);
+    // The block before it starts early.
+    expect(batches, [64, 32, 64]);
     final badges = tester.widgetList<TrackListTileBadges>(
       find.byType(TrackListTileBadges),
     );

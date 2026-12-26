@@ -299,7 +299,8 @@ void main() {
               '3968',
             );
             await tester.pumpAndSettle();
-            expect(batches, [64, 32]);
+            // The block before it starts early.
+            expect(batches, [64, 32, 64]);
             expect(find.text('Song 3968'), findsOneWidget);
           }
           SliverTrackTable table() =>

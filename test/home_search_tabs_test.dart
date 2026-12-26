@@ -1795,7 +1795,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Found track 68').hitTestable(), findsOneWidget);
-      expect(batches, [64, 64]);
+      // A tall grid is already halfway to the third block.
+      expect(batches, [64, 64, if (grid) 64]);
       if (!grid) {
         final actions = tester.widgetList<TrackCollectionQuickActions>(
           find.byType(TrackCollectionQuickActions),

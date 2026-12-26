@@ -121,7 +121,7 @@ class _LibraryTracksFolderScreenState
         SelectionModeMixin<LibraryTracksFolderScreen>,
         CollapsingHeaderScrollMixin<LibraryTracksFolderScreen> {
   UserPlaylistCollection? playlist;
-  final _folderData = LibraryTracksFolderData();
+  late final _folderData = LibraryTracksFolderData(ref);
   final _backdrop = CollectionBackdrop();
 
   /// Whether the header shows the centered cover of a Mornye phone.

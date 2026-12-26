@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart' show WidgetRef;
 import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/models/track.dart';
@@ -7,6 +8,10 @@ import 'package:mornye/providers/local_library_provider.dart';
 /// Collection providers replace their track list when its contents change.
 /// Keep derived data across selection/layout rebuilds of the same snapshot.
 class LibraryTracksFolderData {
+  /// The page's [ref] keeps the history of songs once seen.
+  LibraryTracksFolderData([WidgetRef? ref])
+    : _history = TrackHistorySnapshot(ref);
+
   final _rows = CatalogTrackSelection<CollectionTrackEntry>(
     (entry, _) => entry.key,
   );
@@ -32,7 +37,7 @@ class LibraryTracksFolderData {
   String? get firstCover =>
       tracks.isEmpty ? null : LocalLibraryCoverRequest.of(tracks.first).cover;
 
-  final _history = TrackHistorySnapshot();
+  final TrackHistorySnapshot _history;
 
   TrackHistoryForRow get historyForRows => _history.pagedHistoryFor(tracks);
   List<Track>? _newestFirstTracks;
