@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mornye/app.dart' show buildAppContent;
+import 'package:mornye/app.dart' show appScrollBehavior, buildAppContent;
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
@@ -45,6 +45,7 @@ import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
@@ -117,6 +118,8 @@ void main() {
     Size? size,
     Locale? locale,
     double? userScale,
+    DateTime? today,
+    Future<void> Function()? onFirstFrame,
   }) async {
     // Whether the Mornye style is on; a test may change it while it runs.
     final mornyeStyle = style ?? ValueNotifier(mornye);
@@ -142,6 +145,7 @@ void main() {
         overrides: [
           initialSettingsProvider.overrideWithValue(settings),
           lowEndDeviceProvider.overrideWithValue(lowEnd),
+          if (today != null) seasonalTodayProvider.overrideWithValue(today),
           if (motionTier != null)
             materialMotionTierProvider.overrideWithValue(motionTier),
           settingsProvider.overrideWith(_Settings.new),
@@ -171,6 +175,10 @@ void main() {
             theme: mornye
                 ? MornyeTheme.build(Brightness.dark)
                 : AppTheme.dark(),
+            // The snow falls behind what the app's own lists scroll.
+            scrollBehavior: today == null
+                ? null
+                : appScrollBehavior(disableOverscrollEffects: false),
             locale: locale,
             // Another language needs the strings of the Material widgets too.
             localizationsDelegates: locale == null
@@ -203,6 +211,7 @@ void main() {
         ),
       ),
     );
+    await onFirstFrame?.call();
     await tester.pump();
     await settle(tester);
   }
@@ -583,6 +592,46 @@ void main() {
       same(navigator),
     );
     expect(ShellNavigationService.searchTabNavigatorKey.currentState, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('falling snow does not keep the Library from being prepared', (
+    tester,
+  ) async {
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      appContent: true,
+      motionTier: MaterialMotionTier.flagship,
+      today: DateTime(2026, 12, 24),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    expect(
+      ShellNavigationService.libraryTabNavigatorKey.currentState,
+      isNotNull,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the Library waits for a finger to leave the screen', (
+    tester,
+  ) async {
+    late TestGesture finger;
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      onFirstFrame: () async =>
+          finger = await tester.startGesture(const Offset(200, 500)),
+    );
+    final library = ShellNavigationService.libraryTabNavigatorKey;
+    expect(library.currentState, isNull);
+    await finger.up();
+    await settle(tester);
+    expect(library.currentState, isNotNull);
     expect(tester.takeException(), isNull);
   });
 

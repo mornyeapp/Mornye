@@ -4,6 +4,7 @@ import 'package:mornye/controllers/open_audio_controller.dart';
 import 'package:mornye/services/audio_file_open_service.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -140,6 +141,8 @@ class _MainShellState extends ConsumerState<MainShell>
   final GlobalKey _bottomBarKey = GlobalKey();
   late PageController _pageController;
   final _prepareLibrary = ValueNotifier(false);
+  // The fingers on the screen, followed only until the Library is prepared.
+  Set<int>? _fingers;
   late final AnimationController _tabJumpTransitionController;
   // Material fade through between destinations: [_fadeThroughToCurrentTab]
   // fades the page shown out on [_tabExitController], then
@@ -399,6 +402,8 @@ class _MainShellState extends ConsumerState<MainShell>
         !isDesktopPlatform &&
         !isAndroidTv &&
         ref.read(materialMotionTierProvider) != MaterialMotionTier.low) {
+      _fingers = {};
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_trackFinger);
       WidgetsBinding.instance.addPostFrameCallback(_prepareLibraryWhenIdle);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -442,26 +447,47 @@ class _MainShellState extends ConsumerState<MainShell>
     });
   }
 
+  // A drag has no ticker of its own until the finger lets go.
+  void _trackFinger(PointerEvent event) {
+    if (event is PointerDownEvent) {
+      _fingers?.add(event.pointer);
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _fingers?.remove(event.pointer);
+      // One frame to look again: a finger that only rested leaves none.
+      WidgetsBinding.instance.scheduleFrame();
+    }
+  }
+
+  void _stopTrackingFingers() {
+    if (_fingers == null) return;
+    _fingers = null;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackFinger);
+  }
+
   // Lay out just the adjacent navigator on an idle frame. The Library's
   // database and folder reads still wait for the user to open it.
   void _prepareLibraryWhenIdle(Duration start) {
+    if (!mounted) return;
     final binding = WidgetsBinding.instance;
-    if (!mounted ||
-        context.isMornye ||
+    if (context.isMornye ||
         _currentIndex != 0 ||
         _tabLeaving ||
         !_pageController.hasClients ||
         _libraryTabNavigatorKey.currentState != null) {
+      return _stopTrackingFingers();
+    }
+    final moving =
+        (_fingers?.isNotEmpty ?? false) ||
+        binding.transientCallbackCount > Snowfall.frameCallbacksOf(context);
+    // The opening moves for up to 5 seconds and Home comes to rest after it.
+    // Don't keep checking a continuously animating Home or request frames.
+    if (moving &&
+        binding.currentFrameTimeStamp - start < const Duration(seconds: 8)) {
+      binding.addPostFrameCallback((_) => _prepareLibraryWhenIdle(start));
       return;
     }
-    if (binding.transientCallbackCount > 0) {
-      // Don't keep checking a continuously animating Home or request frames.
-      if (binding.currentFrameTimeStamp - start < const Duration(seconds: 2)) {
-        binding.addPostFrameCallback((_) => _prepareLibraryWhenIdle(start));
-      }
-      return;
-    }
-    if (_pageController.page != 0) return;
+    _stopTrackingFingers();
+    if (moving || _pageController.page != 0) return;
     _prepareLibrary.value = true;
     // KeepAlive retains the navigator. Restore the normal cache immediately
     // so no other destination builds before its first visit.
@@ -674,6 +700,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _shareTextSubscription?.cancel();
     _audioOpenSubscription?.cancel();
     _pageController.dispose();
+    _stopTrackingFingers();
     _prepareLibrary.dispose();
     _selection.dispose();
     _settingsSlide.dispose();
