@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 
 const _rowHeight = 48.0;
@@ -16,26 +19,32 @@ Widget _rows(ScrollController controller, int count) => ListView(
 
 Future<void> _open(
   WidgetTester tester,
-  Future<void> Function(BuildContext context) show,
-) async {
+  Future<void> Function(BuildContext context) show, {
+  ThemeData? theme,
+  bool settle = true,
+}) async {
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () => show(context),
-            child: const Text('open'),
+    ProviderScope(
+      child: MaterialApp(
+        theme: theme ?? AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => show(context),
+              child: const Text('open'),
+            ),
           ),
         ),
       ),
     ),
   );
   await tester.tap(find.text('open'));
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
+
+Widget _same(BuildContext _, Widget body, Widget? _) => body;
 
 double _listHeight(WidgetTester tester) =>
     tester.getSize(find.byType(ListView)).height;
@@ -44,6 +53,88 @@ double _screenHeight(WidgetTester tester) =>
     tester.view.physicalSize.height / tester.view.devicePixelRatio;
 
 void main() {
+  for (final (mornye, desktop) in [
+    (true, false),
+    (true, true),
+    (false, true),
+  ]) {
+    testWidgets('late content grows the sheet without a jump '
+        '(Mornye $mornye, computer $desktop)', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final body = ValueNotifier(const SizedBox(height: 60));
+      addTearDown(body.dispose);
+      await _open(
+        tester,
+        (context) => showAppBottomSheet<void>(
+          context: context,
+          title: 'Rows',
+          maxHeightFactor: .9,
+          builder: (_) =>
+              ValueListenableBuilder(valueListenable: body, builder: _same),
+        ),
+        theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+      );
+      // The body is laid out in full, so only what holds it can be measured.
+      final sheet = find
+          .ancestor(
+            of: find.byType(AppBottomSheet),
+            matching: find.byType(SheetResizeBox),
+          )
+          .first;
+      double height() => tester.getSize(sheet).height;
+      final before = height();
+
+      body.value = const SizedBox(height: 260);
+      await tester.pump();
+      expect(height(), moreOrLessEquals(before));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(height(), inExclusiveRange(before, before + 200));
+      await tester.pumpAndSettle();
+      expect(height(), moreOrLessEquals(before + 200));
+
+      // Content that eases its own height has the sheet right behind it.
+      for (var i = 1; i < 6; i++) {
+        body.value = SizedBox(height: 260 - 10.0 * i);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(height(), closeTo(before + 200 - 10 * i, 10.5));
+      }
+      await tester.pumpAndSettle();
+      expect(height(), moreOrLessEquals(before + 150));
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('content that comes while the sheet rises does not make it '
+        'leap (Mornye $mornye)', (tester) async {
+      final body = ValueNotifier(const SizedBox(height: 60));
+      addTearDown(body.dispose);
+      await _open(
+        tester,
+        (context) => showAppBottomSheet<void>(
+          context: context,
+          title: 'Rows',
+          builder: (_) =>
+              ValueListenableBuilder(valueListenable: body, builder: _same),
+        ),
+        theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+        settle: false,
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final sheet = find.byType(AppBottomSheet);
+      final top = tester.getTopLeft(sheet).dy;
+      final bottom = _screenHeight(tester);
+      expect(top, lessThan(bottom - 20));
+      body.value = const SizedBox(height: 260);
+      await tester.pump();
+      expect(tester.getTopLeft(sheet).dy, moreOrLessEquals(top));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(sheet).dy, moreOrLessEquals(bottom));
+    });
+  }
+
   testWidgets('a list that fills the sheet ends at its last row', (
     tester,
   ) async {

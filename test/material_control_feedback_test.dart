@@ -1739,6 +1739,7 @@ void main() {
   group('sheet resize', () {
     late StateSetter setBody;
     var tall = false;
+    double? bodyHeight;
 
     Future<void> open(
       WidgetTester tester, {
@@ -1749,6 +1750,7 @@ void main() {
     }) async {
       _view(tester, size);
       tall = false;
+      bodyHeight = null;
       await tester.pumpWidget(
         _host(
           Builder(
@@ -1761,7 +1763,7 @@ void main() {
                     setBody = setState;
                     return SizedBox(
                       key: const ValueKey('body'),
-                      height: tall ? 400 : 100,
+                      height: bodyHeight ?? (tall ? 400 : 100),
                     );
                   },
                 ),
@@ -1883,7 +1885,26 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('Mornye and TV keep their old sheet, which changes at once', (
+    testWidgets('content that moves by itself is followed, and a later change '
+        'eases again', (tester) async {
+      await open(tester);
+      final short = height(tester);
+      for (var i = 1; i <= 40; i++) {
+        setBody(() => bodyHeight = 100 + i * 5);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(height(tester), closeTo(content(tester), 6));
+      await tester.pumpAndSettle();
+      expect(height(tester), closeTo(short + 200, 0.5));
+      setBody(() => bodyHeight = 400);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(height(tester), lessThan(content(tester) - 10));
+      await tester.pumpAndSettle();
+      expect(height(tester), closeTo(short + 300, 0.5));
+    });
+
+    testWidgets('a Mornye sheet eases as well; on TV it changes at once', (
       tester,
     ) async {
       addTearDown(() => debugAndroidTvOverride = null);
@@ -1896,6 +1917,11 @@ void main() {
         final short = height(tester);
         setBody(() => tall = true);
         await tester.pump();
+        if (!tv) {
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(height(tester), lessThan(short + 290), reason: name);
+          await tester.pumpAndSettle();
+        }
         expect(height(tester), closeTo(short + 300, 0.5), reason: name);
         await tester.pumpWidget(const SizedBox());
       }

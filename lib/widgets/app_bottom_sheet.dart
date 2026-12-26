@@ -906,6 +906,7 @@ Future<T?> showAppModalBottomSheet<T>({
       topInset: showDragHandle == true,
       mornyeGlass: mornyeGlass,
       backgroundColor: backgroundColor,
+      sizesItself: sizesItself,
       dialogSize: dialogSize,
     );
   }
@@ -1015,13 +1016,14 @@ Future<T?> showAppModalBottomSheet<T>({
           kCupertinoModalBarrierColor,
           context,
         ),
-        // A sheet can cover the screen, so its glass is the blur, not the lens.
-        builder: mornyeGlass
-            ? (_) => MornyeGlassPanel.overlay(
-                refracts: false,
-                child: Builder(builder: builder),
-              )
-            : builder,
+        builder: (_) {
+          final content = Builder(builder: builder);
+          final sheet = sizesItself ? content : _SheetResize(child: content);
+          // It can cover the screen, so its glass is the blur, not the lens.
+          return mornyeGlass
+              ? MornyeGlassPanel.overlay(refracts: false, child: sheet)
+              : sheet;
+        },
       ),
     );
   }
@@ -1461,8 +1463,8 @@ class _SheetHandleBand extends StatelessWidget {
   );
 }
 
-/// Eases a risen refreshed Material sheet to its content's new height; one
-/// that drags its own height, a moving keyboard and reduced motion snap.
+/// Eases a sheet or dialog in view to its content's new height; one that
+/// drags its own height, a moving keyboard and reduced motion snap.
 class _SheetResize extends StatefulWidget {
   const _SheetResize({required this.child});
 
@@ -1485,16 +1487,30 @@ class _SheetResizeState extends State<_SheetResize>
     super.didChangeDependencies();
     final route = ModalRoute.of(context)?.animation;
     if (route == _route) return;
-    _route?.removeStatusListener(_onStatus);
+    _stopWatching();
     _route = route?..addStatusListener(_onStatus);
     _risen = route?.isCompleted ?? true;
+    if (!_risen) route?.addListener(_onRise);
   }
+
+  void _stopWatching() => _route
+    ?..removeListener(_onRise)
+    ..removeStatusListener(_onStatus);
 
   // A drag on the sheet or its leaving moves the route, which stops easing.
   void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.forward) _route!.removeListener(_onRise);
     if (status.isCompleted != _risen) {
       setState(() => _risen = status.isCompleted);
     }
+  }
+
+  // Content that comes while the sheet still rises eases it too. The first
+  // frames only find the height it opens with.
+  void _onRise() {
+    if (_route!.value <= .1) return;
+    _route!.removeListener(_onRise);
+    setState(() => _risen = true);
   }
 
   bool _onSheetDrag(DraggableScrollableNotification _) {
@@ -1514,7 +1530,7 @@ class _SheetResizeState extends State<_SheetResize>
 
   @override
   void dispose() {
-    _route?.removeStatusListener(_onStatus);
+    _stopWatching();
     _resize.dispose();
     super.dispose();
   }
@@ -1589,6 +1605,9 @@ class _RenderSheetResize extends RenderProxyBox {
   bool eases;
   double? _from;
   double? _to;
+
+  /// Whether the child changed its height in the last layout.
+  bool _moved = false;
   bool _laying = false;
   final _clip = LayerHandle<ClipRectLayer>();
 
@@ -1600,6 +1619,12 @@ class _RenderSheetResize extends RenderProxyBox {
 
   void _tick() {
     if (!_laying) markNeedsLayout();
+  }
+
+  void _run() {
+    _laying = true;
+    _animation.forward(from: 0);
+    _laying = false;
   }
 
   @override
@@ -1629,16 +1654,25 @@ class _RenderSheetResize extends RenderProxyBox {
     }
     child.layout(constraints, parentUsesSize: true);
     final target = child.size.height;
+    final moved = _to != null && target != _to;
     if (_to == null || !eases) {
       _animation.stop();
       _from = _to = target;
-    } else if (target != _to) {
+    } else if (moved && _moved) {
+      // Content that eases its own height is followed at once.
+      _from = _from! + target - _to!;
+      _to = target;
+      if (!_animation.isAnimating) {
+        // The ticks notice when the content has stopped.
+        _from = target;
+        _run();
+      }
+    } else if (moved) {
       _from = _height;
       _to = target;
-      _laying = true;
-      _animation.forward(from: 0);
-      _laying = false;
+      _run();
     }
+    _moved = moved && eases;
     size = constraints.constrain(Size(child.size.width, _height));
   }
 
@@ -1699,6 +1733,7 @@ Future<T?> showAppSheetDialog<T>({
   bool topInset = false,
   bool mornyeGlass = true,
   Color? backgroundColor,
+  bool sizesItself = false,
   AppDialogSize dialogSize = AppDialogSize.medium,
 }) {
   // Presented like [showAppDialog], so Mornye glass is frosted from the
@@ -1714,7 +1749,9 @@ Future<T?> showAppSheetDialog<T>({
         mornyeGlass: mornyeGlass,
         backgroundColor: backgroundColor,
         dialogSize: dialogSize,
-        child: Builder(builder: builder),
+        child: sizesItself
+            ? Builder(builder: builder)
+            : _SheetResize(child: Builder(builder: builder)),
       ),
     ),
   );
