@@ -363,10 +363,11 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.onToggleExtended == null)
-          const SizedBox(height: end)
-        else
-          header,
+        _RailHeaderRoom(
+          shown: widget.onToggleExtended != null,
+          least: end,
+          child: header,
+        ),
         if (fits) primary,
         ?newPlaylist,
         Expanded(
@@ -390,6 +391,63 @@ class _DesktopNavigationRailState extends ConsumerState<DesktopNavigationRail>
         bottom,
         const SizedBox(height: end),
       ],
+    );
+  }
+}
+
+/// The room of the app's icon over the rows. A window that gets too narrow
+/// for the expanded rail lets it go, and the rows move up with it.
+class _RailHeaderRoom extends StatefulWidget {
+  const _RailHeaderRoom({
+    required this.shown,
+    required this.least,
+    required this.child,
+  });
+
+  final bool shown;
+
+  /// The space over the rows without the header.
+  final double least;
+  final Widget child;
+
+  @override
+  State<_RailHeaderRoom> createState() => _RailHeaderRoomState();
+}
+
+class _RailHeaderRoomState extends State<_RailHeaderRoom> {
+  late bool _present = widget.shown;
+
+  @override
+  Widget build(BuildContext context) {
+    _present |= widget.shown;
+    final motion = AppMotion.surface(context);
+    return TweenAnimationBuilder<double>(
+      duration: motion.duration,
+      curve: motion.curve,
+      tween: Tween(end: widget.shown ? 1 : 0),
+      onEnd: () {
+        if (!widget.shown && _present) setState(() => _present = false);
+      },
+      builder: (context, open, child) => SizedBox(
+        height: lerpDouble(
+          widget.least,
+          _DesktopNavigationRailState._menuHeight,
+          open.clamp(0.0, 1.0),
+        ),
+        child: child == null
+            ? null
+            : ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.bottomCenter,
+                  minHeight: _DesktopNavigationRailState._menuHeight,
+                  maxHeight: _DesktopNavigationRailState._menuHeight,
+                  child: Opacity(opacity: open.clamp(0.0, 1.0), child: child),
+                ),
+              ),
+      ),
+      child: _present
+          ? IgnorePointer(ignoring: !widget.shown, child: widget.child)
+          : null,
     );
   }
 }

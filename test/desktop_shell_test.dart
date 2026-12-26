@@ -4501,4 +4501,27 @@ void main() {
       expect(inspector, findsNothing);
     });
   }
+
+  testWidgets('the rail rows move up as its header leaves a narrower window', (
+    tester,
+  ) async {
+    await pumpShell(tester, mornye: false, width: 1240);
+    final menu = find.byKey(const ValueKey('desktop-rail-menu'));
+    final home = find.byKey(const ValueKey('desktop-rail:home'));
+    for (final width in [1190.0, 1240.0]) {
+      final from = tester.getTopLeft(home).dy;
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pump();
+      expect(tester.getTopLeft(home).dy, closeTo(from, 1));
+      final places = <double>{};
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        places.add(tester.getTopLeft(home).dy);
+      }
+      await tester.pumpAndSettle();
+      expect(places.length, greaterThan(4));
+      expect((tester.getTopLeft(home).dy - from).abs(), greaterThan(40));
+      expect(menu, width < 1200 ? findsNothing : findsOneWidget);
+    }
+  });
 }
