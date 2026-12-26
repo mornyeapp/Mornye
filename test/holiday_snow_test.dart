@@ -194,16 +194,73 @@ void main() {
       await tester.pump();
     }
     expect(requests, inInclusiveRange(28, 30));
-    await _run(tester, 10);
-    expect(_bank, paints..path());
-    await _run(tester, 12);
+    // The whole run is about 5 seconds, and what lies stays.
+    await _run(tester, 3.5);
     expect(DecorativePhase.debugClockRunning, isFalse);
     expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(_bank, paints..path());
     await tester.tapAt(const Offset(200, 300));
     await _run(tester, .4);
     expect(DecorativePhase.debugClockRunning, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     expect(DecorativePhase.debugClockRunning, isFalse);
+  });
+
+  for (final (tier, falls) in [
+    (MaterialMotionTier.mid, false),
+    (MaterialMotionTier.high, true),
+  ]) {
+    testWidgets('pulled up on $tier the bank ${falls ? 'falls' : 'is gone'}', (
+      tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        MaterialMotionScope(tier: tier, child: _app(falling: true)),
+      );
+      await _run(tester, 10);
+      expect(_bank, paints..path());
+      final pull = await tester.startGesture(
+        tester.getCenter(find.byKey(_shape)),
+      );
+      await pull.moveBy(const Offset(0, -30));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(_bank, paintsNothing);
+      expect(_clumps, falls ? (paints..circle()) : paintsNothing);
+      await pull.up();
+    });
+  }
+
+  testWidgets('a covered bank asks for no frames and melts once uncovered', (
+    tester,
+  ) async {
+    _phone(tester);
+    final pages = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(_app(falling: true, pages: pages));
+    await _run(tester, 10);
+    expect(_bank, paints..path());
+
+    final root = tester.state<NavigatorState>(find.byType(Navigator).first);
+    pages.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const _Page()),
+    );
+    root.push(
+      PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => const Scaffold(),
+      ),
+    );
+    await _run(tester, 1);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Back on a page without snow what is left melts, untouched.
+    root.pop();
+    await tester.pump();
+    expect(_bank, paints..path());
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await _run(tester, 10);
+    expect(_bank, paintsNothing);
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   test('the season runs from 15 December to the end of the year', () {

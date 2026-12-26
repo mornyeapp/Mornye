@@ -67,6 +67,18 @@ class Snowfall extends StatefulWidget {
   /// Untouched for this long, the snow thins out and the frames stop.
   static const Duration settleAfter = Duration(seconds: 20);
 
+  /// The same on the low tier, whose whole run then takes about 5 seconds.
+  static const Duration settleAfterLow = Duration(milliseconds: 2500);
+
+  /// The pending frame callbacks of the flakes that merely fall: work that
+  /// waits for the app to rest does not wait for them.
+  static int frameCallbacksOf(BuildContext context) {
+    final snow = context.getInheritedWidgetOfExactType<_SnowScope>()?.snow;
+    return snow != null && snow._ticker.isTicking && snow._swept.isEmpty
+        ? 1
+        : 0;
+  }
+
   @override
   State<Snowfall> createState() => _SnowfallState();
 }
@@ -95,6 +107,14 @@ class _SnowfallState extends State<Snowfall>
     MaterialMotionTier.high => 72,
     MaterialMotionTier.flagship => 120,
   };
+
+  bool get _settling =>
+      _untouched >=
+      (_tier == MaterialMotionTier.low
+                  ? Snowfall.settleAfterLow
+                  : Snowfall.settleAfter)
+              .inMicroseconds /
+          1e6;
 
   /// The clock when a page last drew its flakes: behind the present moment
   /// while a page without snow covers them.
@@ -175,16 +195,17 @@ class _SnowfallState extends State<Snowfall>
     );
     _last = elapsed;
     _untouched += step;
-    final settling = _untouched >= Snowfall.settleAfter.inMicroseconds / 1e6;
+    final settling = _settling;
     _level = (_level + (settling ? -step : step) / _fadeSeconds).clamp(0, 1);
     final before = _clock.value;
     final snowing = _seenAt == before;
     _clock.value += step;
     var melting = false;
     if (!snowing) {
-      // On a page without snow what lies on the ledges melts away.
+      // On a page without snow what lies on the ledges melts away. Under the
+      // player nobody sees it: there it waits.
       for (final ledge in _ledges) {
-        melting = ledge.melt(step) || melting;
+        if (!ledge._covered) melting = ledge.melt(step) || melting;
       }
     } else if (_level > 0) {
       _land(before, _clock.value);
@@ -205,7 +226,7 @@ class _SnowfallState extends State<Snowfall>
   void _seen() {
     _seenAt = _clock.value;
     if (_moving || !widget.falling) return;
-    if (_untouched >= Snowfall.settleAfter.inMicroseconds / 1e6) return;
+    if (_settling) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.falling) _run();
     });
@@ -539,6 +560,7 @@ class _SnowLedgeState extends State<SnowLedge> {
   final _drift = _Drift();
   _SnowfallState? _snow;
   bool _current = true;
+  bool _covered = false;
   Offset? _from;
 
   RenderBox? get _box {
@@ -558,6 +580,11 @@ class _SnowLedgeState extends State<SnowLedge> {
     }
     // Under a sheet or another page the shape is out of the snow.
     _current = ModalRoute.isCurrentOf(context) ?? true;
+    final covered = !TickerMode.valuesOf(context).enabled;
+    if (covered == _covered) return;
+    _covered = covered;
+    // Back on a page without snow the rest melts.
+    if (!covered && !_drift.isEmpty) _snow?._run();
   }
 
   @override
@@ -607,8 +634,12 @@ class _SnowLedgeState extends State<SnowLedge> {
     if (from == null || _drift.isEmpty) return;
     final moved = event.localPosition - from;
     if (moved.distance < _slop) return;
-    // Pulled up, the shape leaves for the player and all of it falls.
-    if (moved.dy.abs() > moved.dx.abs() * 1.5) return drop();
+    // Pulled up, the shape leaves for the player and all of it falls. A
+    // smaller budget is for the player alone.
+    if (moved.dy.abs() > moved.dx.abs() * 1.5) {
+      final falls = _snow?._tier.atLeast(MaterialMotionTier.high) ?? false;
+      return falls ? drop() : _drift.clear();
+    }
     _fall(
       _drift.sweep(at: event.localPosition.dx, reach: _reach),
       event.delta.dx.sign * 70,
