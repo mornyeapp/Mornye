@@ -3,30 +3,10 @@ package com.zarz.mornye
 import android.os.Build
 import java.util.Locale
 
-// Device detection that decides whether Flutter starts with Impeller disabled.
+// Device detection that decides whether Flutter starts with Impeller disabled. It runs before any
+// GL context exists, so the GPU cannot be asked for its name: match the maker, model or chipset.
 // MainActivity.ImpellerAwareFlutterFragment stays nested in MainActivity
 // because proguard-rules.pro keeps it by that name.
-
-private const val SAFE_API_FOR_IMPELLER = 29
-
-private val PROBLEMATIC_GPU_PATTERNS = listOf(
-    "adreno (tm) 3",
-    "adreno (tm) 4",
-    "mali-4",
-    "mali-t6",
-    "mali-t7",
-    "powervr sgx",
-    "powervr ge8320",
-    "vivante",
-    "gc1000",
-    "gc2000",
-    "gc4000",
-    "gc5000",
-    "gc7000",
-    "gc8000",
-    "gc820",
-    "gc880",
-)
 
 private val PROBLEMATIC_CHIPSETS = listOf(
     "mt6762",
@@ -137,40 +117,10 @@ internal fun shouldDisableImpeller(): Boolean {
         }
     }
 
-    if (Build.VERSION.SDK_INT < SAFE_API_FOR_IMPELLER) {
-        val gpuRenderer = getGpuRenderer().lowercase(Locale.ROOT)
-
-        for (pattern in PROBLEMATIC_GPU_PATTERNS) {
-            if (gpuRenderer.contains(pattern)) {
-                android.util.Log.i("Mornye", "Matched problematic GPU on old Android: $pattern")
-                return true
-            }
-        }
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            android.util.Log.i("Mornye", "Android < 8.0, using Skia for safety")
-            return true
-        }
-    }
-
-    val gpuRenderer = getGpuRenderer().lowercase(Locale.ROOT)
-    for (pattern in PROBLEMATIC_GPU_PATTERNS) {
-        if (gpuRenderer.contains(pattern)) {
-            android.util.Log.i("Mornye", "Matched problematic GPU: $pattern")
-            return true
-        }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        android.util.Log.i("Mornye", "Android < 8.0, using Skia for safety")
+        return true
     }
 
     return false
-}
-
-/**
- * Note: This may return empty on some devices before OpenGL context is created.
- */
-private fun getGpuRenderer(): String {
-    return try {
-        android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER) ?: ""
-    } catch (e: Exception) {
-        ""
-    }
 }
