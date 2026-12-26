@@ -310,7 +310,8 @@ class LinkLookStep extends LinkPairingStep {
               ),
           ],
         ),
-        ..._buildFoot(),
+        // Whether a camera can scan is known a moment after the page.
+        turningFoot((_denied, _canScan), _buildFoot()),
       ],
     );
   }

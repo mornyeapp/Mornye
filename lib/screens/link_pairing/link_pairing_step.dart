@@ -164,6 +164,25 @@ abstract class LinkPairingStep extends StageStep {
     ];
   }
 
+  /// The [foot] of what is asked now. Another [about] fades over the last.
+  Widget turningFoot(Object about, List<Widget> foot) => Positioned.fill(
+    child: AnimatedSwitcher(
+      duration: Duration(milliseconds: stage.still ? 0 : 220),
+      layoutBuilder: (current, leaving) => Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final foot in leaving)
+            IgnorePointer(
+              key: foot.key,
+              child: ExcludeSemantics(child: foot),
+            ),
+          ?current,
+        ],
+      ),
+      child: Stack(key: ValueKey(about), children: foot),
+    ),
+  );
+
   Widget bigButton(
     String label, {
     required VoidCallback? onPressed,

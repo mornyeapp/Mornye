@@ -444,6 +444,8 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
   Widget _buildTop(BuildContext context) {
     final step = _covering;
     final usesPin = session.canUsePin;
+    // The last page has Done.
+    final canGoBack = step != _connected;
     return Positioned(
       left: stage.sideBySide ? stage.wordsLeft - 14 : 12,
       right: stage.sideBySide
@@ -453,15 +455,24 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
       height: 48,
       child: Row(
         children: [
-          // The last page has Done.
-          if (step != _connected)
-            IconButton(
-              onPressed: _back,
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              color: step.ink,
-              iconSize: 25,
-              icon: const Icon(Icons.arrow_back),
+          IgnorePointer(
+            ignoring: !canGoBack,
+            child: ExcludeSemantics(
+              excluding: !canGoBack,
+              child: AnimatedOpacity(
+                opacity: canGoBack ? 1 : 0,
+                duration: Duration(milliseconds: stage.still ? 0 : 220),
+                child: IconButton(
+                  onPressed: canGoBack ? _back : null,
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  color: step.ink,
+                  disabledColor: step.ink,
+                  iconSize: 25,
+                  icon: const Icon(Icons.arrow_back),
+                ),
+              ),
             ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Align(

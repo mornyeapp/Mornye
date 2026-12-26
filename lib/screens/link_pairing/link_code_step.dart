@@ -37,6 +37,12 @@ class LinkCodeStep extends LinkPairingStep {
 
   final _digits = List.generate(6, (_) => _Digit());
   final _pad = StageSpring(0, stiffness: 190, damping: .8);
+
+  /// How far the keys are dimmed while the PIN is checked.
+  final _busy = StageSpring(0, stiffness: 190, damping: 1);
+
+  /// The keys are built until they have shrunk away.
+  bool _padStays = false;
   final _asked = StageSpring(0, stiffness: 150, damping: .6);
   final _keys = [
     for (var i = 0; i < 11; i++) StageSpring(0, stiffness: 420, damping: .5),
@@ -157,6 +163,8 @@ class LinkCodeStep extends LinkPairingStep {
     _pin = '';
     _wrongAt = -9;
     _pad.jump(0);
+    _busy.jump(0);
+    _padStays = false;
     _asked.jump(0);
     for (final (i, digit) in _digits.indexed) {
       digit.reset(gridPlace(i));
@@ -189,6 +197,13 @@ class LinkCodeStep extends LinkPairingStep {
     _pad
       ..target = _typing ? 1 : 0
       ..step(stage.frame);
+    if (_typing) _busy.target = phase == LinkPairingPhase.check ? 1 : 0;
+    _busy.step(stage.frame);
+    final stays = _typing || _pad.value > .02;
+    if (stays != _padStays) {
+      _padStays = stays;
+      host.refresh();
+    }
     for (final key in _keys) {
       key.step(stage.frame);
     }
@@ -365,8 +380,21 @@ class LinkCodeStep extends LinkPairingStep {
           ),
           child: Semantics(container: true, label: code.split('').join(' ')),
         ),
-      if (_typing) _buildPad(context),
-      ..._buildFoot(),
+      if (_typing || _padStays)
+        IgnorePointer(
+          ignoring: !_typing,
+          child: ExcludeSemantics(
+            excluding: !_typing,
+            child: _buildPad(context),
+          ),
+        ),
+      turningFoot(switch (session.phase) {
+        LinkPairingPhase.differs => LinkPairingPhase.failed,
+        LinkPairingPhase.compare ||
+        LinkPairingPhase.uncompared ||
+        LinkPairingPhase.failed => session.phase,
+        _ => LinkPairingPhase.look,
+      }, _buildFoot()),
     ],
   );
 
@@ -379,7 +407,8 @@ class LinkCodeStep extends LinkPairingStep {
         for (var key = 0; key < _keys.length; key++) {
           final at = key == _erase ? _eraseAt : _key(key);
           final come = (_pad.value * 1.7 - key * .05).clamp(0.0, 1.1);
-          put(key, at.dx, at.dy, scale: come, opacity: free ? 1 : .35);
+          final free = 1 - _busy.value.clamp(0.0, 1.0) * .65;
+          put(key, at.dx, at.dy, scale: come, opacity: free);
         }
         put(_keys.length, 206, 26);
       },

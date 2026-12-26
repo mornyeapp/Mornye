@@ -197,6 +197,36 @@ void main() {
     expect(harness.sessions.single.server.serverId, 'b');
   });
 
+  testWidgets('keys and buttons leave with motion, not in one frame', (
+    tester,
+  ) async {
+    final hold = harness.pairing.requestHold = Completer<void>();
+    await open(tester);
+    await showComputer(tester);
+    await tap(tester, _device);
+    await tap(tester, _agree, 1);
+    expect(find.byKey(_agree), findsOneWidget);
+    expect(find.byKey(_agree).hitTestable(), findsNothing);
+    await pumpFrames(tester, 10);
+    expect(find.byKey(_agree), findsNothing);
+
+    await tester.tap(find.text(_l10n.linkPairUsePin));
+    await pumpFrames(tester, 30);
+    hold.complete();
+    harness.pairing.pairFailure = StateError('storage is locked');
+    for (final digit in '123456'.split('')) {
+      await tap(tester, ValueKey('link-pin-key-$digit'), 1);
+    }
+    const key = ValueKey('link-pin-key-1');
+    var seen = 0;
+    while (find.byKey(key).evaluate().isNotEmpty && seen < 60) {
+      await pumpFrames(tester, 1);
+      if (_says(_l10n.linkPairFailedTitle).evaluate().isNotEmpty) seen++;
+    }
+    expect(seen, inInclusiveRange(3, 40));
+    expect(find.byKey(const ValueKey('link-pair-retry')), findsOneWidget);
+  });
+
   testWidgets('another code ends it and pairs nothing', (tester) async {
     final hold = harness.pairing.requestHold = Completer<void>();
     await open(tester);
