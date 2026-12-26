@@ -18,6 +18,8 @@ import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/utils/album_quality.dart';
+import 'package:mornye/widgets/animation_utils.dart'
+    show ShimmerLoading, SkeletonBox;
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -2013,6 +2015,72 @@ class _MornyeHeaderButton extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A line of the header whose words come with the songs. While [loading] a
+/// bone stands in the line, as tall as words in [style], and the words
+/// dissolve over it without moving what is below.
+class HeaderLateLine extends StatelessWidget {
+  const HeaderLateLine({
+    super.key,
+    required this.loading,
+    required this.child,
+    this.style,
+    this.minHeight = 0,
+    this.width = 140,
+  });
+
+  final bool loading;
+  final Widget child;
+  final TextStyle? style;
+  final double minHeight;
+
+  /// The bone's length.
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+    final alignment =
+        isDesktopPlatform || HeroScope.textAlignOf(context) == TextAlign.start
+        ? AlignmentDirectional.centerStart
+        : AlignmentDirectional.center;
+    final size = style?.fontSize ?? 14;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: AnimatedSwitcher(
+        duration: motion.duration,
+        switchInCurve: motion.curve,
+        switchOutCurve: motion.curve.flipped,
+        layoutBuilder: (current, previous) =>
+            Stack(alignment: alignment, children: [...previous, ?current]),
+        child: KeyedSubtree(
+          key: ValueKey(loading),
+          child: !loading
+              ? child
+              : ExcludeSemantics(
+                  child: Stack(
+                    alignment: alignment,
+                    children: [
+                      // An unseen character gives the line its height.
+                      if (style != null) Text(' ', style: style),
+                      ShimmerLoading(
+                        child: SkeletonBox(
+                          width: width,
+                          height: size * 0.8,
+                          borderRadius: 4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
         ),
       ),
     );

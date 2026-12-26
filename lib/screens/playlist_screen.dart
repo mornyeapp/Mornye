@@ -348,11 +348,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                 )
               : _buildAppBar(context, colorScheme),
           slivers: [
-            // The desktop table fades in once over its skeleton's place;
-            // phone rows stagger in on their own.
+            // The songs fade in once over their skeleton's place, a Material
+            // phone's while they rise.
             LoadedSliverFadeIn(
               loading: _isLoading,
-              enabled: isDesktopPlatform,
               sliver: RowPlayerHeroes(
                 child: _buildTrackList(context, colorScheme),
               ),
@@ -493,15 +492,20 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                     ),
                   )
                 : playlistPlaceholder(size: 48),
-      meta: HeaderMetaRow(
-        items: [
-          // No "0 tracks" while the songs load or after they failed to.
-          if (!_isLoading && _error == null)
-            HeaderMetaItem(
-              context.l10n.tracksCount(_tracks.length),
-              icon: plain ? null : Icons.playlist_play,
-            ),
-        ],
+      meta: HeaderLateLine(
+        loading: _isLoading,
+        width: 76,
+        minHeight: 20,
+        child: HeaderMetaRow(
+          items: [
+            // No "0 tracks" while the songs load or after they failed to.
+            if (!_isLoading && _error == null)
+              HeaderMetaItem(
+                context.l10n.tracksCount(_tracks.length),
+                icon: plain ? null : Icons.playlist_play,
+              ),
+          ],
+        ),
       ),
       appBarActions: [
         if (isDesktopPlatform)

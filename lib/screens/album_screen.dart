@@ -445,8 +445,10 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     if (year != null) items.add(HeaderMetaItem(year));
     items.addAll(_audioTraitInline(commonQualityTrack: commonQualityTrack));
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 20),
+    return HeaderLateLine(
+      loading: _isLoading,
+      width: 90,
+      minHeight: 20,
       child: HeaderMetaRow(items: items),
     );
   }
@@ -529,12 +531,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             ),
           ),
         if (_isLoading || (_error == null && tracks.isNotEmpty))
-          // The desktop table fades in once over its skeleton's place;
-          // phone rows stagger in on their own.
+          // The songs fade in once over their skeleton's place, a Material
+          // phone's while they rise.
           LoadedSliverFadeIn(
             key: const ValueKey('album-tracks'),
             loading: _isLoading,
-            enabled: isDesktopPlatform,
             // Keep the header outside this boundary.
             sliver: RowPlayerHeroes(
               child: _isLoading
@@ -617,6 +618,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         (tracks.isNotEmpty
             ? (tracks.first.albumArtist ?? tracks.first.artistName)
             : null);
+    // An artist that comes with the songs keeps a line from the start.
+    final lateArtist =
+        (widget.artistName ?? '').isEmpty && widget.tracks == null;
     final releaseDate = tracks.isNotEmpty ? tracks.first.releaseDate : null;
 
     final motionUrl = _headerVideoUrl ?? widget.headerVideoUrl;
@@ -726,10 +730,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       blurAndScrimBackground: showSquareCover,
       columnNames: isDesktopPlatform && _error == null,
       hero: HeroPictureKind.cover,
-      heroPortrait: artistName == null || artistName.isEmpty
+      // Without a name it takes no room, but the lines keep their place.
+      heroPortrait: (artistName ?? '').isEmpty && !lateArtist
           ? null
           : HeroArtistPortrait.online(
-              artist: artistName,
+              artist: artistName ?? '',
               artistId: _artistId,
               extensionId: widget.extensionId,
             ),
@@ -753,15 +758,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                   )
                 : missingCover(48)
           : null,
-      subtitle: (artistName != null && artistName.isNotEmpty)
+      subtitle: (artistName != null && artistName.isNotEmpty) || lateArtist
           // Built inside the header, so desktop reads its artwork scheme.
           ? Builder(
-              builder: (header) => ClickableArtistName(
-                artistName: artistName,
-                artistId: _artistId,
-                coverUrl: widget.coverUrl,
-                extensionId: widget.extensionId,
-                style: isDesktopPlatform
+              builder: (header) {
+                final style = isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
                     : !context.isMornye
                     ? materialHeaderSubtitleStyle(header)
@@ -771,9 +772,22 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                         fontWeight: context.isMornye
                             ? FontWeight.w400
                             : FontWeight.w600,
-                      ),
-                textAlign: HeroScope.textAlignOf(header),
-              ),
+                      );
+                final name = ClickableArtistName(
+                  artistName: artistName ?? '',
+                  artistId: _artistId,
+                  coverUrl: widget.coverUrl,
+                  extensionId: widget.extensionId,
+                  style: style,
+                  textAlign: HeroScope.textAlignOf(header),
+                );
+                if (!lateArtist) return name;
+                return HeaderLateLine(
+                  loading: _isLoading,
+                  style: style,
+                  child: name,
+                );
+              },
             )
           : null,
       meta: _buildHeaderMeta(context, releaseDate, commonQualityTrack),
