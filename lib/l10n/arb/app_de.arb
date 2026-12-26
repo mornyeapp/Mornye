@@ -8960,6 +8960,8 @@
   "equalizerShapeHint": "Zieh an der Form, um den Klang zu ändern",
   "equalizerCompare": "Zum Vergleich halten",
   "equalizerWithout": "Ohne Equalizer",
+  "equalizerKeyWith": "Mit Equalizer",
+  "equalizerKeyWithout": "Ohne",
   "equalizerInput": "Eingang {gain}",
   "equalizerUntouched": "Unverändert",
   "equalizerZoneDeep": "Tief",

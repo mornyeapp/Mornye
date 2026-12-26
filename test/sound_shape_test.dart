@@ -95,6 +95,44 @@ List<Path> _paths(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('the sound behind stands out in every theme', (tester) async {
+    double light(Color color) => color.computeLuminance() + .05;
+    for (final brightness in Brightness.values) {
+      for (final (seed, variant) in const [
+        (Colors.black, DynamicSchemeVariant.monochrome),
+        (Colors.green, DynamicSchemeVariant.tonalSpot),
+        (Colors.deepPurple, DynamicSchemeVariant.vibrant),
+        (Colors.orange, DynamicSchemeVariant.neutral),
+      ]) {
+        final scheme = ColorScheme.fromSeed(
+          seedColor: seed,
+          brightness: brightness,
+          dynamicSchemeVariant: variant,
+        );
+        late SoundShapeColors colors;
+        await tester.pumpWidget(
+          Theme(
+            data: brightness == Brightness.dark
+                ? AppTheme.dark(dynamicScheme: scheme)
+                : AppTheme.light(dynamicScheme: scheme),
+            child: Builder(
+              builder: (context) {
+                colors = SoundShapeColors.of(context);
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        );
+        final (front, behind) = (light(colors.shape), light(colors.taken));
+        expect(
+          front > behind ? front / behind : behind / front,
+          greaterThan(1.9),
+          reason: '$brightness ${variant.name}',
+        );
+      }
+    }
+  });
+
   testWidgets('a rising grip reuses the measured shape and shelf', (
     tester,
   ) async {

@@ -9179,6 +9179,8 @@
   "equalizerShapeHint": "Потяните форму, чтобы изменить звук",
   "equalizerCompare": "Удерживайте, чтобы сравнить",
   "equalizerWithout": "Без эквалайзера",
+  "equalizerKeyWith": "С эквалайзером",
+  "equalizerKeyWithout": "Без него",
   "equalizerInput": "Вход {gain}",
   "equalizerUntouched": "Без изменений",
   "equalizerZoneDeep": "Глубина",

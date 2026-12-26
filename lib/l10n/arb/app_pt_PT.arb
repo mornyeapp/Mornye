@@ -8981,6 +8981,8 @@
   "equalizerShapeHint": "Puxe a forma para mudar o som",
   "equalizerCompare": "Segure para comparar",
   "equalizerWithout": "Sem o equalizador",
+  "equalizerKeyWith": "Com equalizador",
+  "equalizerKeyWithout": "Sem",
   "equalizerInput": "Entrada {gain}",
   "equalizerUntouched": "Sem alterações",
   "equalizerZoneDeep": "Subgraves",

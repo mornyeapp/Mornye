@@ -9107,6 +9107,8 @@
   "equalizerShapeHint": "拉动形状来改变声音",
   "equalizerCompare": "按住对比",
   "equalizerWithout": "不使用均衡器",
+  "equalizerKeyWith": "使用均衡器",
+  "equalizerKeyWithout": "不使用",
   "equalizerInput": "输入 {gain}",
   "equalizerUntouched": "未作处理",
   "equalizerZoneDeep": "超低音",

@@ -124,6 +124,7 @@ class SoundShape extends StatefulWidget {
     required this.outline,
     this.correction = const [],
     this.flat = false,
+    this.showsWithout = true,
     this.blocked = false,
     this.onBlocked,
     this.onFull,
@@ -150,6 +151,9 @@ class SoundShape extends StatefulWidget {
 
   /// Shows the headphones as they are, without the listener's sound.
   final bool flat;
+
+  /// Whether the sound without the equalizer stands behind the other.
+  final bool showsWithout;
 
   /// The music plays past the equalizer, so the shape only looks.
   final bool blocked;
@@ -190,9 +194,14 @@ class _SoundShapeState extends State<SoundShape>
   final _grip = StageSpring(0, stiffness: 420, damping: .5);
   final _dots = StageSpring(1, stiffness: 160, damping: .8);
   final _turn = StageSpring(0, stiffness: 160, damping: .6);
+  late final _behind = StageSpring(
+    widget.showsWithout ? 1 : 0,
+    stiffness: 120,
+    damping: .9,
+  );
   late final _outline = ShapeMorph(widget.outline);
 
-  late final _springs = [_awake, _range, _bubble, _grip, _dots, _turn];
+  late final _springs = [_awake, _range, _bubble, _grip, _dots, _turn, _behind];
 
   /// The settings and the filter as they are now, also between two builds.
   late EqualizerSettings _settings = widget.settings;
@@ -266,6 +275,10 @@ class _SoundShapeState extends State<SoundShape>
     super.didUpdateWidget(old);
     _selected = widget.selected;
     _outline.to(widget.outline);
+    if (old.showsWithout != widget.showsWithout) {
+      _behind.target = widget.showsWithout ? 1 : 0;
+      _run();
+    }
     final before = _settings;
     final now = widget.settings;
     final flat = old.flat != widget.flat;
@@ -1151,12 +1164,16 @@ class SoundShapeColors {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
+    final page = theme.scaffoldBackgroundColor;
+    final shape = dark
+        ? colors.primary
+        : Color.lerp(colors.primary, Colors.white, .22)!;
+    // In a theme of grays the container is as light or dark as the shape.
+    final apart = _contrast(colors.primaryContainer, shape) >= 2;
     return SoundShapeColors(
-      page: theme.scaffoldBackgroundColor,
-      shape: dark
-          ? colors.primary
-          : Color.lerp(colors.primary, Colors.white, .22)!,
-      taken: colors.primaryContainer,
+      page: page,
+      shape: shape,
+      taken: apart ? colors.primaryContainer : Color.lerp(page, shape, .4)!,
       added: dark
           ? Color.lerp(colors.primary, Colors.white, .42)!
           : colors.primary,
@@ -1169,6 +1186,11 @@ class SoundShapeColors {
       ink: colors.inverseSurface,
       onInk: colors.onInverseSurface,
     );
+  }
+
+  static double _contrast(Color a, Color b) {
+    final (x, y) = (a.computeLuminance() + .05, b.computeLuminance() + .05);
+    return math.max(x, y) / math.min(x, y);
   }
 
   final Color page;
@@ -1286,8 +1308,17 @@ class _ShapePainter extends CustomPainter {
     }
     final awake = state._awake.value.clamp(0.0, 1.0);
     final shape = Color.lerp(colors.resting, colors.shape, awake)!;
-    final taken = Color.lerp(colors.restingTaken, colors.taken, awake)!;
-    final added = Color.lerp(colors.resting, colors.added, awake)!;
+    final behind = state._behind.value.clamp(0.0, 1.0);
+    final taken = Color.lerp(
+      colors.page,
+      Color.lerp(colors.restingTaken, colors.taken, awake),
+      behind,
+    )!;
+    final added = Color.lerp(
+      shape,
+      Color.lerp(colors.resting, colors.added, awake),
+      behind,
+    )!;
     final mark = Color.lerp(colors.restingMark, colors.mark, awake)!;
     final fill = Paint()..isAntiAlias = true;
 

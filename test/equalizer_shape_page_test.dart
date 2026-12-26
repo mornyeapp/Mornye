@@ -307,6 +307,52 @@ void main() {
     expect(playbackEqualizer.value.bass, 5);
   });
 
+  testWidgets('names the sound behind the shape, and hides it for good', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var container = await _pump(tester);
+    final key = find.text('With equalizer');
+    double shown() => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(of: key, matching: find.byType(AnimatedOpacity)).first,
+        )
+        .opacity;
+    bool behind() => tester.widget<SoundShape>(_shape).showsWithout;
+    // Both sounds are the same here.
+    expect(shown(), 0);
+    const bass = EqualizerSettings(enabled: true, bass: 5);
+    container.read(equalizerProvider.notifier).update(bass);
+    await tester.pumpAndSettle();
+    expect(shown(), 1);
+    expect(behind(), isTrue);
+
+    final (front, behindIt) = (
+      tester.getRect(key),
+      tester.getRect(find.text('Without')),
+    );
+    expect(front.center.dy, moreOrLessEquals(behindIt.center.dy, epsilon: .5));
+
+    // It leaves room for the value of a band that is held.
+    final finger = await tester.startGesture(_at(tester, 1000));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shown(), 0);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(shown(), 1);
+
+    final before = _now(container);
+    await tester.tap(find.text('Without'));
+    await tester.pumpAndSettle();
+    expect(behind(), isFalse);
+    expect(_now(container), before);
+    await _close(tester);
+
+    container = await _pump(tester);
+    expect(behind(), isFalse);
+    await _close(tester);
+  });
+
   testWidgets('presets keep the bands and the sound made by hand', (
     tester,
   ) async {

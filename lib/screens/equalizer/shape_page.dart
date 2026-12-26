@@ -69,6 +69,10 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
   int _filter = 0;
   bool _comparing = false;
 
+  /// Whether the sound without the equalizer stands behind the shape.
+  bool _showsWithout = true;
+  static const _showsWithoutKey = 'equalizer_shows_without';
+
   /// Shows how the headphones just chosen sound by themselves.
   bool _revealing = false;
   Timer? _reveal;
@@ -85,6 +89,12 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
   @override
   void initState() {
     super.initState();
+    unawaited(
+      SharedPreferences.getInstance().then((memory) {
+        final shows = memory.getBool(_showsWithoutKey) ?? true;
+        if (mounted && !shows) setState(() => _showsWithout = false);
+      }),
+    );
     // Only a copy that is here already, so opening the page asks nothing of
     // the network.
     if (ref.read(autoEqDirectoryProvider).loaded == null) {
@@ -115,6 +125,16 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
     HapticFeedback.selectionClick();
     setState(() => _comparing = comparing);
     _notifier.compare(comparing);
+  }
+
+  void _showWithout(bool shows) {
+    HapticFeedback.selectionClick();
+    setState(() => _showsWithout = shows);
+    unawaited(
+      SharedPreferences.getInstance().then(
+        (memory) => memory.setBool(_showsWithoutKey, shows),
+      ),
+    );
   }
 
   void _wear(EqualizerPreset preset) {
@@ -562,6 +582,7 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
                             ? correction!.filters
                             : const [],
                         flat: _comparing || _revealing,
+                        showsWithout: _showsWithout,
                         blocked: blocked,
                         onBlocked: () => _say(l10n.equalizerDirectUsb),
                         onChanged: _notifier.update,
@@ -579,6 +600,17 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
                       );
                     },
                   ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: phone ? 14 : 0,
+                right: phone ? 14 : 0,
+                child: _ShapeKey(
+                  held: _held,
+                  hidden: blocked || _comparing || _revealing,
+                  showsWithout: _showsWithout,
+                  onChanged: _showWithout,
                 ),
               ),
               Positioned(
@@ -1018,6 +1050,153 @@ class _StagePill extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Names the two sounds that the shape shows, over it. The one behind can be
+/// put away.
+class _ShapeKey extends ConsumerWidget {
+  const _ShapeKey({
+    required this.held,
+    required this.hidden,
+    required this.showsWithout,
+    required this.onChanged,
+  });
+
+  final ValueListenable<double?> held;
+
+  /// A single sound shows, which the word on the shape names.
+  final bool hidden;
+  final bool showsWithout;
+  final ValueChanged<bool> onChanged;
+
+  /// Whether [state] sounds different from no equalizer at all.
+  static bool _differs(EqualizerState state) {
+    final settings = state.settings;
+    if (!settings.enabled) return false;
+    return state.correction?.enabled == true ||
+        (settings.parametric
+            ? settings.filters.any(
+                (filter) => filter.enabled && filter.gain != 0,
+              )
+            : settings.effectiveGains.any((gain) => gain != 0));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colors = SoundShapeColors.of(context);
+    final shown = ref.watch(equalizerProvider.select(_differs)) && !hidden;
+    final motion = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    Widget name(Color color, String words, {bool on = true, IconData? icon}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              AnimatedContainer(
+                duration: motion.duration,
+                curve: motion.curve,
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: on ? color : color.withValues(alpha: 0),
+                  border: Border.all(color: color, width: 2),
+                ),
+              ),
+              Text(
+                words,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: on
+                      ? theme.colorScheme.onSurface
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (icon != null)
+                AppIcon(
+                  icon,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+            ],
+          ),
+        );
+    return ValueListenableBuilder(
+      valueListenable: held,
+      // The value of what is held stands here.
+      builder: (context, hz, child) {
+        final clear = shown && hz == null;
+        return IgnorePointer(
+          ignoring: !clear,
+          child: ExcludeSemantics(
+            excluding: !shown,
+            child: AnimatedOpacity(
+              opacity: clear ? 1 : 0,
+              duration: motion.duration,
+              curve: motion.curve,
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IgnorePointer(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: name(colors.shape, l10n.equalizerKeyWith),
+                ),
+              ),
+              Semantics(
+                button: true,
+                toggled: showsWithout,
+                label: l10n.equalizerWithout,
+                excludeSemantics: true,
+                onTap: () => onChanged(!showsWithout),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(!showsWithout),
+                  // A finger needs more height than the words.
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () => onChanged(!showsWithout),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 40),
+                          child: name(
+                            colors.taken,
+                            l10n.equalizerKeyWithout,
+                            on: showsWithout,
+                            icon: showsWithout
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

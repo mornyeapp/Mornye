@@ -9212,6 +9212,8 @@
   "equalizerShapeHint": "Tira la forma per cambiare il suono",
   "equalizerCompare": "Tieni premuto per confrontare",
   "equalizerWithout": "Senza equalizzatore",
+  "equalizerKeyWith": "Con equalizzatore",
+  "equalizerKeyWithout": "Senza",
   "equalizerInput": "Ingresso {gain}",
   "equalizerUntouched": "Inalterato",
   "equalizerZoneDeep": "Profondi",

@@ -9209,6 +9209,8 @@
   "equalizerShapeHint": "拉動形狀來改變聲音",
   "equalizerCompare": "按住比較",
   "equalizerWithout": "不使用等化器",
+  "equalizerKeyWith": "使用等化器",
+  "equalizerKeyWithout": "不使用",
   "equalizerInput": "輸入 {gain}",
   "equalizerUntouched": "未經處理",
   "equalizerZoneDeep": "超低音",

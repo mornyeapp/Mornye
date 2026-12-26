@@ -9216,6 +9216,8 @@
   "equalizerShapeHint": "Sesi değiştirmek için şekli çekin",
   "equalizerCompare": "Karşılaştırmak için basılı tutun",
   "equalizerWithout": "Ekolayzer olmadan",
+  "equalizerKeyWith": "Ekolayzerli",
+  "equalizerKeyWithout": "Ekolayzersiz",
   "equalizerInput": "Giriş {gain}",
   "equalizerUntouched": "Değiştirilmedi",
   "equalizerZoneDeep": "Derin",

@@ -8914,6 +8914,8 @@
   "equalizerShapeHint": "形を引っ張って音を変えます",
   "equalizerCompare": "長押しで比較",
   "equalizerWithout": "イコライザーなし",
+  "equalizerKeyWith": "イコライザーあり",
+  "equalizerKeyWithout": "なし",
   "equalizerInput": "入力 {gain}",
   "equalizerUntouched": "加工なし",
   "equalizerZoneDeep": "重低音",

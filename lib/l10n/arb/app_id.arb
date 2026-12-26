@@ -11450,6 +11450,8 @@
   "equalizerShapeHint": "Tarik bentuknya untuk mengubah suara",
   "equalizerCompare": "Tahan untuk membandingkan",
   "equalizerWithout": "Tanpa equalizer",
+  "equalizerKeyWith": "Dengan equalizer",
+  "equalizerKeyWithout": "Tanpa",
   "equalizerInput": "Input {gain}",
   "equalizerUntouched": "Tidak diubah",
   "equalizerZoneDeep": "Dalam",

@@ -15242,6 +15242,14 @@
   "@equalizerWithout": {
     "description": "Shown on the equalizer's shape while the compare button is held"
   },
+  "equalizerKeyWith": "With equalizer",
+  "@equalizerKeyWith": {
+    "description": "Over the equalizer's shape, beside a dot in the shape's color: this shape is the sound with the equalizer. Stands beside equalizerKeyWithout; keep it short"
+  },
+  "equalizerKeyWithout": "Without",
+  "@equalizerKeyWithout": {
+    "description": "Over the equalizer's shape, after equalizerKeyWith and beside a dot in the color of the shape behind: that shape is the sound without the equalizer. A tap hides it. One word if possible"
+  },
   "equalizerInput": "Input {gain}",
   "@equalizerInput": {
     "description": "Small label on the equalizer's shape: the input gain after headroom, such as Input −8.0 dB",

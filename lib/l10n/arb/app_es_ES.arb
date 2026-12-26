@@ -9255,6 +9255,8 @@
   "equalizerShapeHint": "Tira de la forma para cambiar el sonido",
   "equalizerCompare": "Mantén para comparar",
   "equalizerWithout": "Sin el ecualizador",
+  "equalizerKeyWith": "Con ecualizador",
+  "equalizerKeyWithout": "Sin él",
   "equalizerInput": "Entrada {gain}",
   "equalizerUntouched": "Sin cambios",
   "equalizerZoneDeep": "Subgraves",

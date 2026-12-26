@@ -9055,6 +9055,8 @@
   "equalizerShapeHint": "Tirez sur la forme pour changer le son",
   "equalizerCompare": "Maintenir pour comparer",
   "equalizerWithout": "Sans l’égaliseur",
+  "equalizerKeyWith": "Avec égaliseur",
+  "equalizerKeyWithout": "Sans",
   "equalizerInput": "Entrée {gain}",
   "equalizerUntouched": "Intact",
   "equalizerZoneDeep": "Profond",

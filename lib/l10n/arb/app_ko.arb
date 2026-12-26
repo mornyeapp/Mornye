@@ -9038,6 +9038,8 @@
   "equalizerShapeHint": "모양을 당겨 소리를 바꾸세요",
   "equalizerCompare": "길게 눌러 비교",
   "equalizerWithout": "이퀄라이저 없이",
+  "equalizerKeyWith": "이퀄라이저 적용",
+  "equalizerKeyWithout": "미적용",
   "equalizerInput": "입력 {gain}",
   "equalizerUntouched": "원음 그대로",
   "equalizerZoneDeep": "초저음",

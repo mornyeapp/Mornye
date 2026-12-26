@@ -9225,6 +9225,8 @@
   "equalizerShapeHint": "Kéo hình để thay đổi âm thanh",
   "equalizerCompare": "Giữ để so sánh",
   "equalizerWithout": "Không có bộ chỉnh âm",
+  "equalizerKeyWith": "Có bộ chỉnh âm",
+  "equalizerKeyWithout": "Không có",
   "equalizerInput": "Đầu vào {gain}",
   "equalizerUntouched": "Giữ nguyên",
   "equalizerZoneDeep": "Siêu trầm",
