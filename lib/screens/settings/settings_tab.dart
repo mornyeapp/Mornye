@@ -37,6 +37,7 @@ import 'package:mornye/screens/settings/places/settings_places_root.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
+import 'package:mornye/services/cache_overview.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -199,6 +200,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   static const int _unlistedSelection = -2;
   _Destination? _unlisted;
 
+  /// Waits to read the sizes the Storage page opens with.
+  Timer? _measuring;
+
   /// A computer shows the categories beside the open page once the window
   /// has room for both.
   bool get _supportsListDetail => !widget.asPage && isDesktopPlatform;
@@ -206,6 +210,14 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // The places of Material measure on their own.
+    if (!materialRefreshedLayout(context)) {
+      _measuring ??= Timer(const Duration(milliseconds: 1200), () {
+        if (mounted) {
+          unawaited(ref.read(cacheOverviewProvider.notifier).ensure());
+        }
+      });
+    }
     if (_supportsListDetail && !materialRefreshedLayout(context)) {
       ShellNavigationService.registerSettingsDetailNavigator(
         owner: this,
@@ -226,6 +238,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
   @override
   void dispose() {
+    _measuring?.cancel();
     ShellNavigationService.unregisterSettingsDetailNavigator(this);
     _searchController.dispose();
     _searchFocusNode.dispose();

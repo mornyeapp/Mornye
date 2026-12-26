@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,9 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/cache_management_page.dart';
+import 'package:mornye/services/cache_maintenance_service.dart';
+import 'package:mornye/services/cache_overview.dart';
+import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/explore_cache_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -17,7 +21,9 @@ import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews_library.dart';
@@ -45,6 +51,32 @@ class _Library extends LocalLibraryNotifier {
 
   @override
   Future<int> cleanupMissingFiles({String? iosBookmark}) async => 0;
+}
+
+const _measured = CacheOverview(
+  appCacheStats: DirectoryStats(fileCount: 2, totalSizeBytes: 1500),
+  tempIsSameAsAppCache: true,
+  coverStats: CacheStats(fileCount: 1, totalSizeBytes: 900),
+  motionStats: DirectoryStats(fileCount: 1, totalSizeBytes: 4096),
+  libraryCoverStats: DirectoryStats(fileCount: 1, totalSizeBytes: 700),
+  audioAnalysisStats: DirectoryStats(fileCount: 1, totalSizeBytes: 300),
+  exploreCacheBytes: 90,
+  hasExploreCache: true,
+  trackCacheEntries: 12,
+);
+
+/// Measures only when told to.
+class _Overview extends CacheOverviewNotifier {
+  _Overview(this.known);
+
+  final CacheOverview? known;
+  final measured = Completer<CacheOverview>();
+
+  @override
+  CacheOverview? build() => known;
+
+  @override
+  Future<CacheOverview> measure() async => state = await measured.future;
 }
 
 Future<void> _write(String path, int bytes) async {
@@ -83,6 +115,45 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
+    testWidgets('sizes measured before stand from the first frame '
+        '(Mornye: $mornye)', (tester) async {
+      for (final known in [true, false]) {
+        final overview = _Overview(known ? _measured : null);
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey(known),
+            overrides: [cacheOverviewProvider.overrideWith(() => overview)],
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const CacheManagementPage(),
+            ),
+          ),
+        );
+        final spinner = find.byType(AppLoadingIndicator);
+        expect(find.byType(SettingsItem), known ? findsWidgets : findsNothing);
+        expect(spinner, known ? findsNothing : findsOneWidget);
+
+        overview.measured.complete(_measured);
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(SettingsItem), findsWidgets);
+        final fade = tester.widget<SliverFadeTransition>(
+          find
+              .descendant(
+                of: find.byType(LoadedSliverFadeIn),
+                matching: find.byType(SliverFadeTransition),
+              )
+              .last,
+        );
+        expect(fade.opacity.value, known ? 1 : lessThan(0.5));
+        await tester.pumpAndSettle();
+      }
+    });
+
     testWidgets('cache rows show sizes and confirm before clearing '
         '(Mornye: $mornye)', (tester) async {
       tester.view.physicalSize = const Size(430, 2400);
