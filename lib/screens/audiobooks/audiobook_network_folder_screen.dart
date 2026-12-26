@@ -48,6 +48,9 @@ class _AudiobookNetworkFolderScreenState
   /// The folders opened inside [_connection], outermost first.
   final _trail = <NetworkEntry>[];
   List<NetworkEntry>? _folders;
+
+  /// What each folder of [_connection] had, so going back up shows it.
+  final _listed = <String, List<NetworkEntry>>{};
   bool _failed = false;
 
   /// Why the folder could not be listed, for a phone's notice.
@@ -68,7 +71,8 @@ class _AudiobookNetworkFolderScreenState
   Future<void> _loadConnections() async {
     final generation = ++_generation;
     setState(() {
-      _connections = null;
+      // Known ones stay while they are read again.
+      _connections = _failed ? null : _service.knownConnections;
       _failed = false;
     });
     try {
@@ -88,18 +92,20 @@ class _AudiobookNetworkFolderScreenState
     final connection = _connection;
     if (connection == null) return;
     final generation = ++_generation;
+    final path = _path;
     setState(() {
-      _folders = null;
+      _folders = _listed[path];
       _failed = false;
     });
     try {
-      final entries = await _service.list(connection, _path);
+      final entries = await _service.list(connection, path);
       if (!mounted || generation != _generation) return;
+      final folders = [
+        for (final entry in entries)
+          if (entry.directory) entry,
+      ];
       setState(() {
-        _folders = [
-          for (final entry in entries)
-            if (entry.directory) entry,
-        ];
+        _folders = _listed[path] = folders;
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;
@@ -114,6 +120,7 @@ class _AudiobookNetworkFolderScreenState
   void _openConnection(NetworkConnection connection) {
     _connection = connection;
     _trail.clear();
+    _listed.clear();
     _list();
   }
 
@@ -214,6 +221,7 @@ class _AudiobookNetworkFolderScreenState
                           _connectionSlivers(context),
                           loading: _connections == null,
                           key: const ValueKey('audiobook-connections-state'),
+                          delayLoading: true,
                         )
                       : _folderSlivers(context, connection),
                 ),
@@ -424,6 +432,7 @@ class _AudiobookNetworkFolderScreenState
         context,
         loading: folders == null,
         key: const ValueKey('audiobook-folders-state'),
+        delayLoading: true,
         [
           if (folders == null)
             const SliverToBoxAdapter(child: _RowsSkeleton())

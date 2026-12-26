@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -159,6 +161,9 @@ class _Network extends NetworkStorageService {
   );
   final listed = <String>[];
 
+  /// Holds the next answers back.
+  Completer<void>? hold;
+
   @override
   Future<List<NetworkConnection>> connections() async => const [server];
 
@@ -168,6 +173,7 @@ class _Network extends NetworkStorageService {
     String path = '',
   ]) async {
     listed.add(path);
+    await hold?.future;
     return switch (path) {
       '' => const [
         NetworkEntry('Audiobooks', 'Audiobooks', directory: true),
@@ -372,6 +378,35 @@ void main() {
     expect(added.kind, AudiobookFolderKind.network);
     expect(added.location, NetworkStorageService.source('nas1', 'Audiobooks'));
     expect(added.name, 'Audiobooks');
+  });
+
+  _forBothStyles('going back up a server shows the folders at once', (
+    tester,
+    mornye,
+  ) async {
+    final harness = await _pump(
+      tester,
+      mornye: mornye,
+      home: const AudiobookNetworkFolderScreen(),
+      state: AudiobooksState(isLoaded: true),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Home server'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Audiobooks'));
+    await tester.pumpAndSettle();
+    expect(find.text('Novel'), findsOneWidget);
+
+    // The server is slow to answer again.
+    final hold = harness.network.hold = Completer<void>();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('Novel'), findsNothing);
+    expect(find.text('Audiobooks'), findsWidgets);
+    expect(harness.network.listed, ['', 'Audiobooks', '']);
+    hold.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Audiobooks'), findsWidgets);
   });
 
   _forBothStyles('books show their progress and Continue resumes a book', (
