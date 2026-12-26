@@ -15,6 +15,7 @@ import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_search_field.dart' show searchedListKeyboard;
+import 'package:mornye/widgets/cached_cover_image.dart' show OpeningCovers;
 import 'package:mornye/widgets/collection_hero/collection_link.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
@@ -181,7 +182,7 @@ class CollectionSectionTitle extends StatelessWidget {
 
 /// Gives a whole page the colours of the cover it opens with. The page's
 /// background moves to them; the controls take them in one step.
-class CollectionTint extends StatelessWidget {
+class CollectionTint extends StatefulWidget {
   const CollectionTint({
     super.key,
     required this.source,
@@ -201,10 +202,43 @@ class CollectionTint extends StatelessWidget {
   final Widget child;
 
   @override
+  State<CollectionTint> createState() => _CollectionTintState();
+}
+
+class _CollectionTintState extends State<CollectionTint> {
+  String? _warmed;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _warm();
+  }
+
+  @override
+  void didUpdateWidget(CollectionTint oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _warm();
+  }
+
+  /// Reads the colours as soon as the page's first covers have decoded. On
+  /// the lower tiers the page then takes them as it lands, not later.
+  void _warm() {
+    final source = widget.source;
+    if (source == _warmed) return;
+    _warmed = source;
+    final brightness = Theme.of(context).brightness;
+    OpeningCovers.decoded(context)?.then((_) {
+      if (mounted && source == widget.source) {
+        PlayerArtworkTheme.warm(source, brightness);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) => PlayerArtworkTheme(
-    artUri: source,
-    previewUri: previewSource,
-    color: color,
+    artUri: widget.source,
+    previewUri: widget.previewSource,
+    color: widget.color,
     fadesSurfaceOnly: true,
     deferLocalPalette: true,
     child: Builder(
@@ -214,7 +248,7 @@ class CollectionTint extends StatelessWidget {
         return PageGround(
           color: surface,
           container: scheme.surfaceContainer,
-          child: PlayerArtworkSurface(surface: surface, child: child),
+          child: PlayerArtworkSurface(surface: surface, child: widget.child),
         );
       },
     ),
@@ -241,7 +275,11 @@ class CollectionScaffold extends StatefulWidget {
     this.selectionBarBuilder,
     this.backgroundColor,
     this.rowsHoldPlayer = false,
+    this.loading = false,
   });
+
+  /// Whether the songs are still being read.
+  final bool loading;
 
   /// On a phone the row of the song that plays is its player
   /// ([RowPlayerScope]), as in an album, a playlist and an artist's songs.
@@ -364,25 +402,28 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
     }
 
     // Keep the same page and scroll view when only the inset changes.
-    return Builder(
-      builder: (context) {
-        if (widget.isSelectionMode || _selectionOverlay.isVisible) {
-          final bar = widget.isSelectionMode
-              ? widget.selectionBarBuilder?.call(
-                  MediaQuery.paddingOf(context).bottom,
-                )
-              : null;
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => _syncSelectionOverlay(bar),
+    return OpeningCovers(
+      loading: widget.loading,
+      child: Builder(
+        builder: (context) {
+          if (widget.isSelectionMode || _selectionOverlay.isVisible) {
+            final bar = widget.isSelectionMode
+                ? widget.selectionBarBuilder?.call(
+                    MediaQuery.paddingOf(context).bottom,
+                  )
+                : null;
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _syncSelectionOverlay(bar),
+            );
+          }
+          if (!tinted) return page;
+          return CollectionTint(
+            source: header.paletteSource,
+            previewSource: header.previewSource,
+            child: page,
           );
-        }
-        if (!tinted) return page;
-        return CollectionTint(
-          source: header.paletteSource,
-          previewSource: header.previewSource,
-          child: page,
-        );
-      },
+        },
+      ),
     );
   }
 }

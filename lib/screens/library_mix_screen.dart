@@ -447,6 +447,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         isSelectionMode: showsSelectionBar,
         onExitSelectionMode: exitSelectionMode,
         rowsHoldPlayer: true,
+        loading: loadingSongs,
         appBar: sectioned
             ? _buildSectionsToolbar(context)
             : _buildHeader(context),

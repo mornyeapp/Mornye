@@ -173,6 +173,55 @@ void main() {
     });
   }
 
+  for (final page in [false, true]) {
+    testWidgets('a local cover fades in over its ground (page: $page)', (
+      tester,
+    ) async {
+      final directory = await tester.runAsync(() async {
+        final directory = await Directory.systemTemp.createTemp('cover-soft-');
+        await _writeCover(directory, const Size(64, 64));
+        return directory;
+      });
+      try {
+        final cover = LocalOrNetworkCoverImage(
+          url: '${directory!.path}/cover.png',
+          width: 56,
+          height: 56,
+          placeholder: (_) => const Text('ground'),
+        );
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Center(child: page ? OpeningCovers(child: cover) : cover),
+            ),
+          );
+          // The page draws a plain ground instead of each cover's own.
+          expect(find.text('ground'), page ? findsNothing : findsOneWidget);
+          await _decodedImageSize(
+            tester.widget<Image>(find.byType(Image)).image,
+          );
+        });
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 30));
+        final fade = find.descendant(
+          of: find.byType(LocalOrNetworkCoverImage),
+          matching: find.byType(FadeTransition),
+        );
+        expect(
+          tester.widget<FadeTransition>(fade.first).opacity.value,
+          inExclusiveRange(0, 1),
+        );
+        await tester.pumpAndSettle();
+        expect(fade, findsNothing);
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        PaintingBinding.instance.imageCache.clear();
+        PaintingBinding.instance.imageCache.clearLiveImages();
+        await tester.runAsync(() => directory!.delete(recursive: true));
+      }
+    });
+  }
+
   for (final source in [
     'network cover',
     'network metadata',

@@ -72,6 +72,13 @@ class CachedCoverImage extends StatelessWidget {
     }
     final explicit = fadeInDuration;
     if (explicit != null) return AppMotionSpec(explicit, Curves.easeIn);
+    return _softFade(context);
+  }
+
+  static AppMotionSpec _softFade(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return const AppMotionSpec(Duration.zero, Curves.linear);
+    }
     // A fast fling builds many cells at once; their covers cut in rather
     // than stacking opacity layers into the scroll frames. A shelf scrolls
     // across while the page flings down, so ask the vertical list too.
@@ -320,37 +327,172 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
               fit: fit,
             );
     }
-    final image = Image(
-      image: provider,
-      width: width,
-      height: height,
-      fit: fit,
-      gaplessPlayback: true,
-      filterQuality: FilterQuality.low,
-      frameBuilder: fadeInDuration == null
-          ? null
-          : (context, child, frame, wasSynchronouslyLoaded) {
-              if (wasSynchronouslyLoaded) return child;
-              final ready = frame != null;
-              if (fadeInDuration == Duration.zero) {
-                return ready ? child : placeholder(context);
-              }
-              return _LocalImageFade(
-                loaded: ready,
-                duration: fadeInDuration!,
-                placeholder: placeholder(context),
-                child: child,
-              );
-            },
-      errorBuilder: (_, _, _) => _unavailable(context),
+    final opening = OpeningCovers._of(context);
+    // Without a fade of its own it gets a web cover's.
+    final fade = fadeInDuration ?? CachedCoverImage._softFade(context).duration;
+    if (opening == null) {
+      return _clip(_localImage(provider, fade, placeholder));
+    }
+    return _clip(
+      _OpeningCover(
+        opening: opening,
+        image: provider,
+        child: _localImage(
+          provider,
+          fade,
+          fadeInDuration == null ? OpeningCovers._ground : placeholder,
+        ),
+      ),
     );
-    return _clip(image);
   }
+
+  Widget _localImage(
+    ImageProvider provider,
+    Duration fade,
+    WidgetBuilder ground,
+  ) => Image(
+    image: provider,
+    width: width,
+    height: height,
+    fit: fit,
+    gaplessPlayback: true,
+    filterQuality: FilterQuality.low,
+    frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+      if (wasSynchronouslyLoaded) return child;
+      final ready = frame != null;
+      if (fade == Duration.zero) return ready ? child : ground(context);
+      return _LocalImageFade(
+        loaded: ready,
+        duration: fade,
+        placeholder: ground(context),
+        child: child,
+      );
+    },
+    errorBuilder: (context, _, _) => _unavailable(context),
+  );
 
   static int? _localDecodeExtent(BuildContext context, double? size) {
     if (size == null || !size.isFinite || size <= 0) return null;
     return (size * MediaQuery.devicePixelRatioOf(context)).ceil();
   }
+}
+
+/// A page that opens with covers. Its entrance waits up to
+/// [detailCoverHeadStart] for the first of them, and those that decode later
+/// fade in over their ground instead of popping up.
+class OpeningCovers extends StatefulWidget {
+  const OpeningCovers({super.key, this.loading = false, required this.child});
+
+  /// Whether the songs that name the covers are still being read.
+  final bool loading;
+  final Widget child;
+
+  static _OpeningCoversState? _of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_OpeningCoversScope>()?.state;
+
+  /// Completes when the first covers of the page around [context] have
+  /// decoded; null outside such a page.
+  static Future<void>? decoded(BuildContext context) =>
+      _of(context)?._decoded.future;
+
+  static Widget _ground(BuildContext context) =>
+      ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+
+  @override
+  State<OpeningCovers> createState() => _OpeningCoversState();
+}
+
+class _OpeningCoversState extends State<OpeningCovers> {
+  final _decoded = Completer<void>();
+  bool _started = false;
+  bool _laidOut = false;
+  int _pending = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _afterLayout();
+    final Object? route = ModalRoute.of(context);
+    if (route is! SteadyStartRoute || context.isMornye || isAndroidTv) return;
+    route.holdStart(
+      _decoded.future.timeout(detailCoverHeadStart(context), onTimeout: () {}),
+    );
+  }
+
+  @override
+  void didUpdateWidget(OpeningCovers oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.loading != widget.loading) _afterLayout();
+  }
+
+  /// The covers register as they are laid out.
+  void _afterLayout() {
+    _laidOut = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _laidOut = true;
+      _check();
+    });
+  }
+
+  void _wait(ImageProvider image, BuildContext context) {
+    if (_decoded.isCompleted) return;
+    _pending++;
+    precacheImage(image, context, onError: (_, _) {}).whenComplete(() {
+      _pending--;
+      _check();
+    });
+  }
+
+  void _check() {
+    if (_decoded.isCompleted || !mounted) return;
+    if (_laidOut && _pending == 0 && !widget.loading) _decoded.complete();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _OpeningCoversScope(state: this, child: widget.child);
+}
+
+class _OpeningCoversScope extends InheritedWidget {
+  const _OpeningCoversScope({required this.state, required super.child});
+
+  final _OpeningCoversState state;
+
+  @override
+  bool updateShouldNotify(_OpeningCoversScope oldWidget) => false;
+}
+
+/// Tells the page around it that [image] is one of its covers.
+class _OpeningCover extends StatefulWidget {
+  const _OpeningCover({
+    required this.opening,
+    required this.image,
+    required this.child,
+  });
+
+  final _OpeningCoversState opening;
+  final ImageProvider image;
+  final Widget child;
+
+  @override
+  State<_OpeningCover> createState() => _OpeningCoverState();
+}
+
+class _OpeningCoverState extends State<_OpeningCover> {
+  bool _registered = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_registered) return;
+    _registered = true;
+    widget.opening._wait(widget.image, context);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Fades a decoded local cover in over [placeholder], then drops both the
@@ -375,7 +517,13 @@ class _LocalImageFade extends StatefulWidget {
 
 class _LocalImageFadeState extends State<_LocalImageFade> {
   final GlobalKey _childKey = GlobalKey();
-  late bool _settled = widget.loaded;
+  late bool _settled;
+
+  @override
+  void initState() {
+    super.initState();
+    _settled = widget.loaded;
+  }
 
   @override
   void didUpdateWidget(_LocalImageFade oldWidget) {
@@ -932,18 +1080,25 @@ class _AlbumCoverPressState extends State<AlbumCoverPress> {
           DownloadedEmbeddedCoverResolver.peekOriginal(widget.embeddedFile) ??
           coverFilePath(widget.source);
       if (path == null) return;
-      precacheCoverImage(
-        context,
+      final brightness = Theme.of(context).brightness;
+      void colours() {
+        if (CoverPalette.peek(path, brightness, neutralGrayscale: true) !=
+            null) {
+          return;
+        }
+        CoverPalette.resolve(path, brightness, neutralGrayscale: true).ignore();
+      }
+
+      final cover = coverImageProvider(
         path,
         cacheWidth: detailHeaderCoverCacheWidth(context),
-      );
+      )!;
+      final decoded = precacheImage(cover, context, onError: (_, _) {});
       // Let the large image decode first on devices with less headroom.
-      if (!MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)) {
-        return;
-      }
-      final brightness = Theme.of(context).brightness;
-      if (CoverPalette.peek(path, brightness, neutralGrayscale: true) == null) {
-        CoverPalette.resolve(path, brightness, neutralGrayscale: true).ignore();
+      if (MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)) {
+        colours();
+      } else {
+        decoded.whenComplete(colours);
       }
     });
   }

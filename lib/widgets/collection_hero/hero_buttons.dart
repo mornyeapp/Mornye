@@ -155,9 +155,16 @@ class _HeroMainButtonState extends State<HeroMainButton>
     final scheme = Theme.of(context).colorScheme;
     final busy = widget.progress != null;
     final enabled = widget.onPressed != null || busy;
-    final ink = enabled
-        ? scheme.onPrimary
-        : scheme.onSurface.withValues(alpha: 0.38);
+    final tones = enabled
+        ? (scheme.primary, scheme.onPrimary)
+        : (
+            scheme.surfaceContainerHighest,
+            scheme.onSurface.withValues(alpha: 0.38),
+          );
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
+    );
     return Tooltip(
       message: widget.label,
       excludeFromSemantics: true,
@@ -171,50 +178,68 @@ class _HeroMainButtonState extends State<HeroMainButton>
         child: ExpressivePressable.tracking(
           enabled: widget.onPressed != null,
           pressedScale: 0.92,
-          child: CustomPaint(
-            painter: _DiscPainter(
-              shape: _shape,
-              round: _round,
-              done: _done,
-              turn: _turn,
-              scroll: HeroScope.maybeOf(context)?.scroll,
-              rollWith: widget.rollWith,
-              roll: widget.roll,
-              color: enabled ? scheme.primary : scheme.surfaceContainerHighest,
-              ink: ink,
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: widget.onPressed,
-                customBorder: const CircleBorder(),
-                splashFactory: NoSplash.splashFactory,
-                overlayColor: WidgetStateProperty.resolveWith(
-                  (states) => states.contains(WidgetState.focused)
-                      ? scheme.onPrimary.withValues(alpha: 0.12)
-                      : Colors.transparent,
+          // A cover's colours can arrive once the button is there.
+          child: TweenAnimationBuilder(
+            tween: _TonesTween(tones),
+            duration: fade.duration,
+            curve: fade.curve,
+            builder: (context, tones, _) {
+              final (color, ink) = tones;
+              return CustomPaint(
+                painter: _DiscPainter(
+                  shape: _shape,
+                  round: _round,
+                  done: _done,
+                  turn: _turn,
+                  scroll: HeroScope.maybeOf(context)?.scroll,
+                  rollWith: widget.rollWith,
+                  roll: widget.roll,
+                  color: color,
+                  ink: ink,
                 ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Center(
-                    child: GlyphSwap(
-                      value: busy ? null : widget.icon,
-                      child: busy
-                          ? const SizedBox.shrink()
-                          : AppIcon(
-                              widget.icon,
-                              size: constraints.biggest.shortestSide * 0.38,
-                              color: ink,
-                            ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: widget.onPressed,
+                    customBorder: const CircleBorder(),
+                    splashFactory: NoSplash.splashFactory,
+                    overlayColor: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.focused)
+                          ? scheme.onPrimary.withValues(alpha: 0.12)
+                          : Colors.transparent,
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Center(
+                        child: GlyphSwap(
+                          value: busy ? null : widget.icon,
+                          child: busy
+                              ? const SizedBox.shrink()
+                              : AppIcon(
+                                  widget.icon,
+                                  size: constraints.biggest.shortestSide * 0.38,
+                                  color: ink,
+                                ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
     );
   }
+}
+
+/// The disc's colour and the one of what lies on it.
+class _TonesTween extends Tween<(Color, Color)> {
+  _TonesTween((Color, Color) end) : super(end: end);
+
+  @override
+  (Color, Color) lerp(double t) =>
+      (Color.lerp(begin!.$1, end!.$1, t)!, Color.lerp(begin!.$2, end!.$2, t)!);
 }
 
 class _DiscPainter extends CustomPainter {
