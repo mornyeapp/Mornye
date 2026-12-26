@@ -5,6 +5,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -143,39 +144,70 @@ class _DesktopDownloadsButtonState
               // Mornye sizes it with the other glyphs in the player capsule.
               icon: SizedBox.square(
                 dimension: mornye ? 20 : 24,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    if (!idle)
-                      Positioned.fill(
-                        child: AppProgressIndicator.circular(
-                          key: const ValueKey('desktop-downloads-progress'),
-                          wavy: false,
-                          value: progressPercent / 100.0,
-                          strokeWidth: mornye ? 2 : 2.5,
-                          strokeCap: StrokeCap.round,
+                child: ToolbarGlyphFade(
+                  shows: idle,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (!idle)
+                        Positioned.fill(
+                          child: AppProgressIndicator.circular(
+                            key: const ValueKey('desktop-downloads-progress'),
+                            wavy: false,
+                            value: progressPercent / 100.0,
+                            strokeWidth: mornye ? 2 : 2.5,
+                            strokeCap: StrokeCap.round,
+                          ),
                         ),
+                      AppIcon(
+                        mornye
+                            ? (idle
+                                  ? CupertinoIcons.arrow_down_circle
+                                  : CupertinoIcons.arrow_down)
+                            : Icons.download_rounded,
+                        size: switch ((mornye, idle)) {
+                          (true, true) => 18,
+                          (true, false) => 11,
+                          (false, true) => 24,
+                          (false, false) => 14,
+                        },
                       ),
-                    AppIcon(
-                      mornye
-                          ? (idle
-                                ? CupertinoIcons.arrow_down_circle
-                                : CupertinoIcons.arrow_down)
-                          : Icons.download_rounded,
-                      size: switch ((mornye, idle)) {
-                        (true, true) => 18,
-                        (true, false) => 11,
-                        (false, true) => 24,
-                        (false, false) => 14,
-                      },
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           );
         },
       ),
+    );
+  }
+}
+
+/// Fades a toolbar button's glyph into its ringed one and back. [shows]
+/// names which of the two [child] is.
+class ToolbarGlyphFade extends StatelessWidget {
+  const ToolbarGlyphFade({super.key, required this.shows, required this.child});
+
+  final Object shows;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
+    );
+    return AnimatedSwitcher(
+      duration: fade.duration,
+      switchInCurve: fade.curve,
+      switchOutCurve: fade.curve,
+      layoutBuilder: (current, previous) => Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [...previous, ?current],
+      ),
+      child: KeyedSubtree(key: ValueKey(shows), child: child),
     );
   }
 }
