@@ -1060,6 +1060,23 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       });
     });
+
+    testWidgets('a line eases its size on a low tier too', (tester) async {
+      await withClock(Clock(() => now), () async {
+        await openAt(tester, MaterialMotionTier.low, startOf(5));
+        await play(tester, const Duration(seconds: 1));
+        final full = tester.getRect(find.text('Line 5')).width;
+        final rest = tester.getRect(find.text('Line 6')).width;
+        expect(rest, closeTo(full * 0.96, 0.5));
+        await play(tester, const Duration(milliseconds: 1000));
+        await play(tester, const Duration(milliseconds: 60));
+        final easing = tester.getRect(find.text('Line 6')).width;
+        expect(easing, inExclusiveRange(rest + 0.2, full - 0.2));
+        await play(tester, const Duration(milliseconds: 600));
+        expect(tester.getRect(find.text('Line 6')).width, closeTo(full, 0.01));
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
   });
 
   testWidgets('Material offscreen seek resumes line progression', (

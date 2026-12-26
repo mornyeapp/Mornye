@@ -1738,7 +1738,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                                   ? AlignmentDirectional.centerEnd
                                   : AlignmentDirectional.centerStart)
                               .resolve(lineDirection),
-                      duration: _animateRows ? motion : Duration.zero,
+                      duration: motion,
                       curve: Curves.easeOutCubic,
                       // The fade sits above the scroll motion, whose shape
                       // changes as focus moves, so the fade keeps its state.
