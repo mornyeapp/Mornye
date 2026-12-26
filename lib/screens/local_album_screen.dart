@@ -406,11 +406,15 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       isSelectionMode: showsSelectionBar,
       onExitSelectionMode: exitSelectionMode,
       rowsHoldPlayer: true,
+      loading: _loadingTracks,
       appBar: buildAlbumHeader(
         context,
         tracks,
         qualityLabelMode: qualityLabelMode,
-        countLabel: context.l10n.queueTrackCount(tracks.length),
+        // Its line stays free until the songs are counted.
+        countLabel: _loadingTracks || _loadError != null
+            ? ''
+            : context.l10n.queueTrackCount(tracks.length),
         songFile: tracks.firstOrNull?.filePath,
         songArtist: tracks.firstOrNull?.artistName,
         coverPath: coverPath,

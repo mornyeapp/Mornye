@@ -14,6 +14,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_related_shelves.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
+import 'package:mornye/widgets/late_part.dart';
 import 'package:mornye/widgets/library_album_rows.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
@@ -61,6 +62,17 @@ final _tracks = [
     ),
   ),
 ];
+
+/// The slivers [footer] shows, out of the parts that open and close.
+List<Widget> _footerSlivers(CollectionEndSliver footer, BuildContext context) =>
+    [
+      for (final part in footer.builder(context).cast<LateSliver>())
+        ...switch (part.sliver) {
+          null => const [],
+          SliverMainAxisGroup(:final slivers) => slivers,
+          final sliver => [sliver],
+        },
+    ];
 
 void main() {
   const detailed = AppSettings.libraryQualityLabelBitDepth;
@@ -135,7 +147,7 @@ void main() {
       null,
       showRelated: true,
     );
-    final slivers = localFooter.builder(context);
+    final slivers = _footerSlivers(localFooter, context);
     final seeds = slivers.whereType<CollectionSuggestionsSliver>().single;
     expect(seeds.collectionKey, 'local-album:Artist:Album');
     expect(seeds.tracks.single.id, 'local');
@@ -147,13 +159,12 @@ void main() {
       null,
       showRelated: false,
     );
-    expect(hidden.builder(context), isEmpty);
+    expect(_footerSlivers(hidden, context), isEmpty);
     expect(
-      localFooter
-          .builder(context)
-          .whereType<CollectionSuggestionsSliver>()
-          .single
-          .tracks,
+      _footerSlivers(
+        localFooter,
+        context,
+      ).whereType<CollectionSuggestionsSliver>().single.tracks,
       same(seeds.tracks),
     );
 
@@ -169,10 +180,10 @@ void main() {
       null,
       showRelated: true,
     );
-    final replacement = footer
-        .builder(context)
-        .whereType<CollectionSuggestionsSliver>()
-        .single;
+    final replacement = _footerSlivers(
+      footer,
+      context,
+    ).whereType<CollectionSuggestionsSliver>().single;
     expect(replacement.collectionKey, 'downloaded-album:Artist:Album');
     expect(replacement.tracks.map((track) => track.id), [
       'download',

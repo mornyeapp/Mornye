@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -46,6 +45,7 @@ import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/device_transfer_sheet.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/kept_builder.dart';
+import 'package:mornye/widgets/late_part.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
@@ -107,7 +107,9 @@ class LibraryAlbumActions {
   }) => CollectionEndSliver(
     key: ValueKey((key.album, key.artist)),
     builder: (context) => [
-      if (showRelated) AlbumMissingSongsSliver(gap: gap),
+      LateSliver(
+        sliver: showRelated ? AlbumMissingSongsSliver(gap: gap) : null,
+      ),
       if (context.isMornye)
         buildTrackListFooter(
           context,
@@ -115,14 +117,22 @@ class LibraryAlbumActions {
           tracks,
           albumLayout: true,
         ),
-      if (showRelated) ...[
-        CollectionSuggestionsSliver(
-          albumLayout: true,
-          collectionKey: '${source.name}-album:${key.artist}:${key.album}',
-          tracks: _seeds,
-        ),
-        _related,
-      ],
+      // A selection closes them, and its end opens them again.
+      LateSliver(
+        sliver: showRelated
+            ? SliverMainAxisGroup(
+                slivers: [
+                  CollectionSuggestionsSliver(
+                    albumLayout: true,
+                    collectionKey:
+                        '${source.name}-album:${key.artist}:${key.album}',
+                    tracks: _seeds,
+                  ),
+                  _related,
+                ],
+              )
+            : null,
+      ),
     ],
   );
 
@@ -197,21 +207,12 @@ Widget _albumImage(
   Widget loading() =>
       size == null ? Container(color: colors.surface) : placeholder();
   if (path != null) {
-    if (size == null) {
-      return LocalOrNetworkCoverImage(
-        url: path,
-        localCacheWidth: width,
-        placeholder: (_) => loading(),
-      );
-    }
-    return Image.file(
-      File(path),
-      fit: BoxFit.cover,
+    return LocalOrNetworkCoverImage(
+      url: path,
       width: size,
       height: size,
-      cacheWidth: width,
-      gaplessPlayback: true,
-      errorBuilder: (_, _, _) => placeholder(),
+      localCacheWidth: width,
+      placeholder: (_) => loading(),
     );
   }
   if (url == null || url.isEmpty) return placeholder();
@@ -372,7 +373,8 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
     final colors = Theme.of(context).colorScheme;
     final allowMotion =
         context.isMornye && !MediaQuery.disableAnimationsOf(context);
-    final motion = allowMotion
+    // The songs name the file it is saved with.
+    final motion = allowMotion && tracks.isNotEmpty
         ? ref.watch(
             songMotionArtworkProvider((
               album: key.album,

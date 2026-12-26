@@ -96,6 +96,8 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
+    // The shelves open in their own place.
+    await tester.pump(const Duration(seconds: 1));
     return pushes;
   }
 

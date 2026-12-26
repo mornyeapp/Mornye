@@ -4,6 +4,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/models/album_track_order.dart';
+import 'package:mornye/models/album_track_time.dart';
+import 'package:mornye/models/settings.dart' show AppSettings;
 import 'package:mornye/providers/album_track_sort_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -31,7 +33,8 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/library_album_rows.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
-import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 
 class DownloadedAlbumScreen extends ConsumerStatefulWidget
     implements WideContentPage {
@@ -39,11 +42,16 @@ class DownloadedAlbumScreen extends ConsumerStatefulWidget
   final String artistName;
   final String? coverUrl;
 
+  /// A song of the album whose picture the opened card already shows, so the
+  /// page has the same one before its songs are read.
+  final String? sampleFile;
+
   const DownloadedAlbumScreen({
     super.key,
     required this.albumName,
     required this.artistName,
     this.coverUrl,
+    this.sampleFile,
   });
 
   @override
@@ -63,6 +71,9 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   List<DownloadHistoryItem>? _embeddedCoverSourceCache;
   String? _embeddedCoverPathCache;
   bool _embeddedCoverPathResolved = false;
+
+  /// Whether the page opened before its songs: they fade in as one.
+  bool _loadedLate = false;
 
   @override
   void initState() {
@@ -230,14 +241,15 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       if (order == null) _clearAlbum();
       updateAlbumRows(tracks, _sortKey);
     }
-    if (order == null || tracks.isEmpty) {
+    // The page opens with its cover and name while the songs are read.
+    final loading = tracks.isEmpty && tracksValue.isLoading;
+    if (loading) {
+      _loadedLate = true;
+      if (selectedIds.isEmpty) updateAlbumRows(tracks, _sortKey);
+    } else if (tracks.isEmpty) {
       return Scaffold(
         appBar: DesktopTopRowBar(bar: AppBar(title: Text(widget.albumName))),
-        body: Center(
-          child: tracksValue.isLoading
-              ? const AppLoadingIndicator()
-              : Text(context.l10n.noTracksFoundForAlbum),
-        ),
+        body: Center(child: Text(context.l10n.noTracksFoundForAlbum)),
       );
     }
 
@@ -245,19 +257,27 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       return MornyeArtistSurface(
         imageSource: _resolveAlbumEmbeddedCoverPath(tracks) ?? widget.coverUrl,
         neutralActions: true,
-        child: Builder(builder: (context) => _buildPage(context, order)),
+        child: Builder(
+          builder: (context) => _buildPage(context, order, loading: loading),
+        ),
       );
     }
-    return _buildPage(context, order);
+    return _buildPage(context, order, loading: loading);
   }
 
   Widget _buildPage(
     BuildContext context,
-    AlbumTrackOrder<DownloadHistoryItem> order,
-  ) {
-    final tracks = order.tracks;
-    final qualityLabelMode = ref.watch(
-      settingsProvider.select((s) => s.libraryQualityLabelMode),
+    AlbumTrackOrder<DownloadHistoryItem>? order, {
+    required bool loading,
+  }) {
+    final tracks = order?.tracks ?? const <DownloadHistoryItem>[];
+    final (qualityLabelMode, showDuration) = ref.watch(
+      settingsProvider.select(
+        (s) => (
+          s.libraryQualityLabelMode,
+          s.albumTrackTime != AlbumTrackTime.hidden,
+        ),
+      ),
     );
     // A complete album keeps its rows when the tag check returns null.
     final gap = ref.watch(
@@ -270,15 +290,17 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         isSelectionMode: showsSelectionBar,
         onExitSelectionMode: exitSelectionMode,
         rowsHoldPlayer: true,
+        loading: loading,
         appBar: buildAlbumHeader(
           context,
           tracks,
           qualityLabelMode: qualityLabelMode,
-          countLabel: context.l10n.downloadedAlbumDownloadedCount(
-            tracks.length,
-          ),
-          songFile: tracks.first.filePath,
-          songArtist: tracks.first.artistName,
+          // Its line stays free until the songs are counted.
+          countLabel: loading
+              ? ''
+              : context.l10n.downloadedAlbumDownloadedCount(tracks.length),
+          songFile: tracks.firstOrNull?.filePath,
+          songArtist: tracks.firstOrNull?.artistName,
           coverPath: _resolveAlbumEmbeddedCoverPath(tracks),
           coverUrl: widget.coverUrl,
           menuGroups: (_, transfers) => [
@@ -294,30 +316,48 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           ],
         ),
         slivers: [
-          if (isDesktopPlatform)
-            buildAlbumTable(context, tracks)
-          else
-            buildLibraryAlbumTrackList(
-              context,
-              order: order,
-              id: (track) => track.id,
-              discNumber: (track) => track.discNumber,
-              itemBuilder: (context, track, index) => buildAlbumTile(
-                tracks,
-                index,
-                title: track.trackName,
-                artist: track.artistName,
-                number: track.trackNumber,
-                format: track.format,
-                duration: track.duration,
-                fileName: track.safFileName,
-              ),
-            ),
-          albumActions.footer(
-            LibraryItemSource.downloaded,
-            gap,
-            showRelated: !showsSelectionBar,
+          LoadedSliverFadeIn(
+            key: const ValueKey('downloaded-album-tracks'),
+            loading: loading,
+            sliver: loading || order == null
+                ? SliverToBoxAdapter(
+                    child: RepaintBoundary(
+                      child: AlbumTrackListSkeleton(
+                        itemCount: 8,
+                        showArtistLine: true,
+                        showQuality:
+                            qualityLabelMode !=
+                            AppSettings.libraryQualityLabelFileFormat,
+                        showDuration: showDuration,
+                      ),
+                    ),
+                  )
+                : isDesktopPlatform
+                ? buildAlbumTable(context, tracks)
+                : buildLibraryAlbumTrackList(
+                    context,
+                    order: order,
+                    id: (track) => track.id,
+                    discNumber: (track) => track.discNumber,
+                    animate: !_loadedLate,
+                    itemBuilder: (context, track, index) => buildAlbumTile(
+                      tracks,
+                      index,
+                      title: track.trackName,
+                      artist: track.artistName,
+                      number: track.trackNumber,
+                      format: track.format,
+                      duration: track.duration,
+                      fileName: track.safFileName,
+                    ),
+                  ),
           ),
+          if (!loading)
+            albumActions.footer(
+              LibraryItemSource.downloaded,
+              gap,
+              showRelated: !showsSelectionBar,
+            ),
         ],
         selectionBarBuilder: showsSelectionBar
             ? albumSelectionBar(tracks)
@@ -335,15 +375,16 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     _embeddedCoverSourceCache = tracks;
     _embeddedCoverPathResolved = true;
 
-    if (tracks.isEmpty) {
-      _embeddedCoverPathCache = null;
-      return null;
-    }
-
-    _embeddedCoverPathCache = DownloadedEmbeddedCoverResolver.resolve(
-      tracks.first.filePath,
-      onChanged: _onEmbeddedCoverChanged,
-    );
+    String? resolve(String? file) => file == null || file.isEmpty
+        ? null
+        : DownloadedEmbeddedCoverResolver.resolve(
+            file,
+            onChanged: _onEmbeddedCoverChanged,
+          );
+    // The card's picture stays until the first song's own is ready.
+    _embeddedCoverPathCache =
+        resolve(tracks.firstOrNull?.filePath) ??
+        (_loadedLate ? resolve(widget.sampleFile) : null);
     return _embeddedCoverPathCache;
   }
 

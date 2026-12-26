@@ -21,7 +21,7 @@ import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
-import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/library_album_rows.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 
@@ -137,7 +137,9 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(AppLoadingIndicator), findsOneWidget);
+      // The page itself opens at once, with its name over a skeleton.
+      expect(find.byType(AlbumTrackListSkeleton), findsOneWidget);
+      expect(find.text('Album'), findsWidgets);
       loads.single.complete([]);
       await tester.pumpAndSettle();
       expect(find.byType(AlbumTrackTile), findsNothing);
@@ -146,7 +148,7 @@ void main() {
       );
       container.invalidate(provider);
       await tester.pump();
-      expect(find.byType(AppLoadingIndicator), findsOneWidget);
+      expect(find.byType(AlbumTrackListSkeleton), findsOneWidget);
       loads.last.complete([
         for (final disc in [2, 1])
           DownloadHistoryItem(
@@ -179,7 +181,7 @@ void main() {
       container.invalidate(index);
       await tester.pump();
       expect(loads, hasLength(3));
-      expect(find.byType(AppLoadingIndicator), findsNothing);
+      expect(find.byType(AlbumTrackListSkeleton), findsNothing);
       expect(tester.element(find.byType(AlbumTrackTile).first), same(first));
       loads.last.complete([]);
       await tester.pumpAndSettle();
