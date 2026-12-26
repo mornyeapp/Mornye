@@ -9,10 +9,12 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.media.session.MediaController
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.view.KeyEvent
 import android.view.View
 import androidx.activity.OnBackPressedCallback
@@ -95,6 +97,14 @@ open class MainActivity: DiscordRpcActivity() {
     private val LARGE_JSON_RESULT_FILE_THRESHOLD_BYTES = 256 * 1024
     private var keyboardDismissalPending = false
     private val displayRefresh = FlutterDisplayRefresh(this)
+    private val displayModeListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == windowDisplay()?.displayId) requestHighestRefreshRate()
+        }
+    }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     internal var backendChannel: MethodChannel? = null
     internal var audioOutputChannel: MethodChannel? = null
@@ -444,7 +454,6 @@ open class MainActivity: DiscordRpcActivity() {
         AudioServicePlugin.getFlutterEngine(this)
         super.onCreate(savedInstanceState)
         handOverOpening(runs)
-        requestHighestRefreshRate()
         repairAppIcon()
         handleVerificationNotificationIntent(intent)
         handleExtensionOAuthIntent(intent)
@@ -458,6 +467,19 @@ open class MainActivity: DiscordRpcActivity() {
     override fun onHandoffActivityDataRequested(info: HandoffActivityDataRequestInfo): HandoffActivityData =
         Handoff.data(this)
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        requestHighestRefreshRate()
+    }
+
+    private fun windowDisplay(): Display? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        }
+
     /**
      * Asks Android for the display's highest refresh rate at the resolution
      * in use. Flutter never asks, and several phone makers hold an app that
@@ -465,37 +487,34 @@ open class MainActivity: DiscordRpcActivity() {
      * still puts the person's own limits first (a 60 Hz display setting,
      * battery saver). A television is left alone: a mode change there can
      * blank the picture.
+     *
+     * Runs again when the display changes: another screen of a foldable has
+     * mode ids of its own, and an id it does not know counts as no request.
      */
     private fun requestHighestRefreshRate() {
         if (isTelevisionDevice()) return
         try {
-            val display =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    display
-                } else {
-                    @Suppress("DEPRECATION")
-                    windowManager.defaultDisplay
-                } ?: return
-            val current = display.mode
-            val modes = display.supportedModes.filter {
-                it.physicalWidth == current.physicalWidth &&
-                    it.physicalHeight == current.physicalHeight
-            }
-            val best = modes.maxByOrNull { it.refreshRate } ?: return
+            val display = windowDisplay() ?: return
+            val current = display.mode.toOption()
+            val modes = display.supportedModes.map { it.toOption() }
+            val best = fastestMode(current, modes) ?: return
+            val attributes = window.attributes
+            if (attributes.preferredDisplayModeId == best.id) return
             android.util.Log.i(
                 "Mornye",
                 "Display at ${current.refreshRate} Hz of " +
-                    "${modes.map { it.refreshRate.toInt() }.sorted()}, " +
+                    "${modesAtResolutionOf(current, modes).map { it.refreshRate.toInt() }.sorted()}, " +
                     "asking for ${best.refreshRate} Hz",
             )
-            val attributes = window.attributes
-            if (attributes.preferredDisplayModeId == best.modeId) return
-            attributes.preferredDisplayModeId = best.modeId
+            attributes.preferredDisplayModeId = best.id
             window.attributes = attributes
         } catch (e: Exception) {
             android.util.Log.w("Mornye", "Refresh rate request failed: ${e.message}")
         }
     }
+
+    private fun Display.Mode.toOption() =
+        DisplayModeOption(modeId, physicalWidth, physicalHeight, refreshRate)
 
     private fun isTelevisionDevice(): Boolean =
         resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION ||
@@ -504,10 +523,18 @@ open class MainActivity: DiscordRpcActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (!isTelevisionDevice()) flutterEngine?.let(displayRefresh::start)
+        if (!isTelevisionDevice()) {
+            flutterEngine?.let(displayRefresh::start)
+            // Before the window shows, and again after a change made while the
+            // app was hidden, such as another resolution in the settings.
+            requestHighestRefreshRate()
+            getSystemService(DisplayManager::class.java)
+                ?.registerDisplayListener(displayModeListener, null)
+        }
     }
 
     override fun onStop() {
+        getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayModeListener)
         displayRefresh.stop()
         keyboardDismissalPending = !isTelevisionDevice()
         super.onStop()
