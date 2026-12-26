@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/runtime_profile.dart';
 import 'package:mornye/theme/material_motion.dart';
@@ -12,6 +13,7 @@ RuntimeProfile _device({
   bool arm32Only = false,
   bool lowRam = false,
   bool memoryPressure = false,
+  PhoneChip chip = PhoneChip.ordinary,
 }) => RuntimeProfile.android(
   arm32Only: arm32Only,
   lowRam: lowRam,
@@ -19,6 +21,7 @@ RuntimeProfile _device({
   ramMiB: ram,
   processors: processors,
   sdk: 34,
+  chip: chip,
 );
 
 Future<SharedPreferences> _preferences(Map<String, Object> values) {
@@ -38,20 +41,67 @@ void main() {
       expect(device.imageCacheMaximumSizeBytes, 24 << 20);
       expect(device.disableOverscrollEffects, isTrue);
       expect(device.enableBackdropBlur, isFalse);
+      expect(device.lowEnd, isTrue);
     }
     final small = _device(ram: 3000);
     expect(small.motion, MaterialMotionTier.low);
     expect(small.imageCacheMaximumSizeBytes, 60 << 20);
     expect(small.disableOverscrollEffects, isFalse);
+    expect(small.lowEnd, isTrue);
     final standard = _device(ram: 5600);
     expect(standard.motion, MaterialMotionTier.mid);
     expect(standard.imageCacheMaximumSize, 800);
     expect(standard.enableBackdropBlur, isFalse);
+    expect(standard.lowEnd, isFalse);
+    final large = _device(ram: 7600);
+    expect(large.enableBackdropBlur, isTrue);
+    expect(large.imageCacheMaximumSize, 1000);
+    expect(large.lowEnd, isFalse);
     final quad = _device(processors: 4);
     expect(quad.motion, MaterialMotionTier.low);
-    expect(quad.enableBackdropBlur, isTrue);
-    expect(quad.imageCacheMaximumSize, 1000);
+    expect(quad.enableBackdropBlur, isFalse);
+    expect(quad.lowEnd, isTrue);
     expect(quad.imageCacheMaximumSizeBytes, 80 << 20);
+  });
+
+  test('a slow chip gets no blur by itself, whatever its memory', () {
+    for (final ram in [7600, 11500]) {
+      final slow = _device(ram: ram, chip: PhoneChip.slow);
+      expect(slow.motion, MaterialMotionTier.mid);
+      expect(slow.enableBackdropBlur, isFalse);
+      expect(slow.lowEnd, isFalse);
+      expect(slow.imageCacheMaximumSizeBytes, 80 << 20);
+    }
+    final fast = _device(ram: 5400, chip: PhoneChip.fast);
+    expect(fast.motion, MaterialMotionTier.high);
+    expect(fast.imageCacheMaximumSizeBytes, 60 << 20);
+  });
+
+  test('an iPhone on the low motion tier keeps the glass', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(_device(ram: 3000).lowEnd, isFalse);
+  });
+
+  test('the instructions tell old cores from newer ones', () {
+    String info(String features) =>
+        'processor\t: 0\nBogoMIPS\t: 38.40\nFeatures\t: $features\n'
+        'CPU implementer\t: 0x51\n';
+    expect(
+      RuntimeProfile.modernCores(
+        info('fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid'),
+      ),
+      isFalse,
+    );
+    expect(
+      RuntimeProfile.modernCores(
+        info('fp asimd aes crc32 atomics fphp asimdhp cpuid asimddp'),
+      ),
+      isTrue,
+    );
+    expect(RuntimeProfile.modernCores(info('half thumb neon aes')), isNull);
+    expect(RuntimeProfile.modernCores('flags\t: sse4_2'), isNull);
+    expect(RuntimeProfile.modernCores(null), isNull);
   });
 
   test(
@@ -78,6 +128,31 @@ void main() {
       expect(reads, 2);
     },
   );
+
+  test('a tier kept before the chip was known is read again', () async {
+    final prefs = await _preferences({
+      'runtime_profile_tier_v1': 'high',
+      'runtime_profile_tier_v2': ['high', 'flagship'],
+    });
+    var reads = 0;
+    Future<RuntimeProfile> load() => RuntimeProfile.loadMobile(
+      prefs,
+      detect: () async {
+        reads++;
+        return _device(chip: PhoneChip.slow);
+      },
+    );
+    expect((await load()).motion, MaterialMotionTier.mid);
+    await pumpEventQueue();
+    expect(prefs.getKeys(), {'runtime_profile_tier_v3'});
+    final next = await load();
+    expect(next.motion, MaterialMotionTier.mid);
+    expect(next.enableBackdropBlur, isFalse);
+    expect(reads, 1);
+    await prefs.setStringList('runtime_profile_tier_v2', ['high', 'high']);
+    await RuntimeProfile.clearForRestore(prefs);
+    expect(prefs.getKeys(), isEmpty);
+  });
 
   test(
     'without an installation marker each launch reads its own device',
@@ -118,7 +193,7 @@ void main() {
   test('failed hardware reads do not make a fallback permanent', () async {
     final prefs = await _preferences({
       'runtime_profile_tier_v1': 'low',
-      'runtime_profile_tier_v2': ['low', 'flagship'],
+      'runtime_profile_tier_v3': ['low', 'flagship', 'plain'],
     });
     final first = await RuntimeProfile.loadMobile(
       prefs,
@@ -137,7 +212,7 @@ void main() {
   test(
     'a slow probe cannot delay launch or change a live transition',
     () async {
-      final prefs = await _preferences({'runtime_profile_tier_v2': 'obsolete'});
+      final prefs = await _preferences({'runtime_profile_tier_v3': 'obsolete'});
       fakeAsync((time) {
         final pending = Completer<RuntimeProfile>();
         RuntimeProfile? first;
@@ -151,7 +226,7 @@ void main() {
           },
         );
         load().then((value) => first = value);
-        time.elapse(const Duration(milliseconds: 99));
+        time.elapse(const Duration(milliseconds: 399));
         expect(first, isNull);
         time.elapse(const Duration(milliseconds: 1));
         expect(first?.motion, MaterialMotionTier.mid);

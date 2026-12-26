@@ -6,9 +6,10 @@ import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
-/// True on low-end hardware (arm32-only or low-RAM, resolved at startup in
-/// main.dart via a ProviderScope override). UI uses it to skip expensive
-/// effects like the shell's backdrop blur.
+/// True on low-end hardware (arm32-only, low-RAM or an Android phone on the
+/// low motion tier), resolved at startup in main.dart via a ProviderScope
+/// override. UI uses it to skip expensive effects like the shell's backdrop
+/// blur.
 final lowEndDeviceProvider = Provider<bool>((ref) => false);
 
 /// Hardware ceiling for Material decorations. A preference for glass or a
@@ -20,7 +21,7 @@ final materialMotionTierProvider = Provider<MaterialMotionTier>(
 );
 
 /// Raw device capability decided by the startup runtime profile (overridden
-/// in main.dart). Only the `high` tier enables blur by default.
+/// in main.dart). Much memory and a chip that is not slow enable blur.
 final deviceSupportsBackdropBlurProvider = Provider<bool>((ref) => false);
 
 /// Startup capability for the app-wide liquid material and continuously

@@ -2,6 +2,34 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+/// How fast a phone's processor is, next to its memory: a slow one is also
+/// sold with 8 or 12 GB, and a fast one with 6.
+enum PhoneChip {
+  slow,
+
+  /// In between, or not readable: memory decides alone.
+  ordinary,
+  fast;
+
+  /// From the top speed of each core in kHz, null where it cannot be read.
+  /// [modern] is false when the cores predate ARMv8.2: those are slow even at
+  /// 2.8 GHz.
+  factory PhoneChip.of(List<int?> cores, {required bool? modern}) {
+    if (modern == false) return slow;
+    final known = cores.nonNulls.toList();
+    final top = known.fold(0, math.max);
+    if (top >= 2720000) return modern == true ? fast : ordinary;
+    // An unread core may be the fastest one.
+    if (known.isEmpty || known.length < cores.length) return ordinary;
+    if (top < 2300000) return slow;
+    // Two large cores beside six small ones reach 2.4 GHz on cheap phones.
+    final pair =
+        known.where((speed) => speed == top).length == 2 &&
+        known.toSet().length == 2;
+    return pair && top < 2450000 ? slow : ordinary;
+  }
+}
+
 /// How much decorative motion refreshed Material surfaces can afford.
 /// The order matters. Input, playback and the final layout are independent
 /// of this budget.
@@ -37,16 +65,24 @@ enum MaterialMotionTier {
   /// Initial ceilings, not model lists. Use physical memory in MiB (the OS
   /// reports less than the advertised capacity), never current free memory
   /// or the display's refresh rate. A fast panel also needs faster frames.
+  /// [chip] limits a slow phone with much memory and lets a fast 6 GB one in.
   static MaterialMotionTier android({
     required bool lowEnd,
     required int ramMiB,
     required int processors,
     required int sdk,
+    PhoneChip chip = PhoneChip.ordinary,
   }) {
     if (lowEnd || ramMiB > 0 && ramMiB <= 3072 || processors <= 4) {
       return low;
     }
-    if (ramMiB < 6000 || processors < 6 || sdk < 29) return mid;
+    final enough = chip == PhoneChip.fast ? 5000 : 6000;
+    if (chip == PhoneChip.slow ||
+        ramMiB < enough ||
+        processors < 6 ||
+        sdk < 29) {
+      return mid;
+    }
     if (ramMiB >= 10000 && processors >= 8 && sdk >= 33) return flagship;
     return high;
   }
@@ -57,7 +93,7 @@ enum MaterialMotionTier {
   }) {
     if (ramMiB <= 0) return mid;
     if (ramMiB <= 3072 || processors <= 4) return low;
-    if (ramMiB < 5000 || processors < 6) return mid;
+    if (ramMiB < 3500 || processors < 6) return mid;
     return ramMiB >= 7500 ? flagship : high;
   }
 

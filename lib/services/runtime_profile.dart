@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -23,17 +24,30 @@ enum _MemoryTier {
 
 @immutable
 class RuntimeProfile {
-  const RuntimeProfile._(this._memory, this.motion, {bool stable = true})
-    : _stable = stable;
+  const RuntimeProfile._(
+    this._memory,
+    this.motion, {
+    this.enableBackdropBlur = false,
+    bool stable = true,
+  }) : _stable = stable;
 
   final _MemoryTier _memory;
   final bool _stable;
   final MaterialMotionTier motion;
 
+  /// Blur without being asked for: much memory and a chip that is not slow.
+  final bool enableBackdropBlur;
+
   int get imageCacheMaximumSize => _memory.images;
   int get imageCacheMaximumSizeBytes => _memory.mebibytes << 20;
   bool get disableOverscrollEffects => _memory == _MemoryTier.low;
-  bool get enableBackdropBlur => _memory == _MemoryTier.high;
+
+  /// Whether the Mornye style leaves its costly effects out too. Only
+  /// Android: an iPhone with 3 GB still draws its glass.
+  bool get lowEnd =>
+      _memory == _MemoryTier.low ||
+      defaultTargetPlatform == TargetPlatform.android &&
+          motion == MaterialMotionTier.low;
 
   factory RuntimeProfile.android({
     required bool arm32Only,
@@ -41,6 +55,7 @@ class RuntimeProfile {
     required int ramMiB,
     required int processors,
     required int sdk,
+    PhoneChip chip = PhoneChip.ordinary,
     bool memoryPressure = false,
   }) {
     final limited = arm32Only || lowRam || ramMiB <= 2500;
@@ -50,14 +65,20 @@ class RuntimeProfile {
         : ramMiB >= 6000
         ? _MemoryTier.high
         : _MemoryTier.standard;
+    final motion = MaterialMotionTier.android(
+      lowEnd: lowEnd,
+      ramMiB: ramMiB,
+      processors: processors,
+      sdk: sdk,
+      chip: chip,
+    );
     return RuntimeProfile._(
       memory,
-      MaterialMotionTier.android(
-        lowEnd: lowEnd,
-        ramMiB: ramMiB,
-        processors: processors,
-        sdk: sdk,
-      ),
+      motion,
+      enableBackdropBlur:
+          memory == _MemoryTier.high &&
+          chip != PhoneChip.slow &&
+          motion != MaterialMotionTier.low,
       stable: ramMiB > 0 && (limited || !memoryPressure),
     );
   }
@@ -74,7 +95,10 @@ class RuntimeProfile {
         ),
       );
     }
-    final info = await DeviceInfoPlugin().androidInfo;
+    final (info, chip) = await (
+      DeviceInfoPlugin().androidInfo,
+      _readChip(processors),
+    ).wait;
     return RuntimeProfile.android(
       arm32Only: info.supported64BitAbis.isEmpty,
       lowRam: info.systemFeatures.contains('android.hardware.ram.low'),
@@ -84,22 +108,63 @@ class RuntimeProfile {
       ramMiB: info.physicalRamSize,
       processors: processors,
       sdk: info.version.sdkInt,
+      chip: chip,
     );
   }
 
+  static Future<PhoneChip> _readChip(int processors) async {
+    Future<String?> read(String path) async {
+      try {
+        return await File(path).readAsString();
+      } on FileSystemException {
+        return null;
+      }
+    }
+
+    // A sleeping core is not in [processors], so ask for eight at least.
+    final cores = [
+      for (var core = 0; core < math.max(8, processors); core++)
+        read('/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq'),
+    ];
+    final features = modernCores(await read('/proc/cpuinfo'));
+    return PhoneChip.of([
+      for (final speed in await Future.wait(cores))
+        int.tryParse(speed?.trim() ?? ''),
+    ], modern: features);
+  }
+
+  /// Whether `/proc/cpuinfo` names an instruction of ARMv8.2, or null where
+  /// it does not list any 64-bit ones.
+  @visibleForTesting
+  static bool? modernCores(String? cpuInfo) {
+    final line = RegExp(r'^Features\s*:(.*)$', multiLine: true);
+    final features = line.firstMatch(cpuInfo ?? '')?[1]?.trim().split(' ');
+    if (features == null || !features.contains('asimd')) return null;
+    return features.contains('atomics') || features.contains('asimdhp');
+  }
+
   // Older installations kept only the memory tier. Never interpret that
-  // as a measured capability for animation.
+  // as a measured capability for animation. v2 did not know the chip.
   static const _legacyKey = 'runtime_profile_tier_v1';
-  static const _key = 'runtime_profile_tier_v2';
+  static const _oldKeys = [_legacyKey, 'runtime_profile_tier_v2'];
+  static const _key = 'runtime_profile_tier_v3';
 
   static Future<void> clearForRestore(SharedPreferences prefs) async {
-    await prefs.remove(_key);
-    await prefs.remove(_legacyKey);
+    for (final key in [_key, ..._oldKeys]) {
+      await prefs.remove(key);
+    }
   }
 
   Future<void> _cache(SharedPreferences prefs) async {
     try {
-      await prefs.setStringList(_key, [_memory.name, motion.name]);
+      await prefs.setStringList(_key, [
+        _memory.name,
+        motion.name,
+        enableBackdropBlur ? 'blur' : 'plain',
+      ]);
+      for (final key in _oldKeys) {
+        await prefs.remove(key);
+      }
     } catch (error) {
       debugPrint('Could not cache the runtime profile (${error.runtimeType})');
     }
@@ -117,20 +182,25 @@ class RuntimeProfile {
     return loadMobile(Platform.isAndroid ? prefs : null, detect: _mobile);
   }
 
-  /// A slow read must not delay launch or change a transition already
-  /// running. With an installation-local cache it can help the next launch.
+  /// A slow read must not delay launch for long or change a transition
+  /// already running. With an installation-local cache it can help the next
+  /// launch. Only a launch without one waits, so that it looks like the next.
   @visibleForTesting
   static Future<RuntimeProfile> loadMobile(
     SharedPreferences? prefs, {
     required Future<RuntimeProfile> Function() detect,
   }) async {
-    if (prefs?.get(_key) case [String tier, String name]) {
+    if (prefs?.get(_key) case [String tier, String name, String blur]) {
       final memory = _MemoryTier.values.asNameMap()[tier];
       final motion = MaterialMotionTier.values.asNameMap()[name];
       if (memory != null &&
           motion != null &&
           (memory != _MemoryTier.low || motion == MaterialMotionTier.low)) {
-        return RuntimeProfile._(memory, motion);
+        return RuntimeProfile._(
+          memory,
+          motion,
+          enableBackdropBlur: blur == 'blur',
+        );
       }
     }
     final legacy = _MemoryTier.values.asNameMap()[prefs?.get(_legacyKey)];
@@ -146,7 +216,7 @@ class RuntimeProfile {
         return profile;
       });
       return await reading.timeout(
-        const Duration(milliseconds: 100),
+        const Duration(milliseconds: 400),
         onTimeout: () => fallback,
       );
     } catch (error) {

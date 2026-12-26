@@ -290,9 +290,7 @@ void main() {
       runApp(
         ProviderScope(
           overrides: [
-            lowEndDeviceProvider.overrideWithValue(
-              runtimeProfile.disableOverscrollEffects,
-            ),
+            lowEndDeviceProvider.overrideWithValue(runtimeProfile.lowEnd),
             materialMotionTierProvider.overrideWithValue(runtimeProfile.motion),
             deviceSupportsBackdropBlurProvider.overrideWithValue(
               runtimeProfile.enableBackdropBlur,
