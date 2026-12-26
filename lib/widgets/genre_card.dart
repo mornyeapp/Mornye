@@ -4,6 +4,7 @@ import 'package:material_color_utilities/hct/hct.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
@@ -47,6 +48,18 @@ class _GenreCoversState extends State<GenreCovers> {
   }
 }
 
+/// Eases from the colours of a card whose cover is not read yet to its own.
+class _CardColors extends Tween<(Color, Color, Color)> {
+  _CardColors({super.end});
+
+  @override
+  (Color, Color, Color) lerp(double t) => (
+    Color.lerp(begin!.$1, end!.$1, t)!,
+    Color.lerp(begin!.$2, end!.$2, t)!,
+    Color.lerp(begin!.$3, end!.$3, t)!,
+  );
+}
+
 /// A genre in the colour of its first cover, with a few of its covers laid
 /// over each other at the foot.
 class GenreCard extends StatelessWidget {
@@ -86,64 +99,76 @@ class GenreCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
     return CoverSourceColorBuilder(
       imageSource: colorSource,
-      builder: (context, source) {
-        final (box, words, quiet) = _colors(theme.colorScheme, source);
-        return ExpressivePressable.builder(
-          builder: (context, pressed) => Material(
-            color: box,
-            borderRadius: BorderRadius.circular(radius),
-            clipBehavior: Clip.antiAlias,
-            child: ShelfTileInk(
-              onTap: onTap,
-              onHighlightChanged: pressed,
-              borderRadius: BorderRadius.circular(radius),
-              child: Stack(
-                children: [
-                  PositionedDirectional(
-                    start: _inset,
-                    end: _inset,
-                    top: 14,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: words,
-                          ),
-                        ),
-                        Text(
-                          songs,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w500,
-                            color: quiet,
-                          ),
-                        ),
-                      ],
+      // A colour already known is there at once; one read later fades in.
+      builder: (context, source) => TweenAnimationBuilder(
+        tween: _CardColors(end: _colors(Theme.of(context).colorScheme, source)),
+        duration: fade.duration,
+        curve: fade.curve,
+        builder: (context, colors, _) => _card(context, colors),
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, (Color, Color, Color) colors) {
+    final theme = Theme.of(context);
+    final (box, words, quiet) = colors;
+    return ExpressivePressable.builder(
+      builder: (context, pressed) => Material(
+        color: box,
+        borderRadius: BorderRadius.circular(radius),
+        clipBehavior: Clip.antiAlias,
+        child: ShelfTileInk(
+          onTap: onTap,
+          onHighlightChanged: pressed,
+          borderRadius: BorderRadius.circular(radius),
+          child: Stack(
+            children: [
+              PositionedDirectional(
+                start: _inset,
+                end: _inset,
+                top: 14,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: words,
+                      ),
                     ),
-                  ),
-                  for (final (index, cover) in covers.indexed)
-                    PositionedDirectional(
-                      end: 14 + (covers.length - 1 - index) * _coverStep,
-                      bottom: 14,
-                      width: coverSize,
-                      height: coverSize,
-                      child: cover,
+                    Text(
+                      songs,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: quiet,
+                      ),
                     ),
-                ],
+                  ],
+                ),
               ),
-            ),
+              for (final (index, cover) in covers.indexed)
+                PositionedDirectional(
+                  end: 14 + (covers.length - 1 - index) * _coverStep,
+                  bottom: 14,
+                  width: coverSize,
+                  height: coverSize,
+                  child: cover,
+                ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
