@@ -20,12 +20,13 @@ extension _HomeTabSearchWideUI on _HomeTabState {
         overview ? searchFilters.behavior.filterIdForKind(kind) : null;
 
     final hasActualData = tracks.isNotEmpty;
-    // The results fade in once over the skeleton's place; a new search
-    // shows the skeleton again, while results that refine keep the stage.
+    // The results fade in once over the skeleton's place; Material also
+    // dissolves back to the skeleton for a new search.
     Widget reveal({required bool loading, required Widget sliver}) =>
         LoadedSliverFadeIn(
           key: const ValueKey('wide-search-results'),
           loading: loading,
+          stage: _plainSearchRows(context) ? loading : null,
           sliver: sliver,
         );
     if (!hasActualData && isLoading) {

@@ -39,6 +39,7 @@ import 'package:mornye/widgets/mornye_mix_banner.dart';
 import 'package:mornye/widgets/mornye_radio_pick.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
@@ -1229,6 +1230,52 @@ class _HomeTabState extends ConsumerState<HomeTab>
     Widget folding(Widget child) => _showsHome && _homeRefreshed(context)
         ? _HomeFoldHost(scroll: _homeScrollController, child: child)
         : child;
+    List<Widget> contentSlivers() => [
+      if (hasActiveSearchSurface && !showRecentAccess && !showLibraryResults)
+        _buildSearchFilterSliver(colorScheme),
+      if (showFeedError)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16 + homeContentInset(context),
+              8,
+              16 + homeContentInset(context),
+              8,
+            ),
+            child: ErrorCard(
+              inline: true,
+              error: context.l10n.searchFeedLoadFailed,
+              colorScheme: colorScheme,
+              onRetry: () => ref.read(exploreProvider.notifier).refresh(),
+            ),
+          ),
+        ),
+      if (showRecentAccess && !showLibraryResults && !showLibraryPrompt)
+        _buildRecentAccessSliver(colorScheme: colorScheme),
+      if (showLibraryResults) _buildLibrarySearchSliver(),
+      if (showLibraryPrompt) _buildLibraryPromptSliver(),
+      if (searchToolbar &&
+          !hasSearchInput &&
+          !_searchingLibrary &&
+          !homeFeedDisabled)
+        _buildBrowseSliver(),
+      if (hasFirstHome) _HomeFirst(controller: _first),
+      if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
+      if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
+      if (showExploreLoading) _buildExploreLoadingSliver(),
+      // Left out when empty, so no skeleton shows under recents that leave.
+      if (showsResultState &&
+          !showLibraryResults &&
+          (hasActiveSearchSurface ||
+              hasActualResults ||
+              isLoading ||
+              searchError != null))
+        _buildSearchResultsSliver(
+          colorScheme: colorScheme,
+          hasActiveSearchSurface: hasActiveSearchSurface,
+          showEmptySearchResult: showEmptySearchResult,
+        ),
+    ];
     final page = GestureDetector(
       onTap: () {
         if (_searchFocusNode.hasFocus) {
@@ -1293,50 +1340,24 @@ class _HomeTabState extends ConsumerState<HomeTab>
                         screenHeight: screenHeight,
                         showEmptyHomeState: showEmptyHomeState,
                       ),
-                      if (hasActiveSearchSurface &&
-                          !showRecentAccess &&
-                          !showLibraryResults)
-                        _buildSearchFilterSliver(colorScheme),
-                      if (showFeedError)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              16 + homeContentInset(context),
-                              8,
-                              16 + homeContentInset(context),
-                              8,
-                            ),
-                            child: ErrorCard(
-                              inline: true,
-                              error: context.l10n.searchFeedLoadFailed,
-                              colorScheme: colorScheme,
-                              onRetry: () =>
-                                  ref.read(exploreProvider.notifier).refresh(),
-                            ),
+                      // Material Search dissolves between its feed, the
+                      // recents and the results.
+                      if (feedTints)
+                        LoadedSliverFadeIn(
+                          key: const ValueKey('search-stage'),
+                          loading: false,
+                          stage: (
+                            showRecentAccess,
+                            showExplore,
+                            showExploreLoading,
+                            hasActiveSearchSurface,
                           ),
-                        ),
-                      if (showRecentAccess &&
-                          !showLibraryResults &&
-                          !showLibraryPrompt)
-                        _buildRecentAccessSliver(colorScheme: colorScheme),
-                      if (showLibraryResults) _buildLibrarySearchSliver(),
-                      if (showLibraryPrompt) _buildLibraryPromptSliver(),
-                      if (searchToolbar &&
-                          !hasSearchInput &&
-                          !_searchingLibrary &&
-                          !homeFeedDisabled)
-                        _buildBrowseSliver(),
-                      if (hasFirstHome) _HomeFirst(controller: _first),
-                      if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
-                      if (showExplore)
-                        _buildExploreSliver(colorScheme: colorScheme),
-                      if (showExploreLoading) _buildExploreLoadingSliver(),
-                      if (showsResultState && !showLibraryResults)
-                        _buildSearchResultsSliver(
-                          colorScheme: colorScheme,
-                          hasActiveSearchSurface: hasActiveSearchSurface,
-                          showEmptySearchResult: showEmptySearchResult,
-                        ),
+                          sliver: SliverMainAxisGroup(
+                            slivers: contentSlivers(),
+                          ),
+                        )
+                      else
+                        ...contentSlivers(),
                       const NavBarSliverSpacer(),
                     ],
                   ),
@@ -1678,7 +1699,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
               wide &&
               ref.watch(settingsProvider.select((s) => s.searchViewMode)) ==
                   'grid';
-          final tools = showTools
+          // A wide touch bar keeps their room while a search loads.
+          final toolsRoom = wide && !mornyeDesktop;
+          Widget? tools = showTools || toolsRoom
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: _buildSearchResultTools(
@@ -1691,6 +1714,14 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   ),
                 )
               : null;
+          if (toolsRoom) {
+            tools = StepSwap(
+              value: showTools,
+              step: 0,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Visibility.maintain(visible: showTools, child: tools!),
+            );
+          }
           return SliverToBoxAdapter(
             // The compact menu keeps every filter reachable, even with no results.
             child: mornyeDesktop

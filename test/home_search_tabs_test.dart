@@ -292,6 +292,10 @@ void main() {
       await tester.pump();
       expect(find.text('Featured albums'), findsOneWidget);
       expect(find.text('Recently visited artist'), findsNothing);
+      // The Material feed dissolves out of its skeleton.
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
       expect(find.byType(ShimmerLoading), findsNothing);
       expect(tester.getRect(find.byType(TextField)), searchRect);
       expect(tester.takeException(), isNull);

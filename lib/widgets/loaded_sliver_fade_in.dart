@@ -57,6 +57,9 @@ const loadingMarkDelay = Duration(milliseconds: 150);
 /// never fade, and nothing staggers. Reduced motion and a false [enabled]
 /// cut. Hit testing does not wait for the fade. In the Material style the
 /// skeleton stays painted under the content until the fade ends.
+///
+/// With a [stage], every change of it dissolves the old sliver into the new
+/// one in the Material style, on the way back to a skeleton too.
 class LoadedSliverFadeIn extends StatefulWidget {
   const LoadedSliverFadeIn({
     super.key,
@@ -65,6 +68,7 @@ class LoadedSliverFadeIn extends StatefulWidget {
     this.enabled = true,
     this.loadingDelay = Duration.zero,
     this.form,
+    this.stage,
   });
 
   final bool loading;
@@ -78,6 +82,10 @@ class LoadedSliverFadeIn extends StatefulWidget {
   /// How long the skeleton stays unpainted before it fades in. Content that
   /// comes sooner fades in over nothing.
   final Duration loadingDelay;
+
+  /// Names what [sliver] shows. Only for the last content of a page: a
+  /// longer sliver leaving is painted past the end of the new one.
+  final Object? stage;
 
   static const _fallback = AppMotionSpec(
     Duration(milliseconds: 150),
@@ -103,6 +111,9 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   late Animation<double> _skeletonOpacity = _controller;
   static const _skeletonKey = ValueKey('skeleton');
   static const _contentKey = ValueKey('content');
+
+  /// Counts the stages shown, as a key for each one's sliver.
+  int _stages = 0;
 
   /// Counts down to showing a held back skeleton; null once it shows.
   Timer? _reveal;
@@ -151,14 +162,28 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     super.didUpdateWidget(oldWidget);
     final disabled = oldWidget.enabled && !widget.enabled;
     final reformed = !widget.loading && oldWidget.form != widget.form;
-    if (oldWidget.loading == widget.loading && !disabled && !reformed) return;
+    final staged = oldWidget.stage != widget.stage;
+    if (oldWidget.loading == widget.loading &&
+        !disabled &&
+        !reformed &&
+        !staged) {
+      return;
+    }
     _skeleton = null;
     // The result may arrive while the mark itself is still fading in.
     // Let it leave from its visible opacity, including zero.
     final visible = _opacity.value;
     _reveal?.cancel();
     _reveal = null;
-    if (widget.loading || !widget.enabled || !loadedFadeEnabled(context)) {
+    if (staged) _stages++;
+    final dissolves =
+        staged &&
+        oldWidget.stage != null &&
+        widget.stage != null &&
+        materialRefreshedLayout(context);
+    if ((widget.loading && !dissolves) ||
+        !widget.enabled ||
+        !loadedFadeEnabled(context)) {
       _controller.value = 1;
       if (widget.loading) _holdSkeleton();
       return;
@@ -166,7 +191,9 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     final motion = AppMotion.effects(context, LoadedSliverFadeIn._fallback);
     _controller.duration = motion.duration;
     _opacity = _controller.drive(CurveTween(curve: motion.curve));
-    if (oldWidget.loading && materialRefreshedLayout(context) && visible > 0) {
+    if ((oldWidget.loading || staged) &&
+        materialRefreshedLayout(context) &&
+        visible > 0) {
       // The rows fade in over their skeleton, which leaves as 1 - c * c, so
       // the run fills both draw dim by at most 15% instead of blinking out.
       _skeleton = _loadingSliver(oldWidget, leaving: true);
@@ -200,18 +227,24 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     // Keyed, so the skeleton keeps its shimmer when it moves under the
     // content and the content keeps its state when the skeleton leaves.
     final skeleton = _skeleton;
+    final staged = widget.stage != null;
     return _SliverUnderlay(
+      clips: !staged,
       children: [
         if (skeleton != null)
           SliverFadeTransition(
-            key: _skeletonKey,
+            key: staged ? ValueKey(_stages - 1) : _skeletonKey,
             opacity: _skeletonOpacity,
             sliver: skeleton,
           ),
         SliverFadeTransition(
-          key: widget.loading ? _skeletonKey : _contentKey,
+          key: staged
+              ? ValueKey(_stages)
+              : (widget.loading ? _skeletonKey : _contentKey),
           opacity: _opacity,
-          sliver: widget.loading ? _loadingSliver(widget) : widget.sliver,
+          sliver: staged || widget.loading
+              ? _loadingSliver(widget)
+              : widget.sliver,
         ),
       ],
     );
@@ -229,13 +262,21 @@ class _Leaving extends Animatable<double> {
 
 /// Lays out its last sliver child and takes its size, scrolling and hits
 /// from it alone. A first child, when there are two, is painted beneath it
-/// with the same constraints, clipped to what the last one paints.
+/// with the same constraints; [clips] cuts it to what the last one paints.
 class _SliverUnderlay extends MultiChildRenderObjectWidget {
-  const _SliverUnderlay({required super.children});
+  const _SliverUnderlay({required this.clips, required super.children});
+
+  final bool clips;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderSliverUnderlay();
+      _RenderSliverUnderlay(clips);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSliverUnderlay renderObject,
+  ) => renderObject.clips = clips;
 }
 
 class _RenderSliverUnderlay extends RenderSliver
@@ -244,6 +285,15 @@ class _RenderSliverUnderlay extends RenderSliver
           RenderSliver,
           SliverPhysicalContainerParentData
         > {
+  _RenderSliverUnderlay(this._clips);
+
+  bool _clips;
+  set clips(bool value) {
+    if (value == _clips) return;
+    _clips = value;
+    markNeedsPaint();
+  }
+
   final _clip = LayerHandle<ClipRectLayer>();
 
   RenderSliver? get _under => childCount > 1 ? firstChild : null;
@@ -286,7 +336,10 @@ class _RenderSliverUnderlay extends RenderSliver
       _clip.layer = null;
       return;
     }
-    if (_paintsUnder) {
+    if (_paintsUnder && !_clips) {
+      _clip.layer = null;
+      context.paintChild(_under!, offset);
+    } else if (_paintsUnder) {
       final extent = over.geometry!.paintExtent;
       _clip.layer = context.pushClipRect(
         needsCompositing,

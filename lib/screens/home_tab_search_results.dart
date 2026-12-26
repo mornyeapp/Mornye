@@ -333,13 +333,14 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     bool toolsBesideFilters = false,
   }) {
     final hasActualData = tracks.isNotEmpty;
-    // Material fades new results in over the skeleton's place, as the cover
-    // layout and collection pages do; a search that refines keeps them.
+    // Material dissolves from the skeleton to new results, as the cover
+    // layout and collection pages do, and back when a search is refined.
     final reveal = _plainSearchRows(context);
     Widget revealed({required bool loading, required Widget sliver}) =>
         LoadedSliverFadeIn(
           key: const ValueKey('phone-search-results'),
           loading: loading,
+          stage: loading,
           sliver: sliver,
         );
 
@@ -1312,50 +1313,65 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       suffixIcon: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (hasText)
-            compact
-                ? IconButton(
-                    icon: const Icon(CupertinoIcons.clear_circled_solid),
-                    iconSize: 17,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 30,
-                      height: 30,
+          // Focus and typing trade the buttons in place in Material.
+          StepSwap(
+            value: (hasText, _searchFocusNode.hasFocus),
+            step: 0,
+            alignment: AlignmentDirectional.centerEnd,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!hasText && showInputActions && !searchingLibrary) ...[
+                  AppIconButton(
+                    icon: const Icon(Icons.file_upload_outlined),
+                    onPressed: _isCsvImporting
+                        ? null
+                        : () => _importCsv(context, ref),
+                    tooltip: context.l10n.homeImportCsvTooltip,
+                  ),
+                  AppIconButton(
+                    icon: const Icon(Icons.paste),
+                    onPressed: _pasteFromClipboard,
+                    tooltip: context.l10n.actionPaste,
+                  ),
+                ],
+                if (!hasText &&
+                    !searchingLibrary &&
+                    !_searchFocusNode.hasFocus &&
+                    _plainSearchRows(context))
+                  _FeedSourceButton(onChanged: () => _feedCover.value = null),
+              ],
+            ),
+          ),
+          KeyedSubtree(
+            key: _microphoneKey,
+            child: GlyphSwap(
+              value: hasText,
+              child: !hasText
+                  ? AppIconButton(
+                      icon: const AppIcon.adaptive(Icons.mic),
+                      onPressed: _openMusicRecognition,
+                      tooltip: context.l10n.recognizeSearchTooltip,
+                    )
+                  : compact
+                  ? IconButton(
+                      icon: const Icon(CupertinoIcons.clear_circled_solid),
+                      iconSize: 17,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 30,
+                        height: 30,
+                      ),
+                      onPressed: _clearAndRefresh,
+                      tooltip: context.l10n.dialogClear,
+                    )
+                  : AppIconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: _clearAndRefresh,
+                      tooltip: context.l10n.dialogClear,
                     ),
-                    onPressed: _clearAndRefresh,
-                    tooltip: context.l10n.dialogClear,
-                  )
-                : AppIconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: _clearAndRefresh,
-                    tooltip: context.l10n.dialogClear,
-                  )
-          else if (showInputActions && !searchingLibrary) ...[
-            AppIconButton(
-              icon: const Icon(Icons.file_upload_outlined),
-              onPressed: _isCsvImporting
-                  ? null
-                  : () => _importCsv(context, ref),
-              tooltip: context.l10n.homeImportCsvTooltip,
             ),
-            AppIconButton(
-              icon: const Icon(Icons.paste),
-              onPressed: _pasteFromClipboard,
-              tooltip: context.l10n.actionPaste,
-            ),
-          ],
-          if (!hasText &&
-              !searchingLibrary &&
-              !_searchFocusNode.hasFocus &&
-              _plainSearchRows(context))
-            _FeedSourceButton(onChanged: () => _feedCover.value = null),
-          if (!hasText)
-            AppIconButton(
-              key: _microphoneKey,
-              icon: const AppIcon.adaptive(Icons.mic),
-              onPressed: _openMusicRecognition,
-              tooltip: context.l10n.recognizeSearchTooltip,
-            ),
+          ),
         ],
       ),
       onSubmitted: (_) => _onSearchSubmitted(),
