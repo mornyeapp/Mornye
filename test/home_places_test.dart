@@ -187,8 +187,13 @@ const _headings = [
   'Recently added',
 ];
 
+/// Where each heading is, also while a shelf fades in over its place.
 List<double> _tops(WidgetTester tester) => [
-  for (final heading in _headings) tester.getTopLeft(find.text(heading)).dy,
+  for (final heading in _headings)
+    {
+      for (final (index, _) in find.text(heading).evaluate().indexed)
+        tester.getTopLeft(find.text(heading).at(index)).dy,
+    }.single,
 ];
 
 void main() {
@@ -229,8 +234,42 @@ void main() {
         }
       }
       expect(find.byType(HomeStage), findsOneWidget);
+      await _settle(tester);
+      expect(_tops(tester), places);
       expect(find.byType(SkeletonBox), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a ${device.name} fades each shelf in over its place', (
+      tester,
+    ) async {
+      final first = _Reads();
+      await _open(tester, first, device);
+      for (final read in first.full) {
+        read();
+      }
+      await _settle(tester);
+
+      final reads = _Reads();
+      await _open(tester, reads, device);
+      for (final read in reads.full) {
+        read();
+      }
+      double shown(Finder finder) => tester
+          .widgetList<FadeTransition>(
+            find.ancestor(of: finder, matching: find.byType(FadeTransition)),
+          )
+          .fold(1, (all, fade) => all * fade.opacity.value);
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // Quick play and Recently added start with the same songs.
+      for (final part in [find.byType(HomeStage), find.text('Song 1').first]) {
+        expect(shown(part), inExclusiveRange(0, 1));
+      }
+      await _settle(tester);
+      expect(shown(find.byType(HomeStage)), 1);
+      expect(find.byType(SkeletonBox), findsNothing);
     });
   }
 

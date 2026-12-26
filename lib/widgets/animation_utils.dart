@@ -2508,7 +2508,11 @@ class _TopResultsSkeleton extends StatelessWidget {
 class SkeletonCrossfade extends StatefulWidget {
   final Widget child;
 
-  const SkeletonCrossfade({super.key, required this.child});
+  /// For a part of a page rather than all of it: the child keeps the width
+  /// it is given and starts at the top.
+  final bool part;
+
+  const SkeletonCrossfade({super.key, required this.child, this.part = false});
 
   @override
   State<SkeletonCrossfade> createState() => _SkeletonCrossfadeState();
@@ -2618,7 +2622,8 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
     // the incoming cover can fly, even when both pages use the same tag.
     final dissolve = materialRefreshedLayout(context);
     return Stack(
-      alignment: Alignment.center,
+      alignment: widget.part ? Alignment.topCenter : Alignment.center,
+      fit: widget.part ? StackFit.passthrough : StackFit.loose,
       children: [
         for (final layer in _layers)
           FadeTransition(

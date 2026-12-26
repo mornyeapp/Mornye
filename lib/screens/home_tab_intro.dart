@@ -1141,7 +1141,12 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
           if (mounted) widget.onStageFront?.call(null);
         });
       }
-      sections.updateAll((id, child) => FoldSection(id: id, child: child));
+      sections.updateAll(
+        (id, child) => FoldSection(
+          id: id,
+          child: SkeletonCrossfade(part: true, child: child),
+        ),
+      );
     }
 
     // The first Home speaks for a page with no shelf at all.
@@ -1784,7 +1789,7 @@ class _HomeSection extends StatelessWidget {
           ),
         ),
         if (shelf)
-          child
+          SkeletonCrossfade(part: true, child: child)
         else
           Padding(
             padding: EdgeInsets.symmetric(horizontal: inset),
@@ -2181,23 +2186,28 @@ class _HomeArrivalsState extends State<_HomeArrivals> {
         final items = ref
             .watch(homeRecentlyAddedProvider.select((s) => s.value))
             ?.items;
-        if (items == null || items.isEmpty) return const SizedBox.shrink();
         final theme = Theme.of(context);
-        return ValueListenableBuilder(
-          valueListenable: _lead,
-          builder: (context, lead, _) => RollingLine(
-            arrivalDay(
-              context,
-              items[math.min(lead.index, items.length - 1)].addedAt,
-            ),
-            back: lead.back,
-            alignment: AlignmentDirectional.centerEnd,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontSize: isDesktopPlatform ? 13 : null,
-              fontWeight: FontWeight.w500,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+        // The day comes in with the shelf.
+        return SkeletonCrossfade(
+          part: true,
+          child: items == null || items.isEmpty
+              ? const SizedBox.shrink()
+              : ValueListenableBuilder(
+                  valueListenable: _lead,
+                  builder: (context, lead, _) => RollingLine(
+                    arrivalDay(
+                      context,
+                      items[math.min(lead.index, items.length - 1)].addedAt,
+                    ),
+                    back: lead.back,
+                    alignment: AlignmentDirectional.centerEnd,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: isDesktopPlatform ? 13 : null,
+                      fontWeight: FontWeight.w500,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
         );
       },
     ),
@@ -2596,6 +2606,13 @@ class _HomeRecentlyAddedShelf extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shelf = ref.watch(homeRecentlyAddedProvider.select((s) => s.value));
+    final child = _shelf(context, ref, shelf);
+    return _homeRefreshed(context)
+        ? SkeletonCrossfade(part: true, child: child)
+        : child;
+  }
+
+  Widget _shelf(BuildContext context, WidgetRef ref, HomeRecentlyAdded? shelf) {
     if (shelf == null) return _HomeShelfSkeleton(inset: inset);
     final (:items, :trackCount) = shelf;
     final colorScheme = Theme.of(context).colorScheme;

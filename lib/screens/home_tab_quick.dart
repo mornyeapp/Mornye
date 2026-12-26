@@ -213,7 +213,10 @@ class _HomeQuickPlay extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (_homeMaterialWide(context)) {
-          return _wideGrid(context, ref, songs, constraints.maxWidth);
+          return SkeletonCrossfade(
+            part: true,
+            child: _wideGrid(context, ref, songs, constraints.maxWidth),
+          );
         }
         if (constraints.maxWidth >= _homeQuickGridMaxWidth) {
           if (songs == null) {
@@ -250,7 +253,10 @@ class _HomeQuickPlay extends ConsumerWidget {
           );
         }
         if (_homeMaterialPhone(context)) {
-          return _phoneGrid(context, ref, songs, constraints.maxWidth);
+          return SkeletonCrossfade(
+            part: true,
+            child: _phoneGrid(context, ref, songs, constraints.maxWidth),
+          );
         }
         if (songs == null) return const SizedBox.shrink();
         final size =
