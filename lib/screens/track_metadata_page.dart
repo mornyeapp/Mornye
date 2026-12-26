@@ -441,19 +441,22 @@ class _SongPageState extends ConsumerState<_SongPage>
         tag: song._coverHeroTag,
         transitionOnUserGestures: heroFollowsBackSwipe(context),
         flightShuttleBuilder: (flight, animation, direction, from, to) =>
-            song._coverFlight(
-              flight,
-              animation,
-              direction,
-              from,
-              to,
-              side,
-              source != null,
-              landing: form == CollectionForm.over
-                  ? const BorderRadius.vertical(
-                      bottom: Radius.circular(HeroMetrics.corner),
-                    )
-                  : BorderRadius.circular(HeroMetrics.corner),
+            _CoverOnItsWay(
+              along: animation,
+              child: song._coverFlight(
+                flight,
+                animation,
+                direction,
+                from,
+                to,
+                side,
+                source != null,
+                landing: form == CollectionForm.over
+                    ? const BorderRadius.vertical(
+                        bottom: Radius.circular(HeroMetrics.corner),
+                      )
+                    : BorderRadius.circular(HeroMetrics.corner),
+              ),
             ),
         child: SizedBox.square(
           dimension: side,
@@ -1376,6 +1379,19 @@ class _PathCrumbs extends StatelessWidget {
   }
 }
 
+/// Tells the cover in it that it flies, and how far it is from the list.
+class _CoverOnItsWay extends InheritedWidget {
+  const _CoverOnItsWay({required this.along, required super.child});
+
+  final Animation<double> along;
+
+  static Animation<double>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CoverOnItsWay>()?.along;
+
+  @override
+  bool updateShouldNotify(_CoverOnItsWay oldWidget) => along != oldWidget.along;
+}
+
 /// One song's cover. While its next picture is read it keeps the last one, or
 /// the row's picture that flew in.
 class _SongCover extends StatefulWidget {
@@ -1457,6 +1473,8 @@ class _SongCoverState extends State<_SongCover> {
           ? widget.landed?.call()
           : _picture(context, _before, null),
     );
+    // Between the list and the page it drains and fills with the flight.
+    final along = _CoverOnItsWay.of(context) ?? kAlwaysCompleteAnimation;
     return TweenAnimationBuilder<double>(
       tween: Tween(end: widget.gone ? 1 : 0),
       duration: MediaQuery.disableAnimationsOf(context)
@@ -1465,7 +1483,14 @@ class _SongCoverState extends State<_SongCover> {
       child: SizedBox.expand(child: picture),
       builder: (context, drained, child) => drained == 0
           ? child!
-          : ColorFiltered(colorFilter: _drain(drained), child: child),
+          : AnimatedBuilder(
+              animation: along,
+              builder: (_, child) => ColorFiltered(
+                colorFilter: _drain(drained * along.value.clamp(0, 1)),
+                child: child,
+              ),
+              child: child,
+            ),
     );
   }
 

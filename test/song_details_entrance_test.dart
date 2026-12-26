@@ -38,14 +38,16 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   Completer<void>? slow;
+  var exists = true;
 
   setUp(() {
     slow = null;
+    exists = true;
     SharedPreferences.setMockInitialValues({});
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'safStat':
-          return jsonEncode({'exists': true, 'size': 4096});
+          return jsonEncode({'exists': exists, 'size': 4096});
         case 'readAudioMetadata' || 'readFileMetadata':
           await slow?.future;
           return jsonEncode({'title': 'Song', 'explicit': true});
@@ -154,6 +156,38 @@ void main() {
     expect(grown.first, lessThan(0.5));
     expect(grown.last, 1);
     expect(grown, [...grown]..sort());
+    await settle(tester);
+  });
+
+  testWidgets('the cover of a file that is gone pales on its way', (
+    tester,
+  ) async {
+    exists = false;
+    final navigator = await open(tester);
+    ColorFilter? flying() {
+      final filter = find.descendant(
+        of: find.byType(HeroCoverFlight),
+        matching: find.byType(ColorFiltered),
+      );
+      return filter.evaluate().isEmpty
+          ? null
+          : tester.widget<ColorFiltered>(filter).colorFilter;
+    }
+
+    await settle(tester);
+    final pale = tester
+        .widget<ColorFiltered>(find.byType(ColorFiltered).first)
+        .colorFilter;
+
+    navigator.pop();
+    await tester.pump();
+    final seen = <ColorFilter>{};
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(_frame);
+      if (flying() case final filter?) seen.add(filter);
+    }
+    expect(seen.length, greaterThan(4));
+    expect(seen.last, isNot(pale));
     await settle(tester);
   });
 
