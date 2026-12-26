@@ -105,6 +105,8 @@ open class MainActivity: DiscordRpcActivity() {
             if (displayId == windowDisplay()?.displayId) requestHighestRefreshRate()
         }
     }
+    // Removes the listener that waits for the first frame; null once it came.
+    private var stopWaitingForFirstFrame: (() -> Unit)? = null
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     internal var backendChannel: MethodChannel? = null
     internal var audioOutputChannel: MethodChannel? = null
@@ -451,10 +453,10 @@ open class MainActivity: DiscordRpcActivity() {
             .contains(AudioServicePlugin.getFlutterEngineId())
         // Ensure the shared audio_service engine exists before the activity
         // delegate looks it up by cached id (see getCachedEngineId above).
-        AudioServicePlugin.getFlutterEngine(this)
+        val engine = AudioServicePlugin.getFlutterEngine(this)
         super.onCreate(savedInstanceState)
         handOverOpening(runs)
-        repairAppIcon()
+        repairAppIconAfterFirstFrame(engine.renderer)
         handleVerificationNotificationIntent(intent)
         handleExtensionOAuthIntent(intent)
         PlayerWidgetBridge.handleIntent(intent)
@@ -466,6 +468,46 @@ open class MainActivity: DiscordRpcActivity() {
     @RequiresApi(Build.VERSION_CODES.CINNAMON_BUN)
     override fun onHandoffActivityDataRequested(info: HandoffActivityDataRequestInfo): HandoffActivityData =
         Handoff.data(this)
+
+    /**
+     * Checks the launcher entries once the app shows. Flutter draws on the
+     * main thread, so the package queries run on a worker; only a needed
+     * repair, which is rare, runs here.
+     */
+    private fun repairAppIconAfterFirstFrame(renderer: FlutterRenderer) {
+        val listener = object : FlutterUiDisplayListener {
+            override fun onFlutterUiDisplayed() {
+                stopWaitingForFirstFrame?.invoke()
+                scope.launch {
+                    val switcher = AppIconSwitcher(applicationContext)
+                    val inOrder = withContext(Dispatchers.IO) {
+                        try {
+                            !switcher.pending()
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }
+                    if (isDestroyed) return@launch
+                    if (inOrder) keepOpeningTheme(switcher) else repairAppIcon()
+                }
+            }
+
+            override fun onFlutterUiNoLongerDisplayed() {}
+        }
+        stopWaitingForFirstFrame = {
+            stopWaitingForFirstFrame = null
+            renderer.removeIsDisplayingFlutterUiListener(listener)
+        }
+        renderer.addIsDisplayingFlutterUiListener(listener)
+    }
+
+    private fun keepOpeningTheme(switcher: AppIconSwitcher) {
+        try {
+            setOpeningTheme(switcher.desired())
+        } catch (e: Exception) {
+            android.util.Log.w("Mornye", "Could not set the opening theme: ${e.message}")
+        }
+    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -599,6 +641,7 @@ open class MainActivity: DiscordRpcActivity() {
         systemBarsChannel = null
         appIconChannel?.setMethodCallHandler(null)
         appIconChannel = null
+        stopWaitingForFirstFrame?.invoke()
         unregisterSurfaceChannel()
         libraryStorageReceiver?.let {
             try {
