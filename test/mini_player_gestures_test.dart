@@ -286,7 +286,7 @@ void main() {
       final title = find.text('Song');
       final playerState = tester.state(find.byType(MiniPlayer));
       final bounds = tester.getRect(find.byType(MiniPlayer));
-      final origin = tester.getCenter(title.hitTestable());
+      final origin = tester.getCenter(title);
 
       await tester.timedDragFrom(
         origin,
@@ -445,7 +445,7 @@ void main() {
       testWidgets('${configuration.name}: paused remote swipes keep track '
           'navigation', (tester) async {
         final controller = await pumpPlayer(tester, remote: _RemotePlayback());
-        final origin = tester.getCenter(find.text('Song').hitTestable());
+        final origin = tester.getCenter(find.text('Song'));
         for (final dx in [-100.0, 100.0]) {
           await tester.timedDragFrom(
             origin,
