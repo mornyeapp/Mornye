@@ -38,6 +38,9 @@ class MonthsPage extends RewindPage with RewindHeading {
   double get seconds => 8;
   @override
   double get told => 7;
+  @override
+  List<ListeningTrack> get music =>
+      tale.songsOf([?rewind.year!.monthlyTopArtists[_biggest + 1]]);
 
   @override
   String get spoken =>
@@ -251,6 +254,8 @@ class LoyalPage extends RewindPage with RewindHeading {
       stage.mornye ? const Color(0xFF7CE0AE) : const Color(0xFFE6F4EB);
   @override
   String? get picture => tale.coverOf(_name);
+  @override
+  List<ListeningTrack> get music => tale.songsOf([_name]);
   @override
   List<Color> get edges => const [Color(0xFFFBB308), Color(0xFFA5C4FB)];
 

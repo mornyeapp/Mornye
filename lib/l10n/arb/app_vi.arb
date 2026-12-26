@@ -9128,6 +9128,8 @@
   },
   "listeningRewindYearReady": "Một năm âm nhạc của bạn đã sẵn sàng",
   "listeningRewindAgain": "Xem lại",
+  "listeningRewindMusicOn": "Bật nhạc",
+  "listeningRewindMusicOff": "Tắt nhạc",
   "listeningRewindWeeksOfMusic": "tuần âm nhạc",
   "listeningRewindReady": "Sẵn sàng để xem lại",
   "listeningRewindWeeksWord": "{weeks, plural, other{tuần}}",

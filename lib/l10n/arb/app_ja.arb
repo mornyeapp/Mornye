@@ -8817,6 +8817,8 @@
   },
   "listeningRewindYearReady": "今年の音楽のまとめができました",
   "listeningRewindAgain": "もう一度見る",
+  "listeningRewindMusicOn": "音楽をオンにする",
+  "listeningRewindMusicOff": "音楽をオフにする",
   "listeningRewindWeeksOfMusic": "週間の音楽",
   "listeningRewindReady": "振り返る準備ができました",
   "listeningRewindWeeksWord": "{weeks, plural, other{週間}}",

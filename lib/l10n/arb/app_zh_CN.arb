@@ -8988,6 +8988,8 @@
   },
   "listeningRewindYearReady": "你的音乐年度回顾来了",
   "listeningRewindAgain": "再看一次",
+  "listeningRewindMusicOn": "打开音乐",
+  "listeningRewindMusicOff": "关闭音乐",
   "listeningRewindWeeksOfMusic": "周的音乐",
   "listeningRewindReady": "可以回顾了",
   "listeningRewindWeeksWord": "{weeks, plural, other{周}}",

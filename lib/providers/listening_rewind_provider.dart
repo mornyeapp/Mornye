@@ -65,6 +65,24 @@ class ListeningRewindWatched extends AsyncNotifier<int?> {
   }
 }
 
+/// Whether a Rewind plays the listener's songs behind its pages. The sound
+/// button in the story remembers the last choice.
+final listeningRewindMusicProvider =
+    AsyncNotifierProvider<ListeningRewindMusic, bool>(ListeningRewindMusic.new);
+
+class ListeningRewindMusic extends AsyncNotifier<bool> {
+  static const _key = 'listening_rewind_music';
+
+  @override
+  Future<bool> build() async =>
+      (await SharedPreferences.getInstance()).getBool(_key) ?? true;
+
+  Future<void> set(bool on) async {
+    state = AsyncData(on);
+    await (await SharedPreferences.getInstance()).setBool(_key, on);
+  }
+}
+
 /// The Rewind the Library advertises today, or null. A window with less
 /// listening than a Rewind needs is not advertised, so the card never
 /// opens an empty story.

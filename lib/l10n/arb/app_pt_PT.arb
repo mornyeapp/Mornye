@@ -8884,6 +8884,8 @@
   },
   "listeningRewindYearReady": "O seu ano em música chegou",
   "listeningRewindAgain": "Ver outra vez",
+  "listeningRewindMusicOn": "Ligar a música",
+  "listeningRewindMusicOff": "Desligar a música",
   "listeningRewindWeeksOfMusic": "semanas de música",
   "listeningRewindReady": "Prontas a reviver",
   "listeningRewindWeeksWord": "{weeks, plural, =1{semana} other{semanas}}",

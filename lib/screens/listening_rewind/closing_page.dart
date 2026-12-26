@@ -41,6 +41,10 @@ class ClosingPage extends RewindPage with RewindHeading {
   double get seconds => double.infinity;
   @override
   double get told => 4;
+  @override
+  List<ListeningTrack> get music => [
+    for (final song in rewind.summary.tracks.take(1)) song.track,
+  ];
 
   @override
   String get spoken => [

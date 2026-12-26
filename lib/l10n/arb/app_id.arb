@@ -11286,6 +11286,8 @@
   },
   "listeningRewindYearReady": "Musikmu setahun sudah siap",
   "listeningRewindAgain": "Putar lagi",
+  "listeningRewindMusicOn": "Nyalakan musik",
+  "listeningRewindMusicOff": "Matikan musik",
   "listeningRewindWeeksOfMusic": "minggu musik",
   "listeningRewindReady": "Siap diputar ulang",
   "listeningRewindWeeksWord": "{weeks, plural, other{minggu}}",

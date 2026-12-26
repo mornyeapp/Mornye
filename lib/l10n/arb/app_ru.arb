@@ -9082,6 +9082,8 @@
   },
   "listeningRewindYearReady": "Ваш год в музыке уже здесь",
   "listeningRewindAgain": "Посмотреть ещё раз",
+  "listeningRewindMusicOn": "Включить музыку",
+  "listeningRewindMusicOff": "Выключить музыку",
   "listeningRewindWeeksOfMusic": "недели музыки",
   "listeningRewindReady": "Можно пересмотреть",
   "listeningRewindWeeksWord": "{weeks, plural, one{неделя} few{недели} many{недель} other{недели}}",

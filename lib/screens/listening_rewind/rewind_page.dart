@@ -8,12 +8,15 @@ import 'package:mornye/screens/listening_rewind/rewind_covers.dart';
 import 'package:mornye/screens/listening_rewind/rewind_stage.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/services/listening_rewind.dart';
+import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/utils/artist_utils.dart';
 
 export 'package:mornye/screens/listening_rewind/rewind_covers.dart';
 export 'package:mornye/screens/listening_rewind/rewind_number.dart';
 export 'package:mornye/screens/listening_rewind/rewind_stage.dart';
 export 'package:mornye/screens/onboarding/onboarding_motion.dart';
 export 'package:mornye/screens/onboarding/onboarding_shapes.dart';
+export 'package:mornye/services/listening_statistics.dart' show ListeningTrack;
 
 /// What the pages tell and how they write it.
 class RewindTale {
@@ -50,6 +53,22 @@ class RewindTale {
   }
 
   String? coverOf(String? artist) => rewind.summary.artistArtwork[artist];
+
+  late final _artistSongs = () {
+    final songs = <String, List<ListeningTrack>>{};
+    for (final total in rewind.summary.tracks) {
+      for (final artist in splitArtistTagValues(total.track.artist)) {
+        (songs[artist] ??= []).add(total.track);
+      }
+    }
+    return songs;
+  }();
+
+  /// The songs heard of [artists], one artist after the other, each with the
+  /// most heard first.
+  List<ListeningTrack> songsOf(Iterable<String> artists) => [
+    for (final artist in artists) ...?_artistSongs[artist]?.take(12),
+  ];
 
   /// Every cover the pages show, in their order, and how wide.
   List<(String, int)> get covers {
@@ -142,6 +161,10 @@ abstract class RewindPage {
 
   /// What a screen reader says.
   String get spoken;
+
+  /// The songs that suit the page, the best first. Without any, the song of
+  /// the page before goes on; a single one is the song the page names.
+  List<ListeningTrack> get music => const [];
 
   static final _dimmed = <Color, Color>{};
   static Color _dim(Color color) => _dimmed[color] ??= () {

@@ -9119,6 +9119,8 @@
   },
   "listeningRewindYearReady": "Müzikle geçen yılınız hazır",
   "listeningRewindAgain": "Tekrar izle",
+  "listeningRewindMusicOn": "Müziği aç",
+  "listeningRewindMusicOff": "Müziği kapat",
   "listeningRewindWeeksOfMusic": "haftalık müzik",
   "listeningRewindReady": "Yeniden yaşamaya hazır",
   "listeningRewindWeeksWord": "{weeks, plural, other{hafta}}",

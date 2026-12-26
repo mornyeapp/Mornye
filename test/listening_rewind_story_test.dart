@@ -11,6 +11,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind/calendar_pages.dart';
@@ -25,15 +27,18 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/listening_year.dart';
 import 'support/painted_objects.dart';
+import 'support/rewind_sounds.dart';
 import 'support/tooltip_finder.dart';
 
 const _phone = Size(412, 892);
@@ -135,6 +140,7 @@ Future<void> _open(
   bool recording = true,
   double text = 1,
   TextDirection? direction,
+  RewindSounds? sounds,
   Widget Function(Widget child)? around,
 }) async {
   tester.view
@@ -154,7 +160,16 @@ Future<void> _open(
         listeningRewindCoversProvider.overrideWith(
           (ref, period) async => covers,
         ),
-        shownSongsInLibraryProvider.overrideWith((ref, shown) async => []),
+        // With sounds every song of the year is in the Library.
+        shownSongsInLibraryProvider.overrideWith(
+          (ref, shown) async => [
+            if (sounds != null)
+              for (final total in shown.totals)
+                (track: total.track, item: _owned(total.track)),
+          ],
+        ),
+        if (sounds != null)
+          musicPlayerRuntimeProvider.overrideWithValue(sounds.runtime()),
       ],
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
@@ -178,6 +193,16 @@ Future<void> _open(
   await tester.pump();
   await tester.pump();
 }
+
+UnifiedLibraryItem _owned(ListeningTrack track) => UnifiedLibraryItem(
+  id: track.key,
+  trackName: track.title,
+  artistName: track.artist,
+  albumName: track.album,
+  filePath: track.key,
+  addedAt: DateTime(2026),
+  source: LibraryItemSource.downloaded,
+);
 
 /// What a screen reader hears of the page that shows.
 String _told(WidgetTester tester) => tester
@@ -855,6 +880,114 @@ void main() {
       expect(findByTooltip('Close'), findsOneWidget);
     });
   }
+
+  group('the music behind the pages', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    /// Real time for the players and their fades, and frames for the story.
+    Future<void> hear(WidgetTester tester, bool Function() ready) async {
+      for (var i = 0; i < 400 && !ready(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(ready(), isTrue);
+    }
+
+    String? caption() => find
+        .textContaining(' · ')
+        .evaluate()
+        .map((element) => (element.widget as Text).data)
+        .lastOrNull;
+
+    for (final mornye in [false, true]) {
+      testWidgets('is a song of the year, named until it is turned off '
+          '(Mornye: $mornye)', (tester) async {
+        final sounds = RewindSounds();
+        final rewind = rewindOf(listeningYear(), ListeningRewindPeriod.year);
+        final top = rewind.summary.tracks.first.track;
+        await _open(tester, mornye: mornye, sounds: sounds);
+        await hear(tester, () => sounds.playing.length == 1);
+        // The page of the top song comes later and keeps it.
+        expect(sounds.playing.single, isNot(top.key));
+
+        while (!_told(tester).contains('Your top song')) {
+          await _next(tester);
+        }
+        await hear(
+          tester,
+          () => sounds.playing.length == 1 && sounds.playing.single == top.key,
+        );
+        expect(caption(), '${top.title} · ${top.artist}');
+
+        await tester.tap(findByTooltip('Turn music off'));
+        await hear(tester, () => sounds.playing.isEmpty);
+        await tester.pump(const Duration(seconds: 1));
+        expect(caption(), isNull);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getBool('listening_rewind_music'), isFalse);
+
+        // The next story remembers it.
+        await tester.pumpWidget(const SizedBox());
+        final later = RewindSounds();
+        await _open(tester, mornye: mornye, sounds: later);
+        await hear(
+          tester,
+          () => find.byType(AppIconButton).evaluate().length > 1,
+        );
+        expect(findByTooltip('Turn music on'), findsOneWidget);
+        expect(later.playing, isEmpty);
+        await tester.tap(findByTooltip('Turn music on'));
+        await hear(tester, () => later.playing.length == 1);
+
+        await tester.pumpWidget(const SizedBox());
+        await hear(tester, () => later.voices.every((deck) => deck.disposed));
+      });
+    }
+
+    testWidgets('has no button without a song in the Library', (tester) async {
+      await _open(tester);
+      await _run(tester, .5);
+      expect(findByTooltip('Turn music on'), findsNothing);
+      expect(findByTooltip('Turn music off'), findsNothing);
+    });
+
+    testWidgets('waits for the button with a screen reader', (tester) async {
+      final sounds = RewindSounds();
+      await _open(
+        tester,
+        sounds: sounds,
+        around: (child) => MediaQuery(
+          data: const MediaQueryData(size: _phone, accessibleNavigation: true),
+          child: child,
+        ),
+      );
+      await hear(
+        tester,
+        () => findByTooltip('Turn music on').evaluate().isNotEmpty,
+      );
+      await _run(tester, 1);
+      expect(sounds.voices, isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('listening_rewind_music'), isNull);
+    });
+
+    testWidgets('leaves the bars where they are', (tester) async {
+      await _open(tester);
+      final quiet = tester.getRect(find.byType(RewindProgress));
+      await tester.pumpWidget(const SizedBox());
+      final sounds = RewindSounds();
+      await _open(tester, sounds: sounds, text: 2);
+      await hear(tester, () => caption() != null);
+      final bars = tester.getRect(find.byType(RewindProgress));
+      expect(bars.top, quiet.top);
+      expect(bars.height, quiet.height);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await hear(tester, () => sounds.voices.every((deck) => deck.disposed));
+    });
+  });
 
   group('on a computer', () {
     setUp(() {

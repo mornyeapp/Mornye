@@ -9148,6 +9148,8 @@
   },
   "listeningRewindYearReady": "Ваш рік у музиці вже тут",
   "listeningRewindAgain": "Переглянути ще раз",
+  "listeningRewindMusicOn": "Увімкнути музику",
+  "listeningRewindMusicOff": "Вимкнути музику",
   "listeningRewindWeeksOfMusic": "тижні музики",
   "listeningRewindReady": "Можна переглянути",
   "listeningRewindWeeksWord": "{weeks, plural, one{тиждень} few{тижні} many{тижнів} other{тижня}}",

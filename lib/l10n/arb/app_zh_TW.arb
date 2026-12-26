@@ -9112,6 +9112,8 @@
   },
   "listeningRewindYearReady": "你的音樂年度回顧來了",
   "listeningRewindAgain": "再看一次",
+  "listeningRewindMusicOn": "開啟音樂",
+  "listeningRewindMusicOff": "關閉音樂",
   "listeningRewindWeeksOfMusic": "週的音樂",
   "listeningRewindReady": "可以回顧了",
   "listeningRewindWeeksWord": "{weeks, plural, other{週}}",

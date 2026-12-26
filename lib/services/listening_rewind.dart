@@ -101,7 +101,13 @@ class ListeningAlbumTotal {
   final String? artwork;
   final int milliseconds;
   final int plays;
+
+  bool holds(ListeningTrack track) =>
+      _albumKey(track) == (album.toLowerCase(), artist.toLowerCase());
 }
+
+(String, String) _albumKey(ListeningTrack track) =>
+    (track.album.trim().toLowerCase(), track.artist.toLowerCase());
 
 /// The most plays one song received on a single day.
 class ListeningReplay {
@@ -179,7 +185,7 @@ class ListeningRewind {
     for (final total in summary.tracks) {
       final album = total.track.album.trim();
       if (album.isEmpty) continue;
-      final key = (album.toLowerCase(), total.track.artist.toLowerCase());
+      final key = _albumKey(total.track);
       final existing = albums[key];
       albums[key] = ListeningAlbumTotal(
         album: existing?.album ?? album,

@@ -36,6 +36,11 @@ class IntroPage extends RewindPage with RewindHeading {
   double get told => 3;
 
   @override
+  List<ListeningTrack> get music => [
+    for (final total in rewind.summary.tracks.take(60)) total.track,
+  ];
+
+  @override
   String get spoken => '$_eyebrow. $_headline';
 
   String get _eyebrow =>
@@ -168,6 +173,8 @@ class FirstSongPage extends RewindPage with RewindHeading {
   List<Color> get edges => [_light, _hue.at(86, chroma: 60, turn: 70)];
   @override
   double get told => 4;
+  @override
+  List<ListeningTrack> get music => [_first.track];
 
   @override
   String get spoken =>

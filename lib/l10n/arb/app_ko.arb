@@ -8941,6 +8941,8 @@
   },
   "listeningRewindYearReady": "올해의 음악이 준비되었습니다",
   "listeningRewindAgain": "다시 보기",
+  "listeningRewindMusicOn": "음악 켜기",
+  "listeningRewindMusicOff": "음악 끄기",
   "listeningRewindWeeksOfMusic": "주간의 음악",
   "listeningRewindReady": "되돌아볼 준비가 되었습니다",
   "listeningRewindWeeksWord": "{weeks, plural, other{주}}",

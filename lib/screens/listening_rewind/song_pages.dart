@@ -22,6 +22,11 @@ class SongsPage extends RewindPage with RewindHeading {
       stage.mornye ? const Color(0xB3FFFFFF) : const Color(0xFF6B3F7D);
   @override
   List<Color> get edges => const [Color(0xFFEAE1FA), Color(0xFF6B52D6)];
+  // The first song has the next page.
+  @override
+  List<ListeningTrack> get music => [
+    for (final song in _songs.skip(1)) song.track,
+  ];
 
   @override
   String get spoken => [
@@ -222,6 +227,8 @@ class TopSongPage extends RewindPage with RewindHeading {
       : _hue.at(74, chroma: 62, turn: 74);
   @override
   String? get picture => _song.track.artwork;
+  @override
+  List<ListeningTrack> get music => [_song.track];
 
   @override
   String get spoken =>
@@ -464,6 +471,8 @@ class ReplayPage extends RewindPage with RewindHeading {
   @override
   String? get picture => _replay.track.artwork;
   @override
+  List<ListeningTrack> get music => [_replay.track];
+  @override
   List<Color> get edges => [_edge, _accent];
 
   @override
@@ -638,6 +647,11 @@ class AlbumPage extends RewindPage with RewindHeading {
   Color get _accent => _hue.at(84, chroma: 54, turn: _turn - 82);
   @override
   String? get picture => _album.artwork;
+  @override
+  List<ListeningTrack> get music => [
+    for (final total in rewind.summary.tracks)
+      if (_album.holds(total.track)) total.track,
+  ];
   @override
   List<Color> get edges => [
     _hue.at(66, chroma: 66, turn: _turn + 160),

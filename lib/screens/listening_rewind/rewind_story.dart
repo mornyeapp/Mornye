@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show File;
 import 'dart:math' as math;
 
@@ -8,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/listening_rewind_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind/artist_pages.dart';
 import 'package:mornye/screens/listening_rewind/calendar_pages.dart';
@@ -19,6 +22,9 @@ import 'package:mornye/screens/listening_rewind/rewind_route.dart';
 import 'package:mornye/screens/listening_rewind/rewind_share.dart';
 import 'package:mornye/screens/listening_rewind/song_pages.dart';
 import 'package:mornye/services/listening_rewind.dart';
+import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/services/rewind_music.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -96,6 +102,11 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   final _told = ValueNotifier(0.0);
   final _row = ValueNotifier(1.0);
   final _actionsShown = ValueNotifier(0.0);
+  late final RewindMusic _music;
+  bool _musicChosen = false;
+
+  /// The songs the pages can play, as the Library is asked for them.
+  ShownSongs? _suited;
   late final Ticker _ticker = createTicker(_tick);
   late final _drift = DecorativeFrameTicker(_tick);
   MaterialMotionTier _tier = MaterialMotionTier.flagship;
@@ -141,6 +152,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   @override
   void initState() {
     super.initState();
+    _music = RewindMusic(ref.read(musicPlayerRuntimeProvider));
     _stage.covers.addListener(_pictureArrived);
   }
 
@@ -195,6 +207,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   }
 
   void _entranceChanged(AnimationStatus status) {
+    _music.closing = status == AnimationStatus.reverse;
     if (status == AnimationStatus.reverse) {
       _held = false;
       _intro.closing = true;
@@ -224,6 +237,15 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _pages = [_intro, if (story) ..._pagesFor(tale)];
     _toLoad = [..._digitCovers, if (story) ...tale.covers];
     _loaded = 0;
+    _suited = !story
+        ? null
+        : ShownSongs([
+            for (final track in {
+              for (final page in _pages)
+                for (final track in page.music) track.key: track,
+            }.values)
+              ListeningTotal(track, 0, 0),
+          ]);
     final times = _times;
     _times = [
       for (var i = 0; i < _pages.length; i++) i < times.length ? times[i] : 0,
@@ -243,6 +265,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
   void dispose() {
     _stage.covers.removeListener(_pictureArrived);
     _entrance?.removeStatusListener(_entranceChanged);
+    _music.dispose();
     _ticker.dispose();
     _drift.dispose();
     for (final page in _pages) {
@@ -410,6 +433,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _settling = _forward ? null : page;
     _shownFor = 0;
     _told.value = _bySelf ? 0 : 1;
+    _music.page = index;
     setState(() => _index = index);
     _showActions();
   }
@@ -578,6 +602,32 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _stage.frame = frame;
   }
 
+  /// Gives every page its song once the Library told which ones it has.
+  Future<void> _songsFound(ShownSongs suited, List<PlayedSong> found) async {
+    final owned = {
+      for (final song in found)
+        if (song.item case final item?)
+          song.track.key: playableFromLibrary(item),
+    };
+    if (owned.isEmpty && !_musicChosen) return;
+    final on = await ref.read(listeningRewindMusicProvider.future);
+    if (!mounted || suited != _suited) return;
+    _music
+      ..page = _index
+      ..songs = RewindSongs([for (final page in _pages) page.music], owned);
+    // The Library tells again when it changes; the choice stays.
+    if (_musicChosen) return;
+    _musicChosen = true;
+    // A screen reader is not talked over unless its listener asks for it.
+    _music.on = on && !MediaQuery.accessibleNavigationOf(context);
+  }
+
+  void _toggleMusic() {
+    final on = !_music.on;
+    _music.on = on;
+    unawaited(ref.read(listeningRewindMusicProvider.notifier).set(on));
+  }
+
   /// Offers the summary card, with the page on screen as the alternative.
   Future<void> _chooseShare() async {
     final sharePage = await showAppModalBottomSheet<bool>(
@@ -636,6 +686,13 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
         _toLoad.insertAll(_loaded, _digitCovers);
       }
     }
+    if (_suited case final suited?) {
+      ref.listen(shownSongsInLibraryProvider(suited), (_, found) {
+        if (found.value case final songs?) {
+          unawaited(_songsFound(suited, songs));
+        }
+      });
+    }
     final page = _pages[_seen];
     final color = page.rowInk;
     final lastPage = _pages.length > 1 && _index == _pages.length - 1;
@@ -653,6 +710,8 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     _syncClock();
     final row = RewindTopRow(
       color: color,
+      music: message == null ? _music : null,
+      onMusic: _toggleMusic,
       progress: message != null
           ? null
           : RewindProgress(

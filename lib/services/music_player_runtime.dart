@@ -825,6 +825,15 @@ class MusicPlayerRuntime {
     return _initFuture = _initialize();
   }
 
+  /// Decks start at the in-app volume the listener left.
+  Future<void> restoreOutputVolume() async {
+    if (isDesktopPlatform) {
+      await PlaybackOutputVolumeStore.ensureRestored();
+    } else if (dependencies.isAndroid || dependencies.isIOS) {
+      await FinePlayerVolume.instance.restore();
+    }
+  }
+
   Future<MusicPlayerHandler> _initialize() async {
     _initializing = true;
     MusicPlayerHandler? created;
@@ -838,12 +847,7 @@ class MusicPlayerRuntime {
           }),
         );
       }
-      // Desktop decks start at the in-app volume the listener left.
-      if (isDesktopPlatform) await PlaybackOutputVolumeStore.ensureRestored();
-      if (!isDesktopPlatform &&
-          (dependencies.isAndroid || dependencies.isIOS)) {
-        await FinePlayerVolume.instance.restore();
-      }
+      await restoreOutputVolume();
       PlaybackDependencies._skipIntervals = (
         forward: Duration(seconds: _settings.skipForwardSeconds),
         back: Duration(seconds: _settings.skipBackSeconds),

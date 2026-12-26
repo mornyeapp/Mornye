@@ -36,6 +36,8 @@ class DiscoveriesPage extends RewindPage with RewindHeading {
   @override
   String? get picture => tale.coverOf(_shown.first);
   @override
+  List<ListeningTrack> get music => tale.songsOf(_shown);
+  @override
   List<Color> get edges => const [Color(0xFF7C4DFF), Color(0xFFFFD9A8)];
 
   @override
@@ -327,6 +329,11 @@ class ArtistsPage extends RewindPage with RewindHeading, _ArtistTones {
 
   @override
   String? get picture => tale.coverOf(rewind.topArtists[1].key);
+  // The first artist has the next page.
+  @override
+  List<ListeningTrack> get music => tale.songsOf([
+    for (final artist in rewind.topArtists.take(_count).skip(1)) artist.key,
+  ]);
   @override
   List<Color> get edges => const [Color(0xFFFFD9A8), Color(0xFF7C4DFF)];
 
@@ -498,6 +505,8 @@ class TopArtistPage extends RewindPage with RewindHeading, _ArtistTones {
   Color get onColor => onBandOf(0);
   @override
   String? get picture => tale.coverOf(_artist.key);
+  @override
+  List<ListeningTrack> get music => tale.songsOf([_artist.key]);
   @override
   double get seconds => 6;
   @override
