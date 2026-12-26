@@ -50,6 +50,9 @@ class _Store extends MediaProgressStore {
   final _changes = ValueNotifier<int>(0);
   int batchReads = 0;
 
+  /// How long the started books take to come.
+  Duration wait = Duration.zero;
+
   @override
   ValueListenable<int> get revision => _changes;
 
@@ -84,6 +87,7 @@ class _Store extends MediaProgressStore {
     Iterable<String> collectionIds,
   ) async {
     batchReads++;
+    if (wait > Duration.zero) await Future<void>.delayed(wait);
     return {for (final id in collectionIds) id: await forCollection(id)};
   }
 }
@@ -211,11 +215,14 @@ Audiobook _book(
 typedef _Played = ({List<PlayableMedia> items, int index, Duration? position});
 
 class _Harness {
-  _Harness(this.books, this.played, this.network);
+  _Harness(this.books, this.played, this.network, this.pagesRead);
 
   final _Books books;
   final List<_Played> played;
   final _Network network;
+
+  /// The books whose bookmarks were asked for, as only their page does.
+  final List<String> pagesRead;
 }
 
 Future<_Harness> _pump(
@@ -236,6 +243,7 @@ Future<_Harness> _pump(
   progress?.call(store);
   final played = <_Played>[];
   final network = _Network();
+  final pagesRead = <String>[];
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -244,6 +252,10 @@ Future<_Harness> _pump(
         ),
         audiobooksProvider.overrideWith(() => books),
         audiobookProgressStoreProvider.overrideWithValue(store),
+        audiobookBookmarksProvider.overrideWith((ref, id) async {
+          pagesRead.add(id);
+          return const [];
+        }),
         audiobookPlayerProvider.overrideWithValue((
           items, {
           required index,
@@ -267,7 +279,7 @@ Future<_Harness> _pump(
       ),
     ),
   );
-  return _Harness(books, played, network);
+  return _Harness(books, played, network, pagesRead);
 }
 
 /// Lets sheets and pages move without waiting for a skeleton's shimmer,
@@ -509,6 +521,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Book 1'), findsWidgets);
     expect(find.byType(TextField), findsNothing);
+  });
+
+  _forBothStyles('the books wait for the ones to go on with', (
+    tester,
+    mornye,
+  ) async {
+    final book = _book('Novel');
+    await _pump(
+      tester,
+      mornye: mornye,
+      progress: (store) => store
+        ..wait = const Duration(milliseconds: 100)
+        ..put(
+          book,
+          0,
+          position: const Duration(minutes: 10),
+          at: DateTime(2026, 11, 3),
+        ),
+      state: AudiobooksState(isLoaded: true, folders: [_folder], books: [book]),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Novel'), findsNothing);
+    await _step(tester);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('All books'), findsOneWidget);
+  });
+
+  _forBothStyles('a press on a book reads what its page shows', (
+    tester,
+    mornye,
+  ) async {
+    final book = _book('Novel');
+    final harness = await _pump(
+      tester,
+      mornye: mornye,
+      state: AudiobooksState(isLoaded: true, folders: [_folder], books: [book]),
+    );
+    await tester.pumpAndSettle();
+    expect(harness.pagesRead, isEmpty);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byKey(ValueKey('audiobook:${book.id}'))),
+    );
+    await tester.pump(kPressTimeout + const Duration(milliseconds: 20));
+    expect(harness.pagesRead, [book.id]);
+    await finger.up();
+    await _step(tester);
+    expect(find.byType(AudiobookScreen), findsOneWidget);
+    expect(harness.pagesRead, [book.id]);
+  });
+
+  testWidgets('the line of a scan opens its room above the books', (
+    tester,
+  ) async {
+    final book = _book('Novel');
+    final harness = await _pump(
+      tester,
+      mornye: false,
+      state: AudiobooksState(isLoaded: true, folders: [_folder], books: [book]),
+    );
+    await tester.pumpAndSettle();
+    double top() =>
+        tester.getTopLeft(find.byKey(ValueKey('audiobook:${book.id}'))).dy;
+    final before = top();
+    harness.books.scan(
+      const AudiobookScanProgress(
+        folderId: 'bookfolder:one',
+        found: 40,
+        read: 12,
+        total: 40,
+        running: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(top(), closeTo(before, 12));
+    await tester.pumpAndSettle();
+    expect(top(), greaterThan(before + 20));
   });
 
   _forBothStyles('the scan shows a quiet progress line', (

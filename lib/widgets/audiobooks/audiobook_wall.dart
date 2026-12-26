@@ -19,10 +19,12 @@ import 'package:mornye/widgets/audiobooks/audiobooks_view.dart'
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/radio/media_wall.dart';
 import 'package:mornye/widgets/radio/radio_common.dart' show radioHeadingInset;
 import 'package:mornye/widgets/radio/radio_station_cards.dart'
     show RadioOnAirMark;
+import 'package:mornye/widgets/spoken/spoken_press.dart';
 
 /// The Audiobooks page on a computer: the started books, all of them and
 /// their authors in a column at the start, and what is chosen as a wall of
@@ -30,11 +32,15 @@ import 'package:mornye/widgets/radio/radio_station_cards.dart'
 class AudiobookWall extends ConsumerStatefulWidget {
   const AudiobookWall({
     super.key,
+    this.loading = false,
     required this.header,
     required this.status,
     required this.found,
     required this.onLeaveSearch,
   });
+
+  /// Until the books and the started ones among them are there.
+  final bool loading;
 
   /// The slivers over the wall, with the page's title and tools.
   final List<Widget> header;
@@ -82,8 +88,11 @@ class _AudiobookWallState extends ConsumerState<AudiobookWall> {
     final l10n = context.l10n;
     final sort = ref.watch(audiobookSortProvider);
     final books = ref.watch(audiobooksSortedProvider(sort));
-    final progress = ref.watch(audiobooksInProgressProvider);
-    final started = [...?progress.value?.map((item) => item.book)];
+    // Read before the books are there, it would say that none is started.
+    final progress = widget.loading
+        ? null
+        : ref.watch(audiobooksInProgressProvider).value;
+    final started = [...?progress?.map((item) => item.book)];
     final authors = ref
         .watch(audiobooksByAuthorProvider)
         .where((group) => group.author.isNotEmpty)
@@ -115,13 +124,14 @@ class _AudiobookWallState extends ConsumerState<AudiobookWall> {
       controller: _scroll,
       header: widget.header,
       column: [
-        for (final choice in choices)
-          MediaColumnRow(
-            label: choice.label,
-            count: choice.count,
-            selected: choice.pick == picked,
-            onTap: () => _choose(choice.pick),
-          ),
+        if (!widget.loading)
+          for (final choice in choices)
+            MediaColumnRow(
+              label: choice.label,
+              count: choice.count,
+              selected: choice.pick == picked,
+              onTap: () => _choose(choice.pick),
+            ),
       ],
       chips: (inset) => ChoiceChipRow(
         inset: inset,
@@ -138,32 +148,40 @@ class _AudiobookWallState extends ConsumerState<AudiobookWall> {
           ),
           sliver: SliverToBoxAdapter(child: widget.status),
         ),
-        SliverPadding(
-          padding: pane,
-          sliver: found != null
-              ? found.isEmpty
-                    ? SliverToBoxAdapter(
-                        child: EmptyState(
-                          icon: Icons.search_off,
-                          title: l10n.audiobookSearchEmpty,
-                        ),
-                      )
-                    : AudiobookCoverWall(books: found)
-              // The book to go on with leads, so the wall waits for it.
-              : !progress.hasValue && !progress.hasError
-              ? const MediaWallSkeleton()
-              : AudiobookCoverWall(
-                  key: ValueKey((_pick, sort)),
-                  books: _pick.started
-                      ? started
-                      : author == null
-                      ? books
-                      : [
-                          for (final book in books)
-                            if (book.author.toLowerCase() == author) book,
-                        ],
-                  lead: _pick == _allBooks ? started.firstOrNull : null,
-                ),
+        ...fadeLoadedState(
+          context,
+          [
+            SliverPadding(
+              padding: pane,
+              sliver: found != null
+                  ? found.isEmpty
+                        ? SliverToBoxAdapter(
+                            child: EmptyState(
+                              icon: Icons.search_off,
+                              title: l10n.audiobookSearchEmpty,
+                            ),
+                          )
+                        : AudiobookCoverWall(books: found)
+                  // The book to go on with leads, so the wall waits for it.
+                  : widget.loading
+                  ? const MediaWallSkeleton()
+                  : AudiobookCoverWall(
+                      key: ValueKey((_pick, sort)),
+                      books: _pick.started
+                          ? started
+                          : author == null
+                          ? books
+                          : [
+                              for (final book in books)
+                                if (book.author.toLowerCase() == author) book,
+                            ],
+                      lead: _pick == _allBooks ? started.firstOrNull : null,
+                    ),
+            ),
+          ],
+          loading: widget.loading,
+          key: const ValueKey('audiobook-wall-state'),
+          delayLoading: true,
         ),
       ],
     );
@@ -262,45 +280,49 @@ class _BookTile extends ConsumerWidget {
       excludeSemantics: true,
       child: DesktopContextMenuRegion(
         onContextMenu: menu,
-        child: MediaWallTile(
-          large: large,
-          onTap: open,
-          onMenu: menu,
-          artwork: LayoutBuilder(
-            builder: (context, square) => AudiobookCover(
-              book: book,
-              size: square.maxWidth,
-              radius: radius.topLeft.x,
-            ),
-          ),
-          mark: _mark(
-            context,
-            fraction: started ? progress!.fraction : null,
-            left: started ? length : null,
-            finished: finished,
-            current: current,
-            playing: playing,
-          ),
-          detail: (context) => MediaWallDetail(
-            title: book.title,
-            // A small tile has room for one line above its button.
-            line: large || length.isEmpty ? line : length,
+        child: SpokenPress(
+          cover: book.coverPath,
+          reads: () => audiobookPageReads(book.id),
+          child: MediaWallTile(
             large: large,
-            lines: large ? 2 : 1,
-            controls: [
-              IconButton(
-                tooltip: playing ? l10n.actionPause : playLabel,
-                constraints: BoxConstraints.tight(
-                  Size.square(MediaPlayMark.sizeOf(context)),
-                ),
-                padding: EdgeInsets.zero,
-                style: const ButtonStyle(
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: MediaPlayMark(playing: playing),
-                onPressed: play,
+            onTap: open,
+            onMenu: menu,
+            artwork: LayoutBuilder(
+              builder: (context, square) => AudiobookCover(
+                book: book,
+                size: square.maxWidth,
+                radius: radius.topLeft.x,
               ),
-            ],
+            ),
+            mark: _mark(
+              context,
+              fraction: started ? progress!.fraction : null,
+              left: started ? length : null,
+              finished: finished,
+              current: current,
+              playing: playing,
+            ),
+            detail: (context) => MediaWallDetail(
+              title: book.title,
+              // A small tile has room for one line above its button.
+              line: large || length.isEmpty ? line : length,
+              large: large,
+              lines: large ? 2 : 1,
+              controls: [
+                IconButton(
+                  tooltip: playing ? l10n.actionPause : playLabel,
+                  constraints: BoxConstraints.tight(
+                    Size.square(MediaPlayMark.sizeOf(context)),
+                  ),
+                  padding: EdgeInsets.zero,
+                  style: const ButtonStyle(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: MediaPlayMark(playing: playing),
+                  onPressed: play,
+                ),
+              ],
+            ),
           ),
         ),
       ),
