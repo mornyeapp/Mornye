@@ -10,6 +10,7 @@ import 'package:mornye/models/artist_concert.dart';
 import 'package:mornye/screens/artist_concerts_screen.dart';
 import 'package:mornye/screens/concert_detail_screen.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -88,6 +89,76 @@ void main() {
         expect(find.byType(ConcertDetailScreen), findsNothing);
       },
     );
+  }
+
+  for (final (label, theme) in [
+    ('Mornye', MornyeTheme.build(Brightness.light)),
+    ('Material', AppTheme.light()),
+  ]) {
+    testWidgets('a $label concert keeps its date and place where they are '
+        'while the details come in', (tester) async {
+      // Wide enough for both actions beside each other in the test font.
+      tester.view.physicalSize = const Size(590, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final answer = Completer<Object?>();
+      messenger.setMockMethodCallHandler(
+        backend,
+        (call) async =>
+            call.method == 'getProviderMetadata' ? answer.future : null,
+      );
+      await PlatformBridge.clearTrackCache();
+      addTearDown(PlatformBridge.clearTrackCache);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: theme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ConcertDetailScreen(
+              artistName: 'Example Artist',
+              providerId: 'example.metadata',
+              concert: event('still-$label'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final place = find.text('Example Hall');
+      final before = tester.getRect(place);
+      final day = tester.getRect(find.textContaining('October 6, 2026'));
+      expect(find.byType(ShimmerLoading), findsOneWidget);
+      expect(find.byTooltip('Open in Maps').hitTestable(), findsNothing);
+
+      answer.complete({
+        'concert': {
+          'id': 'still',
+          'address': '123 Example Street',
+          'start_at': '2026-10-07T01:00:00Z',
+          'ticket_url': 'https://example.com/tickets/1',
+          'map_url': 'https://example.com/map',
+          'set_list': {'id': 'list-1', 'name': 'Example Set List'},
+        },
+      });
+      var both = 0;
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.getRect(place).left, before.left);
+        expect(tester.getRect(place).top, closeTo(before.top, 1));
+        expect(
+          tester.getRect(find.textContaining('October 6, 2026')).top,
+          closeTo(day.top, 1),
+        );
+        if (find.byType(ShimmerLoading).evaluate().isNotEmpty &&
+            find.text('Get Tickets').evaluate().isNotEmpty) {
+          both++;
+        }
+      }
+      expect(both, greaterThan(2));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShimmerLoading), findsNothing);
+      expect(find.text('Example Set List'), findsOneWidget);
+    });
   }
 
   testWidgets(
