@@ -973,6 +973,8 @@ void main() {
     });
     expect(index.isrcs, containsAll(['ISRC01', 'ISRC31']));
     expect(index.matchKeys, contains('song 1|artist 0'));
+    expect(() => index.isrcs.add('X'), throwsUnsupportedError);
+    expect(() => index.matchKeys.clear(), throwsUnsupportedError);
     expect(queries.asked.where((sql) => sql.contains('GROUP BY')), isEmpty);
   });
 

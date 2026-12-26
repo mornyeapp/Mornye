@@ -1,3 +1,5 @@
+import 'dart:collection' show UnmodifiableSetView;
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
@@ -904,10 +906,10 @@ class LibraryDatabase {
   }
 
   /// Android runs a query again for every 2 MB of its answer, which for a
-  /// large Library cost several runs over all of it. A page stays below that
-  /// and seeks its start.
+  /// large Library cost several runs over all of it. A page stays below that,
+  /// seeks its start and is short enough to decode without holding up frames.
   Future<LocalLibraryLookupIndex> _readLookupIndexInPages(Database db) async {
-    const pageSize = 10000;
+    const pageSize = 2000;
     final found = {'isrc': <String>{}, 'match': <String>{}};
     final sources = await db.rawQuery(
       'SELECT id FROM library_sources WHERE enabled = 1 AND available = 1',
@@ -930,8 +932,8 @@ class LibraryDatabase {
       }
     }
     return LocalLibraryLookupIndex(
-      isrcs: Set<String>.unmodifiable(found['isrc']!),
-      matchKeys: Set<String>.unmodifiable(found['match']!),
+      isrcs: UnmodifiableSetView(found['isrc']!),
+      matchKeys: UnmodifiableSetView(found['match']!),
     );
   }
 
@@ -955,8 +957,8 @@ class LibraryDatabase {
       }
     }
     return LocalLibraryLookupIndex(
-      isrcs: Set<String>.unmodifiable(isrcs),
-      matchKeys: Set<String>.unmodifiable(matchKeys),
+      isrcs: UnmodifiableSetView(isrcs),
+      matchKeys: UnmodifiableSetView(matchKeys),
     );
   }
 
