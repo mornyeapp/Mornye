@@ -209,9 +209,12 @@ class _AppSheetHandleState extends State<AppSheetHandle>
       child: Center(
         child: Padding(
           padding: margin,
-          child: CustomPaint(
-            size: const Size(AppSheetHandle._width, AppSheetHandle._height),
-            painter: _SheetHandlePainter(bend: _bend, color: color),
+          // It bends under the finger while the rest of the sheet only moves.
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: const Size(AppSheetHandle._width, AppSheetHandle._height),
+              painter: _SheetHandlePainter(bend: _bend, color: color),
+            ),
           ),
         ),
       ),
@@ -1030,7 +1033,8 @@ Future<T?> showAppModalBottomSheet<T>({
 }
 
 /// Tells the boxes and controls on a sheet of [color], else of the theme's
-/// colour, what they sit on.
+/// colour, what they sit on. The sheet moves by layout on every frame, so its
+/// contents have a layer of their own inside its shape and shadow.
 Widget _sheetSurface(BuildContext context, Color? color, Widget child) {
   final theme = Theme.of(context);
   return SettingsGroupOnSheet(
@@ -1040,7 +1044,7 @@ Widget _sheetSurface(BuildContext context, Color? color, Widget child) {
           theme.bottomSheetTheme.backgroundColor ??
           theme.colorScheme.surfaceContainerLow,
       onSheet: true,
-      child: child,
+      child: RepaintBoundary(child: child),
     ),
   );
 }
