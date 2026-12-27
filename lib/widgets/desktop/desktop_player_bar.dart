@@ -1319,41 +1319,43 @@ class _MornyeLcdFavorite extends ConsumerWidget {
   final ValueListenable<bool> hovered;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final loved = watchPlayerItemLoved(ref, mediaItem);
-    final l10n = context.l10n;
-    return ValueListenableBuilder<bool>(
-      valueListenable: hovered,
-      builder: (context, hovered, _) {
-        if (!hovered && !loved) return const SizedBox.shrink();
-        return Semantics(
-          button: true,
-          toggled: loved,
-          label: loved
-              ? l10n.trackOptionRemoveFromLoved
-              : l10n.trackOptionAddToLoved,
-          excludeSemantics: true,
-          child: GestureDetector(
-            key: const ValueKey('desktop-player-favorite'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => togglePlayerItemLoved(context, ref, mediaItem),
-            child: Padding(
-              // Measured: 10pt of ink, 4pt after the title's, its foot on
-              // the baseline.
-              padding: const EdgeInsetsDirectional.only(start: 3.5),
-              child: Icon(
-                loved ? CupertinoIcons.star_fill : CupertinoIcons.star,
-                size: 11,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.25),
+  Widget build(BuildContext context, WidgetRef ref) => PlayerItemLoved(
+    item: mediaItem,
+    builder: (context, loved) {
+      final l10n = context.l10n;
+      return ValueListenableBuilder<bool>(
+        valueListenable: hovered,
+        builder: (context, hovered, _) {
+          if (!hovered && !loved) return const SizedBox.shrink();
+          return Semantics(
+            button: true,
+            toggled: loved,
+            label: loved
+                ? l10n.trackOptionRemoveFromLoved
+                : l10n.trackOptionAddToLoved,
+            excludeSemantics: true,
+            child: GestureDetector(
+              key: const ValueKey('desktop-player-favorite'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => togglePlayerItemLoved(context, ref, mediaItem),
+              child: Padding(
+                // Measured: 10pt of ink, 4pt after the title's, its foot on
+                // the baseline.
+                padding: const EdgeInsetsDirectional.only(start: 3.5),
+                child: Icon(
+                  loved ? CupertinoIcons.star_fill : CupertinoIcons.star,
+                  size: 11,
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.25),
+                ),
               ),
             ),
-          ),
-        );
-      },
-    );
-  }
+          );
+        },
+      );
+    },
+  );
 }
 
 /// The Mornye capsule's trailing controls: phones,

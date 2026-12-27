@@ -42,9 +42,9 @@ class _MornyePlayerFavoriteButtonState
   }
 
   @override
-  Widget build(BuildContext context) {
-    final loved = watchPlayerItemLoved(ref, widget.mediaItem);
-    return Semantics(
+  Widget build(BuildContext context) => PlayerItemLoved(
+    item: widget.mediaItem,
+    builder: (context, loved) => Semantics(
       toggled: loved,
       child: MornyePlaybackButton(
         icon: loved ? CupertinoIcons.star_fill : CupertinoIcons.star,
@@ -56,6 +56,6 @@ class _MornyePlayerFavoriteButtonState
         padding: widget.padding,
         onPressed: _saving ? null : _toggle,
       ),
-    );
-  }
+    ),
+  );
 }

@@ -23,6 +23,35 @@ bool watchPlayerItemLoved(WidgetRef ref, MediaItem item) {
   );
 }
 
+/// Builds with whether the playing [item] is loved. While the next song is
+/// looked up it keeps the last answer, so a star between two loved songs
+/// does not go out and come back.
+class PlayerItemLoved extends ConsumerStatefulWidget {
+  const PlayerItemLoved({super.key, required this.item, required this.builder});
+
+  final MediaItem item;
+  final Widget Function(BuildContext context, bool loved) builder;
+
+  @override
+  ConsumerState<PlayerItemLoved> createState() => _PlayerItemLovedState();
+}
+
+class _PlayerItemLovedState extends ConsumerState<PlayerItemLoved> {
+  bool _loved = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final loved = watchPlayerItemLoved(ref, widget.item);
+    final looking = ref.watch(
+      playerCollectionTrackProvider(
+        widget.item,
+      ).select((track) => track.isLoading && !track.hasValue),
+    );
+    if (!looking) _loved = loved;
+    return widget.builder(context, _loved);
+  }
+}
+
 Future<void> togglePlayerItemLoved(
   BuildContext context,
   WidgetRef ref,
