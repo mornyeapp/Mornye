@@ -835,7 +835,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                       tracks,
                       service: _recommendedDownloadService(),
                     );
-                    void share() => _shareAlbum(tracks, artistName);
+                    Future<void> share() => _shareAlbum(tracks, artistName);
                     return HeaderShareMore(
                       onShare: share,
                       onMore: (button) => actions.showMore(
@@ -849,6 +849,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                           icon: Icons.album_outlined,
                         ),
                         onShare: share,
+                        shareAsks: true,
                         otherActions: () => [
                           ?onDesktop,
                           ?_transferAlbum(tracks, artistName),
@@ -1137,12 +1138,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         id: 'catalog-album:${widget.extensionId}:${widget.albumId}',
       ));
 
-  void _shareAlbum(List<Track> tracks, String? artistName) => showSongShare(
-    context,
-    title: _albumName,
-    artist: _albumArtists(tracks, artistName),
-    album: true,
-  );
+  Future<void> _shareAlbum(List<Track> tracks, String? artistName) =>
+      showSongShare(
+        context,
+        title: _albumName,
+        artist: _albumArtists(tracks, artistName),
+        album: true,
+      );
 
   Future<void> _showShareSheet(
     BuildContext context,

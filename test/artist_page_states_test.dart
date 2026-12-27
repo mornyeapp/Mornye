@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
@@ -12,6 +14,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/artist_screen.dart';
@@ -26,6 +29,8 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
+import 'support/shelf_fixture.dart';
 import 'support/tooltip_finder.dart';
 
 const _album = ArtistAlbum(
@@ -232,6 +237,87 @@ void main() {
 
     // An empty service is refused by the queue as "not found".
     expect(queue.services, ['example-downloader']);
+    await _disposeArtist(tester);
+  });
+
+  testWidgets('Back from where to download leads to how much of the '
+      'discography', (tester) async {
+    final queue = _Queue();
+    final albums = Completer<Object?>();
+    await _pumpArtist(
+      tester,
+      mornye: false,
+      artistId: 'one-sheet',
+      albums: const [_album],
+      topTracks: _topTracks,
+      settings: const AppSettings(askQualityBeforeDownload: true),
+      overrides: [
+        repoProvider.overrideWith(
+          () => ShelfRepo(const RepoState(isInitialized: true)),
+        ),
+        extensionProvider.overrideWith(
+          () => ShelfInstalled(
+            ExtensionState(
+              isInitialized: true,
+              extensions: [
+                shelfCopy(
+                  shelfOffer('First', ['download'], installed: '1.4.0'),
+                  download: true,
+                ).copyWith(
+                  qualityOptions: const [
+                    QualityOption(id: 'full', label: 'Full'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        downloadQueueProvider.overrideWith(() => queue),
+        downloadHistoryBatchExistsProvider.overrideWith(
+          (ref, request) async => const <String>{},
+        ),
+      ],
+      backend: (call) async {
+        if (call.method != 'getProviderMetadata') return null;
+        final args = call.arguments as Map<Object?, Object?>;
+        return args['resource_type'] == 'album' ? albums.future : null;
+      },
+    );
+    final all = find.text('Download All').hitTestable();
+    final full = find.text('Full').hitTestable();
+    await tester.tap(find.byType(HeroMainButton));
+    await tester.pumpAndSettle();
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    expect(full, findsOneWidget);
+    expect(all, findsNothing);
+    expect(openSurfaces(), 1);
+
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    expect(all, findsOneWidget);
+    expect(openSurfaces(), 1);
+
+    // The albums are read on a page of the same sheet, which then closes.
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    await tester.tap(full);
+    await turnPage(tester);
+    expect(find.text('Cancel').hitTestable(), findsOneWidget);
+    expect(openSurfaces(), 1);
+    expect(queue.services, isEmpty);
+    albums.complete({
+      'track_list': [
+        {
+          'id': 'example-track-1',
+          'name': 'Example Track 1',
+          'artists': 'Example Artist',
+        },
+      ],
+    });
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
+    expect(queue.services, ['first']);
     await _disposeArtist(tester);
   });
 

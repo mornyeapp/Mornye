@@ -645,6 +645,7 @@ extension _HomeTabExploreUI on _HomeTabState {
               icon: Icons.download,
               label: context.l10n.downloadTitle,
               kind: MenuKind.download,
+              hosted: true,
               onSelected: () => _handleExploreTrackPrimaryAction(item),
             ),
             ContextMenuAction(
@@ -818,7 +819,7 @@ extension _HomeTabExploreUI on _HomeTabState {
     final track = _trackOfExploreItem(item);
 
     if (settings.askQualityBeforeDownload || settings.allowQualityVariants) {
-      DownloadServicePicker.show(
+      await DownloadServicePicker.show(
         context,
         trackName: track.name,
         artistName: track.artistName,

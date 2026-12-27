@@ -93,7 +93,7 @@ Future<void> _pump(
                   tracks: _tracks,
                   onLoveAll: () {},
                   downloadIcon: Icons.download_rounded,
-                  onDownloadAll: () {},
+                  onDownloadAll: () async {},
                   addToPlaylistIcon: Icons.add_rounded,
                   onAddToPlaylist: () {},
                 ),

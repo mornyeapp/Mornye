@@ -46,17 +46,21 @@ class CollectionHeaderActions extends StatelessWidget {
 
   /// The Material download glyph; Mornye uses its filled arrow.
   final IconData downloadIcon;
-  final VoidCallback onDownloadAll;
+
+  /// Hands back the future of its question or picker, which the menu holds.
+  final Future<void> Function() onDownloadAll;
   final bool tonalDownload;
   final IconData addToPlaylistIcon;
   final VoidCallback onAddToPlaylist;
 
   /// The phone menu uses the header's actions, including confirmation and
-  /// playlist-specific options. Queue actions require a playable file.
+  /// playlist-specific options. Queue actions require a playable file. With
+  /// [shareAsks] the ways to share are the menu's next page.
   Future<void> showMore(
     BuildContext button,
     WidgetRef ref, {
     required VoidCallback? onShare,
+    bool shareAsks = false,
     required List<ContextMenuAction> Function() otherActions,
     ContextMenuAction? find,
     MenuSubject? subject,
@@ -80,6 +84,7 @@ class CollectionHeaderActions extends StatelessWidget {
           icon: downloadIcon,
           label: l10n.dialogDownload,
           kind: MenuKind.download,
+          hosted: true,
           onSelected: enabled ? onDownloadAll : null,
         ),
         ContextMenuAction(
@@ -93,6 +98,7 @@ class CollectionHeaderActions extends StatelessWidget {
           icon: Icons.ios_share,
           label: l10n.trackMetadataShare,
           kind: MenuKind.share,
+          hosted: shareAsks,
           onSelected: onShare,
         ),
       ],

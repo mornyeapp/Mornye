@@ -27,6 +27,7 @@ import 'package:mornye/widgets/download_from/last_quality.dart';
 import 'package:mornye/widgets/download_service_picker.dart'
     show qualityOptionDisplay;
 import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 
 part 'download_from_lines.dart';
@@ -68,10 +69,12 @@ class DownloadFromSheet extends ConsumerStatefulWidget {
   /// Told at the tap; the sheet closes once the line has shown it.
   final void Function(String quality, String service) onPicked;
 
-  /// Runs [onSelect] once the sheet is on its way out. With [lifts] the cover
-  /// comes out of the row [context] opens this for.
-  static Future<void> show(
+  /// Runs [onSelect] once the sheet is on its way out, and is true then. With
+  /// [lifts] the cover comes out of the row [context] opens this for. It is
+  /// the next page of [flow], or of a menu that waits for one.
+  static Future<bool> show(
     BuildContext context, {
+    SheetFlow? flow,
     required String title,
     String? artist,
     List<String> covers = const [],
@@ -79,19 +82,46 @@ class DownloadFromSheet extends ConsumerStatefulWidget {
     bool lifts = true,
     required void Function(String quality, String service) onSelect,
   }) async {
-    final screen = MediaQuery.sizeOf(context);
-    final wide = screen.width >= 700;
     (String, String)? picked;
-    final sheet = DownloadFromSheet(
-      title: title,
-      artist: artist,
-      covers: covers,
-      recommended: recommended,
-      lifted: lifts && covers.length < 2 ? LiftedCover.ofRow(context) : null,
-      wide: wide,
-      onPicked: (quality, service) => picked = (quality, service),
-    );
-    if (!wide) {
+    DownloadFromSheet sheet({LiftedCover? lifted, bool wide = false}) =>
+        DownloadFromSheet(
+          title: title,
+          artist: artist,
+          covers: covers,
+          recommended: recommended,
+          lifted: lifted,
+          wide: wide,
+          onPicked: (quality, service) => picked = (quality, service),
+        );
+    if (flow != null) {
+      await flow.step<void>((_) => sheet()).ask();
+    } else if (SheetPagesController.takeOver<void>((_) => sheet())
+        case final page?) {
+      await page;
+    } else {
+      final wide = MediaQuery.sizeOf(context).width >= 700;
+      await _open(
+        context,
+        sheet(
+          lifted: lifts && covers.length < 2
+              ? LiftedCover.ofRow(context)
+              : null,
+          wide: wide,
+        ),
+      );
+    }
+    if (picked case (final quality, final service)) {
+      onSelect(quality, service);
+      return true;
+    }
+    return false;
+  }
+
+  static Future<void> _open(
+    BuildContext context,
+    DownloadFromSheet sheet,
+  ) async {
+    if (!sheet.wide) {
       await showAppModalBottomSheet<void>(
         context: context,
         useRootNavigator: true,
@@ -103,7 +133,7 @@ class DownloadFromSheet extends ConsumerStatefulWidget {
         sizesItself: true,
         constraints: BoxConstraints(
           maxWidth: 640,
-          maxHeight: screen.height * .9,
+          maxHeight: MediaQuery.sizeOf(context).height * .9,
         ),
         builder: (_) => sheet,
       );
@@ -120,7 +150,6 @@ class DownloadFromSheet extends ConsumerStatefulWidget {
         ),
       );
     }
-    if (picked case (final quality, final service)) onSelect(quality, service);
   }
 
   @override
@@ -140,6 +169,9 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
   final _coverKey = GlobalKey();
   ModalRoute<Object?>? _route;
   bool _still = false;
+
+  /// Whether it is the next page of another sheet, which moves it in.
+  bool _inner = false;
   String? _chosen;
 
   /// Which way the last choice went: 1 towards the end.
@@ -182,7 +214,7 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
         unawaited(ref.read(repoProvider.notifier).initializeToDefaultPaths());
       }
       // Without a flight the row keeps its cover.
-      if (_still) {
+      if (_still || _inner) {
         _flight.value = 1;
         _enter.value = 1;
         widget.lifted?.landed();
@@ -207,6 +239,8 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _still = !MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    _inner = SheetPageScope.innerOf(context) != null;
+    if (_inner) _enter.value = 1;
     _route ??= ModalRoute.of(context)
       ?..animation?.addStatusListener(_routeChanged);
   }
@@ -289,6 +323,7 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
   void _close() {
     final route = _route;
     if (route == null || !route.isActive) return;
+    if (_inner) return SheetFlow.answer(context);
     route.isCurrent
         ? Navigator.pop(context)
         : Navigator.of(context).removeRoute(route);
@@ -414,37 +449,39 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
   }
 
   @override
-  Widget build(BuildContext context) => PlayerArtworkTheme(
-    artUri: widget.covers.firstOrNull,
-    child: Builder(
-      builder: (context) {
-        final ground = Theme.of(context).colorScheme.surfaceContainerLow;
-        final sheet = Material(
-          color: ground,
-          borderRadius: _card
-              ? null
-              : const BorderRadius.vertical(top: Radius.circular(32)),
-          clipBehavior: Clip.antiAlias,
-          child: _content(context),
+  Widget build(BuildContext context) => _inner
+      ? _content(context)
+      : PlayerArtworkTheme(
+          artUri: widget.covers.firstOrNull,
+          child: Builder(
+            builder: (context) {
+              final ground = Theme.of(context).colorScheme.surfaceContainerLow;
+              final sheet = Material(
+                color: ground,
+                borderRadius: _card
+                    ? null
+                    : const BorderRadius.vertical(top: Radius.circular(32)),
+                clipBehavior: Clip.antiAlias,
+                child: _content(context),
+              );
+              if (_card) return sheet;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Under the edge of the screen, for when it springs up.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: -48,
+                    height: 49,
+                    child: ColoredBox(color: ground),
+                  ),
+                  sheet,
+                ],
+              );
+            },
+          ),
         );
-        if (_card) return sheet;
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // Under the edge of the screen, for when it springs up.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: -48,
-              height: 49,
-              child: ColoredBox(color: ground),
-            ),
-            sheet,
-          ],
-        );
-      },
-    ),
-  );
 
   /// Whether it floats, instead of standing on the edge of the screen.
   bool get _card => widget.wide || isDesktopPlatform;
@@ -539,7 +576,30 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
       children: widget.wide ? [choices, list] : [list, choices],
     );
     final Widget body;
-    if (widget.wide) {
+    if (_inner) {
+      body = SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const AppSheetHandle(),
+            SheetPageHeader(
+              // The choice below names the extension where there are several.
+              title: sources.length < 2 ? note : l10n.downloadFrom,
+              subtitle: widget.title,
+              trailing: _smallCover(context),
+            ),
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: choice,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (widget.wide) {
       body = Padding(
         padding: const EdgeInsets.all(24),
         child: Row(
@@ -588,6 +648,27 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
             _choose(index + 1),
       },
       child: Focus(autofocus: isDesktopPlatform, child: body),
+    );
+  }
+
+  /// The cover of a page, where the menu before it shows none of its own.
+  Widget? _smallCover(BuildContext context) {
+    final scope = SheetPageScope.innerOf(context);
+    if (widget.covers.isEmpty ||
+        scope == null ||
+        scope.endInset > 0 ||
+        SheetPageFrame.of(context) == SheetPageForm.panel) {
+      return null;
+    }
+    const size = 48.0;
+    return SizedBox.square(
+      dimension: size,
+      child: widget.covers.length > 1
+          ? _Fan(covers: widget.covers, open: _enter)
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: _Cover(widget.covers.first, size: size),
+            ),
     );
   }
 

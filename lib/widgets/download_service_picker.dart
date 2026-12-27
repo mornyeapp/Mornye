@@ -22,6 +22,7 @@ import 'package:mornye/widgets/download_from/download_from_sheet.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 import 'package:mornye/widgets/tv_navigation.dart';
 
 class DownloadServicePicker extends ConsumerStatefulWidget {
@@ -45,36 +46,38 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
       _DownloadServicePickerState();
 
   /// Asks for one song, whose [coverUrl] comes out of its row, or for
-  /// several, of whose [covers] the Material sheet shows the first ones.
-  static void show(
+  /// several, of whose [covers] the Material sheet shows the first ones. It is
+  /// the next page of [flow] or of the menu it is chosen in, and true once
+  /// [onSelect] ran.
+  static Future<bool> show(
     BuildContext context, {
+    SheetFlow? flow,
     String? trackName,
     String? artistName,
     String? coverUrl,
     Iterable<String?>? covers,
     String? recommendedService,
     required void Function(String quality, String service) onSelect,
-  }) {
+  }) async {
     if (materialRefreshedLayout(context)) {
-      unawaited(
-        DownloadFromSheet.show(
-          context,
-          title: trackName ?? context.l10n.downloadFrom,
-          artist: artistName,
-          covers: {
-            for (final cover in covers ?? [coverUrl])
-              if (cover != null && cover.isNotEmpty) cover,
-          }.take(3).toList(),
-          recommended: recommendedService,
-          lifts: covers == null,
-          onSelect: onSelect,
-        ),
+      return DownloadFromSheet.show(
+        context,
+        flow: flow,
+        title: trackName ?? context.l10n.downloadFrom,
+        artist: artistName,
+        covers: {
+          for (final cover in covers ?? [coverUrl])
+            if (cover != null && cover.isNotEmpty) cover,
+        }.take(3).toList(),
+        recommended: recommendedService,
+        lifts: covers == null,
+        onSelect: onSelect,
       );
-      return;
     }
     final mornye = context.isMornye;
+    var picked = false;
 
-    showAppModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -93,7 +96,10 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
           artistName: artistName,
           // It loads its cover over http only.
           coverUrl: normalizeRemoteHttpUrl(coverUrl),
-          onSelect: onSelect,
+          onSelect: (quality, service) {
+            picked = true;
+            onSelect(quality, service);
+          },
           recommendedService: recommendedService,
         );
         if (!context.isMornye) return picker;
@@ -112,6 +118,7 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
         );
       },
     );
+    return picked;
   }
 }
 

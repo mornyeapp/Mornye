@@ -310,11 +310,17 @@ List<List<ContextMenuAction>> trackOptionMenuGroups(
             : '${(underWay * 100).round()}%',
         progress: underWay,
         stays: downloadStays,
+        hosted: !downloadStays,
         onSelected: underWay != null
             ? null
-            : () {
+            : () async {
                 onAction?.call(SuggestionAction.downloaded);
-                downloadSingleTrack(root, ref, track, announce: !downloadStays);
+                await downloadSingleTrack(
+                  root,
+                  ref,
+                  track,
+                  announce: !downloadStays,
+                );
               },
       ),
       if (qualityVariantAction ==
@@ -322,9 +328,15 @@ List<List<ContextMenuAction>> trackOptionMenuGroups(
         ContextMenuAction(
           icon: Icons.high_quality_outlined,
           label: l10n.trackOptionDownloadQualityVariant,
-          onSelected: () {
+          hosted: true,
+          onSelected: () async {
             onAction?.call(SuggestionAction.downloaded);
-            downloadSingleTrack(root, ref, track, forceQualityPicker: true);
+            await downloadSingleTrack(
+              root,
+              ref,
+              track,
+              forceQualityPicker: true,
+            );
           },
         ),
       // A phone host downloads nothing for other phones.
@@ -409,6 +421,7 @@ List<List<ContextMenuAction>> trackOptionMenuGroups(
           icon: Icons.ios_share,
           label: l10n.trackMetadataShare,
           kind: MenuKind.share,
+          hosted: true,
           onSelected: () =>
               showSongShare(root, title: track.name, artist: track.artistName),
         ),
