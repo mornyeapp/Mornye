@@ -11463,5 +11463,15 @@
   "playbackTempoRememberSong": "記住這首歌的設定",
   "playbackTempoRememberShow": "記住這個節目的設定",
   "playbackTempoRememberBook": "記住這本書的設定",
-  "playbackTempoReset": "重設"
+  "playbackTempoReset": "重設",
+  "playbackBpmSong": "這首歌為 {bpm} BPM",
+  "playbackBpmFinding": "正在辨識節拍…",
+  "playbackBpmUnknown": "找不到穩定的節拍。跟著歌曲點按即可設定。",
+  "playbackBpmRange": "這首歌可以用 {slowest} 到 {fastest} BPM 播放",
+  "playbackBpmTap": "點按節拍",
+  "playbackBpmKeepTapping": "繼續點按",
+  "playbackBpmSlower": "慢 1 BPM",
+  "playbackBpmFaster": "快 1 BPM",
+  "playbackBpmHalve": "將歌曲的 BPM 減半",
+  "playbackBpmDouble": "將歌曲的 BPM 加倍"
 }

@@ -17898,5 +17898,15 @@
   "playbackGainRememberDescription": "关闭时使用为全部内容设置的增益",
   "playbackGainPeaksNote": "高于 0 dB 时，最响的片段可能听起来被压缩或出现削波。",
   "playbackGainLowerOnly": "在此输出上，增益只能调低歌曲音量。",
-  "playbackGainUnavailable": "此输出会原样播放歌曲，例如投放、USB 直通或比特完美输出时，因此增益在这里不起作用。"
+  "playbackGainUnavailable": "此输出会原样播放歌曲，例如投放、USB 直通或比特完美输出时，因此增益在这里不起作用。",
+  "playbackBpmSong": "这首歌为 {bpm} BPM",
+  "playbackBpmFinding": "正在识别节拍…",
+  "playbackBpmUnknown": "未找到稳定的节拍。跟着歌曲点按即可设定。",
+  "playbackBpmRange": "这首歌可以用 {slowest} 到 {fastest} BPM 播放",
+  "playbackBpmTap": "点按节拍",
+  "playbackBpmKeepTapping": "继续点按",
+  "playbackBpmSlower": "慢 1 BPM",
+  "playbackBpmFaster": "快 1 BPM",
+  "playbackBpmHalve": "将歌曲的 BPM 减半",
+  "playbackBpmDouble": "将歌曲的 BPM 加倍"
 }

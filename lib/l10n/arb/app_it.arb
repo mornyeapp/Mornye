@@ -11472,5 +11472,15 @@
   "playbackTempoRememberSong": "Ricorda per questo brano",
   "playbackTempoRememberShow": "Ricorda per questo programma",
   "playbackTempoRememberBook": "Ricorda per questo libro",
-  "playbackTempoReset": "Ripristina"
+  "playbackTempoReset": "Ripristina",
+  "playbackBpmSong": "Questo brano è a {bpm} BPM",
+  "playbackBpmFinding": "Ricerca del ritmo…",
+  "playbackBpmUnknown": "Nessun ritmo regolare trovato. Tocca a tempo per impostarlo.",
+  "playbackBpmRange": "Questo brano può essere riprodotto da {slowest} a {fastest} BPM",
+  "playbackBpmTap": "Batti il tempo",
+  "playbackBpmKeepTapping": "Continua a toccare",
+  "playbackBpmSlower": "1 BPM più lento",
+  "playbackBpmFaster": "1 BPM più veloce",
+  "playbackBpmHalve": "Dimezza i BPM del brano",
+  "playbackBpmDouble": "Raddoppia i BPM del brano"
 }

@@ -11544,5 +11544,15 @@
   "playbackTempoRememberSong": "Recordar para esta canción",
   "playbackTempoRememberShow": "Recordar para este programa",
   "playbackTempoRememberBook": "Recordar para este libro",
-  "playbackTempoReset": "Restablecer"
+  "playbackTempoReset": "Restablecer",
+  "playbackBpmSong": "Esta canción tiene {bpm} BPM",
+  "playbackBpmFinding": "Buscando el ritmo…",
+  "playbackBpmUnknown": "No se encontró un ritmo estable. Toca al compás para fijarlo.",
+  "playbackBpmRange": "Esta canción puede sonar de {slowest} a {fastest} BPM",
+  "playbackBpmTap": "Marcar el ritmo",
+  "playbackBpmKeepTapping": "Sigue tocando",
+  "playbackBpmSlower": "1 BPM más lento",
+  "playbackBpmFaster": "1 BPM más rápido",
+  "playbackBpmHalve": "Reducir a la mitad los BPM de la canción",
+  "playbackBpmDouble": "Duplicar los BPM de la canción"
 }

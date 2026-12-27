@@ -440,6 +440,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   PlayableMedia? get _current =>
       _index >= 0 && _index < _media.length ? _media[_index] : null;
 
+  /// The queue item playing or paused now, or null.
+  PlayableMedia? get currentMedia => _current;
+
   MediaKind get _currentKind => _current?.kind ?? MediaKind.song;
   bool get isDisposed => _disposed;
   int get playbackRequestGeneration => _playRequestGeneration;

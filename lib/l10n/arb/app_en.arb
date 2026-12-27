@@ -636,6 +636,62 @@
   "@playbackTempoRemembered": {
     "description": "Spoken and tooltip label of the speed and pitch label in the player while the playing song keeps its own speed and pitch"
   },
+  "playbackBpmSong": "This song is {bpm} BPM",
+  "@playbackBpmSong": {
+    "description": "Tempo row of the Speed and pitch sheet: the playing song's own beats a minute",
+    "placeholders": {
+      "bpm": {
+        "type": "int",
+        "example": "124"
+      }
+    }
+  },
+  "playbackBpmFinding": "Listening for the beat…",
+  "@playbackBpmFinding": {
+    "description": "Tempo row while the app measures the playing song's beats a minute"
+  },
+  "playbackBpmUnknown": "No steady beat found. Tap along to set it.",
+  "@playbackBpmUnknown": {
+    "description": "Tempo row when the song's beats a minute could not be measured; the button below is Tap the beat"
+  },
+  "playbackBpmRange": "This song can play from {slowest} to {fastest} BPM",
+  "@playbackBpmRange": {
+    "description": "Tempo row after a typed tempo was too slow or too fast for this song",
+    "placeholders": {
+      "slowest": {
+        "type": "int",
+        "example": "62"
+      },
+      "fastest": {
+        "type": "int",
+        "example": "248"
+      }
+    }
+  },
+  "playbackBpmTap": "Tap the beat",
+  "@playbackBpmTap": {
+    "description": "Button: the listener taps it along with the song to set its beats a minute"
+  },
+  "playbackBpmKeepTapping": "Keep tapping",
+  "@playbackBpmKeepTapping": {
+    "description": "Tap the beat button after the first taps, until there are enough"
+  },
+  "playbackBpmSlower": "1 BPM slower",
+  "@playbackBpmSlower": {
+    "description": "Label of the minus button beside the tempo"
+  },
+  "playbackBpmFaster": "1 BPM faster",
+  "@playbackBpmFaster": {
+    "description": "Label of the plus button beside the tempo"
+  },
+  "playbackBpmHalve": "Halve the song's BPM",
+  "@playbackBpmHalve": {
+    "description": "Label of the button that corrects a song's beats a minute measured twice too high"
+  },
+  "playbackBpmDouble": "Double the song's BPM",
+  "@playbackBpmDouble": {
+    "description": "Label of the button that corrects a song's beats a minute measured at half"
+  },
   "playbackGainTitle": "Gain",
   "@playbackGainTitle": {
     "description": "Row in the player menu and in Settings, its sheet and slider: how much louder or quieter songs play than recorded, in decibels"

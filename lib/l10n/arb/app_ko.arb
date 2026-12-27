@@ -11298,5 +11298,15 @@
   "playbackTempoRememberSong": "이 곡에 기억",
   "playbackTempoRememberShow": "이 프로그램에 기억",
   "playbackTempoRememberBook": "이 책에 기억",
-  "playbackTempoReset": "재설정"
+  "playbackTempoReset": "재설정",
+  "playbackBpmSong": "이 곡은 {bpm} BPM입니다",
+  "playbackBpmFinding": "박자를 찾는 중…",
+  "playbackBpmUnknown": "일정한 박자를 찾지 못했습니다. 곡에 맞춰 탭하여 설정하세요.",
+  "playbackBpmRange": "이 곡은 {slowest}~{fastest} BPM으로 재생할 수 있습니다",
+  "playbackBpmTap": "박자 탭하기",
+  "playbackBpmKeepTapping": "계속 탭하세요",
+  "playbackBpmSlower": "1 BPM 느리게",
+  "playbackBpmFaster": "1 BPM 빠르게",
+  "playbackBpmHalve": "곡의 BPM을 절반으로",
+  "playbackBpmDouble": "곡의 BPM을 두 배로"
 }

@@ -37,13 +37,14 @@ class SongFeatureAnalyzer {
 
   final _log = AppLogger('SongAnalysis');
   final _jobs = AudioAnalysisJobs<bool>(
-    start: _start,
+    start: startWindow,
     cancel: FFmpegExecution.cancel,
   );
   final _nativeRequests = NativeAnalysisRequests();
   int _generation = 0;
 
-  static Future<({int id, Future<bool> completed})> _start(
+  /// Starts decoding a short window of a file or an Android document.
+  static Future<({int id, Future<bool> completed})> startWindow(
     List<String> arguments,
   ) async {
     final inputIndex = arguments.indexOf('-i') + 1;

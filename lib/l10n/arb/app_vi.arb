@@ -11484,5 +11484,15 @@
   "playbackTempoRememberSong": "Ghi nhớ cho bài hát này",
   "playbackTempoRememberShow": "Ghi nhớ cho chương trình này",
   "playbackTempoRememberBook": "Ghi nhớ cho sách này",
-  "playbackTempoReset": "Đặt lại"
+  "playbackTempoReset": "Đặt lại",
+  "playbackBpmSong": "Bài hát này có {bpm} BPM",
+  "playbackBpmFinding": "Đang tìm nhịp…",
+  "playbackBpmUnknown": "Không tìm thấy nhịp đều. Hãy gõ theo nhịp để đặt.",
+  "playbackBpmRange": "Bài hát này có thể phát từ {slowest} đến {fastest} BPM",
+  "playbackBpmTap": "Gõ theo nhịp",
+  "playbackBpmKeepTapping": "Tiếp tục gõ",
+  "playbackBpmSlower": "Chậm hơn 1 BPM",
+  "playbackBpmFaster": "Nhanh hơn 1 BPM",
+  "playbackBpmHalve": "Giảm một nửa BPM của bài hát",
+  "playbackBpmDouble": "Gấp đôi BPM của bài hát"
 }

@@ -11220,5 +11220,15 @@
   "playbackTempoRememberSong": "Für diesen Titel merken",
   "playbackTempoRememberShow": "Für diese Sendung merken",
   "playbackTempoRememberBook": "Für dieses Buch merken",
-  "playbackTempoReset": "Zurücksetzen"
+  "playbackTempoReset": "Zurücksetzen",
+  "playbackBpmSong": "Dieser Titel hat {bpm} BPM",
+  "playbackBpmFinding": "Takt wird gesucht…",
+  "playbackBpmUnknown": "Kein gleichmäßiger Takt gefunden. Tippe mit, um ihn festzulegen.",
+  "playbackBpmRange": "Dieser Titel kann mit {slowest} bis {fastest} BPM laufen",
+  "playbackBpmTap": "Takt tippen",
+  "playbackBpmKeepTapping": "Weiter tippen",
+  "playbackBpmSlower": "1 BPM langsamer",
+  "playbackBpmFaster": "1 BPM schneller",
+  "playbackBpmHalve": "BPM des Titels halbieren",
+  "playbackBpmDouble": "BPM des Titels verdoppeln"
 }

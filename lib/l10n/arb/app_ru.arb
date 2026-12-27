@@ -11438,5 +11438,15 @@
   "playbackTempoRememberSong": "Запомнить для этой песни",
   "playbackTempoRememberShow": "Запомнить для этого шоу",
   "playbackTempoRememberBook": "Запомнить для этой книги",
-  "playbackTempoReset": "Сбросить"
+  "playbackTempoReset": "Сбросить",
+  "playbackBpmSong": "Темп этой песни: {bpm} BPM",
+  "playbackBpmFinding": "Определяем ритм…",
+  "playbackBpmUnknown": "Ровный ритм не найден. Нажимайте в такт, чтобы задать его.",
+  "playbackBpmRange": "Эта песня может звучать от {slowest} до {fastest} BPM",
+  "playbackBpmTap": "Отстучать ритм",
+  "playbackBpmKeepTapping": "Продолжайте нажимать",
+  "playbackBpmSlower": "На 1 BPM медленнее",
+  "playbackBpmFaster": "На 1 BPM быстрее",
+  "playbackBpmHalve": "Уменьшить BPM песни вдвое",
+  "playbackBpmDouble": "Увеличить BPM песни вдвое"
 }

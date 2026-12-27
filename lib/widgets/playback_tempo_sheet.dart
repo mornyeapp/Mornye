@@ -16,6 +16,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/playback_bpm_controls.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_timeline_pill.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -32,7 +33,8 @@ const _speedDivisions = 15;
 /// Pitch slider steps of one semitone from -12 to +12.
 const _pitchDivisions = 24;
 
-/// [speed] on the 0.05 grid the slider steps and quick choices share.
+/// [speed] on the 0.05 grid the slider steps and quick choices share. One
+/// set in beats a minute lies between them.
 double _snapSpeed(double speed) =>
     playbackSpeedFromJson((speed * 20).round() / 20);
 
@@ -237,7 +239,7 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
     final theme = Theme.of(context);
     final speedEnabled = support != PlaybackTempoSupport.none;
     final pitchEnabled = support == PlaybackTempoSupport.full;
-    final speed = _snapSpeed(_speedDraft ?? savedSpeed);
+    final speed = playbackSpeedFromJson(_speedDraft ?? savedSpeed);
     final pitch = _snapPitch(_pitchDraft ?? savedPitch);
     final speedLabel = playbackSpeedLabel(l10n, speed);
     final pitchLabel = playbackPitchLabel(l10n, pitch);
@@ -336,6 +338,13 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
           )
         : l10n.playbackTempoRememberSongDescription;
     final canReset = speedEnabled && !_isDefaultTempo(speed, keepPitch, pitch);
+    final bpmControls = songScope
+        ? PlaybackBpmControls(
+            speed: speed,
+            enabled: speedEnabled,
+            onSpeed: saveSpeed,
+          )
+        : null;
     if (context.isMornye && isDesktopPlatform) {
       // A small panel: thin sliders, a compact segmented control, a
       // checkbox and push buttons at the bottom end, with no cards.
@@ -402,6 +411,10 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                 ],
               ),
             ),
+            if (bpmControls != null) ...[
+              const SizedBox(height: 14),
+              bpmControls,
+            ],
             // An episode or book plays voices at their own pitch.
             if (!spoken) ...[
               const SizedBox(height: 14),
@@ -546,6 +559,8 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                 ),
               ),
             ),
+            if (bpmControls != null)
+              Padding(padding: rowPadding, child: bpmControls),
           ],
         ),
         // An episode or book plays voices at their own pitch.

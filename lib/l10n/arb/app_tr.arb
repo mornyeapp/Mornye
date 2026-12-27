@@ -11479,5 +11479,15 @@
   "playbackTempoRememberSong": "Bu şarkı için hatırla",
   "playbackTempoRememberShow": "Bu program için hatırla",
   "playbackTempoRememberBook": "Bu kitap için hatırla",
-  "playbackTempoReset": "Sıfırla"
+  "playbackTempoReset": "Sıfırla",
+  "playbackBpmSong": "Bu şarkı {bpm} BPM",
+  "playbackBpmFinding": "Ritim aranıyor…",
+  "playbackBpmUnknown": "Düzenli bir ritim bulunamadı. Ayarlamak için ritme göre dokunun.",
+  "playbackBpmRange": "Bu şarkı {slowest} ile {fastest} BPM arasında çalabilir",
+  "playbackBpmTap": "Ritme dokun",
+  "playbackBpmKeepTapping": "Dokunmaya devam et",
+  "playbackBpmSlower": "1 BPM daha yavaş",
+  "playbackBpmFaster": "1 BPM daha hızlı",
+  "playbackBpmHalve": "Şarkının BPM değerini yarıya indir",
+  "playbackBpmDouble": "Şarkının BPM değerini ikiye katla"
 }

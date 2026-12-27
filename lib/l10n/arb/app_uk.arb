@@ -11503,5 +11503,15 @@
   "playbackTempoRememberSong": "Запам’ятати для цієї пісні",
   "playbackTempoRememberShow": "Запам’ятати для цього шоу",
   "playbackTempoRememberBook": "Запам’ятати для цієї книги",
-  "playbackTempoReset": "Скинути"
+  "playbackTempoReset": "Скинути",
+  "playbackBpmSong": "Темп цієї пісні: {bpm} BPM",
+  "playbackBpmFinding": "Визначаємо ритм…",
+  "playbackBpmUnknown": "Рівного ритму не знайдено. Натискайте в такт, щоб задати його.",
+  "playbackBpmRange": "Ця пісня може звучати від {slowest} до {fastest} BPM",
+  "playbackBpmTap": "Відстукати ритм",
+  "playbackBpmKeepTapping": "Продовжуйте натискати",
+  "playbackBpmSlower": "На 1 BPM повільніше",
+  "playbackBpmFaster": "На 1 BPM швидше",
+  "playbackBpmHalve": "Зменшити BPM пісні вдвічі",
+  "playbackBpmDouble": "Збільшити BPM пісні вдвічі"
 }

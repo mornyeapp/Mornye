@@ -11174,5 +11174,15 @@
   "playbackTempoRememberSong": "この曲で記憶",
   "playbackTempoRememberShow": "この番組で記憶",
   "playbackTempoRememberBook": "この本で記憶",
-  "playbackTempoReset": "リセット"
+  "playbackTempoReset": "リセット",
+  "playbackBpmSong": "この曲は {bpm} BPM です",
+  "playbackBpmFinding": "拍を検出しています…",
+  "playbackBpmUnknown": "一定の拍が見つかりません。曲に合わせてタップして設定してください。",
+  "playbackBpmRange": "この曲は {slowest}～{fastest} BPM で再生できます",
+  "playbackBpmTap": "拍をタップ",
+  "playbackBpmKeepTapping": "そのままタップを続ける",
+  "playbackBpmSlower": "1 BPM 遅く",
+  "playbackBpmFaster": "1 BPM 速く",
+  "playbackBpmHalve": "曲の BPM を半分にする",
+  "playbackBpmDouble": "曲の BPM を 2 倍にする"
 }
