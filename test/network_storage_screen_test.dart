@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,6 +33,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
@@ -811,6 +812,56 @@ void main() {
     expect(find.text(connection.name), findsOneWidget);
     expect(find.byType(AppLoadingIndicator), findsNothing);
   });
+
+  for (final (name, theme) in [
+    ('light', AppTheme.light()),
+    ('dark', AppTheme.dark()),
+    (
+      'black',
+      AppTheme.dark(
+        dynamicScheme: AppTheme.dark().colorScheme.copyWith(
+          surface: Colors.black,
+          surfaceContainerLow: const Color(0xFF111111),
+          surfaceContainerHigh: const Color(0xFF1F1F1F),
+          surfaceContainerHighest: const Color(0xFF2A2A2A),
+        ),
+        isAmoled: true,
+      ),
+    ),
+  ]) {
+    for (final width in [412.0, 1000.0]) {
+      testWidgets('the form fields show on their group, $name $width', (
+        tester,
+      ) async {
+        tester.view.physicalSize = Size(width, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: theme,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: NetworkStorageScreen(service: _NetworkFixture()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add connection'));
+        await tester.pumpAndSettle();
+        final field = find.byKey(const ValueKey('Name'));
+        final fill = tester
+            .widget<InputDecorator>(
+              find.descendant(of: field, matching: find.byType(InputDecorator)),
+            )
+            .decoration
+            .fillColor!;
+        final group = ControlSurface.maybeOf(tester.element(field))!.color;
+        final a = fill.computeLuminance(), b = group.computeLuminance();
+        expect((max(a, b) + .05) / (min(a, b) + .05), greaterThan(1.06));
+      });
+    }
+  }
 
   testWidgets('another protocol moves the form to its new length', (
     tester,

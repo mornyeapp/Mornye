@@ -30,6 +30,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/control_surface.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
@@ -1643,38 +1644,36 @@ class _NetworkConnectionFormState
           ),
           Semantics(
             label: label,
-            child: TextFormField(
-              key: ValueKey(label),
-              controller: controller,
-              enabled: !_busy,
-              obscureText: secret,
-              autocorrect: false,
-              enableSuggestions: false,
-              cursorColor: colors.primary,
-              style: theme.textTheme.bodyLarge,
-              decoration: InputDecoration(
-                hintText: hint,
-                filled: true,
-                fillColor: theme.brightness == Brightness.dark
-                    ? Color.alphaBlend(
-                        Colors.white.withValues(alpha: 0.05),
-                        colors.surface,
-                      )
-                    : colors.surface,
-                isDense: true,
-                border: border,
-                enabledBorder: border,
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: colors.primary, width: 1.5),
+            // Built inside the group, so the fill is one that shows on it.
+            child: Builder(
+              builder: (context) => TextFormField(
+                key: ValueKey(label),
+                controller: controller,
+                enabled: !_busy,
+                obscureText: secret,
+                autocorrect: false,
+                enableSuggestions: false,
+                cursorColor: colors.primary,
+                style: theme.textTheme.bodyLarge,
+                decoration: InputDecoration(
+                  hintText: hint,
+                  filled: true,
+                  fillColor: restingFieldFill(context, strong: true),
+                  isDense: true,
+                  border: border,
+                  enabledBorder: border,
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: colors.primary, width: 1.5),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 15,
+                  ),
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 15,
-                ),
+                validator: validate,
+                textInputAction: TextInputAction.next,
               ),
-              validator: validate,
-              textInputAction: TextInputAction.next,
             ),
           ),
         ],
