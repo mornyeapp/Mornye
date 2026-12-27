@@ -286,4 +286,26 @@ void main() {
     expect(find.byType(EditMetadataSheet), findsNothing);
     expect(inMenu(tester, 'Edit Metadata'), isTrue);
   });
+
+  testWidgets('a CUE sheet is read, shown and split from the menu', (
+    tester,
+  ) async {
+    await openRow(tester, 'Split CUE Sheet', format: 'cue+flac');
+    expect(sheets, findsOneWidget);
+    expect(find.text('First Part').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Split into Tracks'));
+    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Split CUE Album').hitTestable(), findsOneWidget);
+    await tester.tap(back());
+    await settle(tester);
+    expect(find.text('First Part').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Split into Tracks').hitTestable());
+    await settle(tester);
+    expect(calls, isNot(contains('safCopyToTemp')));
+    await tester.tap(find.text('Split into Tracks').hitTestable());
+    await settle(tester);
+    expect(sheets, findsNothing);
+    expect(calls, contains('safCopyToTemp'));
+  });
 }

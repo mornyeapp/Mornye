@@ -300,7 +300,7 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     );
   }
 
-  void _showCueSplitSheet(BuildContext context) async {
+  Future<void> _showCueSplitSheet(BuildContext context) async {
     var cuePath = cleanFilePath;
     final unknownAlbum = context.l10n.unknownAlbum;
     final unknownArtist = context.l10n.unknownArtist;
@@ -309,118 +309,102 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       cuePath = cuePath.replaceFirst(trackSuffix, '');
     }
 
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.snackbarLoadingCueSheet),
-    );
+    final split = await SheetFlow.run<Future<void> Function()?>(context, (
+      flow,
+    ) async {
+      final l10n = context.l10n;
+      Future<void> failed(String message) async {
+        if (!mounted) return;
+        if (!flow.hasPages || !flow.isOpen) {
+          _showSnackBarMessage(message);
+          return;
+        }
+        await flow
+            .step<bool>(
+              (_) => ReEnrichResultPage(
+                title: l10n.cueSplitTitle,
+                message: message,
+              ),
+            )
+            .ask();
+      }
 
-    try {
-      final cueInfo = await PlatformBridge.parseCueSheet(cuePath);
+      final Map<String, dynamic>? cueInfo;
+      try {
+        final parsing = PlatformBridge.parseCueSheet(cuePath);
+        if (flow.hasPages) {
+          cueInfo = await flow.wait(
+            parsing,
+            title: l10n.cueSplitTitle,
+            label: l10n.snackbarLoadingCueSheet,
+          );
+        } else {
+          showAppSnackBar(context, content: Text(l10n.snackbarLoadingCueSheet));
+          cueInfo = await parsing;
+          if (!mounted) return null;
+          ScaffoldMessenger.of(this.context).hideCurrentSnackBar();
+        }
+      } catch (e) {
+        _log.e('Failed to parse CUE sheet: $e');
+        await failed(l10n.cueSplitFailed);
+        return null;
+      }
+      if (cueInfo == null || !mounted) return null;
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(this.context).hideCurrentSnackBar();
-
-      if (cueInfo.containsKey('error')) {
-        _showSnackBarMessage(this.context.l10n.cueSplitNoAudioFile);
-        return;
+      final audioPath = cueInfo['audio_path'] as String? ?? '';
+      if (cueInfo.containsKey('error') || audioPath.isEmpty) {
+        await failed(l10n.cueSplitNoAudioFile);
+        return null;
       }
 
       final album = cueInfo['album'] as String? ?? unknownAlbum;
       final artist = cueInfo['artist'] as String? ?? unknownArtist;
-      final audioPath = cueInfo['audio_path'] as String? ?? '';
       final genre = cueInfo['genre'] as String? ?? '';
       final date = cueInfo['date'] as String? ?? '';
       final tracksRaw = cueInfo['tracks'] as List<dynamic>? ?? [];
-
-      if (audioPath.isEmpty) {
-        _showSnackBarMessage(this.context.l10n.cueSplitNoAudioFile);
-        return;
-      }
-
       final tracks = tracksRaw
           .map((t) => CueSplitTrackInfo.fromJson(t as Map<String, dynamic>))
           .toList();
-
       if (tracks.isEmpty) {
-        _showSnackBarMessage(this.context.l10n.cueSplitFailed);
-        return;
+        await failed(l10n.cueSplitFailed);
+        return null;
       }
 
-      if (!mounted) return;
-
-      showAppModalBottomSheet<void>(
-        context: this.context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        builder: (sheetContext) => CueSplitSheet(
-          album: album,
-          artist: artist,
-          tracks: tracks,
-          onSplit: () {
-            Navigator.pop(sheetContext);
-            _confirmAndSplitCue(
-              context: this.context,
-              cuePath: cuePath,
-              audioPath: audioPath,
-              album: album,
-              artist: artist,
-              genre: genre,
-              date: date,
-              tracks: tracks,
-            );
-          },
+      final contents = flow.step<bool>(
+        (_) => Builder(
+          builder: (sheetContext) => CueSplitSheet(
+            album: album,
+            artist: artist,
+            tracks: tracks,
+            onSplit: () => SheetFlow.answer(sheetContext, true),
+          ),
         ),
       );
-    } catch (e) {
-      if (!mounted) return;
-      _showSnackBarMessage(this.context.l10n.cueSplitFailed);
-      _log.e('Failed to parse CUE sheet: $e');
-    }
-  }
-
-  void _confirmAndSplitCue({
-    required BuildContext context,
-    required String cuePath,
-    required String audioPath,
-    required String album,
-    required String artist,
-    required String genre,
-    required String date,
-    required List<CueSplitTrackInfo> tracks,
-  }) {
-    showAppDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AppAlertDialog(
-          title: Text(dialogContext.l10n.cueSplitConfirmTitle),
-          content: Text(
-            dialogContext.l10n.cueSplitConfirmMessage(album, tracks.length),
-          ),
-          actions: [
-            AppDialogAction(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(dialogContext.l10n.dialogCancel),
-            ),
-            AppDialogAction(
-              filled: true,
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                _performCueSplit(
-                  cuePath: cuePath,
-                  audioPath: audioPath,
-                  album: album,
-                  artist: artist,
-                  genre: genre,
-                  date: date,
-                  tracks: tracks,
-                );
-              },
-              child: Text(dialogContext.l10n.cueSplitButton),
-            ),
-          ],
+      final question = flow.question(
+        title: l10n.cueSplitConfirmTitle,
+        message: l10n.cueSplitConfirmMessage(album, tracks.length),
+        confirmLabel: l10n.cueSplitButton,
+      );
+      while (await contents.ask() ?? false) {
+        if (!mounted) return null;
+        if (!(await question.ask() ?? false)) {
+          if (flow.hasPages) continue;
+          return null;
+        }
+        return () => _performCueSplit(
+          cuePath: cuePath,
+          audioPath: audioPath,
+          album: album,
+          artist: artist,
+          genre: genre,
+          date: date,
+          tracks: tracks,
         );
-      },
-    );
+      }
+      return null;
+    });
+    // It tells its own progress, over the page.
+    if (split != null && mounted) unawaited(split());
   }
 
   Future<Directory> _resolvePersistentCueSplitOutputDir() async {
@@ -841,7 +825,9 @@ class CueSplitSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (context.isMornye && isDesktopPlatform) return _desktop(context);
-    if (materialPhoneLayout(context)) return _phone(context);
+    if (materialPhoneLayout(context) || SheetPageScope.isIn(context)) {
+      return _phone(context);
+    }
     final colorScheme = Theme.of(context).colorScheme;
     return SafeArea(
       child: Padding(
@@ -971,18 +957,7 @@ class CueSplitSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const AppSheetHandle(),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              tokens.gapXl,
-              tokens.gapLg,
-              tokens.gapXl,
-              tokens.gapXs,
-            ),
-            child: Text(
-              context.l10n.cueSplitTitle,
-              style: textTheme.titleLarge,
-            ),
-          ),
+          SheetPageHeader(title: context.l10n.cueSplitTitle),
           Padding(
             padding: EdgeInsets.fromLTRB(
               tokens.gapXl,

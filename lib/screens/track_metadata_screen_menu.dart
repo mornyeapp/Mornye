@@ -86,6 +86,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           icon: Icons.download_for_offline_outlined,
           label: l10n.offlineSave,
           group: _MenuGroup.play,
+          kind: MenuKind.asks,
           onTap: () => saveNetworkOffline(screenContext, ref, [
             if (localItem != null)
               UnifiedLibraryItem.fromLocalLibrary(localItem)
@@ -136,6 +137,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
             label: action.label,
             group: _MenuGroup.send,
             kind: MenuKind.send,
+            hosted: action.hosted,
             onTap: send,
           ),
       if (deviceTransferAction(screenContext, uploadItems) case final transfer?)
@@ -144,6 +146,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           label: transfer.label,
           group: _MenuGroup.send,
           kind: MenuKind.send,
+          hosted: transfer.hosted,
           onTap: transfer.onSelected!,
         ),
       if (networkUploadOffered(
@@ -155,6 +158,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           label: l10n.networkUpload,
           group: _MenuGroup.send,
           kind: MenuKind.send,
+          hosted: true,
           onTap: () => uploadToNetworkStorage(screenContext, ref, uploadItems),
         ),
       if (albumName.trim().isNotEmpty)
@@ -257,7 +261,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           icon: Icons.download_outlined,
           label: l10n.trackRedownload,
           group: _MenuGroup.files,
-          kind: MenuKind.tool,
+          kind: MenuKind.hostedTool,
           onTap: () => redownloadTrack(
             screenContext,
             ref,
@@ -300,7 +304,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           icon: Icons.call_split,
           label: l10n.cueSplitTitle,
           group: _MenuGroup.files,
-          kind: MenuKind.tool,
+          kind: MenuKind.hostedTool,
           onTap: () => _showCueSplitSheet(screenContext),
         ),
       if (_spotifyId != null || (isrc?.isNotEmpty ?? false))
@@ -587,6 +591,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         icon: option.icon,
         label: option.label,
         kind: option.kind,
+        hosted: option.hosted,
         short: name?.$1,
         value: name?.$2,
         destructive: option.destructive,
