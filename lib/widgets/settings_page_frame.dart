@@ -36,9 +36,29 @@ class SettingsPageFrame extends StatelessWidget {
     _ => false,
   };
 
+  /// The [slivers] up to the group at [count], or all of them.
+  List<Widget> _upTo(int? count) {
+    if (count == null) return slivers;
+    var left = count;
+    return slivers.takeWhile((sliver) {
+      if (left == 0) return false;
+      // A title is light and comes with the rows under it.
+      final title =
+          sliver is SliverToBoxAdapter && sliver.child is SettingsSectionHeader;
+      if (!title) left--;
+      return true;
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (SettingsPartScope.maybeOf(context) case final part?) {
+      if (part.groups case final groups? when part.only == null) {
+        return ValueListenableBuilder(
+          valueListenable: groups,
+          builder: (_, count, _) => SliverMainAxisGroup(slivers: _upTo(count)),
+        );
+      }
       return SliverMainAxisGroup(
         slivers: part.only == null
             ? slivers

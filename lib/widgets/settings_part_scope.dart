@@ -15,8 +15,13 @@ class SettingsPartScope extends InheritedWidget {
     this.named,
     this.found,
     this.onRow,
+    this.groups,
     required super.child,
   });
+
+  /// How many groups the page has laid out so far while its place still
+  /// grows and shows none of them. Null there or here means all.
+  final ValueListenable<int?>? groups;
 
   /// The seconds since the part came in, for rows that follow each other.
   final Animation<double>? entrance;
@@ -39,6 +44,7 @@ class SettingsPartScope extends InheritedWidget {
   @override
   bool updateShouldNotify(SettingsPartScope oldWidget) =>
       oldWidget.entrance != entrance ||
+      oldWidget.groups != groups ||
       !setEquals(oldWidget.only, only) ||
       oldWidget.named != named ||
       oldWidget.found != found ||

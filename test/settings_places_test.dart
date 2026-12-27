@@ -446,6 +446,30 @@ void main() {
     }
   });
 
+  testWidgets('the groups of a place are all there before they fade in', (
+    tester,
+  ) async {
+    await _pump(tester, still: false);
+    await tester.tap(_tile(SettingsPlace.playback));
+    await tester.pump();
+    final page = find.byType(SettingsPlacePage, skipOffstage: false);
+    final route = tester.widget<SettingsPlacePage>(page).route;
+    final groups = find.descendant(
+      of: page,
+      matching: find.byType(SettingsGroup, skipOffstage: false),
+      skipOffstage: false,
+    );
+    final steps = <int>{};
+    while (route.opening.value < .5) {
+      steps.add(groups.evaluate().length);
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    final shown = groups.evaluate().length;
+    expect(steps.length, greaterThan(2));
+    await _settle(tester);
+    expect(groups.evaluate().length, shown);
+  });
+
   testWidgets('the entrance and scrolling keep the same tile contents', (
     tester,
   ) async {

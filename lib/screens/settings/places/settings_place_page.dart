@@ -57,6 +57,9 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   late final _barFade = _ControlFade(_opening.drive(_nameRamp));
   late final _rowFade = _ControlFade(_opening.drive(_rowsRamp));
   final _rowsReady = ValueNotifier(false);
+
+  /// The groups of rows an upright page has laid out, null once it has all.
+  final _groups = ValueNotifier<int?>(0);
   late final _switchFade = _ControlFade(
     _opening.drive(const OpeningRamp(.6, 1)),
   );
@@ -184,14 +187,20 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   }
 
   // Give the tile its first motion before laying out an invisible list.
-  // The rows only start fading in at .5. Do this once, so a closing drag
-  // can reverse all the way back without losing the controls or their state.
+  // The rows only start fading in at .5, so each frame before takes one more
+  // group. Do this once: a closing drag can reverse all the way back without
+  // losing the controls or their state.
   void _prepareRows() {
-    if (_opening.value < .04 && _route.tiles != null && _target == null) {
+    final open = _opening.value;
+    final paced = _route.tiles != null && _target == null;
+    if (paced && open < .04) return;
+    _rowsReady.value = true;
+    if (paced && open < .4) {
+      _groups.value = _groups.value! + 1;
       return;
     }
     _opening.removeListener(_prepareRows);
-    _rowsReady.value = true;
+    _groups.value = null;
   }
 
   @override
@@ -200,6 +209,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
     _route.onSearch = null;
     _opening.removeListener(_prepareRows);
     _rowsReady.dispose();
+    _groups.dispose();
     _barFade.dispose();
     _rowFade.dispose();
     _switchFade.dispose();
@@ -649,6 +659,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   Widget _partSliver(SettingsPart part) => SettingsPartScope(
     entrance: _entrance,
     named: part.title(context.l10n),
+    groups: _beside == true ? null : _groups,
     child: MornyeSettingsTheme(
       child: PageColumn(active: true, child: settingsPartSliver(part)),
     ),
