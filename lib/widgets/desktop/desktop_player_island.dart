@@ -824,7 +824,7 @@ class _IslandShadowPainter extends CustomPainter {
 
 /// The cover, title and artist. The whole of it opens Now Playing, as a tap
 /// on the phone's mini player does.
-class _IslandSong extends StatelessWidget {
+class _IslandSong extends StatefulWidget {
   const _IslandSong({required this.mediaItem});
 
   final MediaItem? mediaItem;
@@ -832,13 +832,50 @@ class _IslandSong extends StatelessWidget {
   static const double coverRadius = 12;
 
   @override
+  State<_IslandSong> createState() => _IslandSongState();
+}
+
+class _IslandSongState extends State<_IslandSong> {
+  static const coverRadius = _IslandSong.coverRadius;
+
+  final _cover = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    MiniPlayerHandoff.attachSlot(this, (
+      bounds: _bounds,
+      radius: coverRadius,
+    ), stays: true);
+  }
+
+  @override
+  void dispose() {
+    MiniPlayerHandoff.detachSlot(this);
+    super.dispose();
+  }
+
+  Rect? _bounds() {
+    final box = _cover.currentContext?.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final item = mediaItem;
+    final item = widget.mediaItem;
     final content = Padding(
       padding: const EdgeInsets.all(4),
       child: Row(
         children: [
-          PlayerCoverSpot(
+          // A page can hand the cover of a song it plays down here; two of
+          // them would show.
+          ValueListenableBuilder(
+            key: _cover,
+            valueListenable: MiniPlayerHandoff.coverAway,
+            builder: (context, away, cover) =>
+                Opacity(opacity: away ? 0 : 1, child: cover),
             child: _Artwork(
               mediaItem: item,
               size: _IslandMetrics.cover,

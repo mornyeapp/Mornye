@@ -433,6 +433,56 @@ void main() {
     expect(MiniPlayerHandoff.active, isNull);
     expect(MiniPlayerHandoff.coverAway.value, isFalse);
   });
+
+  testWidgets('a player bar takes only covers sent to it, once they play', (
+    tester,
+  ) async {
+    const bar = Rect.fromLTWH(500, 540, 44, 44);
+    final owner = Object();
+    MiniPlayerHandoff.attachSlot(owner, (
+      bounds: () => bar,
+      radius: 12,
+    ), stays: true);
+    addTearDown(() => MiniPlayerHandoff.detachSlot(owner));
+    final source = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox.square(key: source, dimension: 34),
+        ),
+      ),
+    );
+    MiniPlayerHandoff? begin({required bool toBar}) => MiniPlayerHandoff.begin(
+      source.currentContext!,
+      source: source,
+      radius: 8,
+      cover: const ColoredBox(color: Colors.red),
+      toBar: toBar,
+    );
+    // The phone's cards ask for a card that floats in, not for a bar.
+    expect(MiniPlayerHandoff.slotOnScreen(), isNull);
+    expect(begin(toBar: false), isNull);
+
+    final handoff = begin(toBar: true)!;
+    await tester.pump(const Duration(milliseconds: 50));
+    // The bar keeps the cover it has until the song has started.
+    expect(handoff.flying, isFalse);
+    expect(MiniPlayerHandoff.coverAway.value, isFalse);
+    handoff.settle(started: true);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(handoff.flying, isTrue);
+    expect(MiniPlayerHandoff.coverAway.value, isTrue);
+    expect(handoff.rect.left, inExclusiveRange(0, bar.left + 60));
+    await tester.pumpAndSettle();
+    expect(MiniPlayerHandoff.active, isNull);
+    expect(MiniPlayerHandoff.coverAway.value, isFalse);
+
+    begin(toBar: true)!.settle(started: false);
+    expect(MiniPlayerHandoff.active, isNull);
+  });
 }
 
 class _Extensions extends ExtensionNotifier {

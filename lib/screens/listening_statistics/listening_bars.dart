@@ -6,23 +6,18 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/listening_statistics/bar_stage.dart';
+import 'package:mornye/screens/listening_statistics/riding_cover.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/services/listening_chart.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
-import 'package:mornye/widgets/player_artwork.dart';
 
 /// The room above the longest bar, for its time or the cover riding on it.
 const double _headroom = 54;
 
 /// The cover on the chosen bar.
 const double _coverRadius = 23;
-
-/// Repaints without a rebuild.
-class _Frame extends ChangeNotifier {
-  void next() => notifyListeners();
-}
 
 /// The listening time of a [ListeningChart] as upright bars. A tap or a
 /// finger that slides along them chooses one, which carries the cover of the
@@ -86,8 +81,8 @@ class _AxisLabel {
 class _ListeningBarsState extends State<ListeningBars>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
-  final _frame = _Frame();
-  final _shapeFrame = _Frame();
+  final _frame = PaintFrame();
+  final _shapeFrame = PaintFrame();
   final _riding = ValueNotifier(false);
   BarStage? _stage;
   Duration _last = Duration.zero;
@@ -456,7 +451,15 @@ class _ListeningBarsState extends State<ListeningBars>
                           ),
                         ),
                       ),
-                      _RidingCover(this, surface: surface),
+                      RidingCover(
+                        artwork: _cover,
+                        radius: _coverRadius,
+                        surface: surface,
+                        outline: _outline,
+                        outlineFrame: _shapeFrame,
+                        riding: _riding,
+                        placed: _CoverFlow(this),
+                      ),
                     ],
                   ),
                 ),
@@ -669,79 +672,19 @@ class _BarsPainter extends CustomPainter {
       focus != old.focus;
 }
 
-/// The cover of the song heard longest, riding on the chosen bar. It leans
-/// into its way from one bar to the next.
-class _RidingCover extends StatelessWidget {
-  const _RidingCover(this.state, {required this.surface});
-
-  static const double _ring = 3.5;
-  static const double _box = (_coverRadius + _ring) * 2 + 8;
-
-  final _ListeningBarsState state;
-  final Color surface;
-
-  @override
-  Widget build(BuildContext context) {
-    final cacheWidth =
-        (_coverRadius * 2.2 * MediaQuery.devicePixelRatioOf(context)).ceil();
-    final cover = ClipPath(
-      clipper: _OutlineClipper(state._outline, state._shapeFrame),
-      child: SizedBox.square(
-        dimension: _box,
-        child: RepaintBoundary(
-          child: PlayerArtwork(
-            artUri: state._cover,
-            colorScheme: Theme.of(context).colorScheme,
-            cacheWidth: cacheWidth,
-            iconSize: 20,
-            crossfade: AppMotion.effectsFast(
-              context,
-              const AppMotionSpec(Duration.zero, Curves.linear),
-            ),
-          ),
-        ),
-      ),
-    );
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: ExcludeSemantics(
-          child: ValueListenableBuilder(
-            valueListenable: state._riding,
-            builder: (context, riding, child) =>
-                riding ? child! : const SizedBox.shrink(),
-            child: Flow(
-              clipBehavior: Clip.none,
-              delegate: _CoverFlow(state),
-              children: [
-                CustomPaint(
-                  painter: _RingPainter(
-                    state._outline,
-                    state._shapeFrame,
-                    surface,
-                  ),
-                  child: Center(child: cover),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Move the painted cover and ring together. A change of artist can still
-/// redraw their outline independently of where the bar stands.
+/// redraw their outline independently of where the bar stands. The cover
+/// leans into its way from one bar to the next.
 class _CoverFlow extends FlowDelegate {
   _CoverFlow(this.state) : super(repaint: state._frame);
 
   final _ListeningBarsState state;
 
-  static const _box = _RidingCover._box;
+  static final _box = RidingCover.boxOf(_coverRadius);
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
-      const BoxConstraints.tightFor(width: _box, height: _box);
+      BoxConstraints.tightFor(width: _box, height: _box);
 
   @override
   void paintChildren(FlowPaintingContext context) {
@@ -763,42 +706,6 @@ class _CoverFlow extends FlowDelegate {
   bool shouldRepaint(_CoverFlow oldDelegate) => oldDelegate.state != state;
 }
 
-class _OutlineClipper extends CustomClipper<Path> {
-  _OutlineClipper(this.outline, Listenable frame) : super(reclip: frame);
-
-  final SoftOutline outline;
-
-  @override
-  Path getClip(Size size) =>
-      placePath(outline.path, size.width / 2, size.height / 2, _coverRadius);
-
-  @override
-  bool shouldReclip(_OutlineClipper old) => old.outline != outline;
-}
-
-class _RingPainter extends CustomPainter {
-  _RingPainter(this.outline, Listenable frame, this.color)
-    : super(repaint: frame);
-
-  final SoftOutline outline;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) => canvas.drawPath(
-    placePath(
-      outline.path,
-      size.width / 2,
-      size.height / 2,
-      _coverRadius + _RidingCover._ring,
-    ),
-    Paint()..color = color,
-  );
-
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.color != color || old.outline != outline;
-}
-
 /// The chart before there is anything to show: seven soft bars, a wave that
 /// passes through them a few times and rests.
 class ListeningGhostBars extends StatefulWidget {
@@ -806,11 +713,13 @@ class ListeningGhostBars extends StatefulWidget {
     super.key,
     required this.today,
     this.plotHeight = 214,
+    this.maxBarWidth = 72,
     this.edge = 24,
   });
 
   final DateTime today;
   final double plotHeight;
+  final double maxBarWidth;
   final double edge;
 
   @override
@@ -863,6 +772,7 @@ class _ListeningGhostBarsState extends State<ListeningGhostBars>
                   painter: _GhostPainter(
                     _wave,
                     theme.colorScheme.surfaceContainerHigh,
+                    widget.maxBarWidth,
                   ),
                 ),
               ),
@@ -894,18 +804,21 @@ class _ListeningGhostBarsState extends State<ListeningGhostBars>
 }
 
 class _GhostPainter extends CustomPainter {
-  _GhostPainter(this.wave, this.color) : super(repaint: wave);
+  _GhostPainter(this.wave, this.color, this.maxBarWidth) : super(repaint: wave);
 
   final Animation<double> wave;
   final Color color;
+  final double maxBarWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
     final slot = size.width / 7;
-    final width = math.min(slot * .73, 72.0);
+    final width = math.min(slot * .73, maxBarWidth);
     final seconds = wave.value * 8;
     final ink = Paint()..color = color;
-    final corner = Radius.circular(math.min(width / 2.6, 14));
+    final corner = Radius.circular(
+      math.min(width / 2.6, maxBarWidth * 14 / 72),
+    );
     // The wave dies down over its last two seconds.
     final strength = smooth((8 - seconds) / 2);
     for (var bar = 0; bar < 7; bar++) {
@@ -928,5 +841,6 @@ class _GhostPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GhostPainter old) => old.color != color;
+  bool shouldRepaint(_GhostPainter old) =>
+      old.color != color || old.maxBarWidth != maxBarWidth;
 }

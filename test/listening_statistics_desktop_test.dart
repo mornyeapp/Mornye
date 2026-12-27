@@ -33,7 +33,6 @@ ListeningSummary _summary() => ListeningSummary.fromRows([
 
 Future<void> _pump(
   WidgetTester tester, {
-  required bool mornye,
   required bool desktop,
   ListeningSummary? summary,
   Duration? wait,
@@ -59,7 +58,7 @@ Future<void> _pump(
         }),
       ],
       child: MaterialApp(
-        theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+        theme: MornyeTheme.build(Brightness.dark),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const ListeningStatisticsScreen(),
@@ -73,7 +72,7 @@ void main() {
   testWidgets('Mornye on a computer lists ranked rows without cards', (
     tester,
   ) async {
-    await _pump(tester, mornye: true, desktop: true);
+    await _pump(tester, desktop: true);
     expect(find.byType(AppContentCard), findsNothing);
     expect(find.byType(ListTile), findsNothing);
     expect(find.byType(SettingsGroup), findsNothing);
@@ -94,18 +93,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final (mornye, desktop) in [
-    (true, true),
-    (true, false),
-    (false, true),
-  ]) {
-    final form = '(Mornye: $mornye, computer: $desktop)';
+  for (final desktop in [true, false]) {
+    final form = '(computer: $desktop)';
     testWidgets('the last period stays until the next is read $form', (
       tester,
     ) async {
       await _pump(
         tester,
-        mornye: mornye,
         desktop: desktop,
         wait: const Duration(milliseconds: 100),
       );
@@ -122,7 +116,6 @@ void main() {
     testWidgets('the Rewind strip grows into its place $form', (tester) async {
       await _pump(
         tester,
-        mornye: mornye,
         desktop: desktop,
         wait: const Duration(milliseconds: 100),
         settle: false,
@@ -142,7 +135,7 @@ void main() {
   testWidgets('Mornye on a computer toggles recording with a checkbox', (
     tester,
   ) async {
-    await _pump(tester, mornye: true, desktop: true);
+    await _pump(tester, desktop: true);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(ListeningStatisticsScreen)),
     );
@@ -156,7 +149,7 @@ void main() {
     tester,
   ) async {
     final year = DateTime.now().year;
-    await _pump(tester, mornye: true, desktop: true);
+    await _pump(tester, desktop: true);
     expect(find.bySemanticsLabel('Previous year'), findsNothing);
     await tester.tap(find.text('$year'));
     await tester.pumpAndSettle();
@@ -175,12 +168,7 @@ void main() {
   testWidgets('Mornye on a computer says so when nothing was played', (
     tester,
   ) async {
-    await _pump(
-      tester,
-      mornye: true,
-      desktop: true,
-      summary: const ListeningSummary(),
-    );
+    await _pump(tester, desktop: true, summary: const ListeningSummary());
     expect(
       find.textContaining('Play music with the built-in player'),
       findsOneWidget,
@@ -194,7 +182,6 @@ void main() {
         '(computer: $desktop)', (tester) async {
       await _pump(
         tester,
-        mornye: true,
         desktop: desktop,
         summary: ListeningSummary.fromRows([
           {
@@ -217,20 +204,12 @@ void main() {
     });
   }
 
-  for (final (mornye, desktop) in [(true, false), (false, true)]) {
-    testWidgets('mornye $mornye on desktop $desktop keeps the list tiles', (
-      tester,
-    ) async {
-      await _pump(tester, mornye: mornye, desktop: desktop);
-      // Material sets the totals on the quiet group fill instead of a card.
-      expect(
-        find.byType(AppContentCard),
-        mornye ? findsOneWidget : findsNothing,
-      );
-      expect(find.byType(SettingsSwitchItem), findsOneWidget);
-      expect(find.byType(DesktopRankRow), findsNothing);
-      expect(find.byType(DesktopCheckRow), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-  }
+  testWidgets('Mornye off a computer keeps the list tiles', (tester) async {
+    await _pump(tester, desktop: false);
+    expect(find.byType(AppContentCard), findsOneWidget);
+    expect(find.byType(SettingsSwitchItem), findsOneWidget);
+    expect(find.byType(DesktopRankRow), findsNothing);
+    expect(find.byType(DesktopCheckRow), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -19849,6 +19849,72 @@
   "@listeningStatsTurnOn": {
     "description": "Listening statistics without any data while recording is off: button"
   },
+  "listeningStatsRange": "{from} to {to}",
+  "@listeningStatsRange": {
+    "description": "Listening statistics on a computer: the days or months marked in the chart; from and to are dates (9 Dec), weekdays (Tuesday) or month names on their own (March)",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsRangeToday": "{from} to today",
+  "@listeningStatsRangeToday": {
+    "description": "Listening statistics on a computer: marked days that end today; from is a weekday (Tuesday)",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsPlaysOnDays": "{plays, plural, =1{1 play} other{{plays} plays}} on {days, plural, =1{1 day} other{{days} days}}",
+  "@listeningStatsPlaysOnDays": {
+    "description": "Listening statistics on a computer: beside the heading of the top tracks, how often songs were played and on how many days",
+    "placeholders": {
+      "plays": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningStatsPlayToday": "Play today",
+  "@listeningStatsPlayToday": {
+    "description": "Listening statistics on a computer: menu of today's bar, plays the songs heard today"
+  },
+  "listeningStatsPlayDay": "Play this day",
+  "@listeningStatsPlayDay": {
+    "description": "Listening statistics on a computer: menu of a day's bar, plays the songs heard on it"
+  },
+  "listeningStatsPlayDays": "Play these days",
+  "@listeningStatsPlayDays": {
+    "description": "Listening statistics on a computer: menu of several marked days, plays the songs heard on them"
+  },
+  "listeningStatsPlayMonth": "Play {month}",
+  "@listeningStatsPlayMonth": {
+    "description": "Listening statistics on a computer: menu of a month's bar, plays the songs heard in it; month is its full name on its own",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsPlayMonths": "Play these months",
+  "@listeningStatsPlayMonths": {
+    "description": "Listening statistics on a computer: menu of several marked months, plays the songs heard in them"
+  },
+  "listeningStatsRewindHint": "Play your year as a story",
+  "@listeningStatsRewindHint": {
+    "description": "Listening statistics in a narrow computer window: under the title of the card that opens the Rewind of the year"
+  },
+  "listeningStatsRecordShort": "Kept only on this device. A song counts after 30 seconds.",
+  "@listeningStatsRecordShort": {
+    "description": "Listening statistics on a computer: under the switch that records listening"
+  },
   "linkPairFindTitle": "Find your\nother device",
   "@linkPairFindTitle": {
     "description": "Mornye Link pairing: heading of the first page, while this phone looks for a computer, phone or tablet. All headings of these pages are shown large on two lines; the line break sets the place"

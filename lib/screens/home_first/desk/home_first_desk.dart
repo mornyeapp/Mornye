@@ -13,8 +13,8 @@ import 'package:mornye/screens/home_first/home_places.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/desktop/control_cursor.dart';
 import 'package:mornye/widgets/desktop/folder_catcher.dart';
-import 'package:mornye/widgets/desktop/player_cover_spot.dart';
 import 'package:mornye/widgets/expressive_actions.dart';
+import 'package:mornye/widgets/mini_player_handoff.dart';
 
 /// The first Home of a computer: the words beside nine places that the
 /// pointer, the arrow keys and a folder held over the window all reach. It
@@ -502,8 +502,8 @@ class _HomeFirstDeskState extends HomeFirstFlow<HomeFirstDesk>
             area: () => homeFirstRect(_grid, _screen),
             slot: widget.controller.slot,
             toLocal: (rect) => homeFirstLocal(rect, _screen),
-            miniPlayer: (size) => switch (PlayerCoverSpot.middle) {
-              final middle? => _local(middle),
+            miniPlayer: (size) => switch (MiniPlayerHandoff.barCover()) {
+              final cover? => _local(cover.center),
               null => size.bottomCenter(Offset.zero),
             },
             colors: HomePlaceColors(Theme.of(context).colorScheme),

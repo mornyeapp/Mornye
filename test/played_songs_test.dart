@@ -14,6 +14,7 @@ import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/services/listening_chart.dart';
 import 'package:mornye/services/listening_rewind.dart';
+import 'package:mornye/services/listening_spans.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -99,6 +100,13 @@ Future<_Playback> _pump(
             firstDay: DateTime(2026, 10),
           ),
         ),
+        listeningRewindPeriodsProvider.overrideWith((ref) async => const []),
+        listeningSpansProvider.overrideWith(
+          (ref, window) async => ListeningSpans(
+            chart: await ref.watch(listeningChartProvider(window).future),
+            cells: List.filled(window.bars, const []),
+          ),
+        ),
         listeningRewindProvider.overrideWith(
           (ref, period) async => ListeningRewind.compute(
             range: ListeningRewindRange.of(
@@ -172,7 +180,11 @@ void main() {
         mornye: mornye,
         size: desktop ? _computer : _phone,
       );
-      expect(find.text('Artist b · 8 plays'), findsOneWidget);
+      // A Material computer has columns for them.
+      expect(
+        find.text(desktop && !mornye ? '8 plays' : 'Artist b · 8 plays'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Song b'));
       expect(playback.played.single.$1, ['Song a', 'Song b', 'Song d']);
       expect(playback.played.single.$2, 1);
@@ -200,7 +212,7 @@ void main() {
         requested: requested,
       );
       await tester.tap(
-        mornye || desktop
+        mornye
             ? find.text('Save as playlist')
             : findByTooltip('Save as playlist'),
       );

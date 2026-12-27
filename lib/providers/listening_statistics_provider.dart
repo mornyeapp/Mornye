@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/listening_chart.dart';
+import 'package:mornye/services/listening_spans.dart';
 import 'package:mornye/services/listening_statistics.dart';
 
 final listeningSummaryProvider = FutureProvider.autoDispose
@@ -20,6 +21,16 @@ final listeningChartProvider = FutureProvider.autoDispose
       await listeningRecorder.flush();
       return ListeningStatisticsStore.instance.read(
         (db) => readListeningChart(db, window, DateTime.now()),
+      );
+    });
+
+/// The same window with what each of its bars is made of, for a computer's
+/// chart, where any run of bars can be chosen.
+final listeningSpansProvider = FutureProvider.autoDispose
+    .family<ListeningSpans, ListeningWindow>((ref, window) async {
+      final chart = await ref.watch(listeningChartProvider(window).future);
+      return ListeningStatisticsStore.instance.read(
+        (db) => readListeningSpans(db, chart, DateTime.now()),
       );
     });
 

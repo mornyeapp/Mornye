@@ -2,24 +2,23 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/clickable_metadata.dart'
     show openLibraryArtist;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/listening_statistics_provider.dart';
-import 'package:mornye/providers/local_library_provider.dart';
-import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics/listening_bars.dart';
+import 'package:mornye/screens/listening_statistics/listening_nothing.dart';
+import 'package:mornye/screens/listening_statistics/listening_words.dart';
 import 'package:mornye/screens/listening_statistics/moving_stack.dart';
-import 'package:mornye/screens/onboarding/onboarding_motion.dart';
+import 'package:mornye/screens/listening_statistics/riding_cover.dart';
+import 'package:mornye/screens/listening_statistics/rolling_time.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/services/listening_chart.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_action_button.dart';
@@ -27,7 +26,6 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
-import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
@@ -37,17 +35,6 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart'
     show SettingsMovingGroup;
-
-/// Listening time as "7 h 50 min", or in seconds before the first minute.
-String listeningTime(AppLocalizations l10n, int milliseconds) {
-  if (milliseconds >= 1000 && milliseconds < 60000) {
-    return l10n.spokenSeconds(milliseconds ~/ 1000);
-  }
-  final minutes = (milliseconds / 60000).round();
-  return minutes < 60
-      ? l10n.listeningStatsMinutes(minutes)
-      : l10n.listeningStatsHoursMinutes(minutes ~/ 60, minutes % 60);
-}
 
 /// Listening statistics on a Material phone or tablet: one chart leads the
 /// page, and the time, artists and songs follow the day or month chosen in it.
@@ -97,14 +84,11 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
   List<MapEntry<String, int>>? _ranked;
   bool _all = false;
 
-  /// Looks for the first song after Shuffle library on the empty page.
-  Timer? _firstSong;
-  final _shapes = <String, SoftShape>{};
+  final _outlines = ArtistOutlines();
 
   @override
   void dispose() {
     _listTimer?.cancel();
-    _firstSong?.cancel();
     _selected.dispose();
     super.dispose();
   }
@@ -156,128 +140,7 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
     if (!sliding) _select(_selected.value);
   }
 
-  /// Every artist keeps an outline of its own while the page is open.
-  SoftShape _shapeOf(String artist) => _shapes[artist] ??= () {
-    const shapes = [
-      SoftShape.cookie9,
-      SoftShape.sun,
-      SoftShape.flower,
-      SoftShape.cookie6,
-      SoftShape.burst,
-      SoftShape.puff,
-      SoftShape.cookie4,
-      SoftShape.clover,
-      SoftShape.hexagon,
-      SoftShape.cookie7,
-      SoftShape.circle,
-      SoftShape.cookie12,
-    ];
-    return shapes[_shapes.length % shapes.length];
-  }();
-
-  Future<void> _shuffle() async {
-    final started = await ref
-        .read(musicPlayerControllerProvider)
-        .shuffleLibrary();
-    if (!mounted) return;
-    if (!started) {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.nowPlayingLibraryEmpty),
-      );
-      return;
-    }
-    _firstSong?.cancel();
-    _firstSong = Timer.periodic(const Duration(seconds: 2), (timer) {
-      if (timer.tick > 15 || _chart?.firstDay != null) return timer.cancel();
-      ref.invalidate(listeningChartProvider(_window));
-    });
-  }
-
-  String _name(ListeningTrack track) =>
-      track.artist.trim().isEmpty ? context.l10n.unknownArtist : track.artist;
-
-  final _formats = <(String, String), DateFormat>{};
-
-  String _format(String skeleton, DateTime date) {
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final format = _formats[(locale, skeleton)] ??= DateFormat(
-      skeleton,
-      locale,
-    );
-    return format.format(date);
-  }
-
-  /// A bar in words: "Thursday, 24 December", "Today" or "July".
-  String _barName(ListeningWindow window, int bar, {bool short = false}) {
-    final date = window.bar(bar).start;
-    if (window.byMonth) return _format('LLLL', date);
-    if (calendarDay(date) == calendarDay(_today)) return context.l10n.dateToday;
-    final year = date.year == _today.year ? '' : 'y';
-    return _format('${year}MMMM${short ? '' : 'EEEE'}d', date);
-  }
-
-  String _windowName(ListeningWindow window) {
-    final l10n = context.l10n;
-    switch (window.span) {
-      case ListeningSpan.month:
-        return _format('yMMMM', window.start);
-      case ListeningSpan.year:
-        return window.start.year == _today.year
-            ? l10n.listeningStatsThisYear
-            : '${window.start.year}';
-      case ListeningSpan.week || ListeningSpan.thirtyDays:
-        if (window.contains(DateTime(_today.year, _today.month, _today.day))) {
-          return l10n.listeningStatsLastDays(window.days);
-        }
-        final last = window.bar(window.bars - 1).start;
-        final form = last.year == _today.year ? 'MMMd' : 'yMMMd';
-        return '${_format(form, window.start)} – ${_format(form, last)}';
-    }
-  }
-
-  /// How the window compares with the one before, or null without one.
-  String? _comparison(ListeningChart chart) {
-    final before = chart.beforeMilliseconds;
-    if (before == null || before == 0) return null;
-    final l10n = context.l10n;
-    final window = chart.window;
-    final change = chart.summary.milliseconds - before;
-    if (change.abs() < math.max(60000, before * .02)) {
-      return l10n.listeningStatsSame;
-    }
-    final more = change > 0;
-    final time = listeningTime(l10n, change.abs());
-    final goesOn = window.goesOn(_today);
-    return switch (window.span) {
-      ListeningSpan.month when goesOn =>
-        more
-            ? l10n.listeningStatsMoreMonthSoFar(time)
-            : l10n.listeningStatsLessMonthSoFar(time),
-      ListeningSpan.month =>
-        more
-            ? l10n.listeningStatsMoreMonth(time)
-            : l10n.listeningStatsLessMonth(time),
-      ListeningSpan.year when goesOn =>
-        more
-            ? l10n.listeningStatsMoreYearSoFar(time)
-            : l10n.listeningStatsLessYearSoFar(time),
-      ListeningSpan.year =>
-        more
-            ? l10n.listeningStatsMoreYear(time)
-            : l10n.listeningStatsLessYear(time),
-      _ =>
-        more
-            ? l10n.listeningStatsMoreDays(time, window.days)
-            : l10n.listeningStatsLessDays(time, window.days),
-    };
-  }
-
-  String _totals(ListeningSummary summary) => context.l10n.listeningStatsTotals(
-    summary.plays,
-    summary.tracks.length,
-    summary.days.length,
-  );
+  ListeningWords get _words => ListeningWords.of(context, _today);
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +182,15 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
                         ),
                       )
                     else if (nothing)
-                      _nothing(context, recording: recording)
+                      ListeningNothing(
+                        today: _today,
+                        recording: recording,
+                        plotHeight: _plotHeight(context),
+                        maxWidth: settingsDrawingMaxWidth,
+                        edge: _edge,
+                        onLook: () =>
+                            ref.invalidate(listeningChartProvider(_window)),
+                      )
                     else if (chart == null) ...[
                       _periods(context),
                       _loading(context),
@@ -390,7 +261,7 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
           SettingsSegmentOption(
             value: ListeningSpan.thirtyDays,
             label: month
-                ? _format('LLLL', _window.start)
+                ? _words.format('LLLL', _window.start)
                 : context.l10n.listeningStatsDays(30),
           ),
           SettingsSegmentOption(
@@ -440,7 +311,7 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
     final lists = _lists!;
     // Resolving playback or expanding the list keeps the same artist ranking.
     if (!identical(previous, lists.summary)) _ranked = null;
-    final comparison = _comparison(chart);
+    final words = _words;
     return [
       // A sliding finger changes the figure and chart immediately. The
       // lists below keep their own pace, including their library lookups.
@@ -448,7 +319,7 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
         valueListenable: _selected,
         child: _periods(context),
         builder: (context, bar, periods) =>
-            _panel(context, chart, valid(bar), comparison, periods!),
+            _panel(context, chart, valid(bar), words, periods!),
       ),
       if (chart.hasRewind)
         ListeningRewindStrip(
@@ -466,7 +337,7 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
             l10n.listeningStatsTopArtists,
             bar: lists.bar == null
                 ? null
-                : _barName(window, lists.bar!, short: true),
+                : words.bar(window, lists.bar!, short: true),
           ),
         ),
         _artists(context, lists.summary),
@@ -474,12 +345,16 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
       if (lists.summary.tracks.isNotEmpty)
         ..._songs(
           context,
+          words,
           window,
           lists,
           totals: switch (lists.bar) {
             // The line under the time says it already.
-            null => comparison == null ? null : _totals(lists.summary),
-            _ when window.byMonth => _totals(lists.summary),
+            null =>
+              words.comparison(chart) == null
+                  ? null
+                  : words.totals(lists.summary),
+            _ when window.byMonth => words.totals(lists.summary),
             // Songs only heard for a few seconds count as no play.
             _ when lists.summary.plays == 0 => null,
             _ => l10n.listeningRewindPlays(lists.summary.plays),
@@ -492,30 +367,21 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
     BuildContext context,
     ListeningChart chart,
     int? selected,
-    String? comparison,
+    ListeningWords words,
     Widget periods,
   ) {
-    final l10n = context.l10n;
     final window = chart.window;
-    final song = selected == null ? null : chart.mostPlayed[selected];
     final details = selected != null
-        ? song == null
-              ? l10n.listeningStatsNoMusic
-              : l10n.listeningStatsMostly(song.title, _name(song))
-        : chart.summary.milliseconds == 0
-        ? l10n.listeningStatsNoMusic
-        : comparison ??
-              (chart.firstDay!.isAfter(_dayBefore(_today))
-                  ? l10n.listeningStatsFirstDay
-                  : _totals(chart.summary));
+        ? words.mostly(chart.mostPlayed[selected])
+        : words.details(chart);
     final detailsStyle = Theme.of(context).textTheme.bodyLarge?.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
     final figures = [
-      _header(context, chart, selected),
+      _header(context, chart, selected, words),
       Padding(
         padding: const EdgeInsets.fromLTRB(_edge, 0, _edge, 0),
-        child: _RollingTime(
+        child: RollingTime(
           milliseconds: selected == null
               ? chart.summary.milliseconds
               : chart.bars[selected],
@@ -545,9 +411,9 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
       selected: selected,
       onSelected: _select,
       onSliding: _slide,
-      timeLabel: (milliseconds) => listeningTime(l10n, milliseconds),
-      barLabel: (bar) => _barName(window, bar),
-      coverShape: (bar) => _shapeOf(_name(chart.mostPlayed[bar]!)),
+      timeLabel: words.time,
+      barLabel: (bar) => words.bar(window, bar),
+      coverShape: (bar) => _outlines.of(words.artist(chart.mostPlayed[bar]!)),
       plotHeight: _plotHeight(context),
     );
     return LayoutBuilder(
@@ -573,17 +439,19 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
     );
   }
 
-  static DateTime _dayBefore(DateTime day) =>
-      DateTime(day.year, day.month, day.day - 1);
-
   /// What the figures are of, and the way to the windows beside it.
-  Widget _header(BuildContext context, ListeningChart chart, int? selected) {
+  Widget _header(
+    BuildContext context,
+    ListeningChart chart,
+    int? selected,
+    ListeningWords words,
+  ) {
     final l10n = context.l10n;
     final window = chart.window;
     final first = chart.firstDay!;
     final label = selected == null
-        ? _windowName(window)
-        : _barName(window, selected);
+        ? words.window(window)
+        : words.bar(window, selected);
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(_edge, 10, 16, 0),
       child: ConstrainedBox(
@@ -727,7 +595,7 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
                         width: size,
                         height: size,
                         child: ClipPath(
-                          clipper: SoftShapeClipper(_shapeOf(artist)),
+                          clipper: SoftShapeClipper(_outlines.of(artist)),
                           child: artwork[artist] == null
                               ? ColoredBox(
                                   color:
@@ -781,6 +649,7 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
 
   List<Widget> _songs(
     BuildContext context,
+    ListeningWords words,
     ListeningWindow window,
     ({ListeningSummary summary, int? bar}) lists, {
     required String? totals,
@@ -811,8 +680,8 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
     );
     final cacheWidth = (52 * MediaQuery.devicePixelRatioOf(context)).ceil();
     final period = lists.bar == null
-        ? _windowName(window)
-        : _barName(window, lists.bar!, short: true);
+        ? words.window(window)
+        : words.bar(window, lists.bar!, short: true);
     // Offered but not ready lasts for the few frames of a lookup. The buttons
     // keep their colours through it, or they would blink with every bar.
     void waiting() {}
@@ -874,7 +743,7 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
                 height: row,
                 child: _SongRow(
                   total: total,
-                  artist: _name(total.track),
+                  artist: words.artist(total.track),
                   time: listeningTime(l10n, total.milliseconds),
                   timeBelow: large,
                   first: index == 0,
@@ -900,182 +769,6 @@ class _ListeningTouchPageState extends ConsumerState<ListeningTouchPage> {
           ),
         ),
     ];
-  }
-
-  Widget _nothing(BuildContext context, {required bool recording}) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final hasSongs = ref.watch(
-      localLibraryProvider.select((s) => s.totalCount > 0),
-    );
-    return Column(
-      children: [
-        const SizedBox(height: 24),
-        Align(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: settingsDrawingMaxWidth,
-            ),
-            child: ListeningGhostBars(
-              today: _today,
-              plotHeight: _plotHeight(context),
-            ),
-          ),
-        ),
-        const SizedBox(height: 28),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: _edge),
-          child: Column(
-            children: [
-              Text(
-                recording
-                    ? l10n.listeningStatsEmptyTitle
-                    : l10n.listeningStatsRecordingOffTitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 320),
-                child: Text(
-                  recording
-                      ? l10n.listeningStatsFirstBar
-                      : l10n.listeningStatsTurnOnHint,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              if (!recording || hasSongs) ...[
-                const SizedBox(height: 20),
-                AppActionButton(
-                  onPressed: recording
-                      ? _shuffle
-                      : () => ref
-                            .read(settingsProvider.notifier)
-                            .setListeningStatisticsEnabled(true),
-                  icon: Icon(
-                    recording ? Icons.shuffle : Icons.insights_outlined,
-                  ),
-                  label: Text(
-                    recording
-                        ? l10n.nowPlayingShuffleLibrary
-                        : l10n.listeningStatsTurnOn,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// A count that keeps up with the bars and never passes its goal.
-class _CountCurve extends Curve {
-  const _CountCurve();
-
-  static const length = Duration(milliseconds: 900);
-
-  @override
-  double transformInternal(double t) => springAt(
-    t * length.inMilliseconds / 1000,
-    stiffness: 130,
-    damping: .98,
-  ).clamp(0, 1);
-}
-
-/// The page's figure, which counts to its next value. Its digits are large
-/// and its units small, in whatever order the language sets them.
-class _RollingTime extends StatelessWidget {
-  const _RollingTime({required this.milliseconds});
-
-  static final _digits = RegExp(r'\d+');
-
-  final int milliseconds;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final style = Theme.of(context).textTheme.displayLarge?.copyWith(
-      fontSize: 60,
-      height: 1.1,
-      letterSpacing: -2,
-      fontWeight: FontWeight.w800,
-    );
-    final unit = style?.copyWith(
-      fontSize: 31,
-      letterSpacing: -.6,
-      fontWeight: FontWeight.w700,
-    );
-    Text figure(String text, TextStyle? digits) {
-      final spans = <TextSpan>[];
-      var from = 0;
-      for (final match in _digits.allMatches(text)) {
-        if (from < match.start) {
-          spans.add(
-            TextSpan(text: text.substring(from, match.start), style: unit),
-          );
-        }
-        spans.add(TextSpan(text: match[0]));
-        from = match.end;
-      }
-      if (from < text.length) {
-        spans.add(TextSpan(text: text.substring(from), style: unit));
-      }
-      return Text.rich(
-        TextSpan(children: spans),
-        maxLines: 1,
-        softWrap: false,
-        style: digits,
-      );
-    }
-
-    final label = listeningTime(l10n, milliseconds);
-    final end = figure(label, style);
-    // Even digits hold still while they count, and leave gaps around a 1
-    // once they stand. Most of a small change already reads as its goal.
-    final counting = style?.copyWith(
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    final close = math.max(60000, milliseconds * .002);
-    String? previous;
-    late Text current;
-    final time = MaterialMotionScope.allows(context, MaterialMotionTier.mid)
-        ? TweenAnimationBuilder<double>(
-            tween: Tween(end: milliseconds.toDouble()),
-            duration: MotionPace.duration(_CountCurve.length),
-            curve: const _CountCurve(),
-            child: end,
-            builder: (context, value, child) {
-              if ((value - milliseconds).abs() < close) return child!;
-              final text = listeningTime(l10n, math.max(0, value.round()));
-              if (text != previous) {
-                previous = text;
-                current = figure(text, counting);
-              }
-              return current;
-            },
-          )
-        : end;
-    return Semantics(
-      label: label,
-      excludeSemantics: true,
-      child: Container(
-        // A long time gets smaller to fit, in a line that keeps its height.
-        height: math.min(MediaQuery.textScalerOf(context).scale(60), 84) * 1.1,
-        alignment: AlignmentDirectional.centerStart,
-        child: RepaintBoundary(
-          child: FittedBox(fit: BoxFit.scaleDown, child: time),
-        ),
-      ),
-    );
   }
 }
 
