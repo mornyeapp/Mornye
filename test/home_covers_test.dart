@@ -34,6 +34,7 @@ import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
+import 'package:mornye/screens/home_first/desk/home_first_desk.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/library_mixes.dart';
 import 'package:mornye/services/listening_statistics.dart';
@@ -811,10 +812,11 @@ void main() {
       expect(find.text('Quick play'), findsOneWidget);
     });
 
-    testWidgets('an empty Library says so', (tester) async {
+    testWidgets('an empty Library shows the first Home alone', (tester) async {
       await _open(tester, content: const _Content());
       expect(tester.takeException(), isNull);
-      expect(find.text('Nothing here yet'), findsOneWidget);
+      expect(find.byType(HomeFirstDesk), findsOneWidget);
+      expect(find.text('Nothing here yet'), findsNothing);
       expect(_headings(tester), isEmpty);
     });
   });

@@ -54,6 +54,7 @@ class AppSliverHeader extends StatelessWidget {
     this.headingEnd,
     this.headingEndFills = false,
     this.headingNote,
+    this.arrival = kAlwaysCompleteAnimation,
     this.opacity = kAlwaysCompleteAnimation,
     this.ground = kAlwaysCompleteAnimation,
   }) : leading = null,
@@ -81,6 +82,7 @@ class AppSliverHeader extends StatelessWidget {
        titleTrailingWidth = null,
        desktopToolbar = null,
        markTitle = null,
+       arrival = kAlwaysCompleteAnimation,
        _showLeading = true;
 
   final String title;
@@ -136,6 +138,10 @@ class AppSliverHeader extends StatelessWidget {
   /// on its baseline, such as how much the page holds. They leave with it.
   /// Not shown when [headingEndFills].
   final Widget? headingNote;
+
+  /// How far a refreshed Material tab's large line, with its controls, has
+  /// risen into its place.
+  final Animation<double> arrival;
 
   /// How visible the title and the controls are while they leave with the
   /// page. A refreshed bar's frost stays outside this fade: in a faded layer
@@ -905,6 +911,33 @@ class AppSliverHeader extends StatelessWidget {
       ? child
       : FadeTransition(opacity: opacity, child: child);
 
+  /// Out of reach, and unsaid, until it starts to come in.
+  Widget _rising(Widget child) => arrival == kAlwaysCompleteAnimation
+      ? child
+      : AnimatedBuilder(
+          animation: arrival,
+          child: child,
+          builder: (context, child) {
+            final hidden = arrival.value <= 0;
+            return ExcludeFocus(
+              excluding: hidden,
+              child: IgnorePointer(
+                ignoring: hidden,
+                child: ExcludeSemantics(
+                  excluding: hidden,
+                  child: Opacity(
+                    opacity: arrival.value.clamp(0.0, 1.0),
+                    child: Transform.translate(
+                      offset: Offset(0, 14 * (1 - arrival.value)),
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+
   /// A Material phone's header: the large [title] leaves with the page,
   /// under the pinned row, and once its middle has passed under the row the
   /// row's word comes into focus on the latch's spring. With a [markTitle]
@@ -1066,25 +1099,27 @@ class AppSliverHeader extends StatelessWidget {
               end: headingEnd == null ? tokens.gapLg : _contentMargin,
               bottom: tokens.gapLg - (headingRow - lineHeight) / 2,
               height: headingEnd == null ? null : headingRow,
-              child: Row(
-                children: [
-                  if (headingEndFills)
-                    fadingHeading
-                  else
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: notedHeading,
-                      ),
-                    ),
-                  if (headingEnd != null) ...[
-                    SizedBox(width: tokens.gapXl),
+              child: _rising(
+                Row(
+                  children: [
                     if (headingEndFills)
-                      Expanded(child: Builder(builder: fadingHeadingEnd))
+                      fadingHeading
                     else
-                      Builder(builder: fadingHeadingEnd),
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: notedHeading,
+                        ),
+                      ),
+                    if (headingEnd != null) ...[
+                      SizedBox(width: tokens.gapXl),
+                      if (headingEndFills)
+                        Expanded(child: Builder(builder: fadingHeadingEnd))
+                      else
+                        Builder(builder: fadingHeadingEnd),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ],

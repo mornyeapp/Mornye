@@ -25,6 +25,7 @@ enum SoftShape implements SoftOutline {
   roundSquare,
   diamond,
   triangle,
+  pentagon,
   hexagon,
   pill,
   arch,
@@ -57,6 +58,7 @@ enum SoftShape implements SoftOutline {
       roundSquare => (_regular(4, 16, -_turn / 8), 1.0),
       diamond => (_regular(4, 11), 1.1),
       triangle => (_regular(3, 9), 1.16),
+      pentagon => (_regular(5, 13), 1.02),
       hexagon => (_regular(6, 16), 1.0),
       pill => (
         _cut(const [

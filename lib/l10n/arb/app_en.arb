@@ -19534,6 +19534,18 @@
   "@homeFirstWayServer": {
     "description": "Home without any music: line under the heading while the network storage shape is lit"
   },
+  "homeFirstWayThisComputer": "Songs on this computer",
+  "@homeFirstWayThisComputer": {
+    "description": "Home without any music, on a computer: line under the heading while the folder shape is lit"
+  },
+  "homeFirstWayDevices": "Songs on your other devices",
+  "@homeFirstWayDevices": {
+    "description": "Home without any music, on a computer: line under the heading while the shape for a paired phone, tablet or computer is lit"
+  },
+  "homeFirstWayPlaylist": "A playlist file (M3U, CSV)",
+  "@homeFirstWayPlaylist": {
+    "description": "Home without any music, on a computer: line under the heading while the shape that imports a playlist file is lit; M3U and CSV are file formats"
+  },
   "homeFirstAddFolder": "Add a folder",
   "@homeFirstAddFolder": {
     "description": "Home without any music: button that picks a music folder for the Library"

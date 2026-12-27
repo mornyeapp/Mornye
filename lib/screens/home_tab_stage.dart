@@ -410,16 +410,30 @@ class _HomeStageSectionState extends ConsumerState<_HomeStageSection>
       }
     }
     if (picks.isNotEmpty) _shown = picks;
+    final stage = HomeStage(
+      picks: _shown,
+      onFront: (pick) => widget.onFront?.call(pick.tint),
+    );
     return Padding(
       padding: widget.padding,
       child: RepaintBoundary(
-        child: HomeStage(
-          picks: _shown,
-          onFront: (pick) => widget.onFront?.call(pick.tint),
-        ),
+        child: _homeDesktop(context)
+            ? HomeFirstStageReveal(picks: _shown, art: _placeArt, child: stage)
+            : stage,
       ),
     );
   }
+
+  /// What a place of the first Home shows of [pick] as it becomes it.
+  HomePlaceArt _placeArt(StagePick pick) => HomePlaceArt(
+    id: pick.id,
+    label: pick.title,
+    image: coverImageProvider(
+      pick.tint,
+      cacheWidth: _homeCacheWidth(context, 360),
+    ),
+    icon: _homeFirstGlyph(Icons.music_note),
+  );
 }
 
 void _openHomePlayer(BuildContext context) {

@@ -9,6 +9,8 @@ import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/stage_glyphs.dart';
 import 'package:mornye/widgets/cover_poster.dart';
 
+part 'home_places_painter.dart';
+
 /// What fills a place: a song's cover, or a mark for something without one.
 class HomePlaceArt {
   HomePlaceArt({
@@ -69,29 +71,133 @@ abstract interface class HomePlaceSlot {
   /// Where the cover is on the screen, null while it is not laid out.
   Rect? get rect;
   BorderRadius get radius;
+
+  /// The cover's outline where that is no rectangle, as in a mix's picture.
+  SoftShape? get shape;
   HomePlaceArt? get art;
 
   /// Whether the section around the cover has come in, so that it can take
   /// over without a dip.
   bool get arrived;
+
+  /// Whether what lies there looks different, so the place fades over it.
+  bool get dissolves;
+}
+
+/// What sets the places of one kind of screen apart.
+class HomePlacesForm {
+  const HomePlacesForm._({
+    required this.shapes,
+    required this.slotOf,
+    required this.leaving,
+    required this.share,
+    required this.flight,
+  });
+
+  /// A phone's and a tablet's, whose places become six covers of Quick play
+  /// and three of Recently added.
+  static const touch = HomePlacesForm._(
+    shapes: [
+      SoftShape.cookie9,
+      SoftShape.arch,
+      SoftShape.circle,
+      SoftShape.heart,
+      SoftShape.clover,
+      SoftShape.hexagon,
+      SoftShape.diamond,
+      SoftShape.sun,
+      SoftShape.flower,
+    ],
+    slotOf: [0, 1, 3, 2, 4, 5, 6, 7, 8],
+    leaving: [
+      (6, 0),
+      (7, .035),
+      (8, .07),
+      (3, .105),
+      (5, .14),
+      (4, .175),
+      (0, .21),
+      (2, .245),
+      (1, .28),
+    ],
+    share: .445,
+    flight: (stiffness: 58, damping: .84),
+  );
+
+  /// A computer's, whose places become the large picture, its four strips,
+  /// two songs of Quick play and two covers of Recently added.
+  static const computer = HomePlacesForm._(
+    shapes: [
+      SoftShape.cookie9,
+      SoftShape.arch,
+      SoftShape.circle,
+      SoftShape.heart,
+      SoftShape.cookie12,
+      SoftShape.pentagon,
+      SoftShape.diamond,
+      SoftShape.sun,
+      SoftShape.flower,
+    ],
+    slotOf: [1, 2, 3, 5, 0, 4, 7, 8, 6],
+    leaving: [
+      (6, .02),
+      (3, .05),
+      (7, .08),
+      (8, .12),
+      (4, .24),
+      (0, .3),
+      (1, .35),
+      (2, .4),
+      (5, .52),
+    ],
+    share: .452,
+    flight: (stiffness: 46, damping: .9),
+  );
+
+  final List<SoftShape> shapes;
+
+  /// The shelf cover each place becomes.
+  final List<int> slotOf;
+
+  /// The places in the order they leave, and how many seconds after the
+  /// first.
+  final List<(int, double)> leaving;
+
+  /// A place's radius as a part of the grid's step.
+  final double share;
+  final ({double stiffness, double damping}) flight;
 }
 
 /// One of the nine places of the first Home: a shape on the grid that can
 /// light up, take a cover and fly to a shelf.
 class HomePlace {
-  HomePlace._(this.index, SoftShape shape)
-    : morph = ShapeMorph(shape, stiffness: 170, damping: .62);
+  HomePlace._(this.index, HomePlacesForm form)
+    : morph = ShapeMorph(form.shapes[index], stiffness: 170, damping: .62),
+      fly = StageSpring(
+        0,
+        stiffness: form.flight.stiffness,
+        damping: form.flight.damping,
+      );
 
   final int index;
   final ShapeMorph morph;
   final pop = StageSpring(0, stiffness: 190, damping: .58);
   final full = StageSpring(0, stiffness: 90, damping: .78);
   final lit = StageSpring(0, stiffness: 150, damping: .95);
-  final fly = StageSpring(0, stiffness: 58, damping: .84);
+  final StageSpring fly;
   final turn = StageSpring(0, stiffness: 90, damping: .6);
   final kick = StageSpring(0, stiffness: 260, damping: .45);
   final dx = StageSpring(0, stiffness: 200, damping: .5);
   final dy = StageSpring(0, stiffness: 200, damping: .5);
+
+  /// How far its cover has come from where the folder was dropped.
+  final come = StageSpring(1, stiffness: 48, damping: .86);
+
+  /// How far it has faded over the picture it landed on.
+  final faded = StageSpring(0, stiffness: 160, damping: 1);
+
+  /// Where its cover starts, while that is on its way.
+  Offset? _from;
 
   HomePlaceArt? art;
 
@@ -105,40 +211,43 @@ class HomePlace {
   /// Whether the place is where its shelf has the cover.
   bool get landed => fly.value > .997;
 
-  late final _springs = [pop, full, lit, fly, turn, kick, dx, dy];
+  late final _springs = [pop, full, lit, fly, turn, kick, dx, dy, come, faded];
 }
 
 /// The nine places as one thing that moves: when they appear, light up, fill
 /// with covers and leave for the shelves. It keeps its own time, in seconds.
 class HomePlaces {
+  HomePlaces([this.form = HomePlacesForm.touch]);
+
   static const count = 9;
 
   /// The middle first, then around it.
   static const order = [4, 1, 2, 5, 8, 7, 6, 3, 0];
 
-  /// The shelf cover each place becomes: six of Quick play, three of
-  /// Recently added.
-  static const slotOf = [0, 1, 3, 2, 4, 5, 6, 7, 8];
-  static const _leaving = [6, 7, 8, 3, 5, 4, 0, 2, 1];
-
-  static const _shapes = [
-    SoftShape.cookie9,
-    SoftShape.arch,
-    SoftShape.circle,
-    SoftShape.heart,
-    SoftShape.clover,
-    SoftShape.hexagon,
-    SoftShape.diamond,
-    SoftShape.sun,
-    SoftShape.flower,
-  ];
-
   /// Any shape turns into the fifth after it, so neighbours stay different.
   static const _next = 5;
 
-  final places = [
-    for (final (index, shape) in _shapes.indexed) HomePlace._(index, shape),
+  final HomePlacesForm form;
+
+  /// The shelf cover each place becomes, -1 for one that closes where it is.
+  late final slotOf = [...form.slotOf];
+
+  late final places = [
+    for (var index = 0; index < count; index++) HomePlace._(index, form),
   ];
+
+  /// How far every place shows its glyph, quieter than the lit one, as while
+  /// the pointer is among them.
+  final quiet = StageSpring(0, stiffness: 120, damping: 1);
+
+  /// How far the places lean toward a folder held over the window, and where
+  /// that is.
+  final _held = StageSpring(0, stiffness: 120, damping: .9);
+  final _heldX = StageSpring(0, stiffness: 190, damping: .95);
+  final _heldY = StageSpring(0, stiffness: 190, damping: .95);
+
+  /// The place the keyboard has chosen.
+  HomePlace? ringed;
 
   /// Changes land in place when motion is reduced or the budget is low.
   bool still = false;
@@ -179,6 +288,13 @@ class HomePlaces {
     if (area == _grid) return;
     _grid = area;
     final height = area.height;
+    if (form == HomePlacesForm.computer) {
+      // A computer's page measures the grid itself.
+      final pitch = math.min(area.width, height) / 3;
+      // Places too small to point at leave the page to its words.
+      _pitch = pitch < 24 ? 0 : pitch;
+      return;
+    }
     _rows = height >= 276
         ? 3
         : height >= 144
@@ -194,7 +310,7 @@ class HomePlaces {
           );
   }
 
-  double get _radius => _pitch * .445;
+  double get _radius => _pitch * form.share;
 
   Offset middleOf(HomePlace place) => _grid.isEmpty
       ? _grid.center
@@ -231,14 +347,30 @@ class HomePlaces {
   }
 
   void _change(HomePlace place, [double way = 1]) {
-    final at = _shapes.indexOf(place.morph.shape);
-    place.morph.to(_shapes[(at + _next) % _shapes.length]);
+    final shapes = form.shapes;
+    var at = (shapes.indexOf(place.morph.shape) + _next) % shapes.length;
+    if (form == HomePlacesForm.computer) {
+      // A folder changes places one by one, so neighbours can meet.
+      final near = {
+        for (final other in places)
+          if (other != place &&
+              (other.index % 3 - place.index % 3).abs() +
+                      (other.index ~/ 3 - place.index ~/ 3).abs() ==
+                  1)
+            other.morph.shape,
+      };
+      while (near.contains(shapes[at])) {
+        at = (at + _next) % shapes.length;
+      }
+    }
+    place.morph.to(shapes[at]);
     place.turn.velocity += way * 5;
   }
 
   /// A touch or a landing cover runs through the places around it.
   void ripple(HomePlace from, [double force = 1]) {
-    if (still) return;
+    // Without room they all lie in one point.
+    if (still || _pitch == 0) return;
     for (final place in shown) {
       final way = middleOf(place) - middleOf(from);
       final distance = way.distance;
@@ -265,15 +397,43 @@ class HomePlaces {
     if (!still) _change(lit);
   }
 
-  void fill(HomePlace place, HomePlaceArt art) {
+  /// Leans toward a folder held over the window at [point], null once it left.
+  void hold(Offset? point) {
+    _held.target = point == null ? 0 : 1;
+    if (point == null) return;
+    if (_held.value < .02) {
+      _heldX.jump(point.dx);
+      _heldY.jump(point.dy);
+    }
+    _heldX.target = point.dx;
+    _heldY.target = point.dy;
+  }
+
+  /// The place nearest to [point], wherever that is.
+  HomePlace nearest(Offset point) => shown.reduce(
+    (a, b) => (middleOf(a) - point).distance <= (middleOf(b) - point).distance
+        ? a
+        : b,
+  );
+
+  /// Puts [art] in [place], out of the place itself or [from] a point.
+  void fill(HomePlace place, HomePlaceArt art, {Offset? from}) {
     if (place.art != null) return;
     place
       ..art = art
       ..full.target = 1
       ..lit.target = 0;
     if (still) return;
-    place.kick.velocity += 3.2;
     _change(place);
+    if (from == null) {
+      place.kick.velocity += 3.2;
+      return;
+    }
+    place
+      .._from = from
+      ..full.jump(1)
+      ..come.jump(0)
+      ..come.target = 1;
   }
 
   /// Sends [art] from the small player to the next free place.
@@ -316,8 +476,13 @@ class HomePlaces {
     if (_settledAt != null) return;
     _settledAt = clock;
     light(null);
-    for (final (turn, index) in _leaving.indexed) {
-      after(turn * .035, () {
+    quiet.target = 0;
+    ringed = null;
+    hold(null);
+    for (final (index, wait) in form.leaving) {
+      // One without a shelf is gone before the others pass over it.
+      if (slotOf[index] < 0) places[index].pop.target = 0;
+      after(wait, () {
         places[index].fly.target = 1;
         places[index].turn.target = 0;
       });
@@ -325,7 +490,12 @@ class HomePlaces {
   }
 
   bool get isSettled =>
-      _settledAt != null && places.every((place) => place.landed);
+      _settledAt != null &&
+      places.every(
+        (place) =>
+            place.landed &&
+            (place.faded.target == 0 || place.faded.value > .98),
+      );
 
   // ---- time
 
@@ -349,10 +519,19 @@ class HomePlaces {
         event();
       }
     }
+    for (final value in _shared) {
+      value.step(spring);
+    }
     for (final place in places) {
       place.morph.step(spring);
       for (final value in place._springs) {
         value.step(spring);
+      }
+      if (place._from != null && place.come.value > .985) {
+        place
+          .._from = null
+          ..come.jump(1)
+          ..kick.velocity += 3.2;
       }
     }
     if (_landing != null) {
@@ -361,8 +540,11 @@ class HomePlaces {
     }
   }
 
+  late final _shared = [quiet, _held, _heldX, _heldY];
+
   bool get isMoving =>
       _landing != null ||
+      _shared.any((spring) => !spring.isResting) ||
       places.any(
         (place) =>
             !place.morph.isResting ||
@@ -394,296 +576,14 @@ class HomePlaceColors {
       ],
       lit = scheme.primary,
       onLit = scheme.onPrimary,
-      mark = scheme.onPrimaryContainer;
+      mark = scheme.onPrimaryContainer,
+      ring = scheme.secondary;
 
   final List<Color> tones;
   final Color lit;
   final Color onLit;
   final Color mark;
-}
 
-/// Draws the places, their covers and the way to the shelves.
-class HomePlacesPainter extends CustomPainter {
-  HomePlacesPainter({
-    required this.places,
-    required this.area,
-    required this.slot,
-    required this.toLocal,
-    required this.miniPlayer,
-    required this.colors,
-    required this.describe,
-    required this.onTap,
-    required super.repaint,
-  });
-
-  final HomePlaces places;
-
-  /// Where the grid may be, in the painter's own coordinates.
-  final Rect Function() area;
-  final HomePlaceSlot? Function(int index) slot;
-
-  /// A rect of the screen in the painter's own coordinates.
-  final Rect Function(Rect rect) toLocal;
-
-  /// The middle of the small player's cover.
-  final Offset Function(Size size) miniPlayer;
-  final HomePlaceColors colors;
-
-  /// What a place offers or holds, null for one that does nothing yet.
-  final String? Function(HomePlace place) describe;
-  final ValueChanged<HomePlace> onTap;
-
-  // The endpoints keep their outlines throughout a flight. A resize can
-  // change a shelf's size or corners, so retain just its latest outline.
-  final _ends = <int, (BorderRadius, double, List<double>)>{};
-  static final _mini = _corners(BorderRadius.circular(11), 23);
-
-  List<double> _end(int index, BorderRadius radius, double half) {
-    final old = _ends[index];
-    if (old != null && old.$1 == radius && old.$2 == half) return old.$3;
-    final values = _corners(radius, half);
-    _ends[index] = (radius, half, values);
-    return values;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    places.layOut(area());
-    for (final place in places.places) {
-      _paintPlace(canvas, place);
-    }
-    if (places._landing != null) _paintFlight(canvas, size);
-  }
-
-  void _paintPlace(Canvas canvas, HomePlace place) {
-    final flown = place.fly.value;
-    if (!places.isShown(place) && flown < .001) return;
-    final along = flown.clamp(0.0, 1.06);
-    final slot = this.slot(HomePlaces.slotOf[place.index]);
-    if (place.landed && (slot?.arrived ?? true)) return;
-    final target = switch (flown > 0 ? slot?.rect : null) {
-      final rect? => toLocal(rect),
-      null => null,
-    };
-    var middle = places.middleOf(place);
-    var radius = places._radius;
-    if (target != null) {
-      middle = Offset.lerp(middle, target.center, along)!;
-      radius = mix(radius, target.shortestSide / 2, along);
-    }
-    middle += Offset(
-      place.dx.value,
-      place.dy.value - math.sin(flown.clamp(0.0, 1.0) * math.pi) * 16,
-    );
-    radius *=
-        math.max(0.0, place.pop.value) *
-        (1 + place.kick.value * .2) *
-        (1 + .1 * place.lit.value);
-    // Without a cover to become, the place closes where it is.
-    if (target == null) radius *= 1 - flown.clamp(0.0, 1.0);
-    if (!places.isShown(place)) radius *= (flown * 1.4).clamp(0.0, 1.0);
-    if (radius < .5) return;
-
-    final toward = target == null ? 0.0 : along.clamp(0.0, 1.0);
-    final SoftOutline outline = toward == 0
-        ? place.morph
-        : SoftRadii(
-            _mixed(
-              place.morph.radii,
-              _end(place.index, slot!.radius, target!.shortestSide / 2),
-              toward,
-            ),
-          );
-    final turn = mix(place.turn.value, 0, toward);
-    final art = place.art;
-    final full = place.full.value.clamp(0.0, 1.2);
-    if (art?.picture == null || full < 1) {
-      final tone = colors.tones[(place.index * 2 + place.index ~/ 5) % 3];
-      final lit = place.lit.value.clamp(0.0, 1.0);
-      canvas.drawPath(
-        placePath(outline.path, middle.dx, middle.dy, radius, turn),
-        Paint()..color = Color.lerp(tone, colors.lit, lit)!,
-      );
-      final (glyph, color, shown) = art != null && art.picture == null
-          ? (art.icon, colors.mark, math.min(1.0, full))
-          : place.showsGlyph && art == null
-          ? (place.glyph, Color.lerp(colors.mark, colors.onLit, lit)!, 1.0)
-          : (place.glyph, colors.onLit, lit);
-      if (glyph != null && shown > .02) {
-        _paintGlyph(canvas, glyph, color, middle, radius, shown);
-      }
-    }
-    if (art?.picture case final picture? when full > .01) {
-      _paintCover(canvas, picture, outline, middle, radius, turn, full, toward);
-    }
-    // The shelf may show another song by now: it takes over on the way.
-    if (flown <= .2) return;
-    final next = slot?.art;
-    if (next != null && next.id != art?.id && next.picture != null) {
-      final over = smooth(segment(flown, .2, .75));
-      if (over > 0) {
-        _paintCover(
-          canvas,
-          next.picture!,
-          outline,
-          middle,
-          radius,
-          turn,
-          1,
-          toward,
-          over,
-        );
-      }
-    }
-  }
-
-  /// A cover grows inside its place, in the shape of the place.
-  void _paintCover(
-    Canvas canvas,
-    ui.Image picture,
-    SoftOutline outline,
-    Offset middle,
-    double radius,
-    double turn,
-    double full,
-    double toward, [
-    double opacity = 1,
-  ]) {
-    final grown = math.min(1.02, full);
-    final side =
-        radius * 2 * mix(1.12, 1, toward) * mix(1.5, 1, math.min(1, full));
-    final crop = math.min(picture.width, picture.height).toDouble();
-    canvas
-      ..save()
-      ..clipPath(
-        placePath(outline.path, middle.dx, middle.dy, radius * grown, turn),
-      )
-      ..translate(middle.dx, middle.dy)
-      ..rotate(turn * .1 * (1 - toward))
-      ..drawImageRect(
-        picture,
-        Rect.fromCenter(
-          center: Offset(picture.width / 2, picture.height / 2),
-          width: crop,
-          height: crop,
-        ),
-        Rect.fromCenter(center: Offset.zero, width: side, height: side),
-        Paint()
-          ..filterQuality = FilterQuality.medium
-          ..color = Color.fromRGBO(0, 0, 0, opacity),
-      )
-      ..restore();
-  }
-
-  /// The cover that was just found comes out of the small player.
-  void _paintFlight(Canvas canvas, Size size) {
-    final art = places._landingArt!;
-    final place = places._landing!;
-    final along = places._flight.value.clamp(0.0, 1.03);
-    final eased = smooth(along);
-    final from = miniPlayer(size);
-    final to = places.middleOf(place);
-    final arc = math.sin(along.clamp(0.0, 1.0) * math.pi);
-    final middle = Offset(
-      mix(from.dx, to.dx, eased) - arc * 30,
-      mix(from.dy, to.dy, easeOut(along) * .35 + eased * .65),
-    );
-    final radius = mix(23, places._radius, eased) * (1 + .22 * arc);
-    final outline = SoftRadii(
-      _mixed(_mini, place.morph.radii, smooth(segment(along, .3, 1))),
-    );
-    final turn = mix(-.7, 0, eased) + place.turn.value * eased;
-    if (art.picture case final picture?) {
-      _paintCover(canvas, picture, outline, middle, radius, turn, 1, 0);
-      return;
-    }
-    canvas.drawPath(
-      placePath(outline.path, middle.dx, middle.dy, radius, turn),
-      Paint()..color = colors.tones.first,
-    );
-    _paintGlyph(canvas, art.icon, colors.mark, middle, radius, 1);
-  }
-
-  void _paintGlyph(
-    Canvas canvas,
-    IconData glyph,
-    Color color,
-    Offset middle,
-    double radius,
-    double shown,
-  ) => places._glyphs.paint(
-    canvas,
-    glyph,
-    color.withValues(alpha: color.a * shown.clamp(0.0, 1.0)),
-    middle,
-    radius * .86 * mix(.5, 1, shown),
-  );
-
-  static List<double> _mixed(List<double> a, List<double> b, double t) {
-    if (t == 0) return a;
-    if (t == 1) return b;
-    final radii = Float64List(a.length);
-    for (var i = 0; i < radii.length; i++) {
-      radii[i] = mix(a[i], b[i], t);
-    }
-    return radii;
-  }
-
-  /// A square with rounded corners as distances from its middle, one unit to
-  /// each side.
-  static List<double> _corners(BorderRadius radius, double half) {
-    final points = SoftShape.circle.radii.length;
-    double part(Radius corner) => (corner.x / half).clamp(0.0, 1.0);
-    final (topRight, bottomRight, bottomLeft, topLeft) = (
-      part(radius.topRight),
-      part(radius.bottomRight),
-      part(radius.bottomLeft),
-      part(radius.topLeft),
-    );
-    return [
-      for (var i = 0; i < points; i++)
-        () {
-          final angle = i / points * math.pi * 2;
-          final x = math.sin(angle);
-          final y = -math.cos(angle);
-          final corner = x >= 0
-              ? (y < 0 ? topRight : bottomRight)
-              : (y < 0 ? topLeft : bottomLeft);
-          final side = 1 / math.max(x.abs(), y.abs());
-          final flat = 1 - corner;
-          if (corner == 0 || x.abs() * side <= flat || y.abs() * side <= flat) {
-            return side;
-          }
-          final toward = (x.abs() + y.abs()) * flat;
-          return toward +
-              math.sqrt(
-                math.max(
-                  0,
-                  toward * toward - 2 * flat * flat + corner * corner,
-                ),
-              );
-        }(),
-    ];
-  }
-
-  @override
-  SemanticsBuilderCallback get semanticsBuilder =>
-      (_) => [
-        if (places.sinceSettled == null)
-          for (final place in places.shown)
-            if (describe(place) case final label?)
-              CustomPainterSemantics(
-                key: ValueKey(place.index),
-                rect: places.rectOf(place),
-                properties: SemanticsProperties(
-                  button: true,
-                  label: label,
-                  textDirection: TextDirection.ltr,
-                  onTap: () => onTap(place),
-                ),
-              ),
-      ];
-
-  @override
-  bool shouldRepaint(HomePlacesPainter oldDelegate) => true;
+  /// Around the place the keyboard is on.
+  final Color ring;
 }

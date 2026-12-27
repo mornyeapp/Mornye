@@ -131,7 +131,7 @@ Future<void> showCreatePlaylistSheet(
     case _PlaylistSource.folder:
       await _createFromFolder(context, ref);
     case _PlaylistSource.file:
-      await _importFile(context, ref);
+      await importPlaylistFile(context, ref);
   }
 }
 
@@ -214,7 +214,9 @@ Future<void> _createFromFolder(BuildContext context, WidgetRef ref) async {
   );
 }
 
-Future<void> _importFile(BuildContext context, WidgetRef ref) async {
+/// Asks for an M3U or CSV file and makes a playlist of its songs that are in
+/// the Library.
+Future<void> importPlaylistFile(BuildContext context, WidgetRef ref) async {
   final l10n = context.l10n;
   final List<PlaylistImportEntry> entries;
   final String fileName;

@@ -19,6 +19,15 @@ int? _homeFirstQuickSlot(int index) =>
 int? _homeFirstAddedSlot(int index) =>
     index < _homeFirstAddedSlots ? _homeFirstQuickSlots + index : null;
 
+/// A computer's slots: five pictures of the stage, two songs of Quick play
+/// and two covers of Recently added. The others stand in for one that the
+/// page does not have.
+int _homeFirstDeskQuickSlot(int index) =>
+    index < 2 ? HomeFirstStageReveal.slots + index : 100 + index;
+
+int _homeFirstDeskAddedSlot(int index) =>
+    index < 2 ? HomeFirstStageReveal.slots + 2 + index : 200 + index;
+
 /// The stored cover of [item]: its own file's, else the one it was saved
 /// with.
 String? _homeCoverSource(UnifiedLibraryItem item) {
@@ -69,9 +78,12 @@ Widget _homeFirstCover(
 /// Shows the first Home over the page while there is nothing else to show,
 /// and once right after the first run.
 class _HomeFirst extends ConsumerStatefulWidget {
-  const _HomeFirst({required this.controller});
+  const _HomeFirst({required this.controller, this.desk = false});
 
   final HomeFirstController controller;
+
+  /// A computer's lies over the whole page; the others are a sliver.
+  final bool desk;
 
   @override
   ConsumerState<_HomeFirst> createState() => _HomeFirstState();
@@ -150,8 +162,8 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.controller,
     builder: (context, _) => switch (widget.controller.stage) {
-      HomeFirstStage.off ||
-      HomeFirstStage.waiting => const SliverToBoxAdapter(),
+      HomeFirstStage.off || HomeFirstStage.waiting =>
+        widget.desk ? const SizedBox.shrink() : const SliverToBoxAdapter(),
       HomeFirstStage.places ||
       HomeFirstStage.settling => Consumer(builder: _view),
     },
@@ -202,7 +214,8 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
     // A scan at the start of a session may find nothing new to say.
     final expected = _asked || run != HomeFirstRun.none;
     if (library.reading && (library.read > 0 || expected) ||
-        run != HomeFirstRun.none && stored > 0) {
+        // A few songs may be read before the page hears of it.
+        (run != HomeFirstRun.none || widget.desk && _asked) && stored > 0) {
       _folderCame = true;
     }
     final none = !library.reading && library.stored == 0 && stored == 0;
@@ -227,8 +240,9 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
     final radio =
         player && ref.watch(settingsProvider.select((s) => s.showsRadioTab));
     final searches = ref.watch(_searchExtensionProvider) != null;
+    final desk = widget.desk;
     final addFolder = ExpressiveAction(
-      icon: Icons.create_new_folder,
+      icon: desk ? Icons.folder : Icons.create_new_folder,
       label: l10n.homeFirstAddFolder,
       onTap: _addFolder,
     );
@@ -239,100 +253,171 @@ class _HomeFirstState extends ConsumerState<_HomeFirst> {
     );
     void open(Widget page) => pushPage<void>(context, (_) => page);
     final phone = _homeMaterialPhone(context);
-    return HomeFirstSliver(
-      child: HomeFirstView(
-        controller: widget.controller,
-        glyphOf: _homeFirstGlyph,
-        covered: run == HomeFirstRun.covered,
-        yields: widget.controller.hasCards,
-        ways: [
-          ExpressiveAction(
-            icon: phone ? Icons.phone_android : Icons.folder,
-            label: phone ? l10n.homeFirstWayPhone : l10n.homeFirstWayTablet,
-            onTap: _addFolder,
-          ),
-          if (radio) ...[
-            ExpressiveAction(
-              icon: Icons.radio,
-              label: l10n.radioTitle,
-              onTap: playRadio.onTap,
-            ),
-            ExpressiveAction(
-              icon: Icons.podcasts,
-              label: l10n.podcastTitle,
-              onTap: () => open(const PodcastsScreen()),
-            ),
-          ],
-          if (searches)
-            ExpressiveAction(
+    final (:folderWay, :radioWay, :podcasts, :audiobooks, :finding, :server) = (
+      folderWay: ExpressiveAction(
+        icon: phone ? Icons.phone_android : Icons.folder,
+        label: desk
+            ? l10n.homeFirstWayThisComputer
+            : phone
+            ? l10n.homeFirstWayPhone
+            : l10n.homeFirstWayTablet,
+        onTap: _addFolder,
+      ),
+      radioWay: ExpressiveAction(
+        icon: Icons.radio,
+        label: l10n.radioTitle,
+        onTap: playRadio.onTap,
+      ),
+      podcasts: ExpressiveAction(
+        icon: Icons.podcasts,
+        label: l10n.podcastTitle,
+        onTap: () => open(const PodcastsScreen()),
+      ),
+      audiobooks: ExpressiveAction(
+        icon: Icons.menu_book,
+        label: l10n.audiobookTitle,
+        onTap: () => open(const AudiobooksScreen()),
+      ),
+      finding: searches
+          ? ExpressiveAction(
               icon: Icons.search,
               label: l10n.homeFirstWaySearch,
               onTap: () => ShellNavigationService.requestTab(ShellTab.search),
             )
-          else
-            ExpressiveAction(
+          : ExpressiveAction(
               icon: Icons.extension,
               label: l10n.homeFirstWayExtensions,
               onTap: () => _openExtensions(context),
             ),
-          ExpressiveAction(
-            icon: Icons.computer,
-            label: l10n.homeFirstWayComputer,
-            onTap: () => _openDevices(context),
-          ),
-          ExpressiveAction(
-            icon: Icons.storage,
-            label: l10n.homeFirstWayServer,
-            onTap: () => open(const NetworkStorageScreen()),
-          ),
-          if (radio)
-            ExpressiveAction(
-              icon: Icons.menu_book,
-              label: l10n.audiobookTitle,
-              onTap: () => open(const AudiobooksScreen()),
-            ),
-        ],
-        hint: player
-            ? l10n.homeNothingYetMessage
-            : l10n.homeNothingYetMessageNoPlayer,
-        lead: searches
-            ? ExpressiveAction(
-                icon: Icons.search,
-                label: l10n.homeFirstFindSong,
-                onTap: () => ShellNavigationService.requestTab(ShellTab.search),
+      server: ExpressiveAction(
+        icon: Icons.storage,
+        label: l10n.homeFirstWayServer,
+        onTap: () => desk
+            ? openSettingsPart(
+                context,
+                SettingsPart.network,
+                page: (_) => const NetworkStorageScreen(),
               )
-            : addFolder,
-        others: [
-          if (searches) addFolder,
-          if (radio) playRadio,
-          if (!searches)
-            ExpressiveAction(
-              icon: Icons.extension,
-              label: l10n.searchGetExtensions,
-              onTap: () => _openExtensions(context),
-            ),
-        ],
-        shelves: [
-          for (var slot = 0; slot < _homeFirstQuickSlots; slot++)
-            slot < quick.length ? song(quick, slot) : null,
-          for (var slot = 0; slot < _homeFirstAddedSlots; slot++)
-            slot < addedSongs.length ? song(addedSongs, slot) : null,
-        ],
-        spare: [
-          for (var i = _homeFirstQuickSlots; i < quick.length; i++)
-            song(quick, i),
-          for (var i = _homeFirstAddedSlots; i < addedSongs.length; i++)
-            song(addedSongs, i),
-        ],
-        heard: _heard(context, ref),
-        folder: folder,
-        emptyFolder: _asked && none ? _folder : null,
-        onListen: player && !playing && stored > 0
-            ? () => unawaited(
-                ref.read(musicPlayerControllerProvider).shuffleLibrary(),
-              )
-            : null,
+            : open(const NetworkStorageScreen()),
       ),
+    );
+    final devices = ExpressiveAction(
+      icon: desk ? Icons.devices : Icons.computer,
+      label: desk ? l10n.homeFirstWayDevices : l10n.homeFirstWayComputer,
+      onTap: () => _openDevices(context),
+    );
+    final content = HomeFirstContent(
+      glyphOf: _homeFirstGlyph,
+      covered: run == HomeFirstRun.covered,
+      yields: widget.controller.hasCards,
+      ways: desk
+          // One for each place, from the top left to the bottom right.
+          ? [
+              ExpressiveAction(
+                icon: Icons.history,
+                label: l10n.setupRestoreBackup,
+                onTap: _restoreBackup,
+              ),
+              if (radio) ...[radioWay, podcasts],
+              ExpressiveAction(
+                icon: Icons.playlist_add,
+                label: l10n.homeFirstWayPlaylist,
+                onTap: () => unawaited(importPlaylistFile(context, this.ref)),
+              ),
+              folderWay,
+              finding,
+              if (radio) audiobooks,
+              server,
+              devices,
+            ]
+          : [
+              folderWay,
+              if (radio) ...[radioWay, podcasts],
+              finding,
+              devices,
+              server,
+              if (radio) audiobooks,
+            ],
+      hint: player
+          ? l10n.homeNothingYetMessage
+          : l10n.homeNothingYetMessageNoPlayer,
+      lead: searches
+          ? ExpressiveAction(
+              icon: Icons.search,
+              label: l10n.homeFirstFindSong,
+              onTap: () => ShellNavigationService.requestTab(ShellTab.search),
+            )
+          : addFolder,
+      others: [
+        if (searches) addFolder,
+        if (radio) playRadio,
+        if (!searches)
+          ExpressiveAction(
+            icon: Icons.extension,
+            label: l10n.searchGetExtensions,
+            onTap: () => _openExtensions(context),
+          ),
+      ],
+      shelves: desk
+          ? [
+              // The stage chooses its pictures once the songs are there.
+              for (var slot = 0; slot < HomeFirstStageReveal.slots; slot++)
+                null,
+              for (var i = 0; i < 2; i++)
+                i < quick.length ? song(quick, i) : null,
+              for (var i = 0; i < 2; i++)
+                i < addedSongs.length ? song(addedSongs, i) : null,
+            ]
+          : [
+              for (var slot = 0; slot < _homeFirstQuickSlots; slot++)
+                slot < quick.length ? song(quick, slot) : null,
+              for (var slot = 0; slot < _homeFirstAddedSlots; slot++)
+                slot < addedSongs.length ? song(addedSongs, slot) : null,
+            ],
+      spare: [
+        for (var i = desk ? 2 : _homeFirstQuickSlots; i < quick.length; i++)
+          song(quick, i),
+        for (
+          var i = desk ? 2 : _homeFirstAddedSlots;
+          i < addedSongs.length;
+          i++
+        )
+          song(addedSongs, i),
+      ],
+      heard: _heard(context, ref),
+      folder: folder,
+      emptyFolder: _asked && none ? _folder : null,
+      unreadable:
+          desk &&
+          library.sources.any(
+            (source) => !source.available || source.lastScanError != null,
+          ),
+      asked: _asked,
+      onDrop: () => _asked = true,
+      onListen: player && !playing && stored > 0
+          ? () => unawaited(
+              ref.read(musicPlayerControllerProvider).shuffleLibrary(),
+            )
+          : null,
+    );
+    return desk
+        ? HomeFirstDesk(controller: widget.controller, content: content)
+        : HomeFirstSliver(
+            child: HomeFirstView(
+              controller: widget.controller,
+              content: content,
+            ),
+          );
+  }
+
+  bool _restoring = false;
+
+  Future<void> _restoreBackup() async {
+    if (_restoring) return;
+    await pickAndRestoreBackup(
+      context,
+      ref,
+      onBusy: (busy) => _restoring = busy,
     );
   }
 
@@ -395,10 +480,24 @@ String _homeFolderName(String name) {
 /// How the first folder goes on being read once the shelves are there: one
 /// pill before the shortcuts, which leaves when the folder is done.
 class _HomeFirstReading extends ConsumerStatefulWidget {
-  const _HomeFirstReading({required this.gap});
+  const _HomeFirstReading({this.gap = 0, this.under = 0});
 
-  /// Space after the pill.
+  /// Space after the pill, and under it.
   final double gap;
+  final double under;
+
+  static TextStyle? _style(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600);
+
+  /// The pill's width with a large Library.
+  static double widthOf(BuildContext context) =>
+      _homeTextWidth(
+        context,
+        context.l10n.homeFirstAdding(99999),
+        _style(context),
+      ) +
+      2 * context.tokens.gapLg;
 
   @override
   ConsumerState<_HomeFirstReading> createState() => _HomeFirstReadingState();
@@ -444,7 +543,10 @@ class _HomeFirstReadingState extends ConsumerState<_HomeFirstReading> {
       );
     }
     return Padding(
-      padding: EdgeInsetsDirectional.only(end: widget.gap),
+      padding: EdgeInsetsDirectional.only(
+        end: widget.gap,
+        bottom: widget.under,
+      ),
       child: Semantics(
         button: true,
         child: ExpressivePressable(
@@ -457,7 +559,9 @@ class _HomeFirstReadingState extends ConsumerState<_HomeFirstReading> {
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: context.tokens.minTouchTarget,
+              minHeight: isDesktopPlatform
+                  ? _HomeHeaderChip._height
+                  : context.tokens.minTouchTarget,
             ),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: context.tokens.gapLg),
@@ -467,10 +571,9 @@ class _HomeFirstReadingState extends ConsumerState<_HomeFirstReading> {
                   reading
                       ? context.l10n.homeFirstAdding(read)
                       : context.l10n.homeFirstAdded(stored),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onPrimaryContainer,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: _HomeFirstReading._style(
+                    context,
+                  )?.copyWith(color: colorScheme.onPrimaryContainer),
                 ),
               ),
             ),

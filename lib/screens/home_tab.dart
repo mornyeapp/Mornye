@@ -9,6 +9,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/backup_restore_flow.dart'
+    show pickAndRestoreBackup;
+import 'package:mornye/widgets/create_playlist_sheet.dart'
+    show importPlaylistFile;
 import 'package:mornye/widgets/tv_navigation.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -67,6 +71,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/app_crash_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
@@ -128,8 +133,12 @@ import 'package:mornye/models/theme_settings.dart' show AppThemeStyle;
 import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/screens/favorite_artists_screen.dart';
+import 'package:mornye/screens/home_first/desk/desk_stage.dart';
+import 'package:mornye/screens/home_first/desk/home_first_desk.dart';
+import 'package:mornye/screens/home_first/home_first_flow.dart';
 import 'package:mornye/screens/home_first/home_first_scope.dart';
 import 'package:mornye/screens/home_first/home_first_view.dart';
+import 'package:mornye/screens/home_first/home_places.dart' show HomePlaceArt;
 import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart'
     show mix, segment;
@@ -1227,15 +1236,44 @@ class _HomeTabState extends ConsumerState<HomeTab>
       });
     }
 
-    // Computers keep the plain message, as TV and Mornye do.
-    final hasFirstHome =
-        _showsHome && _homeRefreshed(context) && !isDesktopPlatform;
+    // TV and Mornye keep the plain message.
+    final hasFirstHome = _showsHome && _homeRefreshed(context);
+    // A computer's lies over the whole page, with its greeting.
+    final firstDesk = hasFirstHome && isDesktopPlatform;
+    final crashNotice =
+        firstDesk &&
+        _firstHolds &&
+        ref.watch(appCrashProvider.select((s) => s.value != null));
     // The pictures a page opens with colour all of it.
     final feedTints = _showsSearch && _plainSearchRows(context);
     // The Material Home folds into the list that arranges it.
-    Widget folding(Widget child) => _showsHome && _homeRefreshed(context)
-        ? _HomeFoldHost(scroll: _homeScrollController, child: child)
-        : child;
+    Widget folding(Widget child) {
+      if (!hasFirstHome) return child;
+      final page = _HomeFoldHost(scroll: _homeScrollController, child: child);
+      if (!firstDesk) return page;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          page,
+          Column(
+            children: [
+              if (crashNotice)
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: desktopTitleBarHeightFor(context),
+                  ),
+                  child: const AppCrashBanner(),
+                ),
+              Expanded(
+                key: const ValueKey('home-first'),
+                child: _HomeFirst(controller: _first, desk: true),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
     List<Widget> contentSlivers() => [
       if (hasActiveSearchSurface && !showRecentAccess && !showLibraryResults)
         _buildSearchFilterSliver(colorScheme),
@@ -1265,7 +1303,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
           !_searchingLibrary &&
           !homeFeedDisabled)
         _buildBrowseSliver(),
-      if (hasFirstHome) _HomeFirst(controller: _first),
+      if (hasFirstHome && !firstDesk) _HomeFirst(controller: _first),
       if (_showsHome) _buildHomeSectionsSliver(sectionMotion),
       if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
       if (showExploreLoading) _buildExploreLoadingSliver(),
@@ -1331,12 +1369,23 @@ class _HomeTabState extends ConsumerState<HomeTab>
                         _HomeCoversHeader(greeting: greeting)
                       else
                         _buildHeaderSliver(greeting: greeting),
+                      if (firstDesk && greeting != null)
+                        SliverToBoxAdapter(
+                          child: _HomeReadingLine(greeting: greeting),
+                        ),
                       if (_showsHome)
-                        const SteadySliverBox(child: _HomeStatusLine()),
+                        SteadySliverBox(
+                          child: firstDesk
+                              ? const HomeFirstEntrance(
+                                  delay: .3,
+                                  child: _HomeStatusLine(),
+                                )
+                              : const _HomeStatusLine(),
+                        ),
                       AppRefreshIndicator.sliver(
                         enabled: showExplore || showFeedError,
                       ),
-                      if (_showsHome)
+                      if (_showsHome && !crashNotice)
                         const SliverToBoxAdapter(child: AppCrashBanner()),
                       if (_showsSearch && !searchToolbar)
                         _buildSearchBarSliver(),
@@ -1402,8 +1451,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
     return ValueListenableBuilder(
       valueListenable: _stageCover,
       child: home,
-      builder: (context, cover, child) =>
-          CollectionTint(source: cover, child: child!),
+      // A computer's page takes its colour as the places leave.
+      builder: (context, cover, child) => CollectionTint(
+        source: firstDesk && _firstHolds ? null : cover,
+        child: child!,
+      ),
     );
   }
 

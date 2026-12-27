@@ -165,8 +165,10 @@ class _HomeCoversHeader extends ConsumerWidget {
   /// The content width from which the chips carry their names.
   static const _namedChipsMinWidth = 1040.0;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  /// Whether the chips have room for their names in a pane of a width, and
+  /// the line then for how a first folder is read.
+  static ({bool chips, ({bool named, bool reading}) Function(double) fit})
+  _measure(BuildContext context, WidgetRef ref, String greeting) {
     final tokens = context.tokens;
     final showsShortcuts =
         ref.watch(
@@ -181,28 +183,78 @@ class _HomeCoversHeader extends ConsumerWidget {
       fontSize: tokens.headerExpandedTitleSize,
       fontWeight: FontWeight.bold,
     );
+    final around =
+        _homeTextWidth(context, greeting, style) +
+        tokens.gapXl +
+        tokens.gapSm * math.max(0, names.length - 1);
     final namedWidth = names.fold(
-      _homeTextWidth(context, greeting, style) +
-          tokens.gapXl +
-          tokens.gapSm * math.max(0, names.length - 1),
+      around,
       (sum, name) => sum + _HomeHeaderChip.widthOf(context, name),
     );
-    return SliverLayoutInfoBuilder<bool>(
-      select: (constraints) {
-        final width =
-            constraints.crossAxisExtent - _homeCoversStart - _homeCoversEnd;
-        return width >= _namedChipsMinWidth && namedWidth <= width;
+    final reading = _HomeFirstReading.widthOf(context) + tokens.gapSm;
+    return (
+      chips: names.isNotEmpty,
+      fit: (pane) {
+        final width = pane - _homeCoversStart - _homeCoversEnd;
+        final named = width >= _namedChipsMinWidth && namedWidth <= width;
+        final taken = named
+            ? namedWidth
+            : around + _HomeHeaderChip.iconSize * names.length;
+        return (named: named, reading: taken + reading <= width);
       },
-      builder: (context, named) => AppSliverHeader.tabRoot(
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:chips, :fit) = _measure(context, ref, greeting);
+    final first = HomeFirstScope.maybeOf(context);
+    return SliverLayoutInfoBuilder(
+      select: (constraints) => fit(constraints.crossAxisExtent),
+      builder: (context, shown) => AppSliverHeader.tabRoot(
         alignToContent: true,
         // The header adds its own page margin.
         contentInset: _homeCoversStart - _homeCoversEnd,
         title: greeting,
         markTitle: context.l10n.homeTitle,
-        headingEnd: names.isEmpty
+        // An empty Home greets nobody: the greeting comes with the songs.
+        arrival: first == null
+            ? kAlwaysCompleteAnimation
+            : HomeFirstArrival(first, .95),
+        headingEnd: !chips
             ? null
-            : _HomeShortcuts(layout: _HomeShortcutsLayout.chips, named: named),
+            : _HomeShortcuts(
+                layout: _HomeShortcutsLayout.chips,
+                named: shown.named,
+                reading: shown.reading,
+              ),
       ),
+    );
+  }
+}
+
+/// How a first folder is still being read, on a line of its own where the
+/// greeting's has no room for it.
+class _HomeReadingLine extends ConsumerWidget {
+  const _HomeReadingLine({required this.greeting});
+
+  final String greeting;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:chips, :fit) = _HomeCoversHeader._measure(context, ref, greeting);
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          chips && fit(constraints.maxWidth).reading
+          ? const SizedBox.shrink()
+          : const Padding(
+              padding: _homeCoversPadding,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                heightFactor: 1,
+                child: _HomeFirstReading(under: 8),
+              ),
+            ),
     );
   }
 }
@@ -1462,17 +1514,23 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
         child: cover!,
       ),
     );
-    // The same widget either way, or the cover starts over as its song ends.
-    return GestureDetector(
-      behavior: playback.isCurrent
-          ? HitTestBehavior.opaque
-          : HitTestBehavior.deferToChild,
-      onTap: playback.isCurrent
-          ? () => ref
-                .read(musicPlayerControllerProvider)
-                .togglePlayPause(playback.isPlaying)
-          : null,
-      child: face,
+    return _homeFirstCover(
+      context,
+      slot: _homeFirstDeskQuickSlot(widget.index),
+      song: widget.song,
+      radius: BorderRadius.circular(size / 3),
+      // The same widget either way, or the cover starts over as its song ends.
+      child: GestureDetector(
+        behavior: playback.isCurrent
+            ? HitTestBehavior.opaque
+            : HitTestBehavior.deferToChild,
+        onTap: playback.isCurrent
+            ? () => ref
+                  .read(musicPlayerControllerProvider)
+                  .togglePlayPause(playback.isPlaying)
+            : null,
+        child: face,
+      ),
     );
   }
 
@@ -1913,8 +1971,9 @@ _HomeCover _homeSongCover(
   BuildContext context,
   WidgetRef ref,
   List<UnifiedLibraryItem> songs,
-  int index,
-) {
+  int index, {
+  int? slot,
+}) {
   final song = songs[index];
   void play() => _homePlayLibraryItems(context, ref, songs, index);
   return _HomeCover(
@@ -1922,11 +1981,17 @@ _HomeCover _homeSongCover(
     title: song.trackName,
     subtitle: song.artistName,
     label: context.l10n.a11yOpenTrackByArtist(song.trackName, song.artistName),
-    art: (context, size) => _homeLibraryCover(
-      song,
-      Theme.of(context).colorScheme,
-      size,
-      _homeCacheWidth(context, size),
+    art: (context, size) => _homeFirstCover(
+      context,
+      slot: slot,
+      song: song,
+      radius: BorderRadius.circular(_homeCoverRadius),
+      child: _homeLibraryCover(
+        song,
+        Theme.of(context).colorScheme,
+        size,
+        _homeCacheWidth(context, size),
+      ),
     ),
     onTap: play,
     onPlay: play,
@@ -2353,7 +2418,13 @@ class _HomeRecentlyAddedCovers extends ConsumerWidget {
         onLead: onLead,
         covers: [
           for (var index = 0; index < items.length; index++)
-            _homeSongCover(context, ref, items, index),
+            _homeSongCover(
+              context,
+              ref,
+              items,
+              index,
+              slot: _homeFirstDeskAddedSlot(index),
+            ),
         ],
       ),
     );

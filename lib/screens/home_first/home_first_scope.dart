@@ -4,6 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/screens/home_first/home_places.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
+import 'package:mornye/screens/onboarding/onboarding_shapes.dart'
+    show SoftShape;
 
 /// What the first Home does with the page below it.
 enum HomeFirstStage {
@@ -96,7 +98,7 @@ class HomeFirstController extends ChangeNotifier {
   // Until the places leave, only the painter can change. Keep the hidden
   // shelves listening for a stage change, not for every offer or ripple.
   final _flight = ValueNotifier(0);
-  late final _shelves = Listenable.merge([this, _flight]);
+  late final shelves = Listenable.merge([this, _flight]);
 
   void _onFrame() {
     if (_stage == HomeFirstStage.settling) _flight.value++;
@@ -105,23 +107,37 @@ class HomeFirstController extends ChangeNotifier {
   /// The places while they show or leave.
   HomePlaces? places;
 
-  final _slots = <int, _HomeFirstCoverState>{};
+  final _slots = <int, HomePlaceSlot>{};
 
   HomePlaceSlot? slot(int index) => _slots[index];
+
+  /// The slots there are, in their order.
+  List<int> get slots => _slots.keys.toList()..sort();
+
+  void enter(int index, HomePlaceSlot slot) => _slots[index] = slot;
+
+  void exit(int index, HomePlaceSlot slot) {
+    if (_slots[index] == slot) _slots.remove(index);
+  }
+
+  /// The place that becomes slot [index], null for a cover that none does.
+  HomePlace? _placeOf(int index) {
+    final at = places?.slotOf.indexOf(index) ?? -1;
+    return at < 0 ? null : places!.places[at];
+  }
 
   /// How far the cover of shelf slot [index] has flown; 1 outside a flight.
   double flown(int index) => switch (stage) {
     HomeFirstStage.off => 1,
     HomeFirstStage.waiting || HomeFirstStage.places => 0,
-    HomeFirstStage.settling =>
-      places?.places[HomePlaces.slotOf.indexOf(index)].fly.value ?? 1,
+    HomeFirstStage.settling => _placeOf(index)?.fly.value ?? 1,
   };
 
   /// Whether the shelf shows the cover of slot [index] itself.
   bool landed(int index) =>
       stage == HomeFirstStage.off ||
       stage == HomeFirstStage.settling &&
-          (places?.places[HomePlaces.slotOf.indexOf(index)].landed ?? true) &&
+          (_placeOf(index)?.landed ?? true) &&
           (_slots[index]?.arrived ?? true);
 
   /// Seconds since the page began to come in, null when it is all there.
@@ -145,6 +161,37 @@ class HomeFirstController extends ChangeNotifier {
     _flight.dispose();
     super.dispose();
   }
+}
+
+/// How far what waits for [delay] seconds has come in with the page.
+class HomeFirstArrival extends Animation<double> {
+  HomeFirstArrival(this.controller, this.delay);
+
+  final HomeFirstController controller;
+  final double delay;
+
+  @override
+  double get value => controller.along(delay);
+
+  @override
+  AnimationStatus get status => controller.entering == null
+      ? AnimationStatus.completed
+      : AnimationStatus.forward;
+
+  @override
+  void addListener(VoidCallback listener) =>
+      controller.shelves.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      controller.shelves.removeListener(listener);
+
+  // The value alone is drawn; nobody waits for its end.
+  @override
+  void addStatusListener(AnimationStatusListener listener) {}
+
+  @override
+  void removeStatusListener(AnimationStatusListener listener) {}
 }
 
 /// Finds the [HomeFirstController] of the page around a widget.
@@ -172,6 +219,7 @@ class HomeFirstEntrance extends StatelessWidget {
     super.key,
     required this.delay,
     this.sideways = false,
+    this.opensItself = false,
     required this.child,
   });
 
@@ -181,27 +229,47 @@ class HomeFirstEntrance extends StatelessWidget {
   /// Seconds after the places leave.
   final double delay;
   final bool sideways;
+
+  /// Whether [child] shows itself part by part, as a computer's stage does.
+  final bool opensItself;
   final Widget child;
+
+  /// Whether the section around [context] has come in.
+  static bool arrivedAround(BuildContext context) {
+    final section = context.findAncestorWidgetOfExactType<HomeFirstEntrance>();
+    final scope = context.getInheritedWidgetOfExactType<HomeFirstScope>();
+    if (section == null || section.opensItself || scope == null) return true;
+    return scope.controller.along(section.delay) >= opaqueFrom;
+  }
 
   @override
   Widget build(BuildContext context) {
     final controller = HomeFirstScope.maybeOf(context);
     if (controller == null) return child;
     return ListenableBuilder(
-      listenable: controller._shelves,
+      listenable: controller.shelves,
       child: child,
       builder: (context, child) {
-        final along = controller.along(delay);
+        final along = opensItself ? 1.0 : controller.along(delay);
         final away = 1 - along;
+        final held = controller.holds;
         return ExcludeSemantics(
-          excluding: controller.holds,
-          child: TickerMode(
-            enabled: !controller.holds,
-            child: Opacity(
-              opacity: (along / opaqueFrom).clamp(0.0, 1.0),
-              child: Transform.translate(
-                offset: sideways ? Offset(away * 130, 0) : Offset(0, away * 22),
-                child: child,
+          excluding: held,
+          child: ExcludeFocus(
+            excluding: held,
+            child: IgnorePointer(
+              ignoring: held,
+              child: TickerMode(
+                enabled: !held,
+                child: Opacity(
+                  opacity: (along / opaqueFrom).clamp(0.0, 1.0),
+                  child: Transform.translate(
+                    offset: sideways
+                        ? Offset(away * 130, 0)
+                        : Offset(0, away * 22),
+                    child: child,
+                  ),
+                ),
               ),
             ),
           ),
@@ -233,7 +301,7 @@ class HomeFirstTile extends StatelessWidget {
     final slot = this.slot;
     if (controller == null || slot == null) return child;
     return ListenableBuilder(
-      listenable: controller._shelves,
+      listenable: controller.shelves,
       child: child,
       builder: (context, child) {
         final along = segment(controller.flown(slot), .8, .99);
@@ -322,13 +390,11 @@ class _HomeFirstCoverState extends State<HomeFirstCover>
   }
 
   void _enter() {
-    if (widget.slot case final slot?) _controller?._slots[slot] = this;
+    if (widget.slot case final slot?) _controller?.enter(slot, this);
   }
 
   void _leave(int? slot) {
-    if (slot != null && _controller?._slots[slot] == this) {
-      _controller?._slots.remove(slot);
-    }
+    if (slot != null) _controller?.exit(slot, this);
   }
 
   @override
@@ -339,25 +405,19 @@ class _HomeFirstCoverState extends State<HomeFirstCover>
   }
 
   @override
-  Rect? get rect {
-    final box = mounted ? context.findRenderObject() : null;
-    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
-    return MatrixUtils.transformRect(
-      box.getTransformTo(null),
-      Offset.zero & box.size,
-    );
-  }
+  Rect? get rect => mounted ? homeFirstScreenRect(context) : null;
 
   @override
   BorderRadius get radius => widget.radius;
 
   @override
-  bool get arrived {
-    if (!mounted) return true;
-    final section = context.findAncestorWidgetOfExactType<HomeFirstEntrance>();
-    final along = section == null ? 1 : _controller?.along(section.delay) ?? 1;
-    return along >= HomeFirstEntrance.opaqueFrom;
-  }
+  SoftShape? get shape => null;
+
+  @override
+  bool get dissolves => false;
+
+  @override
+  bool get arrived => !mounted || HomeFirstEntrance.arrivedAround(context);
 
   @override
   HomePlaceArt get art => _art ??= widget.art()
@@ -375,7 +435,7 @@ class _HomeFirstCoverState extends State<HomeFirstCover>
     final slot = widget.slot;
     if (controller == null || slot == null) return widget.child;
     return ListenableBuilder(
-      listenable: controller._shelves,
+      listenable: controller.shelves,
       child: widget.child,
       builder: (context, child) =>
           Opacity(opacity: controller.landed(slot) ? 1 : 0, child: child),
@@ -416,6 +476,28 @@ class _RenderHomeFirstSliver extends RenderSliverSingleBoxAdapter {
 
   @override
   double childMainAxisPosition(RenderBox child) => 0;
+}
+
+/// Where the widget of [context] is on the screen, null before its layout.
+Rect? homeFirstScreenRect(BuildContext context) {
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+  return MatrixUtils.transformRect(
+    box.getTransformTo(null),
+    Offset.zero & box.size,
+  );
+}
+
+/// [rect] of the screen in the coordinates of [of]: the interface may be
+/// scaled, so its size has to follow too.
+Rect homeFirstLocal(Rect rect, GlobalKey of) {
+  final box = of.currentContext?.findRenderObject();
+  return box is RenderBox && box.attached
+      ? Rect.fromPoints(
+          box.globalToLocal(rect.topLeft),
+          box.globalToLocal(rect.bottomRight),
+        )
+      : rect;
 }
 
 /// [area]'s box in the coordinates of [of].

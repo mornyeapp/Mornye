@@ -1364,6 +1364,10 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
                   ? .8
                   : math.min(.36 + .08 * shownOrder.indexOf(section), .8),
               sideways: section == HomeSection.shortcuts,
+              opensItself:
+                  covers &&
+                  section == stageSection &&
+                  section == shownOrder.first,
               child: child,
             );
       // Keep each section's slot while its height animates and its horizontal
@@ -3698,12 +3702,16 @@ class _HomeShortcuts extends ConsumerWidget {
     this.layout = _HomeShortcutsLayout.grid,
     this.inset,
     this.named = true,
+    this.reading = false,
   });
 
   final _HomeShortcutsLayout layout;
 
   /// Whether the chips have room for their names.
   final bool named;
+
+  /// Whether a first folder that is still being read shows before the chips.
+  final bool reading;
 
   /// The page margin the pills start at; the row scrolls to the screen's
   /// edges.
@@ -3829,10 +3837,11 @@ class _HomeShortcuts extends ConsumerWidget {
     child: Row(
       key: const ValueKey('home-shortcut-chips'),
       mainAxisSize: MainAxisSize.min,
-      spacing: context.tokens.gapSm,
       children: [
+        if (reading) _HomeFirstReading(gap: context.tokens.gapSm),
         for (final (index, shortcut) in shortcuts.indexed)
-          if (_entry(context, ref, shortcut) case final entry)
+          if (_entry(context, ref, shortcut) case final entry) ...[
+            if (index > 0) SizedBox(width: context.tokens.gapSm),
             _HomeHeaderChip(
               key: ValueKey(shortcut),
               label: entry.label,
@@ -3843,6 +3852,7 @@ class _HomeShortcuts extends ConsumerWidget {
               onMenu: (position) =>
                   _showMenu(context, ref, shortcuts, index, position, player),
             ),
+          ],
       ],
     ),
   );

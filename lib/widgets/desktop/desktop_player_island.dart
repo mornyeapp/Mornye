@@ -838,10 +838,12 @@ class _IslandSong extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       child: Row(
         children: [
-          _Artwork(
-            mediaItem: item,
-            size: _IslandMetrics.cover,
-            radius: coverRadius,
+          PlayerCoverSpot(
+            child: _Artwork(
+              mediaItem: item,
+              size: _IslandMetrics.cover,
+              radius: coverRadius,
+            ),
           ),
           Expanded(
             child: Padding(
