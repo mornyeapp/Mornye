@@ -21,6 +21,7 @@ import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
 import 'support/settings_part_page.dart';
 
 class _Library extends LocalLibraryNotifier {
@@ -311,8 +312,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, 0);
 
-      await open();
-      await tester.tap(find.text('Remove from Library'));
+      if (mornye) {
+        await open();
+      } else {
+        // No to the downloads leads back to the first question.
+        expect(openSurfaces(), 1);
+      }
+      await tester.tap(find.text('Remove from Library').hitTestable());
       await tester.pumpAndSettle();
       expect(calls, 1);
       expect(find.text('Removed 2 missing files from library'), findsOneWidget);

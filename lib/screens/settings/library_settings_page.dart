@@ -42,6 +42,7 @@ import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/paged_sheet.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 
 part 'library_settings_page_widgets.dart';
@@ -104,33 +105,37 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     }
   }
 
-  /// True to remove the entries of [count] songs, false to download the
-  /// songs again.
-  Future<bool?> _askAboutMissingFiles(int count) => showAppBottomSheet<bool>(
-    context: context,
-    useRootNavigator: true,
-    title: context.l10n.libraryCleanupMissingFiles,
-    builder: (context) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppSheetOption(
-          leading: const AppIcon(Icons.download_outlined),
-          title: Text(context.l10n.downloadAgain),
-          subtitle: Text(
-            context.l10n.libraryCleanupDownloadAgainSubtitle(count),
-          ),
-          onTap: () => Navigator.pop(context, false),
+  /// True to remove the entries of [songs], null when they are downloaded
+  /// again, which asks its own questions, or when the sheet was closed.
+  Future<bool?> _askAboutMissingFiles(List<LocalLibraryItem> songs) =>
+      showPagedBottomSheet<bool>(
+        context: context,
+        title: context.l10n.libraryCleanupMissingFiles,
+        builder: (sheet) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppSheetOption(
+              leading: const AppIcon(Icons.download_outlined),
+              title: Text(sheet.l10n.downloadAgain),
+              subtitle: Text(
+                sheet.l10n.libraryCleanupDownloadAgainSubtitle(songs.length),
+              ),
+              onTap: () => continueInSheet(sheet, () async {
+                if (mounted) await redownloadMissingSongs(context, songs);
+              }),
+            ),
+            AppSheetOption(
+              leading: const AppIcon(Icons.delete_outline),
+              title: Text(sheet.l10n.libraryCleanupRemove),
+              subtitle: Text(
+                sheet.l10n.libraryCleanupRemoveSubtitle(songs.length),
+              ),
+              onTap: () => Navigator.pop(sheet, true),
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
-        AppSheetOption(
-          leading: const AppIcon(Icons.delete_outline),
-          title: Text(context.l10n.libraryCleanupRemove),
-          subtitle: Text(context.l10n.libraryCleanupRemoveSubtitle(count)),
-          onTap: () => Navigator.pop(context, true),
-        ),
-        const SizedBox(height: 8),
-      ],
-    ),
-  );
+      );
 
   Future<void> _cleanupMissingFiles() async {
     if (_isCleaningMissingFiles ||
@@ -154,12 +159,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       if (missing.isNotEmpty) {
         // Nothing runs while the sheet waits for an answer.
         setState(() => _isCleaningMissingFiles = false);
-        final remove = await _askAboutMissingFiles(missing.length);
-        if (remove == null || !mounted) return;
-        if (!remove) {
-          await redownloadMissingSongs(context, [...missing.values]);
-          return;
-        }
+        final remove = await _askAboutMissingFiles([...missing.values]);
+        if (remove != true || !mounted) return;
         setState(() => _isCleaningMissingFiles = true);
       }
       final missingLibraryEntries = await library.cleanupMissingFiles();
