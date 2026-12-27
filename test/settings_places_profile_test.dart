@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -480,6 +481,33 @@ void main() {
     expect(find.byType(ProfileAvatar), findsOneWidget);
     debugDesktopPlatformOverride = null;
   });
+
+  for (final size in [_phone, const Size(800, 1280)]) {
+    testWidgets('the profile opens with the tick of the places on $size', (
+      tester,
+    ) async {
+      final ticks = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') ticks.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await _pump(tester, size: size);
+      final spot = tester.getCenter(_avatar);
+      await tester.tapAt(spot);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(ticks, ['HapticFeedbackType.selectionClick']);
+      // A second tap opens nothing, so it stays silent.
+      await tester.tapAt(spot);
+      await _settle(tester);
+      expect(_page, findsOneWidget);
+      expect(ticks, hasLength(1));
+    });
+  }
 
   for (final size in const [Size(320, 640), Size(600, 960), Size(640, 360)]) {
     testWidgets('long names in large text fit $size', (tester) async {

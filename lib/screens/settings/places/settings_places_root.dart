@@ -298,6 +298,8 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     final previous = _profile;
     final resume = previous?.takeReturn();
     if (previous != null && resume == null) return;
+    // As the places do.
+    HapticFeedback.selectionClick();
     unawaited(
       openProfile(
         context,
