@@ -269,8 +269,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Play is not offered here; Delete ends the bar in its own colour.
-    final labels = ['Convert Format', 'Re-enrich', 'Delete', 'More'];
+    // Play is not offered here, so Delete leads, in its own colour.
+    final labels = ['Delete', 'Convert Format', 'Re-enrich', 'More'];
     final lefts = [
       for (final label in labels) tester.getCenter(findByTooltip(label)).dx,
     ];
@@ -640,8 +640,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the order the person chose leads the line, Delete at its '
-        'end', (tester) async {
+    testWidgets('the order the person chose leads the line, Delete too', (
+      tester,
+    ) async {
       computer(tester);
       await tester.pumpWidget(
         _app(
@@ -657,10 +658,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       final labels = [
+        'Delete',
         'Convert Format',
         'Re-enrich',
         'Play next',
-        'Delete',
         'More',
       ];
       final xs = centresX(tester, labels);

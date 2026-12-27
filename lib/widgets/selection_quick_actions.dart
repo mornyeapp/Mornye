@@ -40,9 +40,9 @@ typedef SelectionBarSplit = ({
 });
 
 /// Splits [actions] for a bar with [slots] buttons beside More, by the
-/// person's saved [order]. Until they save one, the bar keeps the buttons
-/// it always had. A bar with room for every action shows them all.
-/// Destructive buttons end the bar.
+/// person's saved [order], Delete included. Until they save one, the bar
+/// keeps the buttons it always had, destructive last. A bar with room for
+/// every action shows them all.
 SelectionBarSplit splitSelectionActions(
   List<SelectionActionButton> actions, {
   required List<String> order,
@@ -68,25 +68,19 @@ SelectionBarSplit splitSelectionActions(
     return [for (final (_, action) in indexed) action];
   }
 
-  List<SelectionActionButton> lastDestructive(
-    Iterable<SelectionActionButton> list,
-  ) => [
-    for (final action in list)
-      if (!action.destructive) action,
-    for (final action in list)
-      if (action.destructive) action,
-  ];
-
-  if (actions.length <= slots + 1) {
-    return (inBar: lastDestructive(sorted(actions)), more: const []);
-  }
   final regular = [
     for (final action in actions)
       if (!action.destructive) action,
   ];
+  if (actions.length <= slots + 1) {
+    final inBar = chosen
+        ? sorted(actions)
+        : [...regular, ...actions.where((action) => action.destructive)];
+    return (inBar: inBar, more: const []);
+  }
   final List<SelectionActionButton> inBar;
   if (chosen) {
-    inBar = lastDestructive(sorted(actions).take(slots));
+    inBar = sorted(actions).take(slots).toList();
   } else {
     final ranked = [
       for (final id in _shippedRanks)

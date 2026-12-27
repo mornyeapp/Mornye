@@ -84,16 +84,6 @@ String selectionActionName(AppLocalizations l10n, SelectionActionId id) =>
       SelectionActionId.removeDownload => l10n.dialogDelete,
     };
 
-/// The bar's buttons from the first [slots] of [rows], a Delete last, as
-/// the bar places it.
-List<SelectionActionId> _inBar(List<SelectionActionId> rows, int slots) {
-  final first = rows.take(slots);
-  return [
-    ...first.where((id) => id != SelectionActionId.delete),
-    ...first.where((id) => id == SelectionActionId.delete),
-  ];
-}
-
 /// [items] after a drag left [moved] somewhere: the rows in order, with the
 /// bar kept at [slots]. A row dropped into the bar sends the bar's last
 /// other row to the top of More; a row taken out brings More's first up.
@@ -211,7 +201,7 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
     final offered = widget.offered;
     if (offered == null) {
       return (
-        buttons: _inBar(_rows(order, player: player), _barSlots),
+        buttons: _rows(order, player: player).take(_barSlots).toList(),
         more: true,
       );
     }
