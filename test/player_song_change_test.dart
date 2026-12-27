@@ -15,6 +15,9 @@ import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
+import 'package:mornye/widgets/mornye_playback_button.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart'
+    show MediaKind;
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -133,6 +136,39 @@ void main() {
       expect(shown(tester, pill), isNull);
     });
   }
+
+  testWidgets('an episode after a song leaves the Mornye play button alone', (
+    tester,
+  ) async {
+    final preview = PlaybackSeekPreview();
+    addTearDown(preview.dispose);
+    Widget controls(MediaKind kind) => PlayerPlaybackControls(
+      mediaId: kind.name,
+      duration: const Duration(minutes: 3),
+      seekPreview: preview,
+      colorScheme: const ColorScheme.dark(),
+      metadata: metadata,
+      phoneLayout: true,
+      kind: kind,
+    );
+    final buttons = find.byType(MornyePlaybackButton);
+    State button(String tooltip) => tester.state(
+      find.byWidgetPredicate(
+        (widget) => widget is MornyePlaybackButton && widget.tooltip == tooltip,
+      ),
+    );
+    await pump(tester, controls(MediaKind.song), mornye: true);
+    expect(buttons, findsNWidgets(3));
+    final play = button('Play');
+    await pump(tester, controls(MediaKind.episode), mornye: true);
+    expect(buttons, findsNWidgets(5));
+    // Taken for another button, it would change its size and its glyph.
+    expect(button('Play'), same(play));
+    await pump(tester, controls(MediaKind.song), mornye: true);
+    expect(button('Play'), same(play));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
 
   testWidgets('an explicit mark read late grows beside a title that stays', (
     tester,

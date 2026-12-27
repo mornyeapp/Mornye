@@ -575,9 +575,11 @@ class PlayerPlaybackControls extends ConsumerWidget {
                       colorScheme: colorScheme,
                     ),
                   // Previous and next stay at the row's ends, smaller, and
-                  // move by chapter when the item has chapters.
+                  // move by chapter when the item has chapters. The keys keep
+                  // a button's size and glyph its own as the row changes.
                   if (spoken && mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-previous'),
                       icon: CupertinoIcons.backward_fill,
                       color: colorScheme.onSurfaceVariant,
                       iconSize: skipSize * 0.6,
@@ -593,6 +595,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ),
                   if (skip != null && mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-back'),
                       icon: SkipSecondsIcon.cupertinoGlyph(
                         skip.back,
                         forward: false,
@@ -612,6 +615,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     )
                   else if (mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-previous'),
                       icon: CupertinoIcons.backward_fill,
                       color: colorScheme.onSurface,
                       iconSize: skipSize,
@@ -628,6 +632,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ),
                   if (mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-play'),
                       icon: isPlaying
                           ? CupertinoIcons.pause_fill
                           : CupertinoIcons.play_fill,
@@ -663,6 +668,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ),
                   if (skip != null && mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-forward'),
                       icon: SkipSecondsIcon.cupertinoGlyph(
                         skip.forward,
                         forward: true,
@@ -685,6 +691,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     )
                   else if (mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-next'),
                       icon: CupertinoIcons.forward_fill,
                       color: colorScheme.onSurface,
                       iconSize: skipSize,
@@ -701,6 +708,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ),
                   if (spoken && mornye)
                     MornyePlaybackButton(
+                      key: const ValueKey('transport-next'),
                       icon: CupertinoIcons.forward_fill,
                       color: colorScheme.onSurfaceVariant,
                       iconSize: skipSize * 0.6,
