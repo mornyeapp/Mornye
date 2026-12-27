@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+import 'package:mornye/widgets/text_prompt_page.dart';
 
 import 'support/menu_flow.dart';
 
@@ -74,6 +76,65 @@ void main() {
       expect(openSurfaces(), 0);
     });
   }
+
+  testWidgets('a typed name is left without a question', (tester) async {
+    await openMenuFlow(
+      tester,
+      rows: (context, _) => rows(context),
+      choose: 'Rename',
+    );
+    await tester.enterText(find.byType(EditableText), 'Low Tide');
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    expect(names, [null]);
+    expect(find.text('Details').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a typed note is not lost without a question', (tester) async {
+    await openMenuFlow(
+      tester,
+      rows: (_, _) => [
+        ContextMenuAction(
+          icon: Icons.edit_outlined,
+          label: 'Edit note',
+          kind: MenuKind.asks,
+          onSelected: () async => names.add(
+            await SheetPagesController.takeOver<String>(
+              (_) => const TextPromptPage(
+                title: 'Edit note',
+                confirmLabel: 'Save',
+                maxLines: 3,
+              ),
+            ),
+          ),
+        ),
+        ...rows(tester.element(find.text('Open'))),
+      ],
+      choose: 'Edit note',
+    );
+    await tester.enterText(find.byType(EditableText), 'Low Tide');
+    await tester.pumpAndSettle();
+    for (final leave in [
+      () => tester.tap(backButton()),
+      () => tester.tapAt(const Offset(200, 20)),
+      () => tester.binding.handlePopRoute(),
+    ]) {
+      await leave();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard Changes?'), findsOneWidget);
+      await tester.tap(find.text('Cancel').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Low Tide'), findsOneWidget);
+    }
+    expect(names, isEmpty);
+
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard').hitTestable());
+    await tester.pumpAndSettle();
+    expect(names, [null]);
+    expect(find.text('Details').hitTestable(), findsOneWidget);
+  });
 
   testWidgets('without a menu the name is a dialog', (tester) async {
     await openMenuFlow(
