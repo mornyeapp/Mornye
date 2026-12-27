@@ -33,6 +33,7 @@ import 'package:mornye/widgets/lyrics_size_setting.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
 import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
@@ -67,16 +68,48 @@ Future<String?> showLyricsLanguagePicker(
   String? subtitle,
   required String selected,
   String? appDefaultLabel,
-}) => showAppScrollableBottomSheet<String>(
+}) => showAppModalBottomSheet<String>(
   context: context,
-  title: title,
-  subtitle: subtitle,
-  builder: (sheetContext, controller) => _LyricsLanguageList(
-    controller: controller,
+  useRootNavigator: true,
+  isScrollControlled: true,
+  builder: (_) => LyricsLanguagePage(
+    title: title,
+    subtitle: subtitle,
     selected: selected,
     appDefaultLabel: appDefaultLabel,
   ),
 );
+
+/// The languages of [showLyricsLanguagePicker] as a step of a [SheetFlow],
+/// answered with the code picked.
+class LyricsLanguagePage extends StatelessWidget {
+  const LyricsLanguagePage({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.selected,
+    this.appDefaultLabel,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String selected;
+  final String? appDefaultLabel;
+
+  @override
+  Widget build(BuildContext context) => AppScrollableSheet(
+    keyboardInside: true,
+    builder: (context, controller) => AppBottomSheet(
+      title: title,
+      subtitle: subtitle,
+      child: _LyricsLanguageList(
+        controller: controller,
+        selected: selected,
+        appDefaultLabel: appDefaultLabel,
+      ),
+    ),
+  );
+}
 
 /// The language rows. In the Material style the check moves to the row
 /// picked before the sheet closes.
@@ -100,7 +133,7 @@ class _LyricsLanguageListState extends State<_LyricsLanguageList>
   late String _selected = widget.selected;
 
   void _choose(String code) => settleThen(
-    () => Navigator.pop(context, code),
+    () => SheetFlow.answer(context, code),
     show: () => _selected = code,
   );
 
