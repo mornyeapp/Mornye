@@ -671,6 +671,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     List<LocalLibraryItem> allTracks,
     ReEnrichTask task,
   ) async {
+    // A song's own menu starts this without a selection to go back to.
+    final selecting = isSelectionMode;
     await reEnrichLocalTracks(
       context,
       ref,
@@ -682,7 +684,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
         // Allow the selection bar's 250 ms slide-out to finish.
         await Future<void>.delayed(const Duration(milliseconds: 300));
       },
-      onSelectionRestore: () => setState(() => isSelectionMode = true),
+      onSelectionRestore: () => setState(() => isSelectionMode = selecting),
       onComplete: exitSelectionMode,
     );
   }

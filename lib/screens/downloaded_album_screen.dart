@@ -393,6 +393,8 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     List<DownloadHistoryItem> allTracks,
     ReEnrichTask task,
   ) async {
+    // A song's own menu starts this without a selection to go back to.
+    final selecting = isSelectionMode;
     await reEnrichLibraryTracks(
       context,
       ref,
@@ -403,7 +405,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         setState(() => isSelectionMode = false);
         await Future<void>.delayed(const Duration(milliseconds: 300));
       },
-      onSelectionRestore: () => setState(() => isSelectionMode = true),
+      onSelectionRestore: () => setState(() => isSelectionMode = selecting),
       onComplete: () {
         _onEmbeddedCoverChanged();
         exitSelectionMode();

@@ -394,6 +394,16 @@ void main() {
       expect(find.byType(AppSwitch), findsWidgets);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
+      if (!mornye) {
+        // In one sheet it leads back to the results, and to the fields.
+        expect(find.text('Song x').hitTestable(), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Review changes').hitTestable(), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsNothing);
+      }
       await action;
       expect(restored, 1);
       expect(
@@ -496,7 +506,12 @@ void main() {
       );
       expect(restores.first.metadata, {'genre': 'Rock'});
       expect(store.states, isEmpty);
-      await tester.tap(find.text('OK'));
+      if (mornye) {
+        await tester.tap(find.text('OK'));
+      } else {
+        // The sheet closes with a message at the bottom.
+        expect(find.byType(BottomSheet), findsNothing);
+      }
       await tester.pumpAndSettle();
       await action;
       expect(refreshed.last, {'1', '2'});
