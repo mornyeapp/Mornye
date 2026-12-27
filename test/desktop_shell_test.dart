@@ -438,25 +438,45 @@ void main() {
   /// The card of the Material player.
   final island = find.byKey(const ValueKey('desktop-player-island'));
 
-  Future<void> Function(bool) mockAirPlay(WidgetTester tester) {
+  /// The system's AirPlay views: how many were made, what each was asked,
+  /// and a way to have the newest one show or close its list.
+  ({
+    List<int> made,
+    List<MethodCall> calls,
+    Future<void> Function(bool) present,
+  })
+  mockAirPlay(WidgetTester tester) {
     final messenger = tester.binding.defaultBinaryMessenger;
+    final made = <int>[];
+    final calls = <MethodCall>[];
     late MethodChannel picker;
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
       call,
     ) async {
       if (call.method == 'create') {
         final args = call.arguments as Map;
-        picker = MethodChannel('${args['viewType']}/${args['id']}');
+        final channel = MethodChannel('${args['viewType']}/${args['id']}');
+        made.add(args['id'] as int);
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        picker = channel;
       }
       return null;
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
     });
-    return (open) => messenger.handlePlatformMessage(
-      picker.name,
-      picker.codec.encodeMethodCall(MethodCall('presenting', open)),
-      (_) {},
+    return (
+      made: made,
+      calls: calls,
+      present: (open) => messenger.handlePlatformMessage(
+        picker.name,
+        picker.codec.encodeMethodCall(MethodCall('presenting', open)),
+        (_) {},
+      ),
     );
   }
 
@@ -518,7 +538,7 @@ void main() {
   testWidgets(
     'AirPlay keeps the Material player open while the pointer visits the native menu',
     (tester) async {
-      final present = mockAirPlay(tester);
+      final airPlay = mockAirPlay(tester);
       await pumpShell(
         tester,
         mornye: false,
@@ -526,18 +546,136 @@ void main() {
         airPlayPlayerId: 'music-player',
       );
       final picker = find.byType(AppKitView);
+      final rest = tester.getSize(island);
       expect(picker, findsNothing);
       final mouse = await openIsland(tester);
+      final open = tester.getSize(island);
+      expect(open.width, greaterThan(rest.width));
       expect(picker, findsOneWidget);
-      await present(true);
+      await airPlay.present(true);
       await mouse.moveTo(Offset.zero);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(picker, findsOneWidget);
-      await present(false);
+      expect(tester.getSize(island), open);
+      await airPlay.present(false);
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(picker, findsNothing);
+      expect(tester.getSize(island), rest);
+      // It fades with the controls beside it, so it cannot leave before them.
+      expect(picker, findsOneWidget);
+      expect(airPlay.made, hasLength(1));
+    },
+  );
+
+  testWidgets('AirPlay is a button of the Material player in its colours', (
+    tester,
+  ) async {
+    final airPlay = mockAirPlay(tester);
+    Future<void> pump(String player) => pumpShell(
+      tester,
+      mornye: false,
+      width: 1500,
+      playerExpanded: true,
+      airPlayPlayerId: player,
+    );
+    await pump('current-deck');
+    final button = find.byKey(const ValueKey('desktop-player-airplay'));
+    expect(findByTooltip('AirPlay'), findsOneWidget);
+    expect(
+      tester.getSize(button),
+      tester.getSize(find.byKey(const ValueKey('desktop-player-more'))),
+    );
+    final scheme = Theme.of(tester.element(button)).colorScheme;
+    expect(tester.widget<AppKitView>(find.byType(AppKitView)).creationParams, {
+      'playerId': 'current-deck',
+      'dark': false,
+      'color': scheme.onSurfaceVariant.toARGB32(),
+      'active': scheme.primary.toARGB32(),
+    });
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(airPlay.calls.map((call) => call.method), ['open']);
+    // The press that closes the list lands on the button too.
+    await airPlay.present(true);
+    final press = await tester.startGesture(tester.getCenter(button));
+    await airPlay.present(false);
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(airPlay.calls, hasLength(1));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(airPlay.calls, hasLength(2));
+
+    // The next song's player moves into the same view, which never blinks.
+    airPlay.calls.clear();
+    await pump('next-deck');
+    expect(airPlay.made, hasLength(1));
+    expect(airPlay.calls.single.method, 'update');
+    expect(
+      airPlay.calls.single.arguments,
+      containsPair('playerId', 'next-deck'),
+    );
+  });
+
+  testWidgets(
+    'AirPlay leaves the Material player its volume and moves to More',
+    (tester) async {
+      final airPlay = mockAirPlay(tester);
+      final button = find.byKey(const ValueKey('desktop-player-airplay'));
+      Future<void> resize(double width) async {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpAndSettle();
+      }
+
+      // The volume shows at the same widths as on a computer without AirPlay.
+      const widths = [1500.0, 1280.0, 1150.0, 1000.0, 850.0, 700.0, 620.0];
+      Future<List<bool>> volumes({String? player}) async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: widths.first,
+          playerExpanded: true,
+          airPlayPlayerId: player,
+        );
+        final shown = <bool>[];
+        for (final width in widths) {
+          await resize(width);
+          shown.add(find.byType(PlayerVolumeControl).evaluate().isNotEmpty);
+        }
+        return shown;
+      }
+
+      final before = await volumes();
+      expect(before, containsAll([true, false]));
+      expect(await volumes(player: 'current-deck'), before);
+
+      for (final width in widths) {
+        await resize(width);
+        final more = find.byKey(const ValueKey('desktop-player-more'));
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        final row = find.text('AirPlay');
+        final onIsland = button.evaluate().isNotEmpty;
+        expect(row, onIsland ? findsNothing : findsOneWidget, reason: '$width');
+        expect(find.byType(AppKitView), findsOneWidget);
+        if (onIsland) {
+          expect(find.byType(PlayerVolumeControl), findsOneWidget);
+          await tester.tapAt(Offset.zero);
+        } else {
+          airPlay.calls.clear();
+          await tester.tap(row);
+          await tester.pumpAndSettle();
+          expect(airPlay.calls.last.method, 'open');
+          expect(
+            tester.getRect(find.byType(AppKitView)).center,
+            tester.getRect(more).center,
+          );
+        }
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
     },
   );
 

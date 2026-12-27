@@ -52,6 +52,13 @@ The player bar passes the active music player's ID. The picker binds to
 that player's `AVPlayer` and hides if the player is unavailable. This leaves
 the system output and other players alone. The registration is per engine.
 
+Each view has a channel, `com.zarz.mornye/airplay/<id>`. The view sends
+`presenting` as its list opens and closes. The app sends `update` with the
+creation arguments (`playerId`, `dark` and the optional ARGB `color` and
+`active`) and `open` to show the list. With a `color` the app draws the
+button: the view then ignores the pointer and hides from accessibility, and
+a transparent color leaves only the place where the list opens.
+
 ### Accurate audio seeking
 
 `WrappedMediaPlayer` creates every asset with
@@ -269,7 +276,8 @@ swiftc -F "$framework" -Xlinker -rpath -Xlinker "$framework" \
 "$TMPDIR/airplay-picker-tests"
 ```
 
-This checks binding and presentation using AppKit. For a routing check,
+This checks binding, the app's own button and presentation using AppKit. A
+small window opens in the corner for two seconds. For a routing check,
 send a song to a physical receiver, change tracks and play separate audio
 in another app. Verify that the other app stays on the Mac.
 

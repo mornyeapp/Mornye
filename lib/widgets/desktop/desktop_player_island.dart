@@ -143,14 +143,15 @@ class _IslandMetrics {
     final hasModes = !kind.isLive;
     // More is always there.
     var room = _trailing - button - live * button;
-    final airPlay = routable && room >= button;
-    if (airPlay) room -= button;
     final lyrics = hasLyrics && room >= button;
     if (lyrics) room -= button;
     final upNext = room >= button;
     if (upNext) room -= button;
     final modes = hasModes && upNext && room >= _slot;
     if (modes) room -= _slot;
+    final volume = upNext && room >= _volume;
+    // Last, and in More without room: it is picked once, the rest often.
+    final airPlay = routable && volume && room >= _volume + button;
     final titleRoom =
         full / 2 + transportLeft - 2 * _pad - cover - (modes ? _slot : 0);
     return (
@@ -158,7 +159,7 @@ class _IslandMetrics {
       lyrics: lyrics,
       upNext: upNext,
       airPlay: airPlay,
-      volume: upNext && room >= _volume,
+      volume: volume,
       time: titleRoom >= 280,
     );
   }
@@ -213,6 +214,11 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
   );
 
   final _seekPreview = PlaybackSeekPreview();
+  final _airPlayMenu = DesktopAirPlayMenu();
+
+  /// Whether the island has been open. The system's AirPlay view is made
+  /// then and stays, so it fades with the controls beside it.
+  bool _opened = false;
 
   /// The More menu's button keeps the island open while its menu shows.
   bool _menu = false;
@@ -365,6 +371,7 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
     final canDismiss = loaded && _canDismissDesktopPlayer(ref);
     final link = ref.watch(linkDevicesAvailableProvider);
     final airPlay = ref.watch(desktopAirPlayPlayerProvider);
+    _opened |= _expanded;
 
     Widget extra(Widget child) => FadeTransition(
       opacity: _extrasOpacity,
@@ -423,7 +430,9 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
             enabled: loaded,
             downloading: downloading,
             casting: casting,
-            airPlay: _expanded ? airPlay : null,
+            airPlay: casting ? null : airPlay,
+            airPlayMenu: _airPlayMenu,
+            airPlayReady: _opened,
             link: link,
             canDismiss: canDismiss,
             appTheme: widget.appTheme,
@@ -1095,8 +1104,8 @@ class _IslandTransport extends ConsumerWidget {
   }
 }
 
-/// What the open island holds after the transport: lyrics, Up Next, a
-/// download or Cast session while one runs, the volume and More.
+/// What the open island holds after the transport: lyrics, Up Next, AirPlay
+/// on a Mac, a download or Cast session while one runs, the volume and More.
 class _IslandControls extends StatelessWidget {
   const _IslandControls({
     required this.fit,
@@ -1105,6 +1114,8 @@ class _IslandControls extends StatelessWidget {
     required this.downloading,
     required this.casting,
     required this.airPlay,
+    required this.airPlayMenu,
+    required this.airPlayReady,
     required this.link,
     required this.canDismiss,
     required this.appTheme,
@@ -1116,7 +1127,11 @@ class _IslandControls extends StatelessWidget {
   final bool enabled;
   final bool downloading;
   final bool casting;
+
+  /// The player AirPlay can send, null where it cannot.
   final String? airPlay;
+  final DesktopAirPlayMenu airPlayMenu;
+  final bool airPlayReady;
   final bool link;
   final bool canDismiss;
   final ThemeData appTheme;
@@ -1125,6 +1140,8 @@ class _IslandControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final airPlay = this.airPlay;
+    final airPlayInMore = airPlay != null && !fit.airPlay;
     final more = [
       if (!fit.modes && !kind.isLive)
         ...kind.isSong
@@ -1135,6 +1152,7 @@ class _IslandControls extends StatelessWidget {
       if (desktopMiniPlayerSupported) _BarExtra.miniPlayer,
       if (link) _BarExtra.link,
       if (!downloading) _BarExtra.downloads,
+      if (airPlayInMore) _BarExtra.airPlay,
       if (!casting) _BarExtra.cast,
       if (canDismiss) _BarExtra.dismiss,
     ];
@@ -1142,10 +1160,11 @@ class _IslandControls extends StatelessWidget {
         SizedBox(width: _IslandMetrics.button, child: button);
     // The menus and sheets a button opens keep the app scheme.
     Widget app(Widget button) => slot(Theme(data: appTheme, child: button));
-    // A button that shows only while it matters takes its room from the
-    // volume, as gently as it comes. Without the volume none can give way.
+    // A button that comes and goes takes its room from the volume, as gently
+    // as it comes. Without the volume none can give way.
     final motion = AppMotion.surface(context);
-    Widget live(bool shown, Widget button) => AnimatedSwitcher(
+    Widget live(bool shown, Widget button, {Key? key}) => AnimatedSwitcher(
+      key: key,
       duration: fit.volume ? motion.duration : Duration.zero,
       switchInCurve: motion.curve,
       switchOutCurve: motion.leaving,
@@ -1158,7 +1177,7 @@ class _IslandControls extends StatelessWidget {
           child: child,
         ),
       ),
-      child: shown ? app(button) : const SizedBox.shrink(key: ValueKey(0)),
+      child: shown ? button : const SizedBox.shrink(key: ValueKey(0)),
     );
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
@@ -1179,14 +1198,21 @@ class _IslandControls extends StatelessWidget {
             ],
           ),
         ),
-        if (fit.airPlay)
+        live(
+          // On its way out it must go with the volume that gave it room.
+          key: ValueKey(('airplay', fit.volume)),
+          airPlay != null && fit.airPlay,
           slot(
-            airPlay == null
-                ? const SizedBox.shrink()
-                : DesktopAirPlayButton(playerId: airPlay!, onMenu: onMenu),
+            DesktopAirPlayIconButton(
+              playerId: airPlay ?? '',
+              menu: airPlayMenu,
+              ready: airPlayReady,
+              onMenu: onMenu,
+            ),
           ),
-        live(downloading, const DesktopDownloadsButton()),
-        live(casting, const DesktopCastButton()),
+        ),
+        live(downloading, app(const DesktopDownloadsButton())),
+        live(casting, app(const DesktopCastButton())),
         if (fit.volume)
           Expanded(
             child: Padding(
@@ -1198,11 +1224,25 @@ class _IslandControls extends StatelessWidget {
             ),
           ),
         app(
-          _BarMoreButton(
-            extras: more,
-            enabled: enabled,
-            color: scheme.onSurfaceVariant,
-            onMenu: onMenu,
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              _BarMoreButton(
+                extras: more,
+                enabled: enabled,
+                color: scheme.onSurfaceVariant,
+                airPlay: airPlayMenu,
+                onMenu: onMenu,
+              ),
+              if (airPlayInMore && airPlayReady)
+                Positioned.fill(
+                  child: DesktopAirPlayAnchor(
+                    playerId: airPlay,
+                    menu: airPlayMenu,
+                    onMenu: onMenu,
+                  ),
+                ),
+            ],
           ),
         ),
       ],

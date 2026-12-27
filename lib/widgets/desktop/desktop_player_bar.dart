@@ -65,6 +65,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart' show mornyeMenuAnchor;
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
+import 'package:mornye/widgets/output_waves_glyph.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_collection_actions.dart';
@@ -1443,6 +1444,7 @@ enum _BarExtra {
   miniPlayer,
   link,
   downloads,
+  airPlay,
   cast,
   dismiss,
 }
@@ -1454,10 +1456,14 @@ class _BarMoreButton extends ConsumerWidget {
     required this.extras,
     required this.enabled,
     required this.color,
+    required this.airPlay,
     required this.onMenu,
   });
 
   final List<_BarExtra> extras;
+
+  /// Opens the AirPlay speakers over this button.
+  final DesktopAirPlayMenu airPlay;
 
   /// Whether a song is loaded, which the playback controls need.
   final bool enabled;
@@ -1559,6 +1565,11 @@ class _BarMoreButton extends ConsumerWidget {
             l10n.libraryDownloads,
             Icons.download_rounded,
           ),
+          _BarExtra.airPlay => AppMenuItem(
+            value: extra,
+            label: desktopAirPlayLabel,
+            leading: const OutputWavesGlyph(),
+          ),
           _BarExtra.cast => item(
             extra,
             cast.connected
@@ -1601,6 +1612,8 @@ class _BarMoreButton extends ConsumerWidget {
         showDesktopLinkDevicesSheet(context);
       case _BarExtra.downloads:
         showDesktopDownloads();
+      case _BarExtra.airPlay:
+        airPlay.open();
       case _BarExtra.cast:
         showCastDevicePicker(context, output: cast);
       case _BarExtra.dismiss:
