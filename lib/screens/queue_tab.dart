@@ -377,6 +377,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     refresh: () => unawaited(_refreshLoadedPages()),
   );
 
+  /// The page the tab shows, whether the Library holds more of it than is
+  /// loaded, and whether it is being read.
+  ({String mode, bool hasMore, bool loading}) _openPage = (
+    mode: '',
+    hasMore: false,
+    loading: false,
+  );
+
   /// The next page is being read, which the end of the list shows.
   final _loadingMore = ValueNotifier(false);
   String _searchQuery = '';
@@ -470,6 +478,34 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   /// setState is @protected, so the extension part files route rebuilds
   /// through this forwarder.
   void _setState(VoidCallback fn) => setState(fn);
+
+  /// Counts the changes [_keep] cannot see in what a part is built from: the
+  /// tab's own fields and the theme, size and language around it.
+  int _changes = 0;
+  final _kept = <String, (Object, Widget)>{};
+
+  /// The [part] as it was last built while [from] stays the same. A provider
+  /// that concerns another part then leaves its rows and covers alone.
+  Widget _keep(String part, Object from, Widget Function() build) {
+    final key = (_changes, from);
+    final kept = _kept[part];
+    if (kept != null && kept.$1 == key) return kept.$2;
+    final widget = build();
+    _kept[part] = (key, widget);
+    return widget;
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    _changes++;
+    super.setState(fn);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _changes++;
+  }
 
   void _handleLibraryGridPinchStart() {
     _libraryGridPinchStartExtent = _libraryGridExtent.value;
@@ -960,14 +996,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   bool _handleLibraryScrollNotification({
     required ScrollNotification notification,
     required String filterMode,
-    required bool hasMoreLibrary,
-    required bool isPageLoading,
   }) {
+    // Asked as it scrolls: the page itself may be older than the last read.
+    final open = _openPage;
     return _pager.handleScrollNotification(
       notification: notification,
       filterMode: filterMode,
-      hasMoreLibrary: hasMoreLibrary,
-      isPageLoading: isPageLoading || _loadingMore.value,
+      hasMoreLibrary: open.mode == filterMode && open.hasMore,
+      isPageLoading: open.loading || _loadingMore.value,
       setState: (turnPage) => unawaited(_loadNextPage(filterMode, turnPage)),
     );
   }
@@ -1350,8 +1386,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           )
         : const <String>[];
     // Rewind replays what the built-in player recorded.
+    final playerUi = ref.watch(playerUiEnabledProvider);
     final listeningStatisticsEnabled =
-        ref.watch(playerUiEnabledProvider) &&
+        playerUi &&
         ref.watch(settingsProvider.select((s) => s.listeningStatisticsEnabled));
     final historyTotalCount = ref.watch(
       downloadHistoryProvider.select((state) => state.totalCount),
@@ -1521,6 +1558,11 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         (countsValue.isLoading && currentLoadedCount >= _libraryPageSize);
     final isLibraryPageLoading =
         countsValue.isLoading || activePageValue.isLoading;
+    _openPage = (
+      mode: historyFilterMode,
+      hasMore: hasMoreLibrary,
+      loading: isLibraryPageLoading,
+    );
     final hasAnyLibraryItems =
         queueCounts.allTrackCount > 0 || queueCounts.albumCount > 0;
     final hasLibraryContent =
@@ -1566,7 +1608,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         covers &&
         showSearchField &&
         MediaQuery.widthOf(context) >= _oneRowWidth;
-    Widget pageTabs(double inset) => Consumer(
+    Widget buildPageTabs(double inset) => Consumer(
       builder: (context, ref, _) {
         final folderCount = localLibraryEnabled
             ? ref.watch(
@@ -1599,6 +1641,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         );
       },
     );
+    Widget pageTabs(double inset) => _keep('pages', (
+      inset,
+      historyFilterMode,
+      _filterPageController,
+      localLibraryEnabled,
+      covers ? null : (collectionCount, queueCounts),
+    ), () => buildPageTabs(inset));
     if (!searchingLibrary) {
       _scheduleBlankLibraryRepair(
         hasQueueItems: hasQueueItems,
@@ -1609,6 +1658,41 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     }
 
     final selectionItems = currentPageData.items;
+    Widget coverTools() {
+      final pages = pagesInToolsRow ? pageTabs(4) : null;
+      final hasSongs =
+          hasLibraryContent ||
+          hasAnyLibraryItems ||
+          _activeFilterCount > 0 ||
+          _albumsShowSingles;
+      // Only a page not counted yet cares whether it is being read.
+      final counting = isLibraryPageLoading && currentTotalCount == 0;
+      Widget build() => _coverToolsSliver(
+        context,
+        pages: pages,
+        mode: historyFilterMode,
+        hasSongs: hasSongs,
+        viewMode: historyViewMode,
+        songs: selectionItems,
+        songCount: currentTotalCount,
+        loading: counting,
+      );
+      // The order of the playlists is watched where its tools are built.
+      if (historyFilterMode == 'playlists') return build();
+      return _keep('tools', (
+        pages,
+        historyFilterMode,
+        hasSongs,
+        historyViewMode,
+        // Only Songs has a tool that plays them.
+        historyFilterMode == 'all' ? selectionItems : null,
+        currentTotalCount,
+        counting,
+        _sortMode,
+        _activeFilterCount,
+        playerUi,
+      ), build);
+    }
 
     // The back and search lenses share one backdrop read. The group needs
     // a box around the header slivers. Keep scrolling content out of it, as
@@ -1664,28 +1748,43 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             child: libraryScrollView(
               headerSlivers: [
                 if (widget.librarySection == null)
-                  AppSliverHeader.tabRoot(
-                    title: context.l10n.navLibrary,
-                    alignToContent: true,
-                    headingNote: covers
-                        ? _pageCountNote(
-                            mode: historyFilterMode,
-                            searching: searchingLibrary,
-                            counts: queueCounts,
-                            collections: collectionState,
-                            localLibraryEnabled: localLibraryEnabled,
+                  _keep(
+                    'header',
+                    (
+                      covers,
+                      historyFilterMode,
+                      searchingLibrary,
+                      queueCounts.allTrackCount,
+                      queueCounts.albumCount,
+                      queueCounts.singleTrackCount,
+                      collectionState,
+                      localLibraryEnabled,
+                      showSearchField,
+                      rootToolbarSearch,
+                    ),
+                    () => AppSliverHeader.tabRoot(
+                      title: context.l10n.navLibrary,
+                      alignToContent: true,
+                      headingNote: covers
+                          ? _pageCountNote(
+                              mode: historyFilterMode,
+                              searching: searchingLibrary,
+                              counts: queueCounts,
+                              collections: collectionState,
+                              localLibraryEnabled: localLibraryEnabled,
+                            )
+                          : null,
+                      actions: [
+                        if (showSearchField && rootToolbarSearch)
+                          _toolbarSearchField(
+                            const ValueKey('library-root-toolbar-search'),
+                            context.l10n.navLibrary,
                           )
-                        : null,
-                    actions: [
-                      if (showSearchField && rootToolbarSearch)
-                        _toolbarSearchField(
-                          const ValueKey('library-root-toolbar-search'),
-                          context.l10n.navLibrary,
-                        )
-                      else if (showSearchField)
-                        _buildSearchAction(),
-                      const OpenAudioButton(),
-                    ],
+                        else if (showSearchField)
+                          _buildSearchAction(),
+                        const OpenAudioButton(),
+                      ],
+                    ),
                   )
                 else if (songsTable)
                   AppSliverHeader.page(
@@ -1766,21 +1865,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       ),
                     ),
                   ),
-                if (covers && showSearchField)
-                  _coverToolsSliver(
-                    context,
-                    pages: pagesInToolsRow ? pageTabs(4) : null,
-                    mode: historyFilterMode,
-                    hasSongs:
-                        hasLibraryContent ||
-                        hasAnyLibraryItems ||
-                        _activeFilterCount > 0 ||
-                        _albumsShowSingles,
-                    viewMode: historyViewMode,
-                    songs: selectionItems,
-                    songCount: currentTotalCount,
-                    loading: isLibraryPageLoading,
-                  ),
+                if (covers && showSearchField) coverTools(),
               ],
               body: searchingLibrary
                   ? CustomScrollView(
@@ -1811,7 +1896,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       counts: queueCounts,
                       localLibraryEnabled: localLibraryEnabled,
                       collectionState: collectionState,
-                      hasMoreLibrary: hasMoreLibrary,
                       isPageLoading: isLibraryPageLoading,
                       notCompletedItemIds: notCompletedItemIds,
                       listeningStatisticsEnabled: listeningStatisticsEnabled,
@@ -1828,11 +1912,20 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                             onPageChanged: _onFilterPageChanged,
                             itemCount: _filterModes.length,
                             itemBuilder: (context, index) {
+                              // These two read their own lists.
                               if (_filterModes[index] == 'artists') {
-                                return _buildArtistsPage(context, colorScheme);
+                                return _keep(
+                                  'artists',
+                                  colorScheme,
+                                  () => _buildArtistsPage(context, colorScheme),
+                                );
                               }
                               if (_filterModes[index] == 'genres') {
-                                return _buildGenresPage(context, colorScheme);
+                                return _keep(
+                                  'genres',
+                                  colorScheme,
+                                  () => _buildGenresPage(context, colorScheme),
+                                );
                               }
                               if (_filterModes[index] == 'folders') {
                                 return const LibraryDirectoryView(
@@ -1841,9 +1934,35 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                               }
                               final filterMode = _modeForPage(index);
                               final page = pageData(filterMode);
+                              // Covers already there do not show that a page
+                              // is being read.
+                              final settled =
+                                  covers &&
+                                  !hasQueueItems &&
+                                  _completionBridge.isEmpty &&
+                                  switch (filterMode) {
+                                    'albums' => page.orderedAlbums.isNotEmpty,
+                                    'playlists' =>
+                                      _searchQuery.isEmpty &&
+                                          collectionState.playlistCount > 0,
+                                    'singles' =>
+                                      page.items.isNotEmpty &&
+                                          queueCounts.singleTrackCount > 0,
+                                    _ =>
+                                      page.items.isNotEmpty &&
+                                          queueCounts.allTrackCount > 0,
+                                  };
+                              // A page swiped in for the first time is read
+                              // once it is chosen.
+                              final loading =
+                                  !settled &&
+                                  (isLibraryPageLoading ||
+                                      filterMode != historyFilterMode &&
+                                          page.isEmpty &&
+                                          hasAnyLibraryItems);
                               // A lazily built page owns its subscriptions. In
                               // particular, playlist changes stay on Playlists.
-                              return Consumer(
+                              Widget content() => Consumer(
                                 builder: (context, pageRef, _) =>
                                     _buildFilterContent(
                                       context: context,
@@ -1859,19 +1978,28 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                                       counts: queueCounts,
                                       localLibraryEnabled: localLibraryEnabled,
                                       collectionState: collectionState,
-                                      hasMoreLibrary:
-                                          filterMode == historyFilterMode
-                                          ? hasMoreLibrary
-                                          : false,
-                                      // A page swiped in for the first time
-                                      // is read once it is chosen.
-                                      isPageLoading:
-                                          isLibraryPageLoading ||
-                                          filterMode != historyFilterMode &&
-                                              page.isEmpty &&
-                                              hasAnyLibraryItems,
+                                      isPageLoading: loading,
                                     ),
                               );
+                              // The page being left keeps its covers while
+                              // the next one is read.
+                              return !settled
+                                  ? content()
+                                  : _keep(filterMode, (
+                                      page,
+                                      colorScheme,
+                                      historyViewMode,
+                                      _sortMode,
+                                      _libraryQualityLabelMode,
+                                      _filterSource,
+                                      listeningStatisticsEnabled,
+                                      queueCounts.allTrackCount,
+                                      queueCounts.albumCount,
+                                      queueCounts.singleTrackCount,
+                                      localLibraryEnabled,
+                                      collectionState,
+                                      DateUtils.dateOnly(DateTime.now()),
+                                    ), content);
                             },
                           ),
                         ),

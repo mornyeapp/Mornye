@@ -134,7 +134,6 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     required QueueLibraryCounts counts,
     required bool localLibraryEnabled,
     required LibraryCollectionsState collectionState,
-    required bool hasMoreLibrary,
     required bool isPageLoading,
   }) {
     final orderedAlbums = page.orderedAlbums;
@@ -1134,8 +1133,6 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       onNotification: (notification) => _handleLibraryScrollNotification(
         notification: notification,
         filterMode: filterMode,
-        hasMoreLibrary: hasMoreLibrary,
-        isPageLoading: isPageLoading,
       ),
       child: _libraryPageScroller(labelAt: labelAt, child: content),
     );

@@ -328,6 +328,27 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a pressed pill leaves the covers under it as they are', (
+    tester,
+  ) async {
+    await open(tester);
+    await live(tester, 60);
+    final cell = cells.evaluate().first;
+    final built = cell.widget;
+    var kept = 0;
+    final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
+    await tester.tap(find.text(l10n.historyFilterAlbums));
+    for (var i = 0; i < 60; i++) {
+      await live(tester);
+      if (!cell.mounted) break;
+      expect(cell.widget, same(built));
+      kept++;
+    }
+    expect(kept, greaterThan(2));
+    expect(find.text('Album 0'), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('the covers fade in when the list turns into a grid', (
     tester,
   ) async {
