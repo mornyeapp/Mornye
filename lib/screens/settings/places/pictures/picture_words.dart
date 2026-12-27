@@ -19,8 +19,8 @@ class PictureWords {
     this.exampleAlbum = 'Album Name',
     this.examplePlaylist = 'Playlist Name',
     this.mixer = 'Mixer',
-    this.outputMixed = '96 kHz in, 48 kHz out',
-    this.outputDirect = '96 kHz in, 96 kHz out',
+    this.output = _output,
+    this.plugIn = 'Plug in your DAC',
     this.songs = _songs,
     this.downloaded = _downloaded,
     this.songSize = _songSize,
@@ -53,8 +53,8 @@ class PictureWords {
     exampleAlbum: l10n.folderExampleAlbumName,
     examplePlaylist: l10n.folderExamplePlaylistName,
     mixer: l10n.settingsPictureMixer,
-    outputMixed: l10n.settingsPictureOutput(96, 48),
-    outputDirect: l10n.settingsPictureOutput(96, 96),
+    output: l10n.settingsPictureOutput,
+    plugIn: l10n.settingsPicturePlugIn,
     songs: l10n.homeFirstSongs,
     downloaded: (count) => l10n.notifTracksDownloadedSuccess(count),
     songSize: l10n.settingsPictureSongSize,
@@ -93,8 +93,12 @@ class PictureWords {
 
   /// The system's mixer, between the app and the output.
   final String mixer;
-  final String outputMixed;
-  final String outputDirect;
+
+  /// The sample rate a song has and the one it comes out with, in kHz.
+  final String Function(String input, String output) output;
+
+  /// What the output waits for.
+  final String plugIn;
 
   final String Function(int count) songs;
 
@@ -126,6 +130,8 @@ class PictureWords {
       '$format, $megabytes MB a song';
   static String _askedFirst(String name) => '$name is asked first';
   static String _version(String version) => 'Version $version';
+  static String _output(String input, String output) =>
+      '$input kHz in, $output kHz out';
 
   /// The song the lyrics pictures sing. It is made up, so it stays as it is.
   static const lyrics = [
@@ -183,8 +189,8 @@ class PictureWords {
     exampleAlbum,
     examplePlaylist,
     mixer,
-    outputMixed,
-    outputDirect,
+    output,
+    plugIn,
     songs,
     songSize,
     askedFirst,

@@ -282,6 +282,11 @@ void main() {
       expect(container.read(homeHiResOutputProvider), isTrue);
       usbAudioStatus.value = const UsbAudioStatus(reason: 'route_changed');
       expect(container.read(homeHiResOutputProvider), isFalse);
+      usbAudioStatus.value = const UsbAudioStatus(
+        reason: 'active',
+        driver: 'aaudio_shared',
+      );
+      expect(container.read(homeHiResOutputProvider), isFalse);
     });
   });
 

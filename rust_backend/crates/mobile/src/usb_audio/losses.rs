@@ -60,7 +60,10 @@ impl Losses {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::usb_audio::{descriptors::PacketClock, framing::BASE_TRANSFERS};
+    use crate::usb_audio::{
+        descriptors::PacketClock,
+        framing::{BASE_TRANSFERS, TRANSFER_MS},
+    };
 
     #[test]
     fn a_clean_transfer_is_sent() {
@@ -100,7 +103,7 @@ mod tests {
         };
         // A loss can also arrive before the first steady feedback reading.
         for (feedback, depth) in [(false, 8), (true, 8), (true, 4)] {
-            let mut window = TransferWindow::new(1000, feedback);
+            let mut window = TransferWindow::new(1000, feedback, TRANSFER_MS);
             for _ in BASE_TRANSFERS..depth {
                 window.feedback(true);
             }
@@ -123,7 +126,7 @@ mod tests {
     fn only_an_unbroken_second_of_losses_gives_up() {
         let start = Instant::now();
         let mut losses = Losses::default();
-        let mut window = TransferWindow::new(125, true);
+        let mut window = TransferWindow::new(125, true, TRANSFER_MS);
         assert!(!losses.lost(start, &mut window));
         assert!(!losses.lost(start + Duration::from_millis(900), &mut window));
         // One transfer that got through starts the count again.

@@ -70,7 +70,8 @@ bool homeUsbHiResOutput(
   required bool enabled,
 }) {
   if (!enabled) return false;
-  if (status.reason == 'active') return true;
+  // A shared AAudio stream passes the system's mixer like any other sound.
+  if (status.reason == 'active') return status.driver != 'aaudio_shared';
   if (_usbOutputLost.contains(status.reason)) return false;
   return previous;
 }

@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/services/alsa_output_devices.dart';
 import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/music_playback_deck.dart';
@@ -774,6 +775,7 @@ void main() {
     tearDown(() {
       playbackExclusiveOutput.value = false;
       playbackExclusiveStatus.value = ExclusiveOutputStatus.pending;
+      playbackOutputTuning.value = const OutputTuning();
     });
 
     int reloads() => engine.calls
@@ -805,6 +807,69 @@ void main() {
       expect(engine.properties['audio-exclusive'], 'no');
       expect(reloads(), 2);
       expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.pending);
+    });
+
+    test(
+      'values set by hand hold only while the output is exclusive',
+      () async {
+        playbackOutputTuning.value = const OutputTuning(
+          computerRate: 96000,
+          computerFormat: OutputSampleFormat.pcm32,
+          computerBufferMs: 400,
+        );
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        // The system's mixer has a format of its own.
+        expect(engine.properties.containsKey('audio-samplerate'), isFalse);
+
+        playbackExclusiveOutput.value = true;
+        await _settle();
+        expect(engine.properties['audio-samplerate'], '96000');
+        expect(engine.properties['audio-format'], 's32');
+        expect(engine.properties['audio-buffer'], '0.4');
+        expect(engine.properties.containsKey('alsa-buffer-time'), isFalse);
+        expect(reloads(), 1);
+
+        playbackExclusiveOutput.value = false;
+        await _settle();
+        expect(engine.properties['audio-samplerate'], '0');
+        expect(engine.properties['audio-format'], 'no');
+        expect(engine.properties['audio-buffer'], '0.2');
+      },
+    );
+
+    test('a value changed during playback reopens the output once', () async {
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      await deck.setFileSource('/song.flac');
+      await deck.resume();
+      final writes = engine.calls.where((call) => call[0] == 'set').length;
+      playbackOutputTuning.value = const OutputTuning(computerRate: 48000);
+      await _settle();
+      expect(engine.properties['audio-samplerate'], '48000');
+      expect(reloads(), 1);
+      expect(engine.calls.where((call) => call[0] == 'set').skip(writes), [
+        ['set', 'audio-samplerate', '48000'],
+      ]);
+      // A value of another output changes nothing here.
+      playbackOutputTuning.value = const OutputTuning(
+        computerRate: 48000,
+        aaudioBursts: 4,
+      );
+      await _settle();
+      expect(reloads(), 1);
+    });
+
+    test('a refused device plays with the mixer\'s own values', () async {
+      playbackOutputTuning.value = const OutputTuning(computerRate: 96000);
+      engine.refuseExclusive = true;
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      await deck.setFileSource('/song.flac');
+      await deck.resume();
+      await _settleOnce(_refused);
+      expect(engine.properties['audio-samplerate'], '0');
     });
 
     test('a refused device plays the source through the mixer', () async {

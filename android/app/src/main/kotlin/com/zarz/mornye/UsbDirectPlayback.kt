@@ -270,6 +270,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 token = request.call.argument<Int>("token") ?: 0
                 allowFixedVolume = request.call.argument<Boolean>("allowFixedVolume") == true
                 val path = requireNotNull(request.call.argument<String>("path"))
+                val tuning = OutputTuning(request.call.argument("tuning"))
                 // Bounds priming a compressed decoder before the device opens.
                 val deadline = android.os.SystemClock.elapsedRealtime() + 5000
                 isDsd = DsdSource.isDsd(path)
@@ -300,6 +301,8 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 // channels of a stereo-only DAC, and a lossy source, which has
                 // no depth of its own, may go out at 16-bit.
                 val attempts = buildList {
+                    // A wider word the user asked for, then what the song needs.
+                    if (!isDsd && tuning.usbBits > bits) add(channels to tuning.usbBits)
                     add(channels to bits)
                     if (!isDsd && channels == 1) add(2 to bits)
                     if (!isDsd && info?.lossy == true && bits > 16) {
@@ -319,7 +322,9 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 rates@ for (outRate in rates) {
                     for ((outChannels, outBits) in attempts) {
                         try {
-                            opened = UsbDirectOutput.open(usb.fileDescriptor, descriptors, outRate.toUInt(), outChannels.toUByte(), outBits.toUByte(), isDsd, allowDop)
+                            opened = UsbDirectOutput.open(usb.fileDescriptor, descriptors, outRate.toUInt(),
+                                outChannels.toUByte(), outBits.toUByte(), isDsd, allowDop,
+                                tuning.usbQueueMs.toUInt(), tuning.usbTransferMs.toUInt())
                             requestedBits = outBits
                             upmixMono = outChannels != channels
                             break@rates
@@ -350,7 +355,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 if (!isDsd && outputRate.toInt() != rate) {
                     resampler = UsbResampler.create(rate.toUInt(), outputRate, channels.toUByte(),
                         audio.format().subslot, audio.format().bits,
-                        request.call.argument<Boolean>("ditherHighPass") ?: false)
+                        request.call.argument<Boolean>("ditherHighPass") ?: false, tuning.gentleFilter)
                     android.util.Log.i("UsbDirect", "Converting $rate Hz to $outputRate Hz for the DAC")
                 }
                 // What the DAC read when it was opened, for the log: a level

@@ -18,6 +18,7 @@ import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/services/usb_output.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -723,6 +724,9 @@ class _AudioFacts {
       _losslessFormats.contains(codec.toLowerCase());
   late final bool direct =
       (processing?.direct ?? false) && usb.reason == 'active';
+
+  /// An AAudio stream that still goes through Android's mixer.
+  late final bool sharedStream = direct && usb.driver == 'aaudio_shared';
   late final bool exclusive = exclusiveStatus == ExclusiveOutputStatus.active;
 
   List<_Section> sections() => [
@@ -827,7 +831,7 @@ class _AudioFacts {
     if (!settings.playbackNormalization) {
       normalization = l10n.audioInfoOff;
     } else if (direct ||
-        settings.usbBitPerfect ||
+        songsLeaveUnchanged(settings, usbOutput.value) ||
         processing?.normalizationBypassed == true) {
       normalization = l10n.audioInfoBypassed;
     } else if (gain > 0 && gain != 1) {
@@ -898,7 +902,7 @@ class _AudioFacts {
         'AutoMix',
         !cast &&
                 settings.autoMix &&
-                !settings.usbBitPerfect &&
+                !songsLeaveUnchanged(settings, usbOutput.value) &&
                 !playbackExclusiveOutput.value
             ? l10n.audioInfoOn
             : l10n.audioInfoOff,
@@ -936,7 +940,7 @@ class _AudioFacts {
 
   // EQ settings alone do not confirm which filters the engine applied.
   AudioBitPerfectStatus get _bitPerfect => audioBitPerfectStatus(
-    directActive: direct,
+    directActive: direct && !sharedStream,
     exclusiveActive: exclusive,
     normalizationGain: processing?.normalizationGain ?? 1,
     tempo: processing?.autoMixRate ?? 1,
@@ -948,10 +952,11 @@ class _AudioFacts {
   bool get _bluetoothFormatUnreported =>
       !direct && route?.bluetoothFormatUnreported == true;
 
-  bool get _androidOutputUnreported => !direct && route?.platform == 'android';
+  bool get _androidOutputUnreported =>
+      (!direct || sharedStream) && route?.platform == 'android';
 
   int? get _outputRate {
-    if (direct) return usb.outputSampleRate ?? usb.sampleRate;
+    if (direct && !sharedStream) return usb.outputSampleRate ?? usb.sampleRate;
     // Shared mixer properties cannot describe an exclusive engine's output.
     if (exclusive || _androidOutputUnreported) return null;
     return route?.device?.mixerSampleRate ?? route?.mixerSampleRate;

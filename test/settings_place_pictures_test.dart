@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_type.dart';
 import 'package:mornye/screens/settings/places/pictures/place_pictures.dart';
@@ -327,6 +328,25 @@ void main() {
   for (final (name, facts) in [
     ('an empty library', const PictureFacts()),
     ('a full one', _facts()),
+    for (final output in PlaybackOutput.values) ...[
+      (
+        '${output.name} at work',
+        PictureFacts(
+          hasDirectOutput: true,
+          output: output,
+          usbDac: true,
+          songRate: 192000,
+        ),
+      ),
+      (
+        '${output.name} refused or without its DAC',
+        PictureFacts(
+          hasDirectOutput: true,
+          output: output,
+          outputRefused: true,
+        ),
+      ),
+    ],
   ]) {
     test('every picture paints with $name', () {
       for (final brightness in Brightness.values) {

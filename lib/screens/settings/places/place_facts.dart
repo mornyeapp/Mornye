@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart' show BuildContext, ThemeMode;
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/models/settings.dart' show StartupTab;
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -106,6 +107,13 @@ String _factOf(
             if (facts.autoplay) l10n.queueAutoplay,
           ].join(', '),
   SettingsPlace.sound => _listed([
+    ?switch (facts.output) {
+      PlaybackOutput.automatic => null,
+      PlaybackOutput.usbDac => l10n.outputUsbDac,
+      PlaybackOutput.usbDirect => l10n.outputUsbDirect,
+      PlaybackOutput.hiResPlayer => l10n.outputHiResPlayer,
+      PlaybackOutput.exclusive => l10n.outputExclusive,
+    },
     if (facts.equalizer.isNotEmpty) l10n.equalizerTitle,
     if (facts.speed != 1) '${_number(facts.speed)}x',
     if (facts.sameLoudness) l10n.libraryPlaybackNormalization,

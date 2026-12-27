@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Color, ThemeMode;
 import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/models/settings.dart' show StartupTab;
 import 'package:mornye/providers/theme_provider.dart' show DynamicColorSchemes;
 import 'package:mornye/screens/settings/places/pictures/picture_words.dart';
@@ -165,7 +166,12 @@ class PictureFacts {
     this.headphonesResume = false,
     this.haptics = false,
     this.hasDirectOutput = true,
-    this.directOutput = false,
+    this.output = PlaybackOutput.automatic,
+    this.usbDac = false,
+    this.outputRefused = false,
+    this.songRate,
+    this.sentRate,
+    this.dacLevel = .47,
     this.lyricsScale = 1,
     this.lyricsOffset = 0,
     this.lyricLine = false,
@@ -264,9 +270,32 @@ class PictureFacts {
   final bool headphonesResume;
   final bool haptics;
 
-  /// Whether this device can send a song past the system's mixer, and does.
+  /// Whether this device can send a song past the system's mixer, and what
+  /// it plays through.
   final bool hasDirectOutput;
-  final bool directOutput;
+  final PlaybackOutput output;
+
+  /// A USB DAC is attached.
+  final bool usbDac;
+
+  /// The last song could not go out the chosen way, or that way passes the
+  /// system's mixer.
+  final bool outputRefused;
+
+  /// The sample rate of the song that plays unchanged and the one its output
+  /// takes, in Hz.
+  final int? songRate;
+  final int? sentRate;
+
+  /// How far up the DAC's own volume is, 0 to 1.
+  final double dacLevel;
+
+  /// The chosen way out needs a DAC that is not there.
+  bool get outputWaits => output.isUsb && !usbDac;
+
+  /// Songs come out as they are in the file.
+  bool get outputUnchanged =>
+      output != PlaybackOutput.automatic && !outputWaits && !outputRefused;
 
   // Lyrics.
   final double lyricsScale;
@@ -365,7 +394,12 @@ class PictureFacts {
         headphonesResume: headphonesResume,
         haptics: haptics,
         hasDirectOutput: hasDirectOutput,
-        directOutput: directOutput,
+        output: output,
+        usbDac: usbDac,
+        outputRefused: outputRefused,
+        songRate: songRate,
+        sentRate: sentRate,
+        dacLevel: dacLevel,
         lyricsScale: lyricsScale,
         lyricsOffset: lyricsOffset,
         lyricLine: lyricLine,
@@ -437,7 +471,12 @@ class PictureFacts {
     headphonesResume,
     haptics,
     hasDirectOutput,
-    directOutput,
+    output,
+    usbDac,
+    outputRefused,
+    songRate,
+    sentRate,
+    dacLevel,
     lyricsScale,
     lyricsOffset,
     lyricLine,

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:media_kit/media_kit.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/services/media_kit_audio_filters.dart';
 import 'package:mornye/services/music_playback_deck.dart'
     show UsbDsdUnavailable;
@@ -17,6 +18,39 @@ import 'package:mornye/utils/logger.dart';
 final _log = AppLogger('MediaKitDeck');
 
 typedef MpvLogError = ({String prefix, String text});
+
+/// mpv's own values for what [mpvOutputOptions] can change.
+const _mpvOutputDefaults = {
+  'audio-format': 'no',
+  'audio-samplerate': '0',
+  'audio-buffer': '0.2',
+  'audio-resample-filter-size': '16',
+  'wasapi-exclusive-buffer': 'default',
+  'alsa-buffer-time': '100000',
+};
+
+/// The mpv options that [tuning] sets by hand, in mpv's own units.
+Map<String, String> mpvOutputOptions(OutputTuning tuning) => {
+  if (tuning.computerFormat != OutputSampleFormat.auto)
+    'audio-format': tuning.computerFormat == OutputSampleFormat.float32
+        ? 'float'
+        : 's${tuning.computerFormat.bits}',
+  if (tuning.computerRate > 0) 'audio-samplerate': '${tuning.computerRate}',
+  if (tuning.computerBufferMs > 0)
+    'audio-buffer': '${tuning.computerBufferMs / 1000}',
+  if (tuning.computerFilterTaps > 0)
+    'audio-resample-filter-size': '${tuning.computerFilterTaps}',
+  if (tuning.computerDeviceBufferMs > 0)
+    ...switch (defaultTargetPlatform) {
+      TargetPlatform.windows => {
+        'wasapi-exclusive-buffer': '${tuning.computerDeviceBufferMs * 1000}',
+      },
+      TargetPlatform.linux => {
+        'alsa-buffer-time': '${tuning.computerDeviceBufferMs * 1000}',
+      },
+      _ => const {},
+    },
+};
 
 /// A line mpv's audio output wrote below the error level. A [warning] is a
 /// fault such as an underrun; the rest describe the device as it opens.
@@ -99,6 +133,10 @@ class MediaKitEngine implements MpvEngine, MpvPlaylistEngine {
   Future<void> _playlistWrite = Future.value();
   int _playlistGeneration = 0;
 
+  /// mpv cannot go back to choosing the format itself once the option is
+  /// set, so it is set for each file alone, as the file loads.
+  String _fileFormat = 'no';
+
   Future<void> _writePlaylist(Future<void> Function() write) {
     final operation = _playlistWrite.then((_) => write());
     _playlistWrite = operation.catchError((Object _) {});
@@ -106,6 +144,9 @@ class MediaKitEngine implements MpvEngine, MpvPlaylistEngine {
   }
 
   Future<void> _onLoad() async {
+    if (_fileFormat != 'no') {
+      await _set('file-local-options/audio-format', _fileFormat);
+    }
     final next = _next;
     if (next == null) return;
     final generation = _playlistGeneration;
@@ -207,6 +248,14 @@ class MediaKitEngine implements MpvEngine, MpvPlaylistEngine {
 
   @override
   Future<int> setProperty(String name, String value) async {
+    if (name != 'audio-format') return _set(name, value);
+    _fileFormat = value;
+    // Without a file there is nothing to change yet; the next one takes it.
+    if (value != 'no') await _set('file-local-options/audio-format', value);
+    return 0;
+  }
+
+  Future<int> _set(String name, String value) async {
     await _player.waitForPlayerInitialization;
     if (_player.disposed) return -1;
     final nativeName = name.toNativeUtf8();
@@ -274,6 +323,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     playbackSoftwareOutputGain.addListener(_softwareOutputGainChanged);
     playbackExclusiveOutput.addListener(_exclusiveChanged);
     playbackExclusiveDevice.addListener(_exclusiveChanged);
+    playbackOutputTuning.addListener(_exclusiveChanged);
     playbackOutputDevice.addListener(_outputDeviceChanged);
     _subscriptions.addAll([
       _engine.completed.listen((done) {
@@ -431,6 +481,9 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 
   /// The output property as last set; null before the first set.
   ({String name, String value})? _output;
+
+  /// The values set by hand that mpv has now; it starts with its own.
+  Map<String, String> _tuning = const {};
 
   bool _exclusive = false;
   bool _usesEndpointGain = false;
@@ -922,8 +975,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 
   void _exclusiveChanged() {
     if (_disposed) return;
-    // Turning the setting on again (or, on Linux, another device) tries a
-    // device that refused exclusive access again.
+    // Turning the setting on again (another device on Linux, or another
+    // format) tries a device that refused exclusive access again.
     _refusedOutput = null;
     unawaited(
       _applyExclusive(
@@ -984,6 +1037,26 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     return write;
   }
 
+  /// Writes what [playbackOutputTuning] changes while the output is
+  /// exclusive, and mpv's own values otherwise: the system's mixer has a
+  /// format of its own. True when something changed.
+  Future<bool> _syncTuning() async {
+    final wanted = _exclusive
+        ? mpvOutputOptions(playbackOutputTuning.value)
+        : const <String, String>{};
+    final sent = _tuning;
+    if (mapEquals(wanted, sent)) return false;
+    _tuning = wanted;
+    for (final MapEntry(key: name, value: own) in _mpvOutputDefaults.entries) {
+      final value = wanted[name] ?? own;
+      if (_disposed || value == (sent[name] ?? own)) continue;
+      if (await _engine.setProperty(name, value) < 0) {
+        _log.w('This output takes no $name of $value');
+      }
+    }
+    return true;
+  }
+
   Future<void> _configureOutput({required bool reload}) async {
     final fallback = _fallback;
     if (fallback != null) await fallback;
@@ -1001,6 +1074,12 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       }
       if (!_exclusive && _state == PlaybackDeckState.stopped) {
         await _setEndpointGainEnabled(false);
+      }
+      if (reload || _state == PlaybackDeckState.stopped) {
+        final changed = await _syncTuning();
+        if (changed && !_disposed && _state != PlaybackDeckState.stopped) {
+          await _engine.command(const ['ao-reload']);
+        }
       }
       return;
     }
@@ -1022,6 +1101,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
       return;
     }
+    await _syncTuning();
     if (reload && !_disposed && _state != PlaybackDeckState.stopped) {
       await _engine.command(const ['ao-reload']);
       if (_exclusive && _output == target) {
@@ -1066,6 +1146,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
           'Could not select the shared audio output',
         );
       }
+      await _syncTuning();
       if (_disposed || token != _token || source == null) return;
       // A pending load completes when the reopened source reports its
       // duration.
@@ -1501,6 +1582,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     playbackSoftwareOutputGain.removeListener(_softwareOutputGainChanged);
     playbackExclusiveOutput.removeListener(_exclusiveChanged);
     playbackExclusiveDevice.removeListener(_exclusiveChanged);
+    playbackOutputTuning.removeListener(_exclusiveChanged);
     playbackOutputDevice.removeListener(_outputDeviceChanged);
     _equalizerTimer?.cancel();
     _positionTimer?.cancel();

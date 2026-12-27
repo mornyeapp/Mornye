@@ -144,6 +144,8 @@ class AudioRouteDevice {
     this.mixerSampleRate,
     this.mixerBitDepth,
     this.mixerBitPerfect,
+    this.bitPerfectRates = const [],
+    this.bitPerfectDepths = const [],
   });
 
   factory AudioRouteDevice.fromMap(Map<dynamic, dynamic> map) {
@@ -157,6 +159,8 @@ class AudioRouteDevice {
       mixerSampleRate: mixer is Map ? _int(mixer['sampleRate']) : null,
       mixerBitDepth: mixer is Map ? _int(mixer['bitDepth']) : null,
       mixerBitPerfect: mixer is Map ? mixer['bitPerfect'] as bool? : null,
+      bitPerfectRates: _ints(map['bitPerfectRates']),
+      bitPerfectDepths: _ints(map['bitPerfectDepths']),
     );
   }
 
@@ -174,6 +178,10 @@ class AudioRouteDevice {
   final int? mixerSampleRate;
   final int? mixerBitDepth;
   final bool? mixerBitPerfect;
+
+  /// What Android 14 and later passes on to a USB DAC unchanged.
+  final List<int> bitPerfectRates;
+  final List<int> bitPerfectDepths;
 }
 
 class AudioRouteStream {

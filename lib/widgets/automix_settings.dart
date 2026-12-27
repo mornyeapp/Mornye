@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/usb_output_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_slider.dart';
@@ -107,7 +108,7 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
-    final enabled = settings.autoMix && !settings.usbBitPerfect;
+    final enabled = settings.autoMix && !ref.watch(songsUnchangedProvider);
     final l10n = context.l10n;
     final names = {
       AutoMixEffect.auto: l10n.autoMixEffectAuto,

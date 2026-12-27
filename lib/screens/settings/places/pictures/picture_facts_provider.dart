@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/models/output_tuning.dart';
+import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
@@ -22,6 +24,7 @@ import 'package:mornye/providers/network_upload_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
+import 'package:mornye/providers/usb_output_provider.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
 import 'package:mornye/services/folder_path_template.dart';
 import 'package:mornye/services/library_database.dart';
@@ -29,7 +32,9 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_source_names.dart';
+import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/scrobbling/scrobbler.dart';
 import 'package:mornye/services/spatial_audio.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
@@ -404,6 +409,13 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
   final download = _downloadFormat(settings);
   final desktop = isDesktopPlatform;
   final android = !desktop && defaultTargetPlatform == TargetPlatform.android;
+  final output = desktop
+      ? PlaybackOutput.onComputer(settings)
+      : android
+      ? PlaybackOutput.onAndroid(settings)
+      : PlaybackOutput.automatic;
+  final dac = android ? ref.watch(usbOutputProvider) : null;
+  final usb = android ? ref.watch(usbStatusProvider) : const UsbAudioStatus();
   // A computer's exclusive output plays songs one by one.
   final mixes = settings.autoMix && !(desktop && settings.exclusiveOutput);
 
@@ -433,7 +445,8 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     speed: settings.playbackSpeed,
     pitch: settings.playbackPitch,
     sameLoudness:
-        settings.playbackNormalization && !(android && settings.usbBitPerfect),
+        settings.playbackNormalization &&
+        !(android && ref.watch(songsUnchangedProvider)),
     spatial:
         settings.spatialAudio &&
         spatialAudioPlatform != SpatialAudioPlatform.none,
@@ -445,9 +458,17 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     headphonesResume: !desktop && settings.headphoneResume != 'off',
     haptics: !desktop && settings.musicHaptics,
     hasDirectOutput: desktop || android,
-    directOutput: desktop
-        ? settings.exclusiveOutput
-        : android && settings.usbBitPerfect,
+    output: output,
+    usbDac: android && (dac?.connected ?? output.isUsb),
+    outputRefused: desktop
+        ? ref.watch(exclusiveOutputStatusProvider) ==
+              ExclusiveOutputStatus.unavailable
+        : usb.isRefused ||
+              output == PlaybackOutput.hiResPlayer &&
+                  settings.outputTuning.aaudioSharing == AAudioSharing.shared,
+    songRate: usb.reason == 'active' ? usb.sampleRate : null,
+    sentRate: usb.reason == 'active' ? usb.outputSampleRate : null,
+    dacLevel: _level(android ? ref.watch(usbVolumeProvider) : null),
     lyricsScale: theme.lyricsTextScale,
     lyricsOffset: theme.lyricsOffsetMs / 1000,
     lyricLine: settings.playerShowLyricSnippet,
@@ -504,6 +525,15 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     version: AppInfo.version,
   );
 });
+
+/// How far up the [volume] of a DAC is; about the middle without one.
+double _level(UsbVolumeState? volume) =>
+    volume == null || !volume.available || volume.maxDb <= volume.minDb
+    ? .47
+    : ((volume.currentDb - volume.minDb) / (volume.maxDb - volume.minDb)).clamp(
+        0,
+        1,
+      );
 
 /// The length of a blend of [seconds], 0 to 1; 0 seconds (automatic) draws
 /// a typical one.

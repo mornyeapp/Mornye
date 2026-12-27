@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/output_tuning.dart';
+import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/models/settings.dart'
     show
         AppSettings,
@@ -17,7 +19,9 @@ import 'package:mornye/models/settings.dart'
 import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/usb_output_provider.dart';
 import 'package:mornye/services/alsa_output_devices.dart';
+import 'package:mornye/services/audio_route_info.dart';
 import 'package:mornye/services/autoplay_ranker.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
@@ -28,6 +32,7 @@ import 'package:mornye/services/song_analysis.dart';
 import 'package:mornye/services/spatial_audio.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
+import 'package:mornye/services/usb_output.dart';
 import 'package:mornye/services/windows_media_playback_deck.dart'
     show windowsDolbySupport;
 import 'package:mornye/utils/desktop_folders.dart';
@@ -56,6 +61,7 @@ import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_page_frame.dart';
+import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/settings_percent_slider.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/discord_presence_settings.dart';
@@ -65,8 +71,11 @@ import 'package:mornye/widgets/scrobble_settings.dart';
 import 'package:mornye/widgets/automix_settings.dart';
 import 'package:mornye/widgets/autoplay_randomness_slider.dart';
 import 'package:mornye/widgets/music_haptics_settings.dart';
+import 'package:mornye/widgets/output_volume_question.dart';
 import 'package:mornye/widgets/playback_normalization_settings.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
+
+part 'playback_output_rows.dart';
 
 /// Shows the Android audio output section on any host, for tests.
 @visibleForTesting
@@ -140,6 +149,10 @@ PlaybackSettingsSection playbackSectionFor(
         l10n.usbBitPerfect: output,
         l10n.usbDirect: output,
         l10n.dapExclusive: output,
+        l10n.outputUsbDac: output,
+        l10n.outputUsbDirect: output,
+        l10n.outputHiResPlayer: output,
+        l10n.outputExclusive: output,
         exclusiveOutputLabels(l10n).title: output,
         l10n.windowsDolbyEngine: output,
         l10n.listeningStats: controls,
@@ -453,6 +466,12 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   bool get recentsOption => defaultTargetPlatform == TargetPlatform.android;
   bool get _phone => materialRefreshedLayout(context);
 
+  /// Whether songs leave unchanged now, so what shapes the sound rests.
+  bool _unchanged = false;
+
+  void _tune(OutputTuning tuning) =>
+      ref.read(settingsProvider.notifier).setOutputTuning(tuning);
+
   /// A row's description and its notes: a line each in Material, where the
   /// description is the short one, and paragraphs in Mornye.
   String _notes(String phone, String other, [List<String> notes = const []]) =>
@@ -461,6 +480,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   @override
   Widget build(BuildContext context) {
     _settings = ref.watch(settingsProvider);
+    _unchanged = ref.watch(songsUnchangedProvider);
     if (materialRefreshedLayout(context)) return _buildPart(context);
     return Scaffold(
       body: CustomScrollView(
@@ -910,57 +930,6 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ),
   ];
 
-  List<Widget> _outputSlivers() => [
-    if (androidAudio) ...[
-      if (!isAndroidTv)
-        ...settingsSectionSlivers(
-          title: context.l10n.spatialAudio,
-          connected: true,
-          children: const [
-            _SpatialAudioItem(
-              platform: SpatialAudioPlatform.android,
-              showDivider: false,
-            ),
-          ],
-        ),
-      // Skipping silence needs the new engine, so the two stay together.
-      ...settingsSectionSlivers(
-        title: context.l10n.playbackEngine,
-        connected: true,
-        children: [_newEngineRow(), if (!isAndroidTv) _skipSilenceRow()],
-      ),
-      // Named for who needs it, so others can pass it by.
-      _heading(context.l10n.playbackUsbDacs),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            _usbBitPerfectRow(),
-            SettingsReveal(
-              visible: settings.usbBitPerfect,
-              child: _usbDirectRow(),
-            ),
-            for (final row in [
-              _usbDsdRow(),
-              _usbMaxRateRow(),
-              _usbDitherRow(),
-              _usbFixedVolumeRow(),
-              _usbHardwareVolumeItem(),
-            ])
-              SettingsReveal(
-                visible: settings.usbBitPerfect && settings.usbDirect,
-                child: row,
-              ),
-            SettingsReveal(
-              visible: settings.usbBitPerfect,
-              child: _dapExclusiveRow(),
-            ),
-          ],
-        ),
-      ),
-    ] else
-      ..._otherOutputSlivers(),
-  ];
-
   Widget _externalPlayerRow() => SettingsItem(
     icon: Icons.open_in_new,
     title: context.l10n.libraryExternalPlayer,
@@ -1010,16 +979,16 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     subtitle: _notes(
       context.l10n.playbackNormalizationHint,
       context.l10n.libraryPlaybackNormalizationSubtitle,
-      [if (settings.usbBitPerfect) context.l10n.playbackOffWhileBitPerfect],
+      [if (_unchanged) context.l10n.playbackOffWhileBitPerfect],
     ),
     value: settings.playbackNormalization,
-    enabled: !settings.usbBitPerfect,
+    enabled: !_unchanged,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setPlaybackNormalization(value),
   );
 
   Widget _normalizationModeRow() =>
-      PlaybackNormalizationSettings(enabled: !settings.usbBitPerfect);
+      PlaybackNormalizationSettings(enabled: !_unchanged);
 
   Widget _normalizationBoostRow() => SettingsSwitchItem(
     icon: Icons.trending_up,
@@ -1027,10 +996,10 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     subtitle: _notes(
       context.l10n.playbackNormalizationBoostHint,
       context.l10n.playbackNormalizationBoostSubtitle,
-      [if (settings.usbBitPerfect) context.l10n.playbackOffWhileBitPerfect],
+      [if (_unchanged) context.l10n.playbackOffWhileBitPerfect],
     ),
     value: settings.playbackNormalizationBoost,
-    enabled: !settings.usbBitPerfect,
+    enabled: !_unchanged,
     onChanged: (value) => ref
         .read(settingsProvider.notifier)
         .setPlaybackNormalizationBoost(value),
@@ -1103,45 +1072,39 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _hapticsDetailRow() =>
       MusicHapticsSettings(enabled: settings.playerMode == 'internal');
 
-  Widget _gaplessRow() =>
-      SettingsSwitchItem(
-        icon: Icons.linear_scale,
-        title: context.l10n.gaplessPlayback,
-        subtitle: _notes(
-          context.l10n.gaplessPlaybackHint,
-          context.l10n.gaplessPlaybackDescription,
-          [
-            if (settings.usbBitPerfect)
-              context.l10n.playbackOffWhileBitPerfect
-            else if (autoMixActive && settings.autoMixAlbumsStraight)
-              context.l10n.gaplessPlaybackAutoMixAlbums
-            else if (autoMixActive)
-              context.l10n.skipSilenceAutoMix,
-          ],
-        ),
-        value: settings.gaplessPlayback && gaplessApplies,
-        enabled:
-            settings.playerMode == 'internal' &&
-            gaplessApplies &&
-            !settings.usbBitPerfect,
-        onChanged: (value) =>
-            ref.read(settingsProvider.notifier).setGaplessPlayback(value),
-      );
+  Widget _gaplessRow() => SettingsSwitchItem(
+    icon: Icons.linear_scale,
+    title: context.l10n.gaplessPlayback,
+    subtitle: _notes(
+      context.l10n.gaplessPlaybackHint,
+      context.l10n.gaplessPlaybackDescription,
+      [
+        if (_unchanged)
+          context.l10n.playbackOffWhileBitPerfect
+        else if (autoMixActive && settings.autoMixAlbumsStraight)
+          context.l10n.gaplessPlaybackAutoMixAlbums
+        else if (autoMixActive)
+          context.l10n.skipSilenceAutoMix,
+      ],
+    ),
+    value: settings.gaplessPlayback && gaplessApplies,
+    enabled: settings.playerMode == 'internal' && gaplessApplies && !_unchanged,
+    onChanged: (value) =>
+        ref.read(settingsProvider.notifier).setGaplessPlayback(value),
+  );
 
   Widget _autoMixRow() => SettingsSwitchItem(
     icon: Icons.compare_arrows,
     title: 'AutoMix',
     subtitle:
         _notes(context.l10n.autoMixHint, context.l10n.autoMixDescription, [
-          if (settings.usbBitPerfect)
+          if (_unchanged)
             context.l10n.playbackOffWhileBitPerfect
           else if (isDesktopPlatform && settings.exclusiveOutput)
             context.l10n.playbackOffWhileExclusiveOutput,
         ]),
     value: autoMixActive,
-    enabled:
-        !settings.usbBitPerfect &&
-        !(isDesktopPlatform && settings.exclusiveOutput),
+    enabled: !_unchanged && !(isDesktopPlatform && settings.exclusiveOutput),
     onChanged: (value) => ref.read(settingsProvider.notifier).setAutoMix(value),
     showDivider: false,
   );
@@ -1334,10 +1297,10 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     subtitle: _notes(
       context.l10n.playbackPauseOnMuteHint,
       context.l10n.playbackPauseOnMuteDescription,
-      [if (settings.usbBitPerfect) context.l10n.playbackOffWhileBitPerfect],
+      [if (_unchanged) context.l10n.playbackOffWhileBitPerfect],
     ),
     value: settings.pauseOnMute,
-    enabled: settings.playerMode == 'internal' && !settings.usbBitPerfect,
+    enabled: settings.playerMode == 'internal' && !_unchanged,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setPauseOnMute(value),
   );
@@ -1588,6 +1551,14 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   ];
 
   /// The desktop and iOS output sections; Android's is built from rows.
+  Widget _dolbyLoudnessChoice() => _WindowsDolbyLoudnessChoice(
+    loudness: settings.windowsDolbyLoudness,
+    normalized: settings.playbackNormalization,
+    enabled: true,
+    onChanged: (value) =>
+        ref.read(settingsProvider.notifier).setWindowsDolbyLoudness(value),
+  );
+
   List<Widget> _otherOutputSlivers() => [
     if (isDesktopPlatform)
       ...settingsSectionSlivers(
@@ -1598,14 +1569,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           if (defaultTargetPlatform == TargetPlatform.windows &&
               settings.windowsDolbyEngine &&
               _dolbyLoudnessSupported)
-            _WindowsDolbyLoudnessChoice(
-              loudness: settings.windowsDolbyLoudness,
-              normalized: settings.playbackNormalization,
-              enabled: true,
-              onChanged: (value) => ref
-                  .read(settingsProvider.notifier)
-                  .setWindowsDolbyLoudness(value),
-            ),
+            _dolbyLoudnessChoice(),
           ValueListenableBuilder<ExclusiveOutputStatus>(
             valueListenable: playbackExclusiveStatus,
             builder: (context, status, _) {
@@ -1691,14 +1655,10 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       icon: Icons.usb,
       title: context.l10n.usbBitPerfect,
       titleTrailing: const BetaBadge(),
-      subtitle: _notes(
-        context.l10n.usbBitPerfectHint,
+      subtitle: [
         context.l10n.usbBitPerfectDescription,
-        [
-          if (settings.usbBitPerfect)
-            usbOutputStatusLabel(context.l10n, status),
-        ],
-      ),
+        if (settings.usbBitPerfect) usbOutputStatusLabel(context.l10n, status),
+      ].join('\n\n'),
       value: settings.usbBitPerfect,
       onChanged: (value) async {
         if (value &&
@@ -1716,9 +1676,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _usbDirectRow() => SettingsSwitchItem(
     icon: Icons.usb,
     title: context.l10n.usbDirect,
-    subtitle: _phone
-        ? context.l10n.usbDirectHint
-        : context.l10n.usbDirectDescription,
+    subtitle: context.l10n.usbDirectDescription,
     value: settings.usbDirect,
     onChanged: (value) async {
       if (value && !await _confirmAudioVolume(context.l10n.usbVolumeWarning)) {
@@ -1842,9 +1800,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     icon: Icons.headphones_outlined,
     title: context.l10n.dapExclusive,
     titleTrailing: const BetaBadge(),
-    subtitle: _phone
-        ? context.l10n.dapExclusiveHint
-        : context.l10n.dapExclusiveDescription,
+    subtitle: context.l10n.dapExclusiveDescription,
     value: settings.dapExclusive,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setDapExclusive(value),

@@ -64,19 +64,20 @@ internal fun media3AudioRenderers(
     context: Context,
     parametric: ParametricEqualizerDsp,
     clock: Media3PositionClock,
+    tuning: Media3Tuning = Media3Tuning(),
     skipSilence: () -> Boolean,
 ) = RenderersFactory { handler, _, audioListener, _, _ ->
     fun sink() = ParametricEqualizerSink(
         DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(true)
             .setEnableAudioOutputPlaybackParameters(true)
-            .setAudioTrackBufferSizeProvider(cappedSpeedBufferSize)
+            .setAudioTrackBufferSizeProvider(cappedSpeedBufferSize(tuning))
             .build(),
         parametric,
     )
     val softwareSink = object : ForwardingAudioSink(sink()) {
         override fun getFormatSupport(format: Format): Int {
-            if (skipSilence() && format.pcmEncoding == C.ENCODING_PCM_FLOAT) {
+            if ((skipSilence() || tuning.bits == 16) && format.pcmEncoding == C.ENCODING_PCM_FLOAT) {
                 return AudioSink.SINK_FORMAT_UNSUPPORTED
             }
             return super.getFormatSupport(format)
@@ -89,11 +90,23 @@ internal fun media3AudioRenderers(
         }
     }
     arrayOf<Renderer>(
-        Media3AudioRenderer(context, handler, audioListener, sink(), clock, skipSilence),
+        Media3AudioRenderer(context, handler, audioListener, sink(), clock, tuning, skipSilence),
         // Give the device decoder and encoded passthrough first choice. The
         // software renderer decodes directly from the extractor's packets.
         FfmpegAudioRenderer(handler, audioListener, softwareSink),
     )
+}
+
+/**
+ * What the user set by hand for the `AudioTrack`, read on media3's playback
+ * thread as a decoder starts and as a track opens: from the next song on.
+ */
+internal class Media3Tuning {
+    /** 16 for 16-bit PCM, 32 for float, 0 for what the song holds. */
+    @Volatile var bits = 0
+
+    /** The buffer at normal speed, 0 for media3's own size. */
+    @Volatile var bufferMs = 0
 }
 
 /**
@@ -126,6 +139,7 @@ private class Media3AudioRenderer(
     listener: AudioRendererEventListener?,
     sink: AudioSink,
     private val clock: Media3PositionClock,
+    private val tuning: Media3Tuning,
     private val skipSilence: () -> Boolean,
 ) : MediaCodecAudioRenderer(context, MediaCodecSelector.DEFAULT, handler, listener, sink) {
     /** The mode the running decoder was configured with; playback thread only. */
@@ -171,7 +185,7 @@ private class Media3AudioRenderer(
     }
 
     private fun decodes16Bit(format: Format): Boolean =
-        Media3Decoding.sixteenBit(format.sampleMimeType, pcmBits(format.pcmEncoding), skipSilence())
+        Media3Decoding.sixteenBit(format.sampleMimeType, pcmBits(format.pcmEncoding), skipSilence(), tuning.bits)
 }
 
 /** The bit depth of a media3 PCM encoding, null when it names none. */
@@ -204,11 +218,15 @@ private const val MAX_PLAYBACK_SPEED = 8f
 private const val MIN_PLAYBACK_PITCH = 0.25f
 private const val MAX_PLAYBACK_PITCH = 4f
 
-private val cappedSpeedBufferSize =
+private fun cappedSpeedBufferSize(tuning: Media3Tuning) =
     DefaultAudioSink.AudioTrackBufferSizeProvider { minBuffer, encoding, outputMode, frameSize, rate, bitrate, speed ->
-        DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT.getBufferSizeInBytes(
-            minBuffer, encoding, outputMode, frameSize, rate, bitrate, speed.coerceAtMost(MAX_BUFFERED_SPEED),
-        )
+        if (tuning.bufferMs > 0) {
+            Media3Decoding.bufferBytes(tuning.bufferMs, rate, frameSize, minBuffer)
+        } else {
+            DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT.getBufferSizeInBytes(
+                minBuffer, encoding, outputMode, frameSize, rate, bitrate, speed.coerceAtMost(MAX_BUFFERED_SPEED),
+            )
+        }
     }
 
 /**
@@ -273,12 +291,13 @@ internal class Media3Player(
     private var spatialAudio = true
 
     private val positionClock = Media3PositionClock()
+    private val tuning = Media3Tuning()
 
     /** When a seek or a song change last set the position outright. */
     private var positionSetAtMs = 0L
 
     init {
-        exo = ExoPlayer.Builder(appContext, media3AudioRenderers(appContext, parametric, positionClock) { skipSilence })
+        exo = ExoPlayer.Builder(appContext, media3AudioRenderers(appContext, parametric, positionClock, tuning) { skipSilence })
             .setLooper(looper)
             // The app owns focus (audio_session) and becoming-noisy handling.
             .setAudioAttributes(media3AudioAttributes(spatialAudio), false)
@@ -431,6 +450,11 @@ internal class Media3Player(
                 // otherwise from its next start (see Media3AudioRenderer).
                 skipSilence = enabled
                 exo.skipSilenceEnabled = enabled
+                result.success(null)
+            }
+            "setOutput" -> {
+                tuning.bits = call.argument<Int>("bits") ?: 0
+                tuning.bufferMs = call.argument<Int>("bufferMs") ?: 0
                 result.success(null)
             }
             "setSpatialAudio" -> {

@@ -12,6 +12,9 @@ const ATTENUATION_DB: f64 = 130.0;
 /// The passband ends at this share of the lower of the two Nyquist
 /// frequencies: 20 kHz for a 44.1 kHz stream.
 const PASSBAND: f64 = 0.907;
+/// Where a gentle filter starts to fall, 17.6 kHz for a 44.1 kHz stream: it
+/// is half as long and rings that much less.
+const GENTLE_PASSBAND: f64 = 0.8;
 /// Bounds the coefficient table for rate pairs with no small common ratio.
 const MAX_PROTOTYPE: usize = 2_000_000;
 
@@ -40,6 +43,7 @@ pub struct Resampler {
 }
 
 impl Resampler {
+    #[cfg(test)]
     pub fn new(
         source_rate: u32,
         output_rate: u32,
@@ -47,6 +51,26 @@ impl Resampler {
         subslot: u8,
         bits: u8,
         high_pass_dither: bool,
+    ) -> Result<Self, String> {
+        Self::with_filter(
+            source_rate,
+            output_rate,
+            channels,
+            subslot,
+            bits,
+            high_pass_dither,
+            false,
+        )
+    }
+
+    pub fn with_filter(
+        source_rate: u32,
+        output_rate: u32,
+        channels: u8,
+        subslot: u8,
+        bits: u8,
+        high_pass_dither: bool,
+        gentle: bool,
     ) -> Result<Self, String> {
         if source_rate == 0 || output_rate == 0 || source_rate == output_rate {
             return Err("Resampling needs two different sample rates".into());
@@ -60,7 +84,7 @@ impl Resampler {
         let divisor = gcd(source_rate, output_rate);
         let up = (output_rate / divisor) as usize;
         let down = (source_rate / divisor) as usize;
-        let (taps, coefficients) = design(up, down)?;
+        let (taps, coefficients) = design(up, down, gentle)?;
         let mut resampler = Self {
             up,
             down,
@@ -194,21 +218,23 @@ fn gcd(a: u32, b: u32) -> u32 {
 }
 
 /// Taps per phase and the coefficient table, shared by every resampler of
-/// one rate pair.
+/// one rate pair and filter.
 type Design = (usize, Arc<Vec<f64>>);
+type Designs = HashMap<(usize, usize, bool), Design>;
 
 /// The taps per phase and the coefficient table of the low-pass filter that
 /// both removes the images of raising the rate by `up` and guards against
 /// the aliases of lowering it by `down`.
-fn design(up: usize, down: usize) -> Result<Design, String> {
-    static CACHE: OnceLock<Mutex<HashMap<(usize, usize), Design>>> = OnceLock::new();
+fn design(up: usize, down: usize, gentle: bool) -> Result<Design, String> {
+    static CACHE: OnceLock<Mutex<Designs>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(hit) = cache.lock().unwrap().get(&(up, down)) {
+    if let Some(hit) = cache.lock().unwrap().get(&(up, down, gentle)) {
         return Ok((hit.0, Arc::clone(&hit.1)));
     }
     // Frequencies in cycles per sample of the common rate `source * up`.
     let nyquist = 0.5 / up.max(down) as f64;
-    let transition = nyquist * (1.0 - PASSBAND);
+    let passband = if gentle { GENTLE_PASSBAND } else { PASSBAND };
+    let transition = nyquist * (1.0 - passband);
     let cutoff = nyquist - transition / 2.0;
     let length = ((ATTENUATION_DB - 7.95) / (2.285 * TAU * transition)).ceil() as usize;
     let taps = length.div_ceil(up).max(2);
@@ -241,7 +267,7 @@ fn design(up: usize, down: usize) -> Result<Design, String> {
     if guard.len() >= 16 {
         guard.clear();
     }
-    guard.insert((up, down), (taps, Arc::clone(&coefficients)));
+    guard.insert((up, down, gentle), (taps, Arc::clone(&coefficients)));
     Ok((taps, coefficients))
 }
 
@@ -549,6 +575,25 @@ mod tests {
         let last = &output[output.len() - 3..];
         let value = i32::from_le_bytes([last[0], last[1], last[2], 0]) << 8 >> 8;
         assert!((value + 4_000_000).abs() <= 1, "{value}");
+    }
+
+    #[test]
+    fn a_gentle_filter_is_shorter_falls_earlier_and_still_stops_aliases() {
+        let sharp = Resampler::new(96_000, 44_100, 2, 4, 32, false).unwrap();
+        let gentle = Resampler::with_filter(96_000, 44_100, 2, 4, 32, false, true).unwrap();
+        assert!(gentle.taps * 2 < sharp.taps + 8, "{}", gentle.taps);
+        let level = |frequency: f64| {
+            let mut resampler =
+                Resampler::with_filter(96_000, 44_100, 2, 4, 32, false, true).unwrap();
+            let bytes = resampler.process(&tone(96_000, frequency, 96_000)).unwrap();
+            let samples = left(&bytes);
+            let part = steady(&samples);
+            let power = part.iter().map(|sample| sample * sample).sum::<f64>();
+            10.0 * (power / part.len() as f64 / 0.125).log10()
+        };
+        assert!(level(17_000.0).abs() < 0.01, "{}", level(17_000.0));
+        assert!(level(20_000.0) < -1.0, "{}", level(20_000.0));
+        assert!(level(23_000.0) < -120.0, "{}", level(23_000.0));
     }
 
     #[test]

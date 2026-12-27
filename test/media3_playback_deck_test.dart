@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
@@ -106,6 +107,7 @@ void main() {
     _messenger.setMockMethodCallHandler(_channel, null);
     playbackOutputVolume.value = 1;
     playbackEqualizer.value = const EqualizerSettings();
+    playbackOutputTuning.value = const OutputTuning();
     Media3PlaybackDeck.debugResetAvailability();
   });
 
@@ -128,6 +130,35 @@ void main() {
     expect(deck.needsSourceReload, isFalse);
     expect(deck.canQueueNextSource, isTrue);
     expect(await deck.setNextDeck(Media3PlaybackDeck(playerId: 'two')), false);
+  });
+
+  test('a format and buffer set by hand arrive before the song', () async {
+    playbackOutputTuning.value = const OutputTuning(
+      trackFormat: OutputSampleFormat.float32,
+      trackBufferMs: 500,
+    );
+    await deck.setFileSource('/music/song.flac');
+    expect(native.last('setOutput'), {
+      'playerId': 'one',
+      'bits': 32,
+      'bufferMs': 500,
+    });
+    expect(
+      native.methods.indexOf('setOutput'),
+      lessThan(native.methods.indexOf('setSource')),
+    );
+    playbackOutputTuning.value = const OutputTuning();
+    await _settle();
+    expect(native.last('setOutput')['bits'], 0);
+    // A value of another output is not this player's business.
+    playbackOutputTuning.value = const OutputTuning(usbBits: 24);
+    await _settle();
+    expect(native.count('setOutput'), 2);
+  });
+
+  test('without values set by hand nothing is sent', () async {
+    await deck.setFileSource('/music/song.flac');
+    expect(native.count('setOutput'), 0);
   });
 
   test('loads a stream as a remote source', () async {

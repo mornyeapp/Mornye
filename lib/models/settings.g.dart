@@ -128,6 +128,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   queueLocked: json['queueLocked'] as bool? ?? false,
   exclusiveOutput: json['exclusiveOutput'] as bool? ?? false,
   exclusiveOutputDevice: json['exclusiveOutputDevice'] as String? ?? '',
+  outputTuning: json['outputTuning'] == null
+      ? const OutputTuning()
+      : OutputTuning.fromJson(json['outputTuning']),
   autoplay: json['autoplay'] as bool? ?? false,
   autoplayPersonalization: json['autoplayPersonalization'] as bool? ?? true,
   autoplayRandomness: json['autoplayRandomness'] == null
@@ -450,6 +453,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'queueLocked': instance.queueLocked,
   'exclusiveOutput': instance.exclusiveOutput,
   'exclusiveOutputDevice': instance.exclusiveOutputDevice,
+  'outputTuning': outputTuningToJson(instance.outputTuning),
   'autoplay': instance.autoplay,
   'autoplayPersonalization': instance.autoplayPersonalization,
   'autoplayRandomness': instance.autoplayRandomness,

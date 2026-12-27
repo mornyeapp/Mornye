@@ -12,7 +12,9 @@ import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/models/selection_action_id.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/models/automix_options.dart';
@@ -920,6 +922,15 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setUsbBitPerfect(bool enabled) =>
       _commit(state.copyWith(usbBitPerfect: enabled));
 
+  /// One choice over the switches Android's ways out are saved as.
+  void setPlaybackOutput(PlaybackOutput output) => _commit(
+    state.copyWith(
+      usbBitPerfect: output != PlaybackOutput.automatic,
+      usbDirect: output == PlaybackOutput.usbDirect,
+      dapExclusive: output == PlaybackOutput.hiResPlayer,
+    ),
+  );
+
   void setUsbDirect(bool enabled) => _commit(
     state.copyWith(usbDirect: enabled, dapExclusive: enabled ? false : null),
   );
@@ -932,6 +943,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setUsbMaxSampleRate(int rate) =>
       _commit(state.copyWith(usbMaxSampleRate: rate));
+
+  void setOutputTuning(OutputTuning tuning) =>
+      _commit(state.copyWith(outputTuning: tuning));
 
   void setUsbDitherHighPass(bool enabled) =>
       _commit(state.copyWith(usbDitherHighPass: enabled));

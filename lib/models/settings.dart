@@ -6,6 +6,7 @@ import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/metadata_separators.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/utils/artist_utils.dart';
 
@@ -418,6 +419,10 @@ class AppSettings {
   /// Linux: the ALSA device [exclusiveOutput] opens, as an mpv device name
   /// (`alsa/hw:CARD=…,DEV=…`). Empty picks the first card.
   final String exclusiveOutputDevice;
+
+  /// What was set by hand for the outputs; the defaults leave it to the app.
+  @JsonKey(fromJson: OutputTuning.fromJson, toJson: outputTuningToJson)
+  final OutputTuning outputTuning;
   final bool autoplay;
   final bool autoplayPersonalization;
   @JsonKey(fromJson: autoplayRandomnessFromJson)
@@ -848,6 +853,7 @@ class AppSettings {
     this.queueLocked = false,
     this.exclusiveOutput = false,
     this.exclusiveOutputDevice = '',
+    this.outputTuning = const OutputTuning(),
     this.autoplay = false,
     this.autoplayPersonalization = true,
     this.autoplayRandomness = 0,
@@ -1107,6 +1113,7 @@ class AppSettings {
     bool? queueLocked,
     bool? exclusiveOutput,
     String? exclusiveOutputDevice,
+    OutputTuning? outputTuning,
     bool? autoplay,
     bool? autoplayPersonalization,
     double? autoplayRandomness,
@@ -1341,6 +1348,7 @@ class AppSettings {
       exclusiveOutput: exclusiveOutput ?? this.exclusiveOutput,
       exclusiveOutputDevice:
           exclusiveOutputDevice ?? this.exclusiveOutputDevice,
+      outputTuning: outputTuning ?? this.outputTuning,
       autoplay: autoplay ?? this.autoplay,
       autoplayPersonalization:
           autoplayPersonalization ?? this.autoplayPersonalization,

@@ -103,7 +103,8 @@ void main() {
 
         expect(_switch(tester, 'AutoMix').enabled, isTrue);
         await part(PlaybackSettingsSection.output);
-        const title = 'WASAPI exclusive mode';
+        // Mornye has a switch, Material one choice of output.
+        final title = mornye ? 'WASAPI exclusive mode' : 'Exclusive';
         await _scrollTo(tester, find.text(title), 300);
         await tester.tap(find.text(title));
         await tester.pumpAndSettle();
@@ -187,7 +188,7 @@ void main() {
         mornye: false,
         section: PlaybackSettingsSection.output,
       );
-      const title = 'Direct ALSA output';
+      const title = 'Exclusive';
       await _scrollTo(tester, find.text(title), 300);
       expect(find.text('Output device'), findsNothing);
       await tester.tap(find.text(title));

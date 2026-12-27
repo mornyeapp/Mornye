@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 enum PlaybackDeckState { stopped, playing, paused, completed, disposed }
@@ -152,6 +153,11 @@ final playbackSpatialAudio = ValueNotifier<bool>(true);
 /// Linux: the ALSA device [playbackExclusiveOutput] opens, as an mpv device
 /// name. Empty until one is known; the output stays shared meanwhile.
 final playbackExclusiveDevice = ValueNotifier<String>('');
+
+/// The `outputTuning` setting: formats, rates and buffers set by hand.
+/// Android's outputs read it as each song loads; libmpv applies it at once
+/// while its output is exclusive.
+final playbackOutputTuning = ValueNotifier<OutputTuning>(const OutputTuning());
 
 /// Windows: Windows' id of the default output device, where libmpv and the
 /// Windows Dolby engine play. It changes when, for example, Bluetooth

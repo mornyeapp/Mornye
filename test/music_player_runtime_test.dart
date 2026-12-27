@@ -64,6 +64,7 @@ import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/services/suggestion_outcomes.dart';
+import 'package:mornye/services/usb_output.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
@@ -2180,6 +2181,15 @@ void main() {
       runtime.configure(runtime.settings.copyWith(usbBitPerfect: true));
       await _settle();
       expect(decks.single.volumes.last, 1);
+      // Without the DAC songs play the ordinary way, at one loudness.
+      addTearDown(() => usbOutput.value = null);
+      usbOutput.value = const UsbOutput(connected: false);
+      await _settle();
+      expect(decks.single.volumes.last, closeTo(0.501, 0.001));
+      // The song that plays as it comes back does not jump in level.
+      usbOutput.value = const UsbOutput(connected: true);
+      await _settle();
+      expect(decks.single.volumes.last, closeTo(0.501, 0.001));
       runtime.configure(runtime.settings.copyWith(usbBitPerfect: false));
       await _settle();
       expect(decks.single.volumes.last, closeTo(0.501, 0.001));

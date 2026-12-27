@@ -128,10 +128,20 @@ internal object Media3Decoding {
     /**
      * Whether to ask for 16-bit PCM. [bits] is the depth the file states,
      * null when it states none: a lossless file of unknown depth keeps
-     * float. [skipSilence] needs 16-bit for every song.
+     * float. [skipSilence] needs 16-bit for every song; [chosen] is the
+     * depth the user picked for all of them, 0 for none.
      */
-    fun sixteenBit(mime: String?, bits: Int?, skipSilence: Boolean): Boolean =
-        skipSilence || (bits?.let { it <= 16 } ?: (mime?.lowercase() in lossy))
+    fun sixteenBit(mime: String?, bits: Int?, skipSilence: Boolean, chosen: Int = 0): Boolean = when {
+        skipSilence || chosen == 16 -> true
+        chosen == 32 -> false
+        else -> bits?.let { it <= 16 } ?: (mime?.lowercase() in lossy)
+    }
+
+    /** An `AudioTrack` buffer of [ms], whole frames and never below what Android needs. */
+    fun bufferBytes(ms: Int, rate: Int, frameSize: Int, minimum: Int): Int {
+        val frames = rate.toLong() * ms / 1000
+        return maxOf((frames * frameSize).toInt(), (minimum + frameSize - 1) / frameSize * frameSize)
+    }
 
     /** A PCM encoding in words, for the log. */
     fun encodingName(bits: Int?, float: Boolean): String = when {

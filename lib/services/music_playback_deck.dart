@@ -164,6 +164,21 @@ class UsbAudioStatus {
   final int? sourceBitDepth;
   final int? channels;
 
+  /// Whether the output took no part in the song, which played the ordinary
+  /// way instead. A missing DAC is not among them: it may be back by now.
+  bool get isRefused => !const {
+    'idle',
+    'ready',
+    'preparing',
+    'active',
+    'cancelled',
+    'no_usb',
+    'dsd_unsupported',
+    'volume_unavailable',
+    'route_changed',
+    'decode_failed',
+  }.contains(reason);
+
   /// The rate sent to the DAC when it refused the song's own [sampleRate]
   /// and the song is converted: the chain is not bit-perfect. Null otherwise.
   final int? outputSampleRate;
@@ -796,6 +811,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
               'requiresDsd': requiresDsd,
               'maxSampleRate': usbMaxSampleRate,
               'ditherHighPass': usbDitherHighPass,
+              'tuning': playbackOutputTuning.value.toJson(),
             });
         if (_disposed || preparingToken != _token) {
           _log.i('Native output preparation cancelled');

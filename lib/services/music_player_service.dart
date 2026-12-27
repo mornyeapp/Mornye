@@ -76,6 +76,7 @@ import 'package:mornye/utils/playback_artwork.dart';
 import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/utils/windows_path_identity.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
+import 'package:mornye/services/usb_output.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/playable_media.dart';
@@ -440,6 +441,11 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// Reconcile only the playback fields affected by the new settings snapshot.
   void applySettings(AppSettings previous) {
     final settings = _settings;
+    if (settings.usbBitPerfect) watchUsbOutput();
+    final outputChanged =
+        previous.usbBitPerfect != settings.usbBitPerfect ||
+        _sawSongsUnchanged != _songsUnchanged;
+    _sawSongsUnchanged = _songsUnchanged;
     if (previous.autoplayPersonalization != settings.autoplayPersonalization ||
         previous.playerMode != settings.playerMode) {
       _configurePersonalization();
@@ -450,8 +456,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       if (source != null) _normalizationCache.invalidate(source);
     }
     if (previous.playbackNormalization != settings.playbackNormalization ||
-        (settings.playbackNormalization &&
-            previous.usbBitPerfect != settings.usbBitPerfect) ||
+        (settings.playbackNormalization && outputChanged) ||
         previous.playbackNormalizationPreamp !=
             settings.playbackNormalizationPreamp ||
         previous.playbackNormalizationMode !=
@@ -467,7 +472,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.windowsDolbyEngine != settings.windowsDolbyEngine;
     if (previous.autoMix != settings.autoMix ||
         previous.autoMixOptions != settings.autoMixOptions ||
-        previous.usbBitPerfect != settings.usbBitPerfect ||
+        outputChanged ||
         previous.exclusiveOutput != settings.exclusiveOutput ||
         engineChanged) {
       unawaited(_autoMix.cancel());
@@ -480,7 +485,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (previous.gaplessPlayback != settings.gaplessPlayback ||
         previous.autoMix != settings.autoMix ||
         previous.autoMixAlbumsStraight != settings.autoMixAlbumsStraight ||
-        previous.usbBitPerfect != settings.usbBitPerfect ||
+        outputChanged ||
         previous.exclusiveOutput != settings.exclusiveOutput ||
         engineChanged) {
       unawaited(_gapless.cancel());
@@ -505,7 +510,7 @@ class MusicPlayerHandler extends BaseAudioHandler
             (settings.playerMode == 'internal') ||
         previous.pauseOnMute != settings.pauseOnMute ||
         previous.headphoneResume != settings.headphoneResume ||
-        previous.usbBitPerfect != settings.usbBitPerfect) {
+        outputChanged) {
       _refreshPlaybackAutomation();
     }
     if (previous.musicHaptics != settings.musicHaptics ||
@@ -771,6 +776,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     _dependencies.songTempoStore.addListener(_songTemposChanged);
     unawaited(_dependencies.songTempoStore.load());
     usbAudioStatus.addListener(refreshPlaybackOutput);
+    usbOutput.addListener(_usbOutputChanged);
+    if (_settings.usbBitPerfect) watchUsbOutput();
     playbackExclusiveStatus.addListener(refreshPlaybackOutput);
     _watchGateway(_dependencies.streamGateway);
     playbackPlayedLoudnessChanges.addListener(_playedLoudnessChanged);
@@ -908,6 +915,25 @@ class MusicPlayerHandler extends BaseAudioHandler
           );
     } catch (error) {
       _log.w('Could not read the audio output: $error');
+    }
+  }
+
+  /// Songs leave the app unchanged: AutoMix, gapless joins and
+  /// normalization rest. Not while the DAC they are meant for is away.
+  bool get _songsUnchanged => songsLeaveUnchanged(_settings, usbOutput.value);
+  late bool _sawSongsUnchanged = _songsUnchanged;
+
+  /// The DAC came or went.
+  void _usbOutputChanged() {
+    if (_disposed || _songsUnchanged == _sawSongsUnchanged) return;
+    _sawSongsUnchanged = _songsUnchanged;
+    unawaited(_autoMix.cancel());
+    unawaited(_gapless.cancel());
+    _refreshPlaybackAutomation();
+    // A song that plays on as a DAC comes keeps its level: without its
+    // normalization it would jump. The next one leaves unchanged.
+    if (!_songsUnchanged && _settings.playbackNormalization) {
+      reapplyNormalization();
     }
   }
 
@@ -1263,7 +1289,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         !isDesktopPlatform &&
         _settings.playerMode == 'internal' &&
         _settings.pauseOnMute &&
-        !_settings.usbBitPerfect;
+        !_songsUnchanged;
     // Android and iOS, Android TV included: TVs pair Bluetooth or USB
     // headphones too.
     final headphoneResume =
@@ -1986,7 +2012,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         // A network song keeps its loudness whether or not it is cached.
         _prefetch.owns(path) ||
         !_settings.playbackNormalization ||
-        _settings.usbBitPerfect ||
+        _songsUnchanged ||
         _player.isDirect) {
       return 1.0;
     }
@@ -2032,7 +2058,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       normalizationBypassed:
           _cast.active ||
           _player.isDirect ||
-          _settings.usbBitPerfect ||
+          _songsUnchanged ||
           _current?.isNetwork == true,
     );
   }
@@ -4901,6 +4927,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     playbackTempoSupportRevision.removeListener(_tempoChanged);
     _dependencies.songTempoStore.removeListener(_songTemposChanged);
     usbAudioStatus.removeListener(refreshPlaybackOutput);
+    usbOutput.removeListener(_usbOutputChanged);
     if (_dependencies.isAndroid) {
       usbHardwareVolume.removeListener(_updateAndroidVolume);
     }

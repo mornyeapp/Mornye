@@ -12694,10 +12694,10 @@
     "description": "Words in the picture of the output settings: the sample rate of the song and of what is sent out",
     "placeholders": {
       "input": {
-        "type": "int"
+        "type": "String"
       },
       "output": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
@@ -12890,10 +12890,6 @@
   "@playbackEngine": {
     "description": "Heading of the group with the new playback engine and skip silence"
   },
-  "playbackUsbDacs": "USB DACs and hi-res players",
-  "@playbackUsbDacs": {
-    "description": "Heading of the group with bit-perfect output and its USB DAC options, named for who needs it"
-  },
   "playbackOwnArtwork": "Your own artwork",
   "@playbackOwnArtwork": {
     "description": "Heading of the group that shows covers from a folder of the user's own image files"
@@ -12934,14 +12930,6 @@
   "@skipSilenceHint": {
     "description": "Subtitle of the Skip silence switch on a phone"
   },
-  "usbBitPerfectHint": "Untouched sound where the output allows it. AutoMix and normalization turn off.",
-  "@usbBitPerfectHint": {
-    "description": "Subtitle of the Hi-res and bit-perfect audio switch on a phone"
-  },
-  "usbDirectHint": "The app drives the DAC itself. Phone volume may not control it.",
-  "@usbDirectHint": {
-    "description": "Subtitle of the Direct USB driver switch on a phone; keeps the DAC volume warning"
-  },
   "usbDsdOverPcmHint": "Only for DACs that support DoP. Others may play noise.",
   "@usbDsdOverPcmHint": {
     "description": "Subtitle of the DSD over PCM switch on a phone; keeps the noise warning"
@@ -12961,10 +12949,6 @@
   "usbFixedVolumeHint": "For DACs whose volume the app cannot set. Keep off for headsets without a volume control.",
   "@usbFixedVolumeHint": {
     "description": "Subtitle of the fixed-volume USB output switch on a phone; keeps the headset warning"
-  },
-  "dapExclusiveHint": "Each song at its own rate, on players that support it",
-  "@dapExclusiveHint": {
-    "description": "One-line subtitle of the DAP hi-res (AAudio exclusive) switch on a phone"
   },
   "autoplayPersonalizationHint": "Learn from what you play and skip, only on this device",
   "@autoplayPersonalizationHint": {
@@ -21007,5 +20991,265 @@
   "batchAllDone": "All done",
   "@batchAllDone": {
     "description": "Title once work on many songs is over, above its result"
+  },
+  "outputPlayThrough": "Play through",
+  "@outputPlayThrough": {
+    "description": "Heading of the choice of what songs play through: automatic, a USB DAC, a hi-res player"
+  },
+  "outputAutomatic": "Automatic",
+  "@outputAutomatic": {
+    "description": "Choice under Play through: the way out the system uses for everything"
+  },
+  "outputAutomaticHint": "Android's shared mixer (AudioTrack), for every output",
+  "@outputAutomaticHint": {
+    "description": "Under Automatic on Android"
+  },
+  "outputAutomaticComputerHint": "The system mixer, shared with your other apps",
+  "@outputAutomaticComputerHint": {
+    "description": "Under Automatic on a computer, where other apps can be heard too"
+  },
+  "outputUsbDac": "USB DAC",
+  "@outputUsbDac": {
+    "description": "Choice under Play through, and the heading of its options while the DAC has no name of its own"
+  },
+  "outputUsbDacHint": "Android's bit-perfect mixer mode: no resampling, no mixing",
+  "@outputUsbDacHint": {
+    "description": "Under USB DAC: the system leaves the sound as it is in the file"
+  },
+  "outputUsbDacNeedsAndroid": "Needs Android 14 or later",
+  "@outputUsbDacNeedsAndroid": {
+    "description": "Under USB DAC on an older Android, where it cannot be chosen"
+  },
+  "outputUsbDirect": "USB DAC, direct",
+  "@outputUsbDirect": {
+    "description": "Choice under Play through: the app talks to the USB DAC with its own driver"
+  },
+  "outputUsbDirectHint": "Mornye's own USB driver: PCM, DoP and native DSD",
+  "@outputUsbDirectHint": {
+    "description": "Under USB DAC, direct. DSD is an audio format"
+  },
+  "outputHiResPlayer": "Hi-res player",
+  "@outputHiResPlayer": {
+    "description": "Choice under Play through: a portable music player with a good DAC of its own"
+  },
+  "outputHiResPlayerHint": "AAudio, opened at each song's own sample rate",
+  "@outputHiResPlayerHint": {
+    "description": "Under Hi-res player. AAudio is the name of the Android interface people look for"
+  },
+  "outputConnected": "{name} is connected",
+  "@outputConnected": {
+    "description": "Under the fitting choice while a USB DAC is plugged in but not in use",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "outputRests": "The equalizer, AutoMix and volume normalization are bypassed on this output.",
+  "@outputRests": {
+    "description": "Note under the choices: what does nothing while songs are not changed"
+  },
+  "outputExclusive": "Exclusive",
+  "@outputExclusive": {
+    "description": "Choice under Play through on a computer: the app holds the output device alone"
+  },
+  "outputExclusiveHint": "{driver} in exclusive mode, at each song's own rate. Other apps stay silent.",
+  "@outputExclusiveHint": {
+    "description": "Under Exclusive. The driver is WASAPI, Core Audio or ALSA",
+    "placeholders": {
+      "driver": {
+        "type": "String"
+      }
+    }
+  },
+  "outputExclusiveRests": "AutoMix and previews are off. For bit-perfect sound, keep the volume at full and the equalizer and volume normalization off.",
+  "@outputExclusiveRests": {
+    "description": "Note under the choices on a computer while Exclusive is on"
+  },
+  "outputHeadphones": "Headphones and speakers",
+  "@outputHeadphones": {
+    "description": "Heading of spatial audio, skip silence and the playback engine"
+  },
+  "outputVolumeTitle": "Turn the volume down first",
+  "@outputVolumeTitle": {
+    "description": "Question before songs first play through a USB DAC"
+  },
+  "outputVolumeMessage": "A DAC can be much louder than your phone, and its buttons may not reach it.",
+  "@outputVolumeMessage": {
+    "description": "Under that question"
+  },
+  "outputVolumeDown": "It is down",
+  "@outputVolumeDown": {
+    "description": "Button: the volume has been turned down, go on"
+  },
+  "outputNotNow": "Not now",
+  "@outputNotNow": {
+    "description": "Button: stay with the output used so far"
+  },
+  "settingsPicturePlugIn": "Plug in your DAC",
+  "@settingsPicturePlugIn": {
+    "description": "Words in the picture of the output settings while the USB DAC it needs is missing"
+  },
+  "outputBitDepthHint": "The smallest sample size sent to the DAC. Songs are padded, never cut.",
+  "@outputBitDepthHint": {
+    "description": "Under Bit depth: the smallest sample size sent to the DAC"
+  },
+  "outputAtLeastBits": "At least {bits}-bit",
+  "@outputAtLeastBits": {
+    "description": "Value of Bit depth",
+    "placeholders": {
+      "bits": {
+        "type": "int"
+      }
+    }
+  },
+  "outputSampleFormat": "Sample format",
+  "@outputSampleFormat": {
+    "description": "Title of the choice between 16-bit, 24-bit, 32-bit and float samples"
+  },
+  "outputTrackFormatHint": "Automatic sends 16-bit for songs up to 16 bits and 32-bit float above.",
+  "@outputTrackFormatHint": {
+    "description": "Under Sample format of the ordinary Android output"
+  },
+  "outputAaudioFormatHint": "Automatic takes the smallest that holds the song. A format too small for a song is skipped.",
+  "@outputAaudioFormatHint": {
+    "description": "Under Sample format of the AAudio output"
+  },
+  "outputBuffer": "Buffer",
+  "@outputBuffer": {
+    "description": "Title of a buffer length in milliseconds"
+  },
+  "outputBufferHint": "Longer survives a busy device, shorter reacts sooner.",
+  "@outputBufferHint": {
+    "description": "Under Buffer"
+  },
+  "outputBursts": "Buffer in bursts",
+  "@outputBursts": {
+    "description": "Title of the AAudio buffer size, counted in bursts"
+  },
+  "outputBurstsHint": "A burst is what the audio hardware takes at once.",
+  "@outputBurstsHint": {
+    "description": "Under Buffer in bursts"
+  },
+  "outputSharing": "Sharing mode",
+  "@outputSharing": {
+    "description": "Title of the choice between Exclusive and Shared, AAudio's own words"
+  },
+  "outputSharingExclusiveHint": "Past Android's mixer. Refused where the device cannot do it.",
+  "@outputSharingExclusiveHint": {
+    "description": "Under Exclusive"
+  },
+  "outputShared": "Shared",
+  "@outputShared": {
+    "description": "Sharing mode of AAudio"
+  },
+  "outputSharedHint": "Through Android's mixer, so not bit-perfect. Works on every device.",
+  "@outputSharedHint": {
+    "description": "Under Shared"
+  },
+  "outputPerformance": "Performance mode",
+  "@outputPerformance": {
+    "description": "Title of AAudio's performance mode"
+  },
+  "outputPerformanceLow": "Low latency",
+  "@outputPerformanceLow": {
+    "description": "Performance mode of AAudio"
+  },
+  "outputPerformanceNone": "None",
+  "@outputPerformanceNone": {
+    "description": "Performance mode of AAudio: no preference"
+  },
+  "outputPerformancePower": "Power saving",
+  "@outputPerformancePower": {
+    "description": "Performance mode of AAudio"
+  },
+  "outputFilter": "Resampling filter",
+  "@outputFilter": {
+    "description": "Title of the choice between a sharp and a gentle low-pass filter"
+  },
+  "outputFilterHint": "Used only for songs the DAC refuses at their own rate.",
+  "@outputFilterHint": {
+    "description": "Under Resampling filter"
+  },
+  "outputFilterSharp": "Sharp",
+  "@outputFilterSharp": {
+    "description": "Resampling filter with a steep edge"
+  },
+  "outputFilterSharpHint": "Flat to 20 kHz at 44.1 kHz",
+  "@outputFilterSharpHint": {
+    "description": "Under Sharp"
+  },
+  "outputFilterGentle": "Gentle",
+  "@outputFilterGentle": {
+    "description": "Resampling filter with a slow edge"
+  },
+  "outputFilterGentleHint": "Flat to 17.6 kHz at 44.1 kHz, rings less",
+  "@outputFilterGentleHint": {
+    "description": "Under Gentle"
+  },
+  "outputUsbTransfers": "Audio on the USB bus",
+  "@outputUsbTransfers": {
+    "description": "Title: how much audio the USB bus holds ahead of time"
+  },
+  "outputUsbTransfersHint": "Handed over ahead of time. Raise it if the sound crackles.",
+  "@outputUsbTransfersHint": {
+    "description": "Under Audio on the USB bus"
+  },
+  "outputRateHint": "A fixed rate resamples every song that has another one.",
+  "@outputRateHint": {
+    "description": "Under Sample rate on a computer"
+  },
+  "outputFilterLength": "Resampling filter length",
+  "@outputFilterLength": {
+    "description": "Title: the number of taps of the resampling filter"
+  },
+  "outputFilterLengthHint": "In taps. Longer is cleaner and takes more processor time.",
+  "@outputFilterLengthHint": {
+    "description": "Under Resampling filter length"
+  },
+  "outputDeviceBuffer": "Device buffer",
+  "@outputDeviceBuffer": {
+    "description": "Title: the buffer of the sound card itself"
+  },
+  "outputDeviceBufferHint": "Asked of the sound card through {driver}.",
+  "@outputDeviceBufferHint": {
+    "description": "Under Device buffer. The driver is WASAPI or ALSA",
+    "placeholders": {
+      "driver": {
+        "type": "String"
+      }
+    }
+  },
+  "outputNextSong": "Formats, rates and buffers apply from the next song.",
+  "@outputNextSong": {
+    "description": "Note under the manual output settings"
+  },
+  "outputReset": "Reset manual settings",
+  "@outputReset": {
+    "description": "Button that clears every manual output setting"
+  },
+  "outputResetHint": "Everything set by hand goes back to Automatic.",
+  "@outputResetHint": {
+    "description": "Under Reset manual settings"
+  },
+  "outputBitPerfectModes": "Bit-perfect formats",
+  "@outputBitPerfectModes": {
+    "description": "Label: the sample sizes and rates a USB DAC takes bit-perfect"
+  },
+  "outputThisDevice": "This device",
+  "@outputThisDevice": {
+    "description": "Heading of facts about the output device in use"
+  },
+  "outputPerformanceHint": "What Android tunes the stream for.",
+  "@outputPerformanceHint": {
+    "description": "Under Performance mode"
+  },
+  "outputFormat16Loss": "Hi-res songs lose their extra bits",
+  "@outputFormat16Loss": {
+    "description": "Under the 16-bit choice of a sample format"
+  },
+  "outputComputerFormatHint": "Automatic keeps each song's own format.",
+  "@outputComputerFormatHint": {
+    "description": "Under Sample format on a computer"
   }
 }

@@ -5,8 +5,11 @@ import java.nio.ByteOrder
 
 /** Lossless PCM representation changes only: no gain, dithering or resampling. */
 internal object BitPerfectPcm {
-    fun outputBits(sourceBits: Int, supported: List<Int>): Int? =
-        supported.filter { it in listOf(16, 24, 32) && it >= sourceBits }.minOrNull()
+    /** The smallest depth that holds the song, and [least] bits where the DAC takes them. */
+    fun outputBits(sourceBits: Int, supported: List<Int>, least: Int = 0): Int? {
+        val holding = supported.filter { it in listOf(16, 24, 32) && it >= sourceBits }
+        return holding.filter { it >= least }.minOrNull() ?: holding.maxOrNull()
+    }
 
     fun convert(input: ByteBuffer, inputBits: Int, sourceBits: Int, outputBits: Int, floating: Boolean, reuse: ByteBuffer? = null): ByteBuffer {
         require(sourceBits in listOf(16, 24, 32) && outputBits in listOf(16, 24, 32) && outputBits >= sourceBits)

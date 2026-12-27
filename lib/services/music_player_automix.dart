@@ -115,7 +115,7 @@ class _MusicAutoMix {
   bool get _canMix =>
       !handler._cast.active &&
       handler._settings.autoMix &&
-      !handler._settings.usbBitPerfect &&
+      !handler._songsUnchanged &&
       // A second deck cannot open a device held in exclusive mode.
       !playbackExclusiveOutput.value &&
       !handler._player.isDirect &&

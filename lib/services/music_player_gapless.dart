@@ -43,7 +43,7 @@ class _MusicGapless {
             playbackExclusiveOutput.value ||
             cue ||
             _albumStraight) &&
-        !settings.usbBitPerfect &&
+        !handler._songsUnchanged &&
         // Exclusive devices must be fed by their existing output instance.
         (!playbackExclusiveOutput.value || _canQueue || cue) &&
         !handler._player.isDirect &&

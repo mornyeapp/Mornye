@@ -117,9 +117,23 @@ class HiResPlaybackTest {
     }
 
     @Test
+    fun sharedOutputTakesTheChosenFormatAndBuffer() {
+        val handle = NativeAudio.openOboe(44100, 2, 24, 0, true, 10, 2, 4)
+        try {
+            assertEquals(32, NativeAudio.bitsOboe(handle))
+            val silence = ByteBuffer.allocateDirect(4410 * 2 * 4)
+            assertEquals(silence.capacity(), NativeAudio.writeOboe(handle, silence, 0, silence.capacity()))
+            NativeAudio.startOboe(handle)
+            val deadline = android.os.SystemClock.elapsedRealtime() + 3000
+            while (NativeAudio.framesOboe(handle) < 4410 && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(10)
+            assertEquals(4410L, NativeAudio.framesOboe(handle))
+        } finally { NativeAudio.closeOboe(handle) }
+    }
+
+    @Test
     fun exclusiveOutputEitherVerifiesExactFormatOrRejectsSharedFallback() {
-        assertThrows(IllegalStateException::class.java) { NativeAudio.openOboe(1, 2, 24, 0) }
-        val handle = try { NativeAudio.openOboe(48000, 2, 16, 0) }
+        assertThrows(IllegalStateException::class.java) { NativeAudio.openOboe(1, 2, 24, 0, false, 12, 0, 0) }
+        val handle = try { NativeAudio.openOboe(48000, 2, 16, 0, false, 12, 0, 0) }
         catch (error: IllegalStateException) {
             assertTrue(error.message.orEmpty().contains("exclusive output unavailable"))
             assertTrue(error.message.orEmpty().contains("requested=48000Hz/2ch/16bit"))

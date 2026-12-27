@@ -3,7 +3,7 @@
 use super::{
     UsbHardwareVolume, UsbOutputFormat,
     descriptors::{self, Alternate, Endpoint, PacketClock},
-    framing::{BASE_TRANSFERS, MAX_PACKETS, TransferWindow},
+    framing::{BASE_TRANSFERS, MAX_PACKETS, TRANSFER_MS, TransferWindow},
     losses::{self, Losses, Outcome},
     settle,
     volume::{self, Volume},
@@ -42,10 +42,12 @@ type Shared = Arc<(Mutex<State>, Condvar)>;
 pub struct Output {
     pub format: UsbOutputFormat,
     shared: Shared,
+    queue_ms: u32,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Output {
+    #[allow(clippy::too_many_arguments)]
     pub fn open(
         fd: i32,
         raw: Vec<u8>,
@@ -54,7 +56,19 @@ impl Output {
         bits: u8,
         dsd: bool,
         dop: bool,
+        queue_ms: u32,
+        transfer_ms: u32,
     ) -> Result<Self, String> {
+        let queue_ms = if queue_ms == 0 {
+            descriptors::QUEUE_MS
+        } else {
+            queue_ms
+        };
+        let transfer_ms = if transfer_ms == 0 {
+            TRANSFER_MS
+        } else {
+            transfer_ms
+        };
         let device = descriptors::parse(&raw)?;
         let candidates = descriptors::formats(&device, rate, channels, bits, dsd, dop);
         if fd < 0 || candidates.len() > 32 {
@@ -75,7 +89,7 @@ impl Output {
                 }
                 // SAF/device descriptors are opened by Android and stay owned by
                 // Kotlin until this worker has joined. No device discovery/root.
-                let result = Session::open(fd, candidates, &raw);
+                let result = Session::open(fd, candidates, &raw, transfer_ms);
                 match result {
                     Ok(mut session) => {
                         state.0.lock().unwrap().volume = session
@@ -101,6 +115,7 @@ impl Output {
             Ok(format) => Ok(Self {
                 format,
                 shared,
+                queue_ms,
                 thread: Mutex::new(Some(handle)),
             }),
             Err(e) => {
@@ -109,12 +124,13 @@ impl Output {
             }
         }
     }
-    /// Bytes the queue holds: 1.5 s at any rate, so a stalled source thread
-    /// does not cut a high-rate song sooner than a CD-rate one.
+    /// Bytes the queue holds: the same time at any rate, so a stalled source
+    /// thread does not cut a high-rate song sooner than a CD-rate one.
     fn capacity(&self) -> usize {
         descriptors::queue_bytes(
             self.format.sample_rate,
             self.format.subslot as usize * self.format.channels as usize,
+            self.queue_ms,
         )
     }
     pub fn write(&self, data: Vec<u8>) -> Result<u32, String> {
@@ -366,6 +382,7 @@ struct Session {
     bus_speed: i32,
     high_speed: bool,
     interval: u32,
+    transfer_ms: u32,
     #[allow(clippy::vec_box)] // libusb user_data must survive Vec moves/reallocation.
     slots: Vec<Box<Slot>>,
     feedback_slot: Option<Box<Slot>>,
@@ -389,6 +406,7 @@ impl Session {
         fd: i32,
         candidates: Vec<(Alternate, UsbOutputFormat)>,
         raw: &[u8],
+        transfer_ms: u32,
     ) -> Result<Self, String> {
         let mut s = Self {
             context: ptr::null_mut(),
@@ -400,6 +418,7 @@ impl Session {
             bus_speed: 0,
             high_speed: false,
             interval: 0,
+            transfer_ms,
             slots: vec![],
             feedback_slot: None,
             format: candidates[0].1.clone(),
@@ -425,7 +444,7 @@ impl Session {
                 s.release();
                 continue;
             }
-            let window = TransferWindow::new(s.interval, s.feedback.is_some());
+            let window = s.window();
             for _ in 0..window.slots {
                 s.slots
                     .push(Slot::new(window.packets, s.endpoint.max_packet)?);
@@ -644,9 +663,12 @@ impl Session {
         }
         settled
     }
+    fn window(&self) -> TransferWindow {
+        TransferWindow::new(self.interval, self.feedback.is_some(), self.transfer_ms)
+    }
     fn run(&mut self, shared: &Shared) -> Result<(), String> {
         let frame = self.format.subslot as usize * self.format.channels as usize;
-        let mut window = TransferWindow::new(self.interval, self.feedback.is_some());
+        let mut window = self.window();
         let mut clock = PacketClock::new(self.format.sample_rate, self.interval);
         let mut marker = 0x05;
         let mut last_feedback = Instant::now();
@@ -696,7 +718,7 @@ impl Session {
                 if let Some(slot) = &mut self.feedback_slot {
                     slot.submitted = false;
                 }
-                window = TransferWindow::new(self.interval, self.feedback.is_some());
+                window = self.window();
                 clock = PacketClock::new(self.format.sample_rate, self.interval);
                 marker = 0x05;
                 started = false;

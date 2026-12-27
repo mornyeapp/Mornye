@@ -953,13 +953,18 @@ class SettingsSearchCatalog {
                icon: Icons.play_circle_outline,
                title: l10n.newPlaybackEngine,
                subtitle: l10n.newPlaybackEngineDescription,
-               keywords: const [
+               keywords: [
                  'engine',
                  'beta',
                  'crackle',
                  'static',
                  'distortion',
                  'media player',
+                 'audiotrack',
+                 if (mornye != true && !isAndroidTv) ...[
+                   l10n.outputSampleFormat,
+                   l10n.outputBuffer,
+                 ],
                ],
              ),
              if (!isAndroidTv)
@@ -969,19 +974,83 @@ class SettingsSearchCatalog {
                  subtitle: l10n.skipSilenceDescription,
                  keywords: const ['silence', 'quiet', 'gap', 'skip'],
                ),
-             SettingsSearchEntry(
-               icon: Icons.usb,
-               title: l10n.usbBitPerfect,
-               subtitle: l10n.usbBitPerfectDescription,
-               keywords: const ['usb', 'dac', 'dsd', 'dop', 'hardware volume'],
-             ),
-             SettingsSearchEntry(
-               icon: Icons.headphones,
-               title: l10n.dapExclusive,
-               subtitle: l10n.dapExclusiveDescription,
-               keywords: const ['oboe', 'aaudio', 'exclusive', 'hi-res'],
-               targetLabel: l10n.usbBitPerfect,
-             ),
+             // Material has one choice of output; what is set by hand for a
+             // way stands on the page only while it is the chosen one.
+             if (mornye != true && !isAndroidTv) ...[
+               SettingsSearchEntry(
+                 icon: Icons.usb,
+                 title: l10n.outputUsbDac,
+                 subtitle: l10n.outputUsbDacHint,
+                 keywords: [
+                   'usb',
+                   'dac',
+                   'bit-perfect',
+                   'hi-res',
+                   l10n.usbBitPerfect,
+                   l10n.audioInfoBitDepth,
+                   l10n.outputBuffer,
+                 ],
+               ),
+               SettingsSearchEntry(
+                 icon: Icons.cable,
+                 title: l10n.outputUsbDirect,
+                 subtitle: l10n.outputUsbDirectHint,
+                 keywords: [
+                   'usb',
+                   'dac',
+                   'driver',
+                   'dsd',
+                   'dop',
+                   'bit-perfect',
+                   l10n.usbHardwareVolume,
+                   l10n.usbMaxSampleRate,
+                   l10n.usbDsdOverPcm,
+                   l10n.usbDitherType,
+                   l10n.usbFixedVolume,
+                   l10n.outputFilter,
+                   l10n.outputUsbTransfers,
+                   l10n.outputBuffer,
+                 ],
+               ),
+               SettingsSearchEntry(
+                 icon: Icons.headphones_outlined,
+                 title: l10n.outputHiResPlayer,
+                 subtitle: l10n.outputHiResPlayerHint,
+                 keywords: [
+                   'oboe',
+                   'aaudio',
+                   'exclusive',
+                   'mmap',
+                   'hi-res',
+                   'dap',
+                   l10n.outputSharing,
+                   l10n.outputPerformance,
+                   l10n.outputSampleFormat,
+                   l10n.outputBursts,
+                 ],
+               ),
+             ],
+             if (mornye != false || isAndroidTv) ...[
+               SettingsSearchEntry(
+                 icon: Icons.usb,
+                 title: l10n.usbBitPerfect,
+                 subtitle: l10n.usbBitPerfectDescription,
+                 keywords: const [
+                   'usb',
+                   'dac',
+                   'dsd',
+                   'dop',
+                   'hardware volume',
+                 ],
+               ),
+               SettingsSearchEntry(
+                 icon: Icons.headphones,
+                 title: l10n.dapExclusive,
+                 subtitle: l10n.dapExclusiveDescription,
+                 keywords: const ['oboe', 'aaudio', 'exclusive', 'hi-res'],
+                 targetLabel: l10n.usbBitPerfect,
+               ),
+             ],
            ],
            // Windows and Linux leave spatial audio to the system; Android TV
            // output is HDMI or a soundbar.
@@ -1017,7 +1086,30 @@ class SettingsSearchCatalog {
                  'surround',
                ],
              ),
-           if (isDesktopPlatform)
+           if (isDesktopPlatform && mornye != true)
+             SettingsSearchEntry(
+               icon: Icons.lock_outline,
+               title: l10n.outputExclusive,
+               subtitle: exclusiveOutputLabels(l10n).description,
+               keywords: [
+                 'wasapi',
+                 'hog mode',
+                 'alsa',
+                 'core audio',
+                 'bit-perfect',
+                 'mixer',
+                 exclusiveOutputLabels(l10n).title,
+                 l10n.audioInfoSampleRate,
+                 l10n.outputSampleFormat,
+                 l10n.outputBuffer,
+                 l10n.outputFilterLength,
+                 if (defaultTargetPlatform != TargetPlatform.macOS)
+                   l10n.outputDeviceBuffer,
+                 if (defaultTargetPlatform == TargetPlatform.linux)
+                   l10n.audioInfoDevice,
+               ],
+             ),
+           if (isDesktopPlatform && mornye != false)
              SettingsSearchEntry(
                icon: Icons.speaker_outlined,
                title: exclusiveOutputLabels(l10n).title,

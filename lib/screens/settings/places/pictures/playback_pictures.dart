@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
@@ -333,63 +334,62 @@ class PlaybackPictures {
 
   // ---- output
 
-  /// The song on its way to the headphones: through the system's mixer it
-  /// arrives in steps, sent directly it stays as it is.
+  static String _khz(int rate) =>
+      (rate / 1000).toStringAsFixed(rate % 1000 == 0 ? 0 : 1);
+
+  /// A song on its way out. The mixer sits on it and hands it on in steps;
+  /// Android and the app stand below and let it pass. It shows where songs
+  /// go now, so a missing DAC leaves its cable loose.
   void output(Rect room, double open) {
     final scheme = kit.scheme;
-    final choice = _facts.hasDirectOutput;
-    final direct = kit.flag('direct', _facts.directOutput || !choice);
-    final y = room.top + room.height * .46;
+    final facts = _facts;
+    final choice = facts.hasDirectOutput;
+    final waits = facts.outputWaits;
+    final whole = facts.outputUnchanged || !choice;
+    final toDac = facts.output.isUsb || facts.usbDac && !_hasOwnJack;
+    final ground = scheme.primaryContainer;
+
+    final direct = kit.spring('direct', whole ? 1 : 0, stiffness: 150);
+    final gap = kit.spring('gap', waits ? 1 : 0, damping: .7);
+    final loose = clamped(gap);
+    final dac = clamped(kit.spring('dac', toDac ? 1 : 0, damping: .86));
+    final player = clamped(kit.spring('jack', _hasOwnJack ? 1 : 0));
+    final ears = clamped(1 - dac - player);
+
+    final y = room.top + room.height * .44;
     final size = math.min(room.height * .19, room.width * .135);
     final from = room.left + room.width * .16 + 6;
     final to = room.left + room.width * .84 - 6;
-    final middle = (from + to) / 2;
+    final side = size * mix(1, mix(1.12, .8, player), 1 - ears);
+    final end = mix(
+      to - side * .7,
+      to - side - mix(6, room.width * .2, gap),
+      dac,
+    );
+    final middle = mix(
+      (from + to) / 2,
+      mix((from + to) / 2 - 8, from + (end - from) * .56, loose),
+      dac,
+    );
 
+    final stepped = clamped(1 - direct) * (1 - loose);
     final path = Path();
-    for (var x = from; x <= to; x += 1.5) {
-      final step = x > middle ? mix(13, .5, clamped(direct)) : .5;
+    for (var x = from; x <= end; x += 1.5) {
+      final step = x > middle ? mix(.5, 13, stepped) : .5;
       final at = step > 2 ? (x / step).floor() * step : x;
-      final edge = math.min(1, math.min((x - from) / 30, (to - x) / 30));
-      final dy = math.sin(at / 17 - kit.now * 4) * size * .42 * edge;
+      final edge = clamped(math.min((x - from) / 30, (end - x) / 30));
+      final dy =
+          math.sin(at / 17 - kit.now * 4) * size * mix(.42, .23, loose) * edge;
       x == from ? path.moveTo(x, y + dy) : path.lineTo(x, y + dy);
     }
-    kit
-      ..stroke(path, mix(5, 8, clamped(direct)), scheme.primary)
-      ..faded(1 - direct * 1.5, () {
-        final words = _facts.words.mixer;
-        final free = to - from - size * 2;
-        final named = kit.widthOf(words, 14.5, 640) + 24;
-        final top = y - direct * 60;
-        // In a small tile the box has no room for its name.
-        if (free < named + 36) {
-          final half = clamped(free * .24, 8, 18);
-          kit
-            ..box(
-              middle - half,
-              top - half,
-              half * 2,
-              half * 2,
-              half * .7,
-              scheme.surface,
-            )
-            ..glyph(Icons.tune, middle, top, half * 1.3, scheme.onSurface);
-          return;
-        }
-        final width = math.min(named + 24, free - 30);
-        kit
-          ..box(middle - width / 2, top - 19, width, 38, 14, scheme.surface)
-          ..text(
-            words,
-            middle,
-            top + 5,
-            14.5,
-            640,
-            scheme.onSurface,
-            centered: true,
-            maxWidth: width - 16,
-          );
-      });
-    final around = clamped(kit.flag('around', !choice && _facts.spatial));
+    kit.stroke(
+      path,
+      mix(5, 8, clamped(direct)) - loose,
+      Color.lerp(scheme.primary, ground, .35 * loose)!,
+    );
+    _sender(room, middle, end - from - size * 2, y, size);
+
+    final around = clamped(kit.flag('around', !choice && facts.spatial));
     for (var i = 0; i < 3 && around > .01; i++) {
       final along = (i / 3 + kit.now * .25) % 1;
       kit.dot(
@@ -401,16 +401,225 @@ class PlaybackPictures {
     }
     kit
       ..cover(0, from, y, size, round: 1, turn: kit.now * .25)
-      ..shape(SoftShape.clover, to, y, size, scheme.surface, -kit.now * .2)
-      ..glyph(Icons.headphones, to, y, size * .96, scheme.onSurface);
+      ..faded(dac, () {
+        final unit = size / 43;
+        kit
+          ..box(
+            end - 2,
+            y - 11 * unit,
+            24 * unit,
+            22 * unit,
+            7 * unit,
+            scheme.onSurface,
+          )
+          ..box(
+            end - 2 + 22 * unit,
+            y - 7 * unit,
+            11 * unit,
+            14 * unit,
+            3 * unit,
+            Color.lerp(scheme.onSurface, ground, .35)!,
+          );
+      })
+      ..faded(1 - player * 1.4, () => _device(to, y, size, dac, ears, loose))
+      ..faded(player, () => _hiResPlayer(to, y, size, player));
     if (choice) {
-      final words = _facts.words;
+      final input = facts.songRate ?? 96000;
       kit.caption(
         room,
         open,
         'output',
-        _facts.directOutput ? words.outputDirect : words.outputMixed,
+        waits
+            ? facts.words.plugIn
+            : facts.words.output(_khz(input), _khz(_sentRate(input))),
       );
     }
+  }
+
+  /// A hi-res player's own jack is the way out.
+  bool get _hasOwnJack => _facts.output == PlaybackOutput.hiResPlayer;
+
+  int _sentRate(int input) =>
+      _facts.outputUnchanged ? _facts.sentRate ?? input : 48000;
+
+  /// Who sends the song: the system's mixer on it, or one who lets it pass.
+  void _sender(Rect room, double x, double free, double y, double size) {
+    final scheme = kit.scheme;
+    final output = _facts.output;
+    final mixes = !_facts.outputUnchanged && !_facts.outputWaits;
+    final app =
+        !mixes &&
+        (output == PlaybackOutput.usbDirect ||
+            output == PlaybackOutput.exclusive);
+    final words = mixes
+        ? _facts.words.mixer
+        : app
+        ? 'Mornye'
+        : 'Android';
+    final shown = _facts.hasDirectOutput && (mixes || !_hasOwnJack);
+    final low = kit.spring('below', mixes ? 0 : 1, stiffness: 200, damping: .7);
+    final top = y + low * (size * .42 + 34);
+    kit.faded(clamped(kit.flag('sender', shown)), () {
+      // In a small tile the box has no room for its name.
+      if (free < kit.widthOf(_facts.words.mixer, 14.5, 640) + 60) {
+        final half = clamped(free * .24, 8, 18);
+        kit.faded(1 - low, () {
+          kit
+            ..box(
+              x - half,
+              y - half,
+              half * 2,
+              half * 2,
+              half * .7,
+              scheme.surface,
+            )
+            ..glyph(Icons.tune, x, y, half * 1.3, scheme.onSurface);
+        });
+        return;
+      }
+      // Below the line it needs a picture that has not shrunk away.
+      kit.faded(1 - clamped(low) * clamped((206 - room.height) / 40), () {
+        final mark = clamped(kit.flag('sender mark', app));
+        final width = kit.spring(
+          'sender width',
+          math.min(
+            kit.widthOf(words, 14.5, 640) + (app ? 52 : 30),
+            // On the line it stands between its neighbours, below it does not.
+            math.max(60, free - (mixes ? 30 : -20)),
+          ),
+          stiffness: 260,
+          damping: .9,
+        );
+        kit
+          ..box(x - width / 2, top - 19, width, 38, 14, scheme.surface)
+          ..faded(
+            mark,
+            () => kit.mark(x - width / 2 + 21, top, 17, scheme.primary),
+          )
+          ..rolling(
+            'sender',
+            words,
+            x + 10 * mark,
+            top + 5,
+            14.5,
+            640,
+            scheme.onSurface,
+            centered: true,
+            maxWidth: width - 16,
+          );
+      });
+    });
+  }
+
+  /// Headphones, or the DAC they turn into: its display, its volume knob
+  /// and a light, all dark while its cable hangs [loose].
+  void _device(
+    double x,
+    double y,
+    double size,
+    double dac,
+    double ears,
+    double loose,
+  ) {
+    final scheme = kit.scheme;
+    final ground = scheme.primaryContainer;
+    final body = Color.lerp(scheme.surface, ground, .45 * loose)!;
+    kit
+      ..shape(
+        kit.morph(
+          'end',
+          dac > .5 || _facts.output.isUsb
+              ? SoftShape.roundSquare
+              : SoftShape.clover,
+        ),
+        x,
+        y,
+        size * mix(1, 1.16, dac),
+        body,
+        -((kit.now * .2) % (fullTurn / 4)) * ears,
+      )
+      ..faded(
+        ears,
+        () => kit.glyph(
+          Icons.headphones,
+          x,
+          y,
+          size * .96 * ears,
+          scheme.onSurface,
+        ),
+      )
+      ..faded(dac * 1.4 - .4, () {
+        final unit = size / 43;
+        final off = loose > .5;
+        final input = _facts.songRate ?? 96000;
+        final turn = mix(
+          -2.3,
+          2.3,
+          clamped(kit.spring('knob', _facts.dacLevel, stiffness: 300)),
+        );
+        final knob = Offset(x - 6 * unit, y + 16 * unit);
+        final hand = Offset(math.sin(turn), -math.cos(turn));
+        kit
+          ..box(
+            x - 27 * unit,
+            y - 29 * unit,
+            54 * unit,
+            22 * unit,
+            6 * unit,
+            Color.lerp(ground, body, off ? .7 : 0)!,
+          )
+          ..rolling(
+            'display',
+            off ? '\u2013\u2013' : '${_khz(_sentRate(input))} kHz',
+            x,
+            y - 13.5 * unit,
+            12 * unit,
+            680,
+            Color.lerp(scheme.onPrimaryContainer, ground, off ? .4 : 0)!,
+            centered: true,
+            maxWidth: 50 * unit,
+          )
+          ..dot(
+            knob.dx,
+            knob.dy,
+            15 * unit,
+            Color.lerp(scheme.surfaceContainerHighest, body, .3 * loose)!,
+          )
+          ..line(
+            knob + hand * (6 * unit),
+            knob + hand * (11 * unit),
+            3.4 * unit,
+            Color.lerp(scheme.onSurface, body, .5 * loose)!,
+          )
+          ..dot(
+            x + 21 * unit,
+            knob.dy,
+            4 * unit,
+            Color.lerp(scheme.primary, scheme.outlineVariant, loose)!,
+          );
+      });
+  }
+
+  /// A hi-res player with the song on its screen.
+  void _hiResPlayer(double x, double y, double size, double shown) {
+    final scheme = kit.scheme;
+    final unit = size / 43;
+    final tall = size * 1.28 * mix(.8, 1, shown);
+    final wide = tall * .66;
+    final input = _facts.songRate ?? 96000;
+    kit
+      ..box(x - wide, y - tall, wide * 2, tall * 2, 14 * unit, scheme.surface)
+      ..cover(0, x, y - tall * .82 + wide * .74, wide * .74, corner: 8 * unit)
+      ..rolling(
+        'player',
+        '${_khz(_sentRate(input))} kHz',
+        x,
+        y + tall * .72,
+        12 * unit,
+        680,
+        scheme.onSurface,
+        centered: true,
+        maxWidth: wide * 1.7,
+      );
   }
 }

@@ -640,6 +640,7 @@ class MusicPlayerRuntime {
     final settings = _override?.call(requested) ?? requested;
     final previous = _settings;
     _settings = settings;
+    playbackOutputTuning.value = settings.outputTuning;
     _configureExclusiveOutput(settings);
     // The decks read it as each song loads.
     playbackMedia3Engine.value =

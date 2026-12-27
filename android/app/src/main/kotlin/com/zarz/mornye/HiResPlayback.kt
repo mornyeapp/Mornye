@@ -75,6 +75,7 @@ internal class HiResPlayback(context: Context, private val emit: (Map<String, An
         if (expected != revision) return mapOf("reason" to "cancelled")
         if (Build.VERSION.SDK_INT < 27) return mapOf("reason" to "exclusive_unavailable")
         token = call.argument<Int>("token") ?: 0
+        val tuning = OutputTuning(call.argument("tuning"))
         var isDsd = call.argument<Boolean>("requiresDsd") == true
         var failureReason = "format"
         try {
@@ -85,8 +86,9 @@ internal class HiResPlayback(context: Context, private val emit: (Map<String, An
             val pcm = UsbPcmSource(path).also { source = it }
             val devices = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             val wired = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET }
-            failureReason = "exclusive_unavailable"
-            output = NativeAudio.openOboe(pcm.rate, pcm.channels, pcm.bits, wired?.id ?: 0)
+            failureReason = if (tuning.shared) "unsupported" else "exclusive_unavailable"
+            output = NativeAudio.openOboe(pcm.rate, pcm.channels, pcm.bits, wired?.id ?: 0,
+                tuning.shared, tuning.performance, tuning.format, tuning.bursts)
             bits = NativeAudio.bitsOboe(output)
             device = NativeAudio.deviceOboe(output)
             failureReason = "format"
@@ -98,7 +100,9 @@ internal class HiResPlayback(context: Context, private val emit: (Map<String, An
                 if (pending == null) Thread.sleep(2)
             }
             if (expected != revision) { close(); return mapOf("reason" to "cancelled") }
-            return mapOf("ready" to true, "driver" to "aaudio_exclusive", "transport" to "pcm",
+            return mapOf("ready" to true,
+                // A shared stream is mixed, so it never counts as unchanged.
+                "driver" to if (tuning.shared) "aaudio_shared" else "aaudio_exclusive", "transport" to "pcm",
                 "sampleRate" to pcm.rate, "bitDepth" to bits, "sourceBitDepth" to pcm.bits,
                 "duration" to pcm.durationUs / 1000,
                 "device" to (devices.firstOrNull { it.id == device }?.productName?.toString() ?: "AAudio"))

@@ -22,6 +22,16 @@ class BitPerfectPcmTest {
     }
 
     @Test
+    fun aChosenDepthPadsAndNeverCuts() {
+        assertEquals(24, BitPerfectPcm.outputBits(16, listOf(16, 24, 32), least = 24))
+        assertEquals(32, BitPerfectPcm.outputBits(16, listOf(16, 32), least = 24))
+        // The DAC takes nothing that wide: the widest it has.
+        assertEquals(24, BitPerfectPcm.outputBits(16, listOf(16, 24), least = 32))
+        assertEquals(32, BitPerfectPcm.outputBits(32, listOf(16, 24, 32), least = 24))
+        assertNull(BitPerfectPcm.outputBits(24, listOf(16), least = 32))
+    }
+
+    @Test
     fun preservesPacked24BitSamplesIncludingSignExtremes() {
         val samples = byteArrayOf(0, 0, -128, -1, -1, 127, -1, -1, -1, 1, 0, 0)
         val input = ByteBuffer.wrap(samples)

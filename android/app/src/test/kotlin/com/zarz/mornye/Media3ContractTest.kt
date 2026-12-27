@@ -147,6 +147,24 @@ class Media3ContractTest {
     }
 
     @Test
+    fun aChosenDepthGoesForEverySong() {
+        fun sixteen(bits: Int?, chosen: Int, skipSilence: Boolean = false) =
+            Media3Decoding.sixteenBit("audio/flac", bits, skipSilence, chosen)
+        assertTrue(sixteen(24, chosen = 16))
+        assertEquals(false, sixteen(16, chosen = 32))
+        // Skipping silence knows 16-bit only.
+        assertTrue(sixteen(16, chosen = 32, skipSilence = true))
+        assertTrue(sixteen(16, chosen = 0))
+    }
+
+    @Test
+    fun aChosenBufferIsWholeFramesAndNeverTooSmall() {
+        assertEquals(44_100, Media3Decoding.bufferBytes(250, 44_100, 4, 1_000))
+        assertEquals(20_004, Media3Decoding.bufferBytes(1, 44_100, 4, 20_001))
+        assertEquals(0, Media3Decoding.bufferBytes(333, 44_100, 8, 100) % 8)
+    }
+
+    @Test
     fun onlySongsThatCanHoldMoreThanSixteenBitsDecodeAsFloat() {
         fun sixteen(mime: String?, bits: Int?, skipSilence: Boolean = false) =
             Media3Decoding.sixteenBit(mime, bits, skipSilence)

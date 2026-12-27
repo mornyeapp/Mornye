@@ -11,7 +11,6 @@ import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/utils/exclusive_output_labels.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/discord_presence_settings.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -125,11 +124,7 @@ void main() {
     await _pumpWhole(tester, SettingsPart.sound);
     expect(headings(), [l10n.playbackLoudness, l10n.playbackVolumeBar]);
     await _pumpWhole(tester, SettingsPart.output);
-    expect(headings(), [
-      l10n.spatialAudio,
-      l10n.playbackEngine,
-      l10n.playbackUsbDacs,
-    ]);
+    expect(headings(), [l10n.outputPlayThrough, l10n.outputHeadphones]);
     // Rare and diagnostic groups come last.
     await _pumpWhole(tester, SettingsPart.upNext);
     expect(headings(), [
@@ -187,12 +182,20 @@ void main() {
         (
           SettingsPart.output,
           [
+            l10n.outputAutomatic,
+            l10n.outputUsbDac,
+            l10n.outputUsbDirect,
+            l10n.outputHiResPlayer,
+            l10n.usbMaxSampleRate,
+            l10n.audioInfoBitDepth,
+            l10n.usbDsdOverPcm,
+            l10n.outputFilter,
+            l10n.outputBuffer,
+            l10n.outputUsbTransfers,
+            l10n.usbFixedVolume,
             l10n.spatialAudio,
             l10n.newPlaybackEngine,
             l10n.skipSilence,
-            l10n.usbBitPerfect,
-            l10n.usbDirect,
-            l10n.dapExclusive,
           ],
         ),
         (
@@ -395,15 +398,16 @@ void main() {
 
     testWidgets('Output has the output device rows', (tester) async {
       await _pumpWhole(tester, SettingsPart.output, width: 1000);
-      expect(find.text(l10n.sectionAudioOutput), findsOneWidget);
-      expect(find.text(exclusiveOutputLabels(l10n).title), findsOneWidget);
+      expect(find.text(l10n.outputPlayThrough), findsOneWidget);
+      expect(find.text(l10n.outputAutomatic), findsOneWidget);
+      expect(find.text(l10n.outputExclusive), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('a search for exclusive output lands in Output', (
       tester,
     ) async {
-      final label = exclusiveOutputLabels(l10n).title;
+      final label = l10n.outputExclusive;
       expect(playbackSectionFor(l10n, label), PlaybackSettingsSection.output);
       expect(
         playbackSectionFor(l10n, l10n.windowsDolbyEngine),

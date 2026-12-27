@@ -73,6 +73,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
     playbackMixGainChanges.addListener(_outputVolumeChanged);
     playbackSkipSilence.addListener(_skipSilenceChanged);
     playbackSpatialAudio.addListener(_spatialAudioChanged);
+    playbackOutputTuning.addListener(_outputTuningChanged);
     playbackSpeed.addListener(_parametersChanged);
     playbackPitch.addListener(_parametersChanged);
   }
@@ -106,6 +107,10 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
   /// change from that is sent.
   bool _spatialAudioSent = true;
 
+  /// The native player starts with its own format and buffer; only a change
+  /// from that is sent.
+  ({int bits, int bufferMs}) _outputSent = (bits: 0, bufferMs: 0);
+
   /// The rate [setPlaybackRate] gave, before [playbackSpeed].
   double _rate = 1;
 
@@ -136,6 +141,8 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
     if (playbackSkipSilence.value) await _sendSkipSilence();
     // Before the first source, so its output never opens spatialized.
     if (!playbackSpatialAudio.value) await _sendSpatialAudio();
+    // Before the first source, whose output takes the format and buffer.
+    await _sendOutputTuning();
     await _sendParameters();
   }
 
@@ -193,6 +200,30 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
       _log.w('Spatial audio setting unavailable: ${error.code}');
     } on MissingPluginException {
       // An older native player: the platform default (auto) stays.
+    }
+  }
+
+  void _outputTuningChanged() => _whenCreated(_sendOutputTuning);
+
+  /// The native side takes it from the next song on.
+  Future<void> _sendOutputTuning() async {
+    final tuning = playbackOutputTuning.value;
+    final output = (
+      bits: tuning.trackFormat.bits,
+      bufferMs: tuning.trackBufferMs,
+    );
+    if (output == _outputSent) return;
+    _outputSent = output;
+    try {
+      await _channel.invokeMethod<void>('setOutput', {
+        'playerId': playerId,
+        'bits': output.bits,
+        'bufferMs': output.bufferMs,
+      });
+    } on PlatformException catch (error) {
+      _log.w('Output format unavailable: ${error.code}');
+    } on MissingPluginException {
+      // An older native player: its own format and buffer stay.
     }
   }
 
@@ -472,6 +503,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
     playbackMixGainChanges.removeListener(_outputVolumeChanged);
     playbackSkipSilence.removeListener(_skipSilenceChanged);
     playbackSpatialAudio.removeListener(_spatialAudioChanged);
+    playbackOutputTuning.removeListener(_outputTuningChanged);
     playbackSpeed.removeListener(_parametersChanged);
     playbackPitch.removeListener(_parametersChanged);
     _equalizerTimer?.cancel();

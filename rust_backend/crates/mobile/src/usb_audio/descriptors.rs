@@ -250,9 +250,14 @@ pub fn clock_source(
     Err("USB clock topology loops".into())
 }
 
-/// Bytes of queued audio for 1.5 s at `rate` frames a second, whole frames.
-pub fn queue_bytes(rate: u32, frame: usize) -> usize {
-    (rate as usize * 3 / 2 * frame).max(256 * 1024) / frame.max(1) * frame.max(1)
+/// Queued audio unless the user picks another amount.
+pub const QUEUE_MS: u32 = 1500;
+
+/// Bytes of queued audio for `ms` at `rate` frames a second, whole frames.
+/// The source writes up to 64 KiB at once, which the least here takes.
+pub fn queue_bytes(rate: u32, frame: usize, ms: u32) -> usize {
+    let frames = rate as u64 * ms.min(10_000) as u64 / 1000;
+    (frames as usize * frame).max(256 * 1024) / frame.max(1) * frame.max(1)
 }
 
 /// The rates a UAC2 clock source lists in its RANGE reply: a 2-byte count,
@@ -740,12 +745,14 @@ mod tests {
     #[test]
     fn the_queue_holds_the_same_time_at_every_rate() {
         // 96 kHz in 32-bit stereo once got a third of a second.
-        assert_eq!(queue_bytes(96000, 8), 96000 * 8 * 3 / 2);
-        assert_eq!(queue_bytes(192000, 8), 192000 * 8 * 3 / 2);
-        assert_eq!(queue_bytes(44100, 4), 264600);
+        assert_eq!(queue_bytes(96000, 8, QUEUE_MS), 96000 * 8 * 3 / 2);
+        assert_eq!(queue_bytes(192000, 8, QUEUE_MS), 192000 * 8 * 3 / 2);
+        assert_eq!(queue_bytes(44100, 4, QUEUE_MS), 264600);
+        assert_eq!(queue_bytes(96000, 8, 3000), 96000 * 8 * 3);
         // Never below the old floor, and always whole frames.
-        assert_eq!(queue_bytes(8000, 2), 262144);
-        assert_eq!(queue_bytes(8000, 6) % 6, 0);
+        assert_eq!(queue_bytes(8000, 2, QUEUE_MS), 262144);
+        assert_eq!(queue_bytes(44100, 4, 10), 262144);
+        assert_eq!(queue_bytes(8000, 6, QUEUE_MS) % 6, 0);
     }
     #[test]
     fn a_clock_is_only_set_to_a_rate_it_lists() {
