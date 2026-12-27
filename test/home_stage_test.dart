@@ -357,6 +357,128 @@ void main() {
       });
     }
 
+    testWidgets('a tab that leaves and returns builds the stage only for '
+        'what plays', (tester) async {
+      tester.view.physicalSize = const Size(400, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var builds = 0;
+      final shown = ValueNotifier(true);
+      final playing = ValueNotifier(false);
+      addTearDown(shown.dispose);
+      addTearDown(playing.dispose);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (context, enabled, child) =>
+                TickerMode(enabled: enabled, child: child!),
+            child: ValueListenableBuilder(
+              valueListenable: playing,
+              builder: (context, plays, _) => HomeStage(
+                picks: [
+                  StagePick(
+                    id: '0',
+                    title: 'Pick',
+                    details: 'Artist',
+                    covers: [
+                      (context, side) {
+                        builds++;
+                        return const ColoredBox(color: Colors.teal);
+                      },
+                    ],
+                    onPlay: (_) {},
+                    onOpen: () {},
+                    now: StageNow(
+                      duration: const Duration(minutes: 3),
+                      playing: plays,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpFrames(tester);
+      final built = builds;
+      for (final value in [false, true]) {
+        shown.value = value;
+        await tester.pump();
+        await tester.pump();
+      }
+      expect(builds, built);
+
+      // A song that starts while the tab is hidden turns on return only.
+      shown.value = false;
+      await tester.pump();
+      playing.value = true;
+      await tester.pump();
+      expect(PlayingPhase.turn.isRunning, isFalse);
+      shown.value = true;
+      await tester.pump();
+      expect(PlayingPhase.turn.isRunning, isTrue);
+      shown.value = false;
+      await tester.pump();
+      expect(PlayingPhase.turn.isRunning, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a stage at rest scrolls away without building again', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final semantics = tester.ensureSemantics();
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      var builds = 0;
+      await tester.pumpWidget(
+        _app(
+          SingleChildScrollView(
+            controller: scroll,
+            child: Column(
+              children: [
+                HomeStage(
+                  picks: [
+                    StagePick(
+                      id: '0',
+                      title: 'Pick',
+                      details: 'Artist',
+                      covers: [
+                        (context, side) {
+                          builds++;
+                          return const ColoredBox(color: Colors.teal);
+                        },
+                      ],
+                      onPlay: (_) {},
+                      onOpen: () {},
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 1600),
+              ],
+            ),
+          ),
+        ),
+      );
+      await pumpFrames(tester);
+      final built = builds;
+      final play = find.semantics.byLabel(RegExp('Play'));
+      expect(play, findsAny);
+      scroll.jumpTo(600);
+      await tester.pump();
+      await tester.pump();
+      expect(play, findsNothing);
+      scroll.jumpTo(0);
+      await tester.pump();
+      await tester.pump();
+      expect(play, findsAny);
+      expect(builds, built);
+      semantics.dispose();
+    });
+
     testWidgets('a cancelled swipe restores the picture Play acts on', (
       tester,
     ) async {

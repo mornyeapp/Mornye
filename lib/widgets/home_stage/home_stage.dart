@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -319,6 +319,9 @@ class _HomeStageState extends State<HomeStage>
   List<_Slot> _built = const [];
   bool _moving = false;
 
+  /// The fingers and pointers down on the stage.
+  int _held = 0;
+
   double get _direction =>
       Directionality.of(context) == TextDirection.ltr ? 1 : -1;
 
@@ -351,14 +354,17 @@ class _HomeStageState extends State<HomeStage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!TickerMode.valuesOf(context).enabled && _drag != null) {
-      _drag = null;
-      _caught = false;
-      _aim(snap: true);
-    }
     if (MaterialMotionScope.reduced(context) && _ticker.isActive) {
       _step(double.infinity, rebuilding: true);
     }
+  }
+
+  /// The page left under a finger.
+  void _dropDrag() {
+    if (_drag == null) return;
+    _drag = null;
+    _caught = false;
+    _aim(snap: true);
   }
 
   @override
@@ -793,51 +799,65 @@ class _HomeStageState extends State<HomeStage>
       _move(false);
       return const SizedBox.shrink();
     }
-    final stage = MediaQuery.withClampedTextScaling(
-      maxScaleFactor: StageForm.maxTextScale,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final form = widget.formOf(
-            width,
-            textScale: HomeStage._textScaleOf(context),
-          );
-          if (width != _stage.width ||
-              form.height != _stage.form.height ||
-              !listEquals(form.strips, _stage.form.strips) ||
-              _told == null) {
-            // A press alone also runs the ticker. Keep an actual turn in
-            // step, but lay out a new set of strips with its new hit boxes.
-            final turning =
-                _ticker.isActive &&
-                _stage.width > 0 &&
-                width > 0 &&
-                _stage.form.strips.length == form.strips.length &&
-                _stage.slots.any((slot) => !slot.width.isResting);
-            if (turning && width != _stage.width) _stage.resizeTurn(width);
-            _stage
-              ..width = width
-              ..form = form;
-            _aim(snap: !turning);
-          }
-          if (_told != _front && !_ticker.isActive) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted && !_ticker.isActive && _drag == null) _tell();
-            });
-          }
-          _built = _window();
-          return _surface(context, form);
-        },
+    return PlayingInView(
+      child: _WhileSeen(
+        page: () => TickerMode.getValuesNotifier(this.context),
+        onPageLeft: _dropDrag,
+        moves: () => _moving || _held > 0,
+        builder: (active) => MediaQuery.withClampedTextScaling(
+          maxScaleFactor: StageForm.maxTextScale,
+          child: LayoutBuilder(
+            builder: (context, constraints) => _surface(
+              context,
+              _measure(context, constraints.maxWidth),
+              active: active,
+            ),
+          ),
+        ),
       ),
     );
-    return PlayingInView(child: stage);
   }
 
-  Widget _surface(BuildContext context, StageForm form) {
+  StageForm _measure(BuildContext context, double width) {
+    final form = widget.formOf(
+      width,
+      textScale: HomeStage._textScaleOf(context),
+    );
+    if (width != _stage.width ||
+        form.height != _stage.form.height ||
+        !listEquals(form.strips, _stage.form.strips) ||
+        _told == null) {
+      // A press alone also runs the ticker. Keep an actual turn in
+      // step, but lay out a new set of strips with its new hit boxes.
+      final turning =
+          _ticker.isActive &&
+          _stage.width > 0 &&
+          width > 0 &&
+          _stage.form.strips.length == form.strips.length &&
+          _stage.slots.any((slot) => !slot.width.isResting);
+      if (turning && width != _stage.width) _stage.resizeTurn(width);
+      _stage
+        ..width = width
+        ..form = form;
+      _aim(snap: !turning);
+    }
+    if (_told != _front && !_ticker.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_ticker.isActive && _drag == null) _tell();
+      });
+    }
+    _built = _window();
+    return form;
+  }
+
+  Widget _surface(
+    BuildContext context,
+    StageForm form, {
+    required bool active,
+  }) {
     final l10n = context.l10n;
     final kick = CoverKick.maybeOf(context);
     final front = _nearest!;
-    final active = TickerMode.valuesOf(context).enabled;
     _follow(
       front,
       enabled:
@@ -849,7 +869,14 @@ class _HomeStageState extends State<HomeStage>
       height: form.height + HomeStage._hangOf(form),
       child: Listener(
         onPointerSignal: _onSignal,
-        onPointerCancel: (_) => _cancelDrag(),
+        onPointerDown: (_) => _held++,
+        onPointerUp: (_) => _held--,
+        onPointerPanZoomStart: (_) => _held++,
+        onPointerPanZoomEnd: (_) => _held--,
+        onPointerCancel: (_) {
+          _held--;
+          _cancelDrag();
+        },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           // A computer's pointer clicks; its touch screen and trackpad swipe.
@@ -950,6 +977,91 @@ class _HomeStageState extends State<HomeStage>
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Builds with whether what it builds is seen, and again only where that
+/// changes it: a tab that leaves and one that comes back, whose page is not
+/// in place at first, keep what they have.
+class _WhileSeen extends StatefulWidget {
+  const _WhileSeen({
+    required this.page,
+    required this.onPageLeft,
+    required this.moves,
+    required this.builder,
+  });
+
+  /// The ticker mode of the page around it, without its place on the page.
+  final ValueGetter<ValueListenable<TickerModeData>> page;
+  final VoidCallback onPageLeft;
+
+  /// Whether something in it has to stop once it is out of sight.
+  final ValueGetter<bool> moves;
+  final Widget Function(bool seen) builder;
+
+  @override
+  State<_WhileSeen> createState() => _WhileSeenState();
+}
+
+class _WhileSeenState extends State<_WhileSeen> {
+  late ValueListenable<TickerModeData> _page;
+  ValueListenable<TickerModeData>? _here;
+  Widget? _child;
+
+  /// Whether [_child] was built as seen.
+  bool _active = true;
+
+  void _hear() {
+    _page = widget.page();
+    final here = TickerMode.getValuesNotifier(context);
+    if (identical(here, _here)) return;
+    _here?.removeListener(_changed);
+    _here = here..addListener(_changed);
+  }
+
+  void _changed() {
+    final seen = _here!.value.enabled;
+    final pageLeft = !_page.value.enabled;
+    if (pageLeft) widget.onPageLeft();
+    if (seen ? !_active : _active && widget.moves()) {
+      setState(() => _child = null);
+    } else if (!pageLeft) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void didUpdateWidget(_WhileSeen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _child = null;
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    // Another place in the tree can have other notifiers.
+    _hear();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _hear();
+  }
+
+  @override
+  void dispose() {
+    _here?.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final seen = _here!.value.enabled;
+    return ExcludeSemantics(
+      excluding: !seen,
+      child: _child ??= widget.builder(_active = seen),
     );
   }
 }
