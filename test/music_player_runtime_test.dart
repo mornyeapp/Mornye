@@ -204,6 +204,9 @@ class _DarwinDeck extends _AlbumDeck implements AudioplayersPlaybackDeck {
   double get maximumAppliedGain => 1;
 
   @override
+  bool get canRaiseVolume => false;
+
+  @override
   bool get appliesEqualizer => false;
 
   @override

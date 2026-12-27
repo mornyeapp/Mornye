@@ -17892,5 +17892,11 @@
   "outputThisDevice": "此设备",
   "outputPerformanceHint": "Android 针对什么来优化音频流。",
   "outputFormat16Loss": "高解析度歌曲会丢失多出的位数",
-  "outputComputerFormatHint": "自动模式保留每首歌曲的原始格式。"
+  "outputComputerFormatHint": "自动模式保留每首歌曲的原始格式。",
+  "playbackGainTitle": "增益",
+  "playbackGainDescription": "让安静的歌曲更响，或让响亮的歌曲更轻",
+  "playbackGainRememberDescription": "关闭时使用为全部内容设置的增益",
+  "playbackGainPeaksNote": "高于 0 dB 时，最响的片段可能听起来被压缩或出现削波。",
+  "playbackGainLowerOnly": "在此输出上，增益只能调低歌曲音量。",
+  "playbackGainUnavailable": "此输出会原样播放歌曲，例如投放、USB 直通或比特完美输出时，因此增益在这里不起作用。"
 }

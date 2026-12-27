@@ -11288,5 +11288,15 @@
   "outputThisDevice": "이 기기",
   "outputPerformanceHint": "Android가 스트림을 무엇에 맞출지 정합니다.",
   "outputFormat16Loss": "고해상도 곡은 추가 비트를 잃습니다",
-  "outputComputerFormatHint": "자동은 곡마다 고유한 형식을 유지합니다."
+  "outputComputerFormatHint": "자동은 곡마다 고유한 형식을 유지합니다.",
+  "playbackGainTitle": "게인",
+  "playbackGainDescription": "조용한 곡은 더 크게, 큰 곡은 더 작게 재생합니다",
+  "playbackGainRememberDescription": "끄면 전체에 설정한 게인을 사용합니다",
+  "playbackGainPeaksNote": "0 dB를 넘으면 가장 큰 부분이 눌리거나 깨져 들릴 수 있습니다.",
+  "playbackGainLowerOnly": "이 출력에서는 게인으로 소리를 줄이는 것만 가능합니다.",
+  "playbackGainUnavailable": "전송, USB 직접 출력, 비트 퍼펙트처럼 이 출력은 곡을 그대로 재생하므로 게인이 적용되지 않습니다.",
+  "playbackTempoRememberSong": "이 곡에 기억",
+  "playbackTempoRememberShow": "이 프로그램에 기억",
+  "playbackTempoRememberBook": "이 책에 기억",
+  "playbackTempoReset": "재설정"
 }

@@ -54,6 +54,7 @@ import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/playback_route_label.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
+import 'package:mornye/widgets/playback_gain_sheet.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
@@ -2332,6 +2333,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       case 'tempo':
         await showPlaybackTempoSheet(context);
         break;
+      case 'gain':
+        await showPlaybackGainSheet(context);
+        break;
       case 'volume':
         ref
             .read(settingsProvider.notifier)
@@ -2496,7 +2500,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   }
 
   /// Sleep timer, equalizer, the [tempo] row's title and value when it
-  /// applies, and the volume row's switch.
+  /// applies, the gain, and the volume row's switch.
   List<_MoreRow> _playbackMoreRows(
     AppLocalizations l10n, {
     required String? sleepTimerSubtitle,
@@ -2516,6 +2520,16 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     _MoreRow('equalizer', Icons.equalizer, l10n.equalizerTitle),
     if (tempo case (final title, final value))
       _MoreRow('tempo', Icons.speed, title, subtitle: value),
+    _MoreRow(
+      'gain',
+      Icons.trending_up,
+      l10n.playbackGainTitle,
+      subtitle: playbackGainSummary(
+        l10n,
+        ref.read(settingsProvider),
+        own: ref.read(playerOwnGainProvider),
+      ),
+    ),
     _MoreRow(
       'volume',
       volumeShown ? Icons.volume_off_outlined : Icons.volume_up_outlined,
@@ -2562,6 +2576,15 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       'tempo' => (
         MenuKind.hostedValue,
         row.subtitle ?? playbackSpeedLabel(l10n, 1),
+      ),
+      'gain' => (
+        MenuKind.hostedValue,
+        playbackGainSummary(
+              l10n,
+              ref.watch(settingsProvider),
+              own: ref.watch(playerOwnGainProvider),
+            ) ??
+            playbackGainLabel(l10n, 0),
       ),
       'details' => (MenuKind.asks, null),
       _ => (null, null),

@@ -35,6 +35,20 @@ class EqualizerSettingsTest {
     }
 
     @Test
+    fun onlyAPlainRaiseSkipsTheBands() {
+        val flat = "gains" to listOf(0.0, 0.0, 0.0, 0.0, 0.0)
+        fun raise(vararg extra: Pair<String, Any?>) =
+            requireNotNull(EqualizerSettings.parse(configuration(flat, "inputGain" to 6.0, *extra))).raiseOnly
+        assertTrue(raise())
+        assertFalse(raise("inputGain" to 0.0))
+        assertFalse(raise("inputGain" to -3.0))
+        assertFalse(raise("gains" to listOf(0.0, 0.0, 1.0, 0.0, 0.0)))
+        assertFalse(raise("balance" to 0.2))
+        assertFalse(raise("compressor" to true))
+        assertFalse(raise("limiter" to false))
+    }
+
+    @Test
     fun restoredPresetWaitsForTheOutputAndUsesTheLatestSettings() {
         val effects = mutableListOf<Effect>()
         val eq = OutputEqualizer { Effect(it).also(effects::add) }

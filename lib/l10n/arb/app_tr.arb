@@ -11469,5 +11469,15 @@
   "outputThisDevice": "Bu cihaz",
   "outputPerformanceHint": "Android’in akışı neye göre ayarladığı.",
   "outputFormat16Loss": "Hi-res şarkılar fazladan bitlerini kaybeder",
-  "outputComputerFormatHint": "Otomatik, her şarkının kendi biçimini korur."
+  "outputComputerFormatHint": "Otomatik, her şarkının kendi biçimini korur.",
+  "playbackGainTitle": "Kazanç",
+  "playbackGainDescription": "Sessiz şarkıları daha yüksek, yüksek olanları daha kısık çal",
+  "playbackGainRememberDescription": "Kapalıyken her şey için ayarlanan kazanç kullanılır",
+  "playbackGainPeaksNote": "0 dB üzerinde en yüksek anlar sıkışık duyulabilir veya bozulabilir.",
+  "playbackGainLowerOnly": "Bu çıkışta kazanç şarkıları yalnızca kısabilir.",
+  "playbackGainUnavailable": "Bu çıkış şarkıları değiştirmeden çalar, örneğin yayınlarken, doğrudan USB’de veya bit-perfect modunda. Bu yüzden kazanç burada etkisizdir.",
+  "playbackTempoRememberSong": "Bu şarkı için hatırla",
+  "playbackTempoRememberShow": "Bu program için hatırla",
+  "playbackTempoRememberBook": "Bu kitap için hatırla",
+  "playbackTempoReset": "Sıfırla"
 }

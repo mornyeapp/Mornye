@@ -11428,5 +11428,15 @@
   "outputThisDevice": "Это устройство",
   "outputPerformanceHint": "Под что Android настраивает поток.",
   "outputFormat16Loss": "Hi-res-песни теряют лишние биты",
-  "outputComputerFormatHint": "Автоматически сохраняется формат каждой песни."
+  "outputComputerFormatHint": "Автоматически сохраняется формат каждой песни.",
+  "playbackGainTitle": "Усиление",
+  "playbackGainDescription": "Тихие песни громче, а громкие тише",
+  "playbackGainRememberDescription": "Если выключено, действует общее усиление",
+  "playbackGainPeaksNote": "Выше 0 dB самые громкие моменты могут звучать сжато или искажаться.",
+  "playbackGainLowerOnly": "На этом выходе усиление может только убавить громкость песен.",
+  "playbackGainUnavailable": "Этот выход играет песни без изменений, например при трансляции, прямом USB или bit-perfect, поэтому усиление здесь не действует.",
+  "playbackTempoRememberSong": "Запомнить для этой песни",
+  "playbackTempoRememberShow": "Запомнить для этого шоу",
+  "playbackTempoRememberBook": "Запомнить для этой книги",
+  "playbackTempoReset": "Сбросить"
 }

@@ -11305,5 +11305,15 @@
   "outputThisDevice": "Cet appareil",
   "outputPerformanceHint": "Ce pour quoi Android règle le flux.",
   "outputFormat16Loss": "Les titres hi-res perdent leurs bits supplémentaires",
-  "outputComputerFormatHint": "En automatique, le format de chaque titre est conservé."
+  "outputComputerFormatHint": "En automatique, le format de chaque titre est conservé.",
+  "playbackGainTitle": "Gain",
+  "playbackGainDescription": "Jouer plus fort les titres faibles, ou moins fort les titres forts",
+  "playbackGainRememberDescription": "Désactivé, utilise le gain réglé pour tout",
+  "playbackGainPeaksNote": "Au-dessus de 0 dB, les passages les plus forts peuvent sembler écrasés ou saturer.",
+  "playbackGainLowerOnly": "Sur cette sortie, le gain peut seulement baisser le volume des titres.",
+  "playbackGainUnavailable": "Cette sortie lit les titres sans les modifier, par exemple en diffusion, en USB direct ou en bit-perfect. Le gain n’y a donc aucun effet.",
+  "playbackTempoRememberSong": "Retenir pour ce titre",
+  "playbackTempoRememberShow": "Retenir pour cette émission",
+  "playbackTempoRememberBook": "Retenir pour ce livre",
+  "playbackTempoReset": "Réinitialiser"
 }

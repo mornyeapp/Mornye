@@ -11493,5 +11493,15 @@
   "outputThisDevice": "Цей пристрій",
   "outputPerformanceHint": "Під що Android налаштовує потік.",
   "outputFormat16Loss": "Hi-res-пісні втрачають додаткові біти",
-  "outputComputerFormatHint": "Автоматично зберігається формат кожної пісні."
+  "outputComputerFormatHint": "Автоматично зберігається формат кожної пісні.",
+  "playbackGainTitle": "Підсилення",
+  "playbackGainDescription": "Тихі пісні гучніше, а гучні тихіше",
+  "playbackGainRememberDescription": "Якщо вимкнено, діє спільне підсилення",
+  "playbackGainPeaksNote": "Понад 0 dB найгучніші моменти можуть звучати стиснено або спотворюватися.",
+  "playbackGainLowerOnly": "На цьому виході підсилення може лише зменшити гучність пісень.",
+  "playbackGainUnavailable": "Цей вихід відтворює пісні без змін, наприклад під час трансляції, з прямим USB або bit-perfect, тож підсилення тут не діє.",
+  "playbackTempoRememberSong": "Запам’ятати для цієї пісні",
+  "playbackTempoRememberShow": "Запам’ятати для цього шоу",
+  "playbackTempoRememberBook": "Запам’ятати для цієї книги",
+  "playbackTempoReset": "Скинути"
 }

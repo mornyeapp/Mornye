@@ -753,6 +753,19 @@ class SettingsSearchCatalog {
              keywords: const ['internal player'],
            ),
            SettingsSearchEntry(
+             icon: Icons.trending_up,
+             title: l10n.playbackGainTitle,
+             subtitle: l10n.playbackGainDescription,
+             keywords: const [
+               'gain',
+               'volume boost',
+               'preamp',
+               'amplify',
+               'louder',
+               'quiet',
+             ],
+           ),
+           SettingsSearchEntry(
              icon: Icons.graphic_eq,
              title: l10n.libraryPlaybackNormalization,
              subtitle: l10n.libraryPlaybackNormalizationSubtitle,

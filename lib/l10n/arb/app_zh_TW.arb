@@ -11453,5 +11453,15 @@
   "outputThisDevice": "此裝置",
   "outputPerformanceHint": "Android 針對什麼來最佳化音訊串流。",
   "outputFormat16Loss": "高解析度歌曲會失去多出的位元",
-  "outputComputerFormatHint": "自動模式保留每首歌曲的原始格式。"
+  "outputComputerFormatHint": "自動模式保留每首歌曲的原始格式。",
+  "playbackGainTitle": "增益",
+  "playbackGainDescription": "讓安靜的歌曲更大聲，或讓大聲的歌曲更小聲",
+  "playbackGainRememberDescription": "關閉時使用為全部內容設定的增益",
+  "playbackGainPeaksNote": "高於 0 dB 時，最大聲的片段聽起來可能被壓縮或出現破音。",
+  "playbackGainLowerOnly": "在此輸出上，增益只能調低歌曲音量。",
+  "playbackGainUnavailable": "此輸出會原樣播放歌曲，例如投放、USB 直接輸出或位元完美輸出時，因此增益在這裡不起作用。",
+  "playbackTempoRememberSong": "記住這首歌的設定",
+  "playbackTempoRememberShow": "記住這個節目的設定",
+  "playbackTempoRememberBook": "記住這本書的設定",
+  "playbackTempoReset": "重設"
 }

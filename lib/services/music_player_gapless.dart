@@ -175,7 +175,8 @@ class _MusicGapless {
       if (isCopy) _pins.add(path);
       // Tag edits must also invalidate a gain read still in flight.
       _next = next;
-      final volume = await handler._normalizationVolumeFor(
+      final volume = await handler._volumeFor(
+        next,
         path,
         cacheKey: audio.isContentUri ? audio.source : null,
         displayName: lease?.displayName,
@@ -309,6 +310,10 @@ class _MusicGapless {
       return false;
     }
     final next = handler._media[nextIndex];
+    // One deck plays both at one volume.
+    if (handler._gainFor(next) != handler._gainFor(handler._media[index])) {
+      return false;
+    }
     final file = nextCue.clip.end == null
         ? await output.inner.getDuration()
         : null;

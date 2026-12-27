@@ -311,6 +311,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
   double _boostAsked = 0;
   double _boostDb = 0;
   double get maximumAppliedGain => math.pow(10, _boostDb / 20).toDouble();
+  bool get canRaiseVolume => !_boostRefused;
   bool _boostRefused = false;
 
   Future<void> _setBoost(double db) async {

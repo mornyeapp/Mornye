@@ -83,6 +83,7 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/utils/file_access.dart'
     show fileExists, isCueVirtualPath;
 import 'package:mornye/services/playback_clip.dart';
+import 'package:mornye/services/song_gain_store.dart';
 import 'package:mornye/services/song_tempo_store.dart';
 
 export 'autoplay_signal.dart';
@@ -141,6 +142,7 @@ class PlaybackProcessing {
     required this.normalizationGain,
     required this.direct,
     required this.autoMixRate,
+    this.gain = 1,
     this.equalizerActive = false,
     this.normalizationBypassed = false,
     this.castDevice,
@@ -148,6 +150,9 @@ class PlaybackProcessing {
 
   /// Linear volume from ReplayGain normalization; 1 when none applies.
   final double normalizationGain;
+
+  /// Linear volume of the listener's gain, on top of [normalizationGain].
+  final double gain;
 
   /// A verified native direct path that bypasses the system mixer and DSP.
   /// Desktop exclusive output may still apply software processing.
@@ -342,6 +347,10 @@ class MusicPlayerHandler extends BaseAudioHandler
   int _chapterGeneration = 0;
   final _collectionSpeed = ValueNotifier<double?>(null);
   final _songTempo = ValueNotifier<SongTempo?>(null);
+  final _ownGain = ValueNotifier<double?>(null);
+
+  /// The gain heard while its slider is held, in dB.
+  double? _gainPreview;
   String? _speedCollection;
   int _speedGeneration = 0;
   Future<void> _progressWrite = Future<void>.value();
@@ -423,6 +432,10 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// follows the settings, or the item is no song.
   ValueListenable<SongTempo?> get songTempo => _songTempo;
 
+  /// The gain in dB the current song, show or book keeps for itself; null
+  /// while it follows the setting.
+  ValueListenable<double?> get ownGain => _ownGain;
+
   /// The current queue item, or null.
   PlayableMedia? get _current =>
       _index >= 0 && _index < _media.length ? _media[_index] : null;
@@ -462,7 +475,8 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.playbackNormalizationMode !=
             settings.playbackNormalizationMode ||
         previous.playbackNormalizationBoost !=
-            settings.playbackNormalizationBoost) {
+            settings.playbackNormalizationBoost ||
+        previous.playbackGain != settings.playbackGain) {
       reapplyNormalization();
     }
     // A prepared or queued next song must not keep the engine it was
@@ -775,6 +789,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     playbackTempoSupportRevision.addListener(_tempoChanged);
     _dependencies.songTempoStore.addListener(_songTemposChanged);
     unawaited(_dependencies.songTempoStore.load());
+    _dependencies.songGainStore.addListener(_ownGainsChanged);
+    unawaited(_dependencies.songGainStore.load());
     usbAudioStatus.addListener(refreshPlaybackOutput);
     usbOutput.addListener(_usbOutputChanged);
     if (_settings.usbBitPerfect) watchUsbOutput();
@@ -931,10 +947,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     unawaited(_gapless.cancel());
     _refreshPlaybackAutomation();
     // A song that plays on as a DAC comes keeps its level: without its
-    // normalization it would jump. The next one leaves unchanged.
-    if (!_songsUnchanged && _settings.playbackNormalization) {
-      reapplyNormalization();
-    }
+    // normalization and gain it would jump. The next one leaves unchanged.
+    if (!_songsUnchanged) reapplyNormalization();
   }
 
   /// Tells learning the kind of output music plays on now. Only the kind,
@@ -1666,12 +1680,23 @@ class MusicPlayerHandler extends BaseAudioHandler
           ? 1
           : playbackSpeed.value);
 
-  /// Publishes [playbackTempoSupport] for the deck playing now.
+  /// Publishes [playbackTempoSupport] and [playbackGainSupport] for the deck
+  /// playing now.
   void _publishTempoSupport() {
     if (_disposed) return;
     final current = musicPlayerRuntime.handler;
     if (current != null && !identical(current, this)) return;
     playbackTempoSupport.value = _player.tempoSupport;
+    playbackGainSupport.value = _cast.active || !_gainApplies
+        ? PlaybackGainSupport.none
+        : switch (_activeDeck) {
+            final AudioplayersPlaybackDeck deck => deck.canRaiseVolume,
+            final Media3PlaybackDeck deck => deck.canRaiseVolume,
+            WindowsMediaPlaybackDeck() => false,
+            _ => true,
+          }
+        ? PlaybackGainSupport.full
+        : PlaybackGainSupport.lowerOnly;
   }
 
   /// A new speed, or a deck that now applies it differently: the session
@@ -2026,11 +2051,73 @@ class MusicPlayerHandler extends BaseAudioHandler
     );
   }
 
+  bool get _gainApplies => !_songsUnchanged && !_player.isDirect;
+
+  double? _ownGainOf(PlayableMedia media) =>
+      switch (SongGainStore.keyFor(media)) {
+        final key? => _dependencies.songGainStore.valueFor(key),
+        null => null,
+      };
+
+  /// The gain [media] plays at, in dB: the one its slider tries, its own,
+  /// else the setting.
+  double _gainFor(PlayableMedia media) =>
+      (identical(media, _current) ? _gainPreview : null) ??
+      _ownGainOf(media) ??
+      _settings.playbackGain;
+
+  /// The volume the song [media] starts at from [path]: normalization, then
+  /// the listener's gain. Each deck holds it to what it can raise.
+  Future<double> _volumeFor(
+    PlayableMedia media,
+    String path, {
+    String? cacheKey,
+    String? displayName,
+  }) async {
+    final normalized = await _normalizationVolumeFor(
+      path,
+      cacheKey: cacheKey,
+      displayName: displayName,
+    );
+    return _gainApplies
+        ? normalized * volumeOfGain(_gainFor(media))
+        : normalized;
+  }
+
+  /// Keeps [db] for the current song, show or book; null returns it to the
+  /// setting. Nothing happens for a station.
+  Future<void> setOwnGain(double? db) async {
+    final media = _current;
+    final key = media == null ? null : SongGainStore.keyFor(media);
+    if (key == null) return;
+    final store = _dependencies.songGainStore;
+    await (db == null
+        ? store.remove(key)
+        : store.save(key, playbackGainFromJson(db)));
+  }
+
+  /// Plays the current item at [db] without keeping it; null ends that.
+  void previewGain(double? db) {
+    if (_gainPreview == db) return;
+    _gainPreview = db;
+    _applyVolume();
+  }
+
+  /// A gain was kept, forgotten or loaded: the current item takes its own.
+  void _ownGainsChanged() {
+    final media = _current;
+    if (_disposed || media == null) return;
+    final own = _ownGainOf(media);
+    if (own == _ownGain.value) return;
+    _ownGain.value = own;
+    reapplyNormalization();
+  }
+
   /// What the active output path applies to the playing track, for the
   /// audio information sheet.
   PlaybackProcessing get processing {
     final player = _activeDeck;
-    final appliedGain = switch (player) {
+    final applied = switch (player) {
       AudioplayersPlaybackDeck() => min(
         _normalizationVolume,
         player.maximumAppliedGain,
@@ -2042,8 +2129,18 @@ class MusicPlayerHandler extends BaseAudioHandler
       WindowsMediaPlaybackDeck() => min(_normalizationVolume, 1.0),
       _ => _normalizationVolume,
     };
+    // Where the output cannot raise the song as asked, the gain falls short.
+    final current = _current;
+    final asked = current == null || !_gainApplies
+        ? 1.0
+        : volumeOfGain(_gainFor(current));
+    final normalization = min(
+      _normalizationVolume / asked,
+      applied / min(asked, 1.0),
+    );
     return PlaybackProcessing(
-      normalizationGain: appliedGain,
+      normalizationGain: normalization,
+      gain: normalization > 0 ? applied / normalization : 1,
       direct: _player.isDirect,
       autoMixRate: _autoMix.rate,
       equalizerActive:
@@ -2087,8 +2184,11 @@ class MusicPlayerHandler extends BaseAudioHandler
     reapplyNormalization();
   }
 
-  /// Re-applies normalization to the playing track when the setting flips.
-  void reapplyNormalization() {
+  /// Re-applies normalization and gain to the playing track when a setting
+  /// flips; a prepared song prepares again at its new volume.
+  void reapplyNormalization() => _applyVolume(cancelTransitions: true);
+
+  void _applyVolume({bool cancelTransitions = false}) {
     final index = _index;
     final generation = _playRequestGeneration;
     final normalizationGeneration = ++_normalizationGeneration;
@@ -2100,9 +2200,10 @@ class MusicPlayerHandler extends BaseAudioHandler
         generation == _playRequestGeneration &&
         normalizationGeneration == _normalizationGeneration;
     unawaited(() async {
-      await _cancelTransitions();
+      if (cancelTransitions) await _cancelTransitions();
       if (!current()) return;
-      var media = _media[index];
+      final item = _media[index];
+      var media = item;
       if (isCueVirtualPath(media.source)) {
         final cue = await _cue.resolve(media.source);
         if (cue == null) return;
@@ -2110,13 +2211,13 @@ class MusicPlayerHandler extends BaseAudioHandler
       }
       // The decoder may still hold a copy from before the edit. The native
       // metadata reader opens the original document on a cache miss.
-      final volume = await _normalizationVolumeFor(media.source);
+      final volume = await _volumeFor(item, media.source);
       if (!current()) return;
       try {
         await _player.setVolume(volume);
         if (current()) _normalizationVolume = volume;
       } catch (e) {
-        _log.w('Failed to apply normalization volume: $e');
+        _log.w('Failed to apply the song volume: $e');
       }
     }());
   }
@@ -2454,6 +2555,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       );
     }
     _applyItemSpeed(media);
+    _gainPreview = null;
+    _ownGain.value = _ownGainOf(media);
   }
 
   /// A song plays at its own speed and pitch when it keeps them, else the
@@ -3596,7 +3699,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       // Set before play() so the track never starts at the wrong loudness;
       // always set (1.0 when disabled/untagged) so a previous track's
       // attenuation can't leak into the next one.
-      var normalizationVolume = await _normalizationVolumeFor(
+      var normalizationVolume = await _volumeFor(
+        media,
         resolved,
         cacheKey: audio.isContentUri ? audio.source : null,
         displayName: playbackLease?.displayName,
@@ -3665,7 +3769,8 @@ class MusicPlayerHandler extends BaseAudioHandler
         }
         resolved = fallback;
         usingLocalSafCopy = true;
-        normalizationVolume = await _normalizationVolumeFor(
+        normalizationVolume = await _volumeFor(
+          media,
           fallback,
           cacheKey: audio.source,
         );
@@ -4427,6 +4532,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     _speedCollection = null;
     _collectionSpeed.value = null;
     _songTempo.value = null;
+    _ownGain.value = null;
+    _gainPreview = null;
     _runtime.itemSpeed = null;
     _runtime.songTempo = null;
     _runtime.naturalPitch = false;
@@ -4926,6 +5033,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     playbackSpeed.removeListener(_tempoChanged);
     playbackTempoSupportRevision.removeListener(_tempoChanged);
     _dependencies.songTempoStore.removeListener(_songTemposChanged);
+    _dependencies.songGainStore.removeListener(_ownGainsChanged);
     usbAudioStatus.removeListener(refreshPlaybackOutput);
     usbOutput.removeListener(_usbOutputChanged);
     if (_dependencies.isAndroid) {

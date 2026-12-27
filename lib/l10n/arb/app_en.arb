@@ -636,6 +636,30 @@
   "@playbackTempoRemembered": {
     "description": "Spoken and tooltip label of the speed and pitch label in the player while the playing song keeps its own speed and pitch"
   },
+  "playbackGainTitle": "Gain",
+  "@playbackGainTitle": {
+    "description": "Row in the player menu and in Settings, its sheet and slider: how much louder or quieter songs play than recorded, in decibels"
+  },
+  "playbackGainDescription": "Play quiet songs louder, or loud ones quieter",
+  "@playbackGainDescription": {
+    "description": "Explanation under the Gain row in Settings"
+  },
+  "playbackGainRememberDescription": "Off uses the gain set for everything",
+  "@playbackGainRememberDescription": {
+    "description": "Explanation under the Remember for this song, show or book switch in the Gain sheet"
+  },
+  "playbackGainPeaksNote": "Above 0 dB, the loudest moments may sound squeezed or clip.",
+  "@playbackGainPeaksNote": {
+    "description": "Note under the gain slider"
+  },
+  "playbackGainLowerOnly": "On this output the gain can only make songs quieter.",
+  "@playbackGainLowerOnly": {
+    "description": "Note in the Gain sheet while the current output cannot play louder than recorded"
+  },
+  "playbackGainUnavailable": "This output plays songs unchanged, for example while casting, with direct USB or bit-perfect, so the gain has no effect here.",
+  "@playbackGainUnavailable": {
+    "description": "Note in the Gain sheet while its controls are disabled"
+  },
   "sectionPlaybackQueue": "Queue",
   "@sectionPlaybackQueue": {
     "description": "Playback settings section for how the play queue behaves"

@@ -44,6 +44,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       : playbackNormalizationModeFromJson(json['playbackNormalizationMode']),
   playbackNormalizationBoost:
       json['playbackNormalizationBoost'] as bool? ?? false,
+  playbackGain: json['playbackGain'] == null
+      ? 0
+      : playbackGainFromJson(json['playbackGain']),
   confirmLoudVolume: json['confirmLoudVolume'] as bool? ?? true,
   loudVolumeLevel: json['loudVolumeLevel'] == null
       ? 80
@@ -403,6 +406,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'playbackNormalizationPreamp': instance.playbackNormalizationPreamp,
   'playbackNormalizationMode': instance.playbackNormalizationMode,
   'playbackNormalizationBoost': instance.playbackNormalizationBoost,
+  'playbackGain': instance.playbackGain,
   'confirmLoudVolume': instance.confirmLoudVolume,
   'loudVolumeLevel': instance.loudVolumeLevel,
   'pauseOnMute': instance.pauseOnMute,

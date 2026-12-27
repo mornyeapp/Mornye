@@ -6,6 +6,9 @@ import 'package:mornye/utils/audio_format_utils.dart'
 
 typedef _Gains = ({double? track, double? album});
 
+/// The linear volume of a gain of [db] decibels.
+double volumeOfGain(double db) => pow(10.0, db / 20.0).toDouble();
+
 /// Caches successful tag reads by stable media identity. Descriptor paths are
 /// short-lived and require their display-name hint to select the audio parser.
 class PlaybackNormalizationCache {

@@ -11474,5 +11474,15 @@
   "outputThisDevice": "Thiết bị này",
   "outputPerformanceHint": "Android tối ưu luồng cho điều gì.",
   "outputFormat16Loss": "Bài hát hi-res mất các bit bổ sung",
-  "outputComputerFormatHint": "Tự động giữ nguyên định dạng của từng bài hát."
+  "outputComputerFormatHint": "Tự động giữ nguyên định dạng của từng bài hát.",
+  "playbackGainTitle": "Độ khuếch đại",
+  "playbackGainDescription": "Phát bài nhỏ tiếng to hơn, hoặc bài to tiếng nhỏ lại",
+  "playbackGainRememberDescription": "Khi tắt, dùng mức khuếch đại đặt cho mọi thứ",
+  "playbackGainPeaksNote": "Trên 0 dB, những đoạn to nhất có thể bị nén hoặc vỡ tiếng.",
+  "playbackGainLowerOnly": "Ở đầu ra này, khuếch đại chỉ có thể làm bài hát nhỏ lại.",
+  "playbackGainUnavailable": "Đầu ra này phát bài hát nguyên bản, ví dụ khi truyền, dùng USB trực tiếp hoặc bit-perfect, nên khuếch đại không có tác dụng ở đây.",
+  "playbackTempoRememberSong": "Ghi nhớ cho bài hát này",
+  "playbackTempoRememberShow": "Ghi nhớ cho chương trình này",
+  "playbackTempoRememberBook": "Ghi nhớ cho sách này",
+  "playbackTempoReset": "Đặt lại"
 }

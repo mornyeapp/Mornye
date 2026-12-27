@@ -82,6 +82,12 @@ final playerSongEffectiveTempoProvider = Provider<SongTempo>(
       ref.watch(settingsProvider.select(SongTempo.of)),
 );
 
+/// The gain in dB kept for the playing song, show or book, or null when it
+/// plays at the app's.
+final playerOwnGainProvider = Provider<double?>(
+  (ref) => _handlerValue(ref, (handler) => handler.ownGain, null),
+);
+
 /// The speed a spoken item plays at: its show's or book's, else the app's.
 final playerSpokenSpeedProvider = Provider<double>(
   (ref) =>

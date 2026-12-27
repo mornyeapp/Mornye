@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/playback_gain_sheet.dart';
 import 'package:mornye/widgets/player_collection_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/services/network_offline_saver.dart';
@@ -133,6 +135,18 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
   /// Whether the song is the paired desktop's, which can be saved here.
   final bool saveToPhone;
 
+  MornyeMenuAction _gainAction(BuildContext context, WidgetRef ref) => _action(
+    context,
+    'gain',
+    context.l10n.playbackGainTitle,
+    CupertinoIcons.arrow_up_right,
+    subtitle: playbackGainSummary(
+      context.l10n,
+      ref.watch(settingsProvider),
+      own: ref.watch(playerOwnGainProvider),
+    ),
+  );
+
   /// The menu of a station, episode or audiobook file: its own actions and
   /// the playback ones that apply, none of a song's.
   Widget _kindMenu(BuildContext context, WidgetRef ref, MediaKind kind) {
@@ -152,6 +166,7 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
           CupertinoIcons.gauge,
           subtitle: tempoSubtitle,
         ),
+      _gainAction(context, ref),
       _action(
         context,
         'volume',
@@ -291,6 +306,7 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
               CupertinoIcons.gauge,
               subtitle: tempoSubtitle,
             ),
+            _gainAction(context, ref),
             _action(
               context,
               'volume',

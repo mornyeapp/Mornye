@@ -26,6 +26,7 @@ import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/learning_backup.dart';
+import 'package:mornye/services/song_gain_store.dart';
 import 'package:mornye/services/song_tempo_store.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show DesktopBindings, desktopBindings;
@@ -84,10 +85,10 @@ Future<bool> restoreListeningBackup(
 /// The theme's entry among a backup's choices.
 const themeBackupKey = 'theme_settings';
 
-/// The theme, Home pins, computer shortcuts, equalizer, lyrics timing and
-/// song speeds (with [settings]), the song orders of albums and playlists and
-/// the order of the playlists (with [collections]) and the episode orders of
-/// shows (with [listening]), as they are stored.
+/// The theme, Home pins, computer shortcuts, equalizer, lyrics timing, song
+/// speeds and gains (with [settings]), the song orders of albums and
+/// playlists and the order of the playlists (with [collections]) and the
+/// episode orders of shows (with [listening]), as they are stored.
 Future<Map<String, dynamic>> exportChoicesBackup({
   required bool settings,
   required bool collections,
@@ -98,6 +99,7 @@ Future<Map<String, dynamic>> exportChoicesBackup({
     if (settings) ...{
       themeBackupKey: ?ThemeNotifier.exportStored(prefs),
       SongTempoStore.backupKey: ?await SongTempoStore.instance.exportJson(),
+      SongGainStore.backupKey: ?await SongGainStore.instance.exportJson(),
     },
     for (final key in [
       if (settings) ...[
@@ -195,6 +197,7 @@ Future<void> restoreChoicesBackup(
     kLyricsOutputOffsetsKey: (saved) =>
         read(lyricsOutputOffsetsProvider.notifier).restoreFromBackup(saved),
     SongTempoStore.backupKey: SongTempoStore.instance.restoreFromBackup,
+    SongGainStore.backupKey: SongGainStore.instance.restoreFromBackup,
     PodcastEpisodeSorts.prefsKey: (saved) =>
         read(podcastEpisodeSortsProvider.notifier).restoreFromBackup(saved),
   };

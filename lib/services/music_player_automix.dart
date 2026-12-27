@@ -295,7 +295,8 @@ class _MusicAutoMix {
       await deck.setPlaybackRate(plan.rate);
       if (!_current(generation)) return;
       _next = next;
-      final volume = await handler._normalizationVolumeFor(
+      final volume = await handler._volumeFor(
+        next,
         nextPath,
         cacheKey: next.isContentUri ? next.source : null,
       );

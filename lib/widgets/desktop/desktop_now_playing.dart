@@ -58,6 +58,7 @@ import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
+import 'package:mornye/widgets/playback_gain_sheet.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
@@ -567,6 +568,23 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                             ),
                             const SizedBox(width: 4),
                           ],
+                          if (!mornye) ...[
+                            _RoundButton(
+                              key: const ValueKey('desktop-now-playing-gain'),
+                              tooltip: context.l10n.playbackGainTitle,
+                              icon: Icons.trending_up,
+                              // Also while the song keeps its own value.
+                              selected:
+                                  ref.watch(playerOwnGainProvider) != null ||
+                                  ref.watch(
+                                    settingsProvider.select(
+                                      (settings) => settings.playbackGain != 0,
+                                    ),
+                                  ),
+                              onPressed: () => showPlaybackGainSheet(context),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
                           if (!kind.isLive) ...[
                             _RoundButton(
                               tooltip: kind.isSong
@@ -704,7 +722,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   static const _detailsHeight = 340.0;
 
   /// The Material panel buttons' card with its margins.
-  static const _panelButtonsWidth = 184.0;
+  static const _panelButtonsWidth = 236.0;
 
   /// Whether a Material window holds the player and a panel side by side; a
   /// smaller one shows one at a time and rests on the player.
@@ -1319,6 +1337,16 @@ Future<void> showDesktopPlayerMoreMenu(
     l10n.nowPlayingSleepTimer,
     subtitle: playerSleepTimerSubtitle(context, player, kind: kind),
   );
+  MornyeMenuAction gainRow(BuildContext menuContext) => row(
+    menuContext,
+    'gain',
+    l10n.playbackGainTitle,
+    subtitle: playbackGainSummary(
+      l10n,
+      ref.read(settingsProvider),
+      own: ref.read(playerOwnGainProvider),
+    ),
+  );
   List<MornyeMenuAction> extraGroup(BuildContext menuContext) => [
     for (final (index, extra) in extras.indexed)
       row(menuContext, 'extra:$index', extra.label),
@@ -1356,6 +1384,7 @@ Future<void> showDesktopPlayerMoreMenu(
             support: playbackTempoSupport.value,
           ),
         ),
+      gainRow(menuContext),
     ],
     if (extras.isNotEmpty) extraGroup(menuContext),
   ];
@@ -1399,6 +1428,7 @@ Future<void> showDesktopPlayerMoreMenu(
                     own: ref.read(playerSongTempoProvider),
                   ),
                 ),
+                gainRow(menuContext),
                 if (sleepAvailable) sleepRow(menuContext),
               ],
               [
@@ -1476,6 +1506,8 @@ Future<void> showDesktopPlayerMoreMenu(
       pushViaPreferredNavigator(context, (_) => const EqualizerScreen());
     case 'tempo':
       await showPlaybackTempoSheet(context);
+    case 'gain':
+      await showPlaybackGainSheet(context);
     case 'sleep':
       await showPlayerSleepTimerSheet(
         context,

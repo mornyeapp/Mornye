@@ -145,6 +145,22 @@ final playbackTempoSupportRevision = ValueNotifier<int>(0);
 void notifyPlaybackTempoSupportChanged() =>
     playbackTempoSupportRevision.value++;
 
+/// What the output playing now can do with the listener's gain. The music
+/// player keeps it current for the deck that plays.
+enum PlaybackGainSupport {
+  full,
+
+  /// Quieter only: nothing on this output raises a song.
+  lowerOnly,
+
+  /// The song leaves the app unchanged, or another device plays it.
+  none,
+}
+
+final playbackGainSupport = ValueNotifier<PlaybackGainSupport>(
+  PlaybackGainSupport.full,
+);
+
 /// The `spatialAudio` setting. True lets the platform spatialize songs (its
 /// default on Android); false asks it never to. media3 decks and the
 /// audioplayers forks apply it; libmpv decks ignore it.

@@ -11462,5 +11462,15 @@
   "outputThisDevice": "Questo dispositivo",
   "outputPerformanceHint": "Per cosa Android ottimizza il flusso.",
   "outputFormat16Loss": "I brani hi-res perdono i bit in più",
-  "outputComputerFormatHint": "In automatico resta il formato di ogni brano."
+  "outputComputerFormatHint": "In automatico resta il formato di ogni brano.",
+  "playbackGainTitle": "Guadagno",
+  "playbackGainDescription": "Riproduci più forte i brani deboli o più piano quelli forti",
+  "playbackGainRememberDescription": "Se disattivato, usa il guadagno impostato per tutto",
+  "playbackGainPeaksNote": "Oltre 0 dB, i momenti più forti possono suonare compressi o distorti.",
+  "playbackGainLowerOnly": "Su questa uscita il guadagno può solo abbassare i brani.",
+  "playbackGainUnavailable": "Questa uscita riproduce i brani senza modifiche, ad esempio durante la trasmissione, con USB diretto o bit-perfect, quindi qui il guadagno non ha effetto.",
+  "playbackTempoRememberSong": "Ricorda per questo brano",
+  "playbackTempoRememberShow": "Ricorda per questo programma",
+  "playbackTempoRememberBook": "Ricorda per questo libro",
+  "playbackTempoReset": "Ripristina"
 }

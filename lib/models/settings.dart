@@ -113,6 +113,14 @@ double playbackSpeedFromJson(Object? value) => value is num && value.isFinite
     ? value.toDouble().clamp(minPlaybackSpeed, maxPlaybackSpeed)
     : 1;
 
+/// Largest gain either way, in dB: what the equalizer's input takes.
+const double maxPlaybackGain = 12;
+
+/// The gain in whole decibels.
+double playbackGainFromJson(Object? value) => value is num && value.isFinite
+    ? value.toDouble().roundToDouble().clamp(-maxPlaybackGain, maxPlaybackGain)
+    : 0;
+
 /// Largest pitch shift either way, in semitones.
 const double maxPlaybackPitch = 12;
 
@@ -255,6 +263,10 @@ class AppSettings {
   final String playbackNormalizationMode; // 'track' or 'album'
   // Also turn up songs whose tags ask for more gain, not only turn down.
   final bool playbackNormalizationBoost;
+  // Decibels added to everything that keeps no gain of its own, on top of
+  // normalization.
+  @JsonKey(fromJson: playbackGainFromJson)
+  final double playbackGain;
   // Ask before the app's volume bar goes above [loudVolumeLevel] percent.
   final bool confirmLoudVolume;
   @JsonKey(fromJson: loudVolumeLevelFromJson)
@@ -806,6 +818,7 @@ class AppSettings {
     this.playbackNormalizationPreamp = 0,
     this.playbackNormalizationMode = 'track',
     this.playbackNormalizationBoost = false,
+    this.playbackGain = 0,
     this.confirmLoudVolume = true,
     this.loudVolumeLevel = 80,
     this.pauseOnMute = true,
@@ -1067,6 +1080,7 @@ class AppSettings {
     double? playbackNormalizationPreamp,
     String? playbackNormalizationMode,
     bool? playbackNormalizationBoost,
+    double? playbackGain,
     bool? confirmLoudVolume,
     int? loudVolumeLevel,
     bool? pauseOnMute,
@@ -1294,6 +1308,7 @@ class AppSettings {
           playbackNormalizationMode ?? this.playbackNormalizationMode,
       playbackNormalizationBoost:
           playbackNormalizationBoost ?? this.playbackNormalizationBoost,
+      playbackGain: playbackGain ?? this.playbackGain,
       confirmLoudVolume: confirmLoudVolume ?? this.confirmLoudVolume,
       loudVolumeLevel: loudVolumeLevel ?? this.loudVolumeLevel,
       pauseOnMute: pauseOnMute ?? this.pauseOnMute,

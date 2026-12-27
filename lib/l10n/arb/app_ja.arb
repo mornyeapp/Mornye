@@ -11164,5 +11164,15 @@
   "outputThisDevice": "このデバイス",
   "outputPerformanceHint": "Androidがストリームをどう最適化するかを選びます。",
   "outputFormat16Loss": "ハイレゾ曲は余分なビットが失われます",
-  "outputComputerFormatHint": "自動では曲ごとの形式をそのまま使います。"
+  "outputComputerFormatHint": "自動では曲ごとの形式をそのまま使います。",
+  "playbackGainTitle": "ゲイン",
+  "playbackGainDescription": "小さい曲を大きく、大きい曲を小さく再生します",
+  "playbackGainRememberDescription": "オフにすると、全体に設定したゲインを使います",
+  "playbackGainPeaksNote": "0 dBを超えると、最も大きい部分が圧縮されたり音割れしたりすることがあります。",
+  "playbackGainLowerOnly": "この出力では、ゲインで音量を下げることしかできません。",
+  "playbackGainUnavailable": "キャスト、USBダイレクト、ビットパーフェクトなど、この出力では曲がそのまま再生されるため、ゲインは効きません。",
+  "playbackTempoRememberSong": "この曲で記憶",
+  "playbackTempoRememberShow": "この番組で記憶",
+  "playbackTempoRememberBook": "この本で記憶",
+  "playbackTempoReset": "リセット"
 }

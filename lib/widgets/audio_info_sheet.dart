@@ -114,7 +114,8 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
   int _loadGeneration = 0;
   bool _loading = false;
   Timer? _statusTimer;
-  (bool?, double?, double?, bool?, bool?, String?)? _processingSnapshot;
+  (bool?, double?, double?, double?, bool?, bool?, String?)?
+  _processingSnapshot;
 
   /// Shows the copy confirmation on the button, as a page snackbar would be
   /// painted behind this sheet.
@@ -159,6 +160,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     final snapshot = (
       processing?.direct,
       processing?.normalizationGain,
+      processing?.gain,
       processing?.autoMixRate,
       processing?.equalizerActive,
       processing?.normalizationBypassed,
@@ -851,6 +853,12 @@ class _AudioFacts {
         ),
       ...facts,
       _Fact(l10n.libraryPlaybackNormalization, normalization),
+      if (processing?.gain case final gain?
+          when gain > 0 && (gain - 1).abs() > 0.000001)
+        _Fact(
+          l10n.playbackGainTitle,
+          l10n.audioInfoApplied(_db(20 * math.log(gain) / math.ln10)),
+        ),
     ];
   }
 
@@ -942,7 +950,8 @@ class _AudioFacts {
   AudioBitPerfectStatus get _bitPerfect => audioBitPerfectStatus(
     directActive: direct && !sharedStream,
     exclusiveActive: exclusive,
-    normalizationGain: processing?.normalizationGain ?? 1,
+    normalizationGain:
+        (processing?.normalizationGain ?? 1) * (processing?.gain ?? 1),
     tempo: processing?.autoMixRate ?? 1,
     softwareVolume: softwareVolume,
     lossySource: usb.lossy,

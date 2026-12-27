@@ -72,6 +72,7 @@ import 'package:mornye/widgets/automix_settings.dart';
 import 'package:mornye/widgets/autoplay_randomness_slider.dart';
 import 'package:mornye/widgets/music_haptics_settings.dart';
 import 'package:mornye/widgets/output_volume_question.dart';
+import 'package:mornye/widgets/playback_gain_sheet.dart';
 import 'package:mornye/widgets/playback_normalization_settings.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 
@@ -508,6 +509,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         children: [
           _equalizerRow(),
           _tempoRow(),
+          _gainRow(),
           _normalizationRow(),
           if (settings.playbackNormalization) ...[
             _normalizationModeRow(),
@@ -714,6 +716,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     SliverToBoxAdapter(
       child: SettingsRevealGroup(
         children: [
+          _gainRow(),
           _normalizationRow(),
           SettingsReveal(
             visible: settings.playbackNormalization,
@@ -971,6 +974,15 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         playbackTempoSettingsSummary(context.l10n, settings) ??
         context.l10n.playbackTempoDescription,
     onTap: () => showPlaybackTempoSheet(context),
+  );
+
+  Widget _gainRow() => SettingsItem(
+    icon: Icons.trending_up,
+    title: context.l10n.playbackGainTitle,
+    subtitle: settings.playbackGain == 0
+        ? context.l10n.playbackGainDescription
+        : playbackGainLabel(context.l10n, settings.playbackGain),
+    onTap: () => showPlaybackGainSheet(context),
   );
 
   Widget _normalizationRow() => SettingsSwitchItem(

@@ -11210,5 +11210,15 @@
   "outputThisDevice": "Dieses Gerät",
   "outputPerformanceHint": "Worauf Android den Stream abstimmt.",
   "outputFormat16Loss": "Hi-Res-Titel verlieren ihre zusätzlichen Bits",
-  "outputComputerFormatHint": "Automatisch behält das Format jedes Titels bei."
+  "outputComputerFormatHint": "Automatisch behält das Format jedes Titels bei.",
+  "playbackGainTitle": "Verstärkung",
+  "playbackGainDescription": "Leise Titel lauter oder laute Titel leiser abspielen",
+  "playbackGainRememberDescription": "Aus verwendet die Verstärkung, die für alles gilt",
+  "playbackGainPeaksNote": "Über 0 dB können die lautesten Stellen gepresst klingen oder übersteuern.",
+  "playbackGainLowerOnly": "Auf diesem Ausgang kann die Verstärkung Titel nur leiser machen.",
+  "playbackGainUnavailable": "Dieser Ausgang gibt Titel unverändert wieder, etwa beim Streamen auf ein Gerät, mit direktem USB oder bitgenau. Die Verstärkung wirkt hier nicht.",
+  "playbackTempoRememberSong": "Für diesen Titel merken",
+  "playbackTempoRememberShow": "Für diese Sendung merken",
+  "playbackTempoRememberBook": "Für dieses Buch merken",
+  "playbackTempoReset": "Zurücksetzen"
 }

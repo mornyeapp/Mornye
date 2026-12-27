@@ -58,6 +58,7 @@ import 'package:mornye/services/remote_media_session.dart';
 import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/services/scrobbling/scrobbler.dart';
 import 'package:mornye/services/song_analysis.dart';
+import 'package:mornye/services/song_gain_store.dart';
 import 'package:mornye/services/song_tempo_store.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/services/source_metadata_events.dart';
@@ -111,6 +112,7 @@ class PlaybackDependencies {
     StreamGateway? streamGateway,
     MediaProgressStore? progressStore,
     SongTempoStore? songTempoStore,
+    SongGainStore? songGainStore,
     MediaChapters? chapters,
     AppStateDatabase? sessionDatabase,
     LibraryDatabase? libraryDatabase,
@@ -130,6 +132,7 @@ class PlaybackDependencies {
   }) : _streamGateway = streamGateway,
        _progressStore = progressStore,
        _songTempoStore = songTempoStore,
+       _songGainStore = songGainStore,
        _chapters = chapters,
        _sessionDatabase = sessionDatabase,
        _libraryDatabase = libraryDatabase,
@@ -213,6 +216,7 @@ class PlaybackDependencies {
   final StreamGateway? _streamGateway;
   final MediaProgressStore? _progressStore;
   final SongTempoStore? _songTempoStore;
+  final SongGainStore? _songGainStore;
   final MediaChapters? _chapters;
 
   /// The gateway the app installed for stations and streamed episodes.
@@ -228,6 +232,9 @@ class PlaybackDependencies {
   /// The songs that keep their own speed and pitch.
   SongTempoStore get songTempoStore =>
       _songTempoStore ?? SongTempoStore.instance;
+
+  /// The songs, shows and books that keep their own gain.
+  SongGainStore get songGainStore => _songGainStore ?? SongGainStore.instance;
   MediaChapters get chapters => _chapters ?? MediaChapters.instance;
   final AppStateDatabase? _sessionDatabase;
   final LibraryDatabase? _libraryDatabase;

@@ -733,6 +733,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setPlaybackNormalizationBoost(bool enabled) =>
       _commit(state.copyWith(playbackNormalizationBoost: enabled));
 
+  void setPlaybackGain(double db) =>
+      _commit(state.copyWith(playbackGain: playbackGainFromJson(db)));
+
   void setConfirmLoudVolume(bool enabled) =>
       _commit(state.copyWith(confirmLoudVolume: enabled));
 

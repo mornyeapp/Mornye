@@ -1,9 +1,12 @@
 package xyz.luan.audioplayers.player
 
+import android.media.audiofx.AudioEffect
 import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.LoudnessEnhancer
 import androidx.annotation.RequiresApi
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** One validated configuration for the MediaPlayer and Media3 session effects. */
@@ -22,6 +25,10 @@ data class EqualizerSettings(
     /** Whether the mixer has no gain or dynamics work apart from the peak ceiling. */
     val flat: Boolean
         get() = inputGain == 0f && balance == 0f && !compressor && gains.all { it == 0f }
+
+    /** Whether all the mixer has to do is play louder without clipping. */
+    val raiseOnly: Boolean
+        get() = inputGain > 0f && limiter && copy(inputGain = 0f).flat
 
     /** Cutoff of each pre-EQ band: the geometric middle to the next band. */
     fun cutoffs(): List<Float> = gains.indices.map { index ->
@@ -140,9 +147,16 @@ class PlaybackEqualizer(private val session: Int) : EqualizerEffect {
     private var effect: DynamicsProcessing? = null
     private var applied: EqualizerSettings? = null
     private var channels = 0
+    private var enhancer: LoudnessEnhancer? = null
+    private var enhancerRefused = false
 
     override fun configure(settings: EqualizerSettings) {
         check(session > 0) { "No active audio session for equalizer" }
+        if (settings.raiseOnly && raise(settings.inputGain)) {
+            closeDynamics()
+            return
+        }
+        closeEnhancer()
         val gains = settings.gains
         if (effect == null || applied?.gains?.size != gains.size || effect?.channelCount != channels) {
             close()
@@ -186,10 +200,36 @@ class PlaybackEqualizer(private val session: Int) : EqualizerEffect {
         applied = settings
     }
 
-    override fun close() {
+    // DynamicsProcessing's limiter turns a loud song down as soon as it is
+    // raised; this effect eases only what would clip. False when refused.
+    private fun raise(gainDb: Float): Boolean {
+        if (enhancerRefused) return false
+        return try {
+            val current = enhancer ?: LoudnessEnhancer(session).also { enhancer = it }
+            current.setTargetGain((gainDb * 100).roundToInt())
+            check(current.setEnabled(true) == AudioEffect.SUCCESS) { "Device rejected the raise" }
+            true
+        } catch (_: RuntimeException) {
+            enhancerRefused = true
+            closeEnhancer()
+            false
+        }
+    }
+
+    private fun closeEnhancer() {
+        enhancer?.release()
+        enhancer = null
+    }
+
+    private fun closeDynamics() {
         effect?.release()
         effect = null
         applied = null
         channels = 0
+    }
+
+    override fun close() {
+        closeEnhancer()
+        closeDynamics()
     }
 }

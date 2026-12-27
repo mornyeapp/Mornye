@@ -747,6 +747,17 @@ class MusicPlayerController {
     if (remote == null) await _handler?.setSongTempo(tempo);
   }
 
+  /// Plays the current song at [db] more or less and keeps it for that song,
+  /// or its whole show or book; null returns it to the app's gain.
+  Future<void> setOwnGain(double? db) async {
+    if (remote == null) await _handler?.setOwnGain(db);
+  }
+
+  /// Plays at [db] while its slider is held, saving nothing; null ends it.
+  void previewGain(double? db) {
+    if (remote == null) _handler?.previewGain(db);
+  }
+
   void cancelSleepTimer() => _handler?.cancelSleepTimer();
 
   /// Moves the end of a timed sleep timer by [more].

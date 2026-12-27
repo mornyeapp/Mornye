@@ -11534,5 +11534,15 @@
   "outputThisDevice": "Este dispositivo",
   "outputPerformanceHint": "Para qué ajusta Android el flujo.",
   "outputFormat16Loss": "Las canciones hi-res pierden sus bits adicionales",
-  "outputComputerFormatHint": "En automático se conserva el formato de cada canción."
+  "outputComputerFormatHint": "En automático se conserva el formato de cada canción.",
+  "playbackGainTitle": "Ganancia",
+  "playbackGainDescription": "Reproduce más alto las canciones bajas o más bajo las fuertes",
+  "playbackGainRememberDescription": "Desactivado, usa la ganancia fijada para todo",
+  "playbackGainPeaksNote": "Por encima de 0 dB, los momentos más fuertes pueden sonar comprimidos o saturados.",
+  "playbackGainLowerOnly": "En esta salida la ganancia solo puede bajar el volumen de las canciones.",
+  "playbackGainUnavailable": "Esta salida reproduce las canciones sin cambios, por ejemplo al enviar a otro dispositivo, con USB directo o bit-perfect, así que la ganancia no actúa aquí.",
+  "playbackTempoRememberSong": "Recordar para esta canción",
+  "playbackTempoRememberShow": "Recordar para este programa",
+  "playbackTempoRememberBook": "Recordar para este libro",
+  "playbackTempoReset": "Restablecer"
 }
