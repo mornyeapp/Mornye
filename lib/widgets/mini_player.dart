@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/physics.dart' show SpringSimulation, Tolerance;
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -433,9 +434,29 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Back from under another page, a row may take the player again.
-    TickerMode.valuesOf(context);
+    _followTickers();
     if (widget.floating) RowPlayer.instance.schedule();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _followTickers();
+  }
+
+  /// Back from under another page, a row may take the player again. Listened
+  /// to, so that a closing player does not also build the whole bar again.
+  ValueListenable<TickerModeData>? _tickers;
+
+  void _followTickers() {
+    final tickers = TickerMode.getValuesNotifier(context);
+    if (identical(tickers, _tickers)) return;
+    _tickers?.removeListener(_onTickers);
+    _tickers = tickers..addListener(_onTickers);
+  }
+
+  void _onTickers() {
+    if (mounted && widget.floating) RowPlayer.instance.schedule();
   }
 
   @override
@@ -453,6 +474,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   @override
   void dispose() {
+    _tickers?.removeListener(_onTickers);
     _detachFloating();
     _removeDragPreview(resetMoving: true);
     _dragController?.dispose();
