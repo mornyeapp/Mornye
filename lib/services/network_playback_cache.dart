@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/services/network_offline_saver.dart';
+import 'package:mornye/services/network_storage_error.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/utils/logger.dart';
@@ -30,8 +31,8 @@ abstract interface class NetworkPlaybackTransfer {
 }
 
 class _StorageTransfer implements NetworkPlaybackTransfer {
-  _StorageTransfer(NetworkStorageService storage)
-    : _download = NetworkFileDownload(storage);
+  _StorageTransfer(NetworkStorageService storage, {required bool playback})
+    : _download = NetworkFileDownload(storage, playback: playback);
 
   final NetworkFileDownload _download;
 
@@ -108,6 +109,7 @@ class _TooLarge implements Exception {
 class NetworkPlaybackCache {
   NetworkPlaybackCache({
     Future<Directory> Function()? directory,
+    NetworkStorageService? storage,
     NetworkPlaybackTransfer Function()? transfer,
     bool Function(String source)? cacheable,
     SourceDeletionEvents? connectionRemovals,
@@ -119,18 +121,18 @@ class NetworkPlaybackCache {
     this.verifyTimeout = const Duration(seconds: 3),
     this.retryAfter = const Duration(minutes: 5),
   }) : _directory = directory ?? _defaultDirectory,
-       _transfer =
-           transfer ?? (() => _StorageTransfer(NetworkStorageService.instance)),
+       _storage = storage ?? NetworkStorageService.instance,
+       _transfer = transfer,
        _cacheable = cacheable ?? _defaultCacheable,
        _now = now ?? DateTime.now {
-    (connectionRemovals ?? NetworkStorageService.instance.connectionRemovals)
-        .subscribe(_removeHost);
+    (connectionRemovals ?? _storage.connectionRemovals).subscribe(_removeHost);
   }
 
   static final instance = NetworkPlaybackCache();
 
   final Future<Directory> Function() _directory;
-  final NetworkPlaybackTransfer Function() _transfer;
+  final NetworkStorageService _storage;
+  final NetworkPlaybackTransfer Function()? _transfer;
   final bool Function(String) _cacheable;
   final DateTime Function() _now;
   final int maxBytes, maxFiles, maxFileBytes;
@@ -148,7 +150,7 @@ class NetworkPlaybackCache {
 
   /// Copies in least recently used order.
   final _entries = <String, _Entry>{};
-  final _failed = <String, DateTime>{};
+  final _failed = <String, ({DateTime at, bool retryable})>{};
 
   /// Songs larger than [maxFileBytes], which stream for the rest of the run.
   final _tooLarge = <String>{};
@@ -159,6 +161,7 @@ class NetworkPlaybackCache {
   final _epochs = <String, int>{};
   final _recent = <String>[];
   List<String> _wanted = const [];
+  String? _playbackSource;
   _Job? _active;
   Future<void>? _loading;
   Future<void> _saving = Future.value();
@@ -172,6 +175,9 @@ class NetworkPlaybackCache {
 
   static bool _defaultCacheable(String source) =>
       canSaveNetworkOfflineSource(source) && _extension(source).isNotEmpty;
+
+  NetworkPlaybackTransfer _newTransfer({required bool playback}) =>
+      _transfer?.call() ?? _StorageTransfer(_storage, playback: playback);
 
   /// The lower-case file extension of [source] with its dot, or empty when
   /// it has none a player can use as a type hint.
@@ -190,7 +196,7 @@ class NetworkPlaybackCache {
 
   /// The complete copy of [source], or null when there is none yet or the
   /// server reports that its file changed.
-  Future<String?> lookup(String source) async {
+  Future<String?> lookup(String source, {bool forPlayback = false}) async {
     if (_unavailable || !_cacheable(source)) return null;
     try {
       await _ensureLoaded();
@@ -207,7 +213,7 @@ class NetworkPlaybackCache {
     final verifiedAt = entry.verifiedAt;
     if (verifiedAt == null || _now().difference(verifiedAt) > verifiedFor) {
       final epoch = _epochs[source] ?? 0;
-      final transfer = _transfer();
+      final transfer = _newTransfer(playback: forPlayback);
       String? current;
       var known = false;
       try {
@@ -246,7 +252,7 @@ class NetworkPlaybackCache {
 
   /// Keeps copies of [sources], in order of priority, downloading the ones
   /// missing one at a time. A download of a song no longer listed stops.
-  void want(List<String> sources) {
+  void want(List<String> sources, {bool forPlayback = false}) {
     if (_unavailable) return;
     final wanted = <String>[];
     for (final source in sources) {
@@ -254,12 +260,18 @@ class NetworkPlaybackCache {
     }
     if (wanted.isEmpty && _wanted.isEmpty && _active == null) return;
     _wanted = List.unmodifiable(wanted);
+    _playbackSource = forPlayback ? wanted.firstOrNull : null;
     final active = _active;
     if (active != null && !wanted.contains(active.source)) active.cancel();
     for (final source in _waiters.keys.toList()) {
       if (!wanted.contains(source)) _complete(source, false);
     }
     unawaited(_pump());
+  }
+
+  /// Stop prioritizing a copy once the player no longer waits for it.
+  void finishPlaybackWait(String source) {
+    if (_playbackSource == source) _playbackSource = null;
   }
 
   /// Whether [source] has a complete copy within [within]. False at once
@@ -311,10 +323,17 @@ class NetworkPlaybackCache {
     }
   }
 
+  bool _inCooldown(String source) {
+    final failure = _failed[source];
+    return failure != null && _now().difference(failure.at) < retryAfter;
+  }
+
   bool _failedRecently(String source) {
     if (_tooLarge.contains(source)) return true;
-    final failedAt = _failed[source];
-    return failedAt != null && _now().difference(failedAt) < retryAfter;
+    if (!_inCooldown(source)) return false;
+    // Only the song being opened gets a second read after a dropped
+    // connection. A failed retry observes the normal cache cooldown.
+    return source != _playbackSource || !_failed[source]!.retryable;
   }
 
   void _complete(String source, bool ready) {
@@ -380,6 +399,9 @@ class NetworkPlaybackCache {
     }
   }
 
+  /// Wait for index writes already queued before removing the cache directory.
+  Future<void> flush() => _saving;
+
   void _save() {
     final root = _root;
     if (root == null) return;
@@ -436,7 +458,9 @@ class NetworkPlaybackCache {
   }
 
   Future<void> _download(String source) async {
-    final job = _Job(source, _transfer());
+    final retry = _inCooldown(source);
+    if (retry) _log.i('Retrying a network read for playback');
+    final job = _Job(source, _newTransfer(playback: source == _playbackSource));
     _active = job;
     final epoch = _epochs[source] ?? 0;
     final root = _root!;
@@ -496,11 +520,17 @@ class NetworkPlaybackCache {
         if (error is _TooLarge) {
           _tooLarge.add(source);
         } else {
-          _log.w('Network song was not cached: ${error.runtimeType}');
-          _failed[source] = _now();
+          final reason = classifyNetworkStorageError(error);
+          final transient =
+              reason == NetworkStorageError.timeout ||
+              reason == NetworkStorageError.unreachable;
+          _failed[source] = (at: _now(), retryable: !retry && transient);
+          _log.w(
+            'Network song was not cached: ${reason.name} (${error.runtimeType})',
+          );
         }
         await _deleteQuietly(temp);
-        _complete(source, false);
+        if (_failedRecently(source)) _complete(source, false);
       }
     } finally {
       job.transfer.close();

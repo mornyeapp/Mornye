@@ -81,9 +81,10 @@ import 'support/virtual_time.dart';
 
 /// A NAS download of a three-byte song, held until [release] completes.
 class _NasTransfer implements NetworkPlaybackTransfer {
-  _NasTransfer(this.release);
+  _NasTransfer(this.release, {this.failure});
 
   final Future<void>? release;
+  final Object? failure;
 
   @override
   Future<String?> identity(String source) async => 'v1';
@@ -96,6 +97,7 @@ class _NasTransfer implements NetworkPlaybackTransfer {
     required void Function(int received, int? total) progress,
   }) async {
     await release;
+    if (failure case final error?) throw error;
     await output.writeAsBytes([1, 2, 3]);
     progress(3, 3);
   }
@@ -3671,22 +3673,25 @@ void main() {
       },
     );
 
-    Future<NetworkPlaybackCache> networkCache({Future<void>? release}) async {
+    Future<NetworkPlaybackCache> networkCache({
+      Future<void>? release,
+      NetworkPlaybackTransfer Function()? transfer,
+    }) async {
       final root = await Directory.systemTemp.createTemp('player-prefetch-');
+      final cache = NetworkPlaybackCache(
+        directory: () async => root,
+        transfer: transfer ?? () => _NasTransfer(release),
+        connectionRemovals: SourceDeletionEvents(),
+      );
       addTearDown(() async {
-        // Let a background index write finish first.
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await cache.flush();
         try {
           await root.delete(recursive: true);
         } on FileSystemException {
           // Removed with the system temporary folder later.
         }
       });
-      return NetworkPlaybackCache(
-        directory: () async => root,
-        transfer: () => _NasTransfer(release),
-        connectionRemovals: SourceDeletionEvents(),
-      );
+      return cache;
     }
 
     test('a whole copy plays as a local file', () async {
@@ -3743,6 +3748,98 @@ void main() {
         );
         addTearDown(() => messenger.setMockMethodCallHandler(usb, null));
       }
+
+      for (final prefetch in [true, false]) {
+        test('24-bit 44.1 kHz NAS playback recovers a dropped read '
+            '(prefetch: $prefetch) before opening Direct USB', () async {
+          outputPresent(true);
+          var attempts = 0;
+          final cache = await networkCache(
+            transfer: () => _NasTransfer(
+              null,
+              failure: ++attempts == 1
+                  ? const SocketException('Disconnected')
+                  : null,
+            ),
+          );
+          if (prefetch) {
+            cache.want([source]);
+            expect(
+              await cache.ready(source, const Duration(seconds: 5)),
+              isFalse,
+            );
+            expect(attempts, 1);
+          }
+          final decks = <_Deck>[];
+          final handler = await _runtime(
+            settings: settings.copyWith(usbDirect: true),
+            isAndroid: true,
+            decks: decks,
+            networkCache: cache,
+            resolveNetworkSource: (_) async => 'http://127.0.0.1:1/song.flac',
+          ).initialize();
+
+          await handler.setQueueAndPlay([
+            const PlayableMedia(
+              id: 'nas-flac',
+              source: source,
+              title: 'NAS song',
+              artist: 'Artist',
+              format: 'FLAC',
+              bitDepth: 24,
+              sampleRate: 44100,
+            ),
+          ]);
+
+          expect(attempts, 2);
+          expect(cache.owns(decks.single.sources.single), isTrue);
+          expect(decks.single.outputOptions?['bitPerfect'], isTrue);
+          expect(decks.single.outputOptions?['direct'], isTrue);
+        });
+      }
+
+      test('a local 24-bit 44.1 kHz track requests Direct USB after a '
+          'network fallback', () async {
+        outputPresent(true);
+        final temp = await Directory.systemTemp.createTemp('player-local-');
+        addTearDown(() => temp.delete(recursive: true));
+        final local = await File('${temp.path}/track.flac').writeAsBytes([4]);
+        var attempts = 0;
+        final cache = await networkCache(
+          transfer: () {
+            attempts++;
+            return _NasTransfer(null, failure: TimeoutException('Read'));
+          },
+        );
+        final decks = <_Deck>[];
+        final handler = await _runtime(
+          settings: settings.copyWith(usbDirect: true),
+          isAndroid: true,
+          decks: decks,
+          networkCache: cache,
+          resolveNetworkSource: (_) async => 'http://127.0.0.1:1/song.flac',
+        ).initialize();
+
+        await handler.setQueueAndPlay([
+          song,
+          PlayableMedia(
+            id: 'local-flac',
+            source: local.path,
+            title: 'Local song',
+            artist: 'Artist',
+            format: 'FLAC',
+            bitDepth: 24,
+            sampleRate: 44100,
+          ),
+        ]);
+        expect(attempts, 2);
+        expect(decks.single.sources, ['stream http://127.0.0.1:1/song.flac']);
+
+        await handler.skipToNext();
+        expect(decks.single.sources.last, local.path);
+        expect(decks.single.outputOptions?['bitPerfect'], isTrue);
+        expect(decks.single.outputOptions?['direct'], isTrue);
+      });
 
       test('a song still downloading waits for its whole copy', () async {
         outputPresent(true);

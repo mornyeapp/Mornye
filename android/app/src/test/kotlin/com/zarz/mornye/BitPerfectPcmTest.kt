@@ -110,10 +110,11 @@ class BitPerfectPcmTest {
         "fLaC".toByteArray().copyInto(header)
         header[4] = -128
         header[7] = 34
-        val rate = 96000
-        val packed = (rate.toLong() shl 44) or (1L shl 41) or (23L shl 36)
-        for (i in 0..7) header[18 + i] = (packed ushr (56 - i * 8)).toByte()
-        assertEquals(Triple(96000, 2, 24), BitPerfectPcm.flacFormat(header))
+        for (rate in listOf(44100, 48000, 96000)) {
+            val packed = (rate.toLong() shl 44) or (1L shl 41) or (23L shl 36)
+            for (i in 0..7) header[18 + i] = (packed ushr (56 - i * 8)).toByte()
+            assertEquals(Triple(rate, 2, 24), BitPerfectPcm.flacFormat(header))
+        }
         header[7] = 33
         assertNull(BitPerfectPcm.flacFormat(header))
         assertNull(BitPerfectPcm.flacFormat(ByteArray(4)))

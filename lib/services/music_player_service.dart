@@ -3422,10 +3422,13 @@ class MusicPlayerHandler extends BaseAudioHandler
         // goes through Android's mixer, at the level the DAC was left on.
         final scheme = Uri.tryParse(media.source)?.scheme ?? '';
         final kind = scheme.isEmpty ? 'file' : scheme;
+        final format = file.bitDepth != null && file.sampleRate != null
+            ? ', ${file.bitDepth}-bit ${file.sampleRate} Hz in library'
+            : '';
         _log.i(
           streams
-              ? 'USB output not used: this song streams ($kind source)'
-              : 'USB output requested ($kind source)',
+              ? 'USB output not used: this song streams ($kind source$format)'
+              : 'USB output requested ($kind source$format)',
         );
       }
       if (streams) {
@@ -3490,6 +3493,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       directUsb: _settings.usbDirect,
       dapExclusive: _settings.dapExclusive,
     )) {
+      _log.i('USB output: no connected output before network playback');
       return;
     }
     if (!_isCurrentPlayRequest(generation, media)) return;
