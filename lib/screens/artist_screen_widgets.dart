@@ -1757,9 +1757,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
             kind: MenuKind.addToPlaylist,
             onSelected: _isFetchingDiscography
                 ? null
-                : () {
+                : () async {
                     exitSelectionMode();
-                    _fetchAndQueueAlbums(
+                    await _fetchAndQueueAlbums(
                       selected,
                       ref.read(settingsProvider).defaultService,
                       null,

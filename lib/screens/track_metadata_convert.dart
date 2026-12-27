@@ -222,7 +222,7 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     );
   }
 
-  void _showConvertSheet(BuildContext context) {
+  Future<void> _showConvertSheet(BuildContext context) {
     final currentFormat = _currentFileFormat;
     final isLosslessSource = isLosslessConversionSource(currentFormat);
 
@@ -234,7 +234,7 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
 
     final labels = context.l10n.losslessConversionLabels;
 
-    showAppModalBottomSheet<void>(
+    return showAppModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

@@ -3986,9 +3986,9 @@ class _HomeShortcuts extends ConsumerWidget {
             icon: Icons.swap_horiz,
             label: l10n.homeShortcutChange,
             kind: MenuKind.asks,
-            onSelected: () {
+            onSelected: () async {
               if (!context.mounted) return;
-              showAppChoiceSheet<HomeShortcut>(
+              await showAppChoiceSheet<HomeShortcut>(
                 context: context,
                 title: l10n.homeShortcutChange,
                 subtitle: l10n.homeShortcutChangeSubtitle,
@@ -4042,9 +4042,9 @@ class _HomeShortcuts extends ConsumerWidget {
       icon: Icons.add,
       label: l10n.homeShortcutAdd,
       kind: MenuKind.asks,
-      onSelected: () {
+      onSelected: () async {
         if (!context.mounted) return;
-        showAppChoiceSheet<HomeShortcut?>(
+        await showAppChoiceSheet<HomeShortcut?>(
           context: context,
           title: l10n.homeShortcutAdd,
           selected: null,

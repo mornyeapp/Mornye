@@ -1144,13 +1144,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     album: true,
   );
 
-  void _showShareSheet(
+  Future<void> _showShareSheet(
     BuildContext context,
     List<Track> tracks,
     String? artistName,
   ) {
     final sourceExtensionId = _directMetadataProviderId() ?? '';
-    CrossExtensionShareSheet.show(
+    return CrossExtensionShareSheet.show(
       context,
       name: _albumName,
       artists: _albumArtists(tracks, artistName),

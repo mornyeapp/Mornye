@@ -791,9 +791,11 @@ Future<void> showPodcastEpisodeMenu(
             label: l10n.podcastRemoveDownload,
             kind: MenuKind.asks,
             destructive: true,
-            onSelected: () => ignorePodcastFuture(
-              confirmRemovePodcastDownload(context, ref, view),
-            ),
+            onSelected: () => confirmRemovePodcastDownload(
+              context,
+              ref,
+              view,
+            ).catchError((Object _) {}),
           ),
         ] else if (active)
           ContextMenuAction(

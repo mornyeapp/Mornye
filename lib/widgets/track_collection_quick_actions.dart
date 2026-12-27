@@ -366,9 +366,9 @@ List<List<ContextMenuAction>> trackOptionMenuGroups(
         icon: Icons.playlist_add,
         label: l10n.collectionAddToPlaylist,
         kind: MenuKind.addToPlaylist,
-        onSelected: () {
+        onSelected: () async {
           onAction?.call(SuggestionAction.playlisted);
-          showAddTrackToPlaylistSheet(root, ref, track);
+          await showAddTrackToPlaylistSheet(root, ref, track);
         },
       ),
     ],
