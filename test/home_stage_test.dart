@@ -890,30 +890,43 @@ void main() {
     expect(between, isNot(shown));
   });
 
-  testWidgets('the tile that grows takes its room from the others alike', (
-    tester,
-  ) async {
-    Widget run(int? grown) => _app(
-      SizedBox(
+  Widget tileRow(
+    int? grown, {
+    bool still = false,
+    bool visible = true,
+    VoidCallback? onLayout,
+  }) => _app(
+    TickerMode(
+      enabled: visible,
+      child: SizedBox(
         width: 320,
         child: SharedRun(
           axis: Axis.horizontal,
           height: 56,
           gap: 10,
           grown: grown,
-          extra: (_) => 40,
+          extra: (_) {
+            onLayout?.call();
+            return 40;
+          },
           children: [
             for (var i = 0; i < 3; i++) SizedBox.expand(key: ValueKey('t$i')),
           ],
         ),
       ),
-    );
+    ),
+    still: still,
+  );
+
+  testWidgets('the tile that grows takes its room from the others alike', (
+    tester,
+  ) async {
     double width(int index) =>
         tester.getSize(find.byKey(ValueKey('t$index'))).width;
-    await tester.pumpWidget(run(null));
+    await tester.pumpWidget(tileRow(null));
     expect([for (var i = 0; i < 3; i++) width(i)], [100, 100, 100]);
 
-    await tester.pumpWidget(run(1));
+    await tester.pumpWidget(tileRow(1));
     for (var frame = 0; frame < 40; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
       expect(width(0) + width(1) + width(2), moreOrLessEquals(300));
@@ -923,6 +936,47 @@ void main() {
     expect(width(1), moreOrLessEquals(140, epsilon: 0.5));
     expect(width(0), moreOrLessEquals(80, epsilon: 0.5));
   });
+
+  testWidgets('a slow first layout and a second tap keep the tile in place', (
+    tester,
+  ) async {
+    double width() => tester.getSize(find.byKey(const ValueKey('t1'))).width;
+    await tester.pumpWidget(tileRow(null));
+    await tester.pumpWidget(tileRow(1));
+    await tester.pump(const Duration(milliseconds: 140));
+    final opening = width();
+    expect(opening, inExclusiveRange(100, 110));
+    await tester.pump(const Duration(milliseconds: 32));
+    final before = width();
+    expect(before, greaterThan(opening));
+    await tester.pumpWidget(tileRow(2));
+    expect(width(), moreOrLessEquals(before));
+    await tester.pumpAndSettle();
+    expect(width(), moreOrLessEquals(80));
+  });
+
+  for (final hidden in [true, false]) {
+    testWidgets('a growing tile settles when '
+        '${hidden ? 'Home is hidden' : 'motion is reduced'}', (tester) async {
+      double width() => tester.getSize(find.byKey(const ValueKey('t1'))).width;
+      await tester.pumpWidget(tileRow(null));
+      await tester.pumpWidget(tileRow(1));
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(width(), inExclusiveRange(100, 140));
+      await tester.pumpWidget(tileRow(1, still: !hidden, visible: !hidden));
+      expect(width(), 140);
+      await tester.pumpWidget(tileRow(2, still: !hidden, visible: !hidden));
+      expect(width(), 80);
+      var layouts = 0;
+      await tester.pumpWidget(tileRow(2, onLayout: () => layouts++));
+      layouts = 0;
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(width(), 80);
+      expect(layouts, 0);
+    });
+  }
 
   test('the words of a mix read on its shapes\' ground, whatever its '
       'cover', () {

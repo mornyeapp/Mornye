@@ -235,6 +235,30 @@ void main() {
     await settle(tester);
   });
 
+  testWidgets('a missed tick after handoff does not skip the incoming slide', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    await pump(tester);
+    go(2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    await tester.pump(const Duration(milliseconds: 45));
+    expect(controller.page, 2);
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final start = shift(tester);
+    await tester.pump(tick);
+    final before = shift(tester);
+    await tester.pump(tick * 4);
+    expect(before - shift(tester), inExclusiveRange(0, 2 * (start - before)));
+    await settle(tester);
+    expect(controller.page, 2);
+  });
+
   testWidgets('a slide moves the pager without rebuilding its animation', (
     tester,
   ) async {

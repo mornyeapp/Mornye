@@ -557,6 +557,14 @@ void main() {
           .first,
     );
     expect(fade.opacity.value, closeTo(8333 / 150000, 0.001));
+    // Recover the missed ticks in small steps, even after the opening.
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final before = fade.opacity.value;
+    await tester.pump(tick * 4);
+    expect(fade.opacity.value - before, inExclusiveRange(0, 2 * 8333 / 150000));
     await tester.pumpAndSettle();
     expect(fade.opacity.value, 1);
     final home = tester.widget<Visibility>(

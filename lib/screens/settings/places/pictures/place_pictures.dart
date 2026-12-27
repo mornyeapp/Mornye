@@ -126,5 +126,9 @@ class PlacePictures {
     SettingsPart.about => _app.about(room, t),
   };
 
+  // A hidden Settings tab can retain its paragraphs and the image of
+  // moving words. Let the next paint recreate just what is visible.
+  void clearTextCache() => _kit.type.clear();
+
   void dispose() => _kit.dispose();
 }

@@ -10,6 +10,7 @@ import 'package:mornye/screens/settings/profile/profile_figures.dart';
 import 'package:mornye/screens/settings/profile/profile_ring.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// The shapes the photo can have, in the order they stand around it.
 const profilePhotoShapes = [
@@ -30,26 +31,93 @@ typedef RingSight = ({ProfileFace? face, int slice});
 /// the first two drift while they are.
 enum ProfilePart { goals, artists, songs, ways }
 
+/// The editor and the fading parts need the exact value for paint, but
+/// their controls only change as the spring crosses these points.
+class ProfileEditProgress extends ValueNotifier<double> {
+  ProfileEditProgress() : super(0);
+
+  final dimmed = ValueNotifier(false);
+  final controls = ValueNotifier((shown: false, enabled: false));
+
+  @override
+  set value(double value) {
+    if (value == super.value) return;
+    super.value = value;
+    dimmed.value = value > .1;
+    controls.value = (shown: value > .01, enabled: value >= .4);
+  }
+
+  @override
+  void dispose() {
+    controls.dispose();
+    dimmed.dispose();
+    super.dispose();
+  }
+}
+
 /// Fades [child] in where it stands once it is known, and out again. What is
 /// there from the start comes with the page.
-class ProfileArrival extends StatelessWidget {
+class ProfileArrival extends StatefulWidget {
   const ProfileArrival({super.key, required this.child});
 
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: ProfileMotion.fade(context).duration,
-    layoutBuilder: (current, previous) => Stack(
-      alignment: Alignment.topCenter,
-      fit: StackFit.passthrough,
-      children: [...previous, ?current],
-    ),
-    child: KeyedSubtree(
-      key: ValueKey(child != null),
-      child: child ?? const SizedBox.shrink(),
-    ),
-  );
+  State<ProfileArrival> createState() => _ProfileArrivalState();
+}
+
+class _ProfileArrivalState extends State<ProfileArrival>
+    with SingleTickerProviderStateMixin {
+  // Data can return during the fade. Keep one copy and reverse in place.
+  Widget? _last;
+  AnimationController? _fade;
+
+  @override
+  void didUpdateWidget(ProfileArrival oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final show = widget.child != null;
+    if (show == (oldWidget.child != null)) return;
+    final fade = _fade ??= AnimationController(vsync: this, value: show ? 0 : 1)
+      ..addStatusListener((status) {
+        if (status.isDismissed) setState(() => _last = null);
+      });
+    fade.duration = ProfileMotion.fade(context).duration;
+    show ? fade.forward() : fade.reverse();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final fade = _fade;
+    if (fade != null &&
+        fade.isAnimating &&
+        ProfileMotion.fade(context).duration == Duration.zero) {
+      fade.value = widget.child == null ? 0 : 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final leaving = widget.child == null;
+    if (!leaving) _last = widget.child;
+    if (_last == null) return const SizedBox.shrink();
+    return TransitionTapGuard(
+      ignoring: leaving,
+      child: ExcludeFocus(
+        excluding: leaving,
+        child: FadeTransition(
+          opacity: _fade ?? kAlwaysCompleteAnimation,
+          child: _last,
+        ),
+      ),
+    );
+  }
 }
 
 /// The one clock of the profile: it draws every frame while something moves,
@@ -90,7 +158,7 @@ class ProfileMotion extends ChangeNotifier {
   bool get browsing => editing.target == 0;
 
   /// [editing] for the widgets that only follow it, from 0 to 1.
-  final edited = ValueNotifier<double>(0);
+  final edited = ProfileEditProgress();
 
   /// What the words under the ring are about.
   final sight = ValueNotifier<RingSight>((face: null, slice: -1));
@@ -101,8 +169,37 @@ class ProfileMotion extends ChangeNotifier {
   /// The seconds of drift so far.
   double time = 0;
 
-  /// The seconds since the shapes around the photo came out.
-  double shapesOut = 9;
+  final _shapesOut = ValueNotifier(9.0);
+  final _starts = List.filled(profilePhotoShapes.length, 0.0);
+  double _closingFrom = 1;
+
+  /// Each shape comes up in turn. Cancel can arrive before some have even
+  /// started, and Edit can bring them back before they have finished leaving.
+  void edit(bool show) {
+    for (var i = 0; i < _starts.length; i++) {
+      _starts[i] = _scale(i);
+    }
+    editing.target = show ? 1 : 0;
+    if (show) {
+      _shapesOut.value = 0;
+    } else {
+      _closingFrom = edited.value;
+    }
+  }
+
+  double _scale(int index) {
+    if (browsing) {
+      if (_closingFrom == 0) return 0;
+      return _starts[index] * math.min(1, edited.value / _closingFrom);
+    }
+    final out = springAt(_shapesOut.value - .08 - index * .028, stiffness: 230);
+    return math.max(0, mix(_starts[index], 1, out));
+  }
+
+  Animation<double> shapeScale(int index) => Animation.fromValueListenable(
+    browsing ? edited : _shapesOut,
+    transformer: (_) => _scale(index),
+  );
 
   /// Whether a finger turns the ring.
   bool held = false;
@@ -183,7 +280,7 @@ class ProfileMotion extends ChangeNotifier {
       ring.isSettling(held: held) ||
       !shape.isResting ||
       !editing.isResting ||
-      shapesOut < 1.4 ||
+      (!browsing && _shapesOut.value < 1.4) ||
       _arrived.values.any((seconds) => seconds < 1.4) ||
       crowd.isSettling ||
       goals.any((goal) => goal.isSettling);
@@ -263,12 +360,12 @@ class ProfileMotion extends ChangeNotifier {
   void _step(double seconds, {required double drift}) {
     if (seconds.isFinite) {
       time += seconds * drift;
-      shapesOut = math.min(9, shapesOut + seconds);
+      _shapesOut.value = math.min(9, _shapesOut.value + seconds);
       for (final part in _arrived.keys) {
         _arrived[part] = math.min(9, _arrived[part]! + seconds);
       }
     } else {
-      shapesOut = 9;
+      _shapesOut.value = 9;
       for (final part in _arrived.keys) {
         _arrived[part] = 9;
       }
@@ -297,6 +394,7 @@ class ProfileMotion extends ChangeNotifier {
     ring.dispose();
     outline.dispose();
     edited.dispose();
+    _shapesOut.dispose();
     sight.dispose();
     face.dispose();
     super.dispose();

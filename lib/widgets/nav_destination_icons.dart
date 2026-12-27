@@ -71,7 +71,7 @@ abstract class _SelectedIconState<T extends StatefulWidget> extends State<T>
 
   // A late frame should move the glyph and its selection pill together.
   late final AnimationController _controller = AnimationController(
-    vsync: SteadyStartTicks(this),
+    vsync: SteadyStartTicks(this, smoothGaps: true),
   );
   late final CurvedAnimation spatial = CurvedAnimation(
     parent: _controller,

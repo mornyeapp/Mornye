@@ -331,6 +331,41 @@ void main() {
     expect(arrived, ['album-a', 'album-b']);
   });
 
+  testWidgets('waiting for a new order reuses the visible cover names', (
+    tester,
+  ) async {
+    final names = <String>[];
+    await tester.pumpWidget(pages(onNames: names.add));
+    pile.currentState!.run(() {}, leave: false, expectsChange: true);
+    await frames(tester, 12);
+    expect(pile.currentState!.isRunning, isTrue);
+    expect(names.length, 3);
+    albums.value = true;
+    await frames(tester, 3);
+    expect(away(tester, 'album-a'), isTrue);
+    await tester.pumpAndSettle();
+    expect(names, ['song-1', 'song-2', 'song-3', 'album-a', 'album-b']);
+    expect(arrived, ['album-a', 'album-b']);
+  });
+
+  testWidgets('a reused row with a new name ends the wait for its order', (
+    tester,
+  ) async {
+    await tester.pumpWidget(singleCover(picture));
+    final cover = tester.renderObject<RenderRestackCover>(
+      find.byType(RestackCover),
+    );
+    pile.currentState!.run(() {}, leave: false, expectsChange: true);
+    await frames(tester, 4);
+    expect(cover.away, isFalse);
+    await tester.pumpWidget(singleCover(picture, name: 'album-b'));
+    expect(tester.renderObject(find.byType(RestackCover)), same(cover));
+    await frames(tester, 3);
+    expect(cover.away, isTrue);
+    await tester.pumpAndSettle();
+    expect(cover.away, isFalse);
+  });
+
   for (final tier in [MaterialMotionTier.low, MaterialMotionTier.mid]) {
     testWidgets('a ${tier.name} page keeps taps and scroll placement without '
         'collecting covers', (tester) async {

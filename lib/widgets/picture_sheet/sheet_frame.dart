@@ -197,6 +197,7 @@ class _PictureSheetFrameState extends State<PictureSheetFrame>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _motion.eases = !MaterialMotionScope.reduced(context);
+    if (!_motion.eases && _ticker.isActive) _ticker.stop();
   }
 
   @override
@@ -229,7 +230,7 @@ class _FrameMotion extends ChangeNotifier {
 
   static StageSpring _spring() => StageSpring(0, stiffness: 230, damping: .87);
 
-  List<StageSpring> get _all => [width, height, stage];
+  bool get _resting => width.isResting && height.isResting && stage.isResting;
 
   /// Called while the frame lays out.
   void aim(double w, double h, double s) {
@@ -243,16 +244,16 @@ class _FrameMotion extends ChangeNotifier {
     width.target = w;
     height.target = h;
     stage.target = s;
-    if (_all.any((spring) => !spring.isResting)) _start();
+    if (!_resting) _start();
   }
 
   /// True once nothing moves.
   bool step(double seconds) {
-    for (final spring in _all) {
-      spring.step(seconds);
-    }
+    width.step(seconds);
+    height.step(seconds);
+    stage.step(seconds);
     notifyListeners();
-    return _all.every((spring) => spring.isResting);
+    return _resting;
   }
 }
 

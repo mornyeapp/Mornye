@@ -120,23 +120,33 @@ Widget playerTimelineClocks({
     );
   }
 
+  Widget clocks(Duration? preview) => Consumer(
+    builder: (context, ref, _) {
+      final visible = preview == null && TickerMode.valuesOf(context).enabled;
+      final follow = visible ? ref.watch : ref.read;
+      // No key for the song: [center] stays, and the pill of the song
+      // before fades out of it.
+      return PlaybackTimeBuilder(
+        position: follow(playbackPositionProvider),
+        duration: duration,
+        playback: follow(playbackStateProvider).value,
+        preview: preview,
+        builder: (context, seconds) => times(seconds, preview != null),
+      );
+    },
+  );
+
+  // The track and lyrics follow every drag sample. Only the clocks can
+  // reuse their inputs until the finger crosses a second or lets go.
+  Widget? inputs;
+  int? heldSecond;
   return ValueListenableBuilder<Duration?>(
     valueListenable: seekPreview,
-    builder: (context, preview, _) => Consumer(
-      builder: (context, ref, _) {
-        final visible = preview == null && TickerMode.valuesOf(context).enabled;
-        final follow = visible ? ref.watch : ref.read;
-        // No key for the song: [center] stays, and the pill of the song
-        // before fades out of it.
-        return PlaybackTimeBuilder(
-          position: follow(playbackPositionProvider),
-          duration: duration,
-          playback: follow(playbackStateProvider).value,
-          preview: preview,
-          builder: (context, seconds) => times(seconds, preview != null),
-        );
-      },
-    ),
+    builder: (context, preview, _) {
+      if (inputs != null && heldSecond == preview?.inSeconds) return inputs!;
+      heldSecond = preview?.inSeconds;
+      return inputs = clocks(preview);
+    },
   );
 }
 
@@ -1109,6 +1119,25 @@ class _QualityBadge extends ConsumerWidget {
             duration: fade.duration,
             switchInCurve: fade.curve,
             switchOutCurve: fade.leaving,
+            // A leaving label still names the last song. Its tap would
+            // already open the next song's info.
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.center,
+              children: [
+                for (final child in [...previous, ?current])
+                  IgnorePointer(
+                    key: child.key,
+                    ignoring: child != current,
+                    child: ExcludeFocus(
+                      excluding: child != current,
+                      child: ExcludeSemantics(
+                        excluding: child != current,
+                        child: child,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             child: _buildBadge(context, simple: simple),
           ),
         );
@@ -1183,6 +1212,21 @@ class _QualityBadge extends ConsumerWidget {
       ),
     );
     final label = context.l10n.audioInfoTitle;
+    final song = metadata.item?.id;
+    void open() {
+      // A press that started before the label began to fade can still end.
+      if (metadata.item?.id != song) return;
+      showAudioInfoSheet(
+        context,
+        metadata: metadata,
+        linkSources: ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(linkSourceNamesProvider),
+        showsSource: showsSource,
+      );
+    }
+
     return Semantics(
       key: ValueKey(text),
       button: true,
@@ -1196,15 +1240,7 @@ class _QualityBadge extends ConsumerWidget {
             type: MaterialType.transparency,
             child: InkWell(
               borderRadius: radius,
-              onTap: () => showAudioInfoSheet(
-                context,
-                metadata: metadata,
-                linkSources: ProviderScope.containerOf(
-                  context,
-                  listen: false,
-                ).read(linkSourceNamesProvider),
-                showsSource: showsSource,
-              ),
+              onTap: open,
               onHighlightChanged: onPress,
               // A pointer needs no 44 pt band; the plain label stays on its
               // line.

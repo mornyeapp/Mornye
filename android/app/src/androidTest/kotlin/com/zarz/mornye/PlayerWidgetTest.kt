@@ -71,7 +71,9 @@ class PlayerWidgetTest {
             )
             val monitor = instrumentation.addMonitor(PlayerWidgetConfigurationActivity::class.java.name, null, false)
             try {
-                instrumentation.runOnMainSync { PlayerWidgetConfigurationActivity.openFromSettings(activity) }
+                instrumentation.runOnMainSync {
+                    PlayerWidgetConfigurationActivity.openFromSettings(activity, downloads = false)
+                }
                 val editor = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 5000))
                 try {
                     assertEquals(id, editor.intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))

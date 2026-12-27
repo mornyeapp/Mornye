@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 /// A part of a page that may come after the page itself, as a picture that
 /// is still looked up. A [child] there on the first build shows at once; one
@@ -80,22 +81,36 @@ class _ArrivalState extends State<_Arrival>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MaterialMotionScope.reduced(context) && _controller.isAnimating) {
+      _controller.value = widget.part == null ? 0 : 1;
+    }
+  }
+
+  @override
   void didUpdateWidget(_Arrival oldWidget) {
     super.didUpdateWidget(oldWidget);
     final part = widget.part;
     if (part != null) _part = part;
     if ((part == null) == (oldWidget.part == null)) return;
-    final motion = AppMotion.effects(context, _fallback);
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MaterialMotionScope.reduced(context)) {
       _controller.value = part == null ? 0 : 1;
       if (part == null) _part = null;
       return;
     }
-    _controller.animateTo(
-      part == null ? 0 : 1,
-      duration: motion.duration,
-      curve: motion.curve,
-    );
+    final motion = AppMotion.effects(context, _fallback);
+    // animateTo(0) completes as a forward run. Closing must dismiss so
+    // _settled releases the subtree, including any listeners and tickers.
+    if (part == null) {
+      _controller.animateBack(
+        0,
+        duration: motion.duration,
+        curve: motion.curve,
+      );
+    } else {
+      _controller.animateTo(1, duration: motion.duration, curve: motion.curve);
+    }
   }
 
   @override
@@ -250,8 +265,8 @@ class _RenderGrownSliver extends RenderProxySliver {
       paintExtent: painted,
       maxPaintExtent: math.max(painted, full.maxPaintExtent * shown),
       cacheExtent: math.min(
-        math.max(painted, extent),
-        constraints.remainingCacheExtent,
+        full.cacheExtent,
+        calculateCacheOffset(constraints, from: 0, to: extent),
       ),
       hasVisualOverflow: true,
     );

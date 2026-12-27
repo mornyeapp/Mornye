@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +45,7 @@ final _l10n = lookupAppLocalizations(const Locale('en'));
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
   Size size = _phone,
+  double density = 1,
   AppSettings settings = const AppSettings(),
   bool mornye = false,
   ValueNotifier<bool>? style,
@@ -52,10 +55,11 @@ Future<ProviderContainer> _pump(
   MaterialMotionTier tier = MaterialMotionTier.flagship,
   double text = 1,
   TextDirection? direction,
+  Widget body = const SettingsTab(),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size * density;
+  tester.view.devicePixelRatio = density;
   addTearDown(tester.view.reset);
   final platform = tester.platformDispatcher
     ..textScaleFactorTestValue = text
@@ -93,7 +97,7 @@ Future<ProviderContainer> _pump(
                 ? child!
                 : Directionality(textDirection: direction, child: child!),
           ),
-          home: const Scaffold(body: SettingsTab()),
+          home: Scaffold(body: body),
         ),
       ),
     ),
@@ -288,6 +292,40 @@ void main() {
     });
   }
 
+  testWidgets('Lyrics waits for motion to allocate the word mask', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      density: 2.625,
+      still: false,
+      tier: MaterialMotionTier.mid,
+    );
+    final center = tester.getCenter(_tile(SettingsPlace.lyrics));
+    final previous = ui.Image.onCreate;
+    var masks = 0;
+    ui.Image.onCreate = (image) {
+      previous?.call(image);
+      if (image.width > 512 && image.height > 256) masks++;
+    };
+    addTearDown(() => ui.Image.onCreate = previous);
+    final cancelled = await tester.startGesture(center);
+    await tester.pump(const Duration(milliseconds: 90));
+    await cancelled.cancel();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(masks, 0);
+    final finger = await tester.startGesture(center);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(masks, 0);
+    expect(find.byType(SettingsPlacePage), findsNothing);
+    await finger.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(find.byType(SettingsPlacePage), findsOneWidget);
+    expect(masks, 1);
+    await _settle(tester);
+  });
+
   testWidgets('the Lyrics picture keeps its pressed type size on handoff', (
     tester,
   ) async {
@@ -365,6 +403,30 @@ void main() {
       expect(from, rectMoreOrLessEquals(start));
     });
   }
+
+  testWidgets('opening Appearance keeps the grid tiles already on screen', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    final tiles = {
+      for (final element in tester.elementList(find.byType(PlaceTileBox)))
+        element: element.widget,
+    };
+    expect(tiles.length, SettingsPlace.values.length);
+    await tester.tap(_tile(SettingsPlace.appearance));
+    await tester.pump();
+    await tester.pump(const Duration(microseconds: 8333));
+    expect(find.byType(SettingsPlacePage), findsOneWidget);
+    final changed = tiles.entries.where(
+      (e) => !e.key.mounted || !identical(e.key.widget, e.value),
+    );
+    expect(changed.length, 0);
+    await _settle(tester);
+    await tester.binding.handlePopRoute();
+    await _settle(tester);
+    await _open(tester, SettingsPlace.general);
+    expect(find.byType(SettingsPlacePage), findsOneWidget);
+  });
 
   testWidgets('the entrance and scrolling keep the same tile contents', (
     tester,
@@ -490,6 +552,108 @@ void main() {
       expect(find.byType(SettingsPlacePage), findsNothing);
     },
   );
+
+  // Recorded first openings. Lyrics did not see a regular tick
+  // until the seventh frame. Appearance stalled after several shorter gaps.
+  for (final (place, hz, intervals) in const [
+    (
+      SettingsPlace.lyrics,
+      120,
+      [33333, 25000, 33334, 33333, 50000, 16666, 8333],
+    ),
+    (
+      SettingsPlace.appearance,
+      120,
+      [8334, 8333, 16667, 8333, 16667, 16666, 58334],
+    ),
+    // Two stalls can straddle the opening even if the first ticks came
+    // on time. Keep the motion continuous while the page is catching up.
+    (
+      SettingsPlace.lyrics,
+      120,
+      [8334, 8333, 25000, 25000, 8333, 16667, 16667, 33333, 33333, 25000],
+    ),
+    (
+      SettingsPlace.appearance,
+      120,
+      [
+        8333,
+        8334,
+        8333,
+        16667,
+        8333,
+        33333,
+        16667,
+        33333,
+        8334,
+        16666,
+        8334,
+        25000,
+      ],
+    ),
+    // The second 83 ms frame arrives near the fastest part of the curve.
+    (
+      SettingsPlace.appearance,
+      60,
+      [16667, 33333, 83333, 33334, 33333, 16667, 83333, 33333, 33334],
+    ),
+  ]) {
+    testWidgets('${place.name} opens steadily through consecutive cold frames '
+        '($hz Hz, ${intervals.length} steps)', (tester) async {
+      tester.view.display.refreshRate = hz.toDouble();
+      addTearDown(tester.view.display.resetRefreshRate);
+      await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+      await tester.tap(_tile(place));
+      await tester.pump();
+      final page = find.byType(SettingsPlacePage, skipOffstage: false);
+      final route = tester.widget<SettingsPlacePage>(page).route;
+      var largest = 0.0;
+      final tail = hz == 120
+          ? const [8333, 16667, 8333, 16667]
+          : const [16667, 16666, 16667, 16666];
+      for (final us in [...intervals, ...tail]) {
+        final before = route.opening.value;
+        await tester.pump(Duration(microseconds: us));
+        final step = route.opening.value - before;
+        expect(step, isPositive);
+        if (step > largest) largest = step;
+      }
+      expect(largest, lessThan(hz == 120 ? .14 : .21));
+      await _settle(tester);
+      expect(route.opening.isCompleted, isTrue);
+    });
+  }
+
+  testWidgets('a phone lays out its hidden options after the first movement', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    await tester.tap(_tile(SettingsPlace.lyrics));
+    await tester.pump();
+    final page = find.byType(SettingsPlacePage, skipOffstage: false);
+    final route = tester.widget<SettingsPlacePage>(page).route;
+    final rows = find.descendant(
+      of: page,
+      matching: find.byType(SettingsRowEntrance, skipOffstage: false),
+      skipOffstage: false,
+    );
+    expect(rows, findsNothing);
+    for (var i = 0; i < 12 && route.opening.value < .15; i++) {
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    // The controls fade in from halfway. They have room to lay out by now.
+    expect(route.opening.value, inExclusiveRange(0, .5));
+    expect(rows, findsWidgets);
+    final first = tester.element(rows.first);
+    await _settle(tester);
+    expect(tester.element(rows.first), same(first));
+    route.holdAt(.01);
+    await tester.pump();
+    expect(tester.element(rows.first), same(first));
+    route.letGo(close: true);
+    await _settle(tester);
+    expect(page, findsNothing);
+  });
 
   testWidgets('the low tier opens the picture and its rows together', (
     tester,
@@ -695,6 +859,45 @@ void main() {
     expect(tile.top, greaterThanOrEqualTo(0));
     expect(tile.bottom, lessThanOrEqualTo(_computer.height));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a taller viewport wakes pictures without needing a scroll', (
+    tester,
+  ) async {
+    const tall = Size(412, 1250);
+    final height = ValueNotifier(520.0);
+    addTearDown(height.dispose);
+    await _pump(
+      tester,
+      size: tall,
+      body: ValueListenableBuilder(
+        valueListenable: height,
+        builder: (_, h, child) => SizedBox(height: h, child: child),
+        child: const SettingsTab(),
+      ),
+    );
+    Set<SettingsPlace> seen() => {
+      for (final box in tester.widgetList<PlaceTileBox>(
+        find.byType(PlaceTileBox),
+      ))
+        if (box.seen) box.place,
+    };
+    final before = seen();
+    expect(before.length, lessThan(SettingsPlace.values.length));
+    height.value = tall.height;
+    await _settle(tester);
+    final visible = {
+      for (final box in tester.widgetList<PlaceTileBox>(
+        find.byType(PlaceTileBox),
+      ))
+        if (tester.getRect(find.byWidget(box)).overlaps(Offset.zero & tall))
+          box.place,
+    };
+    expect(visible.difference(before), isNotEmpty);
+    expect(seen(), containsAll(visible));
+    height.value = 520;
+    await _settle(tester);
+    expect(seen(), before);
   });
 
   testWidgets('tiles in view have their pictures after a search led away', (
@@ -972,6 +1175,95 @@ void main() {
       expect(route.opening.value, 1);
     });
   }
+
+  for (final size in [_phone, _tablet]) {
+    testWidgets('opening a place hides its unseen Search control on $size', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        size: size,
+        still: false,
+        tier: MaterialMotionTier.mid,
+      );
+      await tester.tap(_tile(SettingsPlace.appearance));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      final page = find.byType(SettingsPlacePage);
+      final route = tester.widget<SettingsPlacePage>(page).route;
+      expect(route.opening.value, inExclusiveRange(0, .46));
+      final search = find.descendant(
+        of: page,
+        matching: find.byType(SettingsSearchButton),
+      );
+      expect(search, findsOneWidget);
+      expect(search.hitTestable(), findsNothing);
+      expect(_tab(SettingsPart.text).hitTestable(), findsNothing);
+      await _settle(tester);
+      expect(search.hitTestable(), findsOneWidget);
+      expect(_tab(SettingsPart.text).hitTestable(), findsOneWidget);
+    });
+  }
+
+  testWidgets('a held switch cannot change a fading settings part', (
+    tester,
+  ) async {
+    final container = await _pump(
+      tester,
+      still: false,
+      tier: MaterialMotionTier.mid,
+    );
+    await _open(tester, SettingsPlace.appearance);
+    final option = find.text(_l10n.appearanceDynamicColor);
+    bool setting() => container.read(themeProvider).useDynamicColor;
+    final initial = setting();
+    final held = await tester.startGesture(tester.getCenter(option));
+    await tester.tap(_tab(SettingsPart.text));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 24));
+    expect(option, findsOneWidget);
+    await held.up();
+    await tester.pump();
+    expect(setting(), initial);
+    await tester.tap(_tab(SettingsPart.theme));
+    await _settle(tester);
+    await tester.tap(option);
+    await tester.pump();
+    expect(setting(), !initial);
+    await _settle(tester);
+  });
+
+  testWidgets('a fading part stops accepting taps until it returns', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, tier: MaterialMotionTier.mid);
+    await _open(tester, SettingsPlace.appearance);
+    final first = find
+        .descendant(
+          of: find.byType(SettingsPlacePage),
+          matching: find.byType(SettingsRowEntrance),
+        )
+        .first;
+    final row = tester.element(first);
+    final label = find.semantics.byLabel(
+      RegExp(RegExp.escape(_l10n.appearanceDynamicColor)),
+    );
+    expect(label, findsWidgets);
+    expect(first.hitTestable(), findsOneWidget);
+    await tester.tap(_tab(SettingsPart.text));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 24));
+    expect(tester.element(first), same(row));
+    expect(first.hitTestable(), findsNothing);
+    expect(label, findsNothing);
+    await tester.tap(_tab(SettingsPart.theme));
+    await tester.pump();
+    expect(first.hitTestable(), findsOneWidget);
+    expect(label, findsWidgets);
+    expect(tester.element(first), same(row));
+    await _settle(tester);
+  });
 
   testWidgets('the search buttons trade places without a double outline', (
     tester,

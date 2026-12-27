@@ -106,7 +106,11 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
   // Made on the first switch, so a pager only swiped has no tickers.
   // The short exit already limits its own steps. Give just the incoming
   // page the same protection from a slow first build as a pushed page.
-  late final _ticks = SteadyStartTicks(this, enabled: () => !_leaving);
+  late final _ticks = SteadyStartTicks(
+    this,
+    enabled: () => !_leaving,
+    smoothGaps: true,
+  );
   AnimationController? _fade;
   AnimationController? _slide;
   final _opacity = ProxyAnimation(kAlwaysCompleteAnimation);

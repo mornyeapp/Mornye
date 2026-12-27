@@ -22,6 +22,10 @@ class MaterialCardPageRoute<T> extends CardPageRoute<T> {
     super.settings,
   });
 
+  // Only the spring uses this clock. Swipes still set the position directly.
+  @override
+  bool get smoothFrameGaps => true;
+
   /// How dark the page below gets, as under a pushed Material page.
   static const double _scrim = 0.32;
 

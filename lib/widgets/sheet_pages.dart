@@ -17,8 +17,10 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
     show loadingMarkDelay;
+import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_lift.dart';
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 part 'sheet_flow.dart';
 
@@ -61,6 +63,10 @@ class _SheetPage {
   });
 
   final WidgetBuilder builder;
+
+  // Keep the builder's element and its inherited dependencies alive offstage.
+  // Refresh the visible page when its owner or the controller changes.
+  Widget? _body;
 
   /// Set for a page another part of the app opened as a sheet of its own:
   /// it hears what that sheet would have closed with. A step that is asked
@@ -285,8 +291,8 @@ class SheetPagesController extends ChangeNotifier {
   /// Gives [value] to the page's asker. False for a page that closes with
   /// its sheet.
   bool _answer(_SheetPage page, Object? value) {
-    if (page.kind == _PageKind.sheet || page.passing) return false;
     if (_closed || !identical(_pages.last, page)) return true;
+    if (page.kind == _PageKind.sheet || page.passing) return false;
     page.finish(value);
     if (page.kind == _PageKind.choice) _backTo(_pages.length - 1);
     return true;
@@ -405,13 +411,13 @@ class SheetPagesController extends ChangeNotifier {
 
 /// Where a page of a [SheetPages] sheet finds its way back.
 class SheetPageScope extends InheritedWidget {
-  const SheetPageScope({
+  SheetPageScope({
     super.key,
     required this.pages,
     required this.depth,
     required this.endInset,
     required super.child,
-  });
+  }) : _page = pages._pageAt(depth);
 
   final SheetPagesController pages;
 
@@ -437,7 +443,13 @@ class SheetPageScope extends InheritedWidget {
     return scope != null && !scope.pages._closed;
   }
 
-  _SheetPage? get _page => pages._pageAt(depth);
+  // Back and a new choice can reuse this depth before the next build.
+  final _SheetPage? _page;
+
+  void _back() {
+    if (pages._closed || !identical(_page, pages._pages.last)) return;
+    depth == 0 ? pages.dismiss() : pages.back();
+  }
 
   /// Set by a page with steps of its own: true once it has gone back one of
   /// them, and the page itself stays.
@@ -521,7 +533,7 @@ class SheetPageHeader extends StatelessWidget {
                   foregroundColor: theme.colorScheme.onSurface,
                 ),
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: scope.pages.back,
+                onPressed: scope._back,
                 icon: const AppIcon(Icons.arrow_back_rounded),
               ),
               SizedBox(width: context.tokens.gapMd),
@@ -537,7 +549,7 @@ class SheetPageHeader extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  ?_under(theme, theme.textTheme.bodyMedium),
+                  ?_under(context, theme, theme.textTheme.bodyMedium),
                 ],
               ),
             ),
@@ -549,10 +561,11 @@ class SheetPageHeader extends StatelessWidget {
   }
 
   /// The line under the title. A warning fades in and out over it.
-  Widget? _under(ThemeData theme, TextStyle? style) {
+  Widget? _under(BuildContext context, ThemeData theme, TextStyle? style) {
     final words = warning ?? subtitle ?? '';
     if (words.isEmpty) return null;
     return _fading(
+      context,
       Text(
         words,
         key: ValueKey(warning),
@@ -568,16 +581,19 @@ class SheetPageHeader extends StatelessWidget {
   }
 
   /// Fades one line out and then the other in, as [child] gets a new key.
-  static Widget _fading(Widget child) => AnimatedSwitcher(
-    duration: const Duration(milliseconds: 260),
-    switchInCurve: const Interval(.4, 1),
-    switchOutCurve: const Interval(.4, 1),
-    layoutBuilder: (current, before) => Stack(
-      alignment: AlignmentDirectional.centerStart,
-      children: [...before, ?current],
-    ),
-    child: child,
-  );
+  static Widget _fading(BuildContext context, Widget child) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? child
+      : AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          switchInCurve: const Interval(.4, 1),
+          switchOutCurve: const Interval(.4, 1),
+          layoutBuilder: (current, before) => Stack(
+            alignment: AlignmentDirectional.centerStart,
+            children: [...before, ?current],
+          ),
+          child: child,
+        );
 
   /// One quiet line over a computer's panel: the menu beside it still says
   /// what the page is about.
@@ -596,6 +612,7 @@ class SheetPageHeader extends StatelessWidget {
         ],
         Expanded(
           child: _fading(
+            context,
             Text(
               warning ?? title,
               key: ValueKey(warning),
@@ -648,7 +665,7 @@ class SheetPageHeader extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                ?_under(theme, theme.textTheme.bodySmall),
+                ?_under(context, theme, theme.textTheme.bodySmall),
               ],
             ),
           ),
@@ -675,7 +692,7 @@ class SheetPageHeader extends StatelessWidget {
       foregroundColor: theme.colorScheme.onSurfaceVariant,
     ),
     tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-    onPressed: scope?.pages.back,
+    onPressed: scope?._back,
     icon: AppIcon(Icons.arrow_back_rounded, size: icon),
   );
 }
@@ -766,8 +783,7 @@ class SheetQuestionPage extends StatelessWidget {
             otherLabel: cancelLabel,
             onOther: switch (SheetPageScope.of(context)) {
               null => () => Navigator.pop(context, false),
-              SheetPageScope(depth: 0, :final pages) => pages.dismiss,
-              final scope => scope.pages.back,
+              final scope => scope._back,
             },
             removes: removes,
           ),
@@ -894,13 +910,37 @@ class SheetPages extends StatefulWidget {
   State<SheetPages> createState() => _SheetPagesState();
 }
 
+typedef _PagePose = ({double x, double alpha});
+
+/// One page's slide and fade, sampled directly by the render objects.
+class _PageTurn {
+  _PageTurn(Animation<double> turn, _PagePose from, {double? exit})
+    : x = Tween<double>(
+        begin: from.x,
+        end: exit ?? 0,
+      ).chain(_slide).animate(turn),
+      alpha = Tween<double>(
+        begin: from.alpha,
+        end: exit == null ? 1 : 0,
+      ).chain(exit == null ? _enter : _leave).animate(turn);
+
+  // Out before the next is in, so the lines never read through each other.
+  static final _slide = CurveTween(curve: Curves.easeOutCubic);
+  static final _enter = CurveTween(curve: const Interval(0.12, 0.52));
+  static final _leave = CurveTween(curve: const Interval(0, 0.22));
+
+  final Animation<double> x;
+  final Animation<double> alpha;
+  _PagePose get pose => (x: x.value, alpha: alpha.value);
+}
+
 class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   /// How far a page moves sideways as it comes and goes.
   static const _travel = 40.0;
 
   // One rule for all three: the first build of the next page must not
   // swallow a part of the turn, the height or the cover's way.
-  late final _ticks = SteadyStartTicks(this);
+  late final _ticks = SteadyStartTicks(this, smoothGaps: true);
   late final _turn = AnimationController(vsync: _ticks, value: 1)
     ..addStatusListener(_turned);
   late final _height = AnimationController(vsync: _ticks, value: 1)
@@ -908,6 +948,12 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   late final _inner = AnimationController.unbounded(vsync: _ticks, value: 0);
   bool _wasInner = false;
   bool _animate = true;
+  bool _settleScheduled = false;
+
+  // Logical offsets, mirrored at paint time. A turn can reverse while the
+  // old page is still visible, or another page can replace a loading page.
+  _PageTurn? _arrival;
+  Map<_SheetPage, _PageTurn> _departing = const {};
 
   /// The sheet eases to the next page's height; at other times it takes its
   /// page's height at once, so a finger moves it.
@@ -935,15 +981,60 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _last = _onShow;
-    _pages.addListener(_changed);
+    _connect();
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
+  }
+
+  void _connect() {
+    _rememberPage();
+    _pages.addListener(_changed);
+  }
+
+  void _rememberPage() {
+    _last = _onShow;
+    _wasInner = _last != null && !identical(_last, _pages._pages.first);
+    _inner.value = _wasInner ? 1 : 0;
+  }
+
+  void _disconnect(SheetPages previous) {
+    final controller = previous.controller;
+    controller.removeListener(_changed);
+    if (previous.first == 0) {
+      controller._lift?.removeListener(_liftMoved);
+      controller._lift = null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(SheetPages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != _pages || oldWidget.first != widget.first) {
+      _disconnect(oldWidget);
+      final route = ModalRoute.of(context);
+      if (oldWidget.controller != _pages &&
+          oldWidget.controller.route == route) {
+        // A late completion from the previous flow cannot close this one.
+        oldWidget.controller.route = null;
+      }
+      _connect();
+      _bindRoute(route);
+      _settle();
+      _lastUp = null;
+      _pulledShut = null;
+    }
+    _last?._body = null;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final route = _pages.route = ModalRoute.of(context);
+    _bindRoute(ModalRoute.of(context));
+    _animate = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    if (!_animate && _last != null) _settle();
+  }
+
+  void _bindRoute(ModalRoute<Object?>? route) {
+    _pages.route = route;
     if (_pages._lift == null && widget.first == 0) {
       _pages._lift = switch (route) {
         SheetLiftRoute(:final lift)
@@ -951,27 +1042,31 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
           lift..addListener(_liftMoved),
         _ => null,
       };
-      // Asked before the sheet was built.
-      if (_pages._card != null) {
+      // A question may predate this sheet, or belong to the previous flow.
+      // The route owns the card above us, so change it after this build.
+      if (_pages._lift != null && _pages._card != _asked) {
+        _rememberPage();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _syncCard();
         });
       }
     }
-    _animate = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
-    if (_animate || _last == null) return;
+  }
+
+  void _settle() {
     if (_turn.isAnimating) _turn.value = 1;
     if (_height.isAnimating) _height.value = 1;
-    if (_inner.isAnimating) _inner.value = _wasInner ? 1 : 0;
+    _inner.value = _wasInner ? 1 : 0;
     _easing = false;
+    _arrival = null;
+    _departing = const {};
     _pages._leaving = null;
   }
 
   @override
   void dispose() {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
-    if (widget.first == 0) _pages._lift?.removeListener(_liftMoved);
-    _pages.removeListener(_changed);
+    _disconnect(widget);
     _turn.dispose();
     _height.dispose();
     _inner.dispose();
@@ -1003,12 +1098,18 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
 
   // Also called by the height while the sheet lays out, so it waits a frame.
   void _turned(AnimationStatus status) {
-    if (!status.isCompleted) return;
+    if (!status.isCompleted || _settleScheduled) return;
+    _settleScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _settleScheduled = false;
       if (!mounted || _turn.isAnimating) return;
       final easing = _height.isAnimating;
-      if (_pages._leaving == null && _easing == easing) return;
+      if (_pages._leaving == null && _departing.isEmpty && _easing == easing) {
+        return;
+      }
       setState(() {
+        _arrival = null;
+        _departing = const {};
         _pages._leaving = null;
         _easing = easing;
       });
@@ -1016,17 +1117,34 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
     WidgetsBinding.instance.scheduleFrame();
   }
 
+  void _startTurn(_SheetPage was, _SheetPage last) {
+    // Sample the old animations before resetting the shared clock. Keep
+    // older pages only if they still contribute pixels to this frame.
+    final start = _pages._forward ? _travel : -_travel;
+    final from = _departing[last]?.pose ?? (x: start, alpha: 0.0);
+    final current = _arrival?.pose ?? (x: 0.0, alpha: 1.0);
+    final leaving = {was: _PageTurn(_turn, current, exit: -start)};
+    for (final entry in _departing.entries) {
+      if (entry.key != last && entry.value.alpha.value > 0) {
+        leaving[entry.key] = _PageTurn(_turn, entry.value.pose, exit: -start);
+      }
+    }
+    _arrival = _PageTurn(_turn, from);
+    _departing = leaving;
+  }
+
   void _changed() {
     if (!mounted) return;
-    final spec = AppMotion.spatial(context, _still);
     if (_pages._card == null) _pages._held = null;
     final (was, last) = (_last, _onShow);
     _last = last;
+    last?._body = null;
     // The card going back into the sheet is the only thing that moves then.
     final lifted = _pages._lift?.away ?? false;
     _syncCard();
     // A question the menu asks itself, or on a card, turns no page.
     if (identical(was, last)) return setState(() {});
+    final spec = AppMotion.spatial(context, _still);
     final still =
         was == null ||
         last == null ||
@@ -1036,13 +1154,16 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
     setState(() => _easing = !still);
     // What holds the pages comes and goes with its first one.
     if (last == null) {
+      _arrival = null;
+      _departing = const {};
       _turn.value = 1;
       return;
     }
     if (still) {
-      _turn.value = 1;
-      _pages._leaving = null;
+      _wasInner = !identical(last, _pages._pages.first);
+      return _settle();
     } else {
+      _startTurn(was, last);
       _height.duration = spec.duration;
       _turn
         ..duration = spec.duration
@@ -1051,15 +1172,7 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
     final inner = !identical(last, _pages._pages.first);
     if (inner == _wasInner) return;
     _wasInner = inner;
-    if (still) {
-      _inner.value = inner ? 1 : 0;
-    } else {
-      _inner.animateTo(
-        inner ? 1 : 0,
-        duration: spec.duration,
-        curve: spec.curve,
-      );
-    }
+    _inner.animateTo(inner ? 1 : 0, duration: spec.duration, curve: spec.curve);
   }
 
   /// Raises the sheet into the card of a question, or lowers it again.
@@ -1093,6 +1206,8 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
         pictureBox: picture?.box,
         child: themes.wrap(
           Builder(
+            // A held confirmation belongs to this question alone.
+            key: ObjectKey(page),
             builder: (context) => page.question!.card(
               context,
               icon: picture == null
@@ -1101,7 +1216,11 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
                       key: lift.slot,
                       dimension: SheetLift.slotExtent,
                     ),
-              onAnswer: (yes) => _pages._answered(page, yes),
+              onAnswer: (yes) {
+                if (mounted && identical(page, _pages._card)) {
+                  _pages._answered(page, yes);
+                }
+              },
             ),
           ),
         ),
@@ -1159,18 +1278,25 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
       animation: _height,
       curve: motion.curve,
       eases: _easing,
+      pageKey: last?.key,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           for (final page in [
             ...pages,
             ?_pages._held,
-            if (leaving != null && !all.contains(leaving)) leaving,
+            for (final page in _departing.keys)
+              if (!all.contains(page) && page != _pages._held) page,
+            if (pages.isEmpty &&
+                _pages._held == null &&
+                leaving != null &&
+                !_departing.containsKey(leaving))
+              leaving,
           ])
             _slot(
               page,
               shown: identical(page, last),
-              leaving: identical(page, leaving),
+              leaving: _departing.containsKey(page),
               depth: all.contains(page) ? all.indexOf(page) : all.length,
             ),
           if (cover != null) cover(context, _inner),
@@ -1195,51 +1321,32 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
     required bool leaving,
     required int depth,
   }) {
-    final side = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-    final direction = (_pages._forward ? 1 : -1) * side;
+    final motion = shown ? _arrival : _departing[page];
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return KeyedSubtree(
       key: page.key,
       child: Offstage(
         offstage: !shown && !leaving,
         child: TickerMode(
           enabled: shown || leaving,
-          child: IgnorePointer(
-            ignoring: !shown,
-            child: ExcludeSemantics(
-              excluding: !shown,
+          child: ExcludeFocus(
+            excluding: !shown,
+            child: TransitionTapGuard(
+              ignoring: !shown,
               child: _Weight(
                 weighs: shown,
-                child: AnimatedBuilder(
-                  // Older pages keep their state offstage. Only the two
-                  // trading places need to follow this turn.
-                  animation: shown || leaving
-                      ? _turn
-                      : kAlwaysCompleteAnimation,
-                  builder: (context, child) {
-                    final t = _turn.value;
-                    final moved = Curves.easeOutCubic.transform(t);
-                    return Transform.translate(
-                      offset: Offset(
-                        shown
-                            ? _travel * direction * (1 - moved)
-                            : -_travel * direction * moved,
-                        0,
-                      ),
-                      // Out before the next is in, so the lines of the two
-                      // never read through each other.
-                      child: Opacity(
-                        opacity: shown
-                            ? ((t - 0.12) / 0.4).clamp(0.0, 1.0)
-                            : (1 - t / 0.22).clamp(0.0, 1.0),
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: SheetPageScope(
-                    pages: _pages,
-                    depth: depth,
-                    endInset: widget.cover == null ? 0 : widget.coverInset,
-                    child: Builder(builder: page.builder),
+                opacity: motion?.alpha,
+                child: RepaintingTranslation(
+                  direction: rtl ? AxisDirection.left : AxisDirection.right,
+                  distance: motion?.x,
+                  child: FadeTransition(
+                    opacity: motion?.alpha ?? kAlwaysCompleteAnimation,
+                    child: SheetPageScope(
+                      pages: _pages,
+                      depth: depth,
+                      endInset: widget.cover == null ? 0 : widget.coverInset,
+                      child: page._body ??= Builder(builder: page.builder),
+                    ),
                   ),
                 ),
               ),
@@ -1254,21 +1361,35 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
 /// A page that is not the one on show has no height of its own: the sheet is
 /// as tall as the page it shows.
 class _Weight extends SingleChildRenderObjectWidget {
-  const _Weight({required this.weighs, super.child});
+  const _Weight({required this.weighs, this.opacity, super.child});
 
   final bool weighs;
+  final Animation<double>? opacity;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderWeight(weighs);
+      _RenderWeight(weighs, opacity);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderWeight renderObject) =>
-      renderObject.weighs = weighs;
+  void updateRenderObject(BuildContext context, _RenderWeight renderObject) {
+    renderObject
+      ..weighs = weighs
+      ..opacity = opacity;
+  }
 }
 
 class _RenderWeight extends RenderProxyBox {
-  _RenderWeight(this._weighs);
+  _RenderWeight(this._weighs, this.opacity);
+
+  // FadeTransition can still receive a tap at zero opacity. Check the
+  // painted alpha on a hit, without rebuilding the slot as it moves.
+  Animation<double>? opacity;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      _weighs &&
+      (opacity?.value ?? 1) >= 0.5 / 255 &&
+      super.hitTest(result, position: position);
 
   bool _weighs;
   set weighs(bool value) {

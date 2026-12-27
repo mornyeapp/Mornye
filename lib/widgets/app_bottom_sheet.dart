@@ -1640,6 +1640,7 @@ class SheetResizeBox extends SingleChildRenderObjectWidget {
     required this.animation,
     required this.curve,
     required this.eases,
+    this.pageKey,
     required super.child,
   });
 
@@ -1647,14 +1648,23 @@ class SheetResizeBox extends SingleChildRenderObjectWidget {
   final Curve curve;
   final bool eases;
 
+  /// A new page can arrive on the very next frame. Its height change is
+  /// independent of the previous page's own layout animation.
+  final Key? pageKey;
+
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderSheetResize(animation, curve: curve, eases: eases);
+  RenderObject createRenderObject(BuildContext context) => _RenderSheetResize(
+    animation,
+    curve: curve,
+    eases: eases,
+    pageKey: pageKey,
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
     (renderObject as _RenderSheetResize)
       ..curve = curve
+      ..pageKey = pageKey
       ..eases = eases;
   }
 }
@@ -1665,14 +1675,30 @@ class _RenderSheetResize extends RenderProxyBox {
   _RenderSheetResize(
     this._animation, {
     required this.curve,
-    required this.eases,
-  });
+    required bool eases,
+    required Key? pageKey,
+  }) : _eases = eases,
+       _pageKey = pageKey;
 
   final AnimationController _animation;
   Curve curve;
-  bool eases;
+  bool _eases;
+  Key? _pageKey;
   double? _from;
   double? _to;
+
+  set pageKey(Key? value) {
+    if (value == _pageKey) return;
+    _pageKey = value;
+    _moved = false;
+    markNeedsLayout();
+  }
+
+  set eases(bool value) {
+    if (value == _eases) return;
+    _eases = value;
+    if (!value && _from != _to) markNeedsLayout();
+  }
 
   /// Whether the child changed its height in the last layout.
   bool _moved = false;
@@ -1723,7 +1749,7 @@ class _RenderSheetResize extends RenderProxyBox {
     child.layout(constraints, parentUsesSize: true);
     final target = child.size.height;
     final moved = _to != null && target != _to;
-    if (_to == null || !eases) {
+    if (_to == null || !_eases) {
       _animation.stop();
       _from = _to = target;
     } else if (moved && _moved) {
@@ -1740,7 +1766,7 @@ class _RenderSheetResize extends RenderProxyBox {
       _to = target;
       _run();
     }
-    _moved = moved && eases;
+    _moved = moved && _eases;
     size = constraints.constrain(Size(child.size.width, _height));
   }
 

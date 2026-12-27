@@ -34,6 +34,7 @@ import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import com.ryanheise.audioservice.AudioServicePlugin
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,7 +48,21 @@ import java.io.File
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicReference
 
-// Android runs it as MornyeActivity; ".MainActivity" is now a launcher alias.
+// The first lease can load the native library. Keep acquisition, cancellation
+// and release in channel order off Main. Each job's body switches to the
+// regular IO pool, so a busy worker never holds up its own cancellation.
+private val dataJobDispatcher by lazy { Dispatchers.IO.limitedParallelism(1) }
+
+internal fun backendMethodDispatcher(method: String): CoroutineDispatcher = when (method) {
+    // Start the two checks that gate the first frame without posting them
+    // behind the first layout.
+    "ensureInstallMarker" -> Dispatchers.IO
+    "isAndroidTv" -> Dispatchers.Main.immediate
+    "runNativeDataJob", "cancelNativeDataJob" -> dataJobDispatcher
+    else -> Dispatchers.Main
+}
+
+// Android runs it as MornyeActivity. ".MainActivity" is now a launcher alias.
 open class MainActivity: DiscordRpcActivity() {
     // Mirrors audio_service's AudioServiceFragmentActivity: the shared engine
     // is owned by AudioServicePlugin's FlutterEngineCache. Without the
@@ -698,14 +713,7 @@ open class MainActivity: DiscordRpcActivity() {
         }
 
         channel.setMethodCallHandler { call, result ->
-            // Flutter already calls on Main. Start the two checks that gate
-            // the first frame without posting them behind the first layout.
-            val dispatcher = when {
-                call.method == "ensureInstallMarker" -> Dispatchers.IO
-                call.method == "isAndroidTv" -> Dispatchers.Main.immediate
-                else -> Dispatchers.Main
-            }
-            scope.launch(dispatcher) {
+            scope.launch(backendMethodDispatcher(call.method)) {
                 try {
                     if (call.method !in nativeBackendMethods && dispatchBackendApplication(call, result)) {
                         return@launch

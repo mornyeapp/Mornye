@@ -7,6 +7,8 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
+import 'package:mornye/screens/settings/profile/profile_motion.dart';
+import 'package:mornye/screens/settings/profile/profile_pictures.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -31,11 +33,24 @@ final _playingSongProvider = Provider.autoDispose<String?>(
   ),
 );
 
+// Edit may win before the next frame can cancel a held press.
+VoidCallback? _songAction(ProfileMotion motion, VoidCallback? action) {
+  if (action == null) return null;
+  return () {
+    if (motion.browsing) action();
+  };
+}
+
 /// Play and Save as playlist, round, beside the heading of the songs.
 class ProfileSongActions extends ConsumerWidget {
-  const ProfileSongActions({super.key, required this.songs});
+  const ProfileSongActions({
+    super.key,
+    required this.songs,
+    required this.motion,
+  });
 
   final PlayedSongsList songs;
+  final ProfileMotion motion;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,9 +68,12 @@ class ProfileSongActions extends ConsumerWidget {
           tooltip: l10n.homeMixSaveAsPlaylist,
           icon: const AppIcon(Icons.playlist_add),
           style: barControlStyle(scheme),
-          onPressed: songs.ready
-              ? () => songs.save(context, l10n.listeningStatsTopTracks)
-              : null,
+          onPressed: _songAction(
+            motion,
+            songs.ready
+                ? () => songs.save(context, l10n.listeningStatsTopTracks)
+                : null,
+          ),
         ),
         const SizedBox(width: 4),
         AppIconButton.filled(
@@ -68,13 +86,16 @@ class ProfileSongActions extends ConsumerWidget {
             backgroundColor: WidgetStatePropertyAll(scheme.primary),
             foregroundColor: WidgetStatePropertyAll(scheme.onPrimary),
           ),
-          onPressed: here
-              ? () => ref
-                    .read(musicPlayerControllerProvider)
-                    .togglePlayPause(runs)
-              : songs.ready
-              ? songs.playAll
-              : null,
+          onPressed: _songAction(
+            motion,
+            here
+                ? () => ref
+                      .read(musicPlayerControllerProvider)
+                      .togglePlayPause(runs)
+                : songs.ready
+                ? songs.playAll
+                : null,
+          ),
         ),
       ],
     );
@@ -87,11 +108,13 @@ class ProfileSongs extends StatelessWidget {
   const ProfileSongs({
     super.key,
     required this.songs,
+    required this.motion,
     required this.arrived,
     required this.rowHeight,
   });
 
   final PlayedSongsList songs;
+  final ProfileMotion motion;
 
   /// Whether they were on the screen, which lets the bars grow.
   final bool arrived;
@@ -107,6 +130,7 @@ class ProfileSongs extends StatelessWidget {
           if (i > 0) const SizedBox(height: 3),
           _SongRow(
             songs: songs,
+            motion: motion,
             total: total,
             share: arrived ? total.plays / most : 0,
             order: i,
@@ -123,6 +147,7 @@ class ProfileSongs extends StatelessWidget {
 class _SongRow extends ConsumerWidget {
   const _SongRow({
     required this.songs,
+    required this.motion,
     required this.total,
     required this.share,
     required this.order,
@@ -132,6 +157,7 @@ class _SongRow extends ConsumerWidget {
   });
 
   final PlayedSongsList songs;
+  final ProfileMotion motion;
   final ListeningTotal total;
   final double share;
   final int order;
@@ -152,20 +178,23 @@ class _SongRow extends ConsumerWidget {
       _playingSongProvider.select((key) => key == profileSongKey(track)),
     );
     final runs = playing && ref.watch(playbackPlayingProvider);
-    final motion = AppMotion.spatial(
+    final shift = AppMotion.spatial(
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
     final page = settingsGroupColor(context);
-    final onTap = playing
-        ? () => ref.read(musicPlayerControllerProvider).togglePlayPause(runs)
-        : songs.playFrom(track);
+    final onTap = _songAction(
+      motion,
+      playing
+          ? () => ref.read(musicPlayerControllerProvider).togglePlayPause(runs)
+          : songs.playFrom(track),
+    );
     final artist = track.artist.trim();
     final size = math.min(46.0, height - 14);
     return TweenAnimationBuilder(
       tween: Tween(end: playing ? 1.0 : 0.0),
-      duration: motion.duration,
-      curve: motion.curve,
+      duration: shift.duration,
+      curve: shift.curve,
       builder: (context, along, child) {
         final clear = along.clamp(0.0, 1.0);
         final round = Radius.circular(height / 2);
@@ -214,7 +243,7 @@ class _SongRow extends ConsumerWidget {
                 radius: 11,
                 outline: SoftShape.cookie9,
                 shaped: playing,
-                child: SizedBox.square(
+                child: ProfileThumbnail(
                   dimension: size,
                   child: PlayerArtwork(
                     artUri: track.artwork,

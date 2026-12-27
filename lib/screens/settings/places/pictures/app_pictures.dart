@@ -134,11 +134,13 @@ class AppPictures {
         there: fresh && i >= 0,
       );
       kit.aim(piece, i >= 0, i >= 0 ? place : null, i >= 0 ? pill : null);
-      final shown = piece.shown.value;
-      if (shown < .02) continue;
+      // A hidden Radio tab can return already selected. Keep its label
+      // spring at zero until then so it comes in with the icon.
       final front = clamped(
         kit.spring(('tab', tab), here ? 1 : 0, stiffness: 260, damping: .9),
       );
+      final shown = piece.shown.value;
+      if (shown < .02) continue;
       final x = 10 + free * piece.x.value + wide * piece.y.value;
       final name = _nameOf(tab);
       final icon = math.min(height * .4, free / others * .7);

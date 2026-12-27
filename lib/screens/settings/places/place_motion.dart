@@ -20,8 +20,9 @@ final placeMotionProvider = Provider.autoDispose<PlaceMotion>((ref) {
 
 /// Moves the pictures on while somebody uses the page: at every frame while
 /// one settles, calmly otherwise, and not at all once nobody touches it.
-class PlaceMotion extends ChangeNotifier {
+class PlaceMotion extends ChangeNotifier with WidgetsBindingObserver {
   PlaceMotion() {
+    WidgetsBinding.instance.addObserver(this);
     _calm.addListener(_drift);
     RasterSnapshots.readiness.addListener(_surface);
   }
@@ -58,6 +59,8 @@ class PlaceMotion extends ChangeNotifier {
   }
 
   void _sync() {
+    // The provider can close while the grid and page are both unmounting.
+    if (_disposed) return;
     final moving = _viewers.isNotEmpty && !pictures.look.still;
     final settling = moving && pictures.isSettling;
     // A lyric line starting its own spring during drift must not bring
@@ -142,8 +145,13 @@ class PlaceMotion extends ChangeNotifier {
   bool _disposed = false;
 
   @override
+  void didHaveMemoryPressure() => pictures.clearTextCache();
+
+  @override
   void dispose() {
     _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
+    _viewers.clear();
     RasterSnapshots.readiness.removeListener(_surface);
     _ticker.dispose();
     _calm.dispose();

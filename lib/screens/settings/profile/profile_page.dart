@@ -36,6 +36,7 @@ import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/motion/grown_page_route.dart';
 import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// The listener's profile in the refreshed Material look: their photo in one
 /// ring that says who they are, and little else around it. It is edited
@@ -183,9 +184,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
             );
     }
     _motion
-      ..shapesOut = 0
       ..held = false
-      ..editing.target = 1
+      ..edit(true)
       ..ring.openTo(0, stiffness: 190)
       ..look((ring) => ring.select(-1));
     // A finger that came for the shapes needs no keyboard over the page.
@@ -201,7 +201,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     });
     _motion
       ..shape.to(_shapeOf(_stored.shape))
-      ..editing.target = 0
+      ..edit(false)
       ..ring.openTo(1, stiffness: 90)
       ..wake();
   }
@@ -364,7 +364,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                 goals: records && (data != null || !reads!.hasError),
                 known: data != null,
                 overview: heard ? data : null,
-                rhythm: rhythm?.value,
                 figures: figures,
                 player: player,
                 records: records,
@@ -404,6 +403,25 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     }
   }
 
+  void _share() {
+    // A pointer held across the exit fade still belongs to the old button.
+    if (_editing ||
+        !ref.read(playerUiEnabledProvider) ||
+        !ref.read(settingsProvider).listeningStatisticsEnabled) {
+      return;
+    }
+    final overview = ref.read(profileOverviewProvider).value;
+    if (overview == null || overview.allTime.isEmpty) return;
+    unawaited(
+      openProfileShare(
+        context,
+        profile: _stored,
+        overview: overview,
+        rhythm: ref.read(profileRhythmProvider).value,
+      ),
+    );
+  }
+
   Widget _page(
     BuildContext context,
     ProfilePlan plan, {
@@ -412,7 +430,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     required bool known,
     required UserProfile profile,
     required ProfileOverview? overview,
-    required ProfileRhythm? rhythm,
     required ProfileFigures figures,
     required bool player,
     required bool records,
@@ -487,7 +504,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     // starts. Its parts fade separately, on the same clock.
     Widget browsing(Widget child) => ExcludeFocus(
       excluding: _editing,
-      child: IgnorePointer(ignoring: _editing, child: child),
+      child: TransitionTapGuard(ignoring: _editing, child: child),
     );
     return Stack(
       fit: StackFit.expand,
@@ -619,20 +636,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                       if (!_editing) unawaited(Navigator.maybePop(context));
                     },
               onEdit: _editing ? _save : _edit,
-              onShare: shares
-                  ? () {
-                      // Edit can win before the bar has rebuilt.
-                      if (_editing) return;
-                      unawaited(
-                        openProfileShare(
-                          context,
-                          profile: profile,
-                          overview: overview,
-                          rhythm: rhythm,
-                        ),
-                      );
-                    }
-                  : null,
+              onShare: shares ? _share : null,
             ),
           ),
         ),
@@ -698,7 +702,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
             plan.partsMargin + sides.right,
             24,
           ),
-          sliver: SliverToBoxAdapter(child: parts),
+          sliver: parts,
         ),
         const NavBarSliverSpacer(),
       ],
@@ -778,7 +782,7 @@ class _PartsBeside extends StatelessWidget {
                 plan.partsMargin,
                 24,
               ),
-              sliver: SliverToBoxAdapter(child: parts),
+              sliver: parts,
             ),
             const NavBarSliverSpacer(),
           ],

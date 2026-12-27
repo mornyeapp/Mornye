@@ -330,46 +330,31 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
     final opening = OpeningCovers._of(context);
     // Without a fade of its own it gets a web cover's.
     final fade = fadeInDuration ?? CachedCoverImage._softFade(context).duration;
-    if (opening == null) {
-      return _clip(_localImage(provider, fade, placeholder));
-    }
     return _clip(
-      _OpeningCover(
-        opening: opening,
+      Image(
+        // Keep a smaller decode of this file in view while the next one
+        // loads. A row recycled for another song starts on its own ground.
+        key: ValueKey(file.path),
         image: provider,
-        child: _localImage(
-          provider,
-          fade,
-          fadeInDuration == null ? OpeningCovers._ground : placeholder,
+        width: width,
+        height: height,
+        fit: fit,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.low,
+        frameBuilder: (context, child, frame, synchronous) => _LocalImageFade(
+          opening: opening,
+          image: provider,
+          loaded: frame != null,
+          duration: synchronous ? Duration.zero : fade,
+          placeholder: opening != null && fadeInDuration == null
+              ? OpeningCovers._ground
+              : placeholder,
+          child: child,
         ),
+        errorBuilder: (context, _, _) => _unavailable(context),
       ),
     );
   }
-
-  Widget _localImage(
-    ImageProvider provider,
-    Duration fade,
-    WidgetBuilder ground,
-  ) => Image(
-    image: provider,
-    width: width,
-    height: height,
-    fit: fit,
-    gaplessPlayback: true,
-    filterQuality: FilterQuality.low,
-    frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-      if (wasSynchronouslyLoaded) return child;
-      final ready = frame != null;
-      if (fade == Duration.zero) return ready ? child : ground(context);
-      return _LocalImageFade(
-        loaded: ready,
-        duration: fade,
-        placeholder: ground(context),
-        child: child,
-      );
-    },
-    errorBuilder: (context, _, _) => _unavailable(context),
-  );
 
   static int? _localDecodeExtent(BuildContext context, double? size) {
     if (size == null || !size.isFinite || size <= 0) return null;
@@ -406,7 +391,7 @@ class _OpeningCoversState extends State<OpeningCovers> {
   final _decoded = Completer<void>();
   bool _started = false;
   bool _laidOut = false;
-  int _pending = 0;
+  final _pending = <ImageProvider, _OpeningDecode>{};
 
   @override
   void didChangeDependencies() {
@@ -436,18 +421,38 @@ class _OpeningCoversState extends State<OpeningCovers> {
     });
   }
 
-  void _wait(ImageProvider image, BuildContext context) {
-    if (_decoded.isCompleted) return;
-    _pending++;
-    precacheImage(image, context, onError: (_, _) {}).whenComplete(() {
-      _pending--;
+  // A whole album can share one file. Observe its first frame only once,
+  // and release the wait if the last row goes away before it arrives.
+  _OpeningDecode? _wait(ImageProvider image) {
+    if (_decoded.isCompleted) return null;
+    final shared = _pending[image];
+    if (shared != null) {
+      shared.users++;
+      return shared;
+    }
+    final waiting = _pending[image] = _OpeningDecode();
+    // Local file keys depend on the path and decode dimensions alone.
+    final stream = image.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener(
+      (info, _) {
+        info.dispose();
+        waiting.finish();
+      },
+      onError: (_, _) => waiting.finish(),
+      reportErrors: false,
+    );
+    waiting.onFinished = () {
+      stream.removeListener(listener);
+      _pending.remove(image);
       _check();
-    });
+    };
+    stream.addListener(listener);
+    return waiting;
   }
 
   void _check() {
     if (_decoded.isCompleted || !mounted) return;
-    if (_laidOut && _pending == 0 && !widget.loading) _decoded.complete();
+    if (_laidOut && _pending.isEmpty && !widget.loading) _decoded.complete();
   }
 
   @override
@@ -464,35 +469,19 @@ class _OpeningCoversScope extends InheritedWidget {
   bool updateShouldNotify(_OpeningCoversScope oldWidget) => false;
 }
 
-/// Tells the page around it that [image] is one of its covers.
-class _OpeningCover extends StatefulWidget {
-  const _OpeningCover({
-    required this.opening,
-    required this.image,
-    required this.child,
-  });
+class _OpeningDecode {
+  int users = 1;
+  VoidCallback? onFinished;
 
-  final _OpeningCoversState opening;
-  final ImageProvider image;
-  final Widget child;
-
-  @override
-  State<_OpeningCover> createState() => _OpeningCoverState();
-}
-
-class _OpeningCoverState extends State<_OpeningCover> {
-  bool _registered = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_registered) return;
-    _registered = true;
-    widget.opening._wait(widget.image, context);
+  void release() {
+    if (--users == 0) finish();
   }
 
-  @override
-  Widget build(BuildContext context) => widget.child;
+  void finish() {
+    final callback = onFinished;
+    onFinished = null;
+    callback?.call();
+  }
 }
 
 /// Fades a decoded local cover in over [placeholder], then drops both the
@@ -500,15 +489,19 @@ class _OpeningCoverState extends State<_OpeningCover> {
 /// cover alone.
 class _LocalImageFade extends StatefulWidget {
   const _LocalImageFade({
+    required this.opening,
+    required this.image,
     required this.loaded,
     required this.duration,
     required this.placeholder,
     required this.child,
   });
 
+  final _OpeningCoversState? opening;
+  final ImageProvider image;
   final bool loaded;
   final Duration duration;
-  final Widget placeholder;
+  final WidgetBuilder placeholder;
   final Widget child;
 
   @override
@@ -516,28 +509,45 @@ class _LocalImageFade extends StatefulWidget {
 }
 
 class _LocalImageFadeState extends State<_LocalImageFade> {
-  final GlobalKey _childKey = GlobalKey();
+  GlobalKey? _childKey;
+  _OpeningDecode? _waiting;
+  late bool _ready;
   late bool _settled;
 
   @override
   void initState() {
     super.initState();
-    _settled = widget.loaded;
+    _ready = _settled = widget.loaded;
+    if (!_ready) _waiting = widget.opening?._wait(widget.image);
   }
 
   @override
   void didUpdateWidget(_LocalImageFade oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.loaded) {
-      _settled = false;
+    if (widget.image != oldWidget.image ||
+        widget.opening != oldWidget.opening) {
+      final before = _waiting;
+      _waiting = widget.loaded ? null : widget.opening?._wait(widget.image);
+      before?.release();
     }
+    // Image retains the last frame of the same file on a resize.
+    _ready = _ready || widget.loaded;
+    // If fades resume on the first frame, there was no AnimatedOpacity to
+    // animate from zero. A new one at full opacity would never call onEnd.
+    if (_ready && oldWidget.duration == Duration.zero) _settled = true;
+  }
+
+  @override
+  void dispose() {
+    _waiting?.release();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final keyedChild = KeyedSubtree(key: _childKey, child: widget.child);
-    if (widget.loaded &&
+    if (_ready &&
         (_settled ||
+            widget.duration == Duration.zero ||
             MediaQuery.disableAnimationsOf(context) ||
             Scrollable.recommendDeferredLoadingForContext(context) ||
             Scrollable.recommendDeferredLoadingForContext(
@@ -545,24 +555,31 @@ class _LocalImageFadeState extends State<_LocalImageFade> {
               axis: Axis.vertical,
             ))) {
       _settled = true;
-      return keyedChild;
+      return _childKey == null
+          ? widget.child
+          : KeyedSubtree(key: _childKey, child: widget.child);
     }
+    final ground = widget.placeholder(context);
+    if (widget.duration == Duration.zero) return ground;
     // The image defines the cover's size even when a track row gives its
     // leading widget unbounded constraints.
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        Positioned.fill(child: widget.placeholder),
+        Positioned.fill(child: ground),
         AnimatedOpacity(
-          opacity: widget.loaded ? 1.0 : 0.0,
+          opacity: _ready ? 1.0 : 0.0,
           duration: widget.duration,
           curve: Curves.easeOutCubic,
           onEnd: () {
-            if (mounted && widget.loaded && !_settled) {
+            if (mounted && _ready && !_settled) {
               setState(() => _settled = true);
             }
           },
-          child: keyedChild,
+          child: KeyedSubtree(
+            key: _childKey ??= GlobalKey(),
+            child: widget.child,
+          ),
         ),
       ],
     );
@@ -1067,6 +1084,7 @@ class RestedTouch {
     for (final release in _held) {
       release();
     }
+    _held.clear();
   }
 }
 
@@ -1173,7 +1191,7 @@ class AlbumCoverPress extends StatelessWidget {
   final String? embeddedFile;
   final Widget child;
 
-  void _start(BuildContext context, RestedTouch _) {
+  void _start(BuildContext context, RestedTouch touch) {
     final path =
         DownloadedEmbeddedCoverResolver.peekOriginal(embeddedFile) ??
         coverFilePath(source);
@@ -1188,6 +1206,7 @@ class AlbumCoverPress extends StatelessWidget {
         )!,
       ],
       () {
+        if (touch.isOver) return;
         if (CoverPalette.peek(path, brightness, neutralGrayscale: true) !=
             null) {
           return;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +25,7 @@ import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/lyrics_text_scale.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialWideLayout;
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// Below this height the synced lines next to the centred one reach the
 /// options button, so they end above it.
@@ -84,9 +87,14 @@ class PlayerLyricsSection extends ConsumerWidget {
       listenable: metadata,
       builder: (context, _) => LyricsOptionsActivity(
         child: _LyricsStateFade(
-          state: metadata.loading || metadata.searchingOnline
-              ? null
-              : (metadata.item?.id, metadata.lyrics.isEmpty),
+          // A new song gets its own wait even if the old loading state
+          // is still fading out when the next read starts.
+          state: (
+            metadata.item?.id,
+            metadata.loading || metadata.searchingOnline
+                ? null
+                : metadata.lyrics.isEmpty,
+          ),
           child: _buildLyricsSection(
             context,
             visibility,
@@ -483,11 +491,12 @@ class PlayerLyricsSection extends ConsumerWidget {
 }
 
 /// Fades from one song's lyrics to the next one's, and between lyrics, their
-/// loading and the note that there are none. A null [state] is loading.
+/// loading and the note that there are none. The second field is null
+/// while loading and otherwise says whether the lyrics are empty.
 class _LyricsStateFade extends StatelessWidget {
   const _LyricsStateFade({required this.state, required this.child});
 
-  final Object? state;
+  final (String?, bool?) state;
   final Widget child;
 
   @override
@@ -505,12 +514,14 @@ class _LyricsStateFade extends StatelessWidget {
         fit: StackFit.passthrough,
         children: [
           for (final child in [...previous, ?current])
-            IgnorePointer(
+            TransitionTapGuard(
               key: child.key,
               ignoring: child != current,
-              child: ExcludeSemantics(
+              child: ExcludeFocus(
                 excluding: child != current,
-                child: child,
+                // The switcher owns the fade. A previous song no longer
+                // needs its own ticks or a waiting indicator.
+                child: TickerMode(enabled: child == current, child: child),
               ),
             ),
         ],
@@ -522,18 +533,55 @@ class _LyricsStateFade extends StatelessWidget {
 
 /// The spinner of lyrics that take a while: a file's own come sooner than
 /// it could be made out.
-class _LateLoading extends StatelessWidget {
+class _LateLoading extends StatefulWidget {
   const _LateLoading();
 
+  @override
+  State<_LateLoading> createState() => _LateLoadingState();
+}
+
+class _LateLoadingState extends State<_LateLoading> {
   static const _wait = Duration(milliseconds: 250);
   static const _fade = Duration(milliseconds: 150);
+  late final Timer _timer;
+  late final Duration _due;
+  double? _start;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: _wait + _fade,
-    curve: Interval(_wait.inMilliseconds / (_wait + _fade).inMilliseconds, 1),
-    builder: (context, shown, child) => Opacity(opacity: shown, child: child),
-    child: const AppLoadingIndicator(),
-  );
+  void initState() {
+    super.initState();
+    _due = WidgetsBinding.instance.currentFrameTimeStamp + _wait;
+    _timer = Timer(_wait, () {
+      // Another song may be loading on the same metadata controller.
+      // Only the active child can start its own indicator.
+      if (TickerMode.getValuesNotifier(context).value.enabled) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_start == null &&
+        (!TickerMode.valuesOf(context).enabled || _timer.isActive)) {
+      return const Opacity(
+        opacity: 0,
+        child: TickerMode(enabled: false, child: AppLoadingIndicator()),
+      );
+    }
+    // Count any delay to the first frame towards the same 150 ms fade.
+    final elapsed = WidgetsBinding.instance.currentFrameTimeStamp - _due;
+    final start = _start ??= (elapsed.inMicroseconds / _fade.inMicroseconds)
+        .clamp(0.0, 1.0);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: start, end: 1),
+      duration: _fade * (1 - start),
+      builder: (context, shown, child) => Opacity(opacity: shown, child: child),
+      child: const AppLoadingIndicator(),
+    );
+  }
 }

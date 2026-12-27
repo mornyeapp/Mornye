@@ -1609,6 +1609,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.12.2"
+  standard_message_codec:
+    dependency: "direct dev"
+    description:
+      name: standard_message_codec
+      sha256: f10b3fbdb4d56c6bc4d160ef5b3d6346df7a998a84876d05886a75d17eb290e6
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.1+5"
   state_notifier:
     dependency: transitive
     description:

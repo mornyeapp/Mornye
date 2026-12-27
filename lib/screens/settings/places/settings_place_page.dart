@@ -33,6 +33,7 @@ import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 part 'settings_place_upright.dart';
 part 'settings_place_beside.dart';
@@ -52,6 +53,13 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
     with TickerProviderStateMixin {
   SettingsPlaceRoute get _route => widget.route;
   Animation<double> get _opening => _route.opening;
+
+  late final _barFade = _ControlFade(_opening.drive(_nameRamp));
+  late final _rowFade = _ControlFade(_opening.drive(_rowsRamp));
+  final _rowsReady = ValueNotifier(false);
+  late final _switchFade = _ControlFade(
+    _opening.drive(const OpeningRamp(.6, 1)),
+  );
 
   late SettingsPlace _place = _route.place.value;
   late SettingsPart _part = _route.part ?? _place.parts.first;
@@ -163,6 +171,8 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
     _scroll.addListener(_followList);
     HardwareKeyboard.instance.addHandler(_onKey);
     _route.onSearch = _search;
+    _opening.addListener(_prepareRows);
+    _prepareRows();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _enterRows(delay: _opening.isCompleted ? 0 : .12);
@@ -173,10 +183,26 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
     });
   }
 
+  // Give the tile its first motion before laying out an invisible list.
+  // The rows only start fading in at .5. Do this once, so a closing drag
+  // can reverse all the way back without losing the controls or their state.
+  void _prepareRows() {
+    if (_opening.value < .04 && _route.tiles != null && _target == null) {
+      return;
+    }
+    _opening.removeListener(_prepareRows);
+    _rowsReady.value = true;
+  }
+
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
     _route.onSearch = null;
+    _opening.removeListener(_prepareRows);
+    _rowsReady.dispose();
+    _barFade.dispose();
+    _rowFade.dispose();
+    _switchFade.dispose();
     _scroll.dispose();
     _entrance.dispose();
     _shown.dispose();
@@ -639,3 +665,43 @@ const _rowsRamp = OpeningRamp(.5, .95);
 
 /// The place's name under or beside its picture.
 const _nameRamp = OpeningRamp(.46, .85);
+
+/// Only the first and last visible frames change which controls can be
+/// reached. Keep the contents built while their opacity follows the page.
+class _ControlFade extends ValueNotifier<bool> {
+  _ControlFade(this.opacity) : super(opacity.value > 0) {
+    opacity.addListener(_sync);
+  }
+
+  final Animation<double> opacity;
+
+  void _sync() => value = opacity.value > 0;
+
+  @override
+  void dispose() {
+    opacity.removeListener(_sync);
+    super.dispose();
+  }
+
+  Widget fade({required Widget child}) => controls(
+    child: FadeTransition(opacity: opacity, child: child),
+  );
+
+  Widget controls({
+    required Widget child,
+    bool sliver = false,
+    bool current = true,
+  }) => ValueListenableBuilder(
+    valueListenable: this,
+    child: child,
+    builder: (context, visible, child) {
+      final hidden = !visible || !current;
+      return ExcludeFocus(
+        excluding: hidden,
+        child: sliver
+            ? SliverTransitionTapGuard(ignoring: hidden, sliver: child)
+            : TransitionTapGuard(ignoring: hidden, child: child),
+      );
+    },
+  );
+}

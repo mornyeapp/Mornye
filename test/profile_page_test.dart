@@ -3,21 +3,26 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/artist_picture_provider.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/listening_rewind_provider.dart';
+import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
+import 'package:mornye/screens/settings/profile/profile_artists.dart';
 import 'package:mornye/screens/settings/profile/profile_edit_stage.dart';
 import 'package:mornye/screens/settings/profile/profile_figures.dart';
 import 'package:mornye/screens/settings/profile/profile_goals.dart';
@@ -26,19 +31,23 @@ import 'package:mornye/screens/settings/profile/profile_motion.dart';
 import 'package:mornye/screens/settings/profile/profile_route.dart';
 import 'package:mornye/screens/settings/profile/profile_songs.dart';
 import 'package:mornye/screens/settings/profile/profile_stage.dart';
+import 'package:mornye/screens/settings/profile/profile_ways.dart';
 import 'package:mornye/screens/settings/profile_settings_page.dart';
 import 'package:mornye/screens/settings/profile_share_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/player_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/counting_list.dart';
 import 'support/fixed_settings.dart';
+import 'support/tooltip_finder.dart';
 
 const _hour = Duration.millisecondsPerHour;
 const _phone = Size(412, 892);
@@ -182,6 +191,17 @@ class _Collections extends LibraryCollectionsNotifier {
   LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
 }
 
+class _Playback extends PlaybackController {
+  final played = <int>[];
+
+  @override
+  Future<void> playMediaQueue(
+    Iterable<PlayableMedia> queue, {
+    required int startIndex,
+    required String externalPath,
+  }) async => played.add(startIndex);
+}
+
 /// Opens the profile over a page and lets it arrive.
 Future<_Profile> _open(
   WidgetTester tester, {
@@ -193,6 +213,9 @@ Future<_Profile> _open(
   int settleMs = 2500,
   UserProfile stored = const UserProfile(name: 'Example Name'),
   Future<List<ListeningRewindPeriod>>? periods,
+  List<int>? albumReads,
+  List<String>? portraitReads,
+  _Playback? playback,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;
@@ -224,11 +247,45 @@ Future<_Profile> _open(
         ),
         downloadHistoryProvider.overrideWith(_History.new),
         libraryCollectionsProvider.overrideWith(_Collections.new),
-        libraryBrowsePageLoaderProvider.overrideWithValue(
-          (request) async => const LibraryBrowsePage([]),
+        libraryBrowsePageLoaderProvider.overrideWithValue((request) async {
+          if (albumReads == null) return const LibraryBrowsePage([]);
+          albumReads.add(request.browse.limit);
+          return LibraryBrowsePage([
+            for (var i = 0; i < request.browse.limit; i++)
+              LibraryBrowseEntry(
+                source: 'local',
+                key: '$i',
+                name: 'Album $i',
+                artist: 'Artist $i',
+                cover: 'album-$i',
+                samplePath: '',
+                trackCount: 1,
+              ),
+          ]);
+        }),
+        libraryArtistPictureProvider.overrideWith((ref, artist) async {
+          portraitReads?.add(artist);
+          return null;
+        }),
+        if (playback != null) playbackProvider.overrideWith(() => playback),
+        shownSongsInLibraryProvider.overrideWith(
+          (ref, shown) async => [
+            if (playback != null)
+              for (final track in shown.totals.map((total) => total.track))
+                (
+                  track: track,
+                  item: UnifiedLibraryItem(
+                    id: track.key,
+                    trackName: track.title,
+                    artistName: track.artist,
+                    albumName: track.album,
+                    filePath: track.key,
+                    addedAt: DateTime.utc(2026),
+                    source: LibraryItemSource.local,
+                  ),
+                ),
+          ],
         ),
-        libraryArtistPictureProvider.overrideWith((ref, artist) async => null),
-        shownSongsInLibraryProvider.overrideWith((ref, shown) async => []),
       ],
       child: MaterialApp(
         builder: (context, child) =>
@@ -434,6 +491,148 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('distant profile pictures wait for the viewport cache', (
+    tester,
+  ) async {
+    final albums = <int>[];
+    final portraits = <String>[];
+    final tracks = [
+      for (var i = 0; i < 16; i++) _song('Song $i', 'Artist $i', 1, i + 1),
+    ];
+    await _open(
+      tester,
+      size: const Size(412, 520),
+      overview: () => _overview(tracks),
+      albumReads: albums,
+      portraitReads: portraits,
+    );
+    // Inspect the mounted parts even outside the viewport and its cache.
+    final artists = find.byType(ProfileArtists, skipOffstage: false);
+    final songs = find.byType(ProfileSongs, skipOffstage: false);
+    final ways = find.byType(ProfileWays, skipOffstage: false);
+    final position = Scrollable.of(tester.element(songs)).position;
+    final extent = position.maxScrollExtent;
+    int covers(Finder part) => find
+        .descendant(
+          of: part,
+          matching: find.byType(PlayerArtwork, skipOffstage: false),
+          skipOffstage: false,
+        )
+        .evaluate()
+        .length;
+    final title = find.text('Song 15', skipOffstage: false);
+    final label = tester.widget<Text>(title);
+    expect(
+      find.text('1,523 songs, 140 albums', skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(
+      (portraits.length, covers(songs), albums.length, covers(ways)),
+      (0, 0, 0, 0),
+    );
+
+    Future<void> approach(Finder part) async {
+      final box = tester.renderObject(part);
+      final top = RenderAbstractViewport.of(
+        box,
+      ).getOffsetToReveal(box, 0).offset;
+      position.jumpTo(top - position.viewportDimension - 100);
+      await tester.pump();
+      await tester.pump();
+      expect(part.hitTestable(), findsNothing);
+      expect(position.maxScrollExtent, extent);
+    }
+
+    await approach(artists);
+    expect(portraits, hasLength(8));
+    expect(covers(songs), 0);
+    await approach(songs);
+    expect(covers(songs), 5);
+    expect(tester.widget<Text>(title), same(label));
+    expect(albums, isEmpty);
+    await approach(ways);
+    expect(albums, [24]);
+    expect(covers(ways), 12);
+    position.jumpTo(0);
+    await _run(tester, 200);
+    await approach(ways);
+    expect(albums, [24]);
+    expect(portraits, hasLength(8));
+  });
+
+  testWidgets('a jump past the artists skips portraits outside the cache', (
+    tester,
+  ) async {
+    final portraits = <String>[];
+    final tracks = [
+      for (var i = 0; i < 16; i++) _song('Song $i', 'Artist $i', 1, i + 1),
+    ];
+    await _open(
+      tester,
+      size: const Size(412, 390),
+      overview: () => _overview(tracks),
+      portraitReads: portraits,
+      tier: MaterialMotionTier.low,
+    );
+    final artists = find.byType(ProfileArtists, skipOffstage: false);
+    final position = Scrollable.of(tester.element(artists)).position;
+    final box = tester.renderObject<RenderBox>(artists);
+    final start = RenderAbstractViewport.of(
+      box,
+    ).getOffsetToReveal(box, 0).offset;
+    final end = start + box.size.height;
+    expect(portraits, isEmpty);
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+    expect(position.pixels - end, greaterThan(250));
+    expect(portraits, isEmpty);
+    position.jumpTo(end + 100);
+    await tester.pump();
+    expect(portraits, hasLength(8));
+  });
+
+  testWidgets('a jump starts the last profile pictures in the same frame', (
+    tester,
+  ) async {
+    final albums = <int>[];
+    await _open(tester, albumReads: albums, tier: MaterialMotionTier.low);
+    final songs = find.byType(ProfileSongs, skipOffstage: false);
+    final position = Scrollable.of(tester.element(songs)).position;
+    final covers = find.descendant(
+      of: songs,
+      matching: find.byType(PlayerArtwork, skipOffstage: false),
+      skipOffstage: false,
+    );
+    expect(covers, findsNothing);
+    expect(albums, isEmpty);
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+    expect(covers, findsNWidgets(_songs.length));
+    expect(albums, [24]);
+    await tester.pumpAndSettle();
+    expect(find.text('Listening statistics').hitTestable(), findsOneWidget);
+    var rebuilt = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      final widget = element.widget;
+      if (widget is ProfileArtists ||
+          widget is ProfileSongs ||
+          widget is ProfileWays ||
+          widget is PlayerArtwork) {
+        rebuilt++;
+      }
+    };
+    try {
+      for (var i = 1; i <= 10; i++) {
+        position.jumpTo(position.maxScrollExtent - i * 4);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(rebuilt, 0);
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+  });
+
   testWidgets('resizing reuses the top five of a long listening history', (
     tester,
   ) async {
@@ -442,9 +641,9 @@ void main() {
       _song('Longer', 'Artist', 2, 7999),
     ]);
     await _open(tester, overview: () => _overview(tracks));
+    final songs = find.byType(ProfileSongs, skipOffstage: false);
     List<String> titles() => [
-      for (final total
-          in tester.widget<ProfileSongs>(find.byType(ProfileSongs)).songs.shown)
+      for (final total in tester.widget<ProfileSongs>(songs).songs.shown)
         total.track.title,
     ];
     final expected = [
@@ -498,6 +697,150 @@ void main() {
     expect(find.bySemanticsLabel('New Name'), findsOneWidget);
     expect(find.byType(ProfileSettingsPage), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('interrupting Edit keeps each shape at its own scale', (
+    tester,
+  ) async {
+    await _open(tester, tier: MaterialMotionTier.mid);
+    await tester.tap(find.byTooltip('Edit profile'));
+    await _run(tester, 200);
+    double width(int shape) {
+      final mark = find.bySemanticsLabel('Shape $shape');
+      return (tester.getTopRight(mark) - tester.getTopLeft(mark)).distance;
+    }
+
+    final first = width(1);
+    expect(first, greaterThan(1));
+    expect(width(8), 0);
+    await tester.tap(find.byTooltip('Cancel'));
+    await tester.pump();
+    expect(width(1), closeTo(first, .01));
+    expect(width(8), 0);
+    await tester.pump(const Duration(milliseconds: 16));
+    final returning = width(1);
+    expect(returning, greaterThan(0));
+    expect(width(8), 0);
+    await tester.tap(find.byTooltip('Edit profile'));
+    await tester.pump();
+    expect(width(1), closeTo(returning, .01));
+    expect(width(8), 0);
+    await tester.pumpAndSettle();
+    expect(width(1), closeTo(52, .01));
+    expect(width(8), closeTo(52, .01));
+  });
+
+  testWidgets('the profile paints the eight shapes without per-frame builds', (
+    tester,
+  ) async {
+    await _open(tester, tier: MaterialMotionTier.mid);
+    final motion = _stage(tester).motion;
+    await tester.tap(find.byTooltip('Edit profile'));
+    await _run(tester, 150);
+    final shape = find.bySemanticsLabel('Shape 1');
+    final start = tester.getTopLeft(shape);
+    var rebuilt = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      if (element.widget case AnimatedBuilder(:final animation)
+          when animation == motion &&
+              element.findAncestorWidgetOfExactType<ProfileEditStage>() !=
+                  null) {
+        rebuilt++;
+      }
+    };
+    try {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(tester.getTopLeft(shape), isNot(start));
+    expect(rebuilt, 0);
+  });
+
+  testWidgets('an interrupted profile arrival keeps a single live control', (
+    tester,
+  ) async {
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (context, value, child) =>
+                ProfileArrival(child: value ? child : null),
+            child: const Text('Share'),
+          ),
+        ),
+      ),
+    );
+    final label = find.text('Share');
+    double opacity() => tester
+        .widget<FadeTransition>(
+          find.ancestor(of: label, matching: find.byType(FadeTransition)).first,
+        )
+        .opacity
+        .value;
+    shown.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    final leaving = opacity();
+    expect(leaving, inExclusiveRange(0, 1));
+    shown.value = true;
+    await tester.pump();
+    expect(label, findsOneWidget);
+    expect(opacity(), closeTo(leaving, .001));
+    await tester.pumpAndSettle();
+    expect(opacity(), 1);
+  });
+
+  testWidgets('a fading profile action loses input before it leaves', (
+    tester,
+  ) async {
+    final state = ValueNotifier((show: true, still: false));
+    addTearDown(state.dispose);
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: ValueListenableBuilder(
+            valueListenable: state,
+            builder: (context, value, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(disableAnimations: value.still),
+              child: ProfileArrival(child: value.show ? child : null),
+            ),
+            child: TextButton(
+              focusNode: focus,
+              onPressed: () => taps++,
+              child: const Text('Share'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final action = find.text('Share');
+    await tester.tap(action);
+    expect(taps, 1);
+    final held = await tester.startGesture(tester.getCenter(action));
+    state.value = (show: false, still: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    await held.up();
+    expect(taps, 1);
+    await tester.tapAt(tester.getCenter(action));
+    expect(taps, 1);
+    expect(focus.canRequestFocus, isFalse);
+    expect(find.semantics.byLabel('Share'), findsNothing);
+    state.value = (show: false, still: true);
+    await tester.pump();
+    expect(action, findsNothing);
   });
 
   testWidgets('a held Save cannot undo Cancel', (tester) async {
@@ -587,7 +930,7 @@ void main() {
     tester,
   ) async {
     final opening = AnimationController(vsync: tester, value: .5);
-    final edited = ValueNotifier(0.0);
+    final edited = ProfileEditProgress();
     addTearDown(opening.dispose);
     addTearDown(edited.dispose);
     var taps = 0;
@@ -634,17 +977,36 @@ void main() {
           expect(tester.getTopLeft(first).dy, closeTo(top - 21, .01));
         }
       }
+      expect(rebuilt, 0);
+      await tester.tap(first);
+      // Editing changes interactivity once, then only dims the parts.
+      edited.value = .2;
+      await tester.pump();
+      rebuilt = 0;
+      double opacity() => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(of: first, matching: find.byType(FadeTransition))
+                .first,
+          )
+          .opacity
+          .value;
+      final before = opacity();
+      for (var i = 1; i <= 12; i++) {
+        edited.value = .2 + i / 40;
+        await tester.pump();
+      }
+      expect(opacity(), lessThan(before));
+      expect(rebuilt, 0);
     } finally {
       debugOnRebuildDirtyWidget = previous;
     }
     expect(tester.getTopLeft(first).dy, closeTo(top - 24, .01));
     expect(tester.getTopLeft(last).dy, closeTo(bottom - 39, .01));
-    await tester.tap(first);
     edited.value = 1;
     await tester.pump();
     await tester.tapAt(tester.getCenter(first));
     expect(taps, 1);
-    expect(rebuilt, 0);
   });
 
   testWidgets('idle drift leaves the photo and settled dial alone', (
@@ -1433,12 +1795,12 @@ void main() {
         greaterThan(ring.middle.dx + ring.sum),
       );
       // The parts scroll, the ring stays.
-      await tester.drag(
-        find.byType(ProfileSongs),
+      await tester.dragFrom(
+        tester.getCenter(find.byType(ProfileGoals)),
         const Offset(0, -300),
-        warnIfMissed: false,
       );
       await _run(tester, 600);
+      expect(_stage(tester).scrolled.value, greaterThan(0));
       expect(find.text('Night owl').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -1609,6 +1971,106 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Tab reaches only the photo shapes above the keyboard', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      size: const Size(1280, 800),
+      tier: MaterialMotionTier.low,
+    );
+    await tester.tap(findByTooltip('Edit profile'));
+    await tester.pumpAndSettle();
+    final shapes = <int, FocusNode>{
+      for (var i = 1; i <= 8; i++)
+        i: Focus.of(
+          tester.element(
+            find
+                .descendant(
+                  of: find.bySemanticsLabel('Shape $i'),
+                  matching: find.byType(CustomPaint),
+                )
+                .last,
+          ),
+          createDependency: false,
+        ),
+    };
+    expect(shapes.values.toSet(), hasLength(8));
+    Future<Set<int>> reachable() async {
+      final visited = <int>{};
+      for (var step = 0; step < 16; step++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        for (final entry in shapes.entries) {
+          if (entry.value.hasFocus) visited.add(entry.key);
+        }
+      }
+      return visited;
+    }
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+    await tester.pumpAndSettle();
+    final visible = {
+      for (final i in shapes.keys)
+        if (find
+            .bySemanticsLabel('Shape $i')
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty)
+          i,
+    };
+    expect(visible.length, inInclusiveRange(3, 5));
+    expect(await reachable(), visible);
+    expect(
+      find.semantics.byLabel(RegExp(r'^Shape [1-8]$')),
+      findsNWidgets(visible.length),
+    );
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(await reachable(), shapes.keys.toSet());
+  });
+
+  for (final action in ['Save as playlist', 'Play', 'First']) {
+    testWidgets('Edit cancels a held song action ($action)', (tester) async {
+      final playback = _Playback();
+      await _open(
+        tester,
+        size: const Size(1280, 900),
+        tier: MaterialMotionTier.low,
+        playback: playback,
+      );
+      final route = ModalRoute.of(tester.element(find.byType(ProfileStage)))!;
+      final button = action == 'First'
+          ? find.text(action)
+          : findByTooltip(action);
+      for (final release in ['same frame', 'in Edit', 'after Cancel']) {
+        expect(button.hitTestable(), findsOneWidget);
+        final finger = await tester.startGesture(tester.getCenter(button));
+        await tester.tap(findByTooltip('Edit profile'));
+        if (release == 'same frame') await finger.up();
+        await tester.pump();
+        if (release == 'in Edit') await finger.up();
+        expect(route.isCurrent, isTrue);
+        expect(playback.played, isEmpty);
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsOneWidget);
+        await tester.tap(findByTooltip('Cancel'));
+        await tester.pumpAndSettle();
+        if (release == 'after Cancel') await finger.up();
+        expect(route.isCurrent, isTrue);
+        expect(playback.played, isEmpty);
+      }
+      await tester.tap(button);
+      if (action == 'Save as playlist') {
+        expect(route.isCurrent, isFalse);
+        route.navigator!.pop();
+      } else {
+        expect(playback.played, [action == 'First' ? 1 : 0]);
+      }
+      await tester.pumpAndSettle();
+    });
+  }
+
   for (final action in ['ring', 'swipe', 'artist', 'goal']) {
     testWidgets('editing cancels a pending $action before the next frame', (
       tester,
@@ -1705,6 +2167,51 @@ void main() {
     await tester.tap(share);
     await _run(tester, 1500);
     expect(find.byType(ProfileShareScreen), findsOneWidget);
+  });
+
+  testWidgets('a held Share loses its action when recording turns off', (
+    tester,
+  ) async {
+    await _open(tester);
+    final providers = ProviderScope.containerOf(
+      tester.element(find.byType(ProfileStage)),
+      listen: false,
+    );
+    final share = find.byTooltip('Share profile');
+    final finger = await tester.startGesture(tester.getCenter(share));
+    providers
+        .read(settingsProvider.notifier)
+        .setListeningStatisticsEnabled(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(share.hitTestable(), findsNothing);
+    await finger.up();
+    await _run(tester, 500);
+    expect(find.byType(ProfileShareScreen), findsNothing);
+    expect(find.text('Recording is off'), findsOneWidget);
+  });
+
+  testWidgets('a held Share loses its action when listening is cleared', (
+    tester,
+  ) async {
+    var data = _overview();
+    await _open(tester, overview: () => data);
+    final providers = ProviderScope.containerOf(
+      tester.element(find.byType(ProfileStage)),
+      listen: false,
+    );
+    final share = find.byTooltip('Share profile');
+    final finger = await tester.startGesture(tester.getCenter(share));
+    data = _nothing();
+    providers.invalidate(profileOverviewProvider);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(share.hitTestable(), findsNothing);
+    await finger.up();
+    await _run(tester, 500);
+    expect(find.byType(ProfileShareScreen), findsNothing);
+    expect(find.text('Your first steps'), findsOneWidget);
   });
 
   testWidgets('Share opens the card', (tester) async {

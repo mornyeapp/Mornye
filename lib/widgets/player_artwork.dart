@@ -327,7 +327,7 @@ class _ArtworkLayer {
   final bool first;
 
   /// Arrived while the crossfade was hidden: shows at once when it can.
-  final bool swaps;
+  bool swaps;
   final key = UniqueKey();
   bool shown = false;
 }
@@ -395,6 +395,9 @@ class _ArtworkCrossfadeState extends State<_ArtworkCrossfade>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _onScreen = TickerMode.valuesOf(context).enabled;
+    // Image stops listening while hidden. The first frame on return can be
+    // a decode started before the mini player went under the full player.
+    if (!_onScreen) _current.swaps = true;
   }
 
   @override

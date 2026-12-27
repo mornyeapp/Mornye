@@ -26,6 +26,15 @@ class _NoLyrics extends PlayerMetadataController {
 
   final bool search;
   int searches = 0;
+  bool _reading = false;
+
+  @override
+  bool get loading => _reading;
+
+  void changeSong() {
+    _reading = true;
+    notifyListeners();
+  }
 
   @override
   bool get canSearchOnline => search;
@@ -341,6 +350,18 @@ void main() {
       expect(words.bottom, lessThanOrEqualTo(height));
     });
   }
+
+  testWidgets('a held lyrics search is retired with the song', (tester) async {
+    final metadata = await _pump(tester, height: 580, covered: 0);
+    final finger = await tester.startGesture(tester.getCenter(search));
+    metadata.changeSong();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    await finger.up();
+    await tester.pump();
+    expect(metadata.searches, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('a short visible area scrolls to the search button', (
     tester,

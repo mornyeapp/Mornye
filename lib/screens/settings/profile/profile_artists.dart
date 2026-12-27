@@ -8,6 +8,7 @@ import 'package:mornye/controllers/clickable_metadata.dart'
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/settings/profile/profile_motion.dart';
+import 'package:mornye/screens/settings/profile/profile_pictures.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/bar_back_button.dart' show barControlStyle;
@@ -163,7 +164,7 @@ class _ProfileArtistsState extends State<ProfileArtists> {
                 _shapes[index % _shapes.length],
                 index,
               ),
-              child: SizedBox.square(
+              child: ProfileThumbnail(
                 dimension: size,
                 // The picture the Library has of them, or a cover of theirs.
                 child: LibraryArtistPicture(

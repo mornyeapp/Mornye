@@ -601,8 +601,6 @@ class RecognitionStage {
 
   Color? _leavingColor;
 
-  bool get songCloses => !_songPage.opens && _songPage.along > .24;
-
   bool isOverSong(Offset point) => _songPage.covers(point, size);
 
   // ---- time

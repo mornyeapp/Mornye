@@ -45,16 +45,20 @@ class SheetPen extends PictureCanvas {
   double? progress;
 
   /// Seconds since the sheet opened.
-  double get open => look.still ? _settled : _open;
+  double get open => _open;
 
   /// Seconds since [moment] began.
-  double get since => look.still ? _settled : _since;
+  double get since => _since;
 
   SheetMoment get moment => _moment;
-  set moment(SheetMoment value) {
-    if (value == _moment) return;
+  void show(SheetMoment value) {
+    // A picture already shown in full must stay there when motion resumes.
+    if (look.still) {
+      _open = _since = _settled;
+    } else if (value != _moment) {
+      _since = 0;
+    }
     _moment = value;
-    _since = 0;
   }
 
   /// Whether an entrance or a change still runs, which wants every frame.
@@ -96,8 +100,10 @@ class SheetPen extends PictureCanvas {
     onAccent = of(scheme.onPrimary, scheme.onError);
   }
 
+  static bool hasRoom(Size size) => size.shortestSide >= 4;
+
   void draw(SheetPicture picture, Canvas on, Size size) {
-    if (size.width < 4 || size.height < 4) return;
+    if (!hasRoom(size)) return;
     canvas = on;
     type.dress(look);
     _mixColours(picture.urgent);

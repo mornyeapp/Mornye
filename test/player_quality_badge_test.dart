@@ -21,6 +21,7 @@ import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_playback_time.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/playback_time_builder.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/slider_hold.dart' show ScrubTime;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -162,12 +163,25 @@ void main() {
     final held = tester.widget<ScrubTime>(elapsed);
     expect(held.scrubbing, isTrue);
     expect(tester.widget<ScrubTime>(total).scrubbing, isTrue);
-    preview.update(session, const Duration(milliseconds: 11900));
-    await tester.pump();
+    final clocks = find.byType(PlaybackTimeBuilder);
+    final inputs = <Widget>{};
+    for (var i = 0; i < 24; i++) {
+      preview.update(session, Duration(milliseconds: 11125 + i * 32));
+      await tester.pump(const Duration(microseconds: 8333));
+      inputs.add(tester.widget(clocks));
+    }
+    expect(inputs, hasLength(1));
     expect(tester.widget(elapsed), same(held));
     expect(tester.widget(find.byType(PlaybackSeekSlider)), same(slider));
+    preview.update(session, const Duration(milliseconds: 12000));
+    await tester.pump();
+    expect(find.text('0:12'), findsOneWidget);
+    preview.update(session, const Duration(milliseconds: 10850));
+    await tester.pump();
+    expect(find.text('0:10'), findsOneWidget);
     preview.end(session);
     await tester.pump();
+    expect(find.text('0:11'), findsOneWidget);
     expect(tester.widget<ScrubTime>(elapsed).scrubbing, isFalse);
     expect(tester.widget<ScrubTime>(total).scrubbing, isFalse);
   });

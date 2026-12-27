@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -185,6 +186,72 @@ void main() {
       };
       expect(lines, hasLength(1), reason: _l10n.appIconMatchColor);
     });
+  });
+
+  testWidgets('a display change retains the icon during a new decode', (
+    tester,
+  ) async {
+    _platform();
+    final cache = PaintingBinding.instance.imageCache;
+    final frame = (await tester.runAsync(() => createTestImage()))!;
+    addTearDown(() {
+      frame.dispose();
+      cache.clear();
+      cache.clearLiveImages();
+    });
+    final pending = Completer<ImageInfo>();
+    for (final height in [50, 125]) {
+      final key = await ResizeImage(
+        const ExactAssetImage('assets/images/logo-transparent.png'),
+        height: height,
+      ).obtainKey(ImageConfiguration.empty);
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(
+          height == 50
+              ? SynchronousFuture(ImageInfo(image: frame.clone()))
+              : pending.future,
+        ),
+      );
+    }
+    await _open(tester, prefs: {kThemeStyleKey: AppThemeStyle.material.name});
+    final raw = find.descendant(
+      of: _tile(AppIconVariant.brand),
+      matching: find.byType(RawImage),
+    );
+    expect(tester.widget<RawImage>(raw).image, isNotNull);
+    tester.view.physicalSize = const Size(393, 900) * 3;
+    tester.view.devicePixelRatio = 3;
+    await tester.pump();
+    expect(tester.widget<RawImage>(raw).image, isNotNull);
+    pending.complete(ImageInfo(image: frame.clone()));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('icon previews share a decode sized for the display', (
+    tester,
+  ) async {
+    _platform();
+    await _open(tester, today: DateTime(2026, 12, 23));
+    Image imageFor(AppIconVariant icon) => tester.widget<Image>(
+      find.descendant(of: _tile(icon), matching: find.byType(Image)).first,
+    );
+    for (final scale in [1.0, 2.625, 4.0]) {
+      tester.view.physicalSize = const Size(393, 900) * scale;
+      tester.view.devicePixelRatio = scale;
+      await tester.pumpAndSettle();
+      final brand = imageFor(AppIconVariant.brand);
+      final first = brand.image;
+      expect(first, isA<ResizeImage>());
+      final height = (first as ResizeImage).height!;
+      expect(height, greaterThanOrEqualTo((brand.height! * scale).ceil()));
+      expect(height, lessThan(256));
+      expect(height % 25, 0);
+      expect(imageFor(AppIconVariant.white).image, first);
+      final holiday = imageFor(AppIconVariant.holiday).image as ResizeImage;
+      final edge = tester.getSize(_tile(AppIconVariant.holiday)).height;
+      expect(holiday.height, (edge * scale).ceil().clamp(1, 256));
+    }
   });
 
   testWidgets('matching the app color marks the icon it lands on', (

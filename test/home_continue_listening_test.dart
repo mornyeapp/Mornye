@@ -317,6 +317,70 @@ void main() {
     }
   });
 
+  testWidgets('a slow first layout does not swallow a closing stage', (
+    tester,
+  ) async {
+    final items = StreamController<MediaItem?>();
+    addTearDown(items.close);
+    items.add(null);
+    await _open(tester, desktop: false, width: 400, items: items.stream);
+    final card = find.byKey(const ValueKey(HomeSection.mixes));
+    final height = tester.getSize(card).height;
+    items.add(const MediaItem(id: 'loaded', title: 'Loaded song'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(
+      tester.getSize(card).height,
+      inExclusiveRange(2 * height / 3, height),
+    );
+    await _settle(tester);
+    expect(find.byType(HomeStage), findsNothing);
+  });
+
+  testWidgets('covering Home releases the closing stage before returning', (
+    tester,
+  ) async {
+    final items = StreamController<MediaItem?>();
+    addTearDown(items.close);
+    items.add(null);
+    await _open(tester, desktop: false, width: 400, items: items.stream);
+    final navigator = Navigator.of(tester.element(find.byType(HomeTab)));
+    final card = find.byKey(
+      const ValueKey(HomeSection.mixes),
+      skipOffstage: false,
+    );
+    final height = tester.getSize(card).height;
+    items.add(const MediaItem(id: 'loaded', title: 'Loaded song'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(tester.getSize(card).height, inExclusiveRange(0, height));
+    unawaited(
+      navigator.push<void>(
+        PageRouteBuilder<void>(
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, _, _) => const Scaffold(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final held = find.byType(HomeStage, skipOffstage: false).evaluate().length;
+    final hiddenHeight = tester.getSize(card).height;
+    // Return to Home before checking so the player stream can close.
+    navigator.pop();
+    await tester.pump();
+    await tester.pump();
+    expect(held, 0);
+    expect(hiddenHeight, 0);
+    expect(tester.getSize(card).height, 0);
+    items.add(null);
+    await _settle(tester);
+    expect(tester.getSize(card).height, height);
+  });
+
   testWidgets('reducing motion settles a stage that is folding away', (
     tester,
   ) async {

@@ -54,7 +54,7 @@ class SheetLift extends ChangeNotifier {
   final slot = GlobalKey();
 
   late final _clock = AnimationController.unbounded(
-    vsync: SteadyStartTicks(_vsync),
+    vsync: SteadyStartTicks(_vsync, smoothGaps: true),
     value: 0,
   )..addListener(() => _render?.markNeedsPaint());
   bool _used = false;
@@ -116,6 +116,19 @@ class SheetLift extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _checkMotion(BuildContext context) {
+    if (_card == null || !_clock.isAnimating) return;
+    if (!MediaQuery.disableAnimationsOf(context) &&
+        !(_moves && MediaQuery.reduceMotionOf(context))) {
+      return;
+    }
+    // Leave a reduced-motion fade alone. A spatial run that started before
+    // the setting changed settles now, then releases the page after build.
+    final to = _up ? 1.0 : 0.0;
+    _clock.value = to;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _arrived(to));
+  }
+
   bool get _takesTaps {
     if (!_clock.isAnimating) return true;
     return _up
@@ -152,6 +165,7 @@ class SheetLiftView extends StatelessWidget {
     listenable: lift,
     child: child,
     builder: (context, child) {
+      lift._checkMotion(context);
       final card = lift._card;
       return _LiftLayers(
         lift: lift,

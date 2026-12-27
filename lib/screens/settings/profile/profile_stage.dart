@@ -174,7 +174,7 @@ class ProfileRise extends StatelessWidget {
   });
 
   final Animation<double> opening;
-  final ValueNotifier<double> edited;
+  final ProfileEditProgress edited;
   final int order;
 
   /// How clear it stays while the page is edited.
@@ -183,33 +183,40 @@ class ProfileRise extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: edited,
-    builder: (context, edit, child) {
-      final strength = mix(1, dimmed, segment(edit, 0, .55));
-      return IgnorePointer(
-        ignoring: edit > .1,
-        child: ExcludeSemantics(
-          excluding: edit > .1,
-          child: FadeTransition(
-            opacity: opening.drive(
-              Animatable<double>.fromCallback(
-                (open) => segment(open, .5 + order * .04, .92) * strength,
-              ),
-            ),
-            child: child,
+    valueListenable: edited.dimmed,
+    builder: (context, inactive, child) => IgnorePointer(
+      ignoring: inactive,
+      child: ExcludeSemantics(excluding: inactive, child: child),
+    ),
+    child: FadeTransition(
+      opacity: _PartOpacity(opening, edited, order, dimmed),
+      child: RepaintingTranslation(
+        distance: opening.drive(
+          Animatable<double>.fromCallback(
+            (open) => (1 - easeOut(open * 2 - 1)) * (24 + order * 5),
           ),
         ),
-      );
-    },
-    child: RepaintingTranslation(
-      distance: opening.drive(
-        Animatable<double>.fromCallback(
-          (open) => (1 - easeOut(open * 2 - 1)) * (24 + order * 5),
-        ),
+        child: child,
       ),
-      child: child,
     ),
   );
+}
+
+class _PartOpacity extends CompoundAnimation<double> {
+  _PartOpacity(
+    Animation<double> opening,
+    ProfileEditProgress edited,
+    this.order,
+    this.dimmed,
+  ) : super(first: opening, next: Animation.fromValueListenable(edited));
+
+  final int order;
+  final double dimmed;
+
+  @override
+  double get value =>
+      segment(first.value, .5 + order * .04, .92) *
+      mix(1, dimmed, segment(next.value, 0, .55));
 }
 
 /// The touches of the ring: a tap or a long press on a slice asks what it

@@ -211,6 +211,34 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
+  testWidgets('the opening keeps its stride across a missed frame at 120 Hz', (
+    tester,
+  ) async {
+    await _pump(tester);
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    await tester.tap(find.text('card 6'));
+    await tester.pump();
+    await tester.pump();
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final before = _pageRect(tester).top;
+    await tester.pump(tick);
+    final start = _pageRect(tester);
+    final stride = before - start.top;
+    expect(stride, greaterThan(0));
+    await tester.pump(tick * 4);
+    final interrupted = _pageRect(tester);
+    expect(start.top - interrupted.top, inExclusiveRange(0, 2 * stride));
+    _navigator.currentState!.pop();
+    await tester.pump();
+    expect(_pageRect(tester), interrupted);
+    await tester.pumpAndSettle(tick);
+    expect(find.byKey(_page), findsNothing);
+  });
+
   testWidgets('Back during the opening keeps the current size and opacity', (
     tester,
   ) async {

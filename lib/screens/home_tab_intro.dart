@@ -1524,7 +1524,7 @@ class _HomeFoldState extends State<_HomeFold>
     with SingleTickerProviderStateMixin {
   /// Time through the current move, from [_from] open to [_to], so a move
   /// turned back goes on from where it stands.
-  late final _time = AnimationController(vsync: this, value: 1);
+  AnimationController? _time;
   Curve _curve = Curves.linear;
   late double _to;
   late double _from;
@@ -1533,6 +1533,10 @@ class _HomeFoldState extends State<_HomeFold>
   /// The section shown and its gap, kept while it folds away.
   Widget? _held;
   late EdgeInsets _padding = widget.padding;
+
+  bool get _still =>
+      MaterialMotionScope.reduced(context) ||
+      !TickerMode.valuesOf(context).enabled;
 
   @override
   void initState() {
@@ -1545,16 +1549,14 @@ class _HomeFoldState extends State<_HomeFold>
 
   void _finishFold() {
     _from = _to;
-    _time.value = 1;
+    _time?.value = 1;
     if (widget.child == null) _held = null;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MaterialMotionScope.reduced(context) && _time.isAnimating) {
-      _finishFold();
-    }
+    if (_still && (_time?.isAnimating ?? false)) _finishFold();
   }
 
   @override
@@ -1566,26 +1568,28 @@ class _HomeFoldState extends State<_HomeFold>
       _padding = widget.padding;
     }
     if (open == (_to == 1)) return;
-    _from = _open(_time.value);
+    _from = _open(_time?.value ?? 1);
     _to = open ? 1 : 0;
     // One turned back while it leaves goes on from the fade it has.
     _fades = !open || widget.fadesIn || _from > 0;
     final motion = AppMotion.surface(context);
-    if (motion.duration == Duration.zero ||
-        MaterialMotionScope.reduced(context)) {
+    if (motion.duration == Duration.zero || _still) {
       _finishFold();
       return;
     }
     _curve = motion.curve;
-    _time.value = 0;
-    _time.animateTo(1, duration: motion.duration).then((_) {
+    final time = _time ??= AnimationController(
+      vsync: context.isMornye ? this : SteadyStartTicks(this),
+    );
+    time.value = 0;
+    time.animateTo(1, duration: motion.duration).then((_) {
       if (mounted && widget.child == null) setState(() => _held = null);
     });
   }
 
   @override
   void dispose() {
-    _time.dispose();
+    _time?.dispose();
     super.dispose();
   }
 
@@ -1596,6 +1600,7 @@ class _HomeFoldState extends State<_HomeFold>
   Widget build(BuildContext context) {
     final held = _held;
     if (held == null) return const SizedBox.shrink();
+    final time = _time ?? kAlwaysCompleteAnimation;
     final open = widget.child != null;
     final motion = AppMotion.surface(context);
     return IgnorePointer(
@@ -1603,7 +1608,7 @@ class _HomeFoldState extends State<_HomeFold>
       child: ExcludeSemantics(
         excluding: !open,
         child: AnimatedBuilder(
-          animation: _time,
+          animation: time,
           // The gap changes as another section comes or goes above.
           child: AnimatedPadding(
             padding: _padding,
@@ -1612,7 +1617,7 @@ class _HomeFoldState extends State<_HomeFold>
             child: held,
           ),
           builder: (context, child) {
-            final open = _open(_time.value);
+            final open = _open(time.value);
             return ClipRect(
               // What hangs out of a section shows once it stands.
               clipBehavior: open == 1 ? Clip.none : Clip.hardEdge,

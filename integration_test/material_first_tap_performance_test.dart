@@ -199,7 +199,14 @@ void main() {
           ),
         ),
       );
-      await probe.wait(const Duration(milliseconds: 800));
+      // A cold engine can still be creating its first surface when the
+      // delay ends. Wait for the home frame only, without visiting a target.
+      await Future.wait([
+        probe.wait(const Duration(milliseconds: 800)),
+        binding.waitUntilFirstFrameRasterized.timeout(
+          const Duration(seconds: 10),
+        ),
+      ]);
       final results = <Map<String, Object>>[];
       final timings = <ui.FrameTiming>[];
       void record(List<ui.FrameTiming> batch) => timings.addAll(batch);

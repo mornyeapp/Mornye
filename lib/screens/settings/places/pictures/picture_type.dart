@@ -13,6 +13,8 @@ import 'package:mornye/utils/raster_snapshots.dart';
 class PictureType {
   static const _size = 40.0;
   static const _most = 420;
+  // Measure unpainted words with the same ink as the moving mask.
+  static const _maskInk = Color(0xFFFFFFFF);
 
   final _painters = <Object, TextPainter>{};
   final _widths = <(String, int), double>{};
@@ -20,13 +22,15 @@ class PictureType {
   String? _family;
   TextDirection _direction = TextDirection.ltr;
 
+  @visibleForTesting
+  int get cachedParagraphs => _painters.length;
+
   /// Forgets what was laid out in another font.
   void dress(PictureLook look) {
     if (look.fontFamily == _family && look.textDirection == _direction) return;
     _family = look.fontFamily;
     _direction = look.textDirection;
-    _clear();
-    _widths.clear();
+    clear();
   }
 
   TextPainter _kept(Object key, TextPainter Function() create) {
@@ -63,13 +67,17 @@ class PictureType {
         )..layout(maxWidth: maxWidth);
       });
 
+  Map<(String, int), double> get _measured {
+    if (_widths.length > 600) _widths.clear();
+    return _widths;
+  }
+
   /// The width of [text] at [size].
   double widthOf(String text, double size, int weight) {
-    if (_widths.length > 600) _widths.clear();
-    final width = _widths[(text, weight)] ??= _word(
+    final width = _measured[(text, weight)] ??= _word(
       text,
       weight,
-      const Color(0xFF000000),
+      _maskInk,
       double.infinity,
     ).width;
     return width * size / _size;
@@ -104,15 +112,19 @@ class PictureType {
   }) {
     if (text.isEmpty || size < 1 || maxWidth <= 0 || color.a <= 0) return 0;
     final scale = size / _size;
+    // A label that fits can measure and paint the same paragraph. When a
+    // known label is clipped, only lay out the truncated version.
+    late final natural = _word(text, weight, color, double.infinity);
+    final unscaled = _measured[(text, weight)] ??= natural.width;
     // In steps, so a box that grows does not lay out its text every frame.
-    final painter = _word(
-      text,
-      weight,
-      color,
-      widthOf(text, size, weight) <= maxWidth
-          ? double.infinity
-          : (maxWidth / scale / 8).floorToDouble() * 8,
-    );
+    final painter = unscaled * size / _size <= maxWidth
+        ? natural
+        : _word(
+            text,
+            weight,
+            color,
+            (maxWidth / scale / 8).floorToDouble() * 8,
+          );
     final width = painter.width * scale;
     canvas
       ..save()
@@ -157,7 +169,8 @@ class PictureType {
     canvas.restore();
   }
 
-  void _clear() {
+  void clear() {
+    _widths.clear();
     _atlas?._image?.dispose();
     _atlas = null;
     for (final painter in _painters.values) {
@@ -166,7 +179,7 @@ class PictureType {
     _painters.clear();
   }
 
-  void dispose() => _clear();
+  void dispose() => clear();
 }
 
 /// Rasterizing the same glyphs at dozens of fractional sizes stalls a
@@ -184,7 +197,7 @@ class PictureWordAtlas {
       final painter = type._word(
         text,
         weight,
-        const Color(0xffffffff),
+        PictureType._maskInk,
         double.infinity,
       );
       final w = (painter.width * _zoom).ceil() + _pad * 2;

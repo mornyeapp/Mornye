@@ -119,6 +119,30 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a delayed frame does not throw the pill across the bar', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(_bar(index));
+    await tester.pumpAndSettle();
+    index.value = 4;
+    await tester.pump();
+    double x() => tester.getRect(_pill()).right;
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final start = x();
+    await tester.pump(tick);
+    final before = x();
+    await tester.pump(tick * 4);
+    expect(x() - before, inExclusiveRange(0, 2 * (before - start)));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a moving navigation pill keeps its touch and tooltip widgets', (
     tester,
   ) async {

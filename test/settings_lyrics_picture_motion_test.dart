@@ -92,6 +92,54 @@ void main() {
     }
   });
 
+  test('the text size slider rewraps the lit line with no visible jumps', () {
+    final preview = _Preview()..facts = const PictureFacts(lyricsScale: .8);
+    addTearDown(preview.dispose);
+    const head = Size(360, 226);
+    const words = {'Leave', 'light', 'where', 'river', 'ends', 'I'};
+    var previous = preview.read(head);
+    var jump = 0.0;
+    for (final size in [1.4, .8]) {
+      preview.facts = PictureFacts(lyricsScale: size);
+      for (var tick = 0; tick < 150; tick++) {
+        preview.step(1 / 120, 0);
+        final marks = preview.read(head);
+        for (final mark in marks) {
+          if (!words.contains(mark.word) || mark.ink < .15) continue;
+          for (final old in previous) {
+            if (old.word != mark.word || old.ink < .15) continue;
+            final distance = (old.at - mark.at).distance;
+            if (distance > jump) jump = distance;
+          }
+        }
+        previous = marks;
+      }
+      final settled = _Preview()..facts = preview.facts;
+      addTearDown(settled.dispose);
+      expect(previous, settled.read(head));
+    }
+    expect(jump, lessThan(15));
+  });
+
+  test('reversing the size slider keeps the words already in view', () {
+    final preview = _Preview()..facts = const PictureFacts(lyricsScale: .8);
+    addTearDown(preview.dispose);
+    const head = Size(360, 226);
+    final start = preview.read(head);
+    preview.facts = const PictureFacts(lyricsScale: 1.4);
+    preview.read(head);
+    for (var tick = 0; tick < 10; tick++) {
+      preview.step(1 / 120, 0);
+      preview.read(head);
+    }
+    final moving = preview.read(head);
+    expect(moving, isNot(start));
+    preview.facts = const PictureFacts(lyricsScale: .8);
+    expect(preview.read(head), moving);
+    preview.step(1.5, 0);
+    expect(preview.read(head), start);
+  });
+
   for (final scale in [.8, 1.0, 1.4]) {
     test('a visible word stays in place through a rewrap at scale $scale', () {
       final preview = _Preview()..facts = PictureFacts(lyricsScale: scale);

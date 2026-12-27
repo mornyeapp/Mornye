@@ -27,8 +27,19 @@ class UpNextCovers {
   /// Runs when a picture that was asked for can be drawn.
   final VoidCallback changed;
 
-  /// Reduced motion: a late cover shows at once.
-  bool still = false;
+  /// A covered queue and reduced motion both finish any pending fade.
+  bool _still = false;
+  bool get still => _still;
+
+  set still(bool value) {
+    _still = value;
+    if (!value || _fading.isEmpty) return;
+    for (final cover in _fading) {
+      cover.shown = 1;
+    }
+    _fading.clear();
+    _stop();
+  }
 
   static const _most = 40;
   static const _fade = Duration(milliseconds: 160);
@@ -36,6 +47,7 @@ class UpNextCovers {
   final _covers = <(String, int), _Cover>{};
   final _fetched = <String>{};
   final _fading = <_Cover>[];
+  int? _frame;
   bool _disposed = false;
 
   static (String, int) _keyOf(MediaItem item, int width) =>
@@ -44,11 +56,13 @@ class UpNextCovers {
   /// [item]'s cover at [width] pixels; null while it loads or without one.
   UpNextPicture? of(MediaItem item, int width) {
     final key = _keyOf(item, width);
-    final cover = _covers.remove(key) ?? _Cover(changed, _arrived);
+    final cover = _covers.remove(key) ?? _Cover(key.$1, changed, _arrived);
     _covers[key] = cover;
     _look(cover, item, width);
     while (_covers.length > _most) {
-      _covers.remove(_covers.keys.first)!.dispose();
+      final oldest = _covers.remove(_covers.keys.first)!;
+      if (_fading.remove(oldest) && _fading.isEmpty) _stop();
+      oldest.dispose();
     }
     return cover.picture;
   }
@@ -59,27 +73,48 @@ class UpNextCovers {
 
   void _arrived(_Cover cover) {
     if (!still) {
+      // The player's and row's sizes show the same picture. A sharper
+      // decode takes over the existing fade instead of revealing the note.
       cover.shown = 0;
-      cover.since = null;
-      _fading.add(cover);
-      if (_fading.length == 1) _step();
+      for (final other in _covers.values) {
+        if (identical(other, cover) ||
+            other.source != cover.source ||
+            other._info == null) {
+          continue;
+        }
+        cover.shown = other.shown;
+        cover.since = other.since;
+        break;
+      }
+      if (cover.shown < 1) {
+        _fading.add(cover);
+        if (_fading.length == 1) _step();
+      }
     }
     changed();
   }
 
-  void _step() => SchedulerBinding.instance.scheduleFrameCallback((now) {
-    if (_disposed) return;
-    _fading.removeWhere((cover) {
-      final since = cover.since ??= now;
-      cover.shown = ((now - since).inMicroseconds / _fade.inMicroseconds).clamp(
-        0.0,
-        1.0,
-      );
-      return cover.shown == 1;
+  void _stop() {
+    if (_frame case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+    }
+    _frame = null;
+  }
+
+  void _step() {
+    _frame = SchedulerBinding.instance.scheduleFrameCallback((now) {
+      _frame = null;
+      if (_disposed) return;
+      _fading.removeWhere((cover) {
+        final since = cover.since ??= now;
+        cover.shown = ((now - since).inMicroseconds / _fade.inMicroseconds)
+            .clamp(0.0, 1.0);
+        return cover.shown == 1;
+      });
+      changed();
+      if (_fading.isNotEmpty) _step();
     });
-    changed();
-    if (_fading.isNotEmpty) _step();
-  });
+  }
 
   void _look(_Cover cover, MediaItem item, int width) {
     if (cover.settled) return;
@@ -177,6 +212,8 @@ class UpNextCovers {
 
   void dispose() {
     _disposed = true;
+    _stop();
+    _fading.clear();
     TrackArtworkFolder.instance.removeListener(_forget);
     DownloadedEmbeddedCoverResolver.previewsCleared.removeListener(_forget);
     for (final cover in _covers.values) {
@@ -187,8 +224,9 @@ class UpNextCovers {
 }
 
 class _Cover {
-  _Cover(this._changed, this._arrived);
+  _Cover(this.source, this._changed, this._arrived);
 
+  final String source;
   final VoidCallback _changed;
   final void Function(_Cover) _arrived;
   CoverPoster? _poster;

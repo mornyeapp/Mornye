@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,6 +96,97 @@ Widget _app(Widget home, {List<Object> overrides = const []}) => ProviderScope(
 );
 
 void main() {
+  for (final sliver in [false, true]) {
+    testWidgets('a closed late part drops its child (sliver: $sliver)', (
+      tester,
+    ) async {
+      const key = ValueKey('late');
+      const part = SizedBox(key: key, width: 110, height: 100);
+      Future<void> show(bool visible, {bool reduced = false}) =>
+          tester.pumpWidget(
+            _app(
+              MediaQuery(
+                data: MediaQueryData(reduceMotion: reduced),
+                child: sliver
+                    ? CustomScrollView(
+                        slivers: [
+                          LateSliver(
+                            sliver: visible
+                                ? const SliverToBoxAdapter(child: part)
+                                : null,
+                          ),
+                        ],
+                      )
+                    : Center(child: LatePart(child: visible ? part : null)),
+              ),
+            ),
+          );
+      final content = find.byKey(key, skipOffstage: false);
+      await show(true);
+      final first = tester.element(content);
+      await show(false);
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(tester.element(content), same(first));
+      // The fade can be interrupted without throwing away the live child.
+      await show(true);
+      await tester.pumpAndSettle();
+      expect(tester.element(content), same(first));
+      await show(false);
+      await tester.pumpAndSettle();
+      expect(content, findsNothing);
+      await show(true);
+      await tester.pumpAndSettle();
+      await show(false);
+      await tester.pump(const Duration(milliseconds: 30));
+      await show(false, reduced: true);
+      expect(content, findsNothing);
+      await show(true, reduced: true);
+      expect(content, findsOneWidget);
+      await show(false, reduced: true);
+      expect(content, findsNothing);
+    });
+  }
+
+  testWidgets('a closing sliver leaves room to build the rows in view', (
+    tester,
+  ) async {
+    final scroll = ScrollController(initialScrollOffset: 320);
+    addTearDown(scroll.dispose);
+    Future<void> show(bool visible) => tester.pumpWidget(
+      _app(
+        CustomScrollView(
+          controller: scroll,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+          slivers: [
+            LateSliver(
+              sliver: visible
+                  ? const SliverToBoxAdapter(child: SizedBox(height: 800))
+                  : null,
+            ),
+            SliverFixedExtentList.builder(
+              itemExtent: 40,
+              itemCount: 50,
+              itemBuilder: (_, index) => Text('Row $index'),
+            ),
+          ],
+        ),
+      ),
+    );
+    await show(true);
+    await show(false);
+    await tester.pump(const Duration(milliseconds: 40));
+    final part = tester.renderObject<RenderSliver>(find.byType(LateSliver));
+    final geometry = part.geometry!;
+    expect(geometry.scrollExtent, inExclusiveRange(0, 800));
+    expect(geometry.cacheExtent, closeTo(geometry.paintExtent, 0.001));
+    final lastFullRow =
+        ((scroll.position.viewportDimension - geometry.paintExtent) / 40)
+            .floor() -
+        1;
+    expect(find.text('Row $lastFullRow'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a part that comes late opens in its own place', (tester) async {
     Future<void> show(Widget? part) => tester.pumpWidget(
       _app(

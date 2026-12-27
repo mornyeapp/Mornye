@@ -168,6 +168,9 @@ class SteadyStartTicks implements TickerProvider {
   // window can still be smoothed during a running transition.
   static const Duration _pause = Duration(milliseconds: 100);
 
+  // One listener for the app. It holds no reference to a page or its clocks.
+  static final _visibility = _MotionVisibility();
+
   /// The lead for an entrance that must already show on its first frame.
   /// Keep the 60 Hz lead on a slow or missing display: a low idle rate
   /// reported before the touch must not skip most of the entrance.
@@ -187,14 +190,23 @@ class SteadyStartTicks implements TickerProvider {
     return Duration(microseconds: (1e6 / hz).round());
   }
 
+  // A smaller limit never releases accumulated time in a single frame.
+  static Duration _defer(Duration pending, Duration extra, Duration limit) {
+    if (pending >= limit) return pending;
+    final total = pending + extra;
+    return total < limit ? total : limit;
+  }
+
   @override
   Ticker createTicker(TickerCallback onTick) {
     int? startedAt;
+    var lastReturn = _visibility.returns;
     var last = Duration.zero;
     var leftOut = Duration.zero;
     var frames = 0;
     var openingEnd = Duration.zero;
-    var onPace = false;
+    var lastRegular = Duration.zero;
+    var shortest = _pause;
     var pending = Duration.zero;
     return vsync.createTicker((elapsed) {
       if (!(enabled?.call() ?? true)) {
@@ -207,12 +219,16 @@ class SteadyStartTicks implements TickerProvider {
       final binding = WidgetsBinding.instance;
       final start =
           binding.currentFrameTimeStamp.inMicroseconds - elapsed.inMicroseconds;
-      if (startedAt != start) {
+      final newRun = startedAt != start;
+      final resumed = !newRun && lastReturn != _visibility.returns;
+      lastReturn = _visibility.returns;
+      if (newRun) {
         startedAt = start;
         last = Duration.zero;
         leftOut = Duration.zero;
         frames = 0;
-        onPace = false;
+        lastRegular = Duration.zero;
+        shortest = _pause;
         pending = Duration.zero;
       }
       final previous = last;
@@ -225,6 +241,9 @@ class SteadyStartTicks implements TickerProvider {
       final step = elapsed - previous;
       if (step > Duration.zero) {
         final opening = frames < _first || previous < openingEnd;
+        final onPace = lastRegular > Duration.zero;
+        if (smoothGaps && !onPace && step < shortest) shortest = step;
+        var late = false;
         var trimmed = false;
         var stepLimit = Duration.zero;
         if (opening || smoothGaps) {
@@ -240,28 +259,65 @@ class SteadyStartTicks implements TickerProvider {
             // Round to the nearest frame, excluding any hold before it.
             openingEnd = previous + _opening - frame * 0.5;
           }
-          if (opening && step > frame * _late) {
-            leftOut += step - frame;
-            trimmed = true;
+          late = step > frame * _late;
+          // A backgrounded sheet can have its first long gap before the
+          // third tick. Let it finish instead of replaying the close.
+          if (late && !(resumed && step >= _pause)) {
+            // A cold image can stall twice. The first pause may have used up
+            // the wall-clock window with only a few frames drawn. Protect the
+            // remaining opening on a display that has shown a regular tick,
+            // for at most one extra window. Never extend a resume this way.
+            if (opening ||
+                (smoothGaps &&
+                    onPace &&
+                    step < _pause &&
+                    previous < openingEnd + _opening &&
+                    previous - leftOut - pending < _opening - frame * 0.5)) {
+              leftOut += step - frame;
+              trimmed = true;
+            }
           }
         }
         if (smoothGaps && !trimmed) {
-          // Only smooth a gap after seeing the display's normal cadence.
-          // Defer at most 24 ms. Catch up by at most a third of each
-          // regular interval. A long pause or a new run clears the delay.
+          // Catch up by at most a third of each regular interval. A long
+          // pause or a new run clears the delay.
           if (step >= _pause) {
             pending = Duration.zero;
-            onPace = false;
+            lastRegular = Duration.zero;
+            shortest = _pause;
           } else if (step <= stepLimit) {
-            onPace = true;
+            lastRegular = elapsed;
             if (pending > Duration.zero) {
               final extra = step ~/ 3;
               pending = pending > extra ? pending - extra : Duration.zero;
             }
-          } else if (onPace) {
-            const maximum = Duration(milliseconds: 24);
-            pending += step - stepLimit;
-            if (pending > maximum) pending = maximum;
+          } else if (!onPace) {
+            // The first few frames can all be late. Compare them with the
+            // fastest interval actually seen and defer at most one gap.
+            // A steady slow display adds no delay, even at a high Hz setting.
+            if (previous < holdLimit && step > shortest) {
+              final gap = step - stepLimit;
+              pending = _defer(
+                pending,
+                step - shortest,
+                gap < _opening ? gap : _opening,
+              );
+            }
+          } else {
+            // Several short gaps can use up the opening before its motion
+            // has been shown. For a large stall count from the visible
+            // start. A steady slower cadence still uses wall time and
+            // loses the extra allowance once regular ticks stop coming.
+            final end = openingEnd + _opening;
+            final age = late ? previous - leftOut : previous;
+            final catchingUp =
+                previous - pending < end ||
+                (leftOut > Duration.zero && age < holdLimit);
+            final cold =
+                previous < end ||
+                (catchingUp && previous - lastRegular < _pause);
+            final limit = cold ? _opening : const Duration(milliseconds: 24);
+            pending = _defer(pending, step - stepLimit, limit);
           }
         }
         frames++;
@@ -269,6 +325,27 @@ class SteadyStartTicks implements TickerProvider {
       final time = elapsed - leftOut;
       onTick(smoothGaps ? time - pending : time);
     });
+  }
+}
+
+// Changing window focus alone is common on desktop. Only count a return
+// when the app actually disappeared, including a pause without a hide event.
+class _MotionVisibility with WidgetsBindingObserver {
+  _MotionVisibility() {
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  int returns = 0;
+  bool _away = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final away =
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached;
+    if (_away && !away) returns++;
+    _away = away;
   }
 }
 

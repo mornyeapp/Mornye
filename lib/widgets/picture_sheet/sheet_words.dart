@@ -59,7 +59,10 @@ class SheetWords {
 
   VoidCallback? get confirm {
     final lead = actions.firstOrNull;
-    return lead?.tone == SheetActionTone.main ? lead!.onPressed : null;
+    if (lead == null || lead.busy || lead.tone != SheetActionTone.main) {
+      return null;
+    }
+    return lead.onPressed;
   }
 }
 

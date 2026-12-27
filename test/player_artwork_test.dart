@@ -472,6 +472,59 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final sameFrame in [false, true]) {
+    testWidgets('a cover decoded under the player is ready on return '
+        '(song changed as the bar hid: $sameFrame)', (tester) async {
+      const path = '/pending-under-player.png';
+      final cache = PaintingBinding.instance.imageCache;
+      final pending = Completer<ImageInfo>();
+      final key = FileImage(File(path));
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(pending.future),
+      );
+      addTearDown(() => cache.evict(key));
+      Widget bar(String? song, {bool hidden = false}) => MaterialApp(
+        home: TickerMode(
+          enabled: !hidden,
+          child: PlayerArtwork(
+            artUri: song,
+            colorScheme: const ColorScheme.dark(),
+            crossfade: const AppMotionSpec(
+              Duration(milliseconds: 200),
+              Curves.linear,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(bar(null));
+      if (!sameFrame) await tester.pumpWidget(bar(path));
+      await tester.pumpWidget(bar(path, hidden: true));
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+      final picture = recorder.endRecording();
+      pending.complete(ImageInfo(image: picture.toImageSync(1, 1)));
+      picture.dispose();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpWidget(bar(path));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(RawImage), findsOneWidget);
+      final incoming = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.byType(RawImage),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(incoming.opacity.value, 1);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('a growing crossfade waits for the frame, then fades and grows', (
     tester,
   ) async {

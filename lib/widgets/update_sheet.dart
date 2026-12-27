@@ -16,6 +16,7 @@ import 'package:mornye/widgets/picture_sheet/catch_up_picture.dart';
 import 'package:mornye/widgets/picture_sheet/picture_sheet.dart';
 import 'package:mornye/widgets/picture_sheet/version_picture.dart';
 import 'package:mornye/widgets/release_notes_page.dart';
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// A new version in the Material style: what it brings, its download and
 /// what comes after, in one sheet. The download goes on without it.
@@ -66,10 +67,17 @@ class _UpdateSheetState extends State<UpdateSheet> {
   int? _page;
   String? _notice;
   bool _installing = false;
+  bool _watching = true;
 
   UpdateInfo get _info => widget.info;
   UpdatePhase get _phase => _download.phaseOf(_info.version);
   bool get _isCorner => widget.onClose != null;
+
+  // A dismissed sheet can still be mounted while its successor opens.
+  bool get _inFront =>
+      _shown == this &&
+      _page == null &&
+      (_isCorner || ModalRoute.of(context)?.isCurrent != false);
 
   bool get _opensReleasePage => _info.installKind == UpdateInstallKind.apk
       ? _info.apkDownloadUrl == null
@@ -91,11 +99,19 @@ class _UpdateSheetState extends State<UpdateSheet> {
 
   @override
   void dispose() {
+    _stopWatching();
+    super.dispose();
+  }
+
+  // A download can end while the sheet is on its way out. Its notice
+  // must be free to appear as soon as the pop succeeds.
+  void _stopWatching() {
+    if (!_watching) return;
+    _watching = false;
     _download
       ..removeListener(_changed)
       ..unwatch();
     if (_shown == this) _shown = null;
-    super.dispose();
   }
 
   void _changed() {
@@ -125,6 +141,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
   }
 
   void _begin() {
+    if (_shown != this) return;
     setState(() {
       _notice = null;
       _page = null;
@@ -140,7 +157,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
           uri != null &&
           await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {}
-    if (!mounted) return;
+    if (!mounted || !_inFront) return;
     if (!opened) {
       setState(() => _notice = context.l10n.announcementUnableToOpenLink);
     } else if (!widget.forced) {
@@ -149,7 +166,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
   }
 
   Future<void> _install() async {
-    if (_installing) return;
+    if (_installing || _shown != this) return;
     setState(() {
       _installing = true;
       _notice = null;
@@ -163,11 +180,13 @@ class _UpdateSheetState extends State<UpdateSheet> {
   }
 
   void _skip() {
+    if (!_inFront) return;
     unawaited(VersionMemory.skip(_info.version));
     _close();
   }
 
   void _close() {
+    if (!_inFront) return;
     final onClose = widget.onClose;
     onClose == null ? Navigator.of(context).pop() : onClose();
   }
@@ -401,7 +420,11 @@ class _UpdateSheetState extends State<UpdateSheet> {
     return PopScope(
       canPop: page == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _page != null) setState(() => _page = null);
+        if (didPop) {
+          _stopWatching();
+        } else if (_page != null) {
+          setState(() => _page = null);
+        }
       },
       child: sheet,
     );
@@ -491,6 +514,12 @@ class _CornerCardState extends State<_CornerCard>
   );
 
   late final _come = AnimationController(vsync: this);
+  // Retrace an interrupted entrance. A fully open card still leaves linearly.
+  late final _slide = CurvedAnimation(
+    parent: _come,
+    curve: Curves.linear,
+    reverseCurve: Curves.linear,
+  );
   late final OverlayEntry? _entry;
   bool _leaving = false;
 
@@ -503,15 +532,20 @@ class _CornerCardState extends State<_CornerCard>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final surface = AppMotion.surface(context);
     _come
-      ..duration = AppMotion.surface(context).duration
+      ..duration = surface.duration
       ..reverseDuration = AppMotion.effects(context, _going).duration;
-    if (!_leaving) _come.forward();
+    if (!_leaving) {
+      _slide.curve = surface.curve;
+      _come.forward();
+    }
   }
 
   @override
   void dispose() {
     if (_CornerCard._entry == _entry) _CornerCard._entry = null;
+    _slide.dispose();
     _come.dispose();
     super.dispose();
   }
@@ -534,6 +568,7 @@ class _CornerCardState extends State<_CornerCard>
   }
 
   void _open() {
+    if (_leaving) return;
     unawaited(_leave());
     final context = AppNavigationService.rootNavigatorKey.currentContext;
     if (context == null) return;
@@ -542,34 +577,29 @@ class _CornerCardState extends State<_CornerCard>
 
   @override
   Widget build(BuildContext context) {
-    final curve = AppMotion.surface(context).curve;
     return Positioned.directional(
       textDirection: Directionality.of(context),
       end: PictureSheetShape.margin,
       bottom: PictureSheetShape.cornerLift,
-      child: IgnorePointer(
+      child: TransitionTapGuard(
         ignoring: _leaving,
         child: AnimatedBuilder(
           animation: _come,
           builder: (context, child) => Opacity(
             opacity: (_come.value * 2).clamp(0.0, 1.0),
             child: Transform.translate(
-              offset: Offset(
-                0,
-                60 *
-                    (1 -
-                        (_leaving
-                            ? _come.value
-                            : curve.transform(_come.value))),
-              ),
+              offset: Offset(0, 60 * (1 - _slide.value)),
               child: child,
             ),
           ),
-          child: PictureCard(
-            child: UpdateSheet(
-              info: widget.info,
-              onClose: _leave,
-              onOpen: _open,
+          child: ExcludeFocus(
+            excluding: _leaving,
+            child: PictureCard(
+              child: UpdateSheet(
+                info: widget.info,
+                onClose: _leave,
+                onOpen: _open,
+              ),
             ),
           ),
         ),

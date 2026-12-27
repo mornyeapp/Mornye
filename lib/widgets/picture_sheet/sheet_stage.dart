@@ -50,11 +50,7 @@ class _SheetStageState extends State<SheetStage> with TickerProviderStateMixin {
   StagePace _tick(double seconds) {
     _pen.step(seconds, 1);
     _frame.tell();
-    return _pen.look.still
-        ? StagePace.still
-        : _pen.isBusy
-        ? StagePace.moving
-        : StagePace.idle;
+    return _pen.isBusy ? StagePace.moving : StagePace.idle;
   }
 
   @override
@@ -68,18 +64,29 @@ class _SheetStageState extends State<SheetStage> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     _pen
-      ..moment = widget.moment
+      ..show(widget.moment)
       ..progress = widget.progress
       ..phone = widget.underHandle;
-    _clock
-      ..sync(context)
-      ..wake();
+    final child = RepaintBoundary(
+      child: CustomPaint(
+        painter: _StagePainter(_pen, widget.picture, _frame),
+        size: Size.infinite,
+      ),
+    );
     return ExcludeSemantics(
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: _StagePainter(_pen, widget.picture, _frame),
-          size: Size.infinite,
-        ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // A full page folds the picture away only in portrait. Keep moving
+          // through the fold and reuse the painter as the frame resizes.
+          _clock
+            ..sync(
+              context,
+              enabled:
+                  !_pen.look.still && SheetPen.hasRoom(constraints.biggest),
+            )
+            ..wake();
+          return child;
+        },
       ),
     );
   }

@@ -405,7 +405,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _tabJumpTransitionController = AnimationController(
       // Building a destination for the first time can take several frames.
       // Keep its entrance in step with a page pushed on the navigator.
-      vsync: SteadyStartTicks(this),
+      vsync: SteadyStartTicks(this, smoothGaps: true),
       duration: const Duration(milliseconds: 180),
       value: 1,
     );

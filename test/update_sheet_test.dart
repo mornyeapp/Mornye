@@ -9,6 +9,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/update_checker.dart';
 import 'package:mornye/services/update_download.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/picture_sheet/picture_sheet.dart';
@@ -16,7 +17,9 @@ import 'package:mornye/widgets/release_notes_page.dart';
 import 'package:mornye/widgets/update_dialog.dart';
 import 'package:mornye/widgets/update_sheet.dart';
 
+import 'support/pump_frames.dart';
 import 'support/reduced_motion.dart';
+import 'support/tooltip_finder.dart';
 
 const _notes =
     "## What's New\n\n"
@@ -67,11 +70,12 @@ void main() {
     Size size = const Size(400, 860),
     bool forced = false,
     bool quiet = false,
+    bool animate = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    reduceMotion(tester);
+    if (!animate) reduceMotion(tester);
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -92,7 +96,11 @@ void main() {
         quiet: quiet,
       ),
     );
-    await tester.pumpAndSettle();
+    if (animate) {
+      await tester.pump();
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
 
   testWidgets('a phone lists what is new, with all of it one page away', (
@@ -130,6 +138,90 @@ void main() {
     expect(await skipped(), '9.0.0');
   });
 
+  Future<Completer<bool>> requestRelease(WidgetTester tester) async {
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final opened = Completer<bool>();
+    var launches = 0;
+    messenger.setMockMethodCallHandler(launcher, (_) {
+      launches++;
+      return opened.future;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    const release = UpdateInfo(
+      version: '8.9.0',
+      changelog: _notes,
+      downloadUrl: 'https://example.com/release',
+    );
+    await show(tester, info: release, animate: true);
+    await pumpFrames(tester);
+    await tester.tap(find.text('View Release'));
+    await tester.pump();
+    expect(launches, 1);
+    return opened;
+  }
+
+  testWidgets('opening a release link closes its own update sheet', (
+    tester,
+  ) async {
+    final opened = await requestRelease(tester);
+    opened.complete(true);
+    await pumpFrames(tester);
+    expect(find.byType(UpdateSheet), findsNothing);
+  });
+
+  testWidgets('a late release link cannot close the next update sheet', (
+    tester,
+  ) async {
+    final opened = await requestRelease(tester);
+    final first = ModalRoute.of(tester.element(find.byType(UpdateSheet)))!;
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(first.animation!.status, AnimationStatus.reverse);
+
+    final home = tester.element(find.byType(Scaffold));
+    unawaited(showUpdateSheet(home, info: _info()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final next = ModalRoute.of(tester.element(find.text('Download')))!;
+    expect(next.isCurrent, isTrue);
+    expect(first.animation!.status, AnimationStatus.reverse);
+    opened.complete(true);
+    await pumpFrames(tester);
+    expect(next.isCurrent, isTrue);
+    expect(find.text('Download').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a late release link leaves newly opened notes in place', (
+    tester,
+  ) async {
+    final opened = await requestRelease(tester);
+    await tester.tap(find.textContaining('See all 3'));
+    await tester.pump();
+    expect(find.byType(ReleaseNotesPage), findsOneWidget);
+    opened.complete(true);
+    await pumpFrames(tester);
+    expect(find.byType(ReleaseNotesPage), findsOneWidget);
+  });
+
+  testWidgets('a late release link cannot pop a route above its sheet', (
+    tester,
+  ) async {
+    final opened = await requestRelease(tester);
+    final navigator = Navigator.of(tester.element(find.byType(UpdateSheet)));
+    final above = MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(body: Text('Another page')),
+    );
+    unawaited(navigator.push(above));
+    await tester.pump();
+    opened.complete(true);
+    await pumpFrames(tester);
+    expect(above.isCurrent, isTrue);
+    navigator.pop();
+    await pumpFrames(tester);
+    expect(find.text('View Release').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('one that is far behind has no way out', (tester) async {
     await show(tester, info: _info(far: true), forced: true);
     expect(find.text('Later'), findsNothing);
@@ -141,7 +233,7 @@ void main() {
     // Not the scrim, a drag down or the back gesture.
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(SheetRows), const Offset(0, 700));
+    await tester.drag(find.text('Time to catch up'), const Offset(0, 700));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -249,6 +341,89 @@ void main() {
     expect(find.text('Restart Now'), findsOneWidget);
     await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
+    expect(find.byType(UpdateSheet), findsNothing);
+  });
+
+  testWidgets('a download finishing while closing shows the corner card', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    final info = _info(desktop: true);
+    download.debugSet(info, UpdatePhase.downloading, total: 100 * _mb);
+    await show(tester, info: info, size: const Size(1280, 800), animate: true);
+    await pumpFrames(tester);
+
+    final route = ModalRoute.of(tester.element(find.byType(UpdateSheet)))!;
+    await tester.tap(find.text('Run in Background'));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(route.animation!.status, AnimationStatus.reverse);
+    download.debugSet(info, UpdatePhase.ready, path: '/tmp/none.exe');
+    await pumpFrames(tester);
+
+    expect(find.text('Restart Now').hitTestable(), findsOneWidget);
+    final card = find.byType(PictureCard);
+    final bounds = tester.getRect(card);
+    expect(bounds.left, greaterThan(640));
+
+    // Once fully open, the card still slides out at a constant speed.
+    await tester.tap(find.text('Later'));
+    await tester.pump();
+    const step = Duration(milliseconds: 40);
+    await tester.pump(step);
+    final moved = tester.getTopLeft(card).dy - bounds.top;
+    expect(moved, greaterThan(0));
+    await tester.pump(step);
+    expect(tester.getTopLeft(card).dy - bounds.top, closeTo(2 * moved, .01));
+    await pumpFrames(tester, 6);
+    expect(find.byType(UpdateSheet), findsNothing);
+  });
+
+  testWidgets('closing the corner card mid-entry keeps its position', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    await show(
+      tester,
+      info: _info(desktop: true),
+      size: const Size(1280, 800),
+      quiet: true,
+      animate: true,
+    );
+    final card = find.byType(PictureCard);
+    final motion = AppMotion.surface(tester.element(card));
+    await tester.pump(motion.duration ~/ 3);
+    final top = tester.getTopLeft(card).dy;
+    await tester.tap(findByTooltip('Close'));
+    await tester.pump();
+    expect(tester.getTopLeft(card).dy, closeTo(top, .01));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getTopLeft(card).dy, greaterThan(top));
+    await pumpFrames(tester, 6);
+    expect(card, findsNothing);
+  });
+
+  testWidgets('a closing corner card retires its held news button', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    await show(
+      tester,
+      info: _info(desktop: true),
+      size: const Size(1280, 800),
+      quiet: true,
+      animate: true,
+    );
+    await pumpFrames(tester);
+    final news = find.text("What's New");
+    final focus = Focus.of(tester.element(news));
+    expect(focus.canRequestFocus, isTrue);
+    final held = await tester.startGesture(tester.getCenter(news));
+    await tester.tap(findByTooltip('Close'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(focus.canRequestFocus, isFalse);
+    await held.up();
+    await pumpFrames(tester);
     expect(find.byType(UpdateSheet), findsNothing);
   });
 }

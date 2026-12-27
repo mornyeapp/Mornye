@@ -12,8 +12,10 @@ class NavigationPillMotion {
     required int count,
     required int selected,
   }) : _from = _oneHot(count, selected) {
-    _controller = AnimationController(vsync: SteadyStartTicks(vsync), value: 1)
-      ..addListener(_followLead);
+    _controller = AnimationController(
+      vsync: SteadyStartTicks(vsync, smoothGaps: true),
+      value: 1,
+    )..addListener(_followLead);
   }
 
   static const _still = AppMotionSpec(Duration.zero, Curves.linear);

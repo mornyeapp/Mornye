@@ -23,6 +23,66 @@ class _PendingImage extends OneFrameImageStreamCompleter {
   }
 }
 
+class _LocalFrames extends ImageStreamCompleter {
+  int listeners = 0;
+  int starts = 0;
+
+  @override
+  void addListener(ImageStreamListener listener) {
+    starts++;
+    listeners++;
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(ImageStreamListener listener) {
+    listeners--;
+    super.removeListener(listener);
+  }
+
+  void frame(int width) {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
+    final picture = recorder.endRecording();
+    setImage(ImageInfo(image: picture.toImageSync(width, width)));
+    picture.dispose();
+  }
+
+  void fail() => reportError(exception: StateError('unavailable cover'));
+}
+
+Future<_LocalFrames> _seedFile(String path, {int width = 64}) async {
+  final provider = coverImageProvider(path, cacheWidth: width)!;
+  final key = await provider.obtainKey(ImageConfiguration.empty);
+  final cache = PaintingBinding.instance.imageCache;
+  final frames = _LocalFrames();
+  cache.putIfAbsent(key, () => frames);
+  addTearDown(() => cache.evict(key));
+  return frames;
+}
+
+Widget _openingAlbum(List<String> paths, VoidCallback onDecoded) => MaterialApp(
+  home: OpeningCovers(
+    child: Builder(
+      builder: (context) {
+        OpeningCovers.decoded(context)!.then((_) => onDecoded());
+        return Column(
+          children: [
+            for (final path in paths)
+              LocalOrNetworkCoverImage(
+                url: path,
+                localCacheWidth: 64,
+                width: 32,
+                height: 32,
+                placeholder: (_) => const SizedBox.square(dimension: 32),
+              ),
+          ],
+        );
+      },
+    ),
+  ),
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   _desktopDecodeTests();
@@ -118,6 +178,159 @@ void main() {
     await press.up();
     expect(image.starts, starts + 1);
   });
+
+  testWidgets('opening an album waits only once for its shared decode', (
+    tester,
+  ) async {
+    const path = '/opening/shared.png';
+    final shared = await _seedFile(path);
+    final initial = shared.starts;
+    const songs = 12;
+    var decoded = false;
+    final album = _openingAlbum(List.filled(songs, path), () => decoded = true);
+    await tester.pumpWidget(album);
+    final added = shared.starts - initial;
+    expect(decoded, isFalse);
+    shared.frame(64);
+    await tester.pump();
+    expect(decoded, isTrue);
+    expect(added, lessThanOrEqualTo(songs + 1));
+
+    await tester.pumpWidget(const SizedBox());
+    decoded = false;
+    final warm = shared.starts;
+    await tester.pumpWidget(album);
+    expect(decoded, isTrue);
+    expect(shared.starts - warm, songs);
+  });
+
+  testWidgets('opening covers release replaced rows and wait for current art', (
+    tester,
+  ) async {
+    const oldPath = '/opening/old.png';
+    const newPath = '/opening/new.png';
+    final old = await _seedFile(oldPath);
+    final current = await _seedFile(newPath);
+    final idle = old.listeners;
+    var decoded = false;
+    Widget page(List<String> paths) =>
+        _openingAlbum(paths, () => decoded = true);
+    await tester.pumpWidget(page([oldPath, oldPath]));
+    await tester.pumpWidget(page([newPath, oldPath]));
+    expect(decoded, isFalse);
+    await tester.pumpWidget(page([newPath]));
+    expect(decoded, isFalse);
+    current.frame(64);
+    await tester.pump();
+    expect(decoded, isTrue);
+    expect(old.listeners, idle);
+  });
+
+  testWidgets('a failed opening cover releases its shared wait', (
+    tester,
+  ) async {
+    const path = '/opening/failed.png';
+    final file = await _seedFile(path);
+    var decoded = false;
+    await tester.pumpWidget(_openingAlbum([path, path], () => decoded = true));
+    expect(decoded, isFalse);
+    file.fail();
+    await tester.pump();
+    expect(decoded, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a settled animated local cover stops building its ground', (
+    tester,
+  ) async {
+    const path = '/covers/moving.gif';
+    final stream = await _seedFile(path);
+    var builds = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalOrNetworkCoverImage(
+          url: path,
+          localCacheWidth: 64,
+          placeholder: (_) {
+            builds++;
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+    expect(builds, greaterThan(0));
+    stream.frame(64);
+    await tester.pumpAndSettle();
+    final atRest = builds;
+    for (var i = 0; i < 8; i++) {
+      stream.frame(64 + i);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image!.width, 71);
+    expect(builds - atRest, 0);
+  });
+
+  testWidgets('a first frame arriving as fades resume drops its ground', (
+    tester,
+  ) async {
+    const path = '/covers/resumed.gif';
+    final stream = await _seedFile(path);
+    var builds = 0;
+    Widget cover(Duration fade) => MaterialApp(
+      home: LocalOrNetworkCoverImage(
+        url: path,
+        localCacheWidth: 64,
+        fadeInDuration: fade,
+        placeholder: (_) {
+          builds++;
+          return const Text('ground');
+        },
+      ),
+    );
+    await tester.pumpWidget(cover(Duration.zero));
+    expect(find.text('ground'), findsOneWidget);
+    stream.frame(64);
+    await tester.pumpWidget(cover(const Duration(milliseconds: 150)));
+    await tester.pumpAndSettle();
+    expect(find.text('ground'), findsNothing);
+    final atRest = builds;
+    stream.frame(65);
+    await tester.pump();
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image!.width, 65);
+    expect(builds, atRest);
+  });
+
+  for (final fade in [Duration.zero, const Duration(milliseconds: 150)]) {
+    testWidgets('resizing a local cover keeps the same file in view ($fade)', (
+      tester,
+    ) async {
+      const path = '/covers/resized.png';
+      const other = '/covers/other.png';
+      final first = await _seedFile(path);
+      final large = await _seedFile(path, width: 128);
+      await _seedFile(other, width: 128);
+      Widget cover(String url, int width) => MaterialApp(
+        home: LocalOrNetworkCoverImage(
+          url: url,
+          localCacheWidth: width,
+          fadeInDuration: fade,
+          placeholder: (_) => const Text('ground'),
+        ),
+      );
+      first.frame(64);
+      await tester.pumpWidget(cover(path, 64));
+      expect(find.text('ground'), findsNothing);
+      await tester.pumpWidget(cover(path, 128));
+      expect(find.text('ground'), findsNothing);
+      expect(tester.widget<RawImage>(find.byType(RawImage)).image!.width, 64);
+      large.frame(128);
+      await tester.pump();
+      expect(find.text('ground'), findsNothing);
+      expect(tester.widget<RawImage>(find.byType(RawImage)).image!.width, 128);
+      await tester.pumpWidget(cover(other, 128));
+      expect(find.text('ground'), findsOneWidget);
+    });
+  }
 
   for (final override in [false, true]) {
     testWidgets('local thumbnail fade keeps its size in a row ($override)', (

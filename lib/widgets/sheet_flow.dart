@@ -100,8 +100,11 @@ class SheetFlow {
   /// step that follows; one without steps closes with the value.
   static void answer(BuildContext context, [Object? value]) {
     final scope = context.getInheritedWidgetOfExactType<SheetPageScope>();
-    final page = scope?._page;
-    if (page != null && scope!.pages._answer(page, value)) return;
+    if (scope != null) {
+      final page = scope._page;
+      // A release on a page already leaving cannot close the sheet.
+      if (page == null || scope.pages._answer(page, value)) return;
+    }
     Navigator.pop(context, value);
   }
 

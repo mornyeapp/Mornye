@@ -7,6 +7,7 @@ import 'package:mornye/screens/settings/profile/profile_artists.dart';
 import 'package:mornye/screens/settings/profile/profile_figures.dart';
 import 'package:mornye/screens/settings/profile/profile_goals.dart';
 import 'package:mornye/screens/settings/profile/profile_motion.dart';
+import 'package:mornye/screens/settings/profile/profile_pictures.dart';
 import 'package:mornye/screens/settings/profile/profile_songs.dart';
 import 'package:mornye/screens/settings/profile/profile_stage.dart';
 import 'package:mornye/screens/settings/profile/profile_ways.dart';
@@ -56,36 +57,35 @@ class ProfileParts extends ConsumerWidget {
   static const double _songRow = 66;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => LayoutBuilder(
-    builder: (context, constraints) {
-      final l10n = context.l10n;
-      final wide = constraints.maxWidth > _twoColumns;
-      final phone = materialPhoneLayout(context);
-      final overview = this.overview;
-      final artists = overview == null ? null : _artists(context, overview);
-      final songs = overview == null || overview.summary.tracks.isEmpty
-          ? null
-          : PlayedSongsList.watch(ref, _returnedTo(overview.summary));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final phone = materialPhoneLayout(context);
+    final overview = this.overview;
+    final artists = overview == null ? null : _artists(context, overview);
+    final songs = overview == null || overview.summary.tracks.isEmpty
+        ? null
+        : PlayedSongsList.watch(ref, _returnedTo(overview.summary));
 
-      Widget section(
-        ProfilePart part, {
-        String? title,
-        Widget? trailing,
-        required Widget Function(bool arrived) child,
-      }) => _Section(
-        key: ValueKey(part),
-        part: part,
-        motion: motion,
-        opening: opening,
-        scrolled: scrolled,
-        dimmed: beside ? .28 : 0,
-        title: title,
-        // Two of them share a row on a wide page.
-        titleSize: phone ? 22 : (part == ProfilePart.goals ? 20 : 18),
-        trailing: trailing,
-        builder: child,
-      );
+    Widget section(
+      ProfilePart part, {
+      String? title,
+      Widget? trailing,
+      required Widget Function(bool arrived) child,
+    }) => _Section(
+      key: ValueKey(part),
+      part: part,
+      motion: motion,
+      opening: opening,
+      scrolled: scrolled,
+      dimmed: beside ? .28 : 0,
+      title: title,
+      // Two of them share a row on a wide page.
+      titleSize: phone ? 22 : (part == ProfilePart.goals ? 20 : 18),
+      trailing: trailing,
+      builder: child,
+    );
 
+    Widget parts(bool wide) {
       final crowd = artists == null
           ? null
           : section(
@@ -104,65 +104,96 @@ class ProfileParts extends ConsumerWidget {
           : section(
               ProfilePart.songs,
               title: l10n.profileReturnTo,
-              trailing: songs.offered ? ProfileSongActions(songs: songs) : null,
+              trailing: songs.offered
+                  ? ProfileSongActions(songs: songs, motion: motion)
+                  : null,
               child: (arrived) => ProfileSongs(
                 songs: songs,
+                motion: motion,
                 arrived: arrived,
                 rowHeight: wide ? 62 : _songRow,
               ),
             );
-      const between = SizedBox(height: 30);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      const between = SliverToBoxAdapter(child: SizedBox(height: 30));
+      return SliverMainAxisGroup(
+        slivers: [
           if (goals) ...[
-            Visibility(
-              visible: known,
-              maintainSize: true,
-              maintainAnimation: true,
-              maintainState: true,
-              child: section(
-                ProfilePart.goals,
-                title: overview == null
-                    ? l10n.profileFirstSteps
-                    : l10n.profileAllTime,
-                child: (_) => ProfileGoals(
-                  motion: motion,
-                  facts: ProfileGoalFact.of(overview),
-                  columns: wide ? 6 : 3,
-                  largest: phone ? 49 : 48,
+            SliverToBoxAdapter(
+              child: Visibility(
+                visible: known,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: section(
+                  ProfilePart.goals,
+                  title: overview == null
+                      ? l10n.profileFirstSteps
+                      : l10n.profileAllTime,
+                  child: (_) => ProfileGoals(
+                    motion: motion,
+                    facts: ProfileGoalFact.of(overview),
+                    columns: wide ? 6 : 3,
+                    largest: phone ? 49 : 48,
+                  ),
                 ),
               ),
             ),
             between,
           ],
           if (wide && crowd != null && list != null) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: crowd),
-                const SizedBox(width: 32),
-                Expanded(child: list),
-              ],
+            ProfilePictures(
+              key: const ValueKey(ProfilePart.artists),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: crowd),
+                  const SizedBox(width: 32),
+                  Expanded(child: list),
+                ],
+              ),
             ),
             between,
           ] else ...[
-            if (crowd != null) ...[crowd, between],
-            if (list != null) ...[list, between],
+            if (crowd != null) ...[
+              ProfilePictures(
+                key: const ValueKey(ProfilePart.artists),
+                child: crowd,
+              ),
+              between,
+            ],
+            if (list != null) ...[
+              ProfilePictures(
+                key: const ValueKey(ProfilePart.songs),
+                child: list,
+              ),
+              between,
+            ],
           ],
-          section(
-            ProfilePart.ways,
-            child: (_) => ProfileWays(
-              motion: motion,
-              wide: wide,
-              player: player,
-              months: overview?.habits.months ?? const [],
+          ProfilePictures(
+            key: const ValueKey(ProfilePart.ways),
+            awaitingOverview: goals && !known,
+            child: section(
+              ProfilePart.ways,
+              child: (_) => ProfileWays(
+                motion: motion,
+                wide: wide,
+                player: player,
+                months: overview?.habits.months ?? const [],
+              ),
             ),
           ),
         ],
       );
-    },
-  );
+    }
+
+    // A scroll changes the sliver constraints, not the listening record.
+    late final columns = parts(true);
+    late final single = parts(false);
+    return SliverLayoutBuilder(
+      builder: (_, constraints) =>
+          constraints.crossAxisExtent > _twoColumns ? columns : single,
+    );
+  }
 
   static final _mostPlayed = Expando<List<ListeningTotal>>();
 

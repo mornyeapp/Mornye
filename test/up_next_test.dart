@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -90,6 +91,141 @@ void main() {
       messenger.setMockMethodCallHandler(paths, null);
       folder.deleteSync(recursive: true);
     });
+
+    // Deliver a particular decoded size without waiting for disk or network.
+    Future<void> arrive(
+      WidgetTester tester,
+      UpNextCovers covers,
+      Uri uri,
+      int width,
+    ) async {
+      final provider = coverImageProvider(uri.toString(), cacheWidth: width)!;
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      final cache = PaintingBinding.instance.imageCache;
+      final image = Completer<ImageInfo>();
+      cache.putIfAbsent(key, () => OneFrameImageStreamCompleter(image.future));
+      addTearDown(() => cache.evict(key));
+      final song = queueSong('Late', cover: uri);
+      expect(covers.of(song, width), isNull);
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+      final picture = recorder.endRecording();
+      image.complete(ImageInfo(image: picture.toImageSync(8, 8)));
+      picture.dispose();
+      await tester.pump();
+      await tester.pump();
+      expect(covers.known(song, width), isNotNull);
+    }
+
+    testWidgets('the queue keeps its cover while a sharper size arrives', (
+      tester,
+    ) async {
+      final uri = Uri.parse('https://example.invalid/two-sizes.png');
+      final song = queueSong('Late', cover: uri);
+      var changes = 0;
+      final covers = UpNextCovers(() => changes++);
+      addTearDown(covers.dispose);
+      await arrive(tester, covers, uri, 104);
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(covers.of(song, 104)!.shown, 1);
+      changes = 0;
+      await arrive(tester, covers, uri, 400);
+      final shown = covers.of(song, 400)!.shown;
+      for (var i = 0; i < 24; i++) {
+        await tester.pump(const Duration(microseconds: 8333));
+      }
+      expect(changes, 1, reason: 'first opacity was $shown');
+      expect(shown, 1);
+    });
+
+    testWidgets('both queue cover sizes finish the same 160 ms fade', (
+      tester,
+    ) async {
+      final uri = Uri.parse('https://example.invalid/overlap.png');
+      final song = queueSong('Late', cover: uri);
+      final covers = UpNextCovers(() {});
+      addTearDown(covers.dispose);
+      await arrive(tester, covers, uri, 400);
+      await tester.pump(const Duration(milliseconds: 80));
+      await arrive(tester, covers, uri, 104);
+      expect(covers.of(song, 400)!.shown, closeTo(.5, .01));
+      expect(covers.of(song, 104)!.shown, closeTo(.5, .01));
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(covers.of(song, 400)!.shown, 1);
+      expect(covers.of(song, 104)!.shown, 1);
+    });
+
+    testWidgets('quick scrolling drops fades evicted from the queue', (
+      tester,
+    ) async {
+      var changes = 0;
+      final covers = UpNextCovers(() => changes++);
+      addTearDown(covers.dispose);
+      await arrive(
+        tester,
+        covers,
+        Uri.parse('https://example.invalid/left.png'),
+        104,
+      );
+      for (var i = 0; i < 45; i++) {
+        covers.of(queueSong('Song $i'), 104);
+      }
+      changes = 0;
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(changes, 0);
+    });
+
+    for (final hidden in [true, false]) {
+      testWidgets(
+        'a late queue cover settles when ${hidden ? 'covered' : 'motion is reduced'}',
+        (tester) async {
+          final uri = Uri.parse('https://example.invalid/paused-$hidden.png');
+          final stage = UpNextStage(tester);
+          addTearDown(stage.dispose);
+          final scene = UpNextScene(stage);
+          addTearDown(scene.dispose);
+          Future<void> show(bool active) => tester.pumpWidget(
+            MaterialApp(
+              home: TickerMode(
+                enabled: active || !hidden,
+                child: MediaQuery(
+                  data: MediaQueryData(disableAnimations: !active && !hidden),
+                  child: Builder(
+                    builder: (context) {
+                      scene.dress(
+                        context,
+                        const UpNextMetrics(
+                          size: Size(412, 915),
+                          inset: 40,
+                          scale: 1,
+                        ),
+                      );
+                      return const SizedBox();
+                    },
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          await show(true);
+          await arrive(tester, scene.covers, uri, 104);
+          final song = queueSong('Late', cover: uri);
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(scene.covers.of(song, 104)!.shown, inExclusiveRange(0, 1));
+          await show(false);
+          var changes = 0;
+          scene.addListener(() => changes++);
+          for (var i = 0; i < 16; i++) {
+            await tester.pump(const Duration(microseconds: 8333));
+          }
+          expect(changes, 0);
+          expect(scene.covers.of(song, 104)!.shown, 1);
+          await show(true);
+          expect(scene.covers.of(song, 104)!.shown, 1);
+        },
+      );
+    }
 
     for (final source in ['local', 'HTTP', 'memory']) {
       testWidgets('$source GIF stops repainting after its poster', (
@@ -275,6 +411,62 @@ void main() {
     } finally {
       debugOnProfilePaint = previous;
     }
+  });
+
+  testWidgets('a covered queue catches up once on return', (tester) async {
+    final player = _player()..playing = false;
+    await pumpQueuePlayer(
+      tester,
+      player,
+      sleepAt: DateTime.now().add(const Duration(seconds: 130)),
+    );
+    await openUpNext(tester);
+    final (scene, _) = _list(tester);
+    final next = scene.waiting.first;
+    expect(scene.slotOf(UpNextSlotKind.timer), 0);
+    expect(next.y, scene.metrics.timer);
+    final page = tester.element(find.byType(UpNextPage));
+    final ticker = TickerMode.getValuesNotifier(page);
+    final navigator = Navigator.of(page);
+    navigator.push(
+      PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => const SizedBox.expand(),
+      ),
+    );
+    await queueFrames(tester, 3);
+    expect(ticker.value.enabled, isFalse);
+    var updates = 0;
+    void changed() => updates++;
+    scene.position.addListener(changed);
+    try {
+      for (var tick = 1; tick <= 20; tick++) {
+        player.report(Duration(milliseconds: 20000 + tick * 200));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      // A seek under the covering page moves the sleep marker past Four.
+      player.report(const Duration(seconds: 140));
+      await tester.pump(const Duration(seconds: 15));
+      expect(updates, 0);
+      navigator.pop();
+      await queueFrames(tester, 3);
+      expect(ticker.value.enabled, isTrue);
+      expect(scene.position.value, player.position);
+      expect(updates, 1);
+      // The painter must already agree with the touch and semantics slot.
+      expect(scene.slotOf(UpNextSlotKind.timer), 1);
+      expect(next.y, next.top);
+      expect(_row('Four').hitTestable(), findsOneWidget);
+    } finally {
+      scene.position.removeListener(changed);
+    }
+    player.report(const Duration(seconds: 25));
+    await queueFrames(tester, 2);
+    expect(scene.position.value, player.position);
+    // A seek while visible still moves the row back on its spring.
+    expect(scene.slotOf(UpNextSlotKind.timer), 0);
+    expect(next.y, inExclusiveRange(0, next.top));
   });
 
   testWidgets('the sleep marker and playing card rest outside the viewport', (
@@ -1143,6 +1335,30 @@ void main() {
     await queueFrames(tester);
     expect(player.log, ['move 4 3', 'move 3 4', 'move 5 3 chosen', 'remove 4']);
   });
+
+  for (final closing in [false, true]) {
+    testWidgets('reduced motion settles an ongoing queue fold '
+        '(closing: $closing)', (tester) async {
+      await pumpQueuePlayer(tester, _player());
+      final stage = upNextHost(tester).stage;
+      if (closing) {
+        await openUpNext(tester);
+        stage.close();
+      } else {
+        stage.open();
+      }
+      await queueFrames(tester, 4);
+      expect(stage.fold, inExclusiveRange(0, 1));
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      await tester.pump();
+      expect(stage.fold, closing ? 0 : 1);
+      expect(stage.covers.value, !closing);
+      expect(find.byType(UpNextPage), closing ? findsNothing : findsOneWidget);
+      await queueFrames(tester, 2);
+      expect(stage.fold, closing ? 0 : 1);
+    });
+  }
 
   testWidgets('reduced motion swaps the pages at once', (tester) async {
     await pumpQueuePlayer(tester, _player(), still: true);

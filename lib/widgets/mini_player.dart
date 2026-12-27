@@ -546,14 +546,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           ? (_) => RowPlayerHandover(child: _handoverHeader(colorScheme))
           : (_) => _handoverHeader(colorScheme),
       openingCover: mornye && mediaItem != null && !_opensFullBleed(mediaItem)
-          ? (routeContext) => PlayerArtwork(
-              artUri: mediaItem.artUri?.toString(),
-              colorScheme: colorScheme,
-              // The decode the player shows next.
-              cacheWidth: PlayerArtwork.transitionCacheWidth(routeContext),
-              iconSize: 48,
-              crossfade: null,
-            )
+          ? (_) => _dragPicture(colorScheme)
           : null,
       // The floating card's corner and fill are where the player starts and
       // ends; its cover lands in the card's cover slot.
@@ -900,6 +893,49 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     );
   }
 
+  static BoxDecoration _dragGround(String? source) => BoxDecoration(
+    gradient: mornyePlayerGradient(
+      source == null || source.isEmpty
+          ? null
+          : CoverPalette.peekSourceColor(source),
+      fullBleed: false,
+    ),
+  );
+
+  // A drag can outlast the song, even after it hands the cover or page
+  // to the route. Keep the picture independent of the finger's updates.
+  static Widget _dragPicture(ColorScheme colors, {bool page = false}) =>
+      Consumer(
+        builder: (context, ref, _) {
+          final item = ref.watch(currentMediaItemProvider).value;
+          if (item == null) return const SizedBox.shrink();
+          final source = item.artUri?.toString();
+          final artwork = PlayerArtwork(
+            artUri: source,
+            colorScheme: colors,
+            cacheWidth: PlayerArtwork.transitionCacheWidth(context),
+            iconSize: 48,
+            crossfade: null,
+          );
+          if (!page) return artwork;
+          final remote = ref.watch(activeRemotePlaybackProvider);
+          return RepaintBoundary(
+            child: DecoratedBox(
+              decoration: context.isMornye
+                  ? _dragGround(source)
+                  : const BoxDecoration(),
+              child: _DragPage(
+                artwork: artwork,
+                title: item.title,
+                subtitle: remote != null
+                    ? context.l10n.linkPlayingOn(remote.name)
+                    : playerSubtitle(context, ref, item),
+              ),
+            ),
+          );
+        },
+      );
+
   void _ensureDragPreview() {
     if (_dragOverlay != null) return;
     final overlay = Navigator.of(context, rootNavigator: true).overlay;
@@ -948,47 +984,27 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       }
     }
     final colorScheme = Theme.of(context).colorScheme;
-    final artSource = mediaItem.artUri?.toString();
-    final mornyeGradient = mornye
-        ? mornyePlayerGradient(
-            artSource == null || artSource.isEmpty
-                ? null
-                : CoverPalette.peekSourceColor(artSource),
-            fullBleed: false,
-          )
-        : null;
     final grows = miniBounds != null && !miniBounds.isEmpty;
     // The drag and the release spring only move the preview. Keep its
     // image and labels mounted, following their own theme and size changes.
-    late final artwork = Builder(
-      builder: (context) => PlayerArtwork(
-        artUri: artSource,
-        colorScheme: colorScheme,
-        cacheWidth: PlayerArtwork.transitionCacheWidth(context),
-        iconSize: 48,
-        crossfade: null,
+    late final ground = Consumer(
+      builder: (_, ref, _) => DecoratedBox(
+        decoration: _dragGround(
+          ref.watch(
+            currentMediaItemProvider.select(
+              (item) => item.value?.artUri?.toString(),
+            ),
+          ),
+        ),
       ),
     );
     final Widget content;
     if (!mornye && grows) {
       content = _handoverHeader(colorScheme, preview: true);
     } else if (grows && restingCover != null) {
-      content = artwork;
+      content = _dragPicture(colorScheme);
     } else {
-      final remote = ref.read(activeRemotePlaybackProvider);
-      final subtitle = remote != null
-          ? context.l10n.linkPlayingOn(remote.name)
-          : playerSubtitle(context, ref, mediaItem, listen: false);
-      content = RepaintBoundary(
-        child: DecoratedBox(
-          decoration: BoxDecoration(gradient: mornyeGradient),
-          child: _DragPage(
-            artwork: artwork,
-            title: mediaItem.title,
-            subtitle: subtitle,
-          ),
-        ),
-      );
+      content = _dragPicture(colorScheme, page: true);
       if (mornye) _dragPage = content;
     }
     final entry = OverlayEntry(
@@ -1080,9 +1096,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                           borderRadius: BorderRadius.circular(
                             32 * (1 - progress),
                           ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(gradient: mornyeGradient),
-                          ),
+                          child: ground,
                         ),
                       ),
                     ),

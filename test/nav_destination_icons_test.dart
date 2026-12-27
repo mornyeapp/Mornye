@@ -61,6 +61,15 @@ void main() {
     final regular = await firstStep(const Duration(microseconds: 8333));
     expect(regular, inExclusiveRange(0.1, 1));
     expect(await firstStep(const Duration(milliseconds: 90)), regular);
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final start = scale(tester);
+    await tester.pump(tick);
+    final before = scale(tester);
+    await tester.pump(tick * 4);
+    expect(scale(tester) - before, inExclusiveRange(0, 2 * (before - start)));
     await tester.pumpAndSettle();
     expect(scale(tester), 1);
   });

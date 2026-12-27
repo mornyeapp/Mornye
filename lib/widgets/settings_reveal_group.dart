@@ -9,6 +9,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/settings_percent_slider.dart';
 import 'package:mornye/widgets/settings_previews.dart' show SettingsDrawing;
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// The row a Settings search result is looking for on this page, or null
 /// when the page was not opened from search.
@@ -102,6 +103,14 @@ class _SettingsRevealState extends State<SettingsReveal>
 
   void _settled(AnimationStatus status) {
     if (status.isDismissed && mounted) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller.isAnimating && MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = _shows(widget, _target) ? 1 : 0;
+    }
   }
 
   @override
@@ -199,31 +208,58 @@ void _animate(
 class _RevealTransition extends StatelessWidget {
   const _RevealTransition({
     super.key,
+    this.movingKey,
     required this.animation,
     required this.child,
   });
 
-  final AnimationController animation;
+  final GlobalKey? movingKey;
+  final AnimationController? animation;
   final Widget child;
 
   // One tree shape at every value, so a row keeps its state as it settles.
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: animation,
-    child: child,
-    builder: (context, child) {
-      // A spring can pass its ends; the row never grows past its height.
-      final shown = animation.value.clamp(0.0, 1.0);
-      return ClipRect(
-        clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
-        child: Align(
-          alignment: AlignmentDirectional.topStart,
-          heightFactor: shown,
-          child: Opacity(opacity: shown, child: child),
-        ),
+  Widget build(BuildContext context) {
+    final animation = this.animation;
+    if (animation == null) {
+      if (movingKey != null) {
+        return TransitionTapGuard(
+          key: movingKey,
+          ignoring: false,
+          child: child,
+        );
+      }
+      return Align(
+        alignment: AlignmentDirectional.topStart,
+        heightFactor: 1,
+        child: child,
       );
-    },
-  );
+    }
+    // A switch can remove an option while the last row is still in sight.
+    final leaving = animation.status == AnimationStatus.reverse;
+    return ExcludeFocus(
+      excluding: leaving,
+      child: AnimatedBuilder(
+        animation: animation,
+        child: FadeTransition(
+          opacity: animation,
+          child: TransitionTapGuard(
+            key: movingKey,
+            ignoring: leaving,
+            child: child,
+          ),
+        ),
+        builder: (context, child) => ClipRect(
+          clipBehavior: animation.value < 1 ? Clip.hardEdge : Clip.none,
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            heightFactor: animation.value,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A connected settings group whose dependent rows ([SettingsReveal]) slide
@@ -253,22 +289,7 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
           )?.only?.contains(settingsRowLabel(row)) ??
           false);
 
-  /// Every row with a stable identity and whether it shows now.
-  List<({Object id, Widget child, bool visible})> _entries() => [
-    for (final (index, row) in widget.children.indexed)
-      (
-        id: row.key ?? ('row', index),
-        child: switch (row) {
-          SettingsReveal(:final label?, :final child) => SettingsRowLabel(
-            label: label,
-            child: child,
-          ),
-          SettingsReveal(:final child) => child,
-          _ => row,
-        },
-        visible: _applies(row),
-      ),
-  ];
+  Object _id(int index, Widget row) => row.key ?? ('row', index);
 
   AnimationController _controllerFor(Object id, bool visible) =>
       _controllers.putIfAbsent(id, () {
@@ -279,15 +300,34 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
       });
 
   void _sync() {
-    for (final (:id, child: _, :visible) in _entries()) {
+    var retained = 0;
+    for (final (index, row) in widget.children.indexed) {
+      final id = _id(index, row);
+      // A group often has just one dependent row. Its neighbours only
+      // follow the layout, with no controllers or per-frame listeners.
+      if (row is! SettingsReveal && !_controllers.containsKey(id)) continue;
+      retained++;
+      final visible = _applies(row);
       final controller = _controllerFor(id, visible);
       final showing =
           controller.status == AnimationStatus.forward ||
           controller.status == AnimationStatus.completed;
-      if (showing != visible) {
+      if (showing != visible ||
+          (controller.isAnimating && MediaQuery.disableAnimationsOf(context))) {
         _animate(controller, context, visible);
       }
     }
+    // A whole option can go away while it is moving, for example when
+    // the list of lyrics providers changes.
+    if (retained == _controllers.length) return;
+    final present = {
+      for (final (index, row) in widget.children.indexed) _id(index, row),
+    };
+    _controllers.removeWhere((id, controller) {
+      if (present.contains(id)) return false;
+      controller.dispose();
+      return true;
+    });
   }
 
   @override
@@ -313,18 +353,25 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
-    void add(({Object id, Widget child, bool visible}) entry) {
-      final controller = _controllerFor(entry.id, entry.visible);
-      if (!entry.visible && controller.isDismissed) return;
+    for (final (index, row) in widget.children.indexed) {
+      final id = _id(index, row);
+      final controller = _controllers[id];
+      if (controller != null && controller.isDismissed) continue;
+      final child = switch (row) {
+        SettingsReveal(:final label?, :final child) => SettingsRowLabel(
+          label: label,
+          child: child,
+        ),
+        SettingsReveal(:final child) => child,
+        _ => row,
+      };
       rows.add(
         KeyedSubtree(
-          key: ValueKey(entry.id),
-          child: _RevealTransition(animation: controller, child: entry.child),
+          key: ValueKey(id),
+          child: _RevealTransition(animation: controller, child: child),
         ),
       );
     }
-
-    _entries().forEach(add);
     if (rows.isEmpty) return const SizedBox.shrink();
     // A leading drawing heads the rows at every width, as on a phone.
     return SettingsGroup(connected: true, children: rows);
@@ -359,7 +406,7 @@ class SettingsMovingGroup extends StatelessWidget {
 
 /// The [rows] of a page's group, with the ones that are coming or going, for
 /// a [builder] that draws the group.
-class SettingsMovingRows extends StatefulWidget {
+class SettingsMovingRows extends StatelessWidget {
   const SettingsMovingRows({
     super.key,
     required this.rows,
@@ -370,7 +417,24 @@ class SettingsMovingRows extends StatefulWidget {
   final Widget Function(BuildContext context, List<Widget> rows) builder;
 
   @override
-  State<SettingsMovingRows> createState() => _SettingsMovingRowsState();
+  Widget build(BuildContext context) {
+    // A hand-built form or a plain layout never shows the transitions.
+    // Skip the row diff, keys and tickers altogether in that case.
+    if (!(context.isMornye || materialRefreshedLayout(context)) ||
+        rows.any((row) => row is SizedBox || row is Divider)) {
+      return builder(context, rows);
+    }
+    return _AnimatedRows(this);
+  }
+}
+
+class _AnimatedRows extends StatefulWidget {
+  const _AnimatedRows(this.group);
+
+  final SettingsMovingRows group;
+
+  @override
+  State<_AnimatedRows> createState() => _SettingsMovingRowsState();
 }
 
 class _MovingRow {
@@ -385,10 +449,10 @@ class _MovingRow {
   bool leaving = false;
 }
 
-class _SettingsMovingRowsState extends State<SettingsMovingRows>
+class _SettingsMovingRowsState extends State<_AnimatedRows>
     with TickerProviderStateMixin {
   late List<_MovingRow> _rows = [
-    for (final child in widget.rows) _MovingRow(child),
+    for (final child in widget.group.rows) _MovingRow(child),
   ];
 
   /// Whether two rows are one: by title, or by mark where the title tells
@@ -407,22 +471,30 @@ class _SettingsMovingRowsState extends State<SettingsMovingRows>
   };
 
   @override
-  void didUpdateWidget(SettingsMovingRows oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final next = widget.rows;
-    // A usual rebuild has the same rows in the same places.
-    if (!_rows.any((row) => row.leaving) &&
-        next.length == _rows.length &&
-        [
-          for (final (index, row) in _rows.indexed)
-            row.child.runtimeType == next[index].runtimeType,
-        ].every((same) => same)) {
-      for (final (index, row) in _rows.indexed) {
-        row.child = next[index];
-      }
-      return;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!MediaQuery.disableAnimationsOf(context)) return;
+    for (final row in _rows) {
+      final motion = row.motion;
+      if (motion != null) motion.value = row.leaving ? 0 : 1;
     }
-    _merge(next);
+    _tidy();
+  }
+
+  @override
+  void didUpdateWidget(_AnimatedRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.group.rows;
+    // A usual rebuild has the same rows in the same places.
+    if (next.length != _rows.length) return _merge(next);
+    for (final (index, row) in _rows.indexed) {
+      if (row.leaving || row.child.runtimeType != next[index].runtimeType) {
+        return _merge(next);
+      }
+    }
+    for (final (index, row) in _rows.indexed) {
+      row.child = next[index];
+    }
   }
 
   /// Puts [next] in place, with the rows it leaves out where they were.
@@ -505,22 +577,13 @@ class _SettingsMovingRowsState extends State<SettingsMovingRows>
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(
-    context,
-    // Spacers and dividers belong to a hand-built form, which stays whole.
-    !(context.isMornye || materialRefreshedLayout(context)) ||
-            widget.rows.any((row) => row is SizedBox || row is Divider)
-        ? widget.rows
-        : [
-            for (final row in _rows)
-              if (row.motion case final motion?)
-                _RevealTransition(
-                  key: ObjectKey(row),
-                  animation: motion,
-                  child: KeyedSubtree(key: row.key, child: row.child),
-                )
-              else
-                KeyedSubtree(key: row.key, child: row.child),
-          ],
-  );
+  Widget build(BuildContext context) => widget.group.builder(context, [
+    for (final row in _rows)
+      _RevealTransition(
+        key: ObjectKey(row),
+        movingKey: row.key,
+        animation: row.motion,
+        child: row.child,
+      ),
+  ]);
 }

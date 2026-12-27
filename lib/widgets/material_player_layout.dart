@@ -213,6 +213,26 @@ class MaterialPlayerLayout extends StatelessWidget {
         final height = constraints.maxHeight - barHeight;
         final dpr = MediaQuery.devicePixelRatioOf(context);
         int decodeWidth(double size) => math.max(1, (size * dpr).round());
+        late final change = playerTrackChangeMotion(context);
+        late final scale = AppMotion.spatialSlow(context, change);
+        Widget picture(
+          MediaItem item,
+          double side,
+          double? decodeSize,
+        ) => SizedBox(
+          width: side,
+          height: side,
+          // A track change keeps the old cover until the new one has a frame.
+          child: PlayerArtwork(
+            artUri: item.artUri?.toString(),
+            trackAnimation: item.extras?['trackArtworkAnimation'] as String?,
+            colorScheme: colorScheme,
+            cacheWidth: decodeWidth(decodeSize ?? side),
+            crossfade: change,
+            crossfadeScale: scale,
+          ),
+        );
+
         Widget artworkAt(double artSize, {double? decodeSize}) =>
             fullScreenArtwork
             ? const PlayerArtworkDragRegion(
@@ -240,10 +260,18 @@ class MaterialPlayerLayout extends StatelessWidget {
                         final radius = artSize < 96
                             ? (resting ? 16.0 : 12.0)
                             : (resting ? 40.0 : 20.0);
-                        // Both the upright player's moving parts and a Hero
-                        // can move the cover without repainting its contents.
-                        final image = RepaintBoundary(child: artwork);
-                        if (PlayerCoverFlight.active(context)) {
+                        // Flutter keeps a Hero's original child throughout
+                        // a flight. A held drag can outlast that song.
+                        final flying = PlayerCoverFlight.active(context);
+                        final item = flying
+                            ? ref.watch(currentMediaItemProvider).value
+                            : null;
+                        final image = RepaintBoundary(
+                          child: item == null || identical(item, mediaItem)
+                              ? artwork
+                              : picture(item, artSize, decodeSize),
+                        );
+                        if (flying) {
                           // Only a paused cover changes scale inside the slot.
                           final cover = ClipRRect(
                             borderRadius: BorderRadius.circular(radius),
@@ -296,27 +324,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                           ),
                         );
                       },
-                      child: SizedBox(
-                        width: artSize,
-                        height: artSize,
-                        // A track change keeps the old cover until the new
-                        // one has a frame. It then fades in on the effects
-                        // spring and grows from 0.94 on the slow spatial
-                        // spring.
-                        child: PlayerArtwork(
-                          artUri: mediaItem.artUri?.toString(),
-                          trackAnimation:
-                              mediaItem.extras?['trackArtworkAnimation']
-                                  as String?,
-                          colorScheme: colorScheme,
-                          cacheWidth: decodeWidth(decodeSize ?? artSize),
-                          crossfade: playerTrackChangeMotion(context),
-                          crossfadeScale: AppMotion.spatialSlow(
-                            context,
-                            playerTrackChangeMotion(context),
-                          ),
-                        ),
-                      ),
+                      child: picture(mediaItem, artSize, decodeSize),
                     ),
                   ),
                 ),

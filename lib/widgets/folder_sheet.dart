@@ -54,12 +54,20 @@ class _FolderSheetState extends State<FolderSheet> {
       _chosen = folder;
       _notice = null;
     });
+    final route = ModalRoute.of(context);
     _leaving = Timer(FolderSheet.farewell, () {
-      if (mounted) Navigator.of(context).pop();
+      // Back can already be taking this sheet away as the next one opens.
+      if (route == null || !route.isActive) return;
+      if (route.isCurrent) {
+        route.navigator?.pop();
+      } else {
+        route.navigator?.removeRoute(route);
+      }
     });
   }
 
   Future<void> _choose() async {
+    if (_choosing || _done) return;
     setState(() {
       _choosing = true;
       _notice = null;

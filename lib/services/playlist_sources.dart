@@ -64,42 +64,6 @@ String? libraryFolderPath(String filePath) {
   return p.dirname(path);
 }
 
-/// Groups [rows] by folder, sorted by name. A tree root is named after its
-/// Library source in [sourceNames].
-List<LibraryFolder> groupLibraryFolders(
-  List<LibraryFilePathRow> rows, {
-  Map<String, String> sourceNames = const {},
-}) {
-  final groups = <String, ({String sourceId, String path, List<String> ids})>{};
-  for (final row in rows) {
-    final folder = libraryFolderPath(row.filePath);
-    if (folder == null) continue;
-    groups
-        .putIfAbsent(
-          '${row.sourceId}\n$folder',
-          () => (sourceId: row.sourceId, path: folder, ids: <String>[]),
-        )
-        .ids
-        .add(row.id);
-  }
-  final folders = [
-    for (final group in groups.values)
-      LibraryFolder(
-        sourceId: group.sourceId,
-        name: group.path.isEmpty
-            ? sourceNames[group.sourceId] ?? group.sourceId
-            : p.basename(group.path),
-        path: group.path,
-        ids: group.ids,
-      ),
-  ];
-  folders.sort((a, b) {
-    final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    return byName != 0 ? byName : a.path.compareTo(b.path);
-  });
-  return folders;
-}
-
 p.Context _folderContext(String path, bool tree) =>
     tree || path.startsWith('network://') ? p.posix : p.context;
 
@@ -143,10 +107,9 @@ String? _commonFolder(List<String> folders) {
   }
 }
 
-/// Like [groupLibraryFolders], but every folder also holds the tracks of all
-/// its subfolders, and the folders above the ones with tracks are offered
-/// too, up to the top of their Library source. Picking a folder therefore
-/// takes everything nested inside it, on plain paths and SAF trees alike.
+/// Groups tracks by folder and source, sorted by folder name. Each parent up
+/// to the source root includes all nested tracks. A SAF tree root takes its
+/// name from [sourceNames].
 List<LibraryFolder> groupLibraryFolderTree(
   List<LibraryFilePathRow> rows, {
   Map<String, String> sourceNames = const {},

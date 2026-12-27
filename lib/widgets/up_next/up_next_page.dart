@@ -237,7 +237,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
   // the waiting songs again or move the controls that take touches.
   late final _flowing = Listenable.merge([_moved, _phase, _scene.position]);
   late final _behind = Listenable.merge([_moved, _timerPhase]);
-  late final Timer _minute;
+  Timer? _minute;
   Timer? _refused;
 
   double _lastPhase = 0;
@@ -282,11 +282,6 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
       ..addListener(_scene.settleList)
       ..addListener(_syncFlow);
     _phase.addListener(_flow);
-    // The times stay right while nothing plays.
-    _minute = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => _scene.moveTo(ref.read(playbackPositionProvider)),
-    );
   }
 
   @override
@@ -302,7 +297,7 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
 
   @override
   void dispose() {
-    _minute.cancel();
+    _minute?.cancel();
     _refused?.cancel();
     _phase.dispose();
     _timerPhase.dispose();
@@ -619,11 +614,27 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(playbackPositionProvider, (_, position) {
-      _scene.moveTo(position);
-    });
+    final visible = TickerMode.valuesOf(context).enabled;
+    final returning = visible && _minute == null && _shown != null;
+    if (visible) {
+      ref.listen(playbackPositionProvider, (_, position) {
+        _scene.moveTo(position);
+      });
+      // The times stay right while nothing plays.
+      _minute ??= Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => _scene.moveTo(ref.read(playbackPositionProvider)),
+      );
+    } else {
+      _minute?.cancel();
+      _minute = null;
+    }
     _building = true;
     _show();
+    // Resume at the actual position without animating the time spent away.
+    if (returning) {
+      _scene.moveTo(ref.read(playbackPositionProvider), snap: true);
+    }
     _building = false;
     if (_scene.songs.isEmpty) {
       _canFlow = false;
@@ -632,11 +643,11 @@ class _UpNextPageState extends ConsumerState<UpNextPage> {
     }
     final view = _scene.view;
     _canFlow =
+        visible &&
         view.playing &&
         !view.loading &&
         MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
-        _scene.hasFlow &&
-        TickerMode.valuesOf(context).enabled;
+        _scene.hasFlow;
     _syncFlow();
     final scheme = Theme.of(context).colorScheme;
     return IgnorePointer(

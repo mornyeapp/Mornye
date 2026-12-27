@@ -46,7 +46,18 @@ class UpNextStage extends ChangeNotifier {
   bool _disposed = false;
 
   /// Reduced motion: the two pages swap instead of folding.
-  bool still = false;
+  bool _still = false;
+  bool get still => _still;
+  set still(bool value) {
+    if (_still == value) return;
+    _still = value;
+    // A fold already on its spring has a destination. A finger still
+    // decides where to land on release.
+    if (!value || _pulling || _open.isResting) return;
+    _open.jump(_open.target);
+    _publish();
+    notifyListeners();
+  }
 
   /// How far a finger moves for the whole way.
   double travel = 430;

@@ -398,19 +398,7 @@ jobs:
           # Prune non-iOS Flutter assets from the unsigned IPA bundle.
           assets="Payload/Runner.app/Frameworks/App.framework/flutter_assets"
           if [ -d "$assets" ]; then
-            rm -rf \
-              "$assets/packages/media_kit/assets/web" \
-              "$assets/packages/record_web" \
-              "$assets/packages/flutter_local_notifications_web"
-            rm -f \
-              "$assets/packages/liquid_glass_easy/lib/assets/shaders/metaball_"* \
-              "$assets/packages/liquid_glass_easy/lib/assets/shaders/liquid_glass_skia.frag" \
-              "$assets/packages/liquid_glass_easy/lib/assets/shaders/liquid_glass_desktop.frag" \
-              "$assets/packages/liquid_glass_easy/lib/assets/shaders/liquid_glass_border"* \
-              "$assets/assets/licenses/usb.txt" \
-              "$assets/assets/licenses/oboe.txt" \
-              "$assets/assets/licenses/wavpack.txt" \
-              "$assets/assets/licenses/flac.txt"
+            dart "$GITHUB_WORKSPACE/scripts/filter_native_assets.dart" ios "$assets"
           fi
           ipa="$GITHUB_WORKSPACE/build/ios/ipa/Mornye-${VERSION}-ios-unsigned.ipa"
           rm -f "$ipa"

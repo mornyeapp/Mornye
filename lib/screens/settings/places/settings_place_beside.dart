@@ -38,8 +38,7 @@ class _PlaceBeside extends StatelessWidget {
               end: 0,
               top: 0,
               bottom: 0,
-              child: FadeTransition(
-                opacity: page._opening.drive(_rowsRamp),
+              child: page._rowFade.fade(
                 child: Listener(
                   onPointerDown: (event) {
                     if (event.localPosition.dy > side.listTop) {
@@ -93,8 +92,7 @@ class _PlaceBeside extends StatelessWidget {
                 start: side.listLeft,
                 width: side.listWidth,
                 top: side.tabsTop,
-                child: FadeTransition(
-                  opacity: page._opening.drive(_rowsRamp),
+                child: page._rowFade.fade(
                   child: PlaceTabs(
                     parts: parts,
                     selected: page._part,
@@ -110,8 +108,7 @@ class _PlaceBeside extends StatelessWidget {
               start: side.picture.left - 4,
               top: side.barTop,
               height: kToolbarHeight,
-              child: FadeTransition(
-                opacity: page._opening.drive(_nameRamp),
+              child: page._barFade.fade(
                 child: const Center(child: _PlainBack()),
               ),
             ),
@@ -125,8 +122,7 @@ class _PlaceBeside extends StatelessWidget {
                   : 16,
               top: side.barTop,
               height: kToolbarHeight,
-              child: FadeTransition(
-                opacity: page._opening.drive(_nameRamp),
+              child: page._barFade.fade(
                 child: Center(
                   child: KeyedSubtree(
                     key: page._searchFrom,
@@ -152,11 +148,13 @@ class _PlaceBeside extends StatelessWidget {
                   ),
                 ),
               ),
-            _BesideTiles(
-              page: page,
-              side: side,
-              width: size.width,
-              facts: facts,
+            page._switchFade.controls(
+              child: _BesideTiles(
+                page: page,
+                side: side,
+                width: size.width,
+                facts: facts,
+              ),
             ),
           ],
         );
@@ -329,7 +327,7 @@ class _BesideTiles extends StatelessWidget {
     final mirrored = Directionality.of(context) == TextDirection.rtl;
     final labelRoom = placeLabelRoom(context);
     final motion = page.ref.read(placeMotionProvider);
-    final shown = page._opening.drive(const OpeningRamp(.6, 1));
+    final shown = page._switchFade.opacity;
     final both = Listenable.merge([page._opening, page._switching]);
     // Every tile moves when the page opens. Only the old and new pictures
     // move on a switch, including any still on their way from an earlier tap.

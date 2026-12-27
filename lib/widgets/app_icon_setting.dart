@@ -203,6 +203,10 @@ class AppIconTile extends StatelessWidget {
     // Android, 55 on iOS (the asset adds two percent of padding).
     final markHeight =
         size * (defaultTargetPlatform == TargetPlatform.iOS ? 0.56 : 0.60);
+    final scale = MediaQuery.devicePixelRatioOf(context);
+    // The 608 by 800 mark is 19:25. Decode one size for all its tints,
+    // keeping the intrinsic aspect ratio exact even at fractional scales.
+    final markPixels = (markHeight * scale / 25).ceil().clamp(1, 32) * 25;
     final white = icon == AppIconVariant.white;
     // On a light page a hairline keeps the white tile's edge.
     final side = white && scheme.brightness == Brightness.light
@@ -230,11 +234,18 @@ class AppIconTile extends StatelessWidget {
           child: SizedBox.square(
             dimension: size,
             child: icon == AppIconVariant.holiday
-                ? Image.asset(_holiday, filterQuality: FilterQuality.medium)
+                ? Image.asset(
+                    _holiday,
+                    cacheHeight: (size * scale).ceil().clamp(1, 256),
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.medium,
+                  )
                 : Center(
                     child: Image.asset(
                       _mark,
                       height: markHeight,
+                      cacheHeight: markPixels,
+                      gaplessPlayback: true,
                       color: icon.mark,
                       filterQuality: FilterQuality.medium,
                     ),

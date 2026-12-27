@@ -2,6 +2,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/material_motion.dart';
 
 /// Equal tiles in a row or a column. The one at [grown] takes [extra] of
 /// room, which the others give in equal parts, so the run keeps its length.
@@ -37,10 +38,23 @@ class SharedRun extends StatefulWidget {
 
 class _SharedRunState extends State<SharedRun>
     with SingleTickerProviderStateMixin {
-  late final _move = AnimationController(vsync: this, value: 1);
+  late final _move = AnimationController(
+    vsync: SteadyStartTicks(this),
+    value: 1,
+  );
   Curve _curve = Curves.linear;
   late List<double> _from = _goal();
   late List<double> _to = _from;
+
+  bool get _still =>
+      MaterialMotionScope.reduced(context) ||
+      !TickerMode.valuesOf(context).enabled;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_still && _move.isAnimating) _move.value = 1;
+  }
 
   /// Each child's part of the extra room. They always add up to nothing.
   List<double> _goal() {
@@ -56,7 +70,9 @@ class _SharedRunState extends State<SharedRun>
     ];
   }
 
+  // Only a second tap during the move needs a snapshot of all the shares.
   List<double> get _now {
+    if (_move.isCompleted) return _to;
     final along = _curve.transform(_move.value);
     return [
       for (var i = 0; i < _to.length; i++) lerpDouble(_from[i], _to[i], along)!,
@@ -66,13 +82,13 @@ class _SharedRunState extends State<SharedRun>
   @override
   void didUpdateWidget(SharedRun oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final count = widget.children.length;
-    if (count != oldWidget.children.length) {
+    final resized = widget.children.length != oldWidget.children.length;
+    if (!resized && widget.grown == oldWidget.grown) return;
+    if (resized || _still) {
       _from = _to = _goal();
       _move.value = 1;
       return;
     }
-    if (widget.grown == oldWidget.grown) return;
     _from = _now;
     _to = _goal();
     final motion = AppMotion.spatial(
@@ -103,7 +119,9 @@ class _SharedRunState extends State<SharedRun>
       delegate: _RunLayout(
         run: widget,
         move: _move,
-        shares: () => _now,
+        curve: _curve,
+        from: _from,
+        to: _to,
         direction: Directionality.of(context),
       ),
       children: [
@@ -117,26 +135,33 @@ class _SharedRunState extends State<SharedRun>
 class _RunLayout extends MultiChildLayoutDelegate {
   _RunLayout({
     required this.run,
-    required Animation<double> move,
-    required this.shares,
+    required this.move,
+    required this.curve,
+    required this.from,
+    required this.to,
     required this.direction,
   }) : super(relayout: move);
 
   final SharedRun run;
-  final List<double> Function() shares;
+  final Animation<double> move;
+  final Curve curve;
+  final List<double> from;
+  final List<double> to;
   final TextDirection direction;
 
   @override
   void performLayout(Size size) {
     final row = run.axis == Axis.horizontal;
-    final parts = shares();
-    final count = parts.length;
+    final count = to.length;
+    if (count == 0) return;
+    final along = curve.transform(move.value);
     final whole = row ? size.width : size.height;
     final equal = (whole - run.gap * (count - 1)) / count;
     final extra = run.extra(equal);
     var at = 0.0;
     for (var i = 0; i < count; i++) {
-      final length = (equal + extra * parts[i]).clamp(0.0, whole);
+      final part = lerpDouble(from[i], to[i], along)!;
+      final length = (equal + extra * part).clamp(0.0, whole);
       layoutChild(
         i,
         BoxConstraints.tight(
@@ -158,6 +183,7 @@ class _RunLayout extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_RunLayout oldDelegate) =>
+      run.axis != oldDelegate.run.axis ||
       run.grown != oldDelegate.run.grown ||
       run.gap != oldDelegate.run.gap ||
       run.children.length != oldDelegate.run.children.length ||

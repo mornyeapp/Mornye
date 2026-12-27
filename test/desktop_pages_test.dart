@@ -148,7 +148,7 @@ void main() {
     ),
   );
 
-  test('downloads summary matches the previous count and progress', () {
+  test('downloads ring matches the rows visible in the popover', () {
     const progress = [-0.2, 0.0, 1 / 3, 0.5, 1.4, 0.71, 0.1];
     final items = [
       for (var i = 0; i < 90; i++)
@@ -158,6 +158,8 @@ void main() {
           DownloadStatus.values[i * 5 % DownloadStatus.values.length],
           progress: progress[i % progress.length],
         ),
+      // The last row for a duplicate ID is the one the popover displays.
+      _download('0', 'Retry', DownloadStatus.finalizing),
     ];
     for (var length = 0; length <= items.length; length++) {
       // The ring must count exactly the rows the popover lists.
@@ -173,9 +175,11 @@ void main() {
             ? item.progress.clamp(0.0, 1.0)
             : 0;
       }
-      expect(desktopDownloadsSummary(items.sublist(0, length)), (
+      expect(desktopDownloadsRing(lookup), (
         count: active.length,
-        progress: active.isEmpty ? 0.0 : total / active.length,
+        progressPercent: active.isEmpty
+            ? 0
+            : (total / active.length * 100).round(),
       ));
     }
   });

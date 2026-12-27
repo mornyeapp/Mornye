@@ -11,6 +11,9 @@ import 'dart:io';
 ///    thousands of duplicate fallback getters and methods.
 /// 3. Language-only intermediate classes (`es`, `pt`, `zh`) are omitted when
 ///    only regional variants are enabled. The first variant is the default.
+/// 4. A translated literal has one getter backed by a constant row. Each
+///    language selects its own column. Simple interpolations use that same
+///    column to select Flutter's original expression.
 ///
 /// Usage:
 /// ```sh
@@ -136,10 +139,11 @@ Future<void> generateCompactL10n({required Directory projectRoot}) async {
     var totalMembersKept = 0;
     final writtenFiles = <String>{};
 
-    // Write English base implementation unchanged.
-    final enDest = File('${outputDir.path}/app_localizations_en.dart');
-    enDest.writeAsStringSync(enSource);
-    writtenFiles.add(enDest.uri.pathSegments.last);
+    // The public import paths stay the same. Keep the concrete classes in
+    // one library so the column and the indexing constructor are private.
+    final byFile = <String, List<_GeneratedClass>>{
+      'app_localizations_en.dart': [enClass],
+    };
 
     final generatedFiles =
         tempOut
@@ -162,44 +166,82 @@ Future<void> generateCompactL10n({required Directory projectRoot}) async {
       final classes = _parseGeneratedClasses(source);
       final dropBase = countryOnlyLangs.containsKey(lang);
 
-      final out = StringBuffer()
-        ..writeln('// ignore: unused_import')
-        ..writeln("import 'package:intl/intl.dart' as intl;")
-        ..writeln("import 'app_localizations_en.dart';")
+      byFile[name] = [
+        for (final cls in classes)
+          if (!dropBase || cls.className != _classNameFor(lang)) cls,
+      ];
+    }
+
+    final locales = byFile.values.expand((items) => items).toList();
+    final rows = _translationRows(locales);
+    final out = StringBuffer()
+      ..writeln('// ignore: unused_import')
+      ..writeln("import 'package:intl/intl.dart' as intl;")
+      ..writeln("import 'app_localizations.dart';")
+      ..writeln()
+      ..writeln('// ignore_for_file: type=lint');
+    for (final (column, cls) in locales.indexed) {
+      final base = column == 0;
+      final parent = base ? 'AppLocalizations' : enClass.className;
+      final redirect = base ? 'this' : 'super';
+      out
         ..writeln()
-        ..writeln('// ignore_for_file: type=lint');
-
-      for (final cls in classes) {
-        final isEmptyBase = dropBase && cls.className == _classNameFor(lang);
-        if (isEmptyBase) continue;
-
-        final keptMembers = <_Member>[];
-        for (final member in cls.members) {
+        ..writeln(cls.docComment)
+        ..writeln('class ${cls.className} extends $parent {')
+        ..writeln(
+          '  ${cls.constructor} : $redirect._(${cls.locale}, $column);',
+        );
+      if (base) {
+        out
+          ..writeln(
+            '  ${cls.className}._(String locale, this._column) : super(locale);',
+          )
+          ..writeln('  final int _column;');
+      }
+      for (final member in cls.members) {
+        final row = rows[member.name];
+        if (!base) {
           totalMembersBefore++;
-          final enBody = enMembers[member.name];
-          if (enBody != null && enBody == member.normalized) {
+          if (row != null || enMembers[member.name] == member.normalized) {
             continue;
           }
-          keptMembers.add(member);
           totalMembersKept++;
         }
-
-        out
-          ..writeln()
-          ..writeln(cls.docComment)
-          ..writeln('class ${cls.className} extends AppLocalizationsEn {')
-          ..writeln('  ${cls.constructorLine}');
-        for (final member in keptMembers) {
+        out.writeln();
+        if (row == null) {
+          out.writeln(member.raw);
+        } else if (row.signature case final String signature) {
           out
-            ..writeln()
-            ..writeln(member.raw);
+            ..writeln('  @override')
+            ..writeln('  String $signature => switch (this._column) {');
+          for (final (index, expression) in row.values.indexed) {
+            if (expression != row.values.first) {
+              out.writeln('    $index => $expression,');
+            }
+          }
+          out
+            ..writeln('    _ => ${row.values.first},')
+            ..writeln('  };');
+        } else {
+          out
+            ..writeln('  @override')
+            ..writeln(
+              '  String get ${member.name} => const <String>[${row.values.join(', ')}][_column];',
+            );
         }
-        out.writeln('}');
       }
+      out.writeln('}');
+    }
 
-      final dest = File('${outputDir.path}/$name');
-      dest.writeAsStringSync(out.toString());
-      writtenFiles.add(name);
+    const implementation = 'app_localizations_impl.dart';
+    File('${outputDir.path}/$implementation').writeAsStringSync(out.toString());
+    writtenFiles.add(implementation);
+    for (final entry in byFile.entries) {
+      final names = entry.value.map((cls) => cls.className).join(', ');
+      File(
+        '${outputDir.path}/${entry.key}',
+      ).writeAsStringSync("export '$implementation' show $names;\n");
+      writtenFiles.add(entry.key);
     }
 
     // Rewrite app_localizations.dart so supportedLocales and
@@ -247,7 +289,7 @@ Future<void> generateCompactL10n({required Directory projectRoot}) async {
       'Generated ${writtenFiles.length} l10n files for '
       '${activeCodes.length} locales '
       '(kept $totalMembersKept/$totalMembersBefore non-English overrides, '
-      'omitted $omitted English fallbacks).',
+      'shared ${rows.length} translations, omitted $omitted overrides).',
     );
   } finally {
     if (tempRoot.existsSync()) tempRoot.deleteSync(recursive: true);
@@ -308,6 +350,45 @@ String _classNameFor(String localeCode) {
   return buffer.toString();
 }
 
+typedef _TranslationRow = ({String? signature, List<String> values});
+
+// Keep Flutter's escaping and argument order. Fall back to ordinary overrides
+// for the whole key on any mismatch, plural or locale-dependent formatting.
+Map<String, _TranslationRow> _translationRows(List<_GeneratedClass> locales) {
+  final literal = RegExp(
+    r"^@override\s+String get \w+\s*=>\s*('(?:[^'\\$\r\n]|\\.)*');$",
+  );
+  final method = RegExp(
+    r"^@override\s+String (\w+\([^)]*\))\s*\{\s*return ('(?:[^'\\\r\n]|\\.)*');\s*\}$",
+  );
+  final rows = <String, _TranslationRow>{};
+  for (final (column, cls) in locales.indexed) {
+    for (final member in cls.members) {
+      final name = member.name;
+      final match = method.firstMatch(member.normalized);
+      final signature = match?.group(1);
+      final text =
+          match?.group(2) ?? literal.firstMatch(member.normalized)?.group(1);
+      if (text == null) {
+        rows.remove(name);
+      } else if (column == 0) {
+        rows[name] = (
+          signature: signature,
+          values: List.filled(locales.length, text),
+        );
+      } else if (rows[name]?.signature != signature) {
+        rows.remove(name);
+      } else {
+        rows[name]?.values[column] = text;
+      }
+    }
+  }
+  rows.removeWhere(
+    (_, row) => row.values.every((text) => text == row.values.first),
+  );
+  return rows;
+}
+
 class _Member {
   const _Member({
     required this.name,
@@ -324,13 +405,15 @@ class _GeneratedClass {
   const _GeneratedClass({
     required this.docComment,
     required this.className,
-    required this.constructorLine,
+    required this.constructor,
+    required this.locale,
     required this.members,
   });
 
   final String docComment;
   final String className;
-  final String constructorLine;
+  final String constructor;
+  final String locale;
   final List<_Member> members;
 }
 
@@ -338,7 +421,7 @@ List<_GeneratedClass> _parseGeneratedClasses(String source) {
   final normalized = source.replaceAll('\r\n', '\n');
   final headerRe = RegExp(
     r'(///[^\n]*\n)class\s+(\w+)\s+extends\s+\w+\s*\{\n'
-    r'\s*(\w+\([^)]*\)\s*:\s*super\([^)]*\);)\n',
+    r'\s*(\w+\([^)]*\))\s*:\s*super\(([^)]*)\);\n',
     multiLine: true,
   );
   final matches = headerRe.allMatches(normalized).toList();
@@ -364,7 +447,8 @@ List<_GeneratedClass> _parseGeneratedClasses(String source) {
       _GeneratedClass(
         docComment: m.group(1)!.trimRight(),
         className: m.group(2)!,
-        constructorLine: m.group(3)!.trim(),
+        constructor: m.group(3)!,
+        locale: m.group(4)!,
         members: members,
       ),
     );

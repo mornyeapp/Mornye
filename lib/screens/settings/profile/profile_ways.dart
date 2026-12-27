@@ -17,6 +17,7 @@ import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/settings/profile/profile_labels.dart';
 import 'package:mornye/screens/settings/profile/profile_motion.dart';
+import 'package:mornye/screens/settings/profile/profile_pictures.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
@@ -276,7 +277,9 @@ class _LibraryWay extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final page = settingsGroupColor(context);
-    final covers = ref.watch(_newestCoversProvider);
+    final covers = ProfilePictures.readyOf(context)
+        ? ref.watch(_newestCoversProvider)
+        : const <String>[];
     final counts = ref
         .watch(
           libraryCountsProvider(

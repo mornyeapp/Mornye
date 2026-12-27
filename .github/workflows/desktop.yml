@@ -20,6 +20,8 @@ on:
       - "scripts/build_rust_backend.sh"
       - "scripts/build_rust_backend_windows.ps1"
       - "scripts/setup_flutter_windows.ps1"
+      - "scripts/filter_native_assets.dart"
+      - "scripts/install_flutter_assets.cmake"
       - "scripts/prepare_flutter_sdk.dart"
       - "patches/flutter/**"
       - "test/flutter_sdk_patches_test.dart"

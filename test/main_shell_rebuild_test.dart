@@ -864,6 +864,31 @@ void main() {
     }
   });
 
+  testWidgets('a delayed frame partway in keeps a tab coming in smoothly', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    await pumpShell(tester, desktop: false, mornye: false);
+    ShellNavigationService.requestTab(ShellTab.library);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    const tick = Duration(microseconds: 8333);
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(tick);
+    }
+    final start = tabOpacity(tester);
+    await tester.pump(tick);
+    final before = tabOpacity(tester);
+    await tester.pump(tick * 4);
+    expect(
+      tabOpacity(tester) - before,
+      inExclusiveRange(0, 2 * (before - start)),
+    );
+    await settle(tester);
+    expect(tabOpacity(tester), 1);
+  });
+
   testWidgets('a slow fade on a fast display shows the new destination', (
     tester,
   ) async {

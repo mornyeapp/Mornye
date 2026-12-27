@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -218,6 +220,34 @@ bool _reachable(WidgetTester tester, String name) {
 }
 
 void main() {
+  for (final hz in [60.0, 120.0]) {
+    testWidgets('a slow first layout does not skip the search field travel '
+        'at $hz Hz', (tester) async {
+      tester.view.display.refreshRate = hz;
+      addTearDown(tester.view.display.resetRefreshRate);
+      await _pump(tester, search: false);
+      final field = find.byType(TextField);
+      final start = tester.getTopLeft(field).dy;
+      await tester.tap(field);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 140));
+      final first = tester.getTopLeft(field).dy;
+      await tester.pumpAndSettle();
+      final end = tester.getTopLeft(field).dy;
+      expect(end, lessThan(start));
+      // The field has advanced one display frame along its 440 ms curve.
+      final step = Curves.easeOutQuint.transform(1000 / hz / 440);
+      expect((start - first) / (start - end), closeTo(step, .005));
+      await tester.tap(findByTooltip('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 140));
+      final back = tester.getTopLeft(field).dy;
+      expect((back - end) / (start - end), closeTo(step, .005));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(field).dy, start);
+    });
+  }
+
   testWidgets('the field opens the songs opened last, and Back leads home', (
     tester,
   ) async {
@@ -307,6 +337,76 @@ void main() {
     expect(shown(found), inExclusiveRange(0, 1));
     await tester.pumpAndSettle();
     expect(found, findsNothing);
+    expect(find.text(_l10n.searchNoResults), findsOneWidget);
+  });
+
+  testWidgets('retired search results leave semantics before their fade', (
+    tester,
+  ) async {
+    final results = SearchFixtureResults(songCount: 6);
+    await _pump(tester, results: results);
+    final label = find.semantics.byLabel(RegExp('Found track 1'));
+    expect(label, findsWidgets);
+    results.state = const TrackState(hasSearchText: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(_answers, findsOneWidget);
+    expect(label, findsNothing);
+    await tester.pumpAndSettle();
+    expect(_answers, findsNothing);
+  });
+
+  for (final reduceOnly in [false, true]) {
+    testWidgets('reducing motion retires a fading sleeve stack immediately '
+        '(reduce only: $reduceOnly)', (tester) async {
+      final results = SearchFixtureResults(songCount: 6);
+      await _pump(tester, results: results);
+      results.state = const TrackState(hasSearchText: true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(_answers, findsOneWidget);
+      final dispatcher = tester.platformDispatcher;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      dispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(
+        disableAnimations: !reduceOnly,
+        reduceMotion: reduceOnly,
+      );
+      await tester.pump();
+      expect(_answers, findsNothing);
+      expect(find.text(_l10n.searchNoResults), findsOneWidget);
+    });
+  }
+
+  testWidgets('covering Search during a fade releases the retired stack', (
+    tester,
+  ) async {
+    final results = SearchFixtureResults(songCount: 6);
+    await _pump(tester, results: results);
+    final navigator = Navigator.of(tester.element(_answers));
+    results.state = const TrackState(hasSearchText: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(_answers, findsOneWidget);
+    unawaited(
+      navigator.push<void>(
+        PageRouteBuilder<void>(
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, _, _) => const Scaffold(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is SleeveStack && w.onPicked != null,
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
+    navigator.pop();
+    await tester.pumpAndSettle();
     expect(find.text(_l10n.searchNoResults), findsOneWidget);
   });
 

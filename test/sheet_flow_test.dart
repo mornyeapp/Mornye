@@ -282,6 +282,60 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final replace in [false, true]) {
+    testWidgets('releasing a choice after Back cannot submit '
+        '${replace ? 'its replacement' : 'its parent'}', (tester) async {
+      await own(tester, (flow) async {
+        said.add('${await flow.step<String>((_) => const _Edited()).ask()}');
+      });
+      await tester.tap(find.text('Choose'));
+      await tester.pumpAndSettle();
+      final held = await tester.startGesture(
+        tester.getCenter(find.text('Other')),
+      );
+      await tester.binding.handlePopRoute();
+      if (replace) {
+        // Another choice can take the same depth before the next frame.
+        final parent = tester.element(find.text('Edited', skipOffstage: false));
+        unawaited(
+          SheetFlow.choose<String>(parent, (_) => _page('New', 'Pick')),
+        );
+      } else {
+        await tester.pump();
+      }
+      await held.up();
+      await tester.pumpAndSettle();
+      expect(said, isEmpty);
+      if (replace) {
+        expect(find.text('New'), findsOneWidget);
+        await tester.tap(find.text('Pick'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Edited'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(said, ['Save']);
+    });
+  }
+
+  testWidgets('a standalone answer closes only its own route', (tester) async {
+    await own(tester, (flow) async {
+      said.add('${await flow.step<String>((_) => _page('First', 'Go')).ask()}');
+    });
+    final choice = showAppModalBottomSheet<String>(
+      context: tester.element(find.text('Go')),
+      builder: (_) => _page('Separate', 'Other'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Other'));
+    await tester.pumpAndSettle();
+    expect(await choice, 'Other');
+    expect(said, isEmpty);
+    await tester.tap(find.text('Go'));
+    await tester.pumpAndSettle();
+    expect(said, ['Go']);
+  });
+
   testWidgets('changes are asked about under a page over them too', (
     tester,
   ) async {

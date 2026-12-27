@@ -41,7 +41,10 @@ class LyricsPictures {
     final from = tile ?? head ?? room.size;
     final to = head ?? room.size;
     if (arrive < 1) _tile.fit((from.width - 36) / _size(from));
-    if (leave > 0) _head.fit((to.width - 48) / (_size(to) * large));
+    if (leave > 0) {
+      final target = _facts.lyricsScale;
+      _head.resize((to.width - 48) / (_size(to) * target), large, target);
+    }
     final start = arrive < 1 ? _tile : _head;
     final end = leave > 0 ? _head : _tile;
     final time = kit.now / _beat;
@@ -71,7 +74,8 @@ class LyricsPictures {
     y -= (scrolled - top) * heightOf(top);
     // Keep native text at both resting sizes and on low density screens,
     // where downsampling a mask can thin out the small letters.
-    final atlas = open > 0 && open < 1 && kit.look.pixelRatio >= 2
+    final resizing = open < 1 || large != _facts.lyricsScale;
+    final atlas = open > 0 && resizing && kit.look.pixelRatio >= 2
         ? kit.type.movingWords(_lines, 700)
         : null;
     for (var i = top; i < top + 6 && y < room.bottom + size; i++) {
@@ -87,7 +91,9 @@ class LyricsPictures {
         // Make room before bringing a word onto a different row. Words
         // staying on the row slide together, with just one copy in ink.
         final sameRow = word.row == target.row;
-        final shown = sameRow ? 1.0 : 1 - leave + arrive;
+        final shown = sameRow
+            ? mix(word.shown, target.shown, change)
+            : word.shown * (1 - leave) + target.shown * arrive;
         if (shown == 0) continue;
         final base = y + (arrive > 0 ? target.row : word.row) * leading;
         // A wrapped line may extend several rows below the clip. Leave
@@ -277,7 +283,7 @@ class LyricsPictures {
   }
 }
 
-typedef _ReadingWord = ({String text, double row, double x});
+typedef _ReadingWord = ({String text, double row, double x, double shown});
 
 /// Positions in em so the same words can follow the type size every frame.
 class _ReadingLayout {
@@ -287,6 +293,29 @@ class _ReadingLayout {
   final _lines = <int, List<_ReadingWord>>{};
   (String?, TextDirection)? _font;
   double _width = 0;
+
+  // The slider can change its mind before the size spring has settled.
+  // Keep the last positions and ink, and wrap only at the requested size.
+  Map<int, List<_ReadingWord>> _before = const {};
+  final _moving = <int, List<_ReadingWord>>{};
+  double _scale = 1;
+  double _from = 1;
+  double _target = 1;
+  double _progress = 1;
+
+  void resize(double width, double scale, double target) {
+    if (_target != target) {
+      _before = scale == target ? const {} : {..._lines, ..._moving};
+      _from = _scale;
+      _target = target;
+    }
+    fit(width);
+    _scale = scale;
+    if (_moving.isNotEmpty) _moving.clear();
+    if (_before.isEmpty) return;
+    _progress = _from == target ? 1 : segment(scale, _from, target);
+    if (_progress == 1) _before = const {};
+  }
 
   void fit(double width) {
     final font = (_kit.look.fontFamily, _kit.look.textDirection);
@@ -298,7 +327,32 @@ class _ReadingLayout {
 
   List<_ReadingWord> line(int index) {
     final i = index % PictureWords.lyrics.length;
-    return _lines[i] ??= _wrap(PictureWords.lyrics[i]);
+    final words = _lines[i] ??= _wrap(PictureWords.lyrics[i]);
+    final before = _before[i];
+    if (before == null) return words;
+    return _moving[i] ??= _resize(before, words);
+  }
+
+  List<_ReadingWord> _resize(
+    List<_ReadingWord> before,
+    List<_ReadingWord> after,
+  ) {
+    // The size spring already eases this slide. Use most of its travel
+    // for words moving along a row, with a short fade at either end.
+    final leave = smooth(segment(_progress, 0, .12));
+    final change = segment(_progress, .12, .88);
+    final arrive = smooth(segment(_progress, .88, 1));
+    return [
+      for (final (i, word) in before.indexed)
+        (
+          text: word.text,
+          row: mix(word.row, after[i].row, change),
+          x: mix(word.x, after[i].x, change),
+          shown: word.row == after[i].row
+              ? mix(word.shown, 1, _progress)
+              : word.shown * (1 - leave) + arrive,
+        ),
+    ];
   }
 
   List<_ReadingWord> _wrap(String line) {
@@ -315,7 +369,7 @@ class _ReadingLayout {
       } else {
         phrase = longer;
       }
-      words.add((text: text, row: row, x: x));
+      words.add((text: text, row: row, x: x, shown: 1));
       x += _kit.widthOf(text, 1, 700) + .24;
     }
     return words;

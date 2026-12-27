@@ -10,6 +10,9 @@ import 'package:mornye/screens/settings/profile/profile_plan.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/repainting_scale_transition.dart';
+import 'package:mornye/widgets/repainting_slide_transition.dart';
+import 'package:mornye/widgets/transition_tap_guard.dart';
 
 /// Editing where the profile stands: the shapes the photo can have take the
 /// place of the ring, and the name is written where it is read.
@@ -58,9 +61,9 @@ class ProfileEditStage extends StatelessWidget {
     final width = math.min(320.0, plan.width);
     final top = _nameTopOf(plan);
     return ValueListenableBuilder(
-      valueListenable: motion.edited,
-      builder: (context, edited, child) {
-        if (edited <= .01) return const SizedBox.shrink();
+      valueListenable: motion.edited.controls,
+      builder: (context, controls, child) {
+        if (!controls.shown) return const SizedBox.shrink();
         // Focus may enter during the rise but cannot return after Cancel.
         final leaving = motion.editing.target == 0;
         return ExcludeFocus(
@@ -68,7 +71,7 @@ class ProfileEditStage extends StatelessWidget {
           child: ExcludeSemantics(
             excluding: leaving,
             child: IgnorePointer(
-              ignoring: leaving || edited < .4,
+              ignoring: leaving || !controls.enabled,
               child: child,
             ),
           ),
@@ -104,16 +107,18 @@ class ProfileEditStage extends StatelessWidget {
   }
 
   /// Comes up by [way] once the words of the profile are gone.
-  Widget _rise(double way, Widget child) => ValueListenableBuilder(
-    valueListenable: motion.edited,
-    builder: (context, edited, child) => Opacity(
-      opacity: segment(edited, .375, 1),
-      child: Transform.translate(
-        offset: Offset(0, (1 - edited) * way),
-        child: child,
-      ),
+  Widget _rise(double way, Widget child) => FadeTransition(
+    opacity: Animation.fromValueListenable(
+      motion.edited,
+      transformer: (edited) => segment(edited, .375, 1),
     ),
-    child: child,
+    child: RepaintingTranslation(
+      distance: Animation.fromValueListenable(
+        motion.edited,
+        transformer: (edited) => (1 - edited) * way,
+      ),
+      child: child,
+    ),
   );
 
   Widget _shapeButton(BuildContext context, int index, SoftShape choice) {
@@ -129,21 +134,10 @@ class ProfileEditStage extends StatelessWidget {
     final covered =
         lift > 0 && at.dy - lift - _touch / 2 < plan.bar + kToolbarHeight / 2;
     final shrink = ProfileMotion.fade(context);
-    return Positioned(
-      left: at.dx - _touch / 2,
-      top: at.dy - _touch / 2,
-      width: _touch,
-      height: _touch,
-      child: AnimatedBuilder(
-        animation: motion,
-        builder: (context, child) {
-          final edited = motion.edited.value;
-          // Out one after another, and back in together.
-          final out = motion.editing.target == 0
-              ? edited
-              : springAt(motion.shapesOut - .08 - index * .028, stiffness: 230);
-          return Transform.scale(scale: math.max(0, out), child: child);
-        },
+    final button = TransitionTapGuard(
+      ignoring: covered,
+      child: RepaintingScaleTransition(
+        scale: motion.shapeScale(index),
         child: AnimatedScale(
           scale: covered ? 0 : 1,
           duration: shrink.duration,
@@ -188,6 +182,13 @@ class ProfileEditStage extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return Positioned(
+      left: at.dx - _touch / 2,
+      top: at.dy - _touch / 2,
+      width: _touch,
+      height: _touch,
+      child: ExcludeFocus(excluding: covered, child: button),
     );
   }
 

@@ -29,6 +29,7 @@ class _Preview extends PictureCanvas {
 
   late final _pictures = AppPictures(this);
   final _icons = <IconData, double>{};
+  final labelOpacity = <String, double>{};
   double? labelRoom;
 
   @override
@@ -46,6 +47,7 @@ class _Preview extends PictureCanvas {
     bool centered = false,
     double maxWidth = double.infinity,
   }) {
+    labelOpacity[text] = wordInk(color).a;
     labelRoom = maxWidth * 15 / size;
     return super.text(
       text,
@@ -73,6 +75,7 @@ class _Preview extends PictureCanvas {
   _Frame draw(double width, {double height = 200, double open = 1}) {
     final recording = TestRecordingCanvas();
     labelRoom = null;
+    labelOpacity.clear();
     canvas = recording;
     _icons.clear();
     _pictures.general(Rect.fromLTWH(14, 26, width, height), open);
@@ -201,5 +204,24 @@ void main() {
     expect(settled.pill, end.pill);
     expect(settled.icons, end.icons);
     expect(preview.moving, isFalse);
+  });
+
+  test('restoring the Radio tab brings its label in with its icon', () {
+    // Turning off the Settings tab restores Radio as the startup tab.
+    const radio = PictureFacts(startTab: StartupTab.radio, radioTab: true);
+    final preview = _Preview()..draw(360);
+    preview.facts = radio;
+    preview.draw(360);
+    var previous = 0.0;
+    var largest = 0.0;
+    for (var step = 0; step < 90; step++) {
+      preview.advance(1 / 120);
+      preview.draw(360);
+      final opacity = preview.labelOpacity['Radio'] ?? 0;
+      if (opacity - previous > largest) largest = opacity - previous;
+      previous = opacity;
+    }
+    expect(previous, 1);
+    expect(largest, lessThan(.15));
   });
 }

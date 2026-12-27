@@ -448,6 +448,7 @@ class UpNextScene extends ChangeNotifier {
     _dpr = media.devicePixelRatio;
     _rtl = Directionality.of(context) == TextDirection.rtl;
     _still = media.disableAnimations || media.reduceMotion;
+    covers.still = _still || !TickerMode.valuesOf(context).enabled;
     final tier = MaterialMotionScope.of(context);
     _turns = !_still && tier.atLeast(MaterialMotionTier.high);
     _turnTimer = !_still && tier == MaterialMotionTier.flagship;
@@ -611,13 +612,15 @@ class UpNextScene extends ChangeNotifier {
     if (!snap) stage.wake();
   }
 
-  void moveTo(Duration position) {
+  void moveTo(Duration position, {bool snap = false}) {
     final elapsed = position - _position.value;
     final jumped = elapsed.abs() > const Duration(seconds: 2);
     final countdown = songs.isEmpty ? null : left.ceil();
     _position.value = position;
     if (songs.isEmpty) return;
-    if (!jumped && _seeking == null && _along.isResting) {
+    if (snap) {
+      _along.jump(_fraction);
+    } else if (!jumped && _seeking == null && _along.isResting) {
       _along.jump(_fraction);
       // The first row only counts whole seconds. A seek, a sleep marker
       // or the wall clock while paused can still change the list.
@@ -630,13 +633,19 @@ class UpNextScene extends ChangeNotifier {
       stage.wake();
     }
     if (_timerSlot != _slotOfTimer()) {
-      for (final song in _restingInView) {
-        _move(song);
+      // On return the new touch targets are already in place. Keep live
+      // drags on their springs until the finger lets go.
+      if (snap && _held == null && _swept == null) {
+        _place(snap: true);
+      } else {
+        for (final song in _restingInView) {
+          _move(song);
+        }
+        _place();
+        stage.wake();
       }
-      _place();
-      stage.wake();
     }
-    _sayWords();
+    _sayWords(snap: snap);
     notifyListeners();
   }
 
@@ -2324,7 +2333,6 @@ class UpNextScene extends ChangeNotifier {
     final large = partOf(UpNextPartRole.cover)?.pictureWidth ?? 0;
     final wide = face.cover.longestSide > 110;
     final small = (104 * _dpr).round();
-    covers.still = _still;
     final row = covers.of(song.item, small);
     // The player's own picture stands in until the small one is there.
     final player = large <= small

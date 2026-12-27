@@ -168,13 +168,16 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   final _chipsKey = GlobalKey(debugLabel: 'search-sleeves-chips');
 
   /// Takes the field from where it was to where it is now.
-  late final _travel = AnimationController(vsync: this, value: 1);
+  late final _travel = AnimationController(
+    vsync: SteadyStartTicks(this),
+    value: 1,
+  );
   Rect? _travelFrom;
   double _fieldHeight = 56;
 
   /// 1 while Search is in use; falls to 0 as its page leaves.
   late final _shown = AnimationController(
-    vsync: this,
+    vsync: SteadyStartTicks(this),
     value: _active ? 1 : 0,
     duration: const Duration(milliseconds: 220),
   )..addStatusListener(_onShown);
@@ -217,7 +220,9 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
 
   _HomeTabState get home => widget.home;
   bool get _active => widget.stage != _SleeveStage.idle;
-  bool get _still => MaterialMotionScope.reduced(context);
+  bool get _still =>
+      MaterialMotionScope.reduced(context) ||
+      !TickerMode.valuesOf(context).enabled;
 
   @override
   void initState() {
@@ -228,7 +233,11 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_still) return;
+    final still = _still;
+    if (_former != null && (still || !loadedFadeEnabled(context))) {
+      _finishSwap();
+    }
+    if (!still) return;
     if (_travel.isAnimating) _travel.value = 1;
     if (_leaving != null) {
       _leaving = null;
@@ -268,7 +277,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
       _leaving = null;
       _shown.value = 1;
     } else {
-      _former = null;
+      _finishSwap();
       _leaving = _body;
       _body = null;
       _batch = null;
@@ -318,6 +327,12 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
     }
   }
 
+  void _finishSwap() {
+    if (_former == null) return;
+    _former = null;
+    _swap.value = 1;
+  }
+
   /// What one stage showed fades away as the next one comes in.
   void _followStage() {
     if (!_active) {
@@ -327,7 +342,7 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
     if (_bodyStage == _stage) return;
     _bodyStage = _stage;
     _bodies++;
-    _former = loadedFadeEnabled(context) ? _body : null;
+    _former = !_still && loadedFadeEnabled(context) ? _body : null;
     if (_former != null) {
       _swap.duration = MotionPace.duration(const Duration(milliseconds: 180));
       unawaited(_swap.forward(from: 0));
@@ -750,11 +765,14 @@ class _SleevesPageState extends ConsumerState<_SleevesPage>
   }) => IgnorePointer(
     key: ValueKey(id),
     ignoring: !shown,
-    child: ExcludeFocus(
+    child: ExcludeSemantics(
       excluding: !shown,
-      child: FadeTransition(
-        opacity: shown ? kAlwaysCompleteAnimation : ReverseAnimation(_swap),
-        child: TickerMode(enabled: active, child: body),
+      child: ExcludeFocus(
+        excluding: !shown,
+        child: FadeTransition(
+          opacity: shown ? kAlwaysCompleteAnimation : ReverseAnimation(_swap),
+          child: TickerMode(enabled: active, child: body),
+        ),
       ),
     ),
   );

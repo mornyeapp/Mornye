@@ -599,53 +599,6 @@ class RadioDirectoryErrorView extends StatelessWidget {
   }
 }
 
-/// A section with nothing in it yet, in the refreshed Material look: one
-/// boxed row with a glyph, a short title and how to fill it.
-class MediaEmptyNote extends StatelessWidget {
-  const MediaEmptyNote({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-
-  final IconData icon;
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(materialRowCoverRadius);
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
-      child: TrackCardSegment.at(
-        index: 0,
-        count: 1,
-        child: TrackCard(
-          style: TrackCardStyle.filled,
-          leading: ClipRRect(
-            borderRadius: radius,
-            child: SizedBox.square(
-              dimension: materialRowCoverSize,
-              child: ColoredBox(
-                color: colors.surfaceContainerHighest,
-                child: Center(
-                  child: AppIcon.adaptive(icon, color: colors.onSurfaceVariant),
-                ),
-              ),
-            ),
-          ),
-          leadingWidth: materialRowCoverSize,
-          leadingRadius: radius,
-          title: title,
-          subtitle: Text(message),
-        ),
-      ),
-    );
-  }
-}
-
 /// Station rows that are loading, in the geometry of [RadioStationTile]:
 /// artwork, two lines and the favorite button.
 class RadioStationSkeleton extends StatelessWidget {

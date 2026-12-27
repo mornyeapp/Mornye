@@ -1,6 +1,7 @@
 import 'dart:async' show scheduleMicrotask;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/physics.dart'
     show Simulation, SpringSimulation, Tolerance;
 import 'package:flutter/services.dart' show PredictiveBackEvent;
@@ -142,7 +143,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// the player's own once let go, so the cover never leaves the screen.
   final Widget? dragPage;
   bool get _fadesDragPage =>
-      dragPage != null && _openLinear && _openFrom != null;
+      dragPage != null &&
+      (_fromPreview && _openFrom != null || _dismissHandoff != null);
 
   /// The Material phone's floating card: the surface starts and ends in its
   /// corner and fill, and the flying cover lands in its cover's corner. Asked
@@ -313,9 +315,16 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// How much of the flying cover shows at [value] of the opening. A drag
   /// preview has let the bar's cover go, so it comes back with the content.
   double _carried(double value) {
-    if (!_openLinear) return 1;
-    final left = handoverBarOpacity(_openFromProgress);
-    return left + (1 - left) * (value / 0.25).clamp(0.0, 1.0);
+    if (_dismissHandoff case final handoff?) {
+      return handoff.cover + (1 - handoff.cover) * _dismissProgress;
+    }
+    if (!_fromPreview) return 1;
+    // Pulling back past the handoff restores the bar's copy, whose cover
+    // slot is filled by this Hero until it lands.
+    final left = handoverBarOpacity(
+      _openValue(value).clamp(0.0, _previewStart),
+    );
+    return left + (1 - left) * (_previewTime(value) / 0.25).clamp(0.0, 1.0);
   }
 
   /// Read as a flight starts, while both covers are still laid out.
@@ -407,8 +416,13 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   _SurfaceSimulation? _landing;
   _SurfaceSimulation? _opening;
 
-  /// How far open the surface was when its dismissal began.
-  double _dismissOpen = 1;
+  /// The surface and the Hero can be past the top at dismissal. Only the
+  /// page's contents, corners and opacity stop at fully open.
+  double _dismissGeometry = 1;
+  double get _dismissOpen => _dismissGeometry.clamp(0.0, 1.0);
+
+  /// How much of the preview the player had taken over when closed early.
+  ({double content, double cover})? _dismissHandoff;
 
   /// The corner the surface had when its dismissal began.
   double _dismissRadius = 0;
@@ -416,12 +430,19 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   bool _interactiveTransition = false;
   bool _openLinear = false;
   double _openFromProgress = 0;
+  double _previewStart = 0;
   int _dragGeneration = 0;
 
-  /// A finger holds a phone player that shrinks part by part, as it grew,
-  /// with the surface's top edge under it all the way to the mini player.
+  /// A finger holds a player growing out of the mini player, or a phone
+  /// player that also shrinks part by part when dragged from rest.
   bool _morphDrag = false;
+  bool _draggingParts = false;
+  bool _draggingHero = false;
   double _morphTravel = 1;
+
+  // The surface can pass the top before the route clock reaches its end.
+  // Keep that clock in flight and limit further travel to the caught edge.
+  ({double edge, double scale})? _overshoot;
 
   /// The page, which a phone's drag preview shows before this route is
   /// pushed and hands over by this key once the route shows.
@@ -450,7 +471,19 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   VoidCallback? _previewDone;
 
   double _openValue(double t) =>
-      _openFromProgress + (1 - _openFromProgress) * t;
+      _openFromProgress + ((_overshoot?.scale ?? 1) - _openFromProgress) * t;
+
+  bool get _fromPreview => _openLinear && _previewStart > 0;
+
+  /// Catching a growing player gives the controller the whole distance to
+  /// the bar. Its fades still start where the preview handed it over.
+  double _previewTime(double t) => _openFromProgress > 0 || _previewStart == 0
+      ? t
+      : ((t - _previewStart) / (1 - _previewStart)).clamp(0.0, 1.0);
+
+  double _handoffShown(double t) =>
+      _dismissHandoff?.content ??
+      (_fromPreview ? (_previewTime(t) / 0.5).clamp(0.0, 1.0) : 1);
 
   static final _slideCurveTween = CurveTween(
     curve: Easing.emphasizedDecelerate,
@@ -531,6 +564,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     controller!.addStatusListener((status) {
       if (status.isCompleted) {
         _opening = null;
+        _previewStart = 0;
         _contentStart = _contentFrom;
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _noteRestingCover(),
@@ -587,6 +621,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     final handoff = _dragProgress ?? initialOpenProgress;
     if (handoff > 0 && !_reduceMotion) {
       _openFromProgress = handoff.clamp(0.0, maxHandoffProgress);
+      _previewStart = _openFromProgress;
       _openLinear = true;
       _interactiveTransition = true;
       // Remap finger velocity into the controller's [0, 1] space so Hero still
@@ -722,13 +757,15 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   SpringSimulation _spring(
     SpringDescription spring,
     double end,
-    double velocity,
-  ) => SpringSimulation(
+    double velocity, {
+    double? from,
+  }) => SpringSimulation(
     spring,
-    controller!.value,
+    from ?? controller!.value,
     end,
     velocity,
-    tolerance: _exitTolerance,
+    // An interrupted overshoot can itself be only a pixel or two.
+    tolerance: from != null && from > 1 ? _landingTolerance : _exitTolerance,
     snapToEnd: true,
   );
 
@@ -791,11 +828,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     return value == 1 && position != null && position > 1 ? position : value;
   }
 
-  Rect _openRect(Size size, double value) => Rect.lerp(
-    _openFrom!.surface,
-    Offset.zero & size,
-    _openingGeometry(value),
-  )!;
+  Rect _openRect(Size size, double open) =>
+      Rect.lerp(_openFrom!.surface, Offset.zero & size, open)!;
 
   // A touch that began before the player closed still ends afterwards.
   // Driving a popped route would put the page back on screen for good.
@@ -808,10 +842,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     // Read the drawn fraction before clearing a cancelled back gesture
     // still settling open. Without its target the page reads as fully open.
     final morphDrag = _startMorphDrag();
-    if (isCurrent) _clearDismiss();
+    if (isCurrent && _dismissTarget != null) _clearDismiss();
     if (morphDrag) return;
+    _overshoot = null;
     if (_openFrom != null) {
-      // A drag takes over a player still growing: it continues as the slide.
+      // A resize can leave the growing surface's bounds stale.
       _openFrom = null;
       if (_openCoverTo != null) {
         _openCoverTo = null;
@@ -832,8 +867,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     changedInternalState();
   }
 
-  /// Hands a phone player that grows part by part to the finger, from as
-  /// far open as it is drawn: the same frames as its opening, driven back.
+  /// The same frames as the opening, driven back. Once at rest, only a
+  /// player that moves part by part follows this path instead of sliding.
   bool _startMorphDrag() {
     final context = subtreeContext;
     final controller = this.controller;
@@ -841,13 +876,17 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     if (context == null ||
         controller == null ||
         size == null ||
-        _reduceMotion ||
-        !morphsParts(context)) {
+        _reduceMotion) {
       return false;
     }
+    final parts = morphsParts(context);
+    if (!parts && (_openFrom == null || _openSize != size)) return false;
     final from = _openFrom ?? _dismissTarget ?? miniPlayerGeometry?.call();
     if (from == null || from.surface.isEmpty) return false;
-    final open = _openFraction(controller.value);
+    final open =
+        _openFrom != null && _openSize == size && _dismissTarget == null
+        ? _openingGeometry(controller.value)
+        : _openFraction(controller.value);
     controller.stop();
     _opening = null;
     if (_openFrom == null) {
@@ -859,32 +898,62 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     _openFromProgress = 0;
     _interactiveTransition = true;
     _morphDrag = true;
+    _draggingParts = parts;
+    _draggingHero = !parts && !context.isMornye;
     _morphTravel = from.surface.top < 1 ? 1 : from.surface.top;
-    controller.value = open;
+    // Setting 1 completes the Hero even though its spring was caught.
+    if (open > 1) {
+      _overshoot = (edge: open, scale: open / controller.value);
+    } else {
+      _overshoot = null;
+      controller.value = _heldValue(open);
+    }
     changedInternalState();
     return true;
   }
 
+  // At either endpoint Flutter retires a flying Hero and leaves one of
+  // the covers hidden. The finger can still turn back until it lets go.
+  double _heldValue(double value) => _morphDrag && _draggingHero
+      ? value.clamp(precisionErrorTolerance, 1 - precisionErrorTolerance)
+      : value;
+
   void updateDrag(DragUpdateDetails details, double pageHeight) {
-    if (!isActive) return;
+    final controller = this.controller;
+    if (!isActive || controller == null) return;
     final travel = _morphDrag ? _morphTravel : pageHeight;
-    controller?.value -= (details.primaryDelta ?? 0) / travel;
+    final delta = (details.primaryDelta ?? 0) / travel;
+    if (_overshoot case final held?) {
+      final open = controller.value * held.scale - delta;
+      if (open <= 1) {
+        _overshoot = null;
+        controller.value = _heldValue(open);
+      } else if (open < held.edge ||
+          controller.value * held.scale < held.edge) {
+        controller.value = _heldValue(open.clamp(1.0, held.edge) / held.scale);
+      }
+    } else {
+      controller.value = _heldValue(controller.value - delta);
+    }
   }
 
   void endDrag(DragEndDetails details, double pageHeight) {
     if (!isActive) return;
     final travel = _morphDrag ? _morphTravel : pageHeight;
     // A flick shuts a phone player as readily as one opens the mini player.
-    final flick = _morphDrag ? flickSpeed / travel : 1.0;
+    final flick = _morphDrag && _draggingParts
+        ? flickSpeed / travel
+        : pageHeight / travel;
     _morphDrag = false;
     final velocity = (details.primaryVelocity ?? 0) / travel;
-    final value = controller?.value ?? 1.0;
+    final value = (controller?.value ?? 1.0) * (_overshoot?.scale ?? 1);
     // The finger moves down, the controller toward zero.
     _releaseVelocity = -velocity;
     // Only the player itself is popped, never a route above or below it.
     if (canFinishBackSwipe(this) &&
         (velocity > flick || (velocity >= 0 && value < 0.7))) {
       _draggedShut = true;
+      _releaseVelocity /= _overshoot?.scale ?? 1;
       navigator?.pop();
     } else {
       _settleOpen();
@@ -906,6 +975,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     final velocity = _takeReleaseVelocity();
     final controller = this.controller;
     if (controller == null) return;
+    final from = controller.value * (_overshoot?.scale ?? 1);
+    _overshoot = null;
     void settled() {
       if (generation != _dragGeneration || !isCurrent) return;
       _interactiveTransition = false;
@@ -922,9 +993,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     final spring = (navigator?.context.isMornye ?? false)
         ? MornyeMotion.standardSpring
         : AppMotion.returnSpring;
-    controller
-        .animateWith(_spring(spring, 1, velocity))
-        .whenCompleteOrCancel(settled);
+    final returning = _spring(spring, 1, velocity, from: from);
+    final simulation = from > 1
+        ? (_opening = _SurfaceSimulation(returning))
+        : returning;
+    controller.animateWith(simulation).whenCompleteOrCancel(settled);
   }
 
   @override
@@ -938,6 +1011,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     }
     _openLinear = false;
     _openFromProgress = 0;
+    _overshoot = null;
     if (_reduceMotion) controller!.reverseDuration = Duration.zero;
     _poppedAt = controller!.value;
     return super.didPop(result);
@@ -1011,9 +1085,16 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     if (target == null || target.surface.isEmpty) return false;
     final size = MediaQuery.sizeOf(context);
     _dismissStartValue = controller!.value;
-    _dismissOpen = _openFraction(_dismissStartValue);
-    final opening = _openFrom != null && _openSize == size
-        ? _openRect(size, _dismissStartValue)
+    final growing = _openFrom != null && _openSize == size;
+    _dismissGeometry = growing
+        ? _openingGeometry(_dismissStartValue)
+        : _openFraction(_dismissStartValue);
+    final opening = growing ? _openRect(size, _dismissGeometry) : null;
+    _dismissHandoff = opening != null && _fromPreview
+        ? (
+            content: _handoffShown(_dismissStartValue),
+            cover: _carried(_dismissStartValue),
+          )
         : null;
     // A cover still rising lands from where it is.
     final risen = _coverRises
@@ -1059,7 +1140,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     from,
     to,
     _dismissTarget != null
-        ? _dismissOpen * value / _dismissStartValue
+        ? _dismissGeometry * value / _dismissStartValue
         : _openingGeometry(value),
   );
 
@@ -1120,6 +1201,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   void _clearDismiss() {
     _dismissTarget = null;
+    _dismissHandoff = null;
     _dismissStart = null;
     _dismissSize = null;
     _dismissArtwork = null;
@@ -1316,15 +1398,36 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       final progress = _dismissProgress;
       if (scrim > 0) scrimOpacity = scrim * (1 - progress);
       bounds = Rect.lerp(_dismissStart, target.surface, progress)!;
-      // A floating card's corner comes back from the one it left with.
-      radius = card == null
-          ? _pageRadius(context, bounds.top)
-          : _dismissRadius + (card.radius - _dismissRadius) * progress;
+      // A growing surface keeps its corner when the finger lets it go.
+      if (card != null) {
+        radius = _dismissRadius + (card.radius - _dismissRadius) * progress;
+      } else if (context.isMornye && _dismissOpen < 1) {
+        radius = _capsuleRadius * (1 - _dismissOpen * (1 - progress));
+      } else {
+        radius = _pageRadius(context, bounds.top);
+      }
       // Solid for most of the way, so the page below is never read through
       // it; it fades as it closes onto the mini player.
-      surfaceOpacity = context.isMornye
-          ? 1 - _pageFade.transform(progress)
-          : _solid(_dismissOpen * (1 - progress));
+      if (context.isMornye) {
+        final from = _dismissHandoff == null ? _solid(_dismissOpen) : 1.0;
+        surfaceOpacity = from * (1 - _pageFade.transform(progress));
+      } else {
+        // A preview caught near the bar is already solid. Fade its
+        // remaining header with it onto the real bar beneath.
+        surfaceOpacity = _dismissHandoff != null && _dismissOpen < _solidBy
+            ? 1 - progress
+            : _solid(_dismissOpen * (1 - progress));
+        if (_dismissHandoff != null &&
+            !parts &&
+            miniPlayerHeader != null &&
+            _dismissOpen < _contentFrom) {
+          handover = _handoverBar(
+            bounds: bounds,
+            height: target.surface.height,
+            opacity: handoverBarOpacity(_dismissOpen) * surfaceOpacity,
+          );
+        }
+      }
       if (parts) {
         final open = (_dismissOpen * (1 - progress)).clamp(0.0, 1.0);
         // As dim as on the way open, from wherever a finger let it go.
@@ -1361,7 +1464,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
                   : morph!.curve.transform(animation.value))
               .clamp(0.0, 1.0);
       if (scrim > 0) scrimOpacity = scrim * open;
-      bounds = _openRect(size, animation.value);
+      bounds = _openRect(size, _openingGeometry(animation.value));
       // Mornye's capsule rounds off into the full page, and so does the
       // floating card, whose fill gives way to the page.
       if (context.isMornye) {
@@ -1374,7 +1477,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       // drag the surface is already solid, as the preview drew it, and only
       // then carries the bar's copy: over a see-through surface the real bar
       // would show a second time under it.
-      surfaceOpacity = _openLinear ? 1 : _solid(open);
+      surfaceOpacity = _fromPreview ? 1 : _solid(open);
       if (parts) {
         frame = PlayerMorphFrame(
           open: open,
@@ -1390,7 +1493,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         // mini player that rides its top edge and hands over to its parts.
         surfaceOpacity = 1;
         handover = _partsHandover(bounds, _openFrom!.surface, open);
-      } else if (_openLinear && miniPlayerHeader != null) {
+      } else if (_fromPreview && miniPlayerHeader != null) {
         final headerOpacity = handoverBarOpacity(open);
         if (headerOpacity > 0) {
           handover = _handoverBar(
@@ -1399,41 +1502,23 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
             opacity: headerOpacity,
           );
         }
-      } else if (_fadesDragPage) {
-        handover = Positioned.fromRect(
-          rect: bounds,
-          child: IgnorePointer(
-            child: ExcludeSemantics(
-              child: Opacity(
-                key: const ValueKey('player-drag-page'),
-                opacity: 1 - _handoffShown(animation.value),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius),
-                  child: growingPage(
-                    context: context,
-                    size: size,
-                    width: bounds.width,
-                    child: dragPage!,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
       }
       if (_coverRises) {
         final corner = BorderRadius.circular(6 + 6 * open);
         cover = Positioned.fromRect(
           rect: Rect.lerp(_openFrom!.artwork, _openCoverTo, open)!,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: corner,
-              boxShadow: [BoxShadow.lerp(null, coverShadow, open)!],
-            ),
-            child: ClipRRect(
-              key: const ValueKey('player-rising-cover'),
-              borderRadius: corner,
-              child: _risingCover,
+          // A finger can catch the page through this copy of its artwork.
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: corner,
+                boxShadow: [BoxShadow.lerp(null, coverShadow, open)!],
+              ),
+              child: ClipRRect(
+                key: const ValueKey('player-rising-cover'),
+                borderRadius: corner,
+                child: _risingCover,
+              ),
             ),
           ),
         );
@@ -1462,6 +1547,33 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       cornerRadius = inPlacePop
           ? 0
           : _pageRadius(context, size.height * (1 - slideValue));
+    }
+    // A drag can reverse the opening before the two pages have traded
+    // places. The remainder of the preview leaves with the same surface.
+    if (bounds != null && _fadesDragPage) {
+      final opacity = (1 - _handoffShown(animation.value)) * surfaceOpacity;
+      if (opacity > 0) {
+        handover = Positioned.fromRect(
+          rect: bounds,
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: Opacity(
+                key: const ValueKey('player-drag-page'),
+                opacity: opacity,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  child: growingPage(
+                    context: context,
+                    size: size,
+                    width: bounds.width,
+                    child: dragPage!,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
     }
     _showMorphFrame(frame);
     return Stack(
@@ -1874,11 +1986,8 @@ class _HandoffContent extends Animatable<double> {
 
   @override
   double transform(double t) =>
-      route._openLinear && !route._fadesDragPage ? _handoffShown(t) : 1;
+      route._fadesDragPage ? 1 : route._handoffShown(t);
 }
-
-/// How far the player has taken over from its drag preview at [t].
-double _handoffShown(double t) => (t / 0.5).clamp(0.0, 1.0);
 
 class _Landing extends Animatable<double> {
   _Landing(this.route);

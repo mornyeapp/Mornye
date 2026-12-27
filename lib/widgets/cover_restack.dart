@@ -53,6 +53,7 @@ class RestackCover extends SingleChildRenderObjectWidget {
     BuildContext context,
     RenderRestackCover renderObject,
   ) => renderObject
+    .._names = null
     ..namesOf = names
     ..radius = radius
     ..outline = outline
@@ -72,7 +73,11 @@ class RenderRestackCover extends RenderProxyBox {
 
   final CoverRestackState? _restack;
   List<String> Function() namesOf;
-  List<String> get names => namesOf();
+
+  // Splitting artist and genre tags once is enough while the page waits
+  // for a new order. A row reused for another song drops its old names.
+  List<String>? _names;
+  List<String> get names => _names ??= namesOf();
   double radius;
   SoftOutline? outline;
   int? index;
@@ -121,6 +126,7 @@ class RenderRestackCover extends RenderProxyBox {
 
   @override
   void detach() {
+    _names = null;
     _restack?._covers.remove(this);
     super.detach();
   }
@@ -160,9 +166,7 @@ class _CoverRestackScope extends InheritedWidget {
 
 enum _Phase { rest, leaving, waiting, flying }
 
-/// The names can involve splitting artist and genre tags. Read them once per
-/// layout and share them between checking the order and matching the covers.
-typedef _Shown = (RenderRestackCover, Rect, List<String>);
+typedef _Shown = (RenderRestackCover, Rect);
 
 /// A cover as it was on screen when a change began.
 class _Held {
@@ -341,7 +345,7 @@ class CoverRestackState extends State<CoverRestack>
   /// Whether the change has been laid out once.
   bool _changed = false;
   bool _expectsChange = false;
-  String _before = '';
+  List<(String?, int, int)> _before = const [];
   VoidCallback? _change;
   VoidCallback? _laidOut;
   var _held = <_Held>[];
@@ -383,11 +387,14 @@ class CoverRestackState extends State<CoverRestack>
       return;
     }
     if (_phase != _Phase.leaving) {
-      final shown = _shown();
+      final shown = _visible();
+      _before = [
+        for (final (cover, place) in shown)
+          (cover.names.firstOrNull, place.left.round(), place.width.round()),
+      ];
       // While waiting the page is transparent. Only the held covers show,
       // even if the next grid has already been laid out underneath them.
       if (_phase != _Phase.waiting) _hold(shown);
-      _before = _layout(shown);
       _phase = _Phase.leaving;
     }
     _change = change;
@@ -416,11 +423,11 @@ class CoverRestackState extends State<CoverRestack>
   Offset get _drift => _heldFrom - _origin;
 
   /// The covers on screen with their places, in reading order.
-  List<(RenderRestackCover, Rect)> _visible() {
+  List<_Shown> _visible() {
     final canvas = _canvas;
     if (canvas == null) return const [];
     final bounds = Offset.zero & canvas.size;
-    final shown = <(RenderRestackCover, Rect)>[];
+    final shown = <_Shown>[];
     for (final cover in _covers) {
       final place = cover.placeOn(canvas);
       if (place != null && !place.isEmpty && place.overlaps(bounds)) {
@@ -451,15 +458,20 @@ class CoverRestackState extends State<CoverRestack>
     return nearest?.index;
   }
 
-  List<_Shown> _shown() => [
-    for (final (cover, place) in _visible()) (cover, place, cover.names),
-  ];
-
-  /// What is shown where, to tell a page that has changed.
-  String _layout(List<_Shown> shown) => [
-    for (final (_, place, names) in shown)
-      '${names.firstOrNull}@${place.left.round()},${place.width.round()}',
-  ].join('|');
+  /// Check the actual places on each frame, even if no row has rebuilt.
+  bool _layoutChanged(List<_Shown> shown) {
+    if (shown.length != _before.length) return true;
+    for (var i = 0; i < shown.length; ++i) {
+      final (cover, place) = shown[i];
+      final (name, left, width) = _before[i];
+      if (left != place.left.round() ||
+          width != place.width.round() ||
+          name != cover.names.firstOrNull) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// Takes the covers on screen, those on their way at the place they are.
   void _hold(List<_Shown> shown) {
@@ -488,12 +500,12 @@ class CoverRestackState extends State<CoverRestack>
         ),
       );
     }
-    for (final (cover, place, names) in shown) {
+    for (final (cover, place) in shown) {
       if (cover.away) continue;
       final picture = cover.picture;
       if (picture == null) continue;
       held.add(
-        _Held(picture.clone(), place, cover.radius, cover.outline, names),
+        _Held(picture.clone(), place, cover.radius, cover.outline, cover.names),
       );
     }
     _dropHeld();
@@ -554,10 +566,9 @@ class CoverRestackState extends State<CoverRestack>
           // Its scroll takes one more layout.
           laidOut();
         } else {
-          final shown = _shown();
+          final shown = _visible();
           final ready =
-              shown.isNotEmpty &&
-              (!_expectsChange || _layout(shown) != _before);
+              shown.isNotEmpty && (!_expectsChange || _layoutChanged(shown));
           if (ready || _time >= _patience) _fly(shown);
         }
       case _Phase.flying:
@@ -571,10 +582,15 @@ class CoverRestackState extends State<CoverRestack>
     _repaint.value++;
   }
 
-  void _fly(List<_Shown> shown) {
+  void _releaseCovers() {
+    _before = const [];
     for (final cover in _covers) {
+      cover._names = null;
       cover.away = false;
     }
+  }
+
+  void _fly(List<_Shown> shown) {
     final used = <_Held>{};
     final flights = <_Flight>[];
     // Index the old page once so each destination considers only its matches.
@@ -586,9 +602,9 @@ class CoverRestackState extends State<CoverRestack>
       }
     }
     final drift = _drift;
-    for (final (rank, (cover, place, names)) in shown.indexed) {
+    for (final (rank, (cover, place)) in shown.indexed) {
       final delay = rank / math.max(8, shown.length) * _spread;
-      final sources = _sourcesOf(names, place, byName, used);
+      final sources = _sourcesOf(cover.names, place, byName, used);
       if (sources.isEmpty) {
         final picture = cover.picture;
         if (picture == null) continue;
@@ -642,6 +658,7 @@ class CoverRestackState extends State<CoverRestack>
       );
     }
     _dropHeld();
+    _releaseCovers();
     for (final flight in flights) {
       flight.target?.away = true;
     }
@@ -815,9 +832,7 @@ class CoverRestackState extends State<CoverRestack>
     _change = null;
     _laidOut = null;
     _ticker?.stop();
-    for (final cover in _covers) {
-      cover.away = false;
-    }
+    _releaseCovers();
     _dropHeld();
     _dropFlights();
     _page.value = 1;

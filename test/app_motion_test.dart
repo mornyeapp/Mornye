@@ -322,6 +322,101 @@ void main() {
       });
     }
 
+    testWidgets('a second cold frame cannot skip the visible opening', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      );
+      const tick = Duration(microseconds: 8333);
+      clock.forward();
+      await tester.pump();
+      // A cold album on a 120 Hz display produced these intervals. Only
+      // about 30 ms of motion have been drawn after the first 75 ms.
+      for (final count in [1, 2, 6]) {
+        await tester.pump(tick * count);
+      }
+      final before = clock.value;
+      await tester.pump(tick * 6);
+      expect(clock.value - before, inInclusiveRange(.008, .01251));
+      // Continuing at the slower rate must still move the page forward.
+      final after = clock.value;
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(tick * 6);
+      }
+      expect(clock.value - after, inInclusiveRange(.225, .26));
+      clock.dispose();
+    });
+
+    testWidgets('a second hitch near peak speed catches up without a jump', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      );
+      const tick = Duration(microseconds: 8333);
+      clock.forward();
+      await tester.pump();
+      // The first album opened with a 42 ms stall, four good frames and
+      // a 58 ms stall. The first stall already counted as one tick.
+      for (final count in [1, 1, 5, 1, 1, 1, 1]) {
+        await tester.pump(tick * count);
+      }
+      final before = clock.value;
+      await tester.pump(tick * 7);
+      expect(clock.value - before, inInclusiveRange(.008, .01251));
+      // Leaving the opening window must not release the delay all at once.
+      final late = clock.value;
+      await tester.pump(tick * 3);
+      expect(clock.value - late, inInclusiveRange(.008, .025));
+      for (var i = 0; i < 20; i++) {
+        final previous = clock.value;
+        await tester.pump(tick);
+        expect(clock.value - previous, inInclusiveRange(.008, .0112));
+      }
+      // The second hitch adds no time to the animation.
+      expect(clock.value, near((tick * 37).inMicroseconds / 1e6));
+      clock.dispose();
+    });
+
+    testWidgets('cold gaps settle without penalizing a steady slow start', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      final clock = AnimationController(
+        vsync: SteadyStartTicks(tester, smoothGaps: true),
+        duration: const Duration(seconds: 1),
+      );
+      const tick = Duration(microseconds: 8333);
+      clock.forward();
+      await tester.pump();
+      for (final frames in [4, 3, 4, 4, 6]) {
+        final before = clock.value;
+        await tester.pump(tick * frames);
+        expect(clock.value - before, inInclusiveRange(.008, .025));
+      }
+      // Only the three opening ticks lose time permanently. The rest of
+      // the gaps must be paid back by normal ticks at the original pace.
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(tick);
+      }
+      expect(clock.value, near(33 * tick.inMicroseconds / 1e6));
+      clock.forward(from: 0);
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(tick * 4);
+      }
+      expect(clock.value, near(31 * tick.inMicroseconds / 1e6));
+      clock.dispose();
+    });
+
     testWidgets('bounded gaps and a refresh rate switch share one clock', (
       tester,
     ) async {
@@ -387,6 +482,55 @@ void main() {
       expect(clock.value, inInclusiveRange(.464 - 1e-6, .488));
       await tester.pump(const Duration(milliseconds: 200));
       expect(clock.value, near(.688));
+      clock.dispose();
+    });
+
+    testWidgets('returning to an early close retires it on the first frame', (
+      tester,
+    ) async {
+      tester.view.display.refreshRate = 120;
+      addTearDown(tester.view.display.resetRefreshRate);
+      for (final smooth in [false, true]) {
+        final clock = AnimationController(
+          vsync: SteadyStartTicks(tester, smoothGaps: smooth),
+          duration: const Duration(seconds: 1),
+        );
+        try {
+          clock.reverse(from: 1);
+          await tester.pump();
+          await tester.pump(const Duration(microseconds: 8333));
+          expect(clock.value, near(1 - .008333));
+          final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+          lifecycle(AppLifecycleState.inactive);
+          lifecycle(AppLifecycleState.hidden);
+          lifecycle(AppLifecycleState.paused);
+          lifecycle(AppLifecycleState.hidden);
+          lifecycle(AppLifecycleState.inactive);
+          lifecycle(AppLifecycleState.resumed);
+          await tester.pump(const Duration(seconds: 2));
+          expect(clock.isDismissed, isTrue);
+          // Returning must not remove the cold-start guard from a new run.
+          clock.forward();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(clock.value, near(.008333));
+        } finally {
+          clock.dispose();
+        }
+      }
+    });
+
+    testWidgets('losing focus without hiding keeps the cold frame guard', (
+      tester,
+    ) async {
+      final clock = run(tester)..forward();
+      await tester.pump();
+      await onTime(tester, 1);
+      final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+      lifecycle(AppLifecycleState.inactive);
+      lifecycle(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(clock.value, near(.016 + frame));
       clock.dispose();
     });
 

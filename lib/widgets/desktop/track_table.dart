@@ -1313,10 +1313,6 @@ class TrackTableLayout {
   static double titleStartFor(BuildContext context) =>
       context.tokens.gapXs * 2 + number + gap;
 
-  /// The same for an album page's list.
-  static const double albumTitleStart =
-      albumListInset + albumNumber + albumTitleGap;
-
   /// Where an album page list's disc headings and footer start.
   static const double albumNoteStart = albumListInset + 14;
 

@@ -14,33 +14,10 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
-/// How many of [items] are active and their overall progress: waiting items
-/// count as not started. One pass, so a progress sample allocates nothing.
-({int count, double progress}) desktopDownloadsSummary(
-  List<DownloadItem> items,
-) {
-  var count = 0;
-  var total = 0.0;
-  for (final item in items) {
-    final status = item.status;
-    if (status != DownloadStatus.queued &&
-        status != DownloadStatus.downloading &&
-        status != DownloadStatus.finalizing) {
-      continue;
-    }
-    count++;
-    total += status == DownloadStatus.finalizing
-        ? 1
-        : status == DownloadStatus.downloading
-        ? item.progress.clamp(0.0, 1.0)
-        : 0;
-  }
-  return (count: count, progress: count == 0 ? 0 : total / count);
-}
-
 /// Waiting items count toward the total but contribute no progress. Fractional
 /// progress ticks do not trigger redundant rebuilds.
-({int count, int progressPercent}) _desktopDownloadsRing(
+@visibleForTesting
+({int count, int progressPercent}) desktopDownloadsRing(
   DownloadQueueLookup lookup,
 ) {
   final count = lookup.queuedCount;
@@ -131,7 +108,7 @@ class _DesktopDownloadsButtonState
           // Scope progress updates to the button so MenuAnchor and its glass
           // popover wrapper stay untouched during downloads.
           final (:count, :progressPercent) = ref.watch(
-            downloadQueueLookupProvider.select(_desktopDownloadsRing),
+            downloadQueueLookupProvider.select(desktopDownloadsRing),
           );
           final idle = count == 0;
           return Semantics(

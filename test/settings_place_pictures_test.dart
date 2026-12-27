@@ -132,6 +132,55 @@ void main() {
     expect(type.movingWords(['W' * 100], 700), isNull);
   });
 
+  testWidgets('memory pressure frees the word mask until its next use', (
+    tester,
+  ) async {
+    final motion = PlaceMotion()..update(look: _look(pixelRatio: 2.625));
+    final masks = <ui.Image>[];
+    final previous = ui.Image.onCreate;
+    ui.Image.onCreate = (image) {
+      previous?.call(image);
+      if (image.width > 512 && image.height > 256) masks.add(image);
+    };
+    try {
+      final pictures = motion.pictures;
+      void draw() {
+        pictures.paint(
+          TestRecordingCanvas(),
+          SettingsPart.reading,
+          const Rect.fromLTWH(0, 0, 320, 200),
+          open: .5,
+          tile: const Size(160, 106),
+          head: const Size(380, 226),
+          ground: Colors.black,
+          onGround: Colors.white,
+        );
+      }
+
+      draw();
+      draw();
+      expect(masks, hasLength(1));
+      expect(masks.single.debugDisposed, isFalse);
+      tester.binding.handleMemoryPressure();
+      tester.binding.handleMemoryPressure();
+      await tester.pump();
+      expect(masks.single.debugDisposed, isTrue);
+      expect(motion.isMoving, isFalse);
+      draw();
+      expect(masks, hasLength(2));
+      expect(masks.last.debugDisposed, isFalse);
+      pictures.look = _look(pixelRatio: 2.625, direction: TextDirection.rtl);
+      draw();
+      expect(masks, hasLength(3));
+      expect(masks[1].debugDisposed, isTrue);
+    } finally {
+      ui.Image.onCreate = previous;
+      motion.dispose();
+    }
+    expect(masks.last.debugDisposed, isTrue);
+    tester.binding.handleMemoryPressure();
+  });
+
   test('the lyrics preview keeps native text at rest and at low density', () {
     final pictures = PlacePictures();
     addTearDown(pictures.dispose);
@@ -160,6 +209,57 @@ void main() {
     expect(draw(1, .5), contains(#drawParagraph));
     expect(draw(1, .5), isNot(contains(#drawAtlas)));
     expect(draw(2.625, .5).where((op) => op == #drawAtlas), hasLength(1));
+    pictures.facts = const PictureFacts(lyricsScale: 1.4);
+    expect(draw(2.625, 1).where((op) => op == #drawAtlas), hasLength(1));
+    pictures.step(1 / 120, drift: 0);
+    expect(draw(1, 1), contains(#drawParagraph));
+    pictures.step(1.5, drift: 0);
+    expect(draw(2.625, 1), contains(#drawParagraph));
+    expect(draw(2.625, 1), isNot(contains(#drawAtlas)));
+  });
+
+  test('painting a label also measures it for the next size', () {
+    final type = PictureType()..dress(_look());
+    addTearDown(type.dispose);
+    final canvas = TestRecordingCanvas();
+    for (final limit in [double.infinity, 300.0]) {
+      type.clear();
+      final width = type.paint(
+        canvas,
+        'Label',
+        0,
+        0,
+        16,
+        500,
+        Colors.blue,
+        maxWidth: limit,
+      );
+      expect(type.widthOf('Label', 32, 500), closeTo(width * 2, .001));
+      expect(type.cachedParagraphs, 1);
+      final clipped = type.paint(
+        canvas,
+        'Label',
+        0,
+        0,
+        16,
+        500,
+        Colors.blue,
+        maxWidth: width / 2,
+      );
+      expect(clipped, lessThanOrEqualTo(width / 2));
+      expect(type.widthOf('Label', 16, 500), closeTo(width, .001));
+      expect(type.cachedParagraphs, 2);
+    }
+  });
+
+  test('the word mask reuses the paragraphs measured for wrapping', () {
+    final type = PictureType()..dress(_look());
+    addTearDown(type.dispose);
+    type.widthOf('First', 1, 700);
+    type.widthOf('Next', 1, 700);
+    expect(type.cachedParagraphs, 2);
+    expect(type.movingWords(const ['First Next'], 700), isNotNull);
+    expect(type.cachedParagraphs, 2);
   });
 
   test('pictures reuse paragraphs while the painted colour stays the same', () {
@@ -427,5 +527,23 @@ void main() {
     motion.show(grid, true);
     await tester.pump(const Duration(seconds: 13));
     expect(motion.isMoving, isFalse);
+  });
+
+  testWidgets('closing Settings mid-opening never restarts a disposed clock', (
+    tester,
+  ) async {
+    final grid = Object();
+    final place = Object();
+    final motion = PlaceMotion()
+      ..update(look: _look(), drift: false)
+      ..show(grid, true)
+      ..show(place, true);
+    await tester.pump();
+    expect(motion.isMoving, isTrue);
+    // The scope can go before either viewer finishes unmounting.
+    motion.dispose();
+    motion.show(grid, false);
+    motion.show(place, false);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 }

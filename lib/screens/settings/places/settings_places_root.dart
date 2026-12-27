@@ -50,6 +50,42 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     with SingleTickerProviderStateMixin
     implements PlaceTiles {
   final _keys = {for (final place in SettingsPlace.values) place: GlobalKey()};
+  final _tiles = <SettingsPlace, _Tile>{};
+  double? _tileViewport;
+
+  // A new route changes the animations around every tile. Keep the tiles
+  // themselves unless their data or geometry changed. Theme, locale and
+  // visibility still reach the mounted elements through their dependencies.
+  _Tile _tileFor(
+    SettingsPlace place, {
+    required String fact,
+    required bool broad,
+    required bool wide,
+    required Rect bounds,
+  }) {
+    final tile = _tiles[place];
+    if (tile != null &&
+        tile.fact == fact &&
+        tile.broad == broad &&
+        tile.wide == wide &&
+        tile.bounds == bounds) {
+      return tile;
+    }
+    return _tiles[place] = _Tile(
+      anchor: _keys[place]!,
+      place: place,
+      fact: fact,
+      broad: broad,
+      wide: wide,
+      bounds: bounds,
+      onTap: () {
+        // A second finger can change tabs while this tile is held.
+        if (!_inFront) return;
+        HapticFeedback.selectionClick();
+        _open(place);
+      },
+    );
+  }
 
   /// The tiles coming in when Settings opens.
   late final _entrance = AnimationController(
@@ -342,6 +378,12 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
             ),
             builder: (context, room) {
               const top = 8.0;
+              // A pane can grow without a scroll or a change to the phone's
+              // fixed tile bounds. Let each state check its new view then.
+              if (_tileViewport != room.height) {
+                _tileViewport = room.height;
+                _tiles.clear();
+              }
               final margin = placeMargin(phone: phone);
               final grid = _grid = PlaceGrid(
                 places,
@@ -423,19 +465,12 @@ class _Tiles extends ConsumerWidget {
     // Only the transforms and opacity move during an entrance or a push.
     final tiles = [
       for (final place in places)
-        _Tile(
-          anchor: root._keys[place]!,
-          place: place,
+        root._tileFor(
+          place,
           fact: facts[place]!,
           broad: grid.isBroad(place),
           wide: wide,
           bounds: grid[place]!.translate(0, start),
-          onTap: () {
-            // A second finger can change tabs while this tile is held.
-            if (!root._inFront) return;
-            HapticFeedback.selectionClick();
-            root._open(place);
-          },
         ),
     ];
     // Only a different destination changes the layout of the group. The

@@ -85,7 +85,9 @@ class CollectionPress extends StatelessWidget {
     if (touch.isOver || !context.mounted) return;
     final brightness = Theme.of(context).brightness;
     decodeCoversAhead(context, covers, () {
-      if (readable) PlayerArtworkTheme.warm(colours, brightness);
+      if (readable && !touch.isOver) {
+        PlayerArtworkTheme.warm(colours, brightness);
+      }
     });
   }
 }
@@ -121,8 +123,9 @@ class _Ahead {
 
   /// Whether [source] is on this device: a press downloads nothing.
   Future<bool> isHere(String? source) async =>
-      !isHttpCoverUrl(source) ||
-      await CoverCacheManager.stored(source!) != null;
+      !isOver &&
+      (!isHttpCoverUrl(source) ||
+          await CoverCacheManager.stored(source!) != null);
 
   Future<ImageProvider?> picture(String? source, int cacheWidth) async =>
       await isHere(source)
@@ -155,13 +158,19 @@ sealed class _Songs extends _Opens {
     List<UnifiedLibraryItem> songs,
     HeroPictureKind kind,
   ) async {
+    if (ahead.isOver) return _nothing;
     final side = ahead.side(kind);
-    final tiles = LibraryMixCover.tilesOf(songs);
+    final tiles = side == null
+        ? const <UnifiedLibraryItem>[]
+        : LibraryMixCover.tilesOf(songs);
+    final pictures = await covers(
+      ahead,
+      tiles,
+      side != null && tiles.length > 1 ? side / 2 : side,
+    );
+    if (ahead.isOver) return _nothing;
     return (
-      covers: await covers(ahead, tiles, switch (side) {
-        final side? when tiles.length > 1 => side / 2,
-        _ => side,
-      }),
+      covers: pictures,
       colours: songs.map(_coverOf).nonNulls.firstOrNull,
     );
   }
@@ -189,6 +198,8 @@ sealed class _Songs extends _Opens {
     _Ahead ahead,
     List<UnifiedLibraryItem> songs,
   ) async {
+    // The songs can arrive after a scroll has taken the touch back.
+    if (ahead.isOver) return _nothing;
     final side = ahead.side(HeroPictureKind.collage);
     final picks = collagePicks(
       songs,
@@ -211,12 +222,14 @@ sealed class _Songs extends _Opens {
                 )),
               )
               .firstOrNull;
+    final pictures = await covers(
+      ahead,
+      leading(picks, lead, collageItemKey),
+      CoverCollage.coverSide(side),
+    );
+    if (ahead.isOver) return _nothing;
     return (
-      covers: await covers(
-        ahead,
-        leading(picks, lead, collageItemKey),
-        CoverCollage.coverSide(side),
-      ),
+      covers: pictures,
       colours:
           (lead == null ? null : _coverOf(lead)) ??
           songs.map(_coverOf).nonNulls.firstOrNull,
@@ -280,10 +293,10 @@ class _Artist extends _Songs {
     final songs = ahead.keep(libraryArtistSongsProvider(artist));
     songs.ignore();
     final portrait = await ahead.keep(libraryArtistPictureProvider(artist));
+    if (ahead.isOver) return _nothing;
     if (portrait == null) {
       return _Songs.mixCover(ahead, await songs, HeroPictureKind.portrait);
     }
-    if (ahead.isOver) return _nothing;
     final large = ahead.side(HeroPictureKind.portrait) != null;
     return (
       covers: [

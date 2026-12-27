@@ -27,8 +27,8 @@ void main() {
     WidgetTester tester, {
     Future<Object?> Function(BuildContext context)? ask,
     Size size = const Size(411, 890),
-    bool still = false,
-    bool less = false,
+    bool? still,
+    bool? less,
     MaterialMotionTier tier = MaterialMotionTier.flagship,
   }) async {
     said = [];
@@ -94,6 +94,135 @@ void main() {
     await tester.tap(row);
     await tester.pump();
   }
+
+  testWidgets('an early close cannot keep the sheet over a resumed app', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(411, 890)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const Scaffold(body: Center(child: Text('Home'))),
+        ),
+      ),
+    );
+    final home = find.text('Home');
+    unawaited(
+      showAppModalBottomSheet<void>(
+        context: tester.element(home),
+        builder: (_) => const SizedBox(height: 220, child: Text('Options')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final options = find.text('Options');
+    Navigator.pop(tester.element(options));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(options, findsOneWidget);
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.hidden);
+    lifecycle(AppLifecycleState.paused);
+    lifecycle(AppLifecycleState.hidden);
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(options, findsNothing);
+    expect(home.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a replacement flow cannot inherit an unanswered card', (
+    tester,
+  ) async {
+    final first = SheetPagesController((_) => const Text('First'));
+    final second = SheetPagesController((_) => const Text('Second'));
+    final flow = ValueNotifier(first);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    addTearDown(flow.dispose);
+    tester.view
+      ..physicalSize = const Size(411, 890)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.dark(),
+          home: const Scaffold(body: Text('Start')),
+        ),
+      ),
+    );
+    final context = tester.element(find.text('Start'));
+    unawaited(
+      showAppModalBottomSheet<void>(
+        context: context,
+        builder: (_) => ValueListenableBuilder(
+          valueListenable: flow,
+          builder: (_, controller, _) => SheetPages(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> ask(String name) async {
+      await flow.value.host(() {
+        SheetPagesController.takeQuestion(
+          SheetQuestionPage(
+            title: name,
+            content: null,
+            confirmLabel: 'OK',
+            cancelLabel: 'Cancel',
+            removes: false,
+          ),
+        );
+      });
+      await tester.pump();
+    }
+
+    await ask('A?');
+    expect(card, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 36));
+    flow.value = second;
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    expect(find.text('Second'), findsOneWidget);
+    expect(first.route, isNull);
+    first.back();
+    await ask('B?');
+    expect(card, findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Second'), findsOneWidget);
+    expect(card, findsNothing);
+
+    // A press already in progress belongs to this question, even if the
+    // replacement flow brings its own question with the same buttons.
+    await ask('C?');
+    await tester.pumpAndSettle();
+    final held = await tester.startGesture(tester.getCenter(find.text('OK')));
+    flow.value = first;
+    await ask('D?');
+    await tester.pump();
+    expect(find.text('D?'), findsOneWidget);
+    await held.up();
+    await tester.pumpAndSettle();
+    expect(find.text('D?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('First'), findsOneWidget);
+    first.dismiss();
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('a sheet becomes the card of a question and comes back', (
     tester,
@@ -169,6 +298,31 @@ void main() {
     expect(said, [true]);
   });
 
+  testWidgets('the rising card spreads a missed frame over the next ticks', (
+    tester,
+  ) async {
+    tester.view.display.refreshRate = 120;
+    addTearDown(tester.view.display.resetRefreshRate);
+    await open(tester);
+    const frame = Duration(microseconds: 8333);
+    double top() => tester.getTopLeft(yes).dy;
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(frame);
+    }
+    final before = top();
+    await tester.pump(frame);
+    final previousStep = before - top();
+    expect(previousStep, greaterThan(0));
+    final start = top();
+    await tester.pump(frame * 4);
+    expect(start - top(), inExclusiveRange(0, previousStep * 2));
+    await tester.pumpAndSettle();
+    expect(yes.hitTestable(), findsOneWidget);
+    await tester.tap(yes);
+    await tester.pumpAndSettle();
+    expect(said, [true]);
+  });
+
   testWidgets('a second tap while it rises answers nothing', (tester) async {
     await open(tester);
     await tester.pump(const Duration(milliseconds: 100));
@@ -198,6 +352,42 @@ void main() {
     expect(card, findsNothing);
     expect(row.hitTestable(), findsOneWidget);
   });
+
+  for (final disable in [true, false]) {
+    testWidgets('a motion change settles a moving card (disable: $disable)', (
+      tester,
+    ) async {
+      final dispatcher = tester.platformDispatcher;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      final reduced = FakeAccessibilityFeatures(
+        disableAnimations: disable,
+        reduceMotion: !disable,
+      );
+      await open(tester);
+      await tester.pump(const Duration(milliseconds: 36));
+      expect(yes.hitTestable(), findsNothing);
+      dispatcher.accessibilityFeaturesTestValue = reduced;
+      await tester.pump();
+      await tester.pump();
+      expect(yes.hitTestable(), findsOneWidget);
+      final place = tester.getCenter(yes);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(yes), place);
+
+      dispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pump();
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 36));
+      expect(card, findsOneWidget);
+      dispatcher.accessibilityFeaturesTestValue = reduced;
+      await tester.pump();
+      await tester.pump();
+      expect(card, findsNothing);
+      expect(row.hitTestable(), findsOneWidget);
+      expect(said, [false]);
+    });
+  }
 
   testWidgets('a weak phone lifts the sheet too', (tester) async {
     await open(tester, tier: MaterialMotionTier.low);

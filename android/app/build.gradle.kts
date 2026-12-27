@@ -1,6 +1,8 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
+import javax.inject.Inject
 
 plugins {
     id("com.android.application")
@@ -86,12 +88,6 @@ android {
             "zh",
             "zh-rCN",
         )
-        // AGP's default list, then Flutter assets Android never loads: desktop
-        // and merged-surface glass shaders and media_kit's web player script.
-        ignoreAssetsPattern =
-            "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~" +
-                ":!metaball_*:!liquid_glass_desktop.frag:!liquid_glass_border.frag" +
-                ":!hls1.4.10.js"
     }
 
     buildFeatures {
@@ -229,6 +225,54 @@ android {
             isUniversalApk = true
         }
     }
+}
+
+// Flutter adds its package assets after AGP applies ignoreAssetsPattern.
+// Filter a private copy for release APKs and bundles, never the SDK or pub cache.
+abstract class AndroidFlutterAssets @Inject constructor(
+    private val files: FileSystemOperations,
+    private val processes: ExecOperations,
+) : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val source: DirectoryProperty
+    @get:OutputDirectory abstract val output: DirectoryProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val script: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val dart: RegularFileProperty
+
+    @TaskAction
+    fun filter() {
+        files.sync {
+            from(source)
+            into(output)
+        }
+        processes.exec {
+            commandLine(
+                dart.get().asFile,
+                script.get().asFile,
+                "android",
+                output.dir("flutter_assets").get().asFile,
+            )
+        }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    val sdk = Properties().apply {
+        rootProject.file("local.properties").inputStream().use { load(it) }
+    }.getProperty("flutter.sdk")
+    val suffix = if (System.getProperty("os.name").startsWith("Windows")) ".exe" else ""
+    val filter = tasks.register<AndroidFlutterAssets>(
+        "filter${variant.name.replaceFirstChar { it.uppercase() }}FlutterAssets",
+    ) {
+        dart.set(File(sdk, "bin/cache/dart-sdk/bin/dart$suffix"))
+        script.set(rootProject.file("../scripts/filter_native_assets.dart"))
+        inputs.file(rootProject.file("../pubspec.lock"))
+    }
+    variant.artifacts.use(filter)
+        .wiredWithDirectories(AndroidFlutterAssets::source, AndroidFlutterAssets::output)
+        .toTransform(SingleArtifact.ASSETS)
 }
 
 val buildRustBackend = tasks.register<Exec>("buildRustBackend") {

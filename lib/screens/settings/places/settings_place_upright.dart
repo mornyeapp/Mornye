@@ -44,13 +44,22 @@ class _PlaceUpright extends StatelessWidget {
           ),
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: margin - 16),
-            sliver: SliverFadeTransition(
-              opacity: page._opening.drive(_rowsRamp),
-              sliver: SliverFadeTransition(
-                opacity: page._shown,
-                sliver: KeyedSubtree(
-                  key: ValueKey((page._place, page._list)),
-                  child: page._marked(page._partSliver(page._listed)),
+            sliver: page._rowFade.controls(
+              sliver: true,
+              current: page._listed == page._part,
+              child: SliverFadeTransition(
+                opacity: page._rowFade.opacity,
+                sliver: SliverFadeTransition(
+                  opacity: page._shown,
+                  sliver: ValueListenableBuilder(
+                    valueListenable: page._rowsReady,
+                    builder: (_, ready, child) =>
+                        ready ? child! : const SliverToBoxAdapter(),
+                    child: KeyedSubtree(
+                      key: ValueKey((page._place, page._list)),
+                      child: page._marked(page._partSliver(page._listed)),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -146,8 +155,7 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
             left: 0,
             right: 0,
             top: room.bottom + 10,
-            child: FadeTransition(
-              opacity: page._opening.drive(_rowsRamp),
+            child: page._rowFade.fade(
               child: RepaintingTranslation(
                 distance: page._opening.drive(
                   Tween(begin: tabTravel, end: 0.0),
@@ -223,8 +231,7 @@ class _UprightBar extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: page._opening.drive(_nameRamp),
+  Widget build(BuildContext context) => page._barFade.fade(
     child: Row(
       children: [
         SizedBox(
