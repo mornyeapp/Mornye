@@ -317,6 +317,9 @@ class AlbumTrackPlayButton extends StatelessWidget {
         minimumSize: Size.square(dense ? 32 : context.tokens.minTouchTarget),
         padding: dense ? EdgeInsets.zero : null,
         tapTargetSize: dense ? MaterialTapTargetSize.shrinkWrap : null,
+        // The glyph has its own colour: a fade of the button's theme would
+        // show nothing, and build every row on each frame of it.
+        animationDuration: Duration.zero,
         backgroundColor: plain
             ? Colors.transparent
             : colorScheme.secondaryContainer,
