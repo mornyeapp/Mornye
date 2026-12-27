@@ -27,6 +27,7 @@ import 'package:mornye/widgets/lyrics_editor_sheet.dart'
     show canSavePlayerLyrics;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 
 final _log = AppLogger('LyricsPicker');
 
@@ -166,27 +167,39 @@ Future<String?> showLyricsProviderPicker(
   LyricsProviderFetcher? fetch,
   Future<bool> Function(BuildContext context)? confirm,
 }) {
-  return showAppBottomSheet<String>(
-    context: context,
-    useRootNavigator: true,
-    title: context.l10n.lyricsPickerTitle,
-    subtitle: [
-      title,
-      artist,
-    ].where((value) => value.trim().isNotEmpty).join(' · '),
-    maxHeightFactor: 0.82,
-    builder: (_) => LyricsProviderPicker(
-      loadProviders: loadProviders ?? PlatformBridge.getEnabledLyricsProviders,
-      fetch:
-          fetch ??
-          (provider) => PlatformBridge.getLyricsFromProvider(
-            provider,
-            trackName: title,
-            artistName: artist,
-            spotifyId: spotifyId,
-            durationMs: durationMs,
-          ),
-      confirm: confirm,
+  final heading = context.l10n.lyricsPickerTitle;
+  final song = [
+    title,
+    artist,
+  ].where((value) => value.trim().isNotEmpty).join(' · ');
+  Widget picker(BuildContext _) => LyricsProviderPicker(
+    loadProviders: loadProviders ?? PlatformBridge.getEnabledLyricsProviders,
+    fetch:
+        fetch ??
+        (provider) => PlatformBridge.getLyricsFromProvider(
+          provider,
+          trackName: title,
+          artistName: artist,
+          spotifyId: spotifyId,
+          durationMs: durationMs,
+        ),
+    confirm: confirm,
+  );
+  return SheetFlow.choose<String>(
+    context,
+    (_) => AppBottomSheet(
+      title: heading,
+      subtitle: song,
+      maxHeightFactor: 0.82,
+      child: Builder(builder: picker),
+    ),
+    otherwise: () => showAppBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      title: heading,
+      subtitle: song,
+      maxHeightFactor: 0.82,
+      builder: picker,
     ),
   );
 }
@@ -233,7 +246,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
     if (confirm != null && !await confirm(context)) return;
     if (!mounted) return;
     settleThen(
-      () => Navigator.pop(context, lyrics),
+      () => SheetFlow.answer(context, lyrics),
       show: () => _chosen = provider,
     );
   }
