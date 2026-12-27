@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/ffmpeg_conversion.dart';
 import 'package:mornye/services/ffmpeg_desktop.dart';
 import 'package:mornye/services/ffmpeg_metadata.dart';
+import 'package:mornye/services/ffmpeg_reenrich.dart';
+import 'package:mornye/services/library_database.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 void main() {
@@ -131,6 +133,30 @@ void main() {
       expect(await root.list().where((entry) => entry is Directory).length, 0);
     });
   }
+
+  test('MP3 re-enrich fallback ignores an empty cover path', () async {
+    final source = File.fromUri(root.uri.resolve('Song.mp3'));
+    await applyFfmpegReEnrichResult(
+      item: LocalLibraryItem(
+        id: 'track',
+        trackName: 'Song',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: source.path,
+        scannedAt: DateTime(2026),
+      ),
+      result: const {
+        'cover_path': '',
+        'metadata': {'GENRE': 'Jazz'},
+      },
+      artistTagMode: 'joined',
+    );
+    final args = commands.single;
+    expect(args.where((arg) => arg == '-i'), hasLength(1));
+    expect(args, isNot(contains('')));
+    expect(args, containsAllInOrder(['-map_metadata', '0', '-map', '0:v?']));
+    expect(await source.readAsBytes(), [1, 2, 3, 4]);
+  });
 
   test('MP3 lyrics edits preserve existing artwork streams and tags', () async {
     final source = File.fromUri(root.uri.resolve('Song.mp3'));

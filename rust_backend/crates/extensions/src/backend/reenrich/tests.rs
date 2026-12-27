@@ -62,6 +62,86 @@ fn request() -> Request {
 }
 
 #[test]
+fn reviewed_fields_preserve_other_tags_and_audio_without_artwork() {
+    let (_root, backend) = fixture();
+    let mp4 = b"\0\0\0\x10ftypM4A \0\0\0\0\0\0\0\x08moov\0\0\0\x0cmdatDATA";
+    let mp3 = b"\xff\xfb\x90\x64DATA";
+    let flac = [b"fLaC\x80\0\0\x22".as_slice(), &[0; 34], b"\xff\xf8DATA"].concat();
+    for (name, format, bytes) in [
+        ("song.M4A", "m4a", mp4.as_slice()),
+        ("song.mp3", "mp3", mp3.as_slice()),
+        ("song.flac", "flac", flac.as_slice()),
+        // A staged document can lack the original filename.
+        ("staged.tmp", "m4a", mp4.as_slice()),
+    ] {
+        let path = backend.environment().data_directory().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let seed = json!({
+            "title":"Original", "artist":"Artist", "album":"Album", "genre":"Rock",
+            "isrc":"ZZAAA0000001", "label":"Old label", "upc":"001122334455",
+            "explicit":"1", "track_number":"3", "track_total":"9", "lyrics":"Old lyrics"
+        });
+        let seeded = backend
+            .edit_file_metadata(path.to_str().unwrap(), &seed.to_string(), &|| Ok(()))
+            .unwrap();
+        assert_ne!(seeded["method"], "ffmpeg", "{name}");
+        let request = json!({
+            "file_path":path, "track_name":"Unselected title", "label":"",
+            "genre":"Jazz", "update_fields":["genre"]
+        });
+        let response: Value = serde_json::from_str(
+            &backend
+                .reenrich_file(&request.to_string(), &|| Ok(()))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(response["method"], "native", "{name}");
+        let mut file = std::fs::File::open(&path).unwrap();
+        let tags = mornye_core::tags::read_audio_tags(&mut file, format, &|| Ok(())).unwrap();
+        assert_eq!(tags.genre, "Jazz", "{name}");
+        assert_eq!(tags.title, "Original", "{name}");
+        assert_eq!(tags.artist, "Artist", "{name}");
+        assert_eq!(tags.album, "Album", "{name}");
+        assert_eq!(tags.isrc, "ZZAAA0000001", "{name}");
+        assert_eq!(tags.label, "Old label", "{name}");
+        assert_eq!(tags.upc, "001122334455", "{name}");
+        assert!(tags.explicit, "{name}");
+        assert_eq!(tags.lyrics, "Old lyrics", "{name}");
+        assert_eq!((tags.track_number, tags.total_tracks), (3, 9), "{name}");
+        drop(file);
+
+        // Neither a stale preview number nor a blank field is a replacement.
+        let request = json!({
+            "file_path":path, "track_number":1, "total_tracks":12, "track_name":"  ",
+            "update_fields":["total_tracks", "track_name"]
+        });
+        backend
+            .reenrich_file(&request.to_string(), &|| Ok(()))
+            .unwrap();
+        let mut file = std::fs::File::open(&path).unwrap();
+        let tags = mornye_core::tags::read_audio_tags(&mut file, format, &|| Ok(())).unwrap();
+        assert_eq!(tags.title, "Original", "{name}");
+        assert_eq!((tags.track_number, tags.total_tracks), (3, 12), "{name}");
+        assert!(std::fs::read(path).unwrap().ends_with(b"DATA"), "{name}");
+    }
+}
+
+#[test]
+fn malformed_m4a_is_not_replaced_or_sent_for_remuxing() {
+    let (_root, backend) = fixture();
+    let path = backend.environment().data_directory().join("broken.m4a");
+    let original = b"\0\0\0\x10ftypM4A \0\0\0\0\0\0\0\x40moov";
+    std::fs::write(&path, original).unwrap();
+    let request = json!({"file_path":path, "update_fields":["genre"], "genre":"Jazz"});
+    assert!(
+        backend
+            .reenrich_file(&request.to_string(), &|| Ok(()))
+            .is_err()
+    );
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn wav_apply_writes_only_reviewed_tags_and_preserves_pcm() {
     let (_root, backend) = fixture();
     let path = backend.environment().data_directory().join("selected.WAV");

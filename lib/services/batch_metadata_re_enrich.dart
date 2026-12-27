@@ -1,5 +1,6 @@
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
 
 /// Field group keys understood by the native re-enrich backend.
@@ -275,6 +276,40 @@ class ReEnrichMetadataChange {
     required this.oldValue,
     required this.newValue,
   });
+}
+
+/// Re-enrich never clears a tag. A partial read can still return empty strings
+/// and zeroes, which the library and history otherwise treat as deletions.
+/// Use the pre-write row, never an unselected value from the provider preview.
+Map<String, dynamic> reEnrichReadback(
+  Map<String, dynamic> readback, {
+  required Map<String, dynamic> stored,
+  Map<String, dynamic>? previousTags,
+}) {
+  final tags = {...readback};
+  const fields = {
+    'title': 'trackName',
+    'artist': 'artistName',
+    'album': 'albumName',
+    ...optionalTagFields,
+  };
+  for (final MapEntry(key: tag, value: field) in fields.entries) {
+    final old = stored[field];
+    if (old == null) continue;
+    final missing = old is int
+        ? readPositiveInt(tags[tag]) == null
+        : (tags[tag]?.toString().trim() ?? '').isEmpty;
+    if (missing) tags[tag] = old;
+  }
+  for (final key in const ['upc', 'album_type', 'comment', 'lyrics']) {
+    final old = previousTags?[key];
+    if (old != null && (tags[key]?.toString().trim() ?? '').isEmpty) {
+      tags[key] = old;
+    }
+  }
+  if (stored['explicit'] == true) tags['explicit'] = true;
+  if (stored['hasLyrics'] == true) tags['hasLyrics'] = true;
+  return tags;
 }
 
 /// The current value of a lyrics change when the song already has lyrics.

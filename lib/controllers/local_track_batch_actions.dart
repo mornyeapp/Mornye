@@ -213,10 +213,11 @@ Future<void> reEnrichLibraryTracks(
         if (!written.contains(track.id)) continue;
         try {
           await DownloadedEmbeddedCoverResolver.invalidate(track.filePath);
-          final metadata = await PlatformBridge.readDisplayAudioMetadata(
+          final readback = await PlatformBridge.readDisplayAudioMetadata(
             track.filePath,
           );
-          if (metadata['error'] != null) continue;
+          if (readback['error'] != null) continue;
+          final metadata = reEnrichReadback(readback, stored: track.toJson());
           await history!.updateMetadataForItem(
             id: track.id,
             trackName: metadata['title'] as String? ?? track.trackName,

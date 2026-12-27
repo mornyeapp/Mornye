@@ -28,9 +28,7 @@ Future<void> _cleanupTempFileAndParent(String path) async {
 /// artifact (including on the SAF-write failure path). Returns true when the
 /// FFmpeg step produced an output.
 ///
-/// Shared by the local-album and queue batch re-enrich flows. The track-detail
-/// screen keeps its own copy because it drives snackbars and does not preserve
-/// existing metadata.
+/// Shared by the single-song review and batch re-enrich flows.
 Future<bool> applyFfmpegReEnrichResult({
   required LocalLibraryItem item,
   required Map<String, dynamic> result,
@@ -40,11 +38,29 @@ Future<bool> applyFfmpegReEnrichResult({
   final safUri = result['saf_uri'] as String?;
   final ffmpegTarget = _hasValue(tempPath) ? tempPath! : item.filePath;
   final downloadedCoverPath = result['cover_path'] as String?;
-  String? effectiveCoverPath = downloadedCoverPath;
+  String? effectiveCoverPath = _hasValue(downloadedCoverPath)
+      ? downloadedCoverPath
+      : null;
   String? extractedCoverPath;
 
   try {
-    if (!_hasValue(effectiveCoverPath)) {
+    final format = item.format?.toLowerCase();
+    final lowerPath = item.filePath.toLowerCase();
+    final isMp3 = format == 'mp3' || lowerPath.endsWith('.mp3');
+    final isM4A =
+        format == 'm4a' ||
+        format == 'aac' ||
+        lowerPath.endsWith('.m4a') ||
+        lowerPath.endsWith('.aac');
+    final isOpus =
+        format == 'opus' ||
+        format == 'ogg' ||
+        lowerPath.endsWith('.opus') ||
+        lowerPath.endsWith('.ogg');
+
+    // MP3 and MP4 copy attached pictures directly when no cover is supplied.
+    // An empty path would instead add a second, invalid input to FFmpeg.
+    if (isOpus && effectiveCoverPath == null) {
       Directory? extractionDirectory;
       try {
         final tempDir = await Directory.systemTemp.createTemp(
@@ -56,7 +72,7 @@ Future<bool> applyFfmpegReEnrichResult({
           ffmpegTarget,
           coverOutput,
         );
-        if (extracted['error'] == null) {
+        if (extracted['error'] == null && await File(coverOutput).exists()) {
           effectiveCoverPath = coverOutput;
           extractedCoverPath = coverOutput;
         }
@@ -73,20 +89,6 @@ Future<bool> applyFfmpegReEnrichResult({
     final metadata = (result['metadata'] as Map<String, dynamic>?)?.map(
       (k, v) => MapEntry(k, v.toString()),
     );
-    final format = item.format?.toLowerCase();
-    final lowerPath = item.filePath.toLowerCase();
-    final isMp3 = format == 'mp3' || lowerPath.endsWith('.mp3');
-    final isM4A =
-        format == 'm4a' ||
-        format == 'aac' ||
-        lowerPath.endsWith('.m4a') ||
-        lowerPath.endsWith('.aac');
-    final isOpus =
-        format == 'opus' ||
-        format == 'ogg' ||
-        lowerPath.endsWith('.opus') ||
-        lowerPath.endsWith('.ogg');
-
     String? ffmpegResult;
     if (isMp3) {
       ffmpegResult = await FFmpegMetadata.embedMetadataToMp3(

@@ -1544,6 +1544,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         if (written == 0 || !mounted) return written;
         await _reloadAfterReEnrichWrite(
           source,
+          beforeApply: reviewed.item,
           hasLyrics:
               hasUsableLyricsContent(
                 (result['lyrics'] ?? result['lyrics_lrc'])?.toString() ?? '',
@@ -1650,12 +1651,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     composer: composer,
     label: label,
     copyright: copyright,
+    explicit: isExplicit,
     hasLyrics: _lyricsEmbedded,
     format: _storedAudioFormat,
   );
 
   Future<void> _reloadAfterReEnrichWrite(
     String sourcePath, {
+    LocalLibraryItem? beforeApply,
     bool? hasLyrics,
     Map<String, dynamic>? previous,
   }) async {
@@ -1666,12 +1669,21 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
       if (!_isCurrentSource(generation, sourcePath)) return;
       if (refreshed['error'] == null) {
-        tags = refreshed;
+        // Undo can intentionally remove a newly added tag. Only merge when
+        // applying changes, where an empty value never requests deletion.
+        final updated = beforeApply == null
+            ? refreshed
+            : reEnrichReadback(
+                refreshed,
+                stored: beforeApply.toJson(),
+                previousTags: _editedMetadata,
+              );
+        tags = updated;
         _setState(() {
-          _editedMetadata = refreshed;
+          _editedMetadata = updated;
           _tagsChanged = false;
         });
-        if (_isNetworkItem) await _syncNetworkLibraryMetadata(refreshed);
+        if (_isNetworkItem) await _syncNetworkLibraryMetadata(updated);
       }
     } catch (error) {
       _log.w('Could not read the song after re-enrich: $error');

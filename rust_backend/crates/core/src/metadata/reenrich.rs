@@ -133,7 +133,7 @@ impl Request {
         tags.iter().any(|tag| self.selected(group, tag))
     }
 
-    /// Canonical keys shared by native FLAC enrichment and the FFmpeg plan.
+    /// Canonical keys shared by native partial edits and the FFmpeg plan.
     /// Empty values preserve existing tags, unlike an explicit editor clear.
     pub fn write_metadata(&self, lyrics: &str) -> BTreeMap<String, String> {
         let mut fields = BTreeMap::new();
@@ -154,7 +154,7 @@ impl Request {
             ("extra", "copyright", "COPYRIGHT", &self.copyright),
             ("extra", "composer", "COMPOSER", &self.composer),
         ] {
-            if self.selected(group, tag) && !value.is_empty() {
+            if self.selected(group, tag) && !value.trim().is_empty() {
                 fields.insert(key.into(), value.clone());
             }
         }
@@ -187,7 +187,7 @@ impl Request {
         }
         if self.selected("lyrics", "lyrics")
             && !self.lyrics_mode.trim().eq_ignore_ascii_case("external")
-            && !lyrics.is_empty()
+            && !lyrics.trim().is_empty()
         {
             fields.insert("LYRICS".into(), lyrics.into());
             fields.insert("UNSYNCEDLYRICS".into(), lyrics.into());
