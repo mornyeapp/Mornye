@@ -13,6 +13,7 @@ import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
+import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/screens/home_tab.dart';
@@ -101,6 +102,7 @@ void main() {
           ],
           extensionProvider.overrideWith(() => _Extensions(search: search)),
           exploreProvider.overrideWith(_Explore.new),
+          repoProvider.overrideWith(_Repo.new),
           downloadHistoryProvider.overrideWith(_History.new),
           recentAccessProvider.overrideWith(_Recent.new),
         ],
@@ -442,6 +444,12 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+}
+
+/// The saved repositories were read, and there are none.
+class _Repo extends RepoNotifier {
+  @override
+  RepoState build() => const RepoState(isInitialized: true);
 }
 
 class _Settings extends SettingsNotifier {
