@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/rendering.dart' show RenderImage;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/conversion_size.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -26,6 +28,20 @@ class _Loved extends Notifier<bool> {
 
 final _loved = NotifierProvider<_Loved, bool>(_Loved.new);
 
+class _RedCover extends PlayerArtworkPalette {
+  static final scheme = ColorScheme.fromSeed(
+    seedColor: Colors.red,
+    brightness: Brightness.dark,
+  );
+
+  @override
+  ColorScheme? peek(String source, Brightness brightness) => scheme;
+
+  @override
+  Future<ColorScheme?> resolve(String source, Brightness brightness) =>
+      SynchronousFuture(scheme);
+}
+
 void main() {
   late List<String> ran;
   late int reads;
@@ -34,6 +50,7 @@ void main() {
     WidgetTester tester, {
     MaterialMotionTier tier = MaterialMotionTier.flagship,
     bool withCover = false,
+    String? art,
     bool rowInLayout = false,
     bool settle = true,
     ContextMenuAction Function(WidgetRef)? liveNext,
@@ -78,9 +95,10 @@ void main() {
                   context,
                   position: Offset.zero,
                   coverFrom: row.currentContext,
-                  subject: const MenuSubject(
+                  subject: MenuSubject(
                     title: 'Harbor Lights',
                     subtitle: 'Mara Lindqvist',
+                    art: art,
                   ),
                   groups: [
                     [
@@ -606,6 +624,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(ran, ['delete: false', 'delete: true']);
     expect(find.byType(BottomSheet), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a menu has the accents of its cover on the ground of the app', (
+    tester,
+  ) async {
+    PlayerArtworkTheme.debugPalette = _RedCover();
+    addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+    await open(tester, art: '/covers/red.jpg');
+    final menu = Theme.of(tester.element(find.text('Delete file')));
+    final app = AppTheme.dark().colorScheme;
+    expect(menu.colorScheme.primary, _RedCover.scheme.primary);
+    expect(menu.colorScheme.surfaceContainerHigh, app.surfaceContainerHigh);
+    expect(menu.colorScheme.onSurface, app.onSurface);
+    expect(menu.dialogTheme.backgroundColor, app.surfaceContainerHigh);
     expect(tester.takeException(), isNull);
   });
 

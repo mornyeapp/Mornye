@@ -98,8 +98,8 @@ class _MenuScope extends InheritedWidget {
     required this.layout,
     required Widget child,
   }) : super(
-         child: PlayerArtworkTheme(
-           artUri: subject?.art ?? subject?.arts.firstOrNull,
+         child: _CoverAccents(
+           art: subject?.art ?? subject?.arts.firstOrNull,
            child: child,
          ),
        );
@@ -113,6 +113,50 @@ class _MenuScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_MenuScope oldWidget) =>
       layout != oldWidget.layout || subject != oldWidget.subject;
+}
+
+/// The cover's accents on the app's own ground: the sheet, card or panel
+/// around the menu has the app's colour, and so have its rows.
+class _CoverAccents extends StatelessWidget {
+  const _CoverAccents({required this.art, required this.child});
+
+  final String? art;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = Theme.of(context);
+    return PlayerArtworkTheme(
+      artUri: art,
+      child: Builder(
+        builder: (context) {
+          final cover = Theme.of(context);
+          final scheme = cover.colorScheme;
+          return Theme(
+            data: app.copyWith(
+              sliderTheme: cover.sliderTheme,
+              progressIndicatorTheme: cover.progressIndicatorTheme,
+              colorScheme: app.colorScheme.copyWith(
+                primary: scheme.primary,
+                onPrimary: scheme.onPrimary,
+                primaryContainer: scheme.primaryContainer,
+                onPrimaryContainer: scheme.onPrimaryContainer,
+                secondary: scheme.secondary,
+                onSecondary: scheme.onSecondary,
+                secondaryContainer: scheme.secondaryContainer,
+                onSecondaryContainer: scheme.onSecondaryContainer,
+                tertiary: scheme.tertiary,
+                onTertiary: scheme.onTertiary,
+                tertiaryContainer: scheme.tertiaryContainer,
+                onTertiaryContainer: scheme.onTertiaryContainer,
+              ),
+            ),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// The row that closed the menu; it runs once the menu is on its way out.
