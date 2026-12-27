@@ -498,6 +498,13 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
           call.arguments as? Bool == true ? NSImage(named: "HolidayIcon") : nil
         if self.dockProgress != nil { NSApp.dockTile.display() }
         result(nil)
+      case "setDark":
+        // The window buttons are drawn for the page they stand on. AppKit
+        // puts them back in its own row here too.
+        self.appearance = NSAppearance(
+          named: call.arguments as? Bool == true ? .darkAqua : .aqua)
+        self.layoutWindowControls()
+        result(nil)
       case "setDownloadProgress":
         self.setDownloadProgress(call.arguments as? [String: Any] ?? [:])
         result(nil)

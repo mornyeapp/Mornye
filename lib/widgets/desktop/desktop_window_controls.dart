@@ -133,7 +133,10 @@ class DesktopWindowFrame extends ConsumerWidget {
         // The page color, for screens that show before or without the shell.
         child: DesktopTitleBarColor(
           color: Theme.of(context).colorScheme.surface,
-          child: child,
+          child: DesktopWindowBrightness(
+            brightness: Theme.of(context).brightness,
+            child: child,
+          ),
         ),
         builder: (context, mode, child) {
           final borderless =

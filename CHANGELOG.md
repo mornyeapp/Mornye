@@ -89,6 +89,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Leaving a search with Back**: On Android, Back took you out of the results but left your words in the search field, with "No results" below them. Back now clears the field too.
 - **Downloads that left the History**: On Android, playing, sharing or exporting a list no longer takes songs out of *History* while Mornye has no access to your music files.
 - **Foldables at full speed**: After you fold or unfold the phone, or choose another screen resolution, Mornye asks for the fast refresh rate again. Before, its animations could stay at 60 Hz.
+- **Window buttons on a Mac**: With macOS dark and Mornye light, or the other way round, the red, yellow and green buttons lost their edges and looked flattened. They now follow the theme you chose in Mornye.
 - **Messages beside the sidebar**: On computers, a short message such as "Added to queue" stretched over the whole window and covered the sidebar, and in the Mornye style the player too. In both styles it now has the width of the player and stands just above it.
 - **Songs you have not downloaded yet**: On computers, *Show details* in the right-click menu of such a song in Loved or a playlist started its download. The menu now says *Download* there, and for several songs at once it tells how many are missing.
 - **Home stays put during a download**: When a download started or ended while you were further down on Home, the whole page moved up or down a little, and a tap could land on the wrong song. The page now stands still.

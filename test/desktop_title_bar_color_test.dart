@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +68,30 @@ void main() {
       {'color': 0x2c2530, 'dark': true},
     ]);
   });
+
+  testWidgets(
+    'a Mac window learns whether the app is light or dark, once per change',
+    (tester) async {
+      final told = <Object?>[];
+      messenger.setMockMethodCallHandler(_channel, (call) async {
+        if (call.method == 'setDark') told.add(call.arguments);
+        return null;
+      });
+      Widget page(Brightness brightness) => DesktopWindowBrightness(
+        brightness: brightness,
+        child: const SizedBox(),
+      );
+      await tester.pumpWidget(page(Brightness.light));
+      await tester.pumpWidget(page(Brightness.light));
+      await tester.pumpWidget(page(Brightness.dark));
+      final mac = defaultTargetPlatform == TargetPlatform.macOS;
+      expect(told, mac ? [false, true] : isEmpty);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+  );
 
   testWidgets('a window that draws its own title bar is left alone', (
     tester,

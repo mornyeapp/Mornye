@@ -604,6 +604,47 @@ class _DesktopTitleBarColorState extends State<DesktopTitleBarColor> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// Tells a Mac's window whether the app is light or dark. Left alone it
+/// follows the system, and the rims of its three buttons fade into a page of
+/// the other kind, which makes them look flattened.
+class DesktopWindowBrightness extends StatefulWidget {
+  const DesktopWindowBrightness({
+    super.key,
+    required this.brightness,
+    required this.child,
+  });
+
+  final Brightness brightness;
+  final Widget child;
+
+  @override
+  State<DesktopWindowBrightness> createState() =>
+      _DesktopWindowBrightnessState();
+}
+
+class _DesktopWindowBrightnessState extends State<DesktopWindowBrightness> {
+  @override
+  void initState() {
+    super.initState();
+    _tell();
+  }
+
+  @override
+  void didUpdateWidget(DesktopWindowBrightness oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.brightness != widget.brightness) _tell();
+  }
+
+  void _tell() {
+    if (defaultTargetPlatform != TargetPlatform.macOS) return;
+    final dark = widget.brightness == Brightness.dark;
+    unawaited(_invokeWindow('setDark', dark));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// Part of the title bar row: dragging it moves the window and, with
 /// [zoomOnDoubleClick], a double click zooms it like a native title bar.
 /// Widgets inside or behind it keep their clicks. Without a title bar in
