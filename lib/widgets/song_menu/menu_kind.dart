@@ -105,6 +105,22 @@ extension HostedMenuAction on ContextMenuAction {
   /// the ones too [MenuKind.roomy] for the [panel] of a computer's menu.
   bool hostedIn({required bool panel}) =>
       (hosted ?? kind?.hosted ?? false) && !(panel && (kind?.roomy ?? false));
+
+  /// Whether it is drawn and placed just as [other] is. What it runs may
+  /// differ.
+  bool looksLike(ContextMenuAction other) =>
+      icon == other.icon &&
+      label == other.label &&
+      kind == other.kind &&
+      hosted == other.hosted &&
+      short == other.short &&
+      value == other.value &&
+      art == other.art &&
+      progress == other.progress &&
+      stays == other.stays &&
+      destructive == other.destructive &&
+      checked == other.checked &&
+      (onSelected == null) == (other.onSelected == null);
 }
 
 /// One line of the list: an action, or the page that holds several.

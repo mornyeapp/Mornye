@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -78,6 +79,18 @@ class MenuSubject {
   /// Whether the picture is a circle, as an artist's is.
   final bool round;
   final bool explicit;
+
+  bool looksLike(MenuSubject other) =>
+      title == other.title &&
+      subtitle == other.subtitle &&
+      note == other.note &&
+      art == other.art &&
+      listEquals(arts, other.arts) &&
+      songFile == other.songFile &&
+      picture == other.picture &&
+      icon == other.icon &&
+      round == other.round &&
+      explicit == other.explicit;
 }
 
 /// The contents of a menu.
@@ -247,8 +260,11 @@ class _Session {
   /// Gives the cover away while it flies home. Null without one.
   VoidCallback? letGo;
   final headerKey = GlobalKey();
+
+  // Kept, so that a turn back to it builds only what changed meanwhile.
+  late final _first = _MenuPage(session: this);
   late final pages = SheetPagesController(
-    (_) => _MenuPage(session: this),
+    (_) => _first,
     asksInPlace: asksInPlace,
   )..coverRect = () => headerCover;
 
@@ -282,6 +298,53 @@ class _Session {
     pictured: pictures(menu.subject),
   );
 
+  SongMenu? _shown;
+  MenuLayout? _layout;
+
+  /// What each action on show runs now, where the menu was read again since.
+  Map<ContextMenuAction, ContextMenuAction> _latest = const {};
+
+  /// The subject and [layoutOf] of [menu], or those on show while it looks the
+  /// same, so that reading it again builds nothing.
+  (MenuSubject?, MenuLayout) steady(SongMenu menu) {
+    final (shown, layout) = (_shown, _layout);
+    final latest = shown == null || layout == null
+        ? null
+        : _sameLook(shown, menu);
+    if (latest != null) {
+      _latest = latest;
+      return (shown!.subject, layout!);
+    }
+    _shown = menu;
+    _latest = const {};
+    return (menu.subject, _layout = layoutOf(menu));
+  }
+
+  static Map<ContextMenuAction, ContextMenuAction>? _sameLook(
+    SongMenu shown,
+    SongMenu menu,
+  ) {
+    final (was, subject) = (shown.subject, menu.subject);
+    final named = was == null || subject == null
+        ? was == subject
+        : was.looksLike(subject);
+    if (!named ||
+        shown.flat != menu.flat ||
+        shown.groups.length != menu.groups.length) {
+      return null;
+    }
+    final latest = Map<ContextMenuAction, ContextMenuAction>.identity();
+    for (final (index, group) in shown.groups.indexed) {
+      final now = menu.groups[index];
+      if (group.length != now.length) return null;
+      for (final (index, action) in group.indexed) {
+        if (!action.looksLike(now[index])) return null;
+        latest[action] = now[index];
+      }
+    }
+    return latest;
+  }
+
   /// Sends the cover on to the mini player, where the songs now wait.
   void _hop(BuildContext context) {
     final cover = this.cover;
@@ -303,7 +366,7 @@ class _Session {
 
   /// Runs [action] as its kind asks.
   Future<void> run(BuildContext context, ContextMenuAction action) async {
-    final onSelected = action.onSelected;
+    final onSelected = (_latest[action] ?? action).onSelected;
     if (onSelected == null) return;
     final kind = action.kind;
     if (action.stays) {
@@ -464,10 +527,8 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
 
   @override
   Widget build(BuildContext context) {
-    final menu = _session.menu(context, ref);
-    final subject = menu.subject;
+    final (subject, layout) = _session.steady(_session.menu(context, ref));
     final pictured = _session.pictures(subject);
-    final layout = _session.layoutOf(menu);
     _enter(subject, layout);
     _HeaderCover cover(Animation<double> inner) => _HeaderCover(
       session: _session,
