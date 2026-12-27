@@ -491,6 +491,24 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
   bool _fitScheduled = false;
   bool _hasInitialFit = false;
 
+  // The content stays the same widget while only the sheet's size changes, so
+  // finding its height does not build it again.
+  Widget? _content;
+  ScrollController? _contentScroll;
+  Widget _contentFor(ScrollController scroll) {
+    if (_content == null || scroll != _contentScroll) {
+      _contentScroll = scroll;
+      _content = Builder(builder: (context) => widget.builder(context, scroll));
+    }
+    return _content!;
+  }
+
+  @override
+  void didUpdateWidget(AppScrollableSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _content = null;
+  }
+
   // The list under a finger. One replaced mid-drag sends no end of scroll,
   // and must not stop the sheet from fitting for the rest of its life.
   BuildContext? _dragged;
@@ -674,7 +692,7 @@ class _AppScrollableSheetState extends State<AppScrollableSheet>
                       : Alignment.bottomCenter,
                   child: SizeChangedLayoutNotifier(
                     key: _contentKey,
-                    child: widget.builder(context, controller),
+                    child: _contentFor(controller),
                   ),
                 );
               },
