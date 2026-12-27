@@ -77,8 +77,7 @@ import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
-import 'package:mornye/widgets/player_kinds/player_kind_state.dart'
-    show SleepTimerMode;
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_length_clock.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
@@ -96,6 +95,7 @@ import 'package:mornye/widgets/up_next/up_next_page.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/link_fakes.dart';
+import 'support/menu_flow.dart' show backButton, openSurfaces, turnPage;
 import 'support/player_surface.dart';
 import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
@@ -226,6 +226,7 @@ void main() {
     bool? liquidGlass,
     bool? blur,
     bool paired = false,
+    List<MediaChapter> chapters = const [],
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -246,6 +247,8 @@ void main() {
           speechModelInstalledProvider.overrideWith((ref) async => false),
           if (controller != null)
             musicPlayerControllerProvider.overrideWithValue(controller),
+          if (chapters.isNotEmpty)
+            playerChaptersProvider.overrideWithValue(chapters),
           if (remote != null)
             activeRemotePlaybackProvider.overrideWithValue(remote),
           if (paired)
@@ -7593,6 +7596,122 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final (form, size) in [
+    ('phone', const Size(411, 890)),
+    ('tablet', const Size(1180, 820)),
+  ]) {
+    testWidgets('a $form keeps the Now Playing menu for what its rows open', (
+      tester,
+    ) async {
+      await pumpNowPlaying(
+        tester,
+        theme: AppTheme.dark(),
+        size: size,
+        controller: _SleepingController(),
+      );
+      mediaItems.add(item('first'));
+      await settlePlayer(tester);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(NowPlayingScreen)),
+      );
+      await tester.tap(findAppIcon(Icons.more_vert));
+      await settlePlayer(tester);
+      final open = openSurfaces();
+      for (final (row, page) in [
+        (l10n.nowPlayingSleepTimer, find.text('15 min')),
+        (l10n.playbackTempoTitle, find.byType(PlaybackTempoControls)),
+        (l10n.nowPlayingDetails, find.text(l10n.trackMetadata)),
+        (l10n.trackMetadataShare, find.text(l10n.shareSongName)),
+      ]) {
+        final line = find.text(row).hitTestable();
+        await tester.ensureVisible(find.text(row).first);
+        await tester.pump();
+        await tester.tap(line.first);
+        await settlePlayer(tester);
+        expect(page.hitTestable(), findsOneWidget, reason: row);
+        expect(openSurfaces(), open, reason: row);
+        await tester.tap(backButton());
+        await settlePlayer(tester);
+        expect(page.hitTestable(), findsNothing, reason: row);
+        expect(line, findsWidgets, reason: row);
+        expect(openSurfaces(), open, reason: row);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the sleep timer closes its menu, but not once left', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.dark(),
+      size: const Size(411, 890),
+      controller: _SleepingController(),
+    );
+    mediaItems.add(item('first'));
+    await settlePlayer(tester);
+    await tester.tap(findAppIcon(Icons.more_vert));
+    await settlePlayer(tester);
+    final open = openSurfaces();
+    await tester.tap(find.text('Sleep timer'));
+    await settlePlayer(tester);
+    await tester.tap(find.text('15 min'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(backButton());
+    await turnPage(tester);
+    await turnPage(tester);
+    expect(openSurfaces(), open);
+
+    await tester.tap(find.text('Sleep timer'));
+    await settlePlayer(tester);
+    await tester.tap(find.text('15 min'));
+    await turnPage(tester);
+    await turnPage(tester);
+    expect(openSurfaces(), open - 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the chapters are a page of the Now Playing menu', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.dark(),
+      size: const Size(411, 890),
+      controller: _SleepingController(),
+      chapters: const [
+        MediaChapter(title: 'Opening', start: Duration.zero),
+        MediaChapter(title: 'Middle', start: Duration(minutes: 1)),
+      ],
+    );
+    mediaItems.add(
+      item(
+        'first',
+      ).copyWith(extras: const {'kind': 'episode', 'collectionId': 'show-1'}),
+    );
+    await settlePlayer(tester);
+    await tester.tap(findAppIcon(Icons.more_vert));
+    await settlePlayer(tester);
+    final open = openSurfaces();
+    final row = find.text('Chapters').hitTestable();
+    await tester.tap(row.last);
+    await settlePlayer(tester);
+    expect(find.text('Middle').hitTestable(), findsOneWidget);
+    expect(openSurfaces(), open);
+    await tester.tap(backButton());
+    await settlePlayer(tester);
+    expect(openSurfaces(), open);
+
+    // A chapter picked there closes the whole menu.
+    await tester.tap(row.last);
+    await settlePlayer(tester);
+    await tester.tap(find.text('Middle').hitTestable());
+    await settlePlayer(tester);
+    expect(openSurfaces(), open - 1);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets(
       '${mornye ? 'Mornye' : 'Material'} shows a changed speed and pitch '
@@ -8106,6 +8225,12 @@ class _SleepingController extends MusicPlayerController {
 
   @override
   bool get sleepAtEndOfSong => true;
+
+  @override
+  void setSleepTimer(Duration duration) {}
+
+  @override
+  Future<void> skipToChapter(int index) async {}
 }
 
 class _SeekController extends MusicPlayerController {

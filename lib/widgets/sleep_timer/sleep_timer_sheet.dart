@@ -16,6 +16,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/sheet_choice_settle.dart' show sheetPageOnShow;
 import 'package:mornye/widgets/sleep_timer/sleep_flower.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
 
@@ -169,7 +170,9 @@ class _SleepFlowerSheetState extends ConsumerState<_SleepFlowerSheet> {
     _closing = Timer(
       MotionPace.duration(Duration(milliseconds: (seconds * 1000).round())),
       () {
-        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        if (mounted &&
+            (ModalRoute.of(context)?.isCurrent ?? false) &&
+            sheetPageOnShow(context)) {
           Navigator.of(context).pop();
         }
       },

@@ -2306,13 +2306,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         await savePlayingNetworkOffline(context, ref, mediaItem);
         break;
       case 'details':
-        unawaited(
-          showPlayerDetailsSheet(
-            context,
-            colorScheme,
-            metadata: _trackMetadata,
-            mediaItem: ref.read(currentMediaItemProvider).value,
-          ),
+        await showPlayerDetailsSheet(
+          context,
+          colorScheme,
+          metadata: _trackMetadata,
+          mediaItem: ref.read(currentMediaItemProvider).value,
         );
         break;
       case 'viewCover':
@@ -2554,7 +2552,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               .length,
         ),
       ),
-      'sleepTimer' => (MenuKind.value, row.subtitle ?? off),
+      'sleepTimer' => (MenuKind.hostedValue, row.subtitle ?? off),
       'equalizer' => (
         MenuKind.value,
         ref.watch(equalizerProvider.select((eq) => eq.settings.enabled))
@@ -2565,12 +2563,15 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         MenuKind.hostedValue,
         row.subtitle ?? playbackSpeedLabel(l10n, 1),
       ),
+      'details' => (MenuKind.asks, null),
       _ => (null, null),
     };
     return ContextMenuAction(
       icon: row.icon,
       label: row.title,
       kind: kind,
+      // Their sheets are pages of the menu too.
+      hosted: row.value == 'chapters' || row.value == 'share' ? true : null,
       value: value ?? row.subtitle,
       // The heart fills in place.
       stays: kind == MenuKind.love,
