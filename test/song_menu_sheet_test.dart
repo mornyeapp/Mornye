@@ -34,6 +34,7 @@ void main() {
     WidgetTester tester, {
     MaterialMotionTier tier = MaterialMotionTier.flagship,
     bool withCover = false,
+    bool rowInLayout = false,
     bool settle = true,
     ContextMenuAction Function(WidgetRef)? liveNext,
   }) async {
@@ -162,10 +163,15 @@ void main() {
                     if (cover != null)
                       Consumer(
                         key: row,
-                        builder: (_, ref, _) => RawImage(
-                          image: cover,
-                          debugImageLabel: '${ref.watch(_loved)}',
-                        ),
+                        builder: (_, ref, _) {
+                          final loved = ref.watch(_loved);
+                          Widget picture() =>
+                              RawImage(image: cover, debugImageLabel: '$loved');
+                          // A LayoutBuilder builds while the page lays out.
+                          return rowInLayout
+                              ? LayoutBuilder(builder: (_, _) => picture())
+                              : picture();
+                        },
                       ),
                     const Text('More'),
                   ],
@@ -375,6 +381,27 @@ void main() {
     expect(row.debugImageLabel, 'true');
     expect(row.opacity?.value, 0);
     await tester.pumpAndSettle();
+    expect(row.opacity?.value, 0);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(row.opacity, isNull);
+  });
+
+  testWidgets('a row built during layout keeps its lent cover away', (
+    tester,
+  ) async {
+    await open(tester, withCover: true, rowInLayout: true);
+    final row = tester.renderObject<RenderImage>(
+      find.descendant(
+        of: find.widgetWithText(Row, 'More'),
+        matching: find.byType(RawImage),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('song-menu-love')));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(row.debugImageLabel, 'true');
+    await tester.pump();
     expect(row.opacity?.value, 0);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

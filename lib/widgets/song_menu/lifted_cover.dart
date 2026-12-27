@@ -255,14 +255,14 @@ class _RenderKeepsAway extends RenderProxyBox {
   }
 
   void _rowBuilt() {
-    // A row that is built while the page lays out waits for the next frame.
-    if (owner?.debugDoingLayout ?? false) {
-      SchedulerBinding.instance.addPostFrameCallback(
-        (_) => _source._keepAway(),
-      );
-      return;
-    }
-    markNeedsLayout();
+    var allowed = true;
+    // Debug builds refuse a mark from another box's layout: a frame later.
+    assert(() {
+      allowed = !(owner?.debugDoingLayout ?? false);
+      return true;
+    }());
+    if (allowed) return markNeedsLayout();
+    SchedulerBinding.instance.addPostFrameCallback((_) => _source._keepAway());
   }
 
   @override
@@ -279,6 +279,9 @@ class _RenderKeepsAway extends RenderProxyBox {
 
   @override
   void performLayout() {
+    // With a fixed size it is laid out by itself, in the same frame, also when
+    // the row was built while the page was laid out.
+    assert(constraints.isTight);
     super.performLayout();
     _source._keepAway();
   }
