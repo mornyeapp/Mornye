@@ -10,6 +10,8 @@ import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_view_data.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+import 'package:mornye/widgets/text_prompt_page.dart';
 
 /// Where [bookmark] is: its chapter in [rows], else its file, by name.
 String audiobookBookmarkPlace(
@@ -48,7 +50,8 @@ Future<void> showAudiobookBookmarkMenu(
       ContextMenuAction(
         icon: Icons.edit_outlined,
         label: context.l10n.audiobookEditNote,
-        onSelected: () => unawaited(_editNote(context, ref, bookmark)),
+        kind: MenuKind.hostedTool,
+        onSelected: () => _editNote(context, ref, bookmark),
       ),
     ],
     [
@@ -68,11 +71,21 @@ Future<void> _editNote(
   AudiobookBookmark bookmark,
 ) async {
   final notifier = ref.read(audiobooksProvider.notifier);
-  final note = await showAppDialog<String>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _NoteDialog(initial: bookmark.note),
-  );
+  final note =
+      await (SheetPagesController.takeOver<String>(
+            (page) => TextPromptPage(
+              title: page.l10n.audiobookEditNote,
+              initialText: bookmark.note,
+              hint: page.l10n.audiobookNoteHint,
+              maxLines: 3,
+              confirmLabel: page.l10n.dialogSave,
+            ),
+          ) ??
+          showAppDialog<String>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => _NoteDialog(initial: bookmark.note),
+          ));
   if (note == null) return;
   await notifier.editBookmarkNote(bookmark, note);
 }

@@ -163,7 +163,8 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
         ContextMenuAction(
           icon: Icons.restart_alt,
           label: l10n.audiobookStartOver,
-          onSelected: () => unawaited(_startOver(book)),
+          kind: MenuKind.asks,
+          onSelected: () => _startOver(book),
         ),
       ],
     ];

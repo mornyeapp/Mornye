@@ -25,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart' show backButton, openSurfaces;
 import 'support/tooltip_finder.dart';
 
 /// No database at all: every call the screens make is overridden below.
@@ -829,9 +830,16 @@ void _materialTests() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit note'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(EditableText), 'Where it turns');
-    await tester.tap(find.widgetWithText(AppDialogAction, 'Save'));
+    // The note is the menu's next page, and Back is the menu again.
+    expect(openSurfaces(), 1);
+    await tester.tap(backButton());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit note'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Where it turns');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
     expect(find.text('Where it turns'), findsOne);
 
     await tester.tap(findByTooltip('Show menu').last);
@@ -864,8 +872,16 @@ void _materialTests() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start over'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppDialogAction, 'Start over'));
+    expect(openSurfaces(), 1);
+    await tester.tap(backButton());
     await tester.pumpAndSettle();
+    expect(find.text('Mark as not finished').hitTestable(), findsOne);
+    expect(harness.played, isEmpty);
+    await tester.tap(find.text('Start over'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Start over'));
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
     expect(harness.store.items.values.where((p) => p.finished), isEmpty);
     expect(harness.played.single.index, 0);
   });
