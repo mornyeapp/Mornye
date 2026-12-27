@@ -145,8 +145,8 @@ class AppSliverHeader extends StatelessWidget {
   /// Square slot for [titleTrailing]: a 44pt avatar in a 56pt touch target.
   static const double _titleTrailingExtent = 56;
 
-  /// The tallest [headingEnd].
-  static const double _headingEndExtent = 40;
+  /// The tallest [headingEnd]: a finger needs the whole target.
+  static double get _headingEndExtent => isDesktopPlatform ? 40 : 48;
 
   /// [titleTrailing]'s size beside [markTitle]'s word.
   static const double _trailingLatchedScale = 0.9;
