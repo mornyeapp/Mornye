@@ -20,6 +20,8 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
+import 'package:mornye/widgets/sheet_pages.dart'
+    show SheetFlow, SheetPageHeader, SheetPageScope;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
@@ -141,7 +143,7 @@ import 'package:mornye/controllers/local_track_batch_actions.dart'
 import 'package:mornye/controllers/track_redownload.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/services/re_enrich_undo.dart'
-    show ReEnrichUndo, ReEnrichUndoOutcome;
+    show ReEnrichUndo, ReEnrichUndoOutcome, ReEnrichUndoResult;
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/controllers/song_sound_check.dart';
@@ -1137,12 +1139,16 @@ class _MetadataOption {
   /// Its place on a Material phone's menu.
   final MenuKind? kind;
 
+  /// See [ContextMenuAction.hosted].
+  final bool? hosted;
+
   const _MetadataOption({
     required this.icon,
     required this.label,
     required this.onTap,
     required this.group,
     this.kind,
+    this.hosted,
     this.destructive = false,
     this.dividerAbove = false,
   });

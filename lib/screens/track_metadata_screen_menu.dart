@@ -249,7 +249,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           icon: Icons.undo,
           label: l10n.trackReEnrichUndo,
           group: _MenuGroup.tags,
-          kind: MenuKind.tool,
+          kind: MenuKind.hostedTool,
           onTap: _undoReEnrich,
         ),
       if (canRedownload)

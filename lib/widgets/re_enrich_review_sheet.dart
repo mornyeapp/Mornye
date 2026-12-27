@@ -373,21 +373,12 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
       preview.item.trackName,
       preview.item.artistName,
     ].where((value) => value.trim().isNotEmpty).join(' · ');
-    final candidate = await SheetFlow.choose<Map<String, dynamic>>(
+    final candidate = await showReEnrichCandidateSheet(
       context,
-      (_) => reEnrichCandidatePage(
-        candidates: preview.candidates,
-        title: title,
-        subtitle: subtitle,
-        providerName: widget.providerName,
-      ),
-      otherwise: () => showReEnrichCandidateSheet(
-        context,
-        candidates: preview.candidates,
-        title: title,
-        subtitle: subtitle,
-        providerName: widget.providerName,
-      ),
+      candidates: preview.candidates,
+      title: title,
+      subtitle: subtitle,
+      providerName: widget.providerName,
     );
     if (candidate == null || !mounted) return;
     final id = preview.item.id;
