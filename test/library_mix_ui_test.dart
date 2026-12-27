@@ -33,6 +33,7 @@ import 'package:mornye/widgets/mornye_radio_pick.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
 final _items = [
@@ -112,6 +113,8 @@ void main() {
           ],
         );
 
+        // The stage opens its space first.
+        await pumpFrames(tester);
         final title = find.text('Hip-Hop Mix');
         await tester.scrollUntilVisible(
           title,
@@ -277,6 +280,7 @@ void main() {
         ],
       );
 
+      await pumpFrames(tester);
       final title = find.text('Nova Lane & Similar Artists');
       await tester.scrollUntilVisible(
         title,
@@ -504,8 +508,7 @@ void main() {
     expect(stage, findsOneWidget);
     // The stage opens its space rather than letting it jump in.
     expect(pillTop() - before, lessThan(100));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
+    await pumpFrames(tester, 40);
     expect(pillTop() - before, greaterThan(200));
     expect(tester.getRect(stage).bottom, lessThan(pillTop()));
     expect(tester.takeException(), isNull);

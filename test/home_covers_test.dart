@@ -283,9 +283,10 @@ class _Home {
   final StreamController<MediaItem?> playing;
 }
 
+/// In steps short of a stall, whose time the clocks of a move hold back.
 Future<void> _settle(WidgetTester tester) async {
-  for (var frame = 0; frame < 8; frame++) {
-    await tester.pump(const Duration(milliseconds: 100));
+  for (var frame = 0; frame < 16; frame++) {
+    await tester.pump(const Duration(milliseconds: 50));
   }
 }
 

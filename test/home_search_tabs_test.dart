@@ -51,6 +51,7 @@ import 'package:mornye/widgets/track_collection_quick_actions.dart';
 
 import 'support/album_cover.dart';
 import 'support/empty_library_lyrics.dart';
+import 'support/pump_frames.dart';
 import 'support/search_results_fixture.dart';
 import 'support/tooltip_finder.dart';
 
@@ -195,9 +196,9 @@ void main() {
       ),
       showPlayer: showPlayer,
     );
-    // Home keeps looping animations, so time passes in fixed steps.
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
+    // Home keeps looping animations, so time passes in fixed steps. Longer
+    // ones count as a stall, and the card would still be opening.
+    await pumpFrames(tester, 40);
     expect(find.text('Last session'), findsOneWidget);
 
     showPlayer.value = false;
