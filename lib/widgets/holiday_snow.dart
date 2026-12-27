@@ -250,14 +250,18 @@ class _SnowfallState extends State<Snowfall>
           );
       if (sheltered) edges[i].$1.drop();
     }
-    final size = field.size;
-    for (final flake in SnowPainter._falling(size, _flakeLimit)) {
-      final at = flake.at(now, size);
+    if (edges.isEmpty) return;
+    final Size(:width, :height) = field.size;
+    final count = SnowPainter._countIn(field.size, _flakeLimit);
+    for (var i = 0; i < count; i++) {
+      final flake = SnowPainter._flakes[i];
+      final x = flake.xAt(now, width);
       for (final (ledge, edge) in edges) {
-        if (at.dx < edge.left || at.dx > edge.right) continue;
-        if (at.dy >= edge.top && flake.at(before, size).dy < edge.top) {
+        if (x < edge.left || x > edge.right) continue;
+        if (flake.yAt(now, height) >= edge.top &&
+            flake.yAt(before, height) < edge.top) {
           // Fade the whole deposit with its flake, including the base depth.
-          ledge.land(at.dx - edge.left, (0.9 + flake.depth * 1.1) * _level);
+          ledge.land(x - edge.left, (0.9 + flake.depth * 1.1) * _level);
         }
         // The highest shape in a flake's way is the one it lands on.
         break;
@@ -386,7 +390,7 @@ class _SnowLayerState extends State<_SnowLayer> {
     final box = context.findRenderObject();
     final field = _snow?._field;
     if (box is! RenderBox || !box.attached || field == null) return null;
-    return (box.localToGlobal(Offset.zero, ancestor: field), field.size);
+    return (_cornerIn(field, box), field.size);
   }
 
   @override
@@ -424,6 +428,23 @@ class _SnowLayerState extends State<_SnowLayer> {
   }
 }
 
+final _toField = Matrix4.identity();
+
+/// [box]'s corner in [field], which holds it. The snow asks on every frame:
+/// [RenderBox.localToGlobal] would leave a list and a matrix behind each time.
+Offset _cornerIn(RenderBox field, RenderBox box) {
+  void descend(RenderObject child) {
+    if (identical(child, field)) return;
+    final parent = child.parent!;
+    descend(parent);
+    parent.applyPaintTransform(child, _toField);
+  }
+
+  _toField.setIdentity();
+  descend(box);
+  return MatrixUtils.transformPoint(_toField, Offset.zero);
+}
+
 /// One flake's path: where it starts, how fast it falls and how it sways.
 class _Flake {
   _Flake(math.Random random)
@@ -449,13 +470,27 @@ class _Flake {
   double get radius => 1 + depth * 1.8;
   double get alpha => 0.32 + depth * 0.4;
 
-  /// Where the flake is in [field] at [time].
-  Offset at(double time, Size field) {
-    final fall = field.height + _margin * 2;
-    return Offset(
-      x * field.width + sway * math.sin(rate * time + phase),
-      (start * fall + (34 + depth * 46) * time) % fall - _margin,
-    );
+  /// Where the flake is at [time] in a field of [width] and [height].
+  double xAt(double time, double width) =>
+      x * width + sway * math.sin(rate * time + phase);
+
+  double yAt(double time, double height) {
+    final fall = height + _margin * 2;
+    return (start * fall + (34 + depth * 46) * time) % fall - _margin;
+  }
+
+  Color? _color;
+  double _shown = 0;
+  late Color _ink;
+
+  /// [color] as this flake shows it, kept until the snow fades or changes.
+  Color ink(Color color, double shown) {
+    if (shown != _shown || !identical(color, _color)) {
+      _color = color;
+      _shown = shown;
+      _ink = color.withValues(alpha: alpha * shown);
+    }
+    return _ink;
   }
 }
 
@@ -490,12 +525,14 @@ class SnowPainter extends CustomPainter {
     return List.generate(120, (_) => _Flake(random), growable: false);
   }();
 
-  static Iterable<_Flake> _falling(Size field, int limit) => _flakes.take(
-    (field.width * field.height / areaPerFlake).round().clamp(
-      12,
-      limit.clamp(12, _flakes.length),
-    ),
-  );
+  /// How many of [_flakes] fall in [field].
+  static int _countIn(Size field, int limit) =>
+      (field.width * field.height / areaPerFlake).round().clamp(
+        12,
+        limit.clamp(12, _flakes.length),
+      );
+
+  final _paint = Paint();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -507,15 +544,17 @@ class SnowPainter extends CustomPainter {
     final shown = level();
     if (shown <= 0) return;
     final time = clock.value;
-    final paint = Paint();
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    for (final flake in _falling(field, flakeLimit)) {
-      final at = flake.at(time, field) - corner;
-      if (at.dx < -4 || at.dx > size.width + 4) continue;
-      if (at.dy < -4 || at.dy > size.height + 4) continue;
-      paint.color = color.withValues(alpha: flake.alpha * shown);
-      canvas.drawCircle(at, flake.radius, paint);
+    final count = _countIn(field, flakeLimit);
+    for (var i = 0; i < count; i++) {
+      final flake = _flakes[i];
+      final x = flake.xAt(time, field.width) - corner.dx;
+      if (x < -4 || x > size.width + 4) continue;
+      final y = flake.yAt(time, field.height) - corner.dy;
+      if (y < -4 || y > size.height + 4) continue;
+      _paint.color = flake.ink(color, shown);
+      canvas.drawCircle(Offset(x, y), flake.radius, _paint);
     }
     canvas.restore();
   }
@@ -604,7 +643,7 @@ class _SnowLedgeState extends State<SnowLedge> {
   Rect? edgeIn(RenderBox field) {
     final box = _box;
     if (box == null || !widget.open || !_current) return null;
-    return box.localToGlobal(Offset.zero, ancestor: field) & box.size;
+    return _cornerIn(field, box) & box.size;
   }
 
   /// A flake adding [amount] came down [x] from the shape's left edge.
