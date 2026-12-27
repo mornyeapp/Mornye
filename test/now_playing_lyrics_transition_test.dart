@@ -75,6 +75,7 @@ import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
+import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart'
     show SleepTimerMode;
@@ -1971,6 +1972,40 @@ void main() {
     await settlePlayer(tester);
     return find.text('Line 9', findRichText: true);
   }
+
+  testWidgets('the Mornye lyrics button comes and goes with the lyrics', (
+    tester,
+  ) async {
+    await openLyricsAtTenthLine(tester, mornye: true);
+    final button = find.byType(LyricsOptionsButton);
+    double shown() => tester
+        .widgetList<FadeTransition>(
+          find.ancestor(of: button, matching: find.byType(FadeTransition)),
+        )
+        .fold(1, (shown, fade) => shown * fade.opacity.value);
+    expect(shown(), 1);
+    void toggle() => tester
+        .widget<IconButton>(
+          find.ancestor(
+            of: findAppIcon(CupertinoIcons.quote_bubble),
+            matching: find.byType(IconButton),
+          ),
+        )
+        .onPressed!();
+    toggle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(shown(), inExclusiveRange(0, 1));
+    await settlePlayer(tester);
+    expect(button, findsNothing);
+    toggle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(shown(), inExclusiveRange(0, 1));
+    await settlePlayer(tester);
+    expect(shown(), 1);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('Mornye lyrics pass right under the small cover', (tester) async {
     final line = await openLyricsAtTenthLine(tester, mornye: true);

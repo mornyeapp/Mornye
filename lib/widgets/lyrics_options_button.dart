@@ -302,28 +302,50 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           _hidden = false;
           _scheduleHide();
         }
-        if (button == null) return const SizedBox.shrink();
-        return Focus(
-          onFocusChange: (focused) {
-            _focused = focused;
-            _reveal();
-          },
-          child: MouseRegion(
-            onEnter: (_) {
-              _hovered = true;
+        if (button == null) return _faded(null);
+        return _faded(
+          Focus(
+            onFocusChange: (focused) {
+              _focused = focused;
               _reveal();
             },
-            onExit: (_) {
-              _hovered = false;
-              _scheduleHide();
-            },
-            child: PlayerLyricsControlsVisibility(
-              hidden: _hidden,
-              child: button,
+            child: MouseRegion(
+              onEnter: (_) {
+                _hovered = true;
+                _reveal();
+              },
+              onExit: (_) {
+                _hovered = false;
+                _scheduleHide();
+              },
+              child: PlayerLyricsControlsVisibility(
+                hidden: _hidden,
+                child: button,
+              ),
             ),
           ),
         );
       },
+    );
+  }
+
+  /// Leaves while the next song's lyrics load, and comes back with them.
+  Widget _faded(Widget? button) {
+    final motion = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+    return IgnorePointer(
+      ignoring: button == null,
+      child: ExcludeSemantics(
+        excluding: button == null,
+        child: AnimatedSwitcher(
+          duration: motion.duration,
+          switchInCurve: motion.curve,
+          switchOutCurve: motion.leaving,
+          child: button ?? const SizedBox.shrink(key: ValueKey(0)),
+        ),
+      ),
     );
   }
 

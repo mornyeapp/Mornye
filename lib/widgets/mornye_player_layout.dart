@@ -528,8 +528,20 @@ class MornyePlayerLayout extends ConsumerWidget {
                 ),
               ),
               LayoutId(id: _PlayerHeaderSlot.controls, child: controls!),
-              if (options != null)
-                LayoutId(id: _PlayerHeaderSlot.lyricsOptions, child: options),
+              if (lyricsOptions != null)
+                LayoutId(
+                  id: _PlayerHeaderSlot.lyricsOptions,
+                  // It comes and goes with the lyrics.
+                  child: IgnorePointer(
+                    ignoring: options == null,
+                    child: AnimatedSwitcher(
+                      duration: motion.duration,
+                      switchInCurve: motion.curve,
+                      switchOutCurve: motion.leaving,
+                      child: options ?? const SizedBox.shrink(key: ValueKey(0)),
+                    ),
+                  ),
+                ),
             ],
           ),
           // In a short window the lyrics and the queue take the controls'

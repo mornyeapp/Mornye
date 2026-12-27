@@ -6,6 +6,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
@@ -82,10 +83,15 @@ class PlayerLyricsSection extends ConsumerWidget {
     return ListenableBuilder(
       listenable: metadata,
       builder: (context, _) => LyricsOptionsActivity(
-        child: _buildLyricsSection(
-          context,
-          visibility,
-          translation.shown(metadata.lyrics),
+        child: _LyricsStateFade(
+          state: metadata.loading || metadata.searchingOnline
+              ? null
+              : (metadata.item?.id, metadata.lyrics.isEmpty),
+          child: _buildLyricsSection(
+            context,
+            visibility,
+            translation.shown(metadata.lyrics),
+          ),
         ),
       ),
     );
@@ -102,7 +108,7 @@ class PlayerLyricsSection extends ConsumerWidget {
       return Builder(
         builder: (context) => Padding(
           padding: LyricsRoomAbove.clearOf(context),
-          child: const Center(child: AppLoadingIndicator()),
+          child: const Center(child: _LateLoading()),
         ),
       );
     }
@@ -474,4 +480,60 @@ class PlayerLyricsSection extends ConsumerWidget {
     if (writers == null && provider == null) return null;
     return LyricsCredits(writers: writers, provider: provider);
   }
+}
+
+/// Fades from one song's lyrics to the next one's, and between lyrics, their
+/// loading and the note that there are none. A null [state] is loading.
+class _LyricsStateFade extends StatelessWidget {
+  const _LyricsStateFade({required this.state, required this.child});
+
+  final Object? state;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+    return AnimatedSwitcher(
+      duration: motion.duration,
+      switchInCurve: motion.curve,
+      switchOutCurve: motion.leaving,
+      layoutBuilder: (current, previous) => Stack(
+        // The scroll views and the centred notes keep the section's room.
+        fit: StackFit.passthrough,
+        children: [
+          for (final child in [...previous, ?current])
+            IgnorePointer(
+              key: child.key,
+              ignoring: child != current,
+              child: ExcludeSemantics(
+                excluding: child != current,
+                child: child,
+              ),
+            ),
+        ],
+      ),
+      child: KeyedSubtree(key: ValueKey(state), child: child),
+    );
+  }
+}
+
+/// The spinner of lyrics that take a while: a file's own come sooner than
+/// it could be made out.
+class _LateLoading extends StatelessWidget {
+  const _LateLoading();
+
+  static const _wait = Duration(milliseconds: 250);
+  static const _fade = Duration(milliseconds: 150);
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: _wait + _fade,
+    curve: Interval(_wait.inMilliseconds / (_wait + _fade).inMilliseconds, 1),
+    builder: (context, shown, child) => Opacity(opacity: shown, child: child),
+    child: const AppLoadingIndicator(),
+  );
 }
