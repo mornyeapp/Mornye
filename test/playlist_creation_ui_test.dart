@@ -76,16 +76,17 @@ void main() {
       );
       await tester.tap(find.text('create'));
       await tester.pumpAndSettle();
-      for (final source in mornye
-          ? [
-              find.text('Empty playlist'),
-              find.text('From a folder'),
-              find.text('Import playlist file'),
-            ]
-          : [
-              for (final source in ['empty', 'folder', 'file'])
-                find.byKey(ValueKey('new-playlist-$source')),
-            ]) {
+      for (final source
+          in mornye
+              ? [
+                  find.text('Empty playlist'),
+                  find.text('From a folder'),
+                  find.text('Import playlist file'),
+                ]
+              : [
+                  for (final source in ['empty', 'folder', 'file'])
+                    find.byKey(ValueKey('new-playlist-$source')),
+                ]) {
         expect(source, findsOneWidget);
       }
 

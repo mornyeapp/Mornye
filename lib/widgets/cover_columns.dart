@@ -108,11 +108,7 @@ class CoverColumnsDelegate extends SliverGridDelegate {
         ? columns
         : math.max(columns, (columns * (width + gap) / (across + gap)).round());
     final side = math.max(0.0, (width - gap * (count - 1)) / count);
-    return (
-      count: count,
-      side: side,
-      stride: _height(side) + (rowGap ?? gap),
-    );
+    return (count: count, side: side, stride: _height(side) + (rowGap ?? gap));
   }
 
   @override
