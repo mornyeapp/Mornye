@@ -258,7 +258,7 @@ class _Session {
       onSelected();
       return;
     }
-    if (kind != null && kind.hostedIn(panel: asksInPlace)) {
+    if (action.hostedIn(panel: asksInPlace)) {
       if (pages.busy) return;
       changed = true;
       final route = pages.route = ModalRoute.of(context);
@@ -480,7 +480,7 @@ class _HeaderSize {
 
   static _HeaderSize of(BuildContext context) =>
       switch (SheetPageFrame.of(context)) {
-        SheetPageForm.sheet => sheet,
+        SheetPageForm.sheet || SheetPageForm.dialog => sheet,
         SheetPageForm.card => card,
         SheetPageForm.panel => panel,
       };
@@ -969,7 +969,7 @@ Widget menuRow(
             title: action.label,
             titleColor: error,
             subtitle: action.value,
-            showChevron: (action.kind?.hosted ?? false) && !action.destructive,
+            showChevron: action.hostedIn(panel: false) && !action.destructive,
             onTap: onTap,
           ),
   );

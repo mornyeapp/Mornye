@@ -41,6 +41,7 @@ class ContextMenuAction {
     this.destructive = false,
     this.checked = false,
     this.kind,
+    this.hosted,
     this.short,
     this.value,
     this.art,
@@ -58,6 +59,10 @@ class ContextMenuAction {
   /// What the row does, which places it on Material's song menu. The fields
   /// under it are for that menu too; other menus leave them out.
   final MenuKind? kind;
+
+  /// Whether what it asks and its steps are pages of the menu; null for what
+  /// its [kind] says. [onSelected] then hands back the future of its work.
+  final bool? hosted;
 
   /// The label where the row is a button, when [label] is a sentence.
   final String? short;
@@ -92,6 +97,7 @@ class ContextMenuAction {
       icon: icon,
       label: label,
       kind: kind,
+      hosted: hosted,
       short: short,
       value: value,
       art: art,
@@ -102,9 +108,8 @@ class ContextMenuAction {
       checked: checked,
       onSelected: run == null
           ? null
-          : () {
-              if (allowed()) run();
-            },
+          // A menu waits for the future of a hosted row.
+          : () => allowed() ? Function.apply(run, const []) : null,
     );
   }
 }

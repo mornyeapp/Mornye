@@ -921,8 +921,7 @@ class _RowText {
         MenuKind.album || MenuKind.artist => action.short,
         _ => action.value,
       },
-      opens:
-          (action.kind?.hostedIn(panel: true) ?? false) && !_asksOnly(action),
+      opens: action.hostedIn(panel: true) && !_asksOnly(action),
       checked: action.checked && !action.stays,
     ),
     MenuPageLine(:final page) => _RowText(
@@ -1034,7 +1033,7 @@ class _PointerListState extends State<_PointerList> {
   Widget _line(MenuLine line, AppMotionSpec motion, (int, int) slot) {
     // Only a hosted action can grow into a question. Keep its focus when
     // a motion change adds or removes AnimatedSize around it.
-    if (line is! MenuActionLine || line.action.kind?.hosted != true) {
+    if (line is! MenuActionLine || !line.action.hostedIn(panel: true)) {
       return _PointerRow(line: line);
     }
     final question = widget.question;

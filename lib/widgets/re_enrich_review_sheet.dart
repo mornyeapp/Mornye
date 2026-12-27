@@ -26,7 +26,8 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
+import 'package:mornye/widgets/sheet_pages.dart'
+    show SheetFlow, SheetPageAnswers;
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -72,6 +73,55 @@ Future<bool> showReEnrichResultDialog(
       ),
     ) ==
     true;
+
+/// As [showReEnrichResultDialog], as a page of a [SheetFlow]: true to undo
+/// what it reports, false for OK.
+class ReEnrichResultPage extends StatelessWidget {
+  const ReEnrichResultPage({
+    super.key,
+    required this.title,
+    required this.message,
+    this.undoLabel,
+  });
+
+  final String title;
+  final String message;
+  final String? undoLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppBottomSheet(
+      title: title,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(horizontal: context.tokens.gapXl),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SheetPageAnswers(
+            confirmLabel: MaterialLocalizations.of(context).okButtonLabel,
+            onConfirm: () => SheetFlow.answer(context, false),
+            otherLabel: undoLabel,
+            onOther: () => SheetFlow.answer(context, true),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// A song's current cover and the one its result would embed, as local
 /// files with their sizes when those could be read.

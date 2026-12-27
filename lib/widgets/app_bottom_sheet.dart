@@ -305,8 +305,8 @@ class AppBottomSheet extends StatelessWidget {
         isDesktopPlatform &&
         !context.isMornye &&
         SheetPageFrame.of(context) != SheetPageForm.panel;
-    final trailing = closes ? const _SheetDialogCloseButton() : titleTrailing;
-    // A page of a menu's sheet has the way back beside its title.
+    final trailing = closes ? const SheetDialogCloseButton() : titleTrailing;
+    // A page after the first has the way back beside its title.
     final inner = title != null && SheetPageScope.innerOf(context) != null;
 
     Widget content = Column(
@@ -315,7 +315,11 @@ class AppBottomSheet extends StatelessWidget {
       children: [
         if (showHandle) const AppSheetHandle(),
         if (inner)
-          SheetPageHeader(title: title!, subtitle: subtitle, trailing: trailing)
+          SheetPageHeader(
+            title: title!,
+            subtitle: subtitle,
+            trailing: titleTrailing,
+          )
         else if (title != null)
           Padding(
             // The close button's touch target is taller than the title, so
@@ -394,14 +398,18 @@ class AppBottomSheet extends StatelessWidget {
   }
 }
 
-class _SheetDialogCloseButton extends StatelessWidget {
-  const _SheetDialogCloseButton();
+/// Closes a computer's dialog, also from a page after its first.
+class SheetDialogCloseButton extends StatelessWidget {
+  const SheetDialogCloseButton({super.key});
 
   @override
   Widget build(BuildContext context) => AppIconButton(
     icon: const AppIcon(Icons.close_rounded),
     tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-    onPressed: () => Navigator.of(context).maybePop(),
+    onPressed: switch (SheetPageScope.of(context)) {
+      final scope? => scope.pages.dismiss,
+      null => () => Navigator.of(context).maybePop(),
+    },
   );
 }
 
@@ -823,16 +831,21 @@ Future<void> showAppChoiceSheet<T>({
   required List<AppChoice<T>> choices,
   required ValueChanged<T> onSelected,
   double bottomSpacing = 16,
-}) => showAppScrollableBottomSheet<void>(
-  context: context,
-  title: title,
-  subtitle: subtitle,
-  builder: (sheetContext, controller) => _AppChoiceSheetBody<T>(
-    controller: controller,
-    selected: selected,
-    choices: choices,
-    onSelected: onSelected,
-    bottomSpacing: bottomSpacing,
+}) => SheetFlow.choose<void>(
+  context,
+  (_) => AppScrollableSheet(
+    keyboardInside: true,
+    builder: (_, controller) => AppBottomSheet(
+      title: title,
+      subtitle: subtitle,
+      child: _AppChoiceSheetBody<T>(
+        controller: controller,
+        selected: selected,
+        choices: choices,
+        onSelected: onSelected,
+        bottomSpacing: bottomSpacing,
+      ),
+    ),
   ),
 );
 
@@ -862,7 +875,7 @@ class _AppChoiceSheetBodyState<T> extends State<_AppChoiceSheetBody<T>>
 
   void _choose(T value) => settleThen(() {
     widget.onSelected(value);
-    Navigator.pop(context);
+    SheetFlow.answer(context);
   }, show: () => _shown = value);
 
   @override

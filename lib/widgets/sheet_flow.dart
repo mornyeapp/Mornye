@@ -48,6 +48,15 @@ class SheetFlow {
   /// is false every step answers null at once.
   bool get isOpen => !_left && !(_pages?._closed ?? false);
 
+  /// Whether its steps are pages of one sheet; false in Mornye and on the TV.
+  bool get hasPages => _paged;
+
+  /// Closes the sheet; what is being written goes on without it.
+  void close() {
+    _left = true;
+    _pages?._leave();
+  }
+
   /// Runs [steps] and then closes their sheet. [dialogSize] is the width of
   /// their dialog on a computer.
   static Future<T> run<T>(
@@ -72,6 +81,15 @@ class SheetFlow {
     } finally {
       flow._end();
     }
+  }
+
+  /// Runs [action] of a menu's row, whose sheet or steps become pages of the
+  /// menu. False when the person is back at the menu after it, so that what
+  /// the menu acts on, such as a selection, has to stay.
+  static Future<bool> leavesMenu(FutureOr<void> Function() action) async {
+    final menu = SheetPagesController._awaiting;
+    await action();
+    return menu == null || menu._closed || !(menu.route?.isActive ?? true);
   }
 
   /// Answers the page [context] is in with [value]. The sheet stays for the
@@ -113,20 +131,60 @@ class SheetFlow {
   }
 
   /// A page of this flow, shown by [SheetStep.ask]. [otherwise] opens it as
-  /// a sheet of its own where there are no pages.
+  /// a sheet of its own where there are no pages. What comes before a [last]
+  /// one is done, so there is no way back from it.
   SheetStep<T> step<T>(
     WidgetBuilder builder, {
     Future<T?> Function()? otherwise,
-  }) => SheetStep._(this, builder, otherwise);
+    bool last = false,
+  }) => SheetStep._(
+    this,
+    builder,
+    otherwise,
+    kind: last ? _PageKind.end : _PageKind.step,
+  );
 
-  /// Waits for [lookup] and says [label] once it takes longer than a moment.
-  /// Null when the person went back or closed the sheet meanwhile; the page
-  /// before it is on show again then.
+  /// A yes or no question: a page while a sheet is open, else a dialog.
+  SheetStep<bool> question({
+    required String title,
+    String? message,
+    required String confirmLabel,
+    bool destructive = false,
+    bool cancelIsDefault = false,
+    bool confirmIsDefault = false,
+  }) {
+    final page = SheetQuestionPage(
+      title: title,
+      content: message == null ? null : Text(message),
+      confirmLabel: confirmLabel,
+      cancelLabel: _context.l10n.dialogCancel,
+      removes: destructive,
+    );
+    return SheetStep._(
+      this,
+      (_) => page,
+      () => showAppConfirmDialog(
+        _context,
+        title: title,
+        message: message,
+        confirmLabel: confirmLabel,
+        destructive: destructive,
+        cancelIsDefault: cancelIsDefault,
+        confirmIsDefault: confirmIsDefault,
+      ),
+      question: page,
+    );
+  }
+
+  /// Waits for [lookup] and says [label], or shows [page], once it takes
+  /// longer than a moment. Null when the person went back or closed the
+  /// sheet meanwhile; the page before it is on show again then.
   Future<T?> wait<T>(
     Future<T> lookup, {
     required String title,
     String? subtitle,
     required String label,
+    WidgetBuilder? page,
   }) async {
     if (!isOpen) {
       lookup.ignore();
@@ -134,14 +192,15 @@ class SheetFlow {
     }
     if (!_paged) return _told(lookup, label);
     final gone = Object();
-    final page = _SheetPage(
-      (_) => SheetWaitPage(title: title, subtitle: subtitle, label: label),
+    final waits = _SheetPage(
+      page ??
+          (_) => SheetWaitPage(title: title, subtitle: subtitle, label: label),
       result: Completer<Object?>(),
       kind: _PageKind.wait,
     );
     final result = await _during<Object?>(
-      page,
-      Future.any<Object?>([lookup, page.result!.future.then((_) => gone)]),
+      waits,
+      Future.any<Object?>([lookup, waits.result!.future.then((_) => gone)]),
     );
     if (identical(result, gone)) {
       lookup.ignore();
@@ -158,18 +217,19 @@ class SheetFlow {
     String? subtitle,
     required String label,
     ValueListenable<double?>? progress,
+    WidgetBuilder? page,
   }) {
     if (!isOpen) return write;
     if (!_paged) return _told(write, label);
     return _during(
       _SheetPage(
-        (_) => SheetWaitPage(
-          title: title,
-          subtitle: subtitle,
-          label: label,
-          progress: progress,
-          stays: true,
-        ),
+        page ??
+            (_) => SheetWaitPage(
+              title: title,
+              subtitle: subtitle,
+              label: label,
+              progress: progress,
+            ),
         result: Completer<Object?>(),
         kind: _PageKind.work,
       ),
@@ -238,11 +298,20 @@ class SheetFlow {
 
 /// One page of a [SheetFlow].
 class SheetStep<T> {
-  SheetStep._(this._flow, this._builder, this._otherwise);
+  SheetStep._(
+    this._flow,
+    this._builder,
+    this._otherwise, {
+    _PageKind kind = _PageKind.step,
+    SheetQuestionPage? question,
+  }) : _kind = kind,
+       _question = question;
 
   final SheetFlow _flow;
   final WidgetBuilder _builder;
   final Future<T?> Function()? _otherwise;
+  final _PageKind _kind;
+  final SheetQuestionPage? _question;
   _SheetPage? _page;
 
   /// Shows the page and completes with its answer, or null once the person
@@ -250,7 +319,8 @@ class SheetStep<T> {
   /// under the page on show, it returns as it was left.
   Future<T?> ask() async {
     if (!_flow.isOpen) return null;
-    if (!_flow._paged) {
+    // A question alone opens no sheet.
+    if (!_flow._paged || _question != null && _flow._pages == null) {
       if (!_flow._context.mounted) return null;
       final value =
           await (_otherwise?.call() ??
@@ -273,7 +343,12 @@ class SheetStep<T> {
       pages!._backTo(at + 1);
     } else {
       _flow._show(
-        _page = _SheetPage(_builder, result: answer, kind: _PageKind.step),
+        _page = _SheetPage(
+          _builder,
+          result: answer,
+          question: _question,
+          kind: _kind,
+        ),
       );
     }
     return await answer.future as T?;
@@ -298,7 +373,12 @@ class _FlowSheetState extends State<_FlowSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => SheetPages(controller: widget.pages);
+  Widget build(BuildContext context) {
+    final pages = SheetPages(controller: widget.pages);
+    return isDesktopPlatform
+        ? SheetPageFrame(form: SheetPageForm.dialog, child: pages)
+        : pages;
+  }
 }
 
 /// Says that work goes on, in the place of the page that shows its result.
@@ -309,16 +389,12 @@ class SheetWaitPage extends StatelessWidget {
     this.subtitle,
     required this.label,
     this.progress,
-    this.stays = false,
   });
 
   final String title;
   final String? subtitle;
   final String label;
   final ValueListenable<double?>? progress;
-
-  /// Whether the work goes on without the sheet, so there is no way back.
-  final bool stays;
 
   @override
   Widget build(BuildContext context) {
@@ -365,7 +441,7 @@ class SheetWaitPage extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const AppSheetHandle(),
-          SheetPageHeader(title: title, subtitle: subtitle, goesBack: !stays),
+          SheetPageHeader(title: title, subtitle: subtitle),
           Flexible(child: SingleChildScrollView(child: body)),
         ],
       ),

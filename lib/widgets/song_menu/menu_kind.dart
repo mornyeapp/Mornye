@@ -58,11 +58,12 @@ enum MenuKind {
   convert(MenuSpot.tools, hosted: true, tiled: true),
   editDetails(MenuSpot.tools, hosted: true, tiled: true, roomy: true),
   findDetails(MenuSpot.tools, hosted: true, tiled: true, roomy: true),
-  findLyrics(MenuSpot.tools, tiled: true),
+  findLyrics(MenuSpot.tools, hosted: true, tiled: true),
   saveCover(MenuSpot.tools, tiled: true),
   saveLyrics(MenuSpot.tools, tiled: true),
   tool(MenuSpot.tools),
   hostedTool(MenuSpot.tools, hosted: true),
+  roomyTool(MenuSpot.tools, hosted: true, roomy: true),
 
   send(MenuSpot.send),
   copy(MenuSpot.copy),
@@ -95,12 +96,15 @@ enum MenuKind {
   /// there they open in one dialog of their own.
   final bool roomy;
 
-  /// Whether the menu shows its pages: all [hosted] ones, but for those that
-  /// are too [roomy] for a computer's menu.
-  bool hostedIn({required bool panel}) => hosted && !(panel && roomy);
-
   /// A tile on its page, and on the menu itself where there is no page.
   final bool tiled;
+}
+
+extension HostedMenuAction on ContextMenuAction {
+  /// Whether the menu shows its pages: those of every hosted action, but for
+  /// the ones too [MenuKind.roomy] for the [panel] of a computer's menu.
+  bool hostedIn({required bool panel}) =>
+      (hosted ?? kind?.hosted ?? false) && !(panel && (kind?.roomy ?? false));
 }
 
 /// One line of the list: an action, or the page that holds several.

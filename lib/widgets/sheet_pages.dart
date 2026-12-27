@@ -1,12 +1,16 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, precisionErrorTolerance;
 import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -19,8 +23,9 @@ part 'sheet_flow.dart';
 const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
 /// What holds the pages of a menu: a sheet from a phone's foot, a card beside
-/// a tablet's row, or a panel beside a computer's menu.
-enum SheetPageForm { sheet, card, panel }
+/// a tablet's row, a panel beside a computer's menu, or a computer's dialog
+/// for steps that no menu holds.
+enum SheetPageForm { sheet, card, panel, dialog }
 
 /// Tells a page what holds it: the handle, the drag and the large header are
 /// a sheet's.
@@ -71,6 +76,9 @@ class _SheetPage {
   /// Whether its place is only held until the next page comes.
   bool get passing => kind == _PageKind.wait || kind == _PageKind.work;
 
+  /// Whether there is a way back from it to the page before.
+  bool get goesBack => kind != _PageKind.work && kind != _PageKind.end;
+
   final key = GlobalKey();
 
   void finish(Object? value) {
@@ -86,6 +94,9 @@ enum _PageKind {
 
   /// One of a [SheetFlow]: it stays until the flow shows the next.
   step,
+
+  /// The last of a [SheetFlow]: what lies under it is done, so back closes.
+  end,
 
   /// Asked by the page under it, which returns with the answer.
   choice,
@@ -167,7 +178,7 @@ class SheetPagesController extends ChangeNotifier {
     if (_closed) return page.finish(null);
     if (!_inPlace(page)) {
       final under = _pages.last;
-      _leaving = under;
+      _leaving = _inPlace(under) ? null : under;
       _forward = true;
       if (under.passing) _pages.removeLast();
     }
@@ -187,22 +198,37 @@ class SheetPagesController extends ChangeNotifier {
     final page = _pages.last;
     if (page.stepsBack?.call() ?? false) return;
     if (_flow?._quiet ?? false) return;
-    if (page.kind == _PageKind.work) return _leave();
-    _whenLeft(page, () => _backTo(_pages.length - 1));
+    if (!page.goesBack) return _leave();
+    unawaited(
+      _whenLeft([page], () {
+        if (identical(_pages.last, page)) _backTo(_pages.length - 1);
+      }),
+    );
   }
 
-  /// Runs [then] once [page] lets the person go.
-  Future<void> _whenLeft(_SheetPage page, VoidCallback then) async {
-    final leaves = page.leaves;
-    if (leaves == null) return then();
-    if (_asksToLeave) return;
-    _asksToLeave = true;
-    try {
-      if (!await leaves()) return;
-    } finally {
-      _asksToLeave = false;
+  /// Closes the sheet for a person once every page lets them go: one under
+  /// the page on show can hold changes too.
+  void dismiss() {
+    // Beside the question whether to leave is no to it.
+    if (_asksToLeave) return back();
+    unawaited(_whenLeft([..._pages.reversed], _leave));
+  }
+
+  /// Runs [then] once [pages] let the person go.
+  Future<void> _whenLeft(List<_SheetPage> pages, VoidCallback then) async {
+    final guards = [for (final page in pages) ?page.leaves];
+    if (guards.isNotEmpty) {
+      if (_asksToLeave) return;
+      _asksToLeave = true;
+      try {
+        for (final leaves in guards) {
+          if (!await leaves()) return;
+        }
+      } finally {
+        _asksToLeave = false;
+      }
     }
-    if (!_closed && identical(_pages.last, page)) then();
+    if (!_closed) then();
   }
 
   /// Goes back to the first page at once, for a menu whose rows stay on show
@@ -227,9 +253,7 @@ class SheetPagesController extends ChangeNotifier {
   /// Gives [value] to the page's asker. False for a page that closes with
   /// its sheet.
   bool _answer(_SheetPage page, Object? value) {
-    if (page.kind != _PageKind.step && page.kind != _PageKind.choice) {
-      return false;
-    }
+    if (page.kind == _PageKind.sheet || page.passing) return false;
     if (_closed || !identical(_pages.last, page)) return true;
     page.finish(value);
     if (page.kind == _PageKind.choice) _backTo(_pages.length - 1);
@@ -282,7 +306,7 @@ class SheetPagesController extends ChangeNotifier {
 
   /// How long a row that does not say when it is done may take to open its
   /// page before the menu closes behind it.
-  static const _patience = Duration(milliseconds: 1200);
+  static const _patience = Duration(milliseconds: 250);
 
   /// The page [builder] becomes when a menu waits for one, completing as its
   /// sheet would have; null when none does and the caller opens its own.
@@ -357,6 +381,12 @@ class SheetPageScope extends InheritedWidget {
   static SheetPageScope? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SheetPageScope>();
 
+  /// Whether what [context] opens can be the next page of its sheet.
+  static bool isIn(BuildContext context) {
+    final scope = context.getInheritedWidgetOfExactType<SheetPageScope>();
+    return scope != null && !scope.pages._closed;
+  }
+
   _SheetPage? get _page => pages._pageAt(depth);
 
   /// Set by a page with steps of its own: true once it has gone back one of
@@ -410,14 +440,20 @@ class SheetPageHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final scope = SheetPageScope.innerOf(context);
     final subtitle = this.subtitle;
-    if (SheetPageFrame.of(context) == SheetPageForm.panel) {
-      return _panelLine(context, theme, scope);
+    final goesBack =
+        this.goesBack && scope != null && (scope._page?.goesBack ?? true);
+    final form = SheetPageFrame.of(context);
+    if (form == SheetPageForm.panel) {
+      return _panelLine(context, theme, scope, goesBack);
+    }
+    if (form == SheetPageForm.dialog) {
+      return _dialogLine(context, theme, scope, goesBack);
     }
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: height),
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(
-          context.tokens.gapLg,
+          goesBack ? context.tokens.gapLg : context.tokens.gapXl,
           0,
           context.tokens.gapLg + (scope?.endInset ?? 0),
           context.tokens.gapMd,
@@ -431,7 +467,7 @@ class SheetPageHeader extends StatelessWidget {
                   foregroundColor: theme.colorScheme.onSurface,
                 ),
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: scope?.pages.back,
+                onPressed: scope.pages.back,
                 icon: const AppIcon(Icons.arrow_back_rounded),
               ),
               SizedBox(width: context.tokens.gapMd),
@@ -472,23 +508,13 @@ class SheetPageHeader extends StatelessWidget {
     BuildContext context,
     ThemeData theme,
     SheetPageScope? scope,
+    bool goesBack,
   ) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 10, 4),
+    padding: EdgeInsetsDirectional.fromSTEB(goesBack ? 6 : 14, 0, 10, 4),
     child: Row(
       children: [
         if (goesBack) ...[
-          IconButton(
-            style: IconButton.styleFrom(
-              fixedSize: const Size.square(32),
-              minimumSize: const Size.square(32),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              foregroundColor: theme.colorScheme.onSurfaceVariant,
-            ),
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            onPressed: scope?.pages.back,
-            icon: const AppIcon(Icons.arrow_back_rounded, size: 18),
-          ),
+          _smallBack(context, theme, scope, side: 32, icon: 18),
           const SizedBox(width: 6),
         ],
         Expanded(
@@ -504,6 +530,81 @@ class SheetPageHeader extends StatelessWidget {
         ?trailing,
       ],
     ),
+  );
+
+  /// The title line of a computer's dialog, as large as that of its first
+  /// page, with the way back before it.
+  Widget _dialogLine(
+    BuildContext context,
+    ThemeData theme,
+    SheetPageScope? scope,
+    bool goesBack,
+  ) {
+    final tokens = context.tokens;
+    final subtitle = this.subtitle;
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        goesBack ? tokens.gapMd : tokens.gapXl,
+        tokens.gapXs,
+        tokens.gapMd,
+        tokens.gapSm,
+      ),
+      child: Row(
+        children: [
+          if (goesBack) ...[
+            _smallBack(context, theme, scope, side: 40, icon: 20),
+            SizedBox(width: tokens.gapXs),
+          ],
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (subtitle != null && subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(width: tokens.gapSm),
+          ?trailing,
+          const SheetDialogCloseButton(),
+        ],
+      ),
+    );
+  }
+
+  Widget _smallBack(
+    BuildContext context,
+    ThemeData theme,
+    SheetPageScope? scope, {
+    required double side,
+    required double icon,
+  }) => IconButton(
+    style: IconButton.styleFrom(
+      fixedSize: Size.square(side),
+      minimumSize: Size.square(side),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      foregroundColor: theme.colorScheme.onSurfaceVariant,
+    ),
+    tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+    onPressed: scope?.pages.back,
+    icon: AppIcon(Icons.arrow_back_rounded, size: icon),
   );
 }
 
@@ -530,17 +631,6 @@ class SheetQuestionPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    ButtonStyle style(Color background, Color foreground) =>
-        FilledButton.styleFrom(
-          backgroundColor: background,
-          foregroundColor: foreground,
-          minimumSize: const Size.fromHeight(56),
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.gapMd,
-            vertical: tokens.gapSm,
-          ),
-        );
     return SafeArea(
       top: false,
       child: Column(
@@ -555,36 +645,109 @@ class SheetQuestionPage extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: tokens.gapXl),
                 child: DefaultTextStyle.merge(
                   style: theme.textTheme.bodyLarge?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                   child: content,
                 ),
               ),
             ),
-          Padding(
-            padding: EdgeInsets.all(tokens.gapLg),
-            child: Row(
-              children: [
-                Expanded(
-                  child: FilledButton(
-                    style: style(scheme.surfaceContainerHigh, scheme.onSurface),
-                    onPressed: SheetPageScope.innerOf(context)?.pages.back,
-                    child: Text(cancelLabel, textAlign: TextAlign.center),
-                  ),
-                ),
-                SizedBox(width: tokens.gapSm),
-                Expanded(
-                  child: FilledButton(
-                    style: removes
-                        ? style(scheme.errorContainer, scheme.onErrorContainer)
-                        : style(scheme.primary, scheme.onPrimary),
-                    onPressed: () => SheetFlow.answer(context, true),
-                    child: Text(confirmLabel, textAlign: TextAlign.center),
-                  ),
-                ),
-              ],
-            ),
+          SheetPageAnswers(
+            confirmLabel: confirmLabel,
+            onConfirm: () => SheetFlow.answer(context, true),
+            otherLabel: cancelLabel,
+            onOther: switch (SheetPageScope.of(context)) {
+              null => () => Navigator.pop(context, false),
+              SheetPageScope(depth: 0, :final pages) => pages.dismiss,
+              final scope => scope.pages.back,
+            },
+            removes: removes,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The one or two answers at the foot of a page: side by side and wide under
+/// a thumb, at the end of the line in a computer's dialog.
+class SheetPageAnswers extends StatelessWidget {
+  const SheetPageAnswers({
+    super.key,
+    required this.confirmLabel,
+    required this.onConfirm,
+    this.otherLabel,
+    this.onOther,
+    this.removes = false,
+  });
+
+  final String confirmLabel;
+  final VoidCallback onConfirm;
+  final String? otherLabel;
+  final VoidCallback? onOther;
+
+  /// See [SheetQuestionPage.removes].
+  final bool removes;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final scheme = Theme.of(context).colorScheme;
+    final dialog = SheetPageFrame.of(context) == SheetPageForm.dialog;
+    Widget button(
+      String label,
+      VoidCallback? onPressed,
+      Color background,
+      Color foreground, {
+      required bool focused,
+    }) => FilledButton(
+      // The keys start on the answer that takes nothing away.
+      autofocus: dialog && focused,
+      style: FilledButton.styleFrom(
+        backgroundColor: background,
+        foregroundColor: foreground,
+        minimumSize: dialog ? null : const Size.fromHeight(56),
+        padding: EdgeInsets.symmetric(
+          horizontal: dialog ? tokens.gapXl : tokens.gapMd,
+          vertical: tokens.gapSm,
+        ),
+      ),
+      onPressed: onPressed,
+      child: Text(label, textAlign: TextAlign.center),
+    );
+    final other = otherLabel;
+    final answers = [
+      if (other != null)
+        button(
+          other,
+          onOther,
+          scheme.surfaceContainerHigh,
+          scheme.onSurface,
+          focused: removes,
+        ),
+      removes
+          ? button(
+              confirmLabel,
+              onConfirm,
+              scheme.errorContainer,
+              scheme.onErrorContainer,
+              focused: false,
+            )
+          : button(
+              confirmLabel,
+              onConfirm,
+              scheme.primary,
+              scheme.onPrimary,
+              focused: true,
+            ),
+    ];
+    return Padding(
+      padding: EdgeInsets.all(tokens.gapLg),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        spacing: tokens.gapSm,
+        children: [
+          for (final answer in answers)
+            if (dialog) Flexible(child: answer) else Expanded(child: answer),
         ],
       ),
     );
@@ -636,8 +799,12 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   bool _easing = false;
 
   /// Where the finger last left the screen, to tell a tap beside the sheet,
-  /// which closes it, from the system's back, which turns a page back.
-  (Offset, DateTime)? _lastUp;
+  /// which closes it, from the system's back, which turns a page back. No
+  /// place where the system took the finger away.
+  (Offset?, DateTime)? _lastUp;
+
+  /// When a scrolling page was last pulled down to where it closes.
+  DateTime? _pulledShut;
 
   /// The page on show, null where none is.
   _SheetPage? _last;
@@ -676,7 +843,23 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   }
 
   void _pointer(PointerEvent event) {
-    if (event is PointerUpEvent) _lastUp = (event.position, DateTime.now());
+    if (event is PointerUpEvent) {
+      _lastUp = (event.position, DateTime.now());
+    } else if (event is PointerCancelEvent) {
+      _lastUp = (null, DateTime.now());
+    }
+  }
+
+  static bool _justNow(DateTime? time) =>
+      time != null &&
+      DateTime.now().difference(time) < const Duration(milliseconds: 100);
+
+  bool _resized(DraggableScrollableNotification notification) {
+    final shut =
+        notification.shouldCloseOnMinExtent &&
+        notification.extent - notification.minExtent < precisionErrorTolerance;
+    _pulledShut = shut ? DateTime.now() : null;
+    return false;
   }
 
   // Also called by the height while the sheet lays out, so it waits a frame.
@@ -735,29 +918,27 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
     }
   }
 
-  /// Back turns a page back, except where the tap fell beside the sheet or
-  /// on the first page, which close it.
+  /// Back turns a page back. On the first page it closes the sheet, as a tap
+  /// beside it and a pull down do on every page.
   void _popped(bool popped, Object? _) {
     if (popped) return;
-    final up = _lastUp;
-    final box = context.findRenderObject();
-    if (up != null &&
-        DateTime.now().difference(up.$2) < const Duration(milliseconds: 100) &&
-        box is RenderBox &&
-        box.hasSize &&
-        up.$1.dy < box.localToGlobal(Offset.zero).dy) {
-      return _close();
+    final up = _justNow(_lastUp?.$2) ? _lastUp : null;
+    final pulled =
+        _justNow(_pulledShut) || (_pages.route?.animation?.value ?? 1) < 1;
+    // The system took the finger away: the sheet settles where it was.
+    if (pulled && up != null && up.$1 == null) return;
+    if (pulled || _beside(up?.$1) || _pages.depth == 0) {
+      return _pages.dismiss();
     }
-    if (_pages.depth == 0) return _close();
     _pages.back();
   }
 
-  void _close() {
-    unawaited(
-      _pages._whenLeft(_pages._pages.last, () {
-        if (mounted) Navigator.pop(context);
-      }),
-    );
+  bool _beside(Offset? place) {
+    final box = context.findRenderObject();
+    return place != null &&
+        box is RenderBox &&
+        box.hasSize &&
+        !(Offset.zero & box.size).contains(box.globalToLocal(place));
   }
 
   @override
@@ -795,7 +976,10 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
       canPop:
           pages.length < 2 && (last?.leaves == null && last?.stepsBack == null),
       onPopInvokedWithResult: _popped,
-      child: content,
+      child: NotificationListener<DraggableScrollableNotification>(
+        onNotification: _resized,
+        child: content,
+      ),
     );
   }
 

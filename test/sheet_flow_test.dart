@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
@@ -35,6 +37,21 @@ Widget _page(String title, String value, {String? choice}) => AppBottomSheet(
     ),
   ),
 );
+
+/// Holds changes, so it asks before it is left.
+class _Edited extends StatelessWidget {
+  const _Edited();
+
+  @override
+  Widget build(BuildContext context) {
+    SheetPageScope.of(context)!.leaves = () => showAppConfirmDialog(
+      context,
+      title: 'Discard?',
+      confirmLabel: 'Discard',
+    );
+    return _page('Edited', 'Save', choice: 'Other');
+  }
+}
 
 void main() {
   late Completer<List<String>> search;
@@ -66,7 +83,15 @@ void main() {
         }
       });
 
-  Future<void> open(WidgetTester tester, {bool menu = true}) async {
+  /// Opens a menu with the steps of [enrich], or [steps] without one.
+  Future<void> open(
+    WidgetTester tester, {
+    bool? menu,
+    Future<void> Function(SheetFlow flow)? steps,
+  }) async {
+    menu ??= steps == null;
+    Future<void> run(BuildContext context) =>
+        steps == null ? enrich(context) : SheetFlow.run(context, steps);
     search = Completer();
     write = Completer();
     said = [];
@@ -84,7 +109,7 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => menu
+                onPressed: () => menu!
                     ? showContextMenu(
                         context,
                         position: Offset.zero,
@@ -105,7 +130,7 @@ void main() {
                           ],
                         ],
                       )
-                    : enrich(context),
+                    : run(context),
                 child: const Text('Open'),
               ),
             ),
@@ -229,6 +254,136 @@ void main() {
     await tester.pumpAndSettle();
     expect(said.last, 'written false');
   });
+
+  testWidgets('a pull down closes the sheet from any page', (tester) async {
+    await open(tester);
+    search.complete(['Song A']);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Song A'));
+    await tester.pumpAndSettle();
+    final sheet = tester.getRect(sheets);
+    // Slow, so only the way it went counts.
+    await tester.timedDragFrom(
+      sheet.topCenter + const Offset(0, 24),
+      Offset(0, sheet.height * 0.7),
+      const Duration(seconds: 2),
+    );
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+  });
+
+  Future<void> own(
+    WidgetTester tester,
+    Future<void> Function(SheetFlow flow) steps,
+  ) async {
+    await open(tester, steps: steps);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('changes are asked about under a page over them too', (
+    tester,
+  ) async {
+    await own(tester, (flow) async {
+      said.add('${await flow.step<String>((_) => const _Edited()).ask()}');
+    });
+    await tester.tap(find.text('Choose'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choice'), findsOneWidget);
+
+    // Beside the sheet, twice: the second time is no to the question.
+    for (var i = 0; i < 2; i++) {
+      await tester.tapAt(const Offset(200, 20));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard?'), i == 0 ? findsOneWidget : findsNothing);
+    }
+    expect(find.text('Choice'), findsOneWidget);
+    await tester.tap(back());
+    await tester.pumpAndSettle();
+    expect(find.text('Edited'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard?'), findsOneWidget);
+    expect(sheets, findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+    expect(said, ['null']);
+  });
+
+  testWidgets('back from the last page closes the sheet', (tester) async {
+    await own(tester, (flow) async {
+      await flow.step<String>((_) => _page('First', 'Go')).ask();
+      final last = flow.step<String>((_) => _page('Done', 'Undo'), last: true);
+      said.add('${await last.ask()}');
+    });
+    await tester.tap(find.text('Go'));
+    await tester.pumpAndSettle();
+    expect(find.text('Done'), findsOneWidget);
+    expect(back(), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+    expect(said, ['null']);
+  });
+
+  testWidgets('a question is a page of an open sheet, else a dialog', (
+    tester,
+  ) async {
+    Future<void> steps(SheetFlow flow) async {
+      final question = flow.question(title: 'Sure?', confirmLabel: 'Yes');
+      while (await question.ask() ?? false) {
+        final next = await flow.step<String>((_) => _page('Next', 'Go')).ask();
+        said.add('$next');
+        if (next != null) return;
+      }
+    }
+
+    await own(tester, steps);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(sheets, findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await own(tester, (flow) async {
+      await flow.step<String>((_) => _page('First', 'Go')).ask();
+      await steps(flow);
+    });
+    await tester.tap(find.text('Go'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Sure?'), findsOneWidget);
+    await tester.tap(find.text('Yes'));
+    await tester.pumpAndSettle();
+    await tester.tap(back());
+    await tester.pumpAndSettle();
+    expect(find.text('Sure?'), findsOneWidget);
+    expect(said, ['null']);
+  });
+
+  testWidgets('on a computer the steps share one dialog with Back and Close', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await open(tester, menu: false);
+    search.complete(['Song A']);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSheetDialog), findsOneWidget);
+    expect(back(), findsNothing);
+    await tester.tap(find.text('Song A'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(back()).height, 40);
+    expect(find.byTooltip('Close'), findsOneWidget);
+    await tester.tap(back());
+    await tester.pumpAndSettle();
+    expect(find.text('Results'), findsOneWidget);
+    await tester.tap(find.text('Song A'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSheetDialog), findsNothing);
+    expect(said.last, 'picked null');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('without a menu the steps open one sheet of their own', (
     tester,

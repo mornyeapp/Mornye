@@ -610,17 +610,24 @@ void main() {
   });
 
   testWidgets('a row that opens nothing here closes the menu', (tester) async {
+    // Its future says that no page will come.
     await open(tester);
     await tester.tap(find.text('Choose a folder'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
     expect(ran, ['folder']);
+    final sheet = ModalRoute.of(tester.element(find.byType(BottomSheet)))!;
+    expect(sheet.isActive, isFalse);
+    await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
 
+    // One that says nothing gets a moment.
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('song-menu-tools')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit details'));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(ran, ['folder', 'edit']);
     expect(find.byType(BottomSheet), findsNothing);

@@ -97,19 +97,20 @@ Future<bool> showAppConfirmDialog(
 }) async {
   assert(message == null || content == null, 'Pass message or content.');
   assert(!errorConfirm || confirmStyle == null, 'Pass one confirm style.');
+  final question = SheetQuestionPage(
+    title: title,
+    content: content ?? (message == null ? null : Text(message)),
+    confirmLabel: confirmLabel,
+    cancelLabel: cancelLabel ?? context.l10n.dialogCancel,
+    removes: destructive || errorConfirm,
+  );
   // Asked by a row of a menu, it is a page of the menu or takes the row's
-  // place in it.
-  if (SheetPagesController.takeQuestion(
-        SheetQuestionPage(
-          title: title,
-          content: content ?? (message == null ? null : Text(message)),
-          confirmLabel: confirmLabel,
-          cancelLabel: cancelLabel ?? context.l10n.dialogCancel,
-          removes: destructive || errorConfirm,
-        ),
-      )
-      case final page?) {
-    return await page ?? false;
+  // place in it. Asked by a page of a sheet, it is the sheet's next page.
+  if (SheetPagesController.takeQuestion(question) case final answer?) {
+    return await answer ?? false;
+  }
+  if (SheetPageScope.isIn(context)) {
+    return await SheetFlow.choose<bool>(context, (_) => question) ?? false;
   }
   final result = await showAppDialog<bool>(
     context: context,
