@@ -235,6 +235,8 @@ void main() {
     // The page reads what was written.
     expect(calls, contains('readFileMetadata'));
     expect(calls, isNot(contains('reEnrichFile')));
+    // Past the time the page gives its lyrics to be read.
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('the tags are edited in the menu, which Back leads to', (
