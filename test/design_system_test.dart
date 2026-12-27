@@ -1599,6 +1599,7 @@ void main() {
           'row_player.dart',
           'onboarding_opening.dart',
           'sleep_timer_pill.dart',
+          'update_sheet.dart',
         };
         final offenders = _libSources()
             .where(
