@@ -7111,6 +7111,8 @@
   "playerSleepEndOfPartSet": "A reprodução pausa quando esta parte terminar",
   "playerSleepEndOfChapterSet": "A reprodução pausa quando este capítulo terminar",
   "nowPlayingSleepTimerTurnHint": "Gire a flor ou escolha um tempo",
+  "nowPlayingSleepTimerWheelHint": "Role sobre a flor ou digite os minutos",
+  "nowPlayingSleepTimerPreview": "{minutes} min, até às {time}",
   "nowPlayingSleepTimerMusicStopsAt": "A música para às {time}",
   "nowPlayingSleepTimerStopsAt": "A reprodução para às {time}",
   "nowPlayingSleepTimerShortMinutes": "{minutes} min",

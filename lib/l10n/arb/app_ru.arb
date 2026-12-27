@@ -7309,6 +7309,8 @@
   "playerSleepEndOfPartSet": "Пауза, когда закончится эта часть",
   "playerSleepEndOfChapterSet": "Пауза, когда закончится эта глава",
   "nowPlayingSleepTimerTurnHint": "Поверните цветок или выберите время",
+  "nowPlayingSleepTimerWheelHint": "Прокрутите над цветком или введите минуты",
+  "nowPlayingSleepTimerPreview": "{minutes} мин, до {time}",
   "nowPlayingSleepTimerMusicStopsAt": "Музыка остановится в {time}",
   "nowPlayingSleepTimerStopsAt": "Воспроизведение остановится в {time}",
   "nowPlayingSleepTimerShortMinutes": "{minutes} мин",

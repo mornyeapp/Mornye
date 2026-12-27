@@ -7185,6 +7185,8 @@
   "playerSleepEndOfPartSet": "La lecture se met en pause à la fin de cette partie",
   "playerSleepEndOfChapterSet": "La lecture se met en pause à la fin de ce chapitre",
   "nowPlayingSleepTimerTurnHint": "Tournez la fleur ou choisissez une durée",
+  "nowPlayingSleepTimerWheelHint": "Faites défiler sur la fleur ou tapez les minutes",
+  "nowPlayingSleepTimerPreview": "{minutes} min, jusqu'à {time}",
   "nowPlayingSleepTimerMusicStopsAt": "La musique s'arrête à {time}",
   "nowPlayingSleepTimerStopsAt": "La lecture s'arrête à {time}",
   "nowPlayingSleepTimerShortMinutes": "{minutes} min",

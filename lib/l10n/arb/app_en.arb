@@ -10953,6 +10953,22 @@
   "@nowPlayingSleepTimerTurnHint": {
     "description": "Line under the flower of the sleep timer while it is off; a finger moves around the flower to set the time"
   },
+  "nowPlayingSleepTimerWheelHint": "Scroll on the flower, or type the minutes",
+  "@nowPlayingSleepTimerWheelHint": {
+    "description": "Line under the flower of the sleep timer on a computer while it is off; the mouse wheel over the flower sets the time, and so do minutes typed on the keyboard"
+  },
+  "nowPlayingSleepTimerPreview": "{minutes} min, until {time}",
+  "@nowPlayingSleepTimerPreview": {
+    "description": "Line under the flower of the sleep timer on a computer while the pointer rests on a petal: the minutes a click would set, and the time of day the music would then stop",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "nowPlayingSleepTimerMusicStopsAt": "Music stops at {time}",
   "@nowPlayingSleepTimerMusicStopsAt": {
     "description": "Line under the flower of the sleep timer while a song plays",

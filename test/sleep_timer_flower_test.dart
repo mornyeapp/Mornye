@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/screens/recognition/recognition_stage.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
@@ -17,75 +16,10 @@ import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_flower.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_dim.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_reading.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// A player whose sleep timer the tests set and let run out.
-class _Player extends MusicPlayerController {
-  final mode = ValueNotifier(SleepTimerMode.off);
-  final end = ValueNotifier<DateTime?>(null);
-  final paused = ValueNotifier(false);
-  final calls = <String>[];
-
-  @override
-  bool get canSleepAtItemEnd => true;
-
-  @override
-  SleepTimerMode get sleepTimerMode => mode.value;
-
-  @override
-  bool get sleepAtEndOfSong => mode.value == SleepTimerMode.endOfItem;
-
-  @override
-  DateTime? get sleepTimerEndsAt => end.value;
-
-  /// Half a second less, as a timer a moment old.
-  void run(Duration left) {
-    paused.value = false;
-    end.value = DateTime.now().add(left - const Duration(milliseconds: 500));
-    mode.value = SleepTimerMode.timed;
-  }
-
-  void _stop(SleepTimerMode next) {
-    end.value = null;
-    mode.value = next;
-  }
-
-  void fallAsleep() {
-    _stop(SleepTimerMode.off);
-    paused.value = true;
-  }
-
-  @override
-  void setSleepTimer(Duration duration) {
-    calls.add('sleep:${duration.inMinutes}');
-    run(duration);
-  }
-
-  @override
-  void extendSleepTimer(Duration more) {
-    calls.add('more:${more.inMinutes}');
-    end.value = end.value!.add(more);
-  }
-
-  @override
-  void setSleepTimerEndOfSong() {
-    calls.add('sleepItem');
-    _stop(SleepTimerMode.endOfItem);
-  }
-
-  @override
-  void cancelSleepTimer() {
-    calls.add('sleepOff');
-    _stop(SleepTimerMode.off);
-  }
-}
-
-T _value<T>(Ref ref, ValueNotifier<T> value) {
-  void changed() => ref.invalidateSelf();
-  value.addListener(changed);
-  ref.onDispose(() => value.removeListener(changed));
-  return value.value;
-}
+import 'support/sleep_timer_player.dart';
 
 final _pill = find.byKey(const ValueKey('sleep-timer-pill'));
 final _more = find.byKey(const ValueKey('sleep-timer-more'));
@@ -97,7 +31,7 @@ double _darkness(WidgetTester tester) => _dim.evaluate().isEmpty
     : tester.renderObject<RenderAnimatedOpacity>(_dim).opacity.value;
 
 /// A page with the pill in its bar and the dim over it, as the player.
-Future<_Player> _pump(
+Future<SleepTimerPlayer> _pump(
   WidgetTester tester, {
   bool mornye = false,
   bool still = false,
@@ -118,18 +52,13 @@ Future<_Player> _pump(
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   }
-  final player = _Player();
+  final player = SleepTimerPlayer();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        musicPlayerControllerProvider.overrideWithValue(player),
+        ...player.overrides,
         playerMediaKindProvider.overrideWithValue(MediaKind.song),
         playerChaptersProvider.overrideWithValue(const []),
-        playerSleepModeProvider.overrideWith((ref) => _value(ref, player.mode)),
-        playerSleepEndProvider.overrideWith((ref) => _value(ref, player.end)),
-        playerPausedBySleepProvider.overrideWith(
-          (ref) => _value(ref, player.paused),
-        ),
         playerSleepRestProvider.overrideWith((ref) => rest),
       ],
       child: MaterialApp(
@@ -175,8 +104,8 @@ Future<void> _open(WidgetTester tester) async {
 }
 
 /// Lets the clocks and the timers of the page end.
-Future<void> _leave(WidgetTester tester, _Player player) async {
-  player._stop(SleepTimerMode.off);
+Future<void> _leave(WidgetTester tester, SleepTimerPlayer player) async {
+  player.stop();
   await tester.pump(const Duration(seconds: 4));
   await tester.pumpAndSettle();
 }
@@ -440,7 +369,7 @@ void main() {
         overrides: [
           playerPausedBySleepProvider.overrideWithValue(false),
           playerSleepEndProvider.overrideWithValue(null),
-          playerSleepLeftProvider.overrideWith((ref) => _value(ref, left)),
+          playerSleepLeftProvider.overrideWith((ref) => following(ref, left)),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -718,12 +647,12 @@ void main() {
     final player = await _pump(tester);
     player.paused.value = true;
     await tester.pumpWidget(const SizedBox());
-    final next = _Player()..paused.value = true;
+    final next = SleepTimerPlayer()..paused.value = true;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           playerPausedBySleepProvider.overrideWith(
-            (ref) => _value(ref, next.paused),
+            (ref) => following(ref, next.paused),
           ),
           playerSleepEndProvider.overrideWithValue(null),
           playerSleepModeProvider.overrideWithValue(SleepTimerMode.off),

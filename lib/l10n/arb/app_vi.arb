@@ -7355,6 +7355,8 @@
   "playerSleepEndOfPartSet": "Sẽ tạm dừng phát khi hết phần này",
   "playerSleepEndOfChapterSet": "Sẽ tạm dừng phát khi hết chương này",
   "nowPlayingSleepTimerTurnHint": "Xoay bông hoa hoặc chọn thời gian",
+  "nowPlayingSleepTimerWheelHint": "Cuộn trên bông hoa hoặc gõ số phút",
+  "nowPlayingSleepTimerPreview": "{minutes} phút, đến {time}",
   "nowPlayingSleepTimerMusicStopsAt": "Nhạc dừng lúc {time}",
   "nowPlayingSleepTimerStopsAt": "Dừng phát lúc {time}",
   "nowPlayingSleepTimerShortMinutes": "{minutes} phút",

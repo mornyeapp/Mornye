@@ -15,74 +15,171 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_flower.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_reading.dart';
 
 const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
-/// The minutes the flower shows for an item that ends the timer: its whole
-/// length opens every petal, and they fold at most once a minute.
-double sleepFlowerMinutesOf(({Duration left, Duration total})? rest) {
-  if (rest == null) return 60;
-  final steps = (rest.total.inSeconds / 60).ceil().clamp(1, 12);
-  final share = rest.left.inMicroseconds / rest.total.inMicroseconds;
-  return 60 * (share * steps).ceil() / steps;
+/// The pill's measures and the way it comes in.
+enum SleepPillLook {
+  /// In the middle of a phone's bar, coming down from above it.
+  inBar(
+    height: 48,
+    edge: 2,
+    radius: 15,
+    start: 7,
+    gap: 8,
+    end: 16,
+    rise: -44,
+    small: .7,
+    floats: false,
+  ),
+
+  /// On its own over a computer's player, coming up out of it.
+  overBar(
+    height: 36,
+    edge: 0,
+    radius: 13,
+    start: 9,
+    gap: 7,
+    end: 14,
+    rise: 14,
+    small: .9,
+    floats: true,
+  );
+
+  const SleepPillLook({
+    required this.height,
+    required this.edge,
+    required this.radius,
+    required this.start,
+    required this.gap,
+    required this.end,
+    required this.rise,
+    required this.small,
+    required this.floats,
+  });
+
+  /// The height that takes a press, and how much of it stays clear above and
+  /// below the pill.
+  final double height;
+  final double edge;
+
+  /// The flower's radius, the room around it and after the words.
+  final double radius;
+  final double start;
+  final double gap;
+  final double end;
+
+  /// Where it comes from, down is more, and its size there.
+  final double rise;
+  final double small;
+
+  /// Whether it casts a shadow on the page.
+  final bool floats;
 }
 
 /// The running sleep timer in the middle of the Material player's bar, in
-/// place of [title]: a small flower and what is left, with ten more minutes
-/// in reach in the last one. The sheet's flower lands in it.
+/// place of [title], or over a computer's: a small flower and what is left,
+/// with ten more minutes in reach in the last one. The sheet's flower lands
+/// in it.
 class SleepTimerPill extends ConsumerStatefulWidget {
-  const SleepTimerPill({super.key, required this.colorScheme, this.title});
+  const SleepTimerPill({
+    super.key,
+    required this.colorScheme,
+    this.title,
+    this.look = SleepPillLook.inBar,
+    this.covered = false,
+    this.onOpen,
+    this.onRuns,
+  });
 
   final ColorScheme colorScheme;
 
   /// The bar's title while no timer runs.
   final Widget? title;
+  final SleepPillLook look;
+
+  /// Whether the timer is open already as the pill is mounted.
+  final bool covered;
+
+  /// Opens the timer in place of the sheet.
+  final VoidCallback? onOpen;
+
+  /// Hears after the frame whether the pill has something to say, open
+  /// sheet or not.
+  final ValueChanged<bool>? onRuns;
 
   /// The time one tap adds.
   static const more = Duration(minutes: 10);
 
-  static _SleepTimerPillState? _slot;
+  /// The pills on screen: a computer's open player lies over its bar.
+  static final _slots = <_SleepTimerPillState>[];
+
+  static _SleepTimerPillState? get _slot => _slots.lastOrNull;
 
   /// Whether a player that shows the pill is on screen.
-  static bool get hasSlot => _slot != null;
+  static bool get hasSlot => _slots.isNotEmpty;
 
   /// Steps aside while the sheet is open, and comes back as it closes.
   static set sheetOpen(bool open) => _slot?._setSheetOpen(open);
 
-  /// Lets the sheet's flower fly here from [middle], in global coordinates.
-  /// The flight takes [label] over and disposes it.
-  static void receive(
-    OverlayState overlay, {
-    required Offset middle,
-    required double radius,
-    required double minutes,
-    required SleepFlowerColors colors,
-    required SleepFlowerLabel label,
+  /// Lets the [flower] of a closing sheet fly here over [overlay]. False
+  /// when it stays: no timer, no pill to land in, or less motion.
+  static bool takeFlower(
+    BuildContext context, {
+    required OverlayState? overlay,
+    required RenderObject? flower,
+    required SleepTimerReading reading,
+    required Color rim,
+    SleepFlowerBud bud = SleepFlowerBud.small,
   }) {
+    sheetOpen = false;
     final slot = _slot;
-    if (slot == null) {
-      label.dispose();
-      return;
+    final space = overlay?.context.findRenderObject();
+    if (!reading.runs ||
+        slot == null ||
+        !MaterialMotionScope.allows(context, MaterialMotionTier.high) ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        flower is! RenderBox ||
+        !flower.hasSize ||
+        space == null) {
+      return false;
     }
+    final words = reading.words(context.l10n);
+    final colors = SleepFlowerColors(Theme.of(context).colorScheme, rim: rim);
+    final label = SleepFlowerLabel.of(
+      context,
+      number: words.number,
+      unit: words.unit,
+    );
+    final middle = flower.localToGlobal(
+      flower.size.center(Offset.zero),
+      ancestor: space,
+    );
+    final radius = SleepFlower.radiusFor(flower.size.width);
+    final minutes = reading.petals;
     slot._setFlying(true);
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => _SleepFlowerFlight(
         middle: middle,
         radius: radius,
+        landingRadius: slot.widget.look.radius,
         minutes: minutes,
         colors: colors,
+        bud: bud,
         label: label,
-        target: () => _slot?._flowerMiddle,
+        target: () => slot._flowerMiddle(space),
         onLanded: () {
           entry
             ..remove()
             ..dispose();
-          _slot?._setFlying(false);
+          slot._setFlying(false);
         },
       ),
     );
-    overlay.insert(entry);
+    overlay!.insert(entry);
+    return true;
   }
 
   @override
@@ -90,11 +187,10 @@ class SleepTimerPill extends ConsumerStatefulWidget {
 }
 
 class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
-  static const _radius = 15.0;
   static const _nightLasts = Duration(milliseconds: 2600);
 
   final _flower = GlobalKey();
-  bool _sheetOpen = false;
+  late bool _sheetOpen = widget.covered;
   bool _flying = false;
   Timer? _night;
   int _bumps = 0;
@@ -104,17 +200,27 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
   double _minutes = 0;
   bool _soon = false;
 
+  bool? _told;
+
   @override
   void initState() {
     super.initState();
-    SleepTimerPill._slot = this;
+    SleepTimerPill._slots.add(this);
   }
 
   @override
   void dispose() {
-    if (SleepTimerPill._slot == this) SleepTimerPill._slot = null;
+    SleepTimerPill._slots.remove(this);
     _night?.cancel();
     super.dispose();
+  }
+
+  void _tell(bool runs) {
+    if (widget.onRuns == null || runs == _told) return;
+    _told = runs;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onRuns?.call(runs);
+    });
   }
 
   void _setSheetOpen(bool open) {
@@ -122,17 +228,19 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
   }
 
   void _setFlying(bool flying) {
-    if (_flying == flying) return;
+    if (!mounted || _flying == flying) return;
     setState(() {
       _flying = flying;
       if (!flying) _bumps++;
     });
   }
 
-  Offset? get _flowerMiddle {
+  /// In the coordinates of [space], an overlay over the pill.
+  Offset? _flowerMiddle(RenderObject space) {
+    if (!mounted) return null;
     final box = _flower.currentContext?.findRenderObject();
     return box is RenderBox && box.attached && box.hasSize
-        ? box.localToGlobal(box.size.center(Offset.zero))
+        ? box.localToGlobal(box.size.center(Offset.zero), ancestor: space)
         : null;
   }
 
@@ -155,13 +263,18 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
     setState(() => _bumps++);
   }
 
-  Future<void> _open() => showPlayerSleepTimerSheet(
-    context,
-    ref.read(musicPlayerControllerProvider),
-    widget.colorScheme,
-    kind: ref.read(playerMediaKindProvider),
-    chapters: ref.read(playerChaptersProvider).isNotEmpty,
-  );
+  void _open() {
+    if (widget.onOpen case final open?) return open();
+    unawaited(
+      showPlayerSleepTimerSheet(
+        context,
+        ref.read(musicPlayerControllerProvider),
+        widget.colorScheme,
+        kind: ref.read(playerMediaKindProvider),
+        chapters: ref.read(playerChaptersProvider).isNotEmpty,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -194,6 +307,8 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
       _soon = false;
       _text = l10n.nowPlayingSleepTimerGoodNight;
     }
+    _tell(running || _night != null);
+    final look = widget.look;
     final shown = (running || _night != null) && !_sheetOpen;
     final motion = AppMotion.spatial(context, _still);
     return TweenAnimationBuilder<double>(
@@ -218,9 +333,9 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
                 child: Opacity(opacity: 1 - seen, child: title),
               ),
             Transform.translate(
-              offset: Offset(0, (value - 1) * 44),
+              offset: Offset(0, (1 - value) * look.rise),
               child: Transform.scale(
-                scale: mix(.7, 1, value),
+                scale: mix(look.small, 1, value),
                 child: Opacity(
                   opacity: (seen * 1.5).clamp(0.0, 1.0),
                   child: IgnorePointer(ignoring: !shown, child: pill),
@@ -237,41 +352,79 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context).textTheme;
     final motion = AppMotion.surface(context);
+    final look = widget.look;
     final style = theme.titleSmall?.copyWith(
       fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final fill = scheme.surfaceContainerHigh;
+    final addTime = Text(
+      context.l10n.nowPlayingSleepTimerAddMinutes(
+        SleepTimerPill.more.inMinutes,
+      ),
+      maxLines: 1,
+      style: style?.copyWith(color: scheme.onPrimary),
+    );
     Widget part({
       required Key key,
       required VoidCallback? onTap,
+      Color? hover,
+      String? tooltip,
       required Widget child,
-    }) => PhonePressable(
-      builder: (context, onPress) => InkWell(
-        key: key,
-        onTap: onTap,
-        onHighlightChanged: onPress,
-        customBorder: const StadiumBorder(),
-        // The press itself answers: the pill is lower than the touch band.
-        splashFactory: NoSplash.splashFactory,
-        highlightColor: Colors.transparent,
-        child: child,
-      ),
-    );
+    }) {
+      final button = PhonePressable(
+        builder: (context, onPress) => InkWell(
+          key: key,
+          onTap: onTap,
+          onHighlightChanged: onPress,
+          hoverColor: hover,
+          customBorder: const StadiumBorder(),
+          // The press itself answers: the pill is lower than the touch band.
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          child: child,
+        ),
+      );
+      return tooltip == null
+          ? button
+          : Tooltip(
+              message: tooltip,
+              // The player lies under it.
+              preferBelow: false,
+              excludeFromSemantics: true,
+              child: button,
+            );
+    }
+
     return Material(
       type: MaterialType.transparency,
       child: SizedBox(
-        height: 48,
+        height: look.height,
         child: Stack(
           alignment: Alignment.center,
           children: [
             Positioned.fill(
-              top: 2,
-              bottom: 2,
+              top: look.edge,
+              bottom: look.edge,
               child: DecoratedBox(
                 decoration: ShapeDecoration(
                   color: fill,
-                  shape: const StadiumBorder(),
+                  shape: StadiumBorder(
+                    side: look.floats
+                        ? BorderSide(
+                            color: scheme.onSurface.withValues(alpha: .08),
+                          )
+                        : BorderSide.none,
+                  ),
+                  shadows: look.floats
+                      ? [
+                          BoxShadow(
+                            color: scheme.shadow.withValues(alpha: .24),
+                            blurRadius: 16,
+                            offset: const Offset(0, 5),
+                          ),
+                        ]
+                      : null,
                 ),
               ),
             ),
@@ -283,7 +436,7 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
                 curve: motion.curve,
                 alignment: AlignmentDirectional.centerStart,
                 child: SizedBox(
-                  height: 48,
+                  height: look.height,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -304,17 +457,20 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
                         child: part(
                           key: const ValueKey('sleep-timer-pill'),
                           onTap: _open,
+                          tooltip: look.floats
+                              ? context.l10n.nowPlayingSleepTimer
+                              : null,
                           child: Padding(
                             padding: EdgeInsetsDirectional.only(
-                              start: flower ? 7 : 16,
-                              end: _soon ? 10 : 16,
+                              start: flower ? look.start : look.end,
+                              end: _soon ? 10 : look.end,
                             ),
                             child: Row(
                               children: [
                                 if (flower) ...[
                                   SizedBox.square(
                                     key: _flower,
-                                    dimension: _radius * 2,
+                                    dimension: look.radius * 2,
                                     child: OverflowBox(
                                       maxWidth: double.infinity,
                                       maxHeight: double.infinity,
@@ -322,14 +478,14 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
                                         opacity: _flying ? 0 : 1,
                                         child: SleepFlower(
                                           minutes: _minutes,
-                                          radius: _radius,
+                                          radius: look.radius,
                                           rim: fill,
                                           bumps: _bumps,
                                         ),
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  SizedBox(width: look.gap),
                                 ],
                                 Text(
                                   _text,
@@ -352,42 +508,61 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
                               Opacity(opacity: seen.clamp(0, 1), child: more),
                           child: Semantics(
                             button: true,
-                            child: part(
-                              key: const ValueKey('sleep-timer-more'),
-                              onTap: _addTime,
-                              child: Padding(
-                                padding: const EdgeInsetsDirectional.fromSTEB(
-                                  0,
-                                  6,
-                                  4,
-                                  6,
-                                ),
-                                child: DecoratedBox(
-                                  decoration: ShapeDecoration(
-                                    color: scheme.primary,
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
+                            child: look.floats
+                                // A pointer needs no band around it, and its
+                                // hover shows on the button's own fill.
+                                ? Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      end: 4,
                                     ),
-                                    child: Center(
-                                      widthFactor: 1,
-                                      child: Text(
-                                        context.l10n
-                                            .nowPlayingSleepTimerAddMinutes(
-                                              SleepTimerPill.more.inMinutes,
-                                            ),
-                                        maxLines: 1,
-                                        style: style?.copyWith(
-                                          color: scheme.onPrimary,
+                                    child: Material(
+                                      color: scheme.primary,
+                                      shape: const StadiumBorder(),
+                                      child: part(
+                                        key: const ValueKey('sleep-timer-more'),
+                                        onTap: _addTime,
+                                        hover: scheme.onPrimary.withValues(
+                                          alpha: .12,
+                                        ),
+                                        child: Container(
+                                          height: 28,
+                                          alignment: Alignment.center,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 11,
+                                          ),
+                                          child: addTime,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : part(
+                                    key: const ValueKey('sleep-timer-more'),
+                                    onTap: _addTime,
+                                    child: Padding(
+                                      padding:
+                                          const EdgeInsetsDirectional.fromSTEB(
+                                            0,
+                                            6,
+                                            4,
+                                            6,
+                                          ),
+                                      child: DecoratedBox(
+                                        decoration: ShapeDecoration(
+                                          color: scheme.primary,
+                                          shape: const StadiumBorder(),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                          ),
+                                          child: Center(
+                                            widthFactor: 1,
+                                            child: addTime,
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ),
-                            ),
                           ),
                         ),
                     ],
@@ -407,8 +582,10 @@ class _SleepFlowerFlight extends StatefulWidget {
   const _SleepFlowerFlight({
     required this.middle,
     required this.radius,
+    required this.landingRadius,
     required this.minutes,
     required this.colors,
+    required this.bud,
     required this.label,
     required this.target,
     required this.onLanded,
@@ -416,8 +593,10 @@ class _SleepFlowerFlight extends StatefulWidget {
 
   final Offset middle;
   final double radius;
+  final double landingRadius;
   final double minutes;
   final SleepFlowerColors colors;
+  final SleepFlowerBud bud;
   final SleepFlowerLabel label;
 
   /// Where it lands now; null once the player is gone.
@@ -520,9 +699,10 @@ class _FlightPainter extends CustomPainter {
         mix(from.dx, to.dx, way) + math.sin(way * math.pi) * 26,
         mix(from.dy, to.dy, easeOut(way) * .3 + along * .7),
       ),
-      mix(flight.widget.radius, _SleepTimerPillState._radius, along),
+      mix(flight.widget.radius, flight.widget.landingRadius, along),
       flight._motion,
       flight.widget.colors,
+      bud: flight.widget.bud,
       label: flight.widget.label,
       words: 1 - way * 3,
     );

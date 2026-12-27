@@ -28,6 +28,8 @@ import 'package:mornye/widgets/desktop/desktop_now_playing.dart'
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
+import 'package:mornye/widgets/sleep_timer/desk/sleep_timer_host.dart'
+    show desktopSleepCard;
 import 'package:url_launcher/url_launcher.dart';
 
 /// Keyboard shortcuts for desktop builds, plus the macOS menu bar that
@@ -294,6 +296,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
   /// Closes pages above the shell (Now Playing, Settings) before switching
   /// destinations, stopping at a dialog or sheet.
   void _closePages() {
+    desktopSleepCard.value = null;
     desktopSidebarDrawerOpen.value = false;
     _rootNavigator?.popUntil(
       (route) => route.isFirst || route is! PageRoute<dynamic>,
@@ -307,17 +310,22 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
 
   bool get _canCloseTopLayer =>
       _rootNavigator?.canPop() == true ||
+      desktopSleepCard.value != null ||
       desktopSidebarDrawerOpen.value ||
       canDismissDesktopPlayerLayer(_windowWidth) ||
       ShellNavigationService.activeBackNavigator()?.canPop() == true;
 
   /// Closes what Escape closes: a dialog or page over the shell first, then
-  /// the floating inspector or Now Playing, then the active destination's
-  /// own pages.
+  /// the sleep timer's card, the floating inspector or Now Playing, then the
+  /// active destination's own pages.
   void _closeTopLayer() {
     final root = _rootNavigator;
     if (root != null && root.canPop()) {
       unawaited(root.maybePop());
+      return;
+    }
+    if (desktopSleepCard.value != null) {
+      desktopSleepCard.value = null;
       return;
     }
     if (desktopSidebarDrawerOpen.value) {

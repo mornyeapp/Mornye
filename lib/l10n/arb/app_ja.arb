@@ -7044,6 +7044,8 @@
   "playerSleepEndOfPartSet": "このパートが終わると一時停止します",
   "playerSleepEndOfChapterSet": "このチャプターが終わると一時停止します",
   "nowPlayingSleepTimerTurnHint": "花を回すか、時間を選んでください",
+  "nowPlayingSleepTimerWheelHint": "花の上でスクロールするか、分数を入力",
+  "nowPlayingSleepTimerPreview": "{minutes}分、{time}まで",
   "nowPlayingSleepTimerMusicStopsAt": "音楽は{time}に止まります",
   "nowPlayingSleepTimerStopsAt": "再生は{time}に止まります",
   "nowPlayingSleepTimerShortMinutes": "{minutes}分",

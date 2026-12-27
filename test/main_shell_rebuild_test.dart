@@ -53,7 +53,6 @@ import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
-import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
@@ -2458,7 +2457,7 @@ void main() {
         ),
       );
       if (desktop) {
-        final player = find.byType(DesktopPlayerBar);
+        final player = find.byKey(const ValueKey('desktop-player-island'));
         expect(bar.bottom, tester.getRect(player).top - 12);
         expect(player.hitTestable(), findsOneWidget);
         // A message floats above both.

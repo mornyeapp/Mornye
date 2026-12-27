@@ -257,7 +257,15 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
     });
     _tuck.value = _tucks ? 1 : 0;
     desktopPlayerTucked.addListener(_followTuck);
+    desktopSleepCard.addListener(_followSleepCard);
   }
+
+  /// The sleep timer's card stands at More, so the island stays open for it.
+  void _followSleepCard() => _settle(
+    desktopSleepCard.value == SleepCardOrigin.more
+        ? Duration.zero
+        : _closeDelay,
+  );
 
   @override
   void didChangeDependencies() {
@@ -280,6 +288,7 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
   @override
   void dispose() {
     desktopPlayerTucked.removeListener(_followTuck);
+    desktopSleepCard.removeListener(_followSleepCard);
     _timer?.cancel();
     _open.dispose();
     _tuck.dispose();
@@ -318,7 +327,13 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
       return;
     }
     final expanded =
-        _hovered || _pressed || _focused || _menu || _touched || _stays;
+        _hovered ||
+        _pressed ||
+        _focused ||
+        _menu ||
+        _touched ||
+        _stays ||
+        desktopSleepCard.value == SleepCardOrigin.more;
     if (!mounted || expanded == _expanded) return;
     setState(() => _expanded = expanded);
     _spring(_open, expanded, grows: expanded);
@@ -489,7 +504,7 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
                   tucked: _tucked,
                   rtl: Directionality.of(context) == TextDirection.rtl,
                 );
-                return CustomSingleChildLayout(
+                final card = CustomSingleChildLayout(
                   delegate: _IslandCardLayout(
                     layout,
                     pane: width,
@@ -501,6 +516,17 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
                       children: parts(fit),
                     ),
                   ),
+                );
+                return _IslandWithSleepTimer(
+                  artUri: item?.artUri?.toString(),
+                  middle: width / 2,
+                  open: metrics.full,
+                  rest: _stays
+                      ? metrics.full
+                      : pane < _narrowPane
+                      ? math.min(_IslandMetrics.tucked, metrics.full)
+                      : metrics.rest,
+                  child: card,
                 );
               },
             );
@@ -534,8 +560,100 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
             _focused = focused;
             _settle();
           },
-          child: _IslandPanel(child: child),
+          // Larger text has no more room than this in the card's one height.
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.2,
+            child: _IslandPanel(child: child),
+          ),
         ),
+      ),
+    ),
+  );
+}
+
+/// The island with the running sleep timer's pill over its end. The pill
+/// keeps to the resting island, so it stays put as that opens or tucks in.
+class _IslandWithSleepTimer extends StatelessWidget {
+  const _IslandWithSleepTimer({
+    required this.artUri,
+    required this.middle,
+    required this.open,
+    required this.rest,
+    required this.child,
+  });
+
+  final String? artUri;
+
+  /// The island's middle, from the start of the pane.
+  final double middle;
+
+  /// Its width, open and at rest.
+  final double open;
+  final double rest;
+  final Widget child;
+
+  static const double _gap = 8;
+  static const double _pill = 36;
+
+  SleepCardPlace _place(Size host, SleepCardOrigin origin) {
+    final top = host.height - DesktopPlayerBar.islandHeight;
+    final from = origin == SleepCardOrigin.pill
+        ? Offset(middle + rest / 2 - 60, top - _gap - _pill / 2)
+        : Offset(
+            middle + open / 2 - _IslandMetrics._pad - _IslandMetrics.button / 2,
+            top + DesktopPlayerBar.islandHeight / 2,
+          );
+    return (from: from, middle: from.dx, end: middle + open / 2, top: top);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => SleepTimerHost(
+      origins: const {SleepCardOrigin.more, SleepCardOrigin.pill},
+      place: _place,
+      artUri: artUri,
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.passthrough,
+        children: [
+          Align(
+            alignment: Alignment.bottomCenter,
+            heightFactor: 1,
+            child: child,
+          ),
+          PositionedDirectional(
+            end: box.maxWidth - middle - rest / 2,
+            bottom: DesktopPlayerBar.islandHeight + _gap,
+            height: _pill,
+            width: rest,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _SleepPill(artUri: artUri),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The pill in the colours of the cover, which move to the next song's as
+/// the island's own do.
+class _SleepPill extends StatelessWidget {
+  const _SleepPill({required this.artUri});
+
+  final String? artUri;
+
+  @override
+  Widget build(BuildContext context) => PlayerArtworkTheme(
+    artUri: artUri,
+    child: Builder(
+      builder: (context) => SleepTimerPill(
+        colorScheme: Theme.of(context).colorScheme,
+        look: SleepPillLook.overBar,
+        covered: desktopSleepCard.value != null,
+        onOpen: () => desktopSleepCard.value = SleepCardOrigin.pill,
+        onRuns: (runs) => desktopSleepPillUp.value = runs,
       ),
     ),
   );
@@ -780,9 +898,11 @@ class _IslandPanel extends ConsumerWidget {
         ),
         child: ClipRRect(
           borderRadius: radius,
-          child: blur
-              ? BackdropFilter(filter: _filter, child: content)
-              : content,
+          child: SleepTimerDim.bar(
+            child: blur
+                ? BackdropFilter(filter: _filter, child: content)
+                : content,
+          ),
         ),
       ),
     );
@@ -975,10 +1095,7 @@ class _IslandTimeState extends ConsumerState<_IslandTime> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _turn,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: time,
-        ),
+        child: SizedBox(height: 24, child: Center(widthFactor: 1, child: time)),
       ),
     );
   }
@@ -1188,6 +1305,7 @@ class _IslandControls extends StatelessWidget {
             : const [_BarExtra.stepPrevious, _BarExtra.stepNext],
       if (!fit.lyrics && !kind.isLive) _BarExtra.lyrics,
       if (!fit.upNext) _BarExtra.upNext,
+      if (enabled) _BarExtra.sleep,
       if (desktopMiniPlayerSupported) _BarExtra.miniPlayer,
       if (link) _BarExtra.link,
       if (!downloading) _BarExtra.downloads,

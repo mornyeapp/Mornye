@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -12,6 +11,7 @@ import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_flower.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_reading.dart';
 import 'package:mornye/widgets/sleep_timer/sleep_timer_sheet.dart';
 
 /// "End of song", "End of episode" or "End of this part" for [kind].
@@ -50,19 +50,14 @@ String? playerSleepTimerSubtitle(
   }
   final endsAt = controller.sleepTimerEndsAt;
   if (endsAt == null) return null;
-  return l10n.nowPlayingSleepTimerActive(
-    MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay.fromDateTime(endsAt),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    ),
-  );
+  return l10n.nowPlayingSleepTimerActive(sleepTimerClock(context, endsAt));
 }
 
 /// The sleep timer choices for [kind]: timed stops for every kind, the end
 /// of the item where the player can stop there (not a station), and the end
 /// of the chapter when the item has [chapters]. The active choice is marked.
-/// Material phones and tablets show them around a flower
-/// ([showSleepFlowerSheet]), everything else as a list.
+/// The Material style shows them around a flower ([showSleepFlowerSheet]; a
+/// computer's players open their own card), everything else as a list.
 Future<void> showPlayerSleepTimerSheet(
   BuildContext context,
   MusicPlayerController controller,
@@ -193,8 +188,7 @@ Future<void> showPlayerSleepTimerSheet(
   }
 }
 
-/// The sheet's rows. In the Material style the chosen row takes the check
-/// before the sheet closes, and turning the timer off stands in its own box.
+/// The sheet's rows.
 class _SleepTimerChoices extends StatefulWidget {
   const _SleepTimerChoices({
     required this.durations,
@@ -239,22 +233,12 @@ class _SleepTimerChoicesState extends State<_SleepTimerChoices>
     final active = widget.active;
     final endOfItem = _chosen == 'endOfSong';
     final endOfChapter = _chosen == 'endOfChapter';
-    final refreshed = materialRefreshedLayout(context);
-    final off = SettingsItem(
-      icon: Icons.timer_off_outlined,
-      title: l10n.nowPlayingSleepTimerOff,
-      // An action that closes the sheet, not a page.
-      trailing: const SizedBox.shrink(),
-      showDivider: false,
-      onTap: () => _choose('off'),
-    );
     final choices = SettingsGroup(
       children: [
         for (final minutes in durations)
           SettingsItem(
             icon: Icons.timer_outlined,
             title: l10n.nowPlayingSleepTimerMinutes(minutes),
-            selected: refreshed ? _chosen == '$minutes' : null,
             trailing: SettingsChoiceMark(selected: _chosen == '$minutes'),
             showDivider:
                 offersItemEnd ||
@@ -283,22 +267,20 @@ class _SleepTimerChoicesState extends State<_SleepTimerChoices>
             showDivider: active,
             onTap: () => _choose('endOfChapter'),
           ),
-        if (active && !refreshed) off,
+        if (active)
+          SettingsItem(
+            icon: Icons.timer_off_outlined,
+            title: l10n.nowPlayingSleepTimerOff,
+            // An action that closes the sheet, not a page.
+            trailing: const SizedBox.shrink(),
+            showDivider: false,
+            onTap: () => _choose('off'),
+          ),
       ],
     );
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 16),
-      child: !refreshed || !active
-          ? choices
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                choices,
-                SizedBox(height: context.tokens.gapSm),
-                SettingsGroup(children: [off]),
-              ],
-            ),
+      child: choices,
     );
   }
 }

@@ -7375,6 +7375,8 @@
   "playerSleepEndOfPartSet": "Пауза, коли закінчиться ця частина",
   "playerSleepEndOfChapterSet": "Пауза, коли закінчиться цей розділ",
   "nowPlayingSleepTimerTurnHint": "Поверніть квітку або виберіть час",
+  "nowPlayingSleepTimerWheelHint": "Прокрутіть над квіткою або введіть хвилини",
+  "nowPlayingSleepTimerPreview": "{minutes} хв, до {time}",
   "nowPlayingSleepTimerMusicStopsAt": "Музика зупиниться о {time}",
   "nowPlayingSleepTimerStopsAt": "Відтворення зупиниться о {time}",
   "nowPlayingSleepTimerShortMinutes": "{minutes} хв",

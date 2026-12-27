@@ -63,6 +63,8 @@ import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
+import 'package:mornye/widgets/sleep_timer/desk/page_sleep_timer.dart';
+import 'package:mornye/widgets/sleep_timer/desk/sleep_timer_host.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 
 /// Now Playing covers the desktop window: cover, title and transport on the
@@ -215,6 +217,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   /// empty, so a page resting on lyrics does not leave them while they load.
   final _songMayHaveLyrics = ValueNotifier(true);
 
+  /// Whether the running sleep timer's pill stands beside the buttons.
+  final _sleepPillUp = ValueNotifier(false);
+
   /// The chosen panel and what the resting panel depends on.
   late final _panelChanges = Listenable.merge([
     desktopInspectorPanel,
@@ -302,6 +307,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     _lyricsTranslation.cancel(owner: this);
     _metadata.removeListener(_lyricsChanged);
     _songMayHaveLyrics.dispose();
+    _sleepPillUp.dispose();
     _metadata.dispose();
     _seekPreview.dispose();
     desktopShownPanel.value = null;
@@ -532,7 +538,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
               end: mornye ? 10 : 20,
               child: ListenableBuilder(
                 listenable: _panelChanges,
-                builder: (context, _) => _Capsule(
+                builder: (context, _) => _withSleepTimer(
+                  context,
+                  mediaItem,
                   child: Consumer(
                     builder: (context, ref, upNext) {
                       final kind = ref.watch(playerMediaKindProvider);
@@ -543,6 +551,19 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                       return Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (!mornye && mediaItem != null)
+                            PageSleepTimerButton(
+                              pillUp: _sleepPillUp,
+                              button: _RoundButton(
+                                key: const ValueKey(
+                                  'desktop-now-playing-sleep',
+                                ),
+                                tooltip: context.l10n.nowPlayingSleepTimer,
+                                icon: Icons.bedtime_outlined,
+                                onPressed: () => desktopSleepCard.value =
+                                    SleepCardOrigin.page,
+                              ),
+                            ),
                           // Mornye reaches Speed and pitch from its More
                           // menu; the Material player has no More menu. A
                           // station has no speed to set.
@@ -632,6 +653,38 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// The bottom row's [child] in its capsule, on a Material page with the
+  /// sleep timer.
+  Widget _withSleepTimer(
+    BuildContext context,
+    MediaItem? mediaItem, {
+    required Widget child,
+  }) {
+    final controls = _Capsule(child: child);
+    if (context.isMornye || mediaItem == null) return controls;
+    final window = MediaQuery.sizeOf(context);
+    // Beside a lone cover column the pill has no room next to the buttons.
+    final side =
+        (window.width -
+            _columnWidthFor(
+              BoxConstraints.tight(window),
+              _largestColumnWidth,
+            )) /
+        2;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: math.max(0, window.width - 40)),
+      child: PageSleepTimer(
+        pillUp: _sleepPillUp,
+        above:
+            !_holdsBothPanes(window) &&
+            side >= _panelButtonsWidth &&
+            side < _panelButtonsWidth + 190,
+        artUri: mediaItem.artUri?.toString(),
+        controls: controls,
       ),
     );
   }
@@ -726,7 +779,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   static const _detailsHeight = 340.0;
 
   /// The Material panel buttons' card with its margins.
-  static const _panelButtonsWidth = 236.0;
+  static const _panelButtonsWidth = 280.0;
 
   /// Whether a Material window holds the player and a panel side by side; a
   /// smaller one shows one at a time and rests on the player.

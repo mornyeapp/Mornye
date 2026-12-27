@@ -7,12 +7,21 @@ import 'package:mornye/widgets/sleep_timer/sleep_flower.dart';
 /// Darkens the player over the sleep timer's last minute and after it paused
 /// the music, until a touch: whoever touches it is awake.
 class SleepTimerDim extends ConsumerStatefulWidget {
-  const SleepTimerDim({super.key, required this.child});
+  const SleepTimerDim({super.key, required this.child}) : bar = false;
+
+  /// Over a computer's player bar alone. The rest of the window stays
+  /// bright, so it goes less dark, and a pointer over it wakes it too.
+  const SleepTimerDim.bar({super.key, required this.child}) : bar = true;
 
   final Widget child;
+  final bool bar;
 
   /// The most black laid over the player.
   static const deepest = .6;
+
+  /// The bar's, and what stays of it once the music has paused.
+  static const barDeepest = .56;
+  static const barAsleep = .3;
 
   @override
   ConsumerState<SleepTimerDim> createState() => _SleepTimerDimState();
@@ -43,10 +52,15 @@ class _SleepTimerDimState extends ConsumerState<SleepTimerDim> {
   }
 
   double _dark() {
-    if (_asleep) return SleepTimerDim.deepest;
+    if (_asleep) {
+      return widget.bar ? SleepTimerDim.barAsleep : SleepTimerDim.deepest;
+    }
     final left = ref.read(playerSleepLeftProvider);
     if (left == null || left >= const Duration(minutes: 1)) return 0;
-    return SleepTimerDim.deepest * (1 - left.inSeconds / 60);
+    final deepest = widget.bar
+        ? SleepTimerDim.barDeepest
+        : SleepTimerDim.deepest;
+    return deepest * (1 - left.inSeconds / 60);
   }
 
   @override
@@ -81,6 +95,7 @@ class _SleepTimerDimState extends ConsumerState<SleepTimerDim> {
         Listener(
           behavior: HitTestBehavior.translucent,
           onPointerDown: (_) => _wake(),
+          onPointerHover: widget.bar ? (_) => _wake() : null,
           child: widget.child,
         ),
         Positioned.fill(

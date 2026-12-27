@@ -7,14 +7,13 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/material_motion.dart';
-import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
-/// Whether the sleep timer is the flower: the Material style on a phone or
-/// tablet. Mornye, computers and televisions keep the list.
+/// Whether the sleep timer is the flower: the Material style. Mornye and
+/// televisions keep the list.
 bool sleepFlowerLayout(BuildContext context) =>
-    materialRefreshedLayout(context) && !isDesktopPlatform;
+    materialRefreshedLayout(context);
 
 /// The most the flower holds: two rows of twelve petals, five minutes each.
 const int sleepFlowerMaxMinutes = 120;
@@ -154,9 +153,22 @@ class SleepFlowerMotion {
   final _bump = StageSpring(0, stiffness: 420, damping: .4);
   final _turn = StageSpring(0, stiffness: 40);
 
-  late final _all = [..._front, ..._back, _born, _bump, _turn];
+  /// How far a pointer makes each petal lean out, both rows after another.
+  final _lean = [
+    for (var i = 0; i < _petals * 2; i++)
+      StageSpring(0, stiffness: 300, damping: .9),
+  ];
+
+  late final _all = [..._front, ..._back, _born, _bump, _turn, ..._lean];
 
   bool get isMoving => _all.any((spring) => !spring.isResting);
+
+  /// Leans the petals up to [minutes] out, as a look ahead; 0 for none.
+  void hint(int minutes) {
+    for (var i = 0; i < _lean.length; i++) {
+      _lean[i].target = minutes > i * 5 ? 1 : 0;
+    }
+  }
 
   /// Aims at [minutes] left: a petal for every five. The first one stays
   /// open to the last minute and folds away in it.
@@ -194,7 +206,23 @@ class SleepFlowerMotion {
 // Petals at rest have just three outlines. Keep them in units of one
 // radius so a flight can use them even as the flower gets smaller.
 const _full = 1.1;
-final _foldedPetal = _petal(.28, _full * .56, .24);
+
+/// A closed petal's length and width: folded in under a finger, or long
+/// enough for a pointer to aim at.
+enum SleepFlowerBud {
+  small(.56, .24),
+  long(.72, .33);
+
+  const SleepFlowerBud(this.length, this.width);
+
+  final double length;
+  final double width;
+}
+
+final _foldedPetals = [
+  for (final bud in SleepFlowerBud.values)
+    _petal(.28, _full * bud.length, bud.width),
+];
 final _openPetal = _petal(.28, _full, .47);
 final _secondPetal = _petal(.28, _full * _reach, .36);
 
@@ -207,6 +235,7 @@ void paintSleepFlower(
   SleepFlowerColors colors, {
   SleepFlowerLabel? label,
   double words = 1,
+  SleepFlowerBud bud = SleepFlowerBud.small,
 }) {
   final born = motion._born.value;
   final paint = Paint()..isAntiAlias = true;
@@ -220,24 +249,30 @@ void paintSleepFlower(
         0.0,
         (back ? motion._back : motion._front)[i].value,
       );
-      if (back && open < .01) continue;
+      final lean =
+          motion._lean[back ? _petals + i : i].value.clamp(0.0, 1.0) *
+          (1 - open.clamp(0.0, 1.0));
+      if (back && math.max(open, lean) < .01) continue;
       final pop = (born * 1.5 - i * .035).clamp(0.0, _full);
       final Path petal;
       if (pop == _full && open == 1) {
         petal = back ? _secondPetal : _openPetal;
-      } else if (pop == _full && open == 0) {
-        petal = _foldedPetal;
+      } else if (pop == _full && open == 0 && lean == 0) {
+        petal = _foldedPetals[bud.index];
       } else {
-        final length = pop * (back ? mix(.4, _reach, open) : mix(.56, 1, open));
+        // One of the second row has to show past the first.
+        final out = open + lean * (back ? .85 : .55);
+        final length =
+            pop * (back ? mix(.4, _reach, out) : mix(bud.length, 1, out));
         if (length < .3) continue;
-        petal = _petal(.28, length, back ? .36 : mix(.24, .47, open));
+        petal = _petal(.28, length, back ? .36 : mix(bud.width, .47, out));
       }
       paint.color = back
-          ? colors.second
+          ? colors.second.withValues(alpha: colors.second.a * (1 - lean * .6))
           : Color.lerp(
               colors.closed,
               i.isEven ? colors.open : colors.openOther,
-              open.clamp(0.0, 1.0),
+              (open + lean * .24).clamp(0.0, 1.0),
             )!;
       canvas
         ..save()
@@ -296,6 +331,8 @@ class SleepFlower extends StatefulWidget {
     this.bumps = 0,
     this.unfolds = false,
     this.touchable = false,
+    this.hint = 0,
+    this.bud = SleepFlowerBud.small,
   });
 
   final double minutes;
@@ -320,9 +357,31 @@ class SleepFlower extends StatefulWidget {
   /// Its middle never does.
   final bool touchable;
 
+  /// The minutes under a pointer that rests on a petal; 0 for none.
+  final int hint;
+  final SleepFlowerBud bud;
+
   static double sideFor(double radius) => radius * 2 * _reach;
 
   static double radiusFor(double side) => side / 2 / _reach;
+
+  /// The angle of [position] in a flower of [radius], from the top and
+  /// around with the clock.
+  static double angleAt(Offset position, double radius) {
+    final middle = sideFor(radius) / 2;
+    final from = position - Offset(middle, middle);
+    return (math.atan2(from.dx, -from.dy) + 2 * math.pi) % (2 * math.pi);
+  }
+
+  /// The shorter way round between two angles.
+  static double turn(double from, double to) {
+    final by = to - from;
+    return by > math.pi
+        ? by - 2 * math.pi
+        : by < -math.pi
+        ? by + 2 * math.pi
+        : by;
+  }
 
   @override
   State<SleepFlower> createState() => _SleepFlowerState();
@@ -340,7 +399,9 @@ class _SleepFlowerState extends State<SleepFlower>
   @override
   void initState() {
     super.initState();
-    _motion.aim(widget.minutes);
+    _motion
+      ..aim(widget.minutes)
+      ..hint(widget.hint);
     if (!widget.unfolds) _motion.settle();
   }
 
@@ -370,6 +431,7 @@ class _SleepFlowerState extends State<SleepFlower>
       if (tiny) _motion.settle();
     }
     if (oldWidget.bumps != widget.bumps) _motion.bump(4);
+    if (oldWidget.hint != widget.hint) _motion.hint(widget.hint);
     _wake();
   }
 
@@ -421,6 +483,7 @@ class _SleepFlowerState extends State<SleepFlower>
         ),
         label: _label,
         touchable: widget.touchable,
+        bud: widget.bud,
         repaint: _frame,
       ),
     ),
@@ -434,6 +497,7 @@ class _SleepFlowerPainter extends CustomPainter {
     required this.colors,
     required this.label,
     required this.touchable,
+    required this.bud,
     required super.repaint,
   });
 
@@ -442,6 +506,7 @@ class _SleepFlowerPainter extends CustomPainter {
   final SleepFlowerColors colors;
   final SleepFlowerLabel? label;
   final bool touchable;
+  final SleepFlowerBud bud;
 
   @override
   void paint(Canvas canvas, Size size) => paintSleepFlower(
@@ -451,6 +516,7 @@ class _SleepFlowerPainter extends CustomPainter {
     motion,
     colors,
     label: label,
+    bud: bud,
   );
 
   @override

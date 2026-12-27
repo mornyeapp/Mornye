@@ -9163,6 +9163,8 @@
   "nowPlayingSleepTimerEndOfSongActive": "Berhenti setelah lagu ini",
   "nowPlayingSleepTimerEndOfSongSet": "Pemutaran dijeda saat lagu ini selesai",
   "nowPlayingSleepTimerTurnHint": "Putar bunganya, atau pilih waktunya",
+  "nowPlayingSleepTimerWheelHint": "Gulir di atas bunga, atau ketik menitnya",
+  "nowPlayingSleepTimerPreview": "{minutes} mnt, sampai {time}",
   "nowPlayingSleepTimerMusicStopsAt": "Musik berhenti pukul {time}",
   "nowPlayingSleepTimerStopsAt": "Pemutaran berhenti pukul {time}",
   "nowPlayingSleepTimerShortMinutes": "{minutes} mnt",

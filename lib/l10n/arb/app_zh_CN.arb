@@ -14262,6 +14262,8 @@
     "description": "Active end-of-song sleep timer shown in the player menu"
   },
   "nowPlayingSleepTimerTurnHint": "转动花朵，或选择时间",
+  "nowPlayingSleepTimerWheelHint": "在花朵上滚动，或输入分钟数",
+  "nowPlayingSleepTimerPreview": "{minutes} 分钟，到 {time}",
   "nowPlayingSleepTimerMusicStopsAt": "音乐将于 {time} 停止",
   "nowPlayingSleepTimerStopsAt": "播放将于 {time} 停止",
   "nowPlayingSleepTimerShortMinutes": "{minutes} 分钟",

@@ -1550,10 +1550,7 @@ void main() {
       expect(find.byType(DesktopSidebar), findsNothing);
       expectNoTouchNavigation();
       expect(find.byType(DesktopPlayerBar), findsOneWidget);
-      expect(
-        tester.getSize(find.byType(DesktopPlayerBar)).height,
-        DesktopPlayerBar.islandHeight,
-      );
+      expect(tester.getSize(island).height, DesktopPlayerBar.islandHeight);
       expect(find.text('A song'), findsOneWidget);
       expect(find.text('content'), findsOneWidget);
     });
@@ -2395,7 +2392,7 @@ void main() {
           item: null,
           reducedMotion: reducedMotion,
         );
-        final bar = find.byType(DesktopPlayerBar);
+        final bar = island;
         final rail = find.byType(DesktopNavigationRail);
         double top() => tester.getTopLeft(bar).dy;
         final restTop = top();
@@ -4194,7 +4191,9 @@ void main() {
         final fade = tester.getRect(
           find.byKey(const ValueKey('desktop-narrow-fade')),
         );
-        final player = tester.getRect(find.byType(DesktopPlayerBar));
+        final player = tester.getRect(
+          mornye ? find.byType(DesktopPlayerBar) : island,
+        );
         expect((fade.left, fade.right, fade.bottom), (0, 420, 800));
         expect(fade.top, lessThanOrEqualTo(player.top));
         await tester.tap(

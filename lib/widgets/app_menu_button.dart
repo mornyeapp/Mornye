@@ -22,6 +22,7 @@ class AppMenuItem<T extends Object> {
   const AppMenuItem({
     required this.value,
     required this.label,
+    this.subtitle,
     this.leading,
     this.selected,
     this.destructive = false,
@@ -30,6 +31,9 @@ class AppMenuItem<T extends Object> {
 
   final T value;
   final String label;
+
+  /// A state under the label, in the menus of [showAppMenuPopup].
+  final String? subtitle;
   final Widget? leading;
 
   /// Non-null for single-select menus: the row shows a check when true.
@@ -505,14 +509,26 @@ Future<T?> showAppMenuPopup<T extends Object>({
                   const SizedBox(width: 12),
                 ],
                 Flexible(
-                  child: Text(
-                    item.label,
-                    style: TextStyle(
-                      color: item.destructive ? colorScheme.error : null,
-                      fontWeight: item.selected == true
-                          ? FontWeight.w600
-                          : null,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.label,
+                        style: TextStyle(
+                          color: item.destructive ? colorScheme.error : null,
+                          fontWeight: item.selected == true
+                              ? FontWeight.w600
+                              : null,
+                        ),
+                      ),
+                      if (item.subtitle case final subtitle?)
+                        Text(
+                          subtitle,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                    ],
                   ),
                 ),
                 if (item.selected == true) ...[
@@ -580,8 +596,11 @@ Future<T?> showAppMenuPopup<T extends Object>({
     (false, false) => M3EMenuAnchorPosition.bottomEnd,
   };
   final fit = menuFittingLabels(context, [
-    for (final item in items)
+    for (final item in items) ...[
       (label: item.label, leading: item.leading != null),
+      if (item.subtitle case final subtitle?)
+        (label: subtitle, leading: item.leading != null),
+    ],
   ], anchor);
   final popupTheme = appMenuPopupTheme(context, fit.theme);
   final popup = M3EMenuPopup<T>(
@@ -604,7 +623,14 @@ Future<T?> showAppMenuPopup<T extends Object>({
           M3EMenuEntry(
             label: item.label,
             value: item.value,
-            leading: item.leading,
+            // A row is as low as its text, which needs room around two lines.
+            leading: item.subtitle == null
+                ? item.leading
+                : SizedBox(
+                    height: 48,
+                    child: Center(widthFactor: 1, child: item.leading),
+                  ),
+            supportingText: item.subtitle,
             isDestructive: item.destructive,
           ),
     ],

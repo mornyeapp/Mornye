@@ -7090,6 +7090,8 @@
   "playerSleepEndOfPartSet": "Die Wiedergabe pausiert, wenn dieser Teil endet",
   "playerSleepEndOfChapterSet": "Die Wiedergabe pausiert, wenn dieses Kapitel endet",
   "nowPlayingSleepTimerTurnHint": "Dreh die Blume oder wähle eine Zeit",
+  "nowPlayingSleepTimerWheelHint": "Scrolle auf der Blume oder tippe die Minuten",
+  "nowPlayingSleepTimerPreview": "{minutes} Min., bis {time}",
   "nowPlayingSleepTimerMusicStopsAt": "Die Musik stoppt um {time}",
   "nowPlayingSleepTimerStopsAt": "Die Wiedergabe stoppt um {time}",
   "nowPlayingSleepTimerShortMinutes": "{minutes} Min.",

@@ -51,6 +51,8 @@ import 'package:mornye/widgets/playlist_pocket/navigation_pocket.dart';
 import 'package:mornye/widgets/playlist_pocket/playlist_pocket.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/scroll_edge_fade.dart';
+import 'package:mornye/widgets/sleep_timer/desk/sleep_timer_host.dart'
+    show desktopSleepPillUp;
 
 part 'desktop_rail.dart';
 part 'desktop_small_window.dart';
@@ -692,11 +694,16 @@ class _IslandPresenceState extends State<_IslandPresence>
     builder: (context, island) {
       final value = _controller.value;
       if (value == 0) return const SizedBox.shrink();
-      // It slides out past the window's edge, shadow and all.
+      // It slides out past the window's edge, shadow and pill and all.
       return Transform.translate(
         offset: Offset(
           0,
-          (1 - value) * (DesktopPlayerBar.insetOf(context) + widget.bottom),
+          (1 - value) *
+              (DesktopPlayerBar.insetOf(context) +
+                  (desktopSleepPillUp.value
+                      ? DesktopPlayerBar.sleepPillRoom
+                      : 0) +
+                  widget.bottom),
         ),
         child: island,
       );
@@ -1063,7 +1070,13 @@ class _DesktopContentArea extends StatelessWidget {
           key: const ValueKey('desktop-pages'),
           child: Semantics(
             container: true,
-            child: _PaneMediaQuery(bottomInset: playerInset, child: body),
+            child: _WithSleepPill(
+              child: body,
+              builder: (context, room, body) => _PaneMediaQuery(
+                bottomInset: playerInset + room,
+                child: body!,
+              ),
+            ),
           ),
         ),
       ],
@@ -1109,22 +1122,34 @@ class _DesktopContentArea extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           pages,
-          // The page ends under the player and the bar, not between them.
+          // The page ends under the player and the bar, not between them, and
+          // under the sleep timer's pill.
           if (navigation != null)
-            Positioned(
-              key: const ValueKey('desktop-narrow-fade'),
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: playerInset,
+            _WithSleepPill(
               child: const FloatingChromeFade(),
+              builder: (context, room, fade) {
+                final motion = AppMotion.surface(context);
+                return AnimatedPositioned(
+                  key: const ValueKey('desktop-narrow-fade'),
+                  duration: motion.duration,
+                  curve: motion.curve,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: playerInset + room,
+                  child: fade!,
+                );
+              },
             ),
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             height: 0,
-            child: _MessageRoom(lift: playerInset, end: inspectorRoom),
+            child: _WithSleepPill(
+              builder: (context, room, _) =>
+                  _MessageRoom(lift: playerInset + room, end: inspectorRoom),
+            ),
           ),
           if (mornye && showPlayer)
             Positioned(
@@ -1158,7 +1183,9 @@ class _DesktopContentArea extends StatelessWidget {
               bottom: navigation == null
                   ? DesktopPlayerBar.islandMargin
                   : navigationInset + 8,
-              height: DesktopPlayerBar.islandHeight,
+              height:
+                  DesktopPlayerBar.islandHeight +
+                  DesktopPlayerBar.sleepPillRoom,
               child: _IslandPresence(
                 shown: showPlayer,
                 bottom: navigationInset,
@@ -1181,13 +1208,24 @@ class _DesktopContentArea extends StatelessWidget {
             bottom: beside ? 0 : playerInset,
             end: 0,
             width: mornye ? mornyeGlassInspectorWidth : desktopInspectorWidth,
-            child: DesktopInspectorTransition(
-              key: const ValueKey('desktop-inspector-overlay'),
-              panel: overlayInspector ? panel : null,
-              elsewhere: overlayInspector ? null : panel,
-              overlay: true,
-              builder: (context, panel) =>
-                  DesktopInspector(panel: panel, overlay: true),
+            child: _WithSleepPill(
+              builder: (context, room, inspector) {
+                final motion = AppMotion.surface(context);
+                return AnimatedPadding(
+                  padding: EdgeInsets.only(bottom: room),
+                  duration: motion.duration,
+                  curve: motion.curve,
+                  child: inspector,
+                );
+              },
+              child: DesktopInspectorTransition(
+                key: const ValueKey('desktop-inspector-overlay'),
+                panel: overlayInspector ? panel : null,
+                elsewhere: overlayInspector ? null : panel,
+                overlay: true,
+                builder: (context, panel) =>
+                    DesktopInspector(panel: panel, overlay: true),
+              ),
             ),
           ),
         ],
@@ -1271,6 +1309,24 @@ class _DesktopContentArea extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Builds with the room the running sleep timer's pill takes over the
+/// player, 0 while there is none.
+class _WithSleepPill extends StatelessWidget {
+  const _WithSleepPill({required this.builder, this.child});
+
+  final Widget Function(BuildContext context, double room, Widget? child)
+  builder;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: desktopSleepPillUp,
+    child: child,
+    builder: (context, up, child) =>
+        builder(context, up ? DesktopPlayerBar.sleepPillRoom : 0, child),
+  );
 }
 
 /// Keeps the Mornye capsule clear of the glass inspector over its pane. It

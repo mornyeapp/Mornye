@@ -7346,6 +7346,8 @@
   "playerSleepEndOfPartSet": "Bu parça bitince oynatma duraklar",
   "playerSleepEndOfChapterSet": "Bu kısım bitince oynatma duraklar",
   "nowPlayingSleepTimerTurnHint": "Çiçeği çevir ya da bir süre seç",
+  "nowPlayingSleepTimerWheelHint": "Çiçeğin üzerinde kaydır ya da dakikayı yaz",
+  "nowPlayingSleepTimerPreview": "{minutes} dk, bitiş {time}",
   "nowPlayingSleepTimerMusicStopsAt": "Müzik saat {time} olunca durur",
   "nowPlayingSleepTimerStopsAt": "Oynatma saat {time} olunca durur",
   "nowPlayingSleepTimerShortMinutes": "{minutes} dk",

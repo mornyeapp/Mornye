@@ -7339,6 +7339,8 @@
   "playerSleepEndOfPartSet": "本部分結束時暫停播放",
   "playerSleepEndOfChapterSet": "本章結束時暫停播放",
   "nowPlayingSleepTimerTurnHint": "轉動花朵，或選擇時間",
+  "nowPlayingSleepTimerWheelHint": "在花朵上捲動，或輸入分鐘數",
+  "nowPlayingSleepTimerPreview": "{minutes} 分鐘，到 {time}",
   "nowPlayingSleepTimerMusicStopsAt": "音樂將於 {time} 停止",
   "nowPlayingSleepTimerStopsAt": "播放將於 {time} 停止",
   "nowPlayingSleepTimerShortMinutes": "{minutes} 分鐘",

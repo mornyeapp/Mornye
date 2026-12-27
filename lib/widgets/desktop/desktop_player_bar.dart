@@ -80,6 +80,11 @@ import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
+import 'package:mornye/widgets/sleep_timer/desk/sleep_timer_host.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_flower.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_dim.dart';
+import 'package:mornye/widgets/sleep_timer/sleep_timer_pill.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 
 part 'desktop_mini_player.dart';
@@ -109,6 +114,10 @@ class DesktopPlayerBar extends ConsumerStatefulWidget {
 
   /// Space between the Material island and the bottom of the window.
   static const double islandMargin = 18;
+
+  /// The room over the island for the running sleep timer's pill: its height
+  /// and the gap under it.
+  static const double sleepPillRoom = 44;
 
   /// The widest the Material island opens, and the least space it leaves
   /// beside it.
@@ -464,13 +473,18 @@ class _TitleAndArtist extends StatelessWidget {
             builder: (context, ref, _) =>
                 twoLines && ref.watch(activeRemotePlaybackProvider) != null
                 ? const SizedBox.shrink()
-                : Text(
-                    playerSubtitle(context, ref, mediaItem),
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                : _SleepPausedLine(
+                    paused:
+                        sleepFlowerLayout(context) &&
+                        ref.watch(playerPausedBySleepProvider),
+                    child: Text(
+                      playerSubtitle(context, ref, mediaItem),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
           ),
           // While the desktop follows a phone, the bar shows and drives it.
@@ -481,6 +495,52 @@ class _TitleAndArtist extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The artist, or that the sleep timer paused the music while it did.
+class _SleepPausedLine extends StatelessWidget {
+  const _SleepPausedLine({required this.paused, required this.child});
+
+  final bool paused;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return AnimatedSwitcher(
+      duration: motion.duration,
+      switchInCurve: motion.curve,
+      switchOutCurve: motion.leaving,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [...previous, ?current],
+      ),
+      child: !paused
+          ? child
+          : Row(
+              key: const ValueKey('desktop-player-sleep-paused'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon(Icons.bedtime_outlined, size: 13, color: color),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    context.l10n.nowPlayingSleepTimerPaused,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: color),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -1442,6 +1502,7 @@ enum _BarExtra {
   stepNext,
   lyrics,
   upNext,
+  sleep,
   miniPlayer,
   link,
   downloads,
@@ -1499,10 +1560,12 @@ class _BarMoreButton extends ConsumerWidget {
       _BarExtra extra,
       String label,
       IconData icon, {
+      String? subtitle,
       bool on = false,
     }) => AppMenuItem(
       value: extra,
       label: label,
+      subtitle: subtitle,
       leading: AppIcon(icon),
       selected: on ? true : null,
     );
@@ -1555,6 +1618,16 @@ class _BarMoreButton extends ConsumerWidget {
               Icons.queue_music,
               on: panel == DesktopInspectorPanel.upNext,
             ),
+          _BarExtra.sleep when ref.read(sleepTimerAvailableProvider) => item(
+            extra,
+            l10n.nowPlayingSleepTimer,
+            Icons.bedtime_outlined,
+            subtitle: playerSleepTimerSubtitle(
+              context,
+              ref.read(musicPlayerControllerProvider),
+              kind: kind,
+            ),
+          ),
           _BarExtra.miniPlayer => item(
             extra,
             l10n.desktopMenuMiniPlayer,
@@ -1607,6 +1680,8 @@ class _BarMoreButton extends ConsumerWidget {
         toggleDesktopInspector(DesktopInspectorPanel.lyrics);
       case _BarExtra.upNext:
         toggleDesktopInspector(DesktopInspectorPanel.upNext);
+      case _BarExtra.sleep:
+        desktopSleepCard.value = SleepCardOrigin.more;
       case _BarExtra.miniPlayer:
         toggleDesktopMiniPlayer();
       case _BarExtra.link:
