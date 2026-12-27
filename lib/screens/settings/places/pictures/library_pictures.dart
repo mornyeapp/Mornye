@@ -189,8 +189,14 @@ class LibraryPictures {
   // ---- devices
 
   /// This device and the other one. While they are connected a song goes from
-  /// one to the other.
-  void devices(Rect room, double open) {
+  /// one to the other. On a computer this is the tile alone: the open page
+  /// shows the devices themselves.
+  void devices(Rect room, double open) => kit.faded(
+    kit.look.computer ? 1 - segment(open, .35, .8) : 1,
+    () => _devices(room, open),
+  );
+
+  void _devices(Rect room, double open) {
     final scheme = kit.scheme;
     final y = room.top + room.height * mix(.53, .47, open);
     final here = kit.look.computer;

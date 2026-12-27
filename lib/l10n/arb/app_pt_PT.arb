@@ -9377,6 +9377,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Não foi possível iniciar",
+  "linkDesktopTurnOnSharing": "Ativar o compartilhamento",
+  "linkDesktopClickToPlay": "Clique para ouvir aqui",
+  "linkDesktopTogetherHint": "Tocar juntos começa no celular",
+  "linkDesktopRenameComputer": "Mudar o nome",
+  "linkDesktopTrustNetworkShort": "Novos celulares nesta rede são pareados sem PIN e sem perguntar. Em qualquer outra rede, você ainda decide a cada pedido.",
+  "linkDesktopWhatItMayDo": "O que ele pode fazer",
+  "linkDesktopBackToDevices": "Voltar para Dispositivos",
+  "linkDesktopPairCompareShapes": "Ele está em {address} e quer parear com este computador. Permita só se ele mostrar as mesmas formas.",
   "linkDesktopDeviceName": "Nome",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

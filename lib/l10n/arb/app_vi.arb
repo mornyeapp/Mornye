@@ -9621,6 +9621,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Không thể khởi chạy",
+  "linkDesktopTurnOnSharing": "Bật chia sẻ",
+  "linkDesktopClickToPlay": "Nhấp để phát ở đây",
+  "linkDesktopTogetherHint": "Phát cùng nhau bắt đầu từ điện thoại",
+  "linkDesktopRenameComputer": "Đổi tên",
+  "linkDesktopTrustNetworkShort": "Điện thoại mới trên mạng này ghép nối mà không cần mã PIN hay xác nhận. Trên mạng khác, bạn vẫn được hỏi.",
+  "linkDesktopWhatItMayDo": "Những gì được phép làm",
+  "linkDesktopBackToDevices": "Quay lại Thiết bị",
+  "linkDesktopPairCompareShapes": "Thiết bị này ở địa chỉ {address} và muốn ghép nối với máy tính này. Chỉ cho phép nếu nó hiện các hình giống hệt.",
   "linkDesktopDeviceName": "Tên",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

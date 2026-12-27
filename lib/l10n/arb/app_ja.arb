@@ -9310,6 +9310,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "起動できませんでした",
+  "linkDesktopTurnOnSharing": "共有をオンにする",
+  "linkDesktopClickToPlay": "クリックしてここで再生",
+  "linkDesktopTogetherHint": "「一緒に再生」はスマートフォンから始めます",
+  "linkDesktopRenameComputer": "名前を変更",
+  "linkDesktopTrustNetworkShort": "このネットワークの新しいスマートフォンは、PINも確認もなしでペアリングできます。他のネットワークでは引き続き確認が表示されます。",
+  "linkDesktopWhatItMayDo": "許可する操作",
+  "linkDesktopBackToDevices": "デバイスに戻る",
+  "linkDesktopPairCompareShapes": "アドレスは{address}です。このパソコンとのペアリングを求めています。同じ図形が表示されている場合だけ許可してください。",
   "linkDesktopDeviceName": "名前",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

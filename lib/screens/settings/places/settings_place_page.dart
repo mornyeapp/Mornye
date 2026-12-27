@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/screens/link_pairing/desk/desk_pairing_route.dart';
+import 'package:mornye/screens/settings/desk/desk_device_permissions.dart';
 import 'package:mornye/screens/settings/places/place_facts.dart';
 import 'package:mornye/screens/settings/places/place_geometry.dart';
 import 'package:mornye/screens/settings/places/place_keys.dart';
@@ -17,6 +19,7 @@ import 'package:mornye/screens/settings/places/place_pull.dart';
 import 'package:mornye/screens/settings/places/place_tabs.dart';
 import 'package:mornye/screens/settings/places/place_tile.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/screens/settings/places/settings_place_aside.dart';
 import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/screens/settings/places/settings_place_search.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -27,7 +30,9 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
+import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
+import 'package:mornye/widgets/link/desk/desk_devices_picture.dart';
 import 'package:mornye/widgets/motion/grown_page_route.dart';
 import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
@@ -37,6 +42,7 @@ import 'package:mornye/widgets/transition_tap_guard.dart';
 
 part 'settings_place_upright.dart';
 part 'settings_place_beside.dart';
+part 'settings_place_over.dart';
 
 /// An open place of Settings: the picture of the part in view, the parts to
 /// choose from and their options.
@@ -50,7 +56,7 @@ class SettingsPlacePage extends ConsumerStatefulWidget {
 }
 
 class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, _PlaceAside {
   SettingsPlaceRoute get _route => widget.route;
   Animation<double> get _opening => _route.opening;
 
@@ -220,6 +226,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
     _switching.dispose();
     _dragBack.dispose();
     _drag.dispose();
+    _disposeAside();
     super.dispose();
   }
 
@@ -399,6 +406,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   /// Another place takes the picture's room, and this one becomes a button.
   void _openPlace(SettingsPlace place, {SettingsPart? part, String? target}) {
     if (place == _place && target == null && part == null) return;
+    _closeAside();
     if (place == _place) {
       final beside = settingsPlaceBeside(context);
       if (!beside && part != null && part != _part) {
@@ -611,7 +619,7 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
       _settleRows();
       _change = null;
     }
-    return PlaceViewer(
+    final page = PlaceViewer(
       look: placeLookOf(context),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: statusIconsOver(Theme.of(context).colorScheme.surface),
@@ -651,6 +659,18 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
             ],
           ),
         ),
+      ),
+    );
+    if (!isDesktopPlatform) return page;
+    return PopScope(
+      canPop: !_asideOpen,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _closeAside();
+      },
+      child: SettingsPlaceAside(
+        open: _openAside,
+        close: _closeAside,
+        child: page,
       ),
     );
   }

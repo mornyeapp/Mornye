@@ -30,6 +30,7 @@ class _PlaceBeside extends StatelessWidget {
           places: places,
           tabs: parts.length > 1,
         );
+        final mirrored = Directionality.of(context) == TextDirection.rtl;
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -38,18 +39,20 @@ class _PlaceBeside extends StatelessWidget {
               end: 0,
               top: 0,
               bottom: 0,
-              child: page._rowFade.fade(
-                child: Listener(
-                  onPointerDown: (event) {
-                    if (event.localPosition.dy > side.listTop) {
-                      page._touched(event.localPosition.dy - side.listTop);
-                    }
-                  },
-                  child: _BesideList(
-                    page: page,
-                    parts: parts,
-                    top: side.listTop,
-                    width: side.listWidth,
+              child: page._makingRoom(
+                page._rowFade.fade(
+                  child: Listener(
+                    onPointerDown: (event) {
+                      if (event.localPosition.dy > side.listTop) {
+                        page._touched(event.localPosition.dy - side.listTop);
+                      }
+                    },
+                    child: _BesideList(
+                      page: page,
+                      parts: parts,
+                      top: side.listTop,
+                      width: side.listWidth,
+                    ),
                   ),
                 ),
               ),
@@ -87,6 +90,14 @@ class _PlaceBeside extends StatelessWidget {
               height: side.listTop - 8,
               child: const AbsorbPointer(),
             ),
+            if (page._asidePage() case final aside?)
+              PositionedDirectional(
+                start: side.listLeft,
+                width: side.listWidth,
+                top: side.tabsTop - 4,
+                bottom: 0,
+                child: aside,
+              ),
             if (side.tabs)
               PositionedDirectional(
                 start: side.listLeft,
@@ -156,6 +167,16 @@ class _PlaceBeside extends StatelessWidget {
                 facts: facts,
               ),
             ),
+            if (isDesktopPlatform)
+              _LiveDevices(
+                page: page,
+                at: placedAt(side.picture, size.width, mirrored: mirrored),
+                from: placedAt(
+                  side.slot(SettingsPlace.devices),
+                  size.width,
+                  mirrored: mirrored,
+                ),
+              ),
           ],
         );
       },
@@ -306,6 +327,11 @@ class _BesideName extends StatelessWidget {
   }
 }
 
+/// [rect], measured from the start of a page of [width], on the screen.
+Rect placedAt(Rect rect, double width, {required bool mirrored}) => mirrored
+    ? Rect.fromLTWH(width - rect.right, rect.top, rect.width, rect.height)
+    : rect;
+
 /// The tiles on their way between the first page, the picture and the small
 /// buttons.
 class _BesideTiles extends StatelessWidget {
@@ -333,9 +359,7 @@ class _BesideTiles extends StatelessWidget {
     // move on a switch, including any still on their way from an earlier tap.
     bool moves(SettingsPlace place) =>
         place == page._place || (page._shareFrom[place] ?? 0) != 0;
-    Rect placed(Rect rect) => mirrored
-        ? Rect.fromLTWH(width - rect.right, rect.top, rect.width, rect.height)
-        : rect;
+    Rect placed(Rect rect) => placedAt(rect, width, mirrored: mirrored);
     // The place that is open stands over the ones that give way.
     final order = [
       for (final place in side.places)

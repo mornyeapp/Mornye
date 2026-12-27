@@ -9641,6 +9641,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Не вдалося запустити",
+  "linkDesktopTurnOnSharing": "Увімкнути спільний доступ",
+  "linkDesktopClickToPlay": "Клацніть, щоб грати тут",
+  "linkDesktopTogetherHint": "«Грати разом» вмикається на телефоні",
+  "linkDesktopRenameComputer": "Змінити назву",
+  "linkDesktopTrustNetworkShort": "Нові телефони в цій мережі сполучатимуться без PIN-коду й підтвердження. В інших мережах і далі потрібне підтвердження.",
+  "linkDesktopWhatItMayDo": "Що йому дозволено",
+  "linkDesktopBackToDevices": "Назад до пристроїв",
+  "linkDesktopPairCompareShapes": "Його адреса {address}, він запитує сполучення з цим комп’ютером. Дозвольте, лише якщо на ньому показано ті самі фігури.",
   "linkDesktopDeviceName": "Назва",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

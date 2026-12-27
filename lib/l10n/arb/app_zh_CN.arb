@@ -9560,6 +9560,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "无法启动",
+  "linkDesktopTurnOnSharing": "开启共享",
+  "linkDesktopClickToPlay": "点击在此播放",
+  "linkDesktopTogetherHint": "“一起播放”需在手机上开始",
+  "linkDesktopRenameComputer": "更改名称",
+  "linkDesktopTrustNetworkShort": "此网络上的新手机无需 PIN 或询问即可配对。在其他网络上仍会询问你。",
+  "linkDesktopWhatItMayDo": "允许的操作",
+  "linkDesktopBackToDevices": "返回设备",
+  "linkDesktopPairCompareShapes": "它的地址是 {address}，想与这台电脑配对。仅当它显示相同的图形时才允许。",
   "linkDesktopDeviceName": "名称",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

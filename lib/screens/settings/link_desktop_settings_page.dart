@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/desk/desk_devices_options.dart';
 import 'package:mornye/screens/settings/link_device_permissions_page.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
@@ -37,6 +38,7 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (materialRefreshedLayout(context)) return const DeskDevicesOptions();
     final l10n = context.l10n;
     final host = ref.watch(linkDesktopHostProvider);
     final notifier = ref.read(linkDesktopHostProvider.notifier);
@@ -78,15 +80,10 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
                     message: l10n.linkDesktopStatusFailed(
                       l10n.errorMessage(host.error),
                     ),
-                    action: MornyeSettingsForm.of(context)
-                        ? SettingsFormPushButton(
-                            title: l10n.dialogRetry,
-                            onPressed: () => unawaited(notifier.retry()),
-                          )
-                        : TextButton(
-                            onPressed: () => unawaited(notifier.retry()),
-                            child: Text(l10n.dialogRetry),
-                          ),
+                    action: SettingsFormPushButton(
+                      title: l10n.dialogRetry,
+                      onPressed: () => unawaited(notifier.retry()),
+                    ),
                   )
                 : null,
           ),
@@ -156,7 +153,7 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
                   icon: Icons.vpn_key_outlined,
                   title: l10n.linkDesktopAddSubsonicApp,
                   subtitle: l10n.linkDesktopAddSubsonicAppSubtitle,
-                  onTap: () => unawaited(_addApp(context, ref)),
+                  onTap: () => unawaited(linkHostAddApp(context, ref)),
                   showDivider: apps.isNotEmpty,
                 ),
               for (final device in apps)
@@ -172,32 +169,33 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
       host.enabled
       ? linkHostStatus(context, host)
       : context.l10n.linkDesktopEnableSubtitle;
+}
 
-  Future<void> _addApp(BuildContext context, WidgetRef ref) async {
-    final l10n = context.l10n;
-    final name = await showLinkTextInputDialog(
-      context,
-      title: l10n.linkDesktopAddSubsonicApp,
-      label: l10n.linkDesktopAppName,
-      confirmLabel: l10n.linkDesktopCreateKey,
-      maxLength: 63,
-    );
-    if (name == null || !context.mounted) return;
-    final LinkAppKey key;
-    try {
-      key = await ref.read(linkDesktopHostProvider.notifier).createAppKey(name);
-    } on Object catch (error) {
-      if (context.mounted) _toastError(context, error);
-      return;
-    }
-    if (!context.mounted) return;
-    final urls = ref.read(linkDesktopHostProvider).server?.urls ?? const [];
-    await showAppDialog<void>(
-      context: context,
-      builder: (context) =>
-          _AppKeyDialog(name: name, urls: urls, apiKey: key.apiKey),
-    );
+/// Asks for a name and shows the key a Subsonic app of that name gets.
+Future<void> linkHostAddApp(BuildContext context, WidgetRef ref) async {
+  final l10n = context.l10n;
+  final name = await showLinkTextInputDialog(
+    context,
+    title: l10n.linkDesktopAddSubsonicApp,
+    label: l10n.linkDesktopAppName,
+    confirmLabel: l10n.linkDesktopCreateKey,
+    maxLength: 63,
+  );
+  if (name == null || !context.mounted) return;
+  final LinkAppKey key;
+  try {
+    key = await ref.read(linkDesktopHostProvider.notifier).createAppKey(name);
+  } on Object catch (error) {
+    if (context.mounted) _toastError(context, error);
+    return;
   }
+  if (!context.mounted) return;
+  final urls = ref.read(linkDesktopHostProvider).server?.urls ?? const [];
+  await showAppDialog<void>(
+    context: context,
+    builder: (context) =>
+        _AppKeyDialog(name: name, urls: urls, apiKey: key.apiKey),
+  );
 }
 
 /// The running host's state for its switch: on with the phones connected,
@@ -216,7 +214,7 @@ String linkHostStatus(BuildContext context, LinkDesktopHostState host) {
 
 /// A USB adapter can appear without changing the default network. Only
 /// follow addresses while the host page or its pairing dialog is in use.
-final _watchAddresses = Provider.autoDispose<void>((ref) {
+final linkHostAddressesProvider = Provider.autoDispose<void>((ref) {
   final host = ref.watch(linkDesktopHostProvider.notifier);
   Timer? timer;
   Future<void> refresh() async {
@@ -245,7 +243,7 @@ List<Widget> linkHostInfoRows(
 }) {
   final l10n = context.l10n;
   final server = host.server;
-  if (server != null) ref.watch(_watchAddresses);
+  if (server != null) ref.watch(linkHostAddressesProvider);
   return [
     SettingsItem(
       key: const ValueKey('link-name'),
@@ -397,6 +395,33 @@ Future<void> linkHostPair(
   if (message != null && context.mounted) _toast(context, message);
 }
 
+/// Whether [device] is connected, or when it last was, and whether it may
+/// do less than all.
+String linkHostDeviceStatus(
+  BuildContext context,
+  LinkPairedDevice device, {
+  bool phone = false,
+  bool? connected,
+}) {
+  final l10n = context.l10n;
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final status = connected ?? device.connected
+      ? l10n.linkDesktopDeviceConnected
+      : device.lastSeenMs > 0
+      ? l10n.linkDesktopDeviceLastSeen(
+          DateFormat.yMMMd(locale).add_jm().format(
+            DateTime.fromMillisecondsSinceEpoch(device.lastSeenMs),
+          ),
+        )
+      : l10n.linkDesktopDeviceNeverSeen;
+  return [
+    if (device.isSubsonicApp) l10n.linkDesktopSubsonicApp,
+    status,
+    if (linkDeviceLimited(l10n, device, phone: phone))
+      l10n.linkPermissionsLimited,
+  ].join(' · ');
+}
+
 /// A paired phone or Subsonic app with its status and a remove button. On a
 /// phone the button matches the other device rows of its Link page.
 class _DeviceRow extends ConsumerWidget {
@@ -413,16 +438,6 @@ class _DeviceRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final status = device.connected
-        ? l10n.linkDesktopDeviceConnected
-        : device.lastSeenMs > 0
-        ? l10n.linkDesktopDeviceLastSeen(
-            DateFormat.yMMMd(locale).add_jm().format(
-              DateTime.fromMillisecondsSinceEpoch(device.lastSeenMs),
-            ),
-          )
-        : l10n.linkDesktopDeviceNeverSeen;
     final name = device.name.isEmpty ? l10n.linkDeviceUnnamed : device.name;
     void revoke() =>
         unawaited(linkHostRevoke(context, ref, device, phone: phone));
@@ -431,12 +446,7 @@ class _DeviceRow extends ConsumerWidget {
       icon: device.isSubsonicApp ? Icons.vpn_key_outlined : Icons.phone_android,
       showIconInMornye: phone,
       title: name,
-      subtitle: [
-        if (device.isSubsonicApp) l10n.linkDesktopSubsonicApp,
-        status,
-        if (linkDeviceLimited(l10n, device, phone: phone))
-          l10n.linkPermissionsLimited,
-      ].join(' · '),
+      subtitle: linkHostDeviceStatus(context, device, phone: phone),
       showDivider: showDivider,
       // The device's page holds its permissions and Remove.
       onTap: () =>
@@ -553,7 +563,7 @@ class _LinkDesktopPairingDialogState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    ref.watch(_watchAddresses);
+    ref.watch(linkHostAddressesProvider);
     ref.listen(linkDesktopHostProvider.select((s) => s.server), (_, server) {
       final window = widget.window;
       final text =

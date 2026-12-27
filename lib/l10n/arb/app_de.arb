@@ -9356,6 +9356,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Start nicht möglich",
+  "linkDesktopTurnOnSharing": "Teilen einschalten",
+  "linkDesktopClickToPlay": "Klicken, um hier zu spielen",
+  "linkDesktopTogetherHint": "Zusammen abspielen startest du auf dem Handy",
+  "linkDesktopRenameComputer": "Name ändern",
+  "linkDesktopTrustNetworkShort": "Neue Handys in diesem Netzwerk werden ohne PIN und ohne Nachfrage gekoppelt. In jedem anderen Netzwerk wirst du weiterhin gefragt.",
+  "linkDesktopWhatItMayDo": "Was es darf",
+  "linkDesktopBackToDevices": "Zurück zu Geräte",
+  "linkDesktopPairCompareShapes": "Es hat die Adresse {address} und möchte sich mit diesem Computer koppeln. Erlaube es nur, wenn es dieselben Formen zeigt.",
   "linkDesktopDeviceName": "Name",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

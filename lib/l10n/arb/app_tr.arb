@@ -9612,6 +9612,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Başlatılamadı",
+  "linkDesktopTurnOnSharing": "Paylaşımı aç",
+  "linkDesktopClickToPlay": "Burada çalmak için tıklayın",
+  "linkDesktopTogetherHint": "Birlikte çal telefonunuzdan başlatılır",
+  "linkDesktopRenameComputer": "Adı değiştir",
+  "linkDesktopTrustNetworkShort": "Bu ağdaki yeni telefonlar PIN istenmeden ve size sorulmadan eşleşir. Diğer ağlarda yine size sorulur.",
+  "linkDesktopWhatItMayDo": "Neler yapabilir",
+  "linkDesktopBackToDevices": "Cihazlar'a dön",
+  "linkDesktopPairCompareShapes": "Adresi {address} ve bu bilgisayarla eşleşmek istiyor. Yalnızca aynı şekilleri gösteriyorsa izin verin.",
   "linkDesktopDeviceName": "Ad",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

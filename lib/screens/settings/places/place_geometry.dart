@@ -87,19 +87,36 @@ double placeMargin({required bool phone}) => phone ? 16 : 24;
 /// gives way as the list goes up, and the parts under it where it has more
 /// than one.
 class PlaceHead {
-  const PlaceHead({required this.top, required this.phone, this.tabs = true});
+  const PlaceHead({
+    required this.top,
+    required this.phone,
+    this.tabs = true,
+    this.scrolls = false,
+  });
 
   /// The status bar over the page.
   final double top;
   final bool phone;
   final bool tabs;
 
+  /// Whether the picture goes away with the options instead of shrinking: it
+  /// has controls of its own.
+  final bool scrolls;
+
   static const double bar = 64;
   static const double _aboveTabs = 10;
   static const double _underTabs = 12;
 
-  double get _tall => phone ? 226 : 340;
-  double get _short => phone ? 128 : 190;
+  double get _tall => scrolls
+      ? 352
+      : phone
+      ? 226
+      : 340;
+  double get _short => scrolls
+      ? 0
+      : phone
+      ? 128
+      : 190;
 
   double get pictureTop => top + bar;
   double get _rest =>
@@ -112,11 +129,12 @@ class PlaceHead {
 
   Rect picture(double width, double shrunk) {
     final margin = placeMargin(phone: phone);
+    final gone = shrunk.clamp(0.0, travel);
     return Rect.fromLTWH(
       margin,
-      pictureTop,
+      pictureTop - (scrolls ? gone : 0),
       width - margin * 2,
-      _tall - shrunk.clamp(0.0, travel),
+      _tall - (scrolls ? 0 : gone),
     );
   }
 }

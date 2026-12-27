@@ -16176,6 +16176,47 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Could not start",
+  "@linkDesktopCouldNotStart": {
+    "description": "Short state of the switch that shares this computer with phones; the reason stands in the row under it"
+  },
+  "linkDesktopTurnOnSharing": "Turn on sharing",
+  "@linkDesktopTurnOnSharing": {
+    "description": "Button in the picture of this computer and its phones while sharing is off"
+  },
+  "linkDesktopClickToPlay": "Click to play here",
+  "@linkDesktopClickToPlay": {
+    "description": "Under a device in the picture of a computer and its phones: a click moves the music to it"
+  },
+  "linkDesktopTogetherHint": "Play together starts on your phone",
+  "@linkDesktopTogetherHint": {
+    "description": "Under the picture of a computer and its phones: only the phone can start Play together (linkPlayTogether)"
+  },
+  "linkDesktopRenameComputer": "Change the name",
+  "@linkDesktopRenameComputer": {
+    "description": "Tooltip of the pen that edits this computer's name in its row"
+  },
+  "linkDesktopTrustNetworkShort": "New phones on this network pair without a PIN or a question. On any other network you are still asked.",
+  "@linkDesktopTrustNetworkShort": {
+    "description": "Short explanation of the Trust this network switch on computers"
+  },
+  "linkDesktopWhatItMayDo": "What it may do",
+  "@linkDesktopWhatItMayDo": {
+    "description": "Menu item of a paired phone or app that opens its permissions"
+  },
+  "linkDesktopBackToDevices": "Back to Devices",
+  "@linkDesktopBackToDevices": {
+    "description": "Tooltip of the button that leaves a phone's permissions for the devices"
+  },
+  "linkDesktopPairCompareShapes": "It is at {address} and wants to pair with this computer. Allow it only if it shows the same shapes.",
+  "@linkDesktopPairCompareShapes": {
+    "description": "Text under the question Allow (name)? on a computer; six coloured shapes with digits follow, the phone shows the same ones",
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "linkDesktopDeviceName": "Name",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

@@ -328,6 +328,8 @@ class _StageButtonState extends State<StageButton> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: widget.onPressed,
+            // The keyboard's focus ring takes its corners from here.
+            borderRadius: widget.radius,
             focusNode: widget.focusNode,
             onHighlightChanged: _press,
             hoverColor: widget.ink.withValues(alpha: .09),

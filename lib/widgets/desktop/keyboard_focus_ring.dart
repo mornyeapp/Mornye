@@ -23,9 +23,15 @@ class KeyboardFocusRing extends StatefulWidget {
   State<KeyboardFocusRing> createState() => _KeyboardFocusRingState();
 }
 
-/// Where the ring sits, in the layer's coordinates, the control's shape, and
-/// the part of the layer it may paint in where bars cover the control.
-typedef FocusRingTarget = ({Rect rect, ShapeBorder shape, Rect? clip});
+/// Where the ring sits, in the layer's coordinates, the control's shape, the
+/// part of the layer it may paint in where bars cover the control, and the
+/// ring's colour from the theme around the control.
+typedef FocusRingTarget = ({
+  Rect rect,
+  ShapeBorder shape,
+  Rect? clip,
+  Color color,
+});
 
 class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
   final _layer = GlobalKey();
@@ -125,9 +131,13 @@ class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
       box.getTransformTo(layer),
       Offset.zero & box.size,
     );
+    // Not the app's theme: a page can lie on a ground of its own.
+    final color = Theme.of(context).colorScheme.secondary;
     // A bar drawn over the control's list hides the ring where it covers.
     final run = openRunAround(context, box);
-    if (run == null) return (rect: rect, shape: shape, clip: null);
+    if (run == null) {
+      return (rect: rect, shape: shape, clip: null, color: color);
+    }
     final (top, bottom) = run;
     final clip = Rect.fromLTRB(
       0,
@@ -136,7 +146,7 @@ class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
       layer.globalToLocal(Offset(0, bottom)).dy,
     );
     if (clip.height <= 0 || !clip.overlaps(rect)) return null;
-    return (rect: rect, shape: shape, clip: clip);
+    return (rect: rect, shape: shape, clip: clip, color: color);
   }
 
   // The control the keyboard focused last, scrolled clear of bars once.
@@ -171,10 +181,7 @@ class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
           child: IgnorePointer(
             child: CustomPaint(
               key: _layer,
-              painter: FocusRingPainter(
-                target: target,
-                color: Theme.of(context).colorScheme.secondary,
-              ),
+              painter: FocusRingPainter(target: target),
             ),
           ),
         ),
@@ -252,10 +259,9 @@ ShapeBorder? _controlShape(BuildContext context) {
 
 /// Paints the ring around [target], if any.
 class FocusRingPainter extends CustomPainter {
-  const FocusRingPainter({required this.target, required this.color});
+  const FocusRingPainter({required this.target});
 
   final FocusRingTarget? target;
-  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -280,12 +286,12 @@ class FocusRingPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = KeyboardFocusRing.width
-        ..color = color,
+        ..color = target.color,
     );
     if (target.clip != null) canvas.restore();
   }
 
   @override
   bool shouldRepaint(FocusRingPainter oldDelegate) =>
-      oldDelegate.target != target || oldDelegate.color != color;
+      oldDelegate.target != target;
 }

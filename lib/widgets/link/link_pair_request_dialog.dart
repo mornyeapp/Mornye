@@ -8,9 +8,14 @@ import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/link/desk/desk_devices.dart';
+import 'package:mornye/widgets/link/desk/desk_pair_request.dart';
+import 'package:mornye/widgets/link/link_pair_request_answer.dart';
 import 'package:mornye/widgets/link/link_pairing_digits.dart';
 
 final _log = AppLogger('MornyeLink');
@@ -40,43 +45,12 @@ class LinkPairRequestAllowDialog extends StatefulWidget {
       _LinkPairRequestAllowDialogState();
 }
 
-class _LinkPairRequestAllowDialogState
-    extends State<LinkPairRequestAllowDialog> {
-  StreamSubscription<LinkPairRequestEvent>? _ended;
-  Timer? _expiry;
-  bool _closed = false;
-
+class _LinkPairRequestAllowDialogState extends State<LinkPairRequestAllowDialog>
+    with LinkPairRequestAnswer {
   @override
   void initState() {
     super.initState();
-    final requestId = widget.request.requestId;
-    _ended = widget.ended.listen((event) {
-      if (event is LinkPairRequestEnded && event.requestId == requestId) {
-        _close(null);
-      }
-    });
-    final expiresMs = widget.request.expiresMs;
-    if (expiresMs > 0) {
-      final left = DateTime.fromMillisecondsSinceEpoch(
-        expiresMs,
-      ).difference(DateTime.now());
-      _expiry = Timer(left.isNegative ? Duration.zero : left, () {
-        _close(null);
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    unawaited(_ended?.cancel());
-    _expiry?.cancel();
-    super.dispose();
-  }
-
-  void _close(bool? allow) {
-    if (_closed || !mounted) return;
-    _closed = true;
-    Navigator.of(context).pop(allow);
+    awaitAnswer(widget.request, widget.ended);
   }
 
   @override
@@ -107,23 +81,19 @@ class _LinkPairRequestAllowDialogState
       actions: [
         AppDialogAction(
           key: const ValueKey('link-pair-request-deny'),
-          onPressed: () => _close(false),
+          onPressed: () => answer(false),
           child: Text(l10n.linkDesktopPairRequestDeny),
         ),
         AppDialogAction(
           key: const ValueKey('link-pair-request-allow'),
           filled: true,
-          onPressed: () => _close(true),
+          onPressed: () => answer(true),
           child: Text(l10n.linkDesktopPairRequestAllow),
         ),
       ],
     );
   }
 }
-
-/// The name to show for a phone asking to pair.
-String linkPairRequestName(LinkPairRequestAsked request) =>
-    request.name.isEmpty ? request.deviceId : request.name;
 
 /// Asks the owner about each phone that asks to pair without a PIN, one
 /// dialog at a time, over whatever page is open. Watched at the app root on
@@ -174,16 +144,30 @@ Future<void> _ask(
   final paired = hostState.devices
       .where((device) => device.deviceId == request.deviceId)
       .firstOrNull;
+  final pairedAs = paired == null
+      ? null
+      : (paired.name.isEmpty ? paired.deviceId : paired.name);
+  final onComputer = isDesktopPlatform && !context.isMornye;
+  // Where the devices are in sight, the phone goes from the question there.
+  final flight = onComputer
+      ? DeskPhoneFlight(() => ref.read(deskDevicesProvider), request.deviceId)
+      : null;
   final allow = await showAppDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => LinkPairRequestAllowDialog(
-      request: request,
-      ended: host.pairRequests(),
-      pairedAs: paired == null
-          ? null
-          : (paired.name.isEmpty ? paired.deviceId : paired.name),
-    ),
+    builder: (_) => onComputer
+        ? DeskPairRequest(
+            request: request,
+            events: host.pairRequests(),
+            pairedAs: pairedAs,
+            look: deskLookFor(hostState, request.deviceId),
+            flight: flight,
+          )
+        : LinkPairRequestAllowDialog(
+            request: request,
+            ended: host.pairRequests(),
+            pairedAs: pairedAs,
+          ),
   );
   if (allow == null) return;
   var answered = false;
@@ -192,6 +176,7 @@ Future<void> _ask(
   } on Object catch (error) {
     _log.w('Could not answer a pairing request: $error');
   }
+  flight?.finish(arrives: answered && allow);
   if (!context.mounted) return;
   final l10n = context.l10n;
   if (!answered) {
@@ -199,7 +184,13 @@ Future<void> _ask(
   } else if (allow) {
     showAppSnackBar(
       context,
-      content: Text(l10n.linkDesktopPaired(linkPairRequestName(request))),
+      content: Text(
+        l10n.linkDesktopPaired(
+          onComputer
+              ? deskDeviceName(linkPairRequestName(request), l10n)
+              : linkPairRequestName(request),
+        ),
+      ),
     );
   }
 }

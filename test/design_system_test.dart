@@ -1593,6 +1593,7 @@ void main() {
           'selection_bottom_bar.dart',
           'app_menu_button.dart',
           'context_menu.dart',
+          'desk_pair_request.dart',
           'mini_player.dart',
           'mini_player_handoff.dart',
           'lifted_cover.dart',

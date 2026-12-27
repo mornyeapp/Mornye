@@ -9434,6 +9434,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "시작할 수 없음",
+  "linkDesktopTurnOnSharing": "공유 켜기",
+  "linkDesktopClickToPlay": "클릭하여 여기서 재생",
+  "linkDesktopTogetherHint": "함께 재생은 휴대폰에서 시작합니다",
+  "linkDesktopRenameComputer": "이름 변경",
+  "linkDesktopTrustNetworkShort": "이 네트워크의 새 휴대폰은 PIN이나 확인 없이 페어링됩니다. 다른 네트워크에서는 계속 확인을 요청합니다.",
+  "linkDesktopWhatItMayDo": "허용할 작업",
+  "linkDesktopBackToDevices": "기기로 돌아가기",
+  "linkDesktopPairCompareShapes": "주소는 {address}이며 이 컴퓨터와 페어링하려고 합니다. 같은 모양이 표시될 때만 허용하세요.",
   "linkDesktopDeviceName": "이름",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

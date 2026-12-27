@@ -9575,6 +9575,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Не удалось запустить",
+  "linkDesktopTurnOnSharing": "Включить общий доступ",
+  "linkDesktopClickToPlay": "Щёлкните, чтобы играть здесь",
+  "linkDesktopTogetherHint": "«Играть вместе» включается на телефоне",
+  "linkDesktopRenameComputer": "Изменить имя",
+  "linkDesktopTrustNetworkShort": "Новые телефоны в этой сети подключаются без PIN-кода и без вопросов. В любой другой сети вы по-прежнему получите запрос.",
+  "linkDesktopWhatItMayDo": "Что ему разрешено",
+  "linkDesktopBackToDevices": "Назад к устройствам",
+  "linkDesktopPairCompareShapes": "Его адрес {address}, он запрашивает сопряжение с этим компьютером. Разрешите, только если на нём показаны те же фигуры.",
   "linkDesktopDeviceName": "Имя",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

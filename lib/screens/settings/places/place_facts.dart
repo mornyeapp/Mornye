@@ -132,7 +132,9 @@ String _factOf(
     final count => l10n.homeFirstSongs(count),
   },
   SettingsPlace.devices =>
-    facts.deviceConnected
+    isDesktopPlatform && facts.devices == 0
+        ? l10n.linkDesktopNoDevices
+        : facts.deviceConnected
         ? l10n.linkStateConnected
         : l10n.linkStateDisconnected,
   SettingsPlace.spoken =>

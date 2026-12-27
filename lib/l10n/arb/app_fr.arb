@@ -9451,6 +9451,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Impossible de démarrer",
+  "linkDesktopTurnOnSharing": "Activer le partage",
+  "linkDesktopClickToPlay": "Cliquez pour lire ici",
+  "linkDesktopTogetherHint": "Écouter ensemble se lance depuis le téléphone",
+  "linkDesktopRenameComputer": "Changer le nom",
+  "linkDesktopTrustNetworkShort": "Les nouveaux téléphones de ce réseau s’associent sans code PIN ni question. Sur tout autre réseau, on vous demande toujours votre accord.",
+  "linkDesktopWhatItMayDo": "Ce qu’il peut faire",
+  "linkDesktopBackToDevices": "Retour à Appareils",
+  "linkDesktopPairCompareShapes": "Il est à l’adresse {address} et veut s’associer à cet ordinateur. Autorisez-le seulement s’il affiche les mêmes formes.",
   "linkDesktopDeviceName": "Nom",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

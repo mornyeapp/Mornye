@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
-import 'package:mornye/screens/home_first/home_places.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/stage_clock.dart';
@@ -17,8 +16,8 @@ import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_action_button.dart';
-import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
+import 'package:mornye/widgets/link/link_device_picture.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -305,8 +304,8 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
   late final _motion = StageClock(this, _tick, settleSeconds: 0);
   final _moved = _Moved();
   final _labels = _Moved();
-  final _phoneIcon = _DeviceIcon();
-  final _otherIcon = _DeviceIcon();
+  final _phoneIcon = LinkGlyph();
+  final _otherIcon = LinkGlyph();
   bool _still = false;
   bool _allowTurn = false;
 
@@ -328,8 +327,7 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
   double _turn = 0;
   double _clock = 0;
 
-  HomePlaceArt? _art;
-  HomePlaceArt? _nextArt;
+  final _art = LinkCoverArt();
 
   late final _springs = [
     _phoneX,
@@ -361,7 +359,7 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
     super.didChangeDependencies();
     _still = MediaQuery.disableAnimationsOf(context);
     _allowTurn = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
-    if (_art == null && _nextArt == null) _loadArt();
+    if (_art.isEmpty) _loadArt();
     _wake();
   }
 
@@ -380,8 +378,7 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
     _moved.dispose();
     _phoneIcon.dispose();
     _otherIcon.dispose();
-    _art?.dispose();
-    _nextArt?.dispose();
+    _art.dispose();
     super.dispose();
   }
 
@@ -406,34 +403,10 @@ class _LinkDevicesStageState extends State<LinkDevicesStage>
     _covers[1].target = widget.place == LinkHeroPlace.phone ? 0 : 1;
   }
 
-  void _loadArt() {
-    _nextArt?.dispose();
-    _nextArt = null;
-    final source = widget.artwork;
-    if (source == null) {
-      _art?.dispose();
-      _art = null;
-      return;
-    }
-    final next = _nextArt = HomePlaceArt(
-      id: source,
-      label: '',
-      image: coverImageProvider(source, cacheWidth: 420),
-      icon: Icons.music_note,
-    );
-    // The old cover stays until the new one can be drawn.
-    void take() {
-      if (_nextArt != next) return;
-      _art?.dispose();
-      _art = next;
-      _nextArt = null;
-      _hop.velocity += 3;
-      scheduleMicrotask(_wake);
-    }
-
-    if (next.ready) return take();
-    next.load(createLocalImageConfiguration(context), take);
-  }
+  void _loadArt() => _art.load(context, widget.artwork, () {
+    _hop.velocity += 3;
+    scheduleMicrotask(_wake);
+  });
 
   void _wake() {
     if (!mounted) return;
@@ -599,35 +572,6 @@ class _Moved extends ChangeNotifier {
   void tell() => notifyListeners();
 }
 
-/// While a device turns the icon stays upright at the same size and colour.
-/// Keep one laid-out glyph per device, including through a long playback.
-class _DeviceIcon {
-  final _painter = TextPainter(textDirection: TextDirection.ltr);
-  (IconData, double, Color)? _last;
-
-  void paint(Canvas canvas, IconData icon, Offset at, double size, Color ink) {
-    final next = (icon, size, ink);
-    if (_last != next) {
-      _last = next;
-      _painter
-        ..text = TextSpan(
-          text: String.fromCharCode(icon.codePoint),
-          style: TextStyle(
-            fontFamily: icon.fontFamily,
-            package: icon.fontPackage,
-            fontSize: size,
-            height: 1,
-            color: ink,
-          ),
-        )
-        ..layout();
-    }
-    _painter.paint(canvas, at - _painter.size.center(Offset.zero));
-  }
-
-  void dispose() => _painter.dispose();
-}
-
 class _HeroPainter extends CustomPainter {
   _HeroPainter(
     this.state, {
@@ -658,7 +602,7 @@ class _HeroPainter extends CustomPainter {
       ..save()
       ..translate(size.width / 2, size.height / 2)
       ..scale(scale);
-    final art = state._art?.picture;
+    final art = state._art.picture;
     final phoneAt = Offset(state._phoneX.value, 0);
     final otherAt = Offset(state._otherX.value, 0);
     final reached = state._reached.value.clamp(0.0, 1.0);
@@ -733,24 +677,15 @@ class _HeroPainter extends CustomPainter {
 
   /// The cover on its way from this phone (0) to the other device (1).
   void _cover(Canvas canvas, double at) {
-    final picture = state._art!.picture!;
     final along = at.clamp(0.0, 1.0);
     final lift = math.sin(along * math.pi);
-    final outline = along == 0
-        ? _phoneShape
-        : along == 1
-        ? _otherShape
-        : SoftRadii([
-            for (final (i, radius) in _phoneShape.radii.indexed)
-              mix(radius, _otherShape.radii[i], smooth(along)),
-          ]);
+    final outline = linkShapeBetween(_phoneShape, _otherShape, along);
     final radius =
         mix(state._phoneRadius.value, state._otherRadius.value, at) *
         .87 *
         (1 - lift * .3 + state._hop.value * .1);
     final x = mix(state._phoneX.value, state._otherX.value, at);
     final y = -lift * 34;
-    final crop = math.min(picture.width, picture.height).toDouble();
     canvas
       ..save()
       ..clipPath(
@@ -761,22 +696,17 @@ class _HeroPainter extends CustomPainter {
           math.max(0, radius),
           mix(state._turn, -state._turn, along),
         ),
-      )
-      ..drawImageRect(
-        picture,
-        Rect.fromCenter(
-          center: Offset(picture.width / 2, picture.height / 2),
-          width: crop,
-          height: crop,
-        ),
-        Rect.fromCenter(
-          center: Offset(x, y),
-          width: radius * 2.24,
-          height: radius * 2.24,
-        ),
-        Paint()..filterQuality = FilterQuality.medium,
-      )
-      ..restore();
+      );
+    paintLinkCover(
+      canvas,
+      state._art.picture!,
+      Rect.fromCenter(
+        center: Offset(x, y),
+        width: radius * 2.24,
+        height: radius * 2.24,
+      ),
+    );
+    canvas.restore();
   }
 
   @override

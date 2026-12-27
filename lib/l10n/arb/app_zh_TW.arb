@@ -9600,6 +9600,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "無法啟動",
+  "linkDesktopTurnOnSharing": "開啟分享",
+  "linkDesktopClickToPlay": "按一下在此播放",
+  "linkDesktopTogetherHint": "「一起播放」需在手機上開始",
+  "linkDesktopRenameComputer": "變更名稱",
+  "linkDesktopTrustNetworkShort": "此網路上的新手機不需要 PIN 或詢問即可配對。在其他網路上仍會詢問你。",
+  "linkDesktopWhatItMayDo": "允許的操作",
+  "linkDesktopBackToDevices": "返回裝置",
+  "linkDesktopPairCompareShapes": "它的位址是 {address}，想與這台電腦配對。只有在它顯示相同圖形時才允許。",
   "linkDesktopDeviceName": "名稱",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"

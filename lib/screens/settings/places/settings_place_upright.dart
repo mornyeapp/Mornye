@@ -20,9 +20,10 @@ class _PlaceUpright extends StatelessWidget {
       top: MediaQuery.paddingOf(context).top,
       phone: phone,
       tabs: parts.length > 1,
+      scrolls: isDesktopPlatform && page._place == SettingsPlace.devices,
     );
     final margin = placeMargin(phone: phone);
-    return NotificationListener<ScrollEndNotification>(
+    final options = NotificationListener<ScrollEndNotification>(
       onNotification: (end) {
         if (end.depth == 0) {
           page._pull.release(end.dragDetails?.primaryVelocity ?? 0);
@@ -69,6 +70,21 @@ class _PlaceUpright extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (!isDesktopPlatform) return options;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        page._makingRoom(options),
+        if (page._asidePage() case final aside?)
+          Positioned.fill(
+            top: head.top + (PlaceHead.bar - kToolbarHeight) / 2 + 4,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: margin - 16),
+              child: aside,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -117,6 +133,14 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
             .clamp(0.0, head.travel + PlaceTabs.height);
     final under = ((shrunk - head.travel) / 24).clamp(0.0, 1.0);
     final ground = overlaps || under > 0 ? 1.0 : 0.0;
+    final bar = Positioned(
+      key: const ValueKey('settings-place-bar'),
+      left: 0,
+      right: 0,
+      top: head.top + (PlaceHead.bar - kToolbarHeight) / 2,
+      height: kToolbarHeight,
+      child: _UprightBar(page: page, title: place.title(l10n)),
+    );
     final stack = Stack(
       clipBehavior: Clip.none,
       children: [
@@ -175,13 +199,7 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
               ),
             ),
           ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: head.top + (PlaceHead.bar - kToolbarHeight) / 2,
-          height: kToolbarHeight,
-          child: _UprightBar(page: page, title: place.title(l10n)),
-        ),
+        if (!head.scrolls) bar,
         AnimatedBuilder(
           animation: page._opening,
           builder: (context, child) {
@@ -217,16 +235,55 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
             );
           },
         ),
-        Positioned.fromRect(
-          rect: room,
-          child: _PictureSwipe(page: page, parts: parts),
-        ),
+        if (head.scrolls) ...[
+          _LiveDevices(page: page, at: room),
+          if (shrunk > 0) ..._overPicture(scheme),
+          bar,
+        ] else
+          Positioned.fromRect(
+            rect: room,
+            child: _PictureSwipe(page: page, parts: parts),
+          ),
       ],
     );
     // Tight constraints keep the growing tile's layout in this box. Past it,
     // the sliver would build the whole head again on every frame.
     return SizedBox.expand(child: stack);
   }
+
+  /// The ground of the bar, for a picture that scrolls away under it.
+  List<Widget> _overPicture(ColorScheme scheme) => [
+    Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      height: head.pictureTop + 14,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0, head.pictureTop / (head.pictureTop + 14), 1],
+              colors: [
+                scheme.surface,
+                scheme.surface,
+                scheme.surface.withValues(alpha: 0),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+    // Nothing of the picture takes a click through the bar.
+    Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      height: head.pictureTop,
+      child: const AbsorbPointer(),
+    ),
+  ];
 }
 
 /// Back, the place's name and the search, over the picture.

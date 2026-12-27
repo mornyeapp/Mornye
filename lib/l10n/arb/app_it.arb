@@ -9603,6 +9603,15 @@
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"
   },
+  "linkDesktopCouldNotStart": "Impossibile avviare",
+  "linkDesktopTurnOnSharing": "Attiva la condivisione",
+  "linkDesktopClickToPlay": "Fai clic per riprodurre qui",
+  "linkDesktopTogetherHint": "Riproduci insieme si avvia dal telefono",
+  "linkDesktopRenameComputer": "Cambia il nome",
+  "linkDesktopTrustNetworkShort": "I nuovi telefoni su questa rete si abbinano senza PIN e senza conferma. Su qualsiasi altra rete ti verrà ancora chiesto.",
+  "linkDesktopWhatItMayDo": "Cosa può fare",
+  "linkDesktopBackToDevices": "Torna a Dispositivi",
+  "linkDesktopPairCompareShapes": "Si trova all’indirizzo {address} e vuole abbinarsi a questo computer. Consentilo solo se mostra le stesse forme.",
   "linkDesktopDeviceName": "Nome",
   "@linkDesktopDeviceName": {
     "description": "Row and field label for the name phones see for this computer"
