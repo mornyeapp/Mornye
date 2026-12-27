@@ -168,9 +168,9 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
     int whole(int index) => findRows?[index] ?? index;
     final skipped =
         (contents.value?.missing ?? 0) + (contents.value?.ambiguous ?? 0);
-    void transfer() {
+    Future<void> transfer() async {
       if (reading) return;
-      showDeviceTransfer(
+      await showDeviceTransfer(
         context,
         media(),
         missing: skipped,
@@ -226,6 +226,7 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
               icon: Icons.usb_rounded,
               label: context.l10n.deviceTransfer,
               kind: MenuKind.send,
+              hosted: true,
               onSelected: transfer,
             ),
         ],
