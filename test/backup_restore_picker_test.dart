@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/backup_file_picker.dart';
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
 
 class _BackupFilePicker extends FilePickerPlatform {
   bool opened = false;
@@ -218,6 +219,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Restore'));
     await tester.pumpAndSettle();
+    // Back from the second question leads to the first, in one sheet.
+    expect(openSurfaces(), 1);
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    expect(find.text('Merge with current history').hitTestable(), findsNothing);
+    await tester.tap(find.text('Restore').hitTestable());
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 1);
     await tester.tap(find.text('Merge with current history'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Restore stopped part way.'), findsOneWidget);
