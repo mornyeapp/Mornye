@@ -116,6 +116,23 @@ class _FoldAwayState extends State<FoldAway>
   }
 }
 
+/// A part of a column that a state brings and takes: folded in and out in
+/// the Material style, there or not elsewhere.
+List<Widget> foldedPart(
+  BuildContext context, {
+  required bool shown,
+  required Widget Function() part,
+}) => [
+  if (materialRefreshedLayout(context))
+    FoldAway(
+      shown: shown,
+      // Put away it keeps what it last showed.
+      child: shown ? part() : const SizedBox.shrink(),
+    )
+  else if (shown)
+    part(),
+];
+
 /// Shows the top [open] part of its child's height, clipped while partly
 /// open. Fully open, it lays the child out as if it were not there.
 class _Room extends SingleChildRenderObjectWidget {

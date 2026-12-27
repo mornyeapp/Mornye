@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -1065,6 +1066,51 @@ void main() {
     expect(findByTooltip('Search stations'), findsOneWidget);
     await _openMore(tester);
     expect(find.text('Add a station'), findsOneWidget);
+  });
+
+  testWidgets('what a link leads to opens its room in the sheet', (
+    tester,
+  ) async {
+    final link = 'https://example.com/station';
+    await _pump(
+      tester,
+      mornye: false,
+      motion: true,
+      radio: _Radio(),
+      directory: _Directory(),
+      probe: FailedStreamProbe(
+        StreamOpenException(
+          StreamOpenFailure.unavailable,
+          url: Uri.parse(link),
+          statusCode: 404,
+        ),
+      ),
+    );
+    await _openAdd(tester, mornye: false);
+    final field = _linkField(mornye: false);
+    await tester.enterText(field, link);
+    await tester.pumpAndSettle();
+    // The button stands under the result, the sheet on the bottom edge.
+    double room() =>
+        tester.getTopLeft(find.text('Check link')).dy -
+        tester.getTopLeft(field).dy;
+    final from = room();
+    await tester.tap(find.text('Check link'));
+    var last = from;
+    var step = 0.0;
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      step = max(step, (room() - last).abs());
+      last = room();
+    }
+    expect(last - from, greaterThan(20));
+    expect(step, lessThan((last - from) * .5));
+
+    // Another link folds the result away again.
+    await tester.enterText(field, '$link/live');
+    await tester.pumpAndSettle();
+    expect(room(), moreOrLessEquals(from));
+    expect(find.text('Add anyway').hitTestable(), findsNothing);
   });
 
   group('Material phone press', () {
