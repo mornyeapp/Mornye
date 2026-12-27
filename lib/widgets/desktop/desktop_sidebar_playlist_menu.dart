@@ -117,6 +117,7 @@ void showDesktopPlaylistMenu(
           icon: Icons.edit_outlined,
           label: l10n.collectionRenamePlaylist,
           kind: MenuKind.rename,
+          hosted: true,
           onSelected: () async {
             final name = await promptPlaylistName(
               root,

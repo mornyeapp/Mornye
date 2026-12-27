@@ -136,13 +136,17 @@ class QueueMenuButton extends ConsumerWidget {
           onSelected: (action) => _run(context, ref, action),
         );
 
-  void _run(BuildContext context, WidgetRef ref, QueueAction action) {
+  Future<void> _run(
+    BuildContext context,
+    WidgetRef ref,
+    QueueAction action,
+  ) async {
     final controller = ref.read(musicPlayerControllerProvider);
     final settings = ref.read(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     switch (action) {
       case QueueAction.savePlaylist:
-        saveQueueAsPlaylist(context, ref);
+        await saveQueueAsPlaylist(context, ref);
       case QueueAction.clear:
         clearUpNext(context, controller, upcoming);
       case QueueAction.previous:
@@ -223,6 +227,7 @@ class QueueMenuButton extends ConsumerWidget {
                       : l10n.audioInfoOff,
                   checked: on ?? false,
                   stays: on != null,
+                  hosted: item.value == QueueAction.savePlaylist,
                   destructive: item.value == QueueAction.clear,
                   onSelected: () => _run(context, ref, item.value),
                 );

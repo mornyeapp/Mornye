@@ -1854,10 +1854,11 @@ class _LibraryTracksFolderScreenState
             icon: Icons.edit_outlined,
             label: context.l10n.collectionRenamePlaylist,
             kind: MenuKind.rename,
-            onSelected: () {
+            hosted: true,
+            onSelected: () async {
               final id = widget.playlistId ?? playlist?.id;
               if (id == null || id.isEmpty) return;
-              _showRenamePlaylistDialog(context, id, playlist?.name ?? title);
+              await _renamePlaylist(context, id, playlist?.name ?? title);
             },
           ),
           ContextMenuAction(
@@ -1905,7 +1906,7 @@ class _LibraryTracksFolderScreenState
     }
   }
 
-  Future<void> _showRenamePlaylistDialog(
+  Future<void> _renamePlaylist(
     BuildContext context,
     String playlistId,
     String currentName,
