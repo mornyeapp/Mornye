@@ -69,19 +69,33 @@ int paletteSeedFromColorCounts(List<List<int>> colors) {
   return seed?.toInt() ?? 0xff4285F4;
 }
 
-/// The palette seed and [coverSourceColor] of one cover sample, in a single
-/// background job. Without native [colors] the same quantizer runs here.
-Future<(int, Color?)> _seedAndSourceColor(
-  (List<List<int>>?, Uint8List?, Uint8List?) sample,
+/// The palette seed, [coverSourceColor] and schemes of one cover sample, in a
+/// single background job: a scheme takes milliseconds, and it often arrives
+/// while a page is moving. Without native [colors] the quantizer runs here.
+Future<(int, Color?, _CoverSchemes)> _readPalette(
+  (List<List<int>>?, Uint8List?, Uint8List?, Brightness) sample,
 ) async {
-  final (colors, premultiplied, straight) = sample;
-  return (
-    paletteSeedFromColorCounts(
-      colors ?? await _quantizePaletteInIsolate(premultiplied!),
-    ),
-    _sourceColorOf(straight),
+  final (colors, premultiplied, straight, brightness) = sample;
+  final seed = paletteSeedFromColorCounts(
+    colors ?? await _quantizePaletteInIsolate(premultiplied!),
   );
+  final source = _sourceColorOf(straight);
+  return (seed, source, _schemesOf(seed, source, brightness));
 }
+
+/// A cover's tonal scheme, and the neutral one of a near-grayscale cover.
+typedef _CoverSchemes = (ColorScheme tonal, ColorScheme? neutral);
+
+_CoverSchemes _schemesOf(int seed, Color? source, Brightness brightness) => (
+  ColorScheme.fromSeed(seedColor: Color(seed), brightness: brightness),
+  source != null && isNearGrayscaleCover(source)
+      ? ColorScheme.fromSeed(
+          seedColor: source,
+          brightness: brightness,
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+        )
+      : null,
+);
 
 Color? _sourceColorOf(Uint8List? straight) =>
     straight == null ? null : coverSourceColor(ByteData.sublistView(straight));
@@ -186,7 +200,11 @@ class CoverPalette {
     return _cache[key] ??
         (seed == null || !_coverColors.containsKey(version)
             ? null
-            : _keepScheme(version, brightness, seed));
+            : _keepSchemes(
+                version,
+                brightness,
+                _schemesOf(seed, _coverColors[version], brightness),
+              ));
   }
 
   static ColorScheme? _neutralFor(ColorScheme? scheme) =>
@@ -346,17 +364,18 @@ class CoverPalette {
         // Desktop tests and unsupported hosts retain exact Material output,
         // with the same expensive quantizer moved off the UI isolate.
       }
-      final (seed, sourceColor) = await compute(_seedAndSourceColor, (
+      final (seed, sourceColor, schemes) = await compute(_readPalette, (
         colors,
         colors == null ? premultiplied : null,
         straight,
+        brightness,
       ));
       _storeSourceColor(version, sourceColor);
       _seeds[version] = seed;
       if (_seeds.length > _maxColours) {
         _seeds.remove(_seeds.keys.first);
       }
-      return _keepScheme(version, brightness, seed);
+      return _keepSchemes(version, brightness, schemes);
     } catch (_) {
       // Unreachable URL, unsupported format, decode failure: callers fall back
       // to the app scheme.
@@ -364,27 +383,18 @@ class CoverPalette {
     }
   }
 
-  static ColorScheme _keepScheme(
+  static ColorScheme _keepSchemes(
     String version,
     Brightness brightness,
-    int seed,
+    _CoverSchemes schemes,
   ) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: Color(seed),
-      brightness: brightness,
-    );
+    final (scheme, neutral) = schemes;
     final key = '$version|${brightness.name}';
     final sourceColor = _coverColors[version];
     if (sourceColor != null) {
       _sourceColors[key] = sourceColor;
-      if (isNearGrayscaleCover(sourceColor)) {
-        _neutralSchemes[scheme] = ColorScheme.fromSeed(
-          seedColor: sourceColor,
-          brightness: brightness,
-          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
-        );
-      }
     }
+    if (neutral != null) _neutralSchemes[scheme] = neutral;
     _cache[key] = scheme;
     _cacheOrder.add(key);
     while (_cacheOrder.length > _maxEntries) {
