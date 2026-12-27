@@ -19,6 +19,8 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/playlist_pocket/playlist_pocket_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+import 'package:mornye/widgets/text_prompt_page.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -685,7 +687,7 @@ class _DesktopPlaylistRow extends StatelessWidget {
 }
 
 /// Asks for a non-empty playlist name and returns it trimmed, or null when
-/// the dialog is cancelled.
+/// it is cancelled. Asked by a row of a menu, it is a page of the menu.
 Future<String?> promptPlaylistName(
   BuildContext context, {
   required String title,
@@ -693,18 +695,31 @@ Future<String?> promptPlaylistName(
   String? initialName,
   TextInputAction? textInputAction,
   bool isDefault = false,
-}) {
-  return showAppDialog<String>(
-    context: context,
-    builder: (_) => _PlaylistNameDialog(
-      title: title,
-      confirmLabel: confirmLabel,
-      initialName: initialName,
-      textInputAction: textInputAction,
-      isDefault: isDefault,
-    ),
-  );
-}
+}) =>
+    SheetPagesController.takeOver<String>(
+      (page) => TextPromptPage(
+        title: title,
+        confirmLabel: confirmLabel,
+        initialText: initialName,
+        hint: page.l10n.collectionPlaylistNameHint,
+        validator: (value) => _missingName(page, value),
+      ),
+    ) ??
+    showAppDialog<String>(
+      context: context,
+      builder: (_) => _PlaylistNameDialog(
+        title: title,
+        confirmLabel: confirmLabel,
+        initialName: initialName,
+        textInputAction: textInputAction,
+        isDefault: isDefault,
+      ),
+    );
+
+String? _missingName(BuildContext context, String? name) =>
+    (name?.trim() ?? '').isEmpty
+    ? context.l10n.collectionPlaylistNameRequired
+    : null;
 
 class _PlaylistNameDialog extends StatefulWidget {
   const _PlaylistNameDialog({
@@ -753,13 +768,7 @@ class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
           autofocus: true,
           textInputAction: widget.textInputAction,
           hint: context.l10n.collectionPlaylistNameHint,
-          validator: (value) {
-            final trimmed = value?.trim() ?? '';
-            if (trimmed.isEmpty) {
-              return context.l10n.collectionPlaylistNameRequired;
-            }
-            return null;
-          },
+          validator: (value) => _missingName(context, value),
           onSubmitted: (_) => _submit(),
         ),
       ),

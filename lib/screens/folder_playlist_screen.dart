@@ -218,6 +218,7 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
           ContextMenuAction(
             icon: Icons.playlist_add,
             label: context.l10n.folderPlaylistSave,
+            kind: MenuKind.asks,
             onSelected: () => _saveAsPlaylist(tracks),
           ),
           if (!isDesktopPlatform && canTransfer)
