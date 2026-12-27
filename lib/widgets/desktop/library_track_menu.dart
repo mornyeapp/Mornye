@@ -143,9 +143,10 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.download_for_offline_outlined,
           label: l10n.offlineSave,
-          onSelected: () {
+          kind: MenuKind.asks,
+          onSelected: () async {
             onDone?.call();
-            saveNetworkOffline(root, ref, items);
+            await saveNetworkOffline(root, ref, items);
           },
         ),
       if (networkUploadOffered(
@@ -156,9 +157,10 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
           icon: Icons.cloud_upload_outlined,
           label: l10n.networkUpload,
           kind: MenuKind.send,
-          onSelected: () {
+          hosted: true,
+          onSelected: () async {
             onDone?.call();
-            uploadToNetworkStorage(root, ref, items);
+            await uploadToNetworkStorage(root, ref, items);
           },
         ),
     ],
@@ -220,10 +222,15 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
           icon: Icons.ios_share,
           label: l10n.trackMetadataShare,
           kind: MenuKind.share,
-          onSelected: () {
+          hosted: true,
+          onSelected: () async {
             onDone();
             final track = items.single.toTrack();
-            showSongShare(root, title: track.name, artist: track.artistName);
+            await showSongShare(
+              root,
+              title: track.name,
+              artist: track.artistName,
+            );
           },
         ),
       ],

@@ -2087,6 +2087,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             icon: Icons.ios_share,
             label: l10n.trackMetadataShare,
             kind: MenuKind.share,
+            hosted: true,
             onSelected: () => showSongShare(
               root,
               title: entry.name,

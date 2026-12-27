@@ -107,6 +107,7 @@ Future<void> showQueueEntryMenu(
             icon: Icons.ios_share,
             label: l10n.trackMetadataShare,
             kind: MenuKind.share,
+            hosted: true,
             onSelected: () =>
                 showSongShare(context, title: item.title, artist: artist),
           ),
