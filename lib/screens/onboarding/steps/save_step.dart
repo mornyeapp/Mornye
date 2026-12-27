@@ -108,6 +108,38 @@ class SaveStep extends OnboardingStep {
     host.refresh();
   }
 
+  // For the same step on a computer.
+  @protected
+  double get saved => _saved;
+  @protected
+  double? get doneAt => _doneAt;
+  @protected
+  double get jolt => _jolt.value;
+  @protected
+  int get quality => _quality;
+
+  @protected
+  void pickQuality(int i) {
+    _touched = true;
+    _quality = i;
+    HapticFeedback.selectionClick();
+    host.refresh();
+  }
+
+  @protected
+  Widget buildButton() => StageButton(
+    color: _startedAt == null ? _ink : _rest,
+    ink: _light,
+    radius: BorderRadius.circular(39),
+    label: _spoken,
+    onPressed: _startedAt == null ? _start : null,
+    child: CustomPaint(painter: _SavePainter(this, onButton: true)),
+  );
+
+  String get _spoken => _doneAt != null
+      ? '${l10n.linkTransfersSongSaved}. ${l10n.onboardingPlaysOffline}'
+      : l10n.dialogSave;
+
   @override
   HeroPose get hero => HeroPose(
     206,
@@ -234,21 +266,14 @@ class SaveStep extends OnboardingStep {
           l10n.onboardingQualitySmall,
         ],
         selected: _quality,
-        onPicked: (i) {
-          _touched = true;
-          _quality = i;
-          HapticFeedback.selectionClick();
-          host.refresh();
-        },
+        onPicked: pickQuality,
         color: _ink,
         ink: _light,
         restColor: _rest,
         restInk: _ink,
       ),
       StagePress(
-        label: _doneAt != null
-            ? '${l10n.linkTransfersSongSaved}. ${l10n.onboardingPlaysOffline}'
-            : l10n.dialogSave,
+        label: _spoken,
         onPressed: _startedAt == null ? _start : null,
         child: CustomPaint(painter: _SavePainter(this)),
       ),
@@ -279,9 +304,12 @@ class SaveStep extends OnboardingStep {
 
 /// The button fills from the left while the song comes in.
 class _SavePainter extends CustomPainter {
-  _SavePainter(this.step) : super(repaint: step.stage);
+  _SavePainter(this.step, {this.onButton = false}) : super(repaint: step.stage);
 
   final SaveStep step;
+
+  /// The button behind it paints its own colour, so the mouse shows on it.
+  final bool onButton;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -295,7 +323,9 @@ class _SavePainter extends CustomPainter {
         ),
       );
     if (step._startedAt == null) {
-      canvas.drawRect(Offset.zero & size, Paint()..color = SaveStep._ink);
+      if (!onButton) {
+        canvas.drawRect(Offset.zero & size, Paint()..color = SaveStep._ink);
+      }
       _paintLabel(brush, size, SaveStep._light, Icons.download);
     } else {
       canvas.drawRect(Offset.zero & size, Paint()..color = SaveStep._rest);

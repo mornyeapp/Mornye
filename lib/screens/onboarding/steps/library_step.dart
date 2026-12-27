@@ -35,7 +35,7 @@ class LibraryStep extends OnboardingStep {
     ('Long drives', 63),
   ];
 
-  final _items = [for (var i = 0; i < 9; i++) _Item(_artistShapes[i])];
+  final _items = [for (var i = 0; i < 9; i++) LibraryItem(_artistShapes[i])];
   final _edges = [
     (x: 376.0, y: -176.0, radius: 72.0, color: const Color(0xFFD5E8D6)),
     (x: 22.0, y: 566.0, radius: 58.0, color: const Color(0xFFF3E6C6)),
@@ -405,8 +405,9 @@ class LibraryStep extends OnboardingStep {
   }
 }
 
-class _Item {
-  _Item(this.shape);
+/// A cover on its way between the places it has on the tabs.
+class LibraryItem {
+  LibraryItem(this.shape);
 
   final SoftShape shape;
   final x = StageSpring(206, stiffness: 190, damping: .72);

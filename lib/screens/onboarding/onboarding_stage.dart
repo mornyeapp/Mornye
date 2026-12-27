@@ -24,6 +24,22 @@ class SceneFrame {
   double y(double value) => top + value * scale;
 }
 
+/// The same on a computer, where a picture is drawn 640 wide and 600 high
+/// around [centerX] and [centerY].
+class DeskFrame extends SceneFrame {
+  const DeskFrame(double centerX, this.centerY, double scale)
+    : super(centerX, centerY - 300 * scale, scale);
+
+  final double centerY;
+
+  @override
+  double x(double value) => centerX + (value - 320) * scale;
+
+  /// The place on the picture of a point on the stage.
+  Offset toScene(Offset at) =>
+      Offset((at.dx - centerX) / scale + 320, (at.dy - centerY) / scale + 300);
+}
+
 /// Sample songs and covers of the tour, all made for it.
 abstract final class SampleMusic {
   static const _titles = [
@@ -36,6 +52,15 @@ abstract final class SampleMusic {
     'Open Roads',
     'Quiet Hours',
     'Small Hours',
+    'Brass City',
+    'Late Set',
+    'Low Orbit',
+    'Kitchen Songs',
+    'Parallel Lines',
+    'Tide Tables',
+    'Postcards',
+    'Night Shift',
+    'Quarter Past',
   ];
   static const _artists = [
     'Daon',
@@ -47,6 +72,9 @@ abstract final class SampleMusic {
     'Copper Fields',
     'Juniper Hollow',
     'Sunday Atlas',
+    'Northern Parade',
+    'Lantern Club',
+    'The Gullwings',
   ];
 
   static const covers = 21;
@@ -86,6 +114,12 @@ class OnboardingStage extends ChangeNotifier {
   double barWidth = 364;
   double safeTop = 16;
 
+  /// In a computer's window, laid out by [layoutDesk].
+  bool isDesk = false;
+
+  /// How wide the controls under the words are on a computer.
+  double columnWidth = 460;
+
   final _touch = StageSpring(0, stiffness: 230, damping: .5);
   Offset _finger = Offset.zero;
   Offset? _fingerTarget;
@@ -96,6 +130,7 @@ class OnboardingStage extends ChangeNotifier {
 
   double get width => size.width;
   double get height => size.height;
+  double get diagonal => size.bottomRight(Offset.zero).distance;
 
   /// Fits the 412 wide design to [view], whose bars take [padding].
   void layout(Size view, EdgeInsets padding) {
@@ -120,6 +155,26 @@ class OnboardingStage extends ChangeNotifier {
       wordsTop = math.max(height < 800 ? 66 : 84, safeTop + 50);
       barWidth = 364;
     }
+  }
+
+  /// Fits the 1280 by 800 design of a computer to the window [view], with the
+  /// window's buttons in its top [titleBar]. A narrow window puts the picture
+  /// under the words and their controls.
+  void layoutDesk(Size view, double titleBar) {
+    isDesk = true;
+    sideBySide = view.width > view.height * 1.12;
+    scale = sideBySide
+        ? math.min(view.width / 1280, view.height / 800).clamp(.4, 2.0)
+        : math.min(view.width / 700, view.height / 940).clamp(.4, 1.8);
+    size = view / scale;
+    safeTop = titleBar / scale;
+    barTop = height - 60 - (sideBySide ? 32 : 26);
+    wordsLeft = sideBySide ? 76 + math.max(0, width - 1280) * .2 : 46;
+    wordsTop = sideBySide
+        ? math.max(98, height / 2 - 296)
+        : math.max(66, safeTop + 24);
+    columnWidth = sideBySide ? 460 : width - 92;
+    wordsWidth = sideBySide ? columnWidth + 20 : columnWidth;
   }
 
   double get barLeft => sideBySide ? wordsLeft : width / 2 - barWidth / 2;
@@ -157,17 +212,19 @@ class OnboardingStage extends ChangeNotifier {
 
   void repaint() => notifyListeners();
 
-  /// Where a finger rests on the screen, or null once it has left.
-  void point(Offset? at) => _fingerTarget = at == null ? null : at / scale;
+  /// Where a finger or the mouse is on the stage, or null once it has left.
+  void point(Offset? at) => _fingerTarget = at;
+  Offset? get pointer => _fingerTarget;
 
-  /// A spring from 0 to 1 that started [t] seconds ago.
+  /// A spring from 0 to 1 that started [t] seconds ago. With reduced motion
+  /// everything on a computer's page is there at once.
   double rise(
     double t, {
     double after = 0,
     double stiffness = 260,
     double damping = .62,
   }) => still
-      ? (t >= after ? 1 : 0)
+      ? (t >= (isDesk ? 0 : after) ? 1 : 0)
       : springAt(t - after, stiffness: stiffness, damping: damping);
 
   /// Shapes give way to the finger, small ones most.
@@ -176,11 +233,13 @@ class OnboardingStage extends ChangeNotifier {
     if (force.abs() < .004) return Offset(x, y);
     final away = Offset(x, y) - _finger;
     final distance = away.distance + .01;
+    // A mouse is always there, so it moves the shapes less than a finger.
+    final (strength, spread, weight) = isDesk ? (20, 130, 40) : (30, 120, 34);
     final push =
         force *
-        30 *
-        math.exp(-math.pow(distance / 120, 2)) /
-        (1 + math.max(0, radius - 26) / 34) /
+        strength *
+        math.exp(-math.pow(distance / spread, 2)) /
+        (1 + math.max(0, radius - 26) / weight) /
         distance;
     return Offset(x + away.dx * push, y + away.dy * push);
   }
@@ -395,6 +454,23 @@ class ShapeBrush {
       ..scale(size)
       ..drawPath(shape.path, Paint()..color = color)
       ..restore();
+  }
+
+  /// An upright bar with round ends.
+  void bar(Color color, double x, double y, double width, double height) {
+    final left = 1 - _gone(x);
+    final wide = width * left;
+    if (wide < 1) return;
+    final at = _place(x, y, width);
+    box(
+      Rect.fromCenter(
+        center: at,
+        width: wide,
+        height: math.max(wide, height * left),
+      ),
+      wide / 2,
+      color,
+    );
   }
 
   /// A cover cut to [shape]. [fit] is its width over the shape's.

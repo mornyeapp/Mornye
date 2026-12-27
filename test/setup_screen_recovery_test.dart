@@ -11,11 +11,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/setup_screen.dart';
 import 'package:mornye/utils/android_tv.dart';
 
+import 'support/fake_extension_backend.dart';
 import 'support/pump_frames.dart';
 
 class _Settings extends SettingsNotifier {
@@ -80,6 +82,7 @@ class _RefusingLibrary extends _Library {
 Widget _setup([_Library? library]) => ProviderScope(
   overrides: [
     settingsProvider.overrideWith(_Settings.new),
+    extensionProvider.overrideWith(FakeExtensionBackend.new),
     if (library != null) localLibraryProvider.overrideWith(() => library),
   ],
   child: const MaterialApp(

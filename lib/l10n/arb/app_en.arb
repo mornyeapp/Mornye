@@ -19423,6 +19423,89 @@
   "@onboardingSkip": {
     "description": "First run: button that leaves the tour and opens the app"
   },
+  "onboardingFolderChange": "Change",
+  "@onboardingFolderChange": {
+    "description": "First run on a computer: button beside the folder songs are saved in, picks another one. Short"
+  },
+  "onboardingFolderDropHint": "Or drop a folder anywhere in this window.",
+  "@onboardingFolderDropHint": {
+    "description": "First run on a computer: line under the button that picks a folder"
+  },
+  "onboardingFolderDrop": "Drop it here",
+  "@onboardingFolderDrop": {
+    "description": "First run on a computer: large on the drawing of a folder while someone drags a folder over the window. Short"
+  },
+  "onboardingFolderJoins": "It joins your Library",
+  "@onboardingFolderJoins": {
+    "description": "First run on a computer: under onboardingFolderDrop, about the folder that is dragged in"
+  },
+  "onboardingFolderReady": "Ready for your songs",
+  "@onboardingFolderReady": {
+    "description": "First run on a computer: under the name of a folder that has no songs yet"
+  },
+  "onboardingFolderSongs": "{count, plural, =1{1 song found} other{{count} songs found}}",
+  "@onboardingFolderSongs": {
+    "description": "First run on a computer: under the name of the chosen folder, counting up",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingSampleFolder": "My albums",
+  "@onboardingSampleFolder": {
+    "description": "First run on a computer: name of a sample folder that shows how a folder is dropped. Short"
+  },
+  "onboardingExtensionSearchNote": "Find songs, albums and artists",
+  "@onboardingExtensionSearchNote": {
+    "description": "First run on a computer: what a search extension does, on one line under its name"
+  },
+  "onboardingExtensionSongInfoNote": "Names, covers and years",
+  "@onboardingExtensionSongInfoNote": {
+    "description": "First run on a computer: what a song info extension brings, on one line under its name"
+  },
+  "onboardingExtensionSourcesNote": "Where a song comes from",
+  "@onboardingExtensionSourcesNote": {
+    "description": "First run on a computer: what a source extension is, on one line under its name"
+  },
+  "onboardingExtensionLyricsNote": "Words that follow the song",
+  "@onboardingExtensionLyricsNote": {
+    "description": "First run on a computer: what a lyrics extension brings, on one line under its name"
+  },
+  "onboardingQualityHiResNote": "24-bit",
+  "@onboardingQualityHiResNote": {
+    "description": "First run on a computer: small line under Hi-Res on a button. Short"
+  },
+  "onboardingQualityLosslessNote": "CD quality",
+  "@onboardingQualityLosslessNote": {
+    "description": "First run on a computer: small line under Lossless on a button. Short"
+  },
+  "onboardingQualitySmallNote": "Fits more",
+  "@onboardingQualitySmallNote": {
+    "description": "First run on a computer: small line under Small on a button, as more songs fit on the disk. Short"
+  },
+  "onboardingKeyboardTitle": "Play it by\nkeyboard",
+  "@onboardingKeyboardTitle": {
+    "description": "First run on a computer: heading of the page about keyboard shortcuts"
+  },
+  "onboardingKeyboardMessage": "Space plays and pauses. Hold {key} and the arrows skip or change the volume.",
+  "@onboardingKeyboardMessage": {
+    "description": "First run on a computer: line under the keyboard heading. {key} is Ctrl, or the command sign on a Mac",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingVolume": "Volume {percent}%",
+  "@onboardingVolume": {
+    "description": "First run on a computer: shown for a moment when a key changes the volume",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "homeFirstTitle": "Your music starts here",
   "@homeFirstTitle": {
     "description": "Home without any music: heading over the ways to start"

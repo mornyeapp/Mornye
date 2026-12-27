@@ -6,6 +6,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/onboarding/onboarding_stage.dart';
 import 'package:mornye/screens/onboarding/onboarding_step.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 /// A folder on a small town of blocks. It opens once a place is chosen, and
 /// the town moves with every choice.
@@ -103,6 +104,11 @@ class FolderStep extends OnboardingStep {
       _busy = false;
     }
   }
+
+  @override
+  bool get isDone => _setup.folder != null;
+  @override
+  void complete() => pick();
 
   /// Opens the system's picker.
   void pick() => _choose(_setup.chooseFolder);
@@ -245,9 +251,9 @@ class FolderStep extends OnboardingStep {
       ..save()
       ..clipRect(const Rect.fromLTWH(28, 20, 214, 50));
     if (roll < .98 && (_former != null || _shown != null)) {
-      _paintName(brush, _nameOf(_former), 24 - roll * 48);
+      _paintName(brush, nameOf(_former), 24 - roll * 48);
     }
-    _paintName(brush, _nameOf(_shown), 24 + (1 - roll) * 48);
+    _paintName(brush, nameOf(_shown), 24 + (1 - roll) * 48);
     canvas.restore();
     brush.text(
       _shown == null ? l10n.setupNoFolderPicked : l10n.onboardingFolderChosen,
@@ -263,13 +269,14 @@ class FolderStep extends OnboardingStep {
   }
 
   /// The last part of a path, which is how people know a folder.
-  String _nameOf(String? folder) {
+  @protected
+  String nameOf(String? folder) {
     if (folder == null) return l10n.setupDownloadLocationTitle;
     final path = folder.startsWith('content:')
         ? Uri.decodeComponent(folder)
         : folder;
     return path
-            .split(RegExp('[/:]'))
+            .split(RegExp(isDesktopPlatform ? r'[/:\\]' : '[/:]'))
             .where((part) => part.isNotEmpty)
             .lastOrNull ??
         folder;
@@ -313,7 +320,7 @@ class FolderStep extends OnboardingStep {
         container: true,
         label: _shown == null
             ? l10n.setupNoFolderPicked
-            : '${_nameOf(_shown)}. ${l10n.onboardingFolderChosen}',
+            : '${nameOf(_shown)}. ${l10n.onboardingFolderChosen}',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,

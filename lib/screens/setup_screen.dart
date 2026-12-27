@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
-import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
@@ -18,11 +15,6 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/backup_restore_flow.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
-import 'package:mornye/widgets/desktop/desktop_push_button.dart';
-import 'package:mornye/widgets/desktop/desktop_step_panel.dart';
-import 'package:mornye/widgets/extension_storage_setting.dart';
-import 'package:mornye/widgets/settings_form_choice.dart'
-    show SettingsFormPopUp;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
@@ -33,14 +25,17 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/saf_migration_prompt_store.dart';
 import 'package:mornye/services/setup_progress_store.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_flow.dart';
 import 'package:mornye/screens/onboarding/onboarding_step.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/constants/language_choices.dart';
+import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -48,7 +43,6 @@ import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/scroll_edge_fade.dart';
 import 'package:mornye/utils/logger.dart';
 
-part 'setup_desktop.dart';
 part 'setup_steps.dart';
 
 final _log = AppLogger('SetupScreen');
@@ -57,7 +51,7 @@ final _log = AppLogger('SetupScreen');
 // (16 vertical padding * 2 + 48 button).
 const _headerHeight = 80.0;
 
-// Welcome, language and folder: the steps of a computer and of Android TV.
+// Welcome, language and folder: the steps of Android TV.
 const _totalSteps = 3;
 
 class SetupScreen extends ConsumerStatefulWidget {
@@ -83,7 +77,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   bool _initializing = true;
   int _currentStep = 0;
 
-  /// The step of the first run on a phone or tablet.
+  /// The step of the first run anywhere but on Android TV.
   OnboardingPage? _page;
 
   String _selectedLocale = 'system';
@@ -96,6 +90,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
 
   /// The folder a computer offers before the person chooses one.
   String? _desktopDefaultDirectory;
+
+  /// Folders dropped onto the window together with the chosen one. They only
+  /// join the Library.
+  List<String> _moreDirectories = const [];
+
+  /// Songs counted so far in the folders of a computer.
+  int _songsFound = 0;
   bool _isLoading = false;
   bool _restoringBackup = false;
 
@@ -127,9 +128,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       _androidSdkVersion >= 37;
 
   void _setState(VoidCallback fn) => setState(fn);
-
-  /// Phones and tablets show setup and the tour as one flow.
-  bool get _showsOnboarding => !_isDesktop && !isAndroidTv;
 
   @override
   List<SetupTicket> get tickets => [
@@ -166,14 +164,48 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   @override
   Future<void> useDefaultFolder() async {
     if (_isLoading) return;
-    final folder = await _getDefaultDirectory();
+    final folder = _isDesktop
+        ? _desktopDefaultDirectory
+        : await _getDefaultDirectory();
     if (!mounted) return;
     setState(() {
       _selectedTreeUri = '';
       _selectedDirectoryBookmark = null;
       _selectedDirectory = folder;
+      _moreDirectories = const [];
+      _songsFound = 0;
     });
     await _saveProgress();
+  }
+
+  @override
+  Future<void> takeFolders(List<String> paths) async {
+    if (paths.isEmpty) return;
+    _takeDesktopDirectory(paths.first, more: paths.sublist(1));
+    await _saveProgress();
+  }
+
+  @override
+  Stream<int> countSongs() async* {
+    final chosen = _selectedDirectory;
+    if (chosen == null) return;
+    var songs = 0;
+    for (final path in [chosen, ..._moreDirectories]) {
+      final folder = Directory(path);
+      if (!await folder.exists()) continue;
+      // A folder inside that may not be read counts as empty.
+      final files = folder
+          .list(recursive: true, followLinks: false)
+          .handleError((Object _) {});
+      await for (final file in files) {
+        if (file is! File || audioFormatForPath(file.path) == null) continue;
+        if (p.basename(file.path).startsWith('.')) continue;
+        songs++;
+        if (chosen == _selectedDirectory) _songsFound = songs;
+        if (songs % 20 == 0) yield songs;
+      }
+    }
+    yield songs;
   }
 
   @override
@@ -274,6 +306,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
         _selectedDirectory = draft['directory'] as String?;
         _selectedDirectoryBookmark = draft['bookmark'] as String?;
         _selectedTreeUri = draft['treeUri'] as String?;
+        _moreDirectories = [...?(draft['more'] as List?)?.cast<String>()];
         _backupRestored = draft['backupRestored'] == true;
       }
       if (_isDesktop) {
@@ -319,6 +352,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       'directory': _selectedDirectory,
       'bookmark': _selectedDirectoryBookmark,
       'treeUri': _selectedTreeUri,
+      'more': _moreDirectories,
       'backupRestored': _backupRestored,
     });
   }
@@ -643,12 +677,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       ),
     );
     if (picked == null || picked.isEmpty || !mounted) return;
+    _takeDesktopDirectory(picked);
+    await _saveProgress();
+  }
+
+  void _takeDesktopDirectory(String path, {List<String> more = const []}) {
     setState(() {
-      _selectedDirectory = picked;
+      _selectedDirectory = path;
       _selectedDirectoryBookmark = null;
       _selectedTreeUri = null;
+      _moreDirectories = more;
+      _songsFound = 0;
     });
-    await _saveProgress();
   }
 
   Future<void> _showIOSDirectoryOptions() async {
@@ -853,30 +893,52 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     await _addChosenFolderToLibrary();
   }
 
-  /// Adds a folder the person chose to the Library, so the music already
-  /// in it shows in the app. The scan runs on after setup has closed.
+  /// Adds a folder the person chose, or one that turned out to hold songs, to
+  /// the Library. The scan runs on after setup has closed.
   Future<void> _addChosenFolderToLibrary() async {
-    if (!_folderIsOwnChoice) return;
+    if (!_folderIsOwnChoice && _songsFound == 0) return;
     final folder = _selectedDirectory!;
     final treeUri = _selectedTreeUri ?? '';
     try {
       final library = ref.read(localLibraryProvider.notifier);
-      final source = await library.addSource(
-        path: treeUri.isEmpty ? folder : treeUri,
-        // A tree the picker did not name is named from its address.
-        displayName: folder == treeUri ? '' : folder,
-        bookmark: _selectedDirectoryBookmark,
-      );
+      final sources = [
+        await library.addSource(
+          path: treeUri.isEmpty ? folder : treeUri,
+          // A tree the picker did not name is named from its address.
+          displayName: folder == treeUri ? '' : folder,
+          bookmark: _selectedDirectoryBookmark,
+        ),
+        for (final more in _moreDirectories)
+          await library.addSource(path: more, displayName: more),
+      ];
       if (!mounted) return;
       ref.read(settingsProvider.notifier).setLocalLibraryEnabled(true);
-      unawaited(
-        library.startSourceScan(source.id).catchError((Object e, StackTrace s) {
-          _log.e('The setup folder scan failed', e, s);
-        }),
-      );
+      final backend = ref.read(extensionProvider.notifier);
+      unawaited(_scanSources(backend, library, sources));
     } catch (e, stack) {
       // Setup still finishes; the folder can be added in Library settings.
       _log.e('Could not add the setup folder to the Library', e, stack);
+    }
+  }
+
+  Future<void> _scanSources(
+    ExtensionNotifier backend,
+    LocalLibraryNotifier library,
+    List<LocalLibrarySource> sources,
+  ) async {
+    // The native scan starts with the extensions, which wait for the system's
+    // key store. That can take as long as someone needs to answer it.
+    try {
+      await backend.ensureInitialized();
+    } catch (e) {
+      _log.w('Scanning the setup folder without the extensions: $e');
+    }
+    for (final source in sources) {
+      try {
+        await library.startSourceScan(source.id, waitForCurrentScan: true);
+      } catch (e, stack) {
+        _log.e('The setup folder scan failed', e, stack);
+      }
     }
   }
 
@@ -924,7 +986,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (_showsOnboarding) {
+    if (!isAndroidTv) {
       if (_initializing) {
         return const Scaffold(backgroundColor: OnboardingFlow.firstBackground);
       }
@@ -937,10 +999,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     final colorScheme = Theme.of(context).colorScheme;
     if (_initializing) {
       return const Scaffold(body: Center(child: AppLoadingIndicator()));
-    }
-    // A Mornye computer shows setup as one small centered panel.
-    if (_isDesktop && context.isMornye) {
-      return _buildFrame(colorScheme, _buildDesktopPanel(colorScheme), null);
     }
 
     final isLastStep = _currentStep >= _totalSteps - 1;
@@ -978,80 +1036,35 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
             foregroundColor: colorScheme.onPrimary,
           );
 
-    Widget content = Column(
-      children: [
-        _buildStepHeader(colorScheme),
-
-        Expanded(
-          child: PageView(
-            controller: _pageController,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              _buildWelcomeStep(colorScheme),
-              _buildLanguageStep(colorScheme),
-              _buildDirectoryStep(colorScheme),
-            ],
-          ),
-        ),
-        // Desktop windows keep the button in the centered column, beside the
-        // content, rather than in the far corner of a wide window.
-        if (_isDesktop)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: nextButton,
-            ),
-          ),
-      ],
-    );
-    if (_isDesktop) {
-      content = Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: content,
-        ),
-      );
-    }
-    return _buildFrame(colorScheme, content, nextButton);
-  }
-
-  Widget _buildFrame(
-    ColorScheme colorScheme,
-    Widget content,
-    Widget? nextButton,
-  ) {
     // System back goes to the previous step, as the on-screen arrow does;
     // the first step still leaves normally.
-    final scaffold = PopScope(
+    return PopScope(
       canPop: _currentStep == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _prevPage();
       },
       child: Scaffold(
         backgroundColor: colorScheme.surface,
-        body: SafeArea(child: content),
-        floatingActionButton: _isDesktop ? null : nextButton,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildStepHeader(colorScheme),
+              Expanded(
+                child: PageView(
+                  controller: _pageController,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    _buildWelcomeStep(colorScheme),
+                    _buildLanguageStep(colorScheme),
+                    _buildDirectoryStep(colorScheme),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        floatingActionButton: nextButton,
       ),
     );
-    if (!_isDesktop) return scaffold;
-    // Enter moves on, as the default button of a desktop window would.
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): _advanceFromKeyboard,
-        const SingleActivator(LogicalKeyboardKey.numpadEnter):
-            _advanceFromKeyboard,
-      },
-      child: Focus(autofocus: true, child: scaffold),
-    );
-  }
-
-  void _advanceFromKeyboard() {
-    if (_isLoading) return;
-    if (_currentStep >= _totalSteps - 1) {
-      unawaited(_completeSetup());
-    } else if (_isStepCompleted(_currentStep)) {
-      _nextPage();
-    }
   }
 }

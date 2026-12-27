@@ -21,6 +21,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:mornye/widgets/desktop/desktop_first_run.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart'
     show desktopPanelOnScreen, toggleDesktopPanel;
@@ -180,6 +181,10 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
 
   void _run(DesktopCommand command) {
     if (_playerCommand(command) && !ref.read(playerUiEnabledProvider)) return;
+    if (DesktopFirstRun.onCommand case final firstRun?) {
+      firstRun(command);
+      if (!DesktopFirstRun.keepsForWindow(command)) return;
+    }
     final controller = ref.read(musicPlayerControllerProvider);
     switch (command) {
       case DesktopCommand.openAudioFiles:
@@ -270,6 +275,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
   }
 
   void _selectDestination(int position) {
+    if (DesktopFirstRun.onCommand != null) return;
     final settings = ref.read(settingsProvider);
     final tabs = desktopDestinationTabs(
       showStore: settings.showExtensionStore,
@@ -343,6 +349,10 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     final pressed = event.buttons & ~_lastPointerButtons;
     _lastPointerButtons = event.buttons;
     if ((pressed & kBackMouseButton) != 0) {
+      if (DesktopFirstRun.onCommand case final firstRun?) {
+        firstRun(DesktopCommand.back);
+        return;
+      }
       _goBack();
     } else if ((pressed & kForwardMouseButton) != 0) {
       ShellNavigationService.navigateForward();

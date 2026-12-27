@@ -144,10 +144,8 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
       ..dispose();
     _releaseDiscovery();
     for (final step in [_look, _code, _connected]) {
-      step.words.dispose();
+      step.dispose();
     }
-    _code.dispose();
-    _connected.dispose();
     stage.dispose();
     super.dispose();
   }

@@ -90,9 +90,8 @@ void main() {
             ),
           ),
         );
-        // The phone's setup never stands still.
-        Future<void> settle() =>
-            desktop ? tester.pumpAndSettle() : pumpFrames(tester);
+        // Setup never stands still.
+        Future<void> settle() => pumpFrames(tester, 26);
         await settle();
         await settle();
 
@@ -113,13 +112,11 @@ void main() {
         final draft = jsonDecode(prefs.getString('setup_progress_v1')!) as Map;
         expect(draft['backupRestored'], isTrue);
 
-        await tester.tap(find.text(desktop ? 'Next' : 'Get Started'));
+        await tester.tap(find.text('Get Started'));
         await settle();
+        // The step speaks the language that came with the backup.
         expect(
-          // The step speaks the language that came with the backup.
-          desktop
-              ? find.text('Choose Language')
-              : find.bySemanticsLabel(RegExp('^Sprache auswählen')),
+          find.bySemanticsLabel(RegExp('^Sprache auswählen')),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

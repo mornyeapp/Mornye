@@ -55,7 +55,8 @@ class WelcomeStep extends OnboardingStep {
   double _lastTurn = 0;
   bool _seen = false;
 
-  static final Path _mark = Path()
+  /// The app's mark, in a square of 100.
+  static final Path mark = Path()
     ..moveTo(50, 27)
     ..lineTo(50, 68)
     ..moveTo(38, 57)
@@ -65,7 +66,7 @@ class WelcomeStep extends OnboardingStep {
     ..lineTo(35, 46)
     ..moveTo(65, 36)
     ..lineTo(65, 46);
-  static final _strokes = _mark.computeMetrics().toList();
+  static final _strokes = mark.computeMetrics().toList();
 
   @override
   OnboardingPage get page => OnboardingPage.welcome;
@@ -169,6 +170,12 @@ class WelcomeStep extends OnboardingStep {
       stage,
       loose: false,
     ).fill(ink, _core, 206, _centerY, size, stage.still ? 0 : -t * .16);
+    paintMark(canvas, const Offset(206, _centerY), 1.06, t - .3);
+  }
+
+  /// The app's mark around [at], drawn stroke by stroke from [t] 0 on.
+  @protected
+  void paintMark(Canvas canvas, Offset at, double scale, double t) {
     final paint = Paint()
       ..color = background
       ..style = PaintingStyle.stroke
@@ -177,12 +184,12 @@ class WelcomeStep extends OnboardingStep {
       ..strokeJoin = StrokeJoin.round;
     canvas
       ..save()
-      ..translate(206 - 50 * 1.06, _centerY - 48 * 1.06)
-      ..scale(1.06);
+      ..translate(at.dx - 50 * scale, at.dy - 48 * scale)
+      ..scale(scale);
     for (final (i, stroke) in _strokes.indexed) {
       final drawn = stage.still
           ? 1.0
-          : easeOut(segment(t, .3 + i * .1, .8 + i * .1));
+          : easeOut(segment(t, i * .1, .5 + i * .1));
       if (drawn <= .01) continue;
       canvas.drawPath(stroke.extractPath(0, stroke.length * drawn), paint);
     }

@@ -25,7 +25,14 @@ abstract class StageStep {
   /// Seconds since the words began to come in.
   double get wordsTime => time - .04;
 
-  late final words = StageWords(stage, messageLines: messageLines);
+  late final words = StageWords(
+    stage,
+    messageLines: messageLines,
+    sizes: wordSizes,
+  );
+  WordSizes get wordSizes => WordSizes.phone;
+  double get wordsTop => stage.wordsTop;
+  double get wordsWidth => stage.wordsWidth;
   SceneFrame frame = const SceneFrame(206, 230, 1);
 
   /// The most lines of the message.
@@ -42,6 +49,9 @@ abstract class StageStep {
 
   /// Sideways move of the picture while the next step comes in.
   double push = 0;
+
+  /// How far the next step has come in over this one, 0 to 1.
+  double leaving = 0;
 
   bool get isOpen => _start != null;
 
@@ -68,6 +78,10 @@ abstract class StageStep {
   double get wordsHeight => words.height;
 
   void close() => _start = null;
+
+  /// The flow is gone.
+  @mustCallSuper
+  void dispose() => words.dispose();
 
   /// Puts the clock of this step at [seconds].
   void rewind(double seconds) => _start = stage.now - seconds;

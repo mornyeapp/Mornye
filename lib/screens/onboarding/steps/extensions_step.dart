@@ -15,7 +15,7 @@ class ExtensionsStep extends OnboardingStep {
   static const _ink = Color(0xFF450A26);
   static const _light = Color(0xFFFFD9E5);
   static const _card = Rect.fromLTWH(34, 18, 344, 336);
-  static const _lyrics = [
+  static const lyrics = [
     'Every signal says your name',
     'the night is halfway through',
     'and I am coming in clear',
@@ -57,7 +57,7 @@ class ExtensionsStep extends OnboardingStep {
   ];
   final _jolt = StageSpring(0, stiffness: 300, damping: .3);
   final _lines = [
-    for (final _ in _lyrics) StageSpring(0, stiffness: 120, damping: 1),
+    for (final _ in lyrics) StageSpring(0, stiffness: 120, damping: 1),
   ];
   bool _touched = false;
   int _shownByItself = 0;
@@ -121,7 +121,7 @@ class ExtensionsStep extends OnboardingStep {
         ..press.step(stage.frame);
     }
     _jolt.step(stage.frame);
-    final sung = (stage.now / 1.5).floor() % _lyrics.length;
+    final sung = (stage.now / 1.5).floor() % lyrics.length;
     for (final (i, line) in _lines.indexed) {
       line
         ..target = i == (stage.still ? 0 : sung) ? 1 : 0
@@ -294,7 +294,7 @@ class ExtensionsStep extends OnboardingStep {
     );
 
   void _paintLyrics(ShapeBrush brush) {
-    for (final (i, line) in _lyrics.indexed) {
+    for (final (i, line) in lyrics.indexed) {
       brush.text(
         line,
         Offset(18, 233 + i * 29),

@@ -162,24 +162,13 @@ class SettingsFormPopUp extends StatefulWidget {
     required this.onChanged,
     this.enabled = true,
     this.semanticLabel,
-  }) : _outlined = false;
-
-  /// The wider, bordered button used for language selection during setup.
-  const SettingsFormPopUp.outlined({
-    super.key,
-    required this.labels,
-    required this.selectedIndex,
-    required this.onChanged,
-    required this.semanticLabel,
-  }) : enabled = true,
-       _outlined = true;
+  });
 
   final List<String> labels;
   final int selectedIndex;
   final ValueChanged<int> onChanged;
   final bool enabled;
   final String? semanticLabel;
-  final bool _outlined;
 
   @override
   State<SettingsFormPopUp> createState() => _SettingsFormPopUpState();
@@ -187,7 +176,7 @@ class SettingsFormPopUp extends StatefulWidget {
 
 class _SettingsFormPopUpState extends State<SettingsFormPopUp> {
   /// The chosen option's text starts this far into the button, as measured.
-  double get _textInset => widget._outlined ? 10 : 12;
+  static const double _textInset = 12;
 
   bool _open = false;
 
@@ -242,7 +231,7 @@ class _SettingsFormPopUpState extends State<SettingsFormPopUp> {
         : '';
     return Semantics(
       button: true,
-      enabled: widget._outlined ? null : widget.enabled,
+      enabled: widget.enabled,
       label: widget.semanticLabel,
       value: label,
       excludeSemantics: true,
@@ -262,54 +251,32 @@ class _SettingsFormPopUpState extends State<SettingsFormPopUp> {
   Widget _button(BuildContext context, String label) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final outlined = widget._outlined;
-    final foreground = outlined
-        ? colors.onSurface
-        : colors.onSurface.withValues(alpha: widget.enabled ? 1 : 0.35);
-    final style = outlined
-        ? theme.textTheme.bodyMedium
-        : theme.textTheme.bodyLarge;
-    final padding = EdgeInsetsDirectional.only(start: _textInset, end: 8);
+    final foreground = colors.onSurface.withValues(
+      alpha: widget.enabled ? 1 : 0.35,
+    );
+    const padding = EdgeInsetsDirectional.only(start: _textInset, end: 8);
     final content = Row(
       mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: outlined
-          ? MainAxisAlignment.spaceBetween
-          : MainAxisAlignment.start,
       children: [
         Flexible(
           child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: style?.copyWith(
+            style: theme.textTheme.bodyLarge?.copyWith(
               fontSize: SettingsFormMetrics.textSize,
               color: foreground,
             ),
           ),
         ),
-        SizedBox(width: outlined ? 16 : 12),
+        const SizedBox(width: 12),
         Icon(
           CupertinoIcons.chevron_up_chevron_down,
           size: 12,
-          color: outlined ? colors.onSurfaceVariant : foreground,
+          color: foreground,
         ),
       ],
     );
-    if (outlined) {
-      return Container(
-        constraints: BoxConstraints(
-          minWidth: 200,
-          minHeight: MediaQuery.textScalerOf(context).scale(24),
-        ),
-        padding: padding,
-        decoration: BoxDecoration(
-          color: colors.onSurface.withValues(alpha: _open ? 0.08 : 0),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: colors.onSurface.withValues(alpha: 0.15)),
-        ),
-        child: content,
-      );
-    }
     return Align(
       alignment: AlignmentDirectional.centerStart,
       widthFactor: 1,

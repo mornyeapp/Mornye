@@ -43,14 +43,15 @@ class PermissionsStep extends OnboardingStep {
   double _top(int index) =>
       104 + (3 - _tickets.length) * _row / 2 + index * _row;
 
-  /// Whether the step may be left: songs cannot be kept without storage.
+  /// Songs cannot be kept without storage.
+  @override
   bool get isDone => _tickets.every(
     (ticket) =>
         ticket.kind != SetupTicket.storage || _setup.isAllowed(ticket.kind),
   );
 
-  /// Asks for storage when someone moves on without it.
-  void askForStorage() =>
+  @override
+  void complete() =>
       _ask(_tickets.firstWhere((ticket) => ticket.kind == SetupTicket.storage));
 
   @override

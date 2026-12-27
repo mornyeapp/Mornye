@@ -223,10 +223,12 @@ class LinkConnectedStep extends LinkPairingStep {
     return path;
   }
 
+  @override
   void dispose() {
     for (final place in _places) {
       place.art?.dispose();
     }
+    super.dispose();
   }
 }
 

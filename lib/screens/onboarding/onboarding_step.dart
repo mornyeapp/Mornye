@@ -17,6 +17,9 @@ enum OnboardingPage {
   find,
   save,
   library,
+
+  /// Only on a computer.
+  keyboard,
   look,
   ready;
 
@@ -40,6 +43,13 @@ abstract interface class OnboardingSetup {
   bool get folderIsOwnChoice;
   Future<void> chooseFolder();
   Future<void> useDefaultFolder();
+
+  /// Takes folders dropped onto a computer's window. New songs are saved in
+  /// the first one, and all of them join the Library.
+  Future<void> takeFolders(List<String> paths);
+
+  /// Counts the songs in the chosen folders and gives every sum on the way.
+  Stream<int> countSongs();
 
   /// The chosen language, or `system`.
   String get locale;
@@ -81,6 +91,7 @@ class HeroPose {
     this.radius, {
     this.turn = 0,
     this.saved = 1,
+    this.opacity = 1,
   });
 
   final double x;
@@ -91,6 +102,7 @@ class HeroPose {
 
   /// How far it has filled with colour, 0 to 1.
   final double saved;
+  final double opacity;
 }
 
 /// A step of the first run.
@@ -107,6 +119,12 @@ abstract class OnboardingStep extends StageStep {
 
   /// The label of the button at the foot.
   String get action => l10n.setupNext;
+
+  /// Whether the step has what it asks for, so the person may go on.
+  bool get isDone => true;
+
+  /// Asks for what is missing.
+  void complete() {}
 
   /// The person goes on from here.
   void leave() {}
@@ -263,6 +281,7 @@ class StageButton extends StatefulWidget {
     this.label,
     this.selected,
     this.toggled,
+    this.focusNode,
   });
 
   final Color color;
@@ -270,6 +289,7 @@ class StageButton extends StatefulWidget {
   final BorderRadius radius;
   final VoidCallback? onPressed;
   final Widget child;
+  final FocusNode? focusNode;
 
   /// Read instead of the child when set.
   final String? label;
@@ -308,7 +328,10 @@ class _StageButtonState extends State<StageButton> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: widget.onPressed,
+            focusNode: widget.focusNode,
             onHighlightChanged: _press,
+            hoverColor: widget.ink.withValues(alpha: .09),
+            focusColor: widget.ink.withValues(alpha: .14),
             splashColor: widget.ink.withValues(alpha: .1),
             highlightColor: widget.ink.withValues(alpha: .06),
             child: DefaultTextStyle.merge(

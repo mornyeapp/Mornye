@@ -11,64 +11,8 @@ import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/fake_onboarding_setup.dart';
 import 'support/pump_frames.dart';
-
-class _Setup implements OnboardingSetup {
-  _Setup({
-    this.tickets = SetupTicket.values,
-    this.refusesStorage = false,
-    this.backupRestored = false,
-    this.failsToSave = false,
-  });
-
-  final bool refusesStorage;
-  final bool failsToSave;
-  final allowed = <SetupTicket>{};
-  final remembered = <OnboardingPage>[];
-  int saves = 0;
-  int folderRequests = 0;
-
-  @override
-  final List<SetupTicket> tickets;
-  @override
-  bool backupRestored;
-  @override
-  bool get restoringBackup => false;
-  @override
-  String? folder;
-  @override
-  bool folderIsOwnChoice = false;
-  @override
-  String locale = 'en';
-
-  @override
-  bool isAllowed(SetupTicket ticket) => allowed.contains(ticket);
-  @override
-  Future<void> allow(SetupTicket ticket) async {
-    if (!refusesStorage) allowed.add(ticket);
-  }
-
-  @override
-  Future<void> chooseFolder() async {
-    folderRequests++;
-    folder = 'Music';
-    folderIsOwnChoice = true;
-  }
-
-  @override
-  Future<void> useDefaultFolder() async => folder = '/music/Mornye';
-  @override
-  void chooseLocale(String code) => locale = code;
-  @override
-  Future<void> restoreBackup() async => backupRestored = true;
-  @override
-  Future<void> rememberPage(OnboardingPage page) async => remembered.add(page);
-  @override
-  Future<bool> save() async {
-    saves++;
-    return !failsToSave;
-  }
-}
 
 /// What a screen reader hears first on each step.
 const _titles = {
@@ -84,6 +28,9 @@ const _titles = {
   OnboardingPage.ready: 'Ready when you are',
 };
 
+/// The steps after the welcome. The one for the keyboard is for computers.
+final _afterWelcome = _titles.keys.skip(1);
+
 Finder _step(OnboardingPage page) =>
     find.bySemanticsLabel(RegExp('^${_titles[page]}'));
 
@@ -97,7 +44,7 @@ void main() {
 
   Future<void> open(
     WidgetTester tester, {
-    _Setup? setup,
+    OnboardingSetup? setup,
     OnboardingPage? page,
     Size size = const Size(412, 915),
     double textScale = 1,
@@ -161,7 +108,7 @@ void main() {
   Future<void> next(WidgetTester tester) => tap(tester, find.text('Next'));
 
   testWidgets('a first run goes from the welcome to the app', (tester) async {
-    final setup = _Setup();
+    final setup = FakeOnboardingSetup();
     await open(tester, setup: setup);
     expect(_step(OnboardingPage.welcome), findsOneWidget);
     await tap(tester, find.text('Get Started'));
@@ -202,7 +149,7 @@ void main() {
   });
 
   testWidgets('storage and folder hold every way forward', (tester) async {
-    final setup = _Setup(refusesStorage: true);
+    final setup = FakeOnboardingSetup(refusesStorage: true);
     await open(tester, setup: setup, page: OnboardingPage.permissions);
     await next(tester);
     await tester.drag(find.byType(OnboardingFlow), const Offset(-300, 0));
@@ -217,7 +164,7 @@ void main() {
   testWidgets('a folder that cannot be stored brings its step back', (
     tester,
   ) async {
-    final setup = _Setup(failsToSave: true)..folder = 'Music';
+    final setup = FakeOnboardingSetup(failsToSave: true)..folder = 'Music';
     await open(tester, setup: setup, page: OnboardingPage.folder);
     await next(tester);
     expect(setup.saves, 1);
@@ -229,7 +176,7 @@ void main() {
   ) async {
     await open(
       tester,
-      setup: _Setup(tickets: const []),
+      setup: FakeOnboardingSetup(tickets: const []),
       page: OnboardingPage.language,
     );
     await next(tester);
@@ -237,7 +184,7 @@ void main() {
   });
 
   testWidgets('a restored backup ends on the folder', (tester) async {
-    final setup = _Setup(backupRestored: true)..folder = 'Music';
+    final setup = FakeOnboardingSetup(backupRestored: true)..folder = 'Music';
     await open(tester, setup: setup, page: OnboardingPage.folder);
     expect(find.text('Next'), findsNothing);
     await tap(tester, find.text('Open Mornye'));
@@ -433,7 +380,7 @@ void main() {
   });
 
   testWidgets('a cancelled swipe leaves the folder unsaved', (tester) async {
-    final setup = _Setup()..folder = 'Music';
+    final setup = FakeOnboardingSetup()..folder = 'Music';
     await open(tester, setup: setup, page: OnboardingPage.folder);
     const start = Offset(380, 260);
     final finger = await tester.startGesture(start);
@@ -500,13 +447,13 @@ void main() {
     ('a tablet', const Size(1180, 820), 1.0),
   ]) {
     testWidgets('every step fits $name', (tester) async {
-      final setup = _Setup()
+      final setup = FakeOnboardingSetup()
         ..folder = 'Music'
         ..allowed.addAll(SetupTicket.values);
       await open(tester, setup: setup, size: size, textScale: scale);
       final screen = Offset.zero & size;
       await tap(tester, find.text('Get Started'));
-      for (final page in OnboardingPage.values.skip(1)) {
+      for (final page in _afterWelcome) {
         expect(_step(page), findsOneWidget, reason: page.name);
         expect(tester.takeException(), isNull, reason: page.name);
         for (final button in find.byType(StageButton).evaluate()) {
@@ -524,7 +471,7 @@ void main() {
 
   for (final size in const [Size(412, 915), Size(915, 412), Size(1280, 800)]) {
     testWidgets('every step covers the one before it at $size', (tester) async {
-      final setup = _Setup()
+      final setup = FakeOnboardingSetup()
         ..folder = 'Music'
         ..allowed.addAll(SetupTicket.values);
       await open(tester, setup: setup, size: size);
@@ -554,23 +501,23 @@ void main() {
       }
 
       await turn('Get Started');
-      for (final page in OnboardingPage.values.skip(1)) {
+      for (final page in _afterWelcome) {
         if (page != OnboardingPage.ready) await turn('Next');
       }
       // Every one but the welcome, which nothing comes before.
-      expect(seen, hasLength(OnboardingPage.values.length - 1));
+      expect(seen, hasLength(_afterWelcome.length));
     });
   }
 
   testWidgets('every control has a name and a size a finger can hit', (
     tester,
   ) async {
-    final setup = _Setup()
+    final setup = FakeOnboardingSetup()
       ..folder = 'Music'
       ..allowed.addAll(SetupTicket.values);
     await open(tester, setup: setup);
     await tap(tester, find.text('Get Started'));
-    for (final page in OnboardingPage.values.skip(1)) {
+    for (final page in _afterWelcome) {
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       if (page != OnboardingPage.ready) await next(tester);

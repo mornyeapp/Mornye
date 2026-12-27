@@ -1,6 +1,6 @@
 part of 'setup_screen.dart';
 
-/// The pages of setup on Android TV and on a Material computer.
+/// The pages of setup on Android TV.
 extension _SetupScreenSteps on _SetupScreenState {
   /// The step count in a ring that fills on a spring as setup goes on.
   Widget _buildStepRing(ColorScheme colorScheme) {
@@ -131,10 +131,6 @@ extension _SetupScreenSteps on _SetupScreenState {
                       height: 1.5,
                     ),
                   ),
-                  if (!isAndroidTv) ...[
-                    SizedBox(height: titleGap),
-                    _buildRestoreAction(colorScheme),
-                  ],
                 ],
               ),
             ),
@@ -143,36 +139,6 @@ extension _SetupScreenSteps on _SetupScreenState {
       },
     );
   }
-
-  /// Restoring a backup, or word that one was restored.
-  Widget _buildRestoreAction(ColorScheme colorScheme) {
-    if (_backupRestored) return _buildRestoredNote(colorScheme);
-    return ExpressiveButton(
-      text: true,
-      onPressed: _isLoading ? null : _restoreBackup,
-      icon: _restoringBackup
-          ? AppLoadingIndicator(size: 18, color: colorScheme.primary)
-          : const Icon(Icons.settings_backup_restore),
-      child: Text(context.l10n.setupRestoreBackup),
-    );
-  }
-
-  Widget _buildRestoredNote(ColorScheme colorScheme, {double? fontSize}) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      AppIcon(Icons.check_circle, size: 20, color: colorScheme.primary),
-      const SizedBox(width: 8),
-      Flexible(
-        child: Text(
-          context.l10n.setupBackupRestored,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-            fontSize: fontSize,
-          ),
-        ),
-      ),
-    ],
-  );
 
   void _onLanguageSelected(String locale) {
     _setState(() => _selectedLocale = locale);
@@ -190,8 +156,6 @@ extension _SetupScreenSteps on _SetupScreenState {
         final titleGap = (shortestSide * 0.06).clamp(16.0, 32.0);
         final descriptionGap = (shortestSide * 0.04).clamp(8.0, 16.0);
         final actionGap = (shortestSide * 0.09).clamp(20.0, 48.0);
-        // Desktop already centers setup in a narrow column, so the inset
-        // follows this step's width rather than the window's.
         final inset = wideInsetForWidth(
           constraints.maxWidth,
           contentMaxWidth: 560,
@@ -400,7 +364,6 @@ extension _SetupScreenSteps on _SetupScreenState {
               ),
               child: Text(context.l10n.setupSelectFolder),
             ),
-          const ExtensionStorageSetting(),
         ],
       ),
     );

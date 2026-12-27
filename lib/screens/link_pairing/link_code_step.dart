@@ -496,7 +496,11 @@ class LinkCodeStep extends LinkPairingStep {
     return path;
   }
 
-  void dispose() => _painter?.dispose();
+  @override
+  void dispose() {
+    _painter?.dispose();
+    super.dispose();
+  }
 }
 
 /// One shape of the code on its way between the grid, the line of the PIN

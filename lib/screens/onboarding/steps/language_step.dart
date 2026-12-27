@@ -14,15 +14,23 @@ import 'package:mornye/screens/onboarding/onboarding_step.dart';
 /// change language with it.
 class LanguageStep extends OnboardingStep {
   LanguageStep(super.host) {
+    _picked = _shown = inUse(host);
+    _wheel.jump(_shown.toDouble());
+  }
+
+  /// The place in [languages] of the one the app shows now.
+  static int inUse(OnboardingHost host) {
     final locale = host.setup?.locale ?? 'system';
     final code = locale == 'system' ? host.l10n.localeName : locale;
     final at = _languages.indexWhere(
       (language) =>
           language.code == code || language.code.split('_').first == code,
     );
-    _wheel.jump(math.max(0, at).toDouble());
-    _picked = _shown = _wheel.value.round();
+    return math.max(0, at);
   }
+
+  static List<({String code, String hello, String name})> get languages =>
+      _languages;
 
   /// English first, the rest by name.
   static final _languages = [
@@ -60,20 +68,23 @@ class LanguageStep extends OnboardingStep {
   static const _bigTeeth = 9;
   static const _pitch = 12.0;
 
-  static SoftRadii _gear(int teeth) {
-    final radius = teeth * _pitch;
-    final depth = math.min(.17, 8.2 / radius);
+  /// Gears of one [pitch] and [tooth] height mesh.
+  static SoftRadii gear(int teeth, double pitch, double tooth) {
+    final radius = teeth * pitch;
+    final depth = math.min(.17, tooth / radius);
     return SoftRadii([
       for (var i = 0; i < 96; i++)
         1 -
             depth +
             depth * math.cos(teeth * i / 96 * math.pi * 2) +
-            8.2 / radius * .5,
+            tooth / radius * .5,
     ]);
   }
 
-  static final _bigGear = _gear(_bigTeeth);
-  static final _smallGears = [for (final gear in _gears) _gear(gear.teeth)];
+  static final _bigGear = gear(_bigTeeth, _pitch, 8.2);
+  static final _smallGears = [
+    for (final small in _gears) gear(small.teeth, _pitch, 8.2),
+  ];
 
   final _wheel = StageSpring(0, stiffness: 210, damping: .82);
   final _labelIn = [
@@ -90,9 +101,9 @@ class LanguageStep extends OnboardingStep {
   double _heldFrom = 0;
   double _heldAt = 0;
 
-  AppLocalizations get _words => _wordsOf(_languages[_shown].code);
+  AppLocalizations get _words => wordsOf(_languages[_shown].code);
 
-  static AppLocalizations _wordsOf(String code) {
+  static AppLocalizations wordsOf(String code) {
     final parts = code.split('_');
     return lookupAppLocalizations(
       Locale(parts.first, parts.elementAtOrNull(1)),
@@ -116,25 +127,13 @@ class LanguageStep extends OnboardingStep {
 
   /// The tallest words of all languages, so the wheel never moves with them.
   @override
-  double get wordsHeight {
-    final key = (stage.wordsWidth, stage.textScale);
-    if (key == _measuredFor) return _tallest;
-    _measuredFor = key;
-    _tallest = 0;
-    for (final language in _languages) {
-      final texts = _wordsOf(language.code);
-      final height = words.heightOf(
-        texts.onboardingLanguageTitle,
-        texts.onboardingLanguageMessage,
-        stage.wordsWidth,
-      );
-      _tallest = math.max(_tallest, height);
-    }
-    return _tallest;
-  }
-
-  (double, double)? _measuredFor;
-  double _tallest = 0;
+  double get wordsHeight => words.tallestOf(
+    _languages.map((language) {
+      final texts = wordsOf(language.code);
+      return (texts.onboardingLanguageTitle, texts.onboardingLanguageMessage);
+    }),
+    wordsWidth,
+  );
 
   /// The words start over whenever the language changes.
   @override
@@ -293,7 +292,12 @@ class LanguageStep extends OnboardingStep {
   @override
   void paintScene(ShapeBrush brush) {
     final canvas = brush.canvas;
-    _paintHello(canvas);
+    paintHello(
+      canvas,
+      _languages[_shown].hello,
+      const Offset(206, 114),
+      since: math.min(time - .15, stage.now - _shownAt),
+    );
     final come = stage.rise(time, after: .3, stiffness: 190, damping: .7);
     final opacity = (come * 2).clamp(0.0, 1.0);
     final top = _wheelTop + _wheelMiddle + (1 - come) * 90;
@@ -324,17 +328,26 @@ class LanguageStep extends OnboardingStep {
     }
   }
 
-  void _paintHello(Canvas canvas) {
-    final hello = _languages[_shown].hello;
+  /// The greeting in the middle of the big gear, letter by letter.
+  @protected
+  void paintHello(
+    Canvas canvas,
+    String hello,
+    Offset at, {
+    required double since,
+    double scale = 1,
+  }) {
     final letters = hello.characters.toList();
     final wide = hello.runes.any((rune) => rune > 0x2E80);
-    final size = wide
-        ? (letters.length > 3 ? 38.0 : 54.0)
-        : letters.length > 6
-        ? 37.0
-        : letters.length > 4
-        ? 45.0
-        : 56.0;
+    final size =
+        scale *
+        (wide
+            ? (letters.length > 3 ? 38.0 : 54.0)
+            : letters.length > 6
+            ? 37.0
+            : letters.length > 4
+            ? 45.0
+            : 56.0);
     TextPainter lay(String text) => stage.text(
       text,
       size: size,
@@ -343,7 +356,6 @@ class LanguageStep extends OnboardingStep {
       tracking: -.03,
     );
     final whole = lay(hello);
-    final since = math.min(time - .15, stage.now - _shownAt);
     var offset = 0;
     for (final (i, letter) in letters.indexed) {
       final x = whole
@@ -361,8 +373,8 @@ class LanguageStep extends OnboardingStep {
       canvas
         ..save()
         ..translate(
-          206 - whole.width / 2 + x + painter.width / 2,
-          114 + (1 - come) * 26,
+          at.dx - whole.width / 2 + x + painter.width / 2,
+          at.dy + (1 - come) * 26 * scale,
         )
         ..rotate((1 - come) * 16 * math.pi / 180)
         ..scale(come.clamp(0.0, 1.0));

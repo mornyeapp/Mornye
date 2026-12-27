@@ -13,7 +13,7 @@ import 'package:mornye/screens/onboarding/onboarding_step.dart';
 class LookStep extends OnboardingStep {
   LookStep(super.host);
 
-  static const _shapes = [
+  static const shapes = [
     SoftShape.cookie9,
     SoftShape.clover,
     SoftShape.heart,
@@ -42,7 +42,24 @@ class LookStep extends OnboardingStep {
   ];
   late final _edgeShape = ShapeMorph(_shape, stiffness: 110, damping: .6);
 
-  SoftShape get _shape => _shapes[math.max(0, _look.index)];
+  SoftShape get _shape => shapes[math.max(0, _look.index)];
+
+  // For the same step on a computer.
+  static const modes = [ThemeMode.system, ThemeMode.light, ThemeMode.dark];
+  @protected
+  double get jolt => _jolt.value;
+  @protected
+  ShapeMorph get shape => _edgeShape;
+
+  @protected
+  Widget buildSwatch(int i) => CustomPaint(painter: _SwatchPainter(this, i));
+
+  @protected
+  String swatchLabel(LookColor color) => color.seed == null
+      ? l10n.appearanceDynamicColorSubtitle
+      : l10n.appearanceSelectAccentColor(
+          color.swatch.toARGB32().toRadixString(16).substring(2).toUpperCase(),
+        );
 
   @override
   OnboardingPage get page => OnboardingPage.look;
@@ -71,7 +88,8 @@ class LookStep extends OnboardingStep {
       ..step(stage.frame);
   }
 
-  void _choose(Offset from, {int? color, ThemeMode? mode}) {
+  @protected
+  void choose(Offset from, {int? color, ThemeMode? mode}) {
     HapticFeedback.selectionClick();
     if (_look.choose(color: color, mode: mode, from: from)) _jolt.velocity = 3;
     host.refresh();
@@ -223,7 +241,6 @@ class LookStep extends OnboardingStep {
   @override
   Widget build(BuildContext context) {
     final scheme = _look.mixed;
-    const modes = [ThemeMode.system, ThemeMode.light, ThemeMode.dark];
     return StagePoses(
       step: this,
       sizes: [
@@ -257,18 +274,10 @@ class LookStep extends OnboardingStep {
       children: [
         for (final (i, color) in _look.colors.indexed)
           StagePress(
-            label: color.seed == null
-                ? l10n.appearanceDynamicColorSubtitle
-                : l10n.appearanceSelectAccentColor(
-                    color.swatch
-                        .toARGB32()
-                        .toRadixString(16)
-                        .substring(2)
-                        .toUpperCase(),
-                  ),
+            label: swatchLabel(color),
             selected: i == _look.index,
-            onPressed: () => _choose(Offset(_swatchX(i), _swatchY), color: i),
-            child: CustomPaint(painter: _SwatchPainter(this, i)),
+            onPressed: () => choose(Offset(_swatchX(i), _swatchY), color: i),
+            child: buildSwatch(i),
           ),
         StageGroup(
           labels: [
@@ -282,8 +291,7 @@ class LookStep extends OnboardingStep {
             Icons.dark_mode,
           ],
           selected: modes.indexOf(_look.mode),
-          onPicked: (i) =>
-              _choose(Offset(88 + i * 118, _modeY), mode: modes[i]),
+          onPicked: (i) => choose(Offset(88 + i * 118, _modeY), mode: modes[i]),
           color: scheme.onPage,
           ink: scheme.page,
           restColor: scheme.pageShape,
@@ -297,7 +305,7 @@ class LookStep extends OnboardingStep {
   @override
   Path entrance(double f) {
     final path = Path();
-    for (final (i, shape) in _shapes.indexed) {
+    for (final (i, shape) in shapes.indexed) {
       final delay = 5 - i;
       final (x, y) = (frame.x(_swatchX(i)), frame.y(_swatchY));
       final full = const [760, 620, 900, 780, 700, 900][i] * reach;
@@ -324,10 +332,14 @@ class _SwatchPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final picked = step._picked[index].value;
-    final shape = LookStep._shapes[index];
+    final shape = LookStep.shapes[index];
     final color = step._look.colors[index];
     final now = step.stage.now;
-    final middle = size.center(Offset.zero);
+    // Drawn 58 wide.
+    canvas
+      ..save()
+      ..scale(size.width / 58);
+    const middle = Offset(29, 29);
     final spins = index == step._look.index && !step.stage.still;
     final brush = ShapeBrush(canvas, step.stage, loose: false)
       ..fill(
@@ -351,7 +363,11 @@ class _SwatchPainter extends CustomPainter {
       );
     }
     final check = (picked * 1.5 - .4).clamp(0.0, 1.0);
-    if (check <= .02) return;
+    if (check > .02) _paintCheck(canvas, middle, picked, check);
+    canvas.restore();
+  }
+
+  void _paintCheck(Canvas canvas, Offset middle, double picked, double check) {
     canvas.drawPath(
       Path()
         ..moveTo(middle.dx - 9 * picked, middle.dy)

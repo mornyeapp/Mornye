@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +13,17 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/home_first_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
+import 'package:mornye/screens/onboarding/desk/desk_extensions_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_find_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_folder_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_keyboard_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_language_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_library_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_look_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_ready_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_save_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_step.dart';
+import 'package:mornye/screens/onboarding/desk/desk_welcome_step.dart';
 import 'package:mornye/screens/onboarding/onboarding_look.dart';
 import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_opening.dart';
@@ -29,11 +42,18 @@ import 'package:mornye/screens/onboarding/steps/ready_step.dart';
 import 'package:mornye/screens/onboarding/steps/save_step.dart';
 import 'package:mornye/screens/onboarding/steps/welcome_step.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
+import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:mornye/widgets/desktop/desktop_first_run.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart';
 
-/// The first run on a phone or tablet: setup and a short tour as one flow.
-/// Each step floods in over the one before as a group of growing shapes and
-/// follows the finger on the way.
+part 'desk/desk_flow.dart';
+
+/// The first run: setup and a short tour as one flow. Each step floods in
+/// over the one before as a group of growing shapes and follows the finger
+/// on the way. A computer has steps of its own, laid out for a window, with
+/// the mouse, the keyboard and a folder dragged in from outside.
 class OnboardingFlow extends ConsumerStatefulWidget {
   const OnboardingFlow({
     super.key,
@@ -78,6 +98,9 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   AppLocalizations get l10n => context.l10n;
 
   late final _clock = StageClock(this, _tick);
+
+  /// Null on phones and tablets.
+  final _desk = isDesktopPlatform ? _Desk() : null;
   final _screen = GlobalKey();
   final _made = <OnboardingPage, OnboardingStep>{};
   final _position = StageSpring(0, stiffness: 90, damping: .95);
@@ -109,7 +132,12 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   void initState() {
     super.initState();
     unawaited(stage.loadCovers());
+    if (_desk == null) return;
+    DesktopFirstRun.onCommand = _command;
+    DesktopFirstRun.takesFolders = widget.setup != null;
   }
+
+  late final void Function(DesktopCommand) _command = _onCommand;
 
   @override
   void didChangeDependencies() {
@@ -137,15 +165,21 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     _open = _index;
     _current.open();
     _wide.jump(_isWide(_index) ? 1 : 0);
+    _desk?.big.jump(_wide.value);
     _progress.jump(_index / math.max(1, _pages.length - 1));
   }
 
   @override
   void dispose() {
+    if (_desk != null && DesktopFirstRun.onCommand == _command) {
+      DesktopFirstRun.onCommand = null;
+      DesktopFirstRun.takesFolders = false;
+    }
+    _desk?.dispose();
     _clock.dispose();
     _foot.dispose();
     for (final step in _made.values) {
-      step.words.dispose();
+      step.dispose();
     }
     stage.dispose();
     super.dispose();
@@ -170,6 +204,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
         OnboardingPage.find,
         OnboardingPage.save,
         OnboardingPage.library,
+        if (_desk != null) OnboardingPage.keyboard,
         if (ref.read(themeProvider).style == AppThemeStyle.material)
           OnboardingPage.look,
         OnboardingPage.ready,
@@ -179,27 +214,46 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
 
   OnboardingStep _stepAt(int index) {
     final page = _pages[index];
-    return _made[page] ??= switch (page) {
-      OnboardingPage.welcome => WelcomeStep(this),
-      OnboardingPage.language => LanguageStep(this),
-      OnboardingPage.permissions => PermissionsStep(this, widget.setup!),
-      OnboardingPage.folder => FolderStep(this, widget.setup!),
-      OnboardingPage.extensions => ExtensionsStep(this),
-      OnboardingPage.find => FindStep(this),
-      OnboardingPage.save => SaveStep(this),
-      OnboardingPage.library => LibraryStep(this),
-      OnboardingPage.look => LookStep(this),
-      OnboardingPage.ready => ReadyStep(this),
-    };
+    return _made[page] ??= _desk == null ? _makeStep(page) : _makeDesk(page);
   }
+
+  OnboardingStep _makeStep(OnboardingPage page) => switch (page) {
+    OnboardingPage.welcome => WelcomeStep(this),
+    OnboardingPage.language => LanguageStep(this),
+    OnboardingPage.permissions => PermissionsStep(this, widget.setup!),
+    OnboardingPage.folder => FolderStep(this, widget.setup!),
+    OnboardingPage.extensions => ExtensionsStep(this),
+    OnboardingPage.find => FindStep(this),
+    OnboardingPage.save => SaveStep(this),
+    OnboardingPage.library => LibraryStep(this),
+    OnboardingPage.look => LookStep(this),
+    OnboardingPage.ready => ReadyStep(this),
+    OnboardingPage.keyboard => throw UnsupportedError('Only on a computer'),
+  };
+
+  OnboardingStep _makeDesk(OnboardingPage page) => switch (page) {
+    OnboardingPage.welcome => DeskWelcomeStep(this),
+    OnboardingPage.language => DeskLanguageStep(this),
+    OnboardingPage.folder => DeskFolderStep(this, widget.setup!),
+    OnboardingPage.extensions => DeskExtensionsStep(this),
+    OnboardingPage.find => DeskFindStep(this),
+    OnboardingPage.save => DeskSaveStep(this),
+    OnboardingPage.library => DeskLibraryStep(this),
+    OnboardingPage.keyboard => DeskKeyboardStep(this),
+    OnboardingPage.look => DeskLookStep(this),
+    OnboardingPage.ready => DeskReadyStep(this),
+    OnboardingPage.permissions => throw UnsupportedError('Only on a phone'),
+  };
 
   OnboardingStep get _current => _stepAt(_index);
   OnboardingStep get _covering => _stepAt(math.min(_open, _pages.length - 1));
   bool get _isLast => _index == _pages.length - 1;
 
   /// The first and the last step end in one wide button.
-  bool _isWide(int index) =>
-      _pages[index] == OnboardingPage.welcome || index == _pages.length - 1;
+  bool _isWide(int index) => switch (_stepAt(index)) {
+    final DeskStep step => step.isBig,
+    _ => _pages[index] == OnboardingPage.welcome || index == _pages.length - 1,
+  };
 
   @override
   void refresh() {
@@ -217,7 +271,16 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   StagePace _tick(double seconds) {
     if (_leaving) return StagePace.still;
     stage.advance(seconds);
-    if (_dragFrom == null) _position.step(stage.frame);
+    if (_dragFrom == null) {
+      // A jump over several steps goes by faster and slows down at its end.
+      if (_desk != null && _position.topSpeed.isFinite) {
+        _position.topSpeed = math.max(
+          _buttonSpeed,
+          (_position.target - _position.value).abs() * 1.5,
+        );
+      }
+      _position.step(stage.frame);
+    }
     _place();
     final open = _position.value.round().clamp(0, _pages.length - 1);
     if (open != _open) {
@@ -270,8 +333,14 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
       });
     }
     _arrived = arrived;
-    _stepAt(lower).push = upper == lower ? 0 : -arrived * 70;
-    if (upper != lower) _stepAt(upper).push = 0;
+    _stepAt(lower)
+      ..push = upper == lower ? 0 : -arrived * (_desk == null ? 70 : 90)
+      ..leaving = arrived;
+    if (upper != lower) {
+      _stepAt(upper)
+        ..push = 0
+        ..leaving = 0;
+    }
   }
 
   (StageStep, double)? _arriving() =>
@@ -294,21 +363,23 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
         stage.now < 3) {
       _foot.beat();
     }
+    if (_desk != null) _moveDeskFoot();
   }
 
   // ---- moving between steps
 
   /// Whether the step at [index] may be left for the next one.
-  bool _canPass(int index) => switch (_stepAt(index)) {
-    final PermissionsStep step => step.isDone,
-    FolderStep() => widget.setup?.folder != null,
-    _ => index < _pages.length - 1,
-  };
+  bool _canPass(int index) =>
+      index < _pages.length - 1 && _stepAt(index).isDone;
 
   void _go(int target) {
     _clock.wake();
     final from = _index;
     target = target.clamp(0, _pages.length - 1);
+    // A jump ends at the first step that still asks for something.
+    for (var i = from; i < target; i++) {
+      if (!_canPass(i)) target = i;
+    }
     _position
       ..topSpeed = _buttonSpeed
       ..target = target.toDouble();
@@ -320,7 +391,8 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     final setup = widget.setup;
     if (setup == null) return;
     unawaited(setup.rememberPage(_pages[target]));
-    if (target > from && step is FolderStep) unawaited(_save(from));
+    final folder = _pages.indexOf(OnboardingPage.folder);
+    if (from <= folder && folder < target) unawaited(_save(folder));
   }
 
   /// Setup is stored as soon as it is complete. If that fails its last step
@@ -332,9 +404,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
 
   void _next() {
     if (_leaving) return;
-    final step = _current;
-    if (step is PermissionsStep && !step.isDone) return step.askForStorage();
-    if (step is FolderStep && widget.setup?.folder == null) return step.pick();
+    if (!_current.isDone) return _current.complete();
     if (_isLast) {
       unawaited(_finish());
     } else {
@@ -423,7 +493,11 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     HapticFeedback.mediumImpact();
     final setup = widget.setup;
     // A restored backup ends on the folder, which is not stored yet.
-    if (_current is FolderStep && setup != null && !await setup.save()) return;
+    if (_current.page == OnboardingPage.folder &&
+        setup != null &&
+        !await setup.save()) {
+      return;
+    }
     if (!mounted) return;
     await look.store(ref.read(themeProvider.notifier));
     if (!mounted) return;
@@ -439,10 +513,10 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     setState(() => _leaving = true);
     final opening = OnboardingOpening(
       picture: picture,
-      from: Offset(
-        (stage.barLeft + stage.barWidth / 2) * stage.scale,
-        (stage.barTop + 32) * stage.scale,
-      ),
+      from:
+          (_desk?.button ??
+              Offset(stage.barLeft + stage.barWidth / 2, stage.barTop + 32)) *
+          stage.scale,
       echo: (look.scheme.primary, look.scheme.accentShape),
       onOpen: home?.open,
     );
@@ -465,7 +539,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     final step = _covering;
     final dark = step.background.computeLuminance() < .3;
     final icons = dark ? Brightness.light : Brightness.dark;
-    return AnnotatedRegion(
+    final page = AnnotatedRegion(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: icons,
@@ -485,11 +559,26 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
           body: SizedBox.expand(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                stage.layout(
-                  constraints.biggest,
-                  MediaQuery.viewPaddingOf(context),
-                );
-                for (final index in {_lower, _upper, _index}) {
+                if (_desk == null) {
+                  stage.layout(
+                    constraints.biggest,
+                    MediaQuery.viewPaddingOf(context),
+                  );
+                } else {
+                  stage.layoutDesk(
+                    constraints.biggest,
+                    desktopTitleBarInContentFor(context)
+                        ? desktopTitleBarHeightFor(context)
+                        : 0,
+                  );
+                }
+                for (final index in {
+                  _lower,
+                  _upper,
+                  _index,
+                  // The button moves between the ends on a computer.
+                  if (_desk != null) ...[0, _pages.length - 1],
+                }) {
                   _stepAt(index).layOut();
                 }
                 return MediaQuery.withNoTextScaling(
@@ -497,7 +586,9 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
                     fit: BoxFit.fill,
                     child: SizedBox.fromSize(
                       size: stage.size,
-                      child: _buildStage(context),
+                      child: _desk == null
+                          ? _buildStage(context)
+                          : _buildDesk(_buildStage(context)),
                     ),
                   ),
                 );
@@ -507,6 +598,29 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
         ),
       ),
     );
+    if (_desk == null) return page;
+    return DesktopTitleBarColor(
+      layer: 3,
+      ownTitleBarOnly: true,
+      color: step.background,
+      child: Stack(
+        children: [
+          page,
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: desktopTitleBarHeightFor(context),
+            child: const DesktopWindowDragArea(zoomOnDoubleClick: true),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A finger leaves the shapes as it lifts, a mouse only with the window.
+  void _lift(PointerEvent event) {
+    if (event.kind != PointerDeviceKind.mouse) stage.point(null);
   }
 
   Widget _buildStage(BuildContext context) => RepaintBoundary(
@@ -514,12 +628,18 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     child: Listener(
       onPointerDown: (event) {
         _clock.wake();
-        stage.point(event.position);
+        stage.point(event.localPosition);
       },
-      onPointerMove: (event) => stage.point(event.position),
-      onPointerUp: (_) => stage.point(null),
-      onPointerCancel: (_) {
-        stage.point(null);
+      onPointerMove: (event) => stage.point(event.localPosition),
+      onPointerHover: _desk == null
+          ? null
+          : (event) {
+              _clock.wake();
+              stage.point(event.localPosition);
+            },
+      onPointerUp: _lift,
+      onPointerCancel: (event) {
+        _lift(event);
         // An accepted drag can still send onEnd after a pointer cancellation.
         _dragEnd();
       },
@@ -543,8 +663,11 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
               ),
             ],
             IgnorePointer(child: CustomPaint(painter: _HeroPainter(this))),
-            _buildTop(context),
-            _buildFoot(context),
+            if (_desk == null) ...[
+              _buildTop(context),
+              _buildFoot(context),
+            ] else
+              Positioned.fill(child: _buildDeskFoot(context)),
           ],
         ),
       ),
@@ -560,22 +683,26 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
         ignoring: !isCurrent,
         child: ExcludeSemantics(
           excluding: !isCurrent,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CustomPaint(painter: _PagePainter(this, step)),
-              Positioned(
-                left: stage.wordsLeft,
-                top: stage.wordsTop,
-                width: stage.wordsWidth,
-                height: step.words.height,
-                child: Semantics(
-                  header: true,
-                  label: '${step.title.replaceAll('\n', ' ')}. ${step.message}',
+          child: ExcludeFocus(
+            excluding: !isCurrent,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CustomPaint(painter: _PagePainter(this, step)),
+                Positioned(
+                  left: stage.wordsLeft,
+                  top: step.wordsTop,
+                  width: step.wordsWidth,
+                  height: step.words.height,
+                  child: Semantics(
+                    header: true,
+                    label:
+                        '${step.title.replaceAll('\n', ' ')}. ${step.message}',
+                  ),
                 ),
-              ),
-              step.build(context),
-            ],
+                step.build(context),
+              ],
+            ),
           ),
         ),
       ),
@@ -700,8 +827,8 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     );
   }
 
-  Widget _buildRestore(OnboardingSetup setup, Color ink) {
-    final font = stage.buttonFont(16);
+  Widget _buildRestore(OnboardingSetup setup, Color ink, {double size = 16}) {
+    final font = stage.buttonFont(size);
     if (setup.backupRestored) {
       return Semantics(
         liveRegion: true,
@@ -845,6 +972,7 @@ class _PagePainter extends CustomPainter {
     step.words.paint(
       canvas,
       step.wordsTime,
+      top: step.wordsTop,
       leaving: leaving,
       push: step.push,
       entering: !leaves,
@@ -894,10 +1022,12 @@ class _HeroPainter extends CustomPainter {
     final to = upper == lower ? from : upper.hero;
     if (to == null) return;
     // A song that is not there yet fades in at its place on the next step.
-    final opacity = from == null ? smooth(segment(f, .3, .8)) : 1.0;
-    if (opacity <= .01) return;
     final start = from == null ? (to, upper.frame) : (from, lower.frame);
     final along = smooth(f);
+    final opacity =
+        (from == null ? smooth(segment(f, .3, .8)) : 1.0) *
+        mix(start.$1.opacity, to.opacity, along);
+    if (opacity <= .01) return;
     final a = start.$1;
     final frame = start.$2;
     double between(double x, double y) => mix(x, y, along);
@@ -911,7 +1041,8 @@ class _HeroPainter extends CustomPainter {
       ..save()
       ..translate(
         between(frame.x(a.x), upper.frame.x(to.x)),
-        between(frame.y(a.y), upper.frame.y(to.y)) - math.sin(f * math.pi) * 26,
+        between(frame.y(a.y), upper.frame.y(to.y)) -
+            math.sin(f * math.pi) * (stage.isDesk ? 34 : 26),
       )
       ..rotate(between(a.turn, to.turn))
       ..scale(edge / 100)
@@ -940,10 +1071,12 @@ class _HeroPainter extends CustomPainter {
 
 /// How far the first run has come, as the progress line of the player.
 class _ProgressPainter extends CustomPainter {
-  _ProgressPainter(this.flow, this.color) : super(repaint: flow.stage);
+  _ProgressPainter(this.flow, this.color, {this.length = 25})
+    : super(repaint: flow.stage);
 
   final _OnboardingFlowState flow;
   final Color color;
+  final double length;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -956,7 +1089,7 @@ class _ProgressPainter extends CustomPainter {
       color,
       color.withValues(alpha: color.a * .25),
       stroke: 5,
-      length: 25,
+      length: length,
     );
   }
 

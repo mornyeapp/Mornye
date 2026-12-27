@@ -14,12 +14,12 @@ class FindStep extends OnboardingStep {
   static const _dark = Color(0xFF101513);
   static const _gap = 106.0;
   static const _rows = 12;
-  static const _tilt = -9 * math.pi / 180;
-  static const _query = 'Starlight';
+  static const tilt = -9 * math.pi / 180;
+  static const query = 'Starlight';
 
   /// When the last wrong cover is gone and the song moves to the middle.
   static const _foundAfter = 2.2;
-  static const _shapes = [
+  static const shapes = [
     SoftShape.cookie4,
     SoftShape.circle,
     SoftShape.flower,
@@ -56,7 +56,7 @@ class FindStep extends OnboardingStep {
             column: column,
             row: row,
             cover: 1 + (column * 7 + row * 5 + 4) % (SampleMusic.covers - 1),
-            shape: _shapes[(column * 3 + row * 4) % _shapes.length],
+            shape: shapes[(column * 3 + row * 4) % shapes.length],
             goes: random.nextDouble(),
           ),
     ];
@@ -89,8 +89,8 @@ class FindStep extends OnboardingStep {
     final x = (column - 3) * _gap;
     final y = along - 290 - 3 * _gap;
     return Offset(
-      206 + x * math.cos(_tilt) - y * math.sin(_tilt),
-      560 + x * math.sin(_tilt) + y * math.cos(_tilt),
+      206 + x * math.cos(tilt) - y * math.sin(tilt),
+      560 + x * math.sin(tilt) + y * math.cos(tilt),
     );
   }
 
@@ -107,7 +107,7 @@ class FindStep extends OnboardingStep {
       mix(from.dy, 268, come) - math.sin(settled * math.pi) * 30,
       mix(103, 192, come),
       mix(20, 34, settled),
-      turn: _tilt * (1 - come),
+      turn: tilt * (1 - come),
     );
   }
 
@@ -182,7 +182,7 @@ class FindStep extends OnboardingStep {
         brush.canvas
           ..save()
           ..translate(x, y)
-          ..rotate(_tilt)
+          ..rotate(tilt)
           ..scale(size * grow * frame.scale);
         brush.tile(0, Offset.zero, 94, 20);
         brush.canvas.restore();
@@ -193,7 +193,7 @@ class FindStep extends OnboardingStep {
           x,
           y,
           47 * size * scale,
-          turn: _tilt + (1 - left) * 2.1,
+          turn: tilt + (1 - left) * 2.1,
         );
       }
     }
@@ -289,7 +289,7 @@ class FindStep extends OnboardingStep {
     final come = stage.rise(t, after: .1, stiffness: 170);
     final opacity = (come * 2).clamp(0.0, 1.0);
     if (opacity <= .01) return;
-    final typed = (segment(t, .95, 1.95) * _query.length + .01).floor();
+    final typed = (segment(t, .95, 1.95) * query.length + .01).floor();
     final pulse = 1 + .03 * math.sin(segment(t, 1.95, 2.25) * math.pi);
     canvas
       ..save()
@@ -308,7 +308,7 @@ class FindStep extends OnboardingStep {
         ink.withValues(alpha: opacity),
       )
       ..text(
-        typed == 0 ? l10n.onboardingFindHint : _query.substring(0, typed),
+        typed == 0 ? l10n.onboardingFindHint : query.substring(0, typed),
         const Offset(-120, 0),
         size: 20,
         color: ink,
@@ -318,7 +318,7 @@ class FindStep extends OnboardingStep {
       );
     if (typed > 0 && (stage.still || math.sin(stage.now * 7) > -.2)) {
       final end = stage
-          .text(_query.substring(0, typed), size: 20, color: ink, maxWidth: 270)
+          .text(query.substring(0, typed), size: 20, color: ink, maxWidth: 270)
           .width;
       brush.box(
         Rect.fromLTWH(-117 + end, -11.5, 2.5, 23),
