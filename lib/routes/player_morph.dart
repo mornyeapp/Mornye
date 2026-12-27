@@ -427,6 +427,8 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _join();
+    // Moved out of the drag preview, where the frame's end cannot reach it.
+    if (_look != null) markNeedsPaint();
   }
 
   @override
