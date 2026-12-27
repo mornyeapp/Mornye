@@ -18,7 +18,9 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/folder_playlists_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/listening_rewind_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
@@ -55,6 +57,7 @@ import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -64,6 +67,7 @@ import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/floating_chrome_row.dart';
 import 'package:mornye/widgets/tablet_navigation_bar.dart';
+import 'package:mornye/widgets/tool_button_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -121,6 +125,8 @@ void main() {
     Locale? locale,
     double? userScale,
     DateTime? today,
+    int songs = 0,
+    List<String>? reads,
     Future<void> Function()? onFirstFrame,
   }) async {
     // Whether the Mornye style is on; a test may change it while it runs.
@@ -153,7 +159,17 @@ void main() {
           settingsProvider.overrideWith(_Settings.new),
           extensionProvider.overrideWith(_Extensions.new),
           exploreProvider.overrideWith(_Explore.new),
-          downloadHistoryProvider.overrideWith(_History.new),
+          downloadHistoryProvider.overrideWith(() => _History(songs)),
+          if (reads != null) ...[
+            folderPlaylistsProvider.overrideWith((ref) {
+              reads.add('folders');
+              return const [];
+            }),
+            listeningRewindSpotlightProvider.overrideWith((ref) {
+              reads.add('rewind');
+              return null;
+            }),
+          ],
           recentAccessProvider.overrideWith(_Recent.new),
           localLibraryProvider.overrideWith(_Local.new),
           libraryCollectionsProvider.overrideWith(_Collections.new),
@@ -592,6 +608,94 @@ void main() {
     );
     expect(ShellNavigationService.searchTabNavigatorKey.currentState, isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  group('a Library with songs', () {
+    const withSongs = AppSettings(
+      searchProvider: 'example',
+      hasSearchedBefore: true,
+      localLibraryEnabled: true,
+      defaultLibraryView: 'last',
+    );
+    final tab = find.byType(QueueTab, skipOffstage: false);
+    final pills = find.byType(LibraryPill, skipOffstage: false);
+
+    testWidgets('has its header ready behind Home and reads at the visit', (
+      tester,
+    ) async {
+      final reads = <String>[];
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: false,
+        settings: withSongs,
+        songs: 3,
+        reads: reads,
+      );
+      await settle(tester);
+      expect(tab, findsOneWidget);
+      expect(pills, findsWidgets);
+      expect(find.byType(ToolButtonGroup, skipOffstage: false), findsOneWidget);
+      expect(
+        find.descendant(
+          of: tab,
+          matching: find.byType(PageView, skipOffstage: false),
+          skipOffstage: false,
+        ),
+        findsNothing,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      expect(reads, isEmpty);
+
+      final state = tester.state(tab);
+      final pill = pills.evaluate().first;
+      ShellNavigationService.requestTab(ShellTab.library);
+      await tester.pump();
+      expect(reads, isEmpty);
+      await settle(tester);
+      expect(reads, unorderedEquals(['folders', 'rewind']));
+      expect(tester.state(find.byType(QueueTab)), same(state));
+      expect(pill.mounted, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('builds its header anew when it changed before the visit', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: false,
+        settings: withSongs,
+        songs: 3,
+        reads: [],
+      );
+      final state = tester.state(tab);
+      final container = ProviderScope.containerOf(tester.element(tab));
+      (container.read(downloadHistoryProvider.notifier) as _History).add();
+      ShellNavigationService.requestTab(ShellTab.library);
+      await settle(tester);
+      expect(tester.state(find.byType(QueueTab)), isNot(same(state)));
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final (reason, mornye, lowEnd) in [
+      ('in the Mornye style', true, false),
+      ('on a low-end phone', false, true),
+    ]) {
+      testWidgets('stays lazy $reason', (tester) async {
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: mornye,
+          lowEnd: lowEnd,
+          settings: withSongs,
+          songs: 3,
+          reads: [],
+        );
+        expect(tab, findsNothing);
+      });
+    }
   });
 
   testWidgets('falling snow does not keep the Library from being prepared', (
@@ -2464,8 +2568,15 @@ class _Explore extends ExploreNotifier {
 }
 
 class _History extends DownloadHistoryNotifier {
+  _History(this.songs);
+
+  final int songs;
+
   @override
-  DownloadHistoryState build() => DownloadHistoryState();
+  DownloadHistoryState build() =>
+      DownloadHistoryState(totalCount: songs, loadedIndexVersion: 1);
+
+  void add() => state = state.copyWith(totalCount: state.totalCount + 1);
 }
 
 class _Recent extends RecentAccessNotifier {

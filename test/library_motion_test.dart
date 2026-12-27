@@ -10,6 +10,7 @@ import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/folder_playlists_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -101,9 +102,9 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(paths, (_) async => root.path);
     addTearDown(() async {
-      messenger.setMockMethodCallHandler(paths, null);
       await LibraryDatabase.instance.close();
       await HistoryDatabase.instance.close();
+      messenger.setMockMethodCallHandler(paths, null);
       databaseFactory = previous;
       await root.delete(recursive: true);
     });
@@ -325,6 +326,62 @@ void main() {
     }
     expect(count, findsOneWidget);
     expect(fading, greaterThan(3));
+    await close(tester);
+  });
+
+  testWidgets('parts built ahead read nothing and never tick', (tester) async {
+    final asked = <String>[];
+    // A database is asked for its place before it is read.
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(paths, (
+      call,
+    ) async {
+      asked.add(call.method);
+      return root.path;
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(() => _Settings('all')),
+          downloadHistoryProvider.overrideWithBuild(
+            (ref, notifier) => DownloadHistoryState(totalCount: 3),
+          ),
+          localLibraryProvider.overrideWithBuild(
+            (ref, notifier) => LocalLibraryState(totalCount: 3),
+          ),
+          libraryCollectionsProvider.overrideWithBuild(
+            (ref, notifier) => LibraryCollectionsState(isLoaded: true),
+          ),
+          downloadQueueProvider.overrideWithBuild(
+            (ref, notifier) => const DownloadQueueState(),
+          ),
+          libraryCountsProvider.overrideWith((ref, request) {
+            asked.add('counts');
+            return const QueueLibraryCounts(
+              allTrackCount: 3,
+              albumCount: 3,
+              singleTrackCount: 0,
+            );
+          }),
+          folderPlaylistsProvider.overrideWith((ref) {
+            asked.add('folders');
+            return const [];
+          }),
+        ],
+        key: const ValueKey('ahead'),
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: QueueTab(ahead: QueueTab.aheadParts)),
+        ),
+      ),
+    );
+    await live(tester, 20);
+    expect(findAppIcon(Icons.shuffle), findsOneWidget);
+    expect(find.byType(PageView), findsNothing);
+    expect(asked, isEmpty);
+    expect(tester.binding.transientCallbackCount, 0);
     await close(tester);
   });
 

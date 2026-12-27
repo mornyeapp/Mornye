@@ -240,7 +240,50 @@ class QueueTab extends ConsumerStatefulWidget implements WideContentPage {
   /// again.
   final ValueListenable<bool>? tabActive;
 
-  const QueueTab({super.key, this.librarySection, this.tabActive});
+  /// How many of [aheadParts] stand ready before the first visit, null from
+  /// that visit on. Until then the tab reads nothing and shows no page.
+  final int? ahead;
+
+  /// The title, the page pills and the tools.
+  static const aheadParts = 3;
+
+  const QueueTab({super.key, this.librarySection, this.tabActive, this.ahead});
+
+  /// What the parts built ahead are made of, or null while building them
+  /// would start a read or show something else than the first visit does.
+  static Object? aheadOf(WidgetRef ref) {
+    final settings = ref.read(settingsProvider);
+    final local = settings.localLibraryEnabled;
+    if (!ref.read(downloadHistoryProvider.exists) ||
+        !ref.read(downloadQueueProvider.exists) ||
+        !ref.read(libraryCollectionsProvider.exists) ||
+        local && !ref.read(localLibraryProvider.exists)) {
+      return null;
+    }
+    final mode = settings.historyFilterMode;
+    final history = ref.read(downloadHistoryProvider);
+    final collections = ref.read(libraryCollectionsProvider);
+    final library = local ? ref.read(localLibraryProvider) : null;
+    final songs = library?.totalCount ?? 0;
+    if (!const {'all', 'albums', 'singles'}.contains(mode) ||
+        !{'last', mode}.contains(settings.defaultLibraryView) ||
+        settings.historySortMode.startsWith('favorite-') ||
+        ref.read(downloadQueueProvider).items.isNotEmpty ||
+        history.loadedIndexVersion == 0 ||
+        !collections.isLoaded ||
+        (library?.isLoading ?? false) ||
+        history.totalCount + songs == 0) {
+      return null;
+    }
+    return (
+      settings,
+      history.totalCount,
+      songs,
+      collections,
+      ref.read(librarySourceProvider),
+      ref.read(playerUiEnabledProvider),
+    );
+  }
 
   @override
   ConsumerState<QueueTab> createState() => _QueueTabState();
@@ -383,6 +426,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     mode: '',
     hasMore: false,
     loading: false,
+  );
+
+  /// The songs loaded for that page and how many it has in all.
+  ({List<UnifiedLibraryItem> songs, int total}) _openSongs = (
+    songs: const [],
+    total: 0,
   );
 
   /// The next page is being read, which the end of the list shows.
@@ -601,7 +650,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   /// When the shell switches back to this tab and a fixed default view is
   /// configured, jump the filter pager to it.
   void _applyDefaultLibraryViewOnTabVisible() {
-    if (widget.librarySection != null) return;
+    if (widget.librarySection != null || widget.ahead != null) return;
     // Route transitions also disable TickerMode. Only a shell tab change
     // should reset the user's current album/single view.
     final isVisible = widget.tabActive?.value ?? true;
@@ -1206,6 +1255,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         ),
       );
     }
+    final ahead = widget.ahead;
     _initializePageController();
     _applyDefaultLibraryViewOnTabVisible();
     ref.watch(settingsProvider.select((s) => s.historySortMode));
@@ -1457,6 +1507,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
               singleTrackCount: 0,
             ),
           )
+        : ahead != null
+        ? const AsyncLoading<QueueLibraryCounts>()
         : ref.watch(libraryCountsProvider(countsRequest));
     if (!identical(_snapshotHistory, inMemoryHistoryItems)) {
       _snapshotHistory = inMemoryHistoryItems;
@@ -1510,6 +1562,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             historyFilterMode == 'genres' ||
             historyFilterMode == 'folders'
         ? const AsyncData(_QueueLibraryPageData())
+        : ahead != null
+        ? const AsyncLoading<_QueueLibraryPageData>()
         : ref.watch(_queueLibraryPageProvider(activePageRequest));
 
     // The in-memory snapshot regroups every history item. It is only needed
@@ -1608,9 +1662,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         covers &&
         showSearchField &&
         MediaQuery.widthOf(context) >= _oneRowWidth;
+    if (covers && localLibraryEnabled && ahead == null) {
+      // The pills show no count, but Playlists opens with its files found.
+      ref.listen(folderPlaylistsProvider, (_, _) {});
+    }
     Widget buildPageTabs(double inset) => Consumer(
       builder: (context, ref, _) {
-        final folderCount = localLibraryEnabled
+        final folderCount = localLibraryEnabled && !covers
             ? ref.watch(
                 folderPlaylistsProvider.select(
                   (files) => files.value?.length ?? 0,
@@ -1658,6 +1716,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     }
 
     final selectionItems = currentPageData.items;
+    _openSongs = (songs: selectionItems, total: currentTotalCount);
     Widget coverTools() {
       final pages = pagesInToolsRow ? pageTabs(4) : null;
       final hasSongs =
@@ -1665,17 +1724,20 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           hasAnyLibraryItems ||
           _activeFilterCount > 0 ||
           _albumsShowSingles;
-      // Only a page not counted yet cares whether it is being read.
-      final counting = isLibraryPageLoading && currentTotalCount == 0;
+      final shuffles =
+          historyFilterMode == 'all' &&
+          playerUi &&
+          (currentTotalCount > 0 ||
+              // An unfiltered Library that has songs offers it before they
+              // are counted.
+              isLibraryPageLoading && hasSongs && _activeFilterCount == 0);
       Widget build() => _coverToolsSliver(
         context,
         pages: pages,
         mode: historyFilterMode,
         hasSongs: hasSongs,
         viewMode: historyViewMode,
-        songs: selectionItems,
-        songCount: currentTotalCount,
-        loading: counting,
+        shuffles: shuffles,
       );
       // The order of the playlists is watched where its tools are built.
       if (historyFilterMode == 'playlists') return build();
@@ -1684,13 +1746,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         historyFilterMode,
         hasSongs,
         historyViewMode,
-        // Only Songs has a tool that plays them.
-        historyFilterMode == 'all' ? selectionItems : null,
-        currentTotalCount,
-        counting,
+        shuffles,
         _sortMode,
         _activeFilterCount,
-        playerUi,
       ), build);
     }
 
@@ -1761,11 +1819,15 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       localLibraryEnabled,
                       showSearchField,
                       rootToolbarSearch,
+                      ahead == null,
                     ),
                     () => AppSliverHeader.tabRoot(
                       title: context.l10n.navLibrary,
                       alignToContent: true,
-                      headingNote: covers
+                      // A count known as the page shows does not fade in.
+                      headingNote: ahead != null
+                          ? const SizedBox.shrink()
+                          : covers
                           ? _pageCountNote(
                               mode: historyFilterMode,
                               searching: searchingLibrary,
@@ -1842,7 +1904,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                 // must stay reachable before any songs are downloaded or scanned.
                 if ((!searchingLibrary || covers) &&
                     widget.librarySection == null &&
-                    !pagesInToolsRow)
+                    !pagesInToolsRow &&
+                    (ahead ?? QueueTab.aheadParts) > 1)
                   SliverToBoxAdapter(
                     // An open search takes the pages' place.
                     child: FoldAway(
@@ -1865,9 +1928,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       ),
                     ),
                   ),
-                if (covers && showSearchField) coverTools(),
+                if (covers &&
+                    showSearchField &&
+                    (ahead ?? QueueTab.aheadParts) > 2)
+                  coverTools(),
               ],
-              body: searchingLibrary
+              body: ahead != null
+                  ? const SizedBox.shrink()
+                  : searchingLibrary
                   ? CustomScrollView(
                       key: const ValueKey('library-search-results'),
                       keyboardDismissBehavior: searchedListKeyboard,
@@ -2015,7 +2083,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                 child: AppLoadingIndicator(size: 20),
               ),
             ),
-          if (_playlistShelf(context))
+          if (ahead == null && _playlistShelf(context))
             Builder(
               builder: (context) => Positioned(
                 left: 24,

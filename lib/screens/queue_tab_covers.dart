@@ -350,9 +350,7 @@ extension _QueueTabCovers on _QueueTabState {
     required String mode,
     required bool hasSongs,
     required String viewMode,
-    required List<UnifiedLibraryItem> songs,
-    required int songCount,
-    required bool loading,
+    required bool shuffles,
     Widget? pages,
   }) {
     final l10n = context.l10n;
@@ -360,12 +358,6 @@ extension _QueueTabCovers on _QueueTabState {
     final tracks = mode == 'all' || mode == 'singles';
     final sortable = hasSongs && (tracks || mode == 'albums');
     final playlists = mode == 'playlists' ? _playlistOrder(context) : null;
-    // An unfiltered Library that has songs offers it before they are counted.
-    final counting = loading && hasSongs && _activeFilterCount == 0;
-    final shuffles =
-        mode == 'all' &&
-        (songCount > 0 || counting) &&
-        ref.watch(playerUiEnabledProvider);
     final sized =
         isDesktopPlatform &&
         hasSongs &&
@@ -401,10 +393,14 @@ extension _QueueTabCovers on _QueueTabState {
         ToolButton(
           icon: const AppIcon(Icons.shuffle),
           tooltip: l10n.actionShuffle,
-          onPressed: (_) => _shuffleLibrarySongs(
-            songs,
-            complete: songCount > 0 && songs.length >= songCount,
-          ),
+          // The songs loaded by then, as the tools do not wait for them.
+          onPressed: (_) {
+            final (:songs, :total) = _openSongs;
+            _shuffleLibrarySongs(
+              songs,
+              complete: total > 0 && songs.length >= total,
+            );
+          },
         ),
       if (sortable) _filterTool(context, singles: mode == 'singles'),
       if (sortable && tracks) _viewTool(context, viewMode),

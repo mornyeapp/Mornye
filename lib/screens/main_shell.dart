@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:mornye/controllers/open_audio_controller.dart';
 import 'package:mornye/services/audio_file_open_service.dart';
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -148,6 +148,8 @@ class _MainShellState extends ConsumerState<MainShell>
   final GlobalKey _bottomBarKey = GlobalKey();
   late PageController _pageController;
   final _prepareLibrary = ValueNotifier(false);
+  final _libraryAhead = ValueNotifier(0);
+  late final _libraryRoot = _LibraryTabRoot(ahead: _libraryAhead);
   // The fingers on the screen, followed only until the Library is prepared.
   Set<int>? _fingers;
   late final AnimationController _tabJumpTransitionController;
@@ -490,35 +492,43 @@ class _MainShellState extends ConsumerState<MainShell>
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackFinger);
   }
 
-  // Lay out just the adjacent navigator on an idle frame. The Library's
+  // Lay out just the adjacent navigator on an idle frame, then the header of
+  // the Library a [part] at a time, each on another idle frame. The Library's
   // database and folder reads still wait for the user to open it.
-  void _prepareLibraryWhenIdle(Duration start) {
+  void _prepareLibraryWhenIdle(Duration start, [int part = 0]) {
     if (!mounted) return;
     final binding = WidgetsBinding.instance;
     if (context.isMornye ||
         _currentIndex != 0 ||
         _tabLeaving ||
         !_pageController.hasClients ||
-        _libraryTabNavigatorKey.currentState != null) {
+        part == 0 && _libraryTabNavigatorKey.currentState != null) {
       return _stopTrackingFingers();
     }
     final moving =
         (_fingers?.isNotEmpty ?? false) ||
         binding.transientCallbackCount > Snowfall.frameCallbacksOf(context);
+    // The header shows how much the start has read by itself.
+    final waiting = moving || part > 0 && QueueTab.aheadOf(ref) == null;
     // The opening moves for up to 5 seconds and Home comes to rest after it.
     // Don't keep checking a continuously animating Home or request frames.
-    if (moving &&
+    if (waiting &&
         binding.currentFrameTimeStamp - start < const Duration(seconds: 8)) {
-      binding.addPostFrameCallback((_) => _prepareLibraryWhenIdle(start));
+      binding.addPostFrameCallback((_) => _prepareLibraryWhenIdle(start, part));
       return;
     }
-    _stopTrackingFingers();
-    if (moving || _pageController.page != 0) return;
+    if (waiting || _pageController.page != 0) return _stopTrackingFingers();
+    _libraryAhead.value = part;
     _prepareLibrary.value = true;
     // KeepAlive retains the navigator. Restore the normal cache immediately
     // so no other destination builds before its first visit.
     binding.addPostFrameCallback((_) {
-      if (mounted) _prepareLibrary.value = false;
+      if (!mounted) return;
+      _prepareLibrary.value = false;
+      if (part == QueueTab.aheadParts) return _stopTrackingFingers();
+      binding.addPostFrameCallback(
+        (_) => _prepareLibraryWhenIdle(start, part + 1),
+      );
     });
   }
 
@@ -729,6 +739,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _pageController.dispose();
     _stopTrackingFingers();
     _prepareLibrary.dispose();
+    _libraryAhead.dispose();
     _selection.dispose();
     _settingsSlide.dispose();
     _tabJumpOpacity.dispose();
@@ -1441,7 +1452,7 @@ class _MainShellState extends ConsumerState<MainShell>
           navigatorKey: _libraryTabNavigatorKey,
           observers: [_libraryPreviewStopObserver, _libraryDepthObserver],
           heroAnimationsEnabled: heroAnimationsEnabled,
-          child: const _LibraryTabRoot(),
+          child: _libraryRoot,
         ),
       ),
       if (showRadio)
@@ -2403,23 +2414,64 @@ class _HomeTabRoot extends StatelessWidget {
 
 /// Library's root page: one [QueueTab] for the life of the tab. A switch of
 /// tab changes what it listens to and builds nothing of the Library again.
-class _LibraryTabRoot extends StatefulWidget {
-  const _LibraryTabRoot();
+class _LibraryTabRoot extends ConsumerStatefulWidget {
+  const _LibraryTabRoot({required this.ahead});
+
+  /// How many parts of the tab to have ready before the first visit.
+  final ValueListenable<int> ahead;
 
   @override
-  State<_LibraryTabRoot> createState() => _LibraryTabRootState();
+  ConsumerState<_LibraryTabRoot> createState() => _LibraryTabRootState();
 }
 
-class _LibraryTabRootState extends State<_LibraryTabRoot> {
+class _LibraryTabRootState extends ConsumerState<_LibraryTabRoot> {
   final _shown = ValueNotifier(false);
   QueueTab? _tab;
+  bool _visited = false;
   bool _defer = false;
+
+  /// What the parts built ahead show, and the look they were built in.
+  Object? _aheadOf;
+  Object? _look;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.ahead.addListener(_buildAhead);
+  }
+
+  void _buildAhead() {
+    if (_visited || _shown.value || widget.ahead.value == 0) return;
+    final from = QueueTab.aheadOf(ref);
+    // Parts that no longer show the same are not changed on a page no one
+    // sees: the first visit builds the tab itself.
+    if (from == null || _tab == null && widget.ahead.value > 1) return;
+    if (_tab != null && from != _aheadOf) return _dropAhead();
+    _aheadOf = from;
+    setState(
+      () => _tab = QueueTab(
+        key: _tab?.key ?? UniqueKey(),
+        tabActive: _shown,
+        ahead: widget.ahead.value,
+      ),
+    );
+  }
+
+  void _dropAhead() => setState(() => _tab = _aheadOf = null);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _shown.value = _TabShown.of(context);
-    if (_tab != null) return;
+    if (_visited) return;
+    final look = (
+      Theme.of(context),
+      MediaQuery.sizeOf(context),
+      MediaQuery.textScalerOf(context),
+      Localizations.localeOf(context),
+    );
+    if (look != _look) _tab = _aheadOf = null;
+    _look = look;
     if (!_shown.value) {
       _defer = true;
       return;
@@ -2437,13 +2489,18 @@ class _LibraryTabRootState extends State<_LibraryTabRoot> {
 
   @override
   void dispose() {
+    widget.ahead.removeListener(_buildAhead);
     _shown.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_shown.value && !_defer) _tab ??= QueueTab(tabActive: _shown);
+    if (_shown.value && !_defer && !_visited) {
+      _visited = true;
+      final ready = _tab != null && QueueTab.aheadOf(ref) == _aheadOf;
+      _tab = QueueTab(key: ready ? _tab!.key : null, tabActive: _shown);
+    }
     return _tab ?? const SizedBox.shrink();
   }
 }
