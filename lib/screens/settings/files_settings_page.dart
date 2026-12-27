@@ -35,12 +35,14 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
+import 'package:mornye/widgets/paged_sheet.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_page_frame.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -963,19 +965,18 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     );
   }
 
-  void _showFolderTemplateEditor(BuildContext context, WidgetRef ref) {
-    showAppScrollableBottomSheet<void>(
-      context: context,
-      title: context.l10n.downloadFolderTemplate,
-      subtitle: context.l10n.downloadFolderTemplateDescription,
-      builder: (context, controller) => _FilenameFormatEditorSheet(
-        initialText: ref.read(settingsProvider).folderPathTemplate,
-        onSave: ref.read(settingsProvider.notifier).setFolderPathTemplate,
-        scrollController: controller,
-        folderTemplate: true,
-      ),
-    );
-  }
+  Future<void> _showFolderTemplateEditor(BuildContext context, WidgetRef ref) =>
+      showAppScrollableBottomSheet<void>(
+        context: context,
+        title: context.l10n.downloadFolderTemplate,
+        subtitle: context.l10n.downloadFolderTemplateDescription,
+        builder: (context, controller) => _FilenameFormatEditorSheet(
+          initialText: ref.read(settingsProvider).folderPathTemplate,
+          onSave: ref.read(settingsProvider.notifier).setFolderPathTemplate,
+          scrollController: controller,
+          folderTemplate: true,
+        ),
+      );
 
   String _folderCoverSizeLabel(BuildContext context, int maxDimension) =>
       maxDimension <= 0
@@ -1064,7 +1065,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
   ) {
     final l10n = context.l10n;
     final track = '${l10n.folderExampleTrack}.flac';
-    showAppScrollableBottomSheet<void>(
+    showPagedScrollableBottomSheet<void>(
       context: context,
       title: context.l10n.downloadFolderOrganization,
       subtitle: context.l10n.folderOrganizationDescription,
@@ -1121,8 +1122,11 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                     isSelected: current == option.$1,
                     onTap: () {
                       if (option.$1 == 'custom') {
-                        Navigator.pop(context);
-                        _showFolderTemplateEditor(this.context, ref);
+                        // Back from the template leads to these choices.
+                        continueInSheet(
+                          context,
+                          () => _showFolderTemplateEditor(this.context, ref),
+                        );
                         return;
                       }
                       ref

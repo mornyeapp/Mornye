@@ -18,6 +18,7 @@ import 'package:mornye/widgets/settings_previews_files.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
 import 'support/settings_part_page.dart';
 
 const _phone = Size(390, 844);
@@ -313,6 +314,35 @@ void main() {
     notifier.setSaveFolderCover(false);
     await tester.pumpAndSettle();
     expect(find.text(l10n.downloadFolderCoverSize), findsNothing);
+  });
+
+  testWidgets('the own folder template goes on in the sheet of the choices', (
+    tester,
+  ) async {
+    final container = await _pump(tester, _files, size: const Size(390, 4000));
+    await tester.tap(
+      find.widgetWithText(SettingsItem, l10n.downloadFolderOrganization),
+    );
+    await tester.pumpAndSettle();
+    final custom = find.text(l10n.folderOrganizationCustom).hitTestable();
+    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    expect(custom, findsNothing);
+    expect(openSurfaces(), 1);
+    await tester.tap(backButton());
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 1);
+    expect(container.read(settingsProvider).folderOrganization, 'none');
+
+    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.dialogSave).hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    expect(openSurfaces(), 0);
+    expect(container.read(settingsProvider).folderOrganization, 'custom');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the artist filters are kept', (tester) async {
