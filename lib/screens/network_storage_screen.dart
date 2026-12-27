@@ -20,6 +20,7 @@ import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/page_transitions.dart';
@@ -38,6 +39,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
+import 'package:mornye/widgets/motion/fold_away.dart' show foldedPart;
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
@@ -2044,6 +2046,19 @@ class _NetworkConnectionFormState
     }
   }
 
+  /// Lets the sign-in fields of another protocol take their room gradually.
+  Widget _glides(Widget fields) {
+    final room = AppMotion.surface(context);
+    return !materialRefreshedLayout(context) || room.duration == Duration.zero
+        ? fields
+        : AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: room.duration,
+            curve: room.curve,
+            child: fields,
+          );
+  }
+
   @override
   Widget build(BuildContext context) {
     _changedShown = _changed;
@@ -2126,8 +2141,10 @@ class _NetworkConnectionFormState
                               ? context.l10n.subsonicAuthentication
                               : context.l10n.networkCredentials,
                         ),
-                        if (_protocol == NetworkProtocol.subsonic)
-                          Padding(
+                        ...foldedPart(
+                          context,
+                          shown: _protocol == NetworkProtocol.subsonic,
+                          part: () => Padding(
                             padding: EdgeInsets.symmetric(
                               horizontal: context.tokens.gapLg,
                             ),
@@ -2152,51 +2169,62 @@ class _NetworkConnectionFormState
                               ),
                             ),
                           ),
-                        SettingsGroup(
-                          children: [
-                            if (_protocol == NetworkProtocol.subsonic &&
-                                _auth == SubsonicAuth.apiKey)
-                              _field(
-                                _apiKey,
-                                context.l10n.subsonicApiKey,
-                                required: true,
-                                secret: true,
-                              )
-                            else ...[
-                              _field(
-                                _user,
-                                _protocol == NetworkProtocol.subsonic
-                                    ? context.l10n.subsonicUsername
-                                    : context.l10n.networkUsername,
-                                required: _protocol == NetworkProtocol.subsonic,
-                              ),
-                              _field(
-                                _password,
-                                _protocol == NetworkProtocol.subsonic
-                                    ? context.l10n.subsonicPassword
-                                    : context.l10n.networkPassword,
-                                secret: true,
-                                required: _protocol == NetworkProtocol.subsonic,
-                              ),
-                            ],
-                            if (_protocol == NetworkProtocol.smb)
-                              _field(_domain, context.l10n.networkDomain),
-                            const SizedBox(height: 12),
-                            if (_protocol == NetworkProtocol.smb)
-                              SettingsSwitchItem(
-                                title: context.l10n.networkSmbEncrypt,
-                                subtitle:
-                                    context.l10n.networkSmbEncryptDescription,
-                                value: _smbEncrypt,
-                                enabled: !_busy,
-                                showDivider: false,
-                                onChanged: (value) =>
-                                    setState(() => _smbEncrypt = value),
-                              ),
-                          ],
                         ),
-                        if (_protocol == NetworkProtocol.subsonic)
-                          ..._streamQualityChips(context),
+                        _glides(
+                          SettingsGroup(
+                            children: [
+                              if (_protocol == NetworkProtocol.subsonic &&
+                                  _auth == SubsonicAuth.apiKey)
+                                _field(
+                                  _apiKey,
+                                  context.l10n.subsonicApiKey,
+                                  required: true,
+                                  secret: true,
+                                )
+                              else ...[
+                                _field(
+                                  _user,
+                                  _protocol == NetworkProtocol.subsonic
+                                      ? context.l10n.subsonicUsername
+                                      : context.l10n.networkUsername,
+                                  required:
+                                      _protocol == NetworkProtocol.subsonic,
+                                ),
+                                _field(
+                                  _password,
+                                  _protocol == NetworkProtocol.subsonic
+                                      ? context.l10n.subsonicPassword
+                                      : context.l10n.networkPassword,
+                                  secret: true,
+                                  required:
+                                      _protocol == NetworkProtocol.subsonic,
+                                ),
+                              ],
+                              if (_protocol == NetworkProtocol.smb)
+                                _field(_domain, context.l10n.networkDomain),
+                              const SizedBox(height: 12),
+                              if (_protocol == NetworkProtocol.smb)
+                                SettingsSwitchItem(
+                                  title: context.l10n.networkSmbEncrypt,
+                                  subtitle:
+                                      context.l10n.networkSmbEncryptDescription,
+                                  value: _smbEncrypt,
+                                  enabled: !_busy,
+                                  showDivider: false,
+                                  onChanged: (value) =>
+                                      setState(() => _smbEncrypt = value),
+                                ),
+                            ],
+                          ),
+                        ),
+                        ...foldedPart(
+                          context,
+                          shown: _protocol == NetworkProtocol.subsonic,
+                          part: () => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _streamQualityChips(context),
+                          ),
+                        ),
                         Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
@@ -2209,8 +2237,10 @@ class _NetworkConnectionFormState
                                 ),
                           ),
                         ),
-                        if (_failed)
-                          _NetworkMessage(
+                        ...foldedPart(
+                          context,
+                          shown: _failed,
+                          part: () => _NetworkMessage(
                             icon: context.isMornye
                                 ? CupertinoIcons.exclamationmark_circle
                                 : Icons.error_outline,
@@ -2226,8 +2256,11 @@ class _NetworkConnectionFormState
                               ),
                             },
                           ),
-                        if (_pendingCertificate != null)
-                          Padding(
+                        ),
+                        ...foldedPart(
+                          context,
+                          shown: _pendingCertificate != null,
+                          part: () => Padding(
                             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
                             child: AppActionButton(
                               onPressed: _busy
@@ -2243,7 +2276,12 @@ class _NetworkConnectionFormState
                               label: Text(context.l10n.networkTrustCertificate),
                             ),
                           ),
-                        if (_busy) _NetworkProgress(),
+                        ),
+                        ...foldedPart(
+                          context,
+                          shown: _busy,
+                          part: _NetworkProgress.new,
+                        ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
                           child: AppActionButton(

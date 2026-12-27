@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -809,6 +810,45 @@ void main() {
     );
     expect(find.text(connection.name), findsOneWidget);
     expect(find.byType(AppLoadingIndicator), findsNothing);
+  });
+
+  testWidgets('another protocol moves the form to its new length', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NetworkStorageScreen(service: _NetworkFixture()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add connection'));
+    await tester.pumpAndSettle();
+    double end() => tester.getTopLeft(find.text('Connect and save')).dy;
+    for (final protocol in ['Subsonic', 'WebDAV']) {
+      final from = end();
+      await tester.tap(find.text(protocol));
+      var last = from;
+      var step = 0.0;
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        step = max(step, (end() - last).abs());
+        last = end();
+      }
+      await tester.pumpAndSettle();
+      expect((end() - from).abs(), greaterThan(100));
+      expect(step, lessThan((end() - from).abs() * .5));
+    }
+    // What was folded away is not offered.
+    expect(find.text('On mobile data').hitTestable(), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   for (final olderFails in [false, true]) {
