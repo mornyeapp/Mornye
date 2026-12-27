@@ -94,7 +94,7 @@ class _LinesState extends State<_Lines> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge([_turn, _pick, widget.enter]),
+    animation: Listenable.merge([_turn, _pick]),
     builder: (context, _) {
       final now = widget.lines;
       final before = _turn.value == 1 ? now : _before;
@@ -147,11 +147,6 @@ class _LinesState extends State<_Lines> with TickerProviderStateMixin {
         ? Color.lerp(ground(before ?? now), ground(now ?? before), here)!
         : ground(now);
 
-    // Those further down come together, or a long list would never end.
-    final late = math.min(index, 5) * .07;
-    final rises = Curves.easeOutCubic.transform(
-      _part(widget.enter.value, .12 + late, .62 + late),
-    );
     final picked = widget.picked != null && widget.picked == now?.id;
     final sweep = picked
         ? Curves.easeInOutCubic.transform(_part(_pick.value, 0, .72))
@@ -251,19 +246,32 @@ class _LinesState extends State<_Lines> with TickerProviderStateMixin {
         ),
       ),
     );
-    return Opacity(
-      opacity: rises * aside * (before == null || now == null ? shown : 1),
-      child: Transform.translate(
-        offset: Offset(0, 34 * (1 - rises)),
-        child: ClipRect(
-          clipper: _turn.value < 1 ? null : const _NoClip(),
-          child: Align(
-            heightFactor: shown,
-            alignment: Alignment.topCenter,
-            child: Padding(
-              padding: EdgeInsets.only(top: index == 0 ? 0 : ShelfGroup.gap),
-              child: box,
-            ),
+    final there = aside * (before == null || now == null ? shown : 1);
+    // As the sheet opens, its lines only fade and rise.
+    return AnimatedBuilder(
+      animation: widget.enter,
+      builder: (_, child) {
+        // Those further down come together, or a long list would never end.
+        final late = math.min(index, 5) * .07;
+        final rises = Curves.easeOutCubic.transform(
+          _part(widget.enter.value, .12 + late, .62 + late),
+        );
+        return Opacity(
+          opacity: rises * there,
+          child: Transform.translate(
+            offset: Offset(0, 34 * (1 - rises)),
+            child: child,
+          ),
+        );
+      },
+      child: ClipRect(
+        clipper: _turn.value < 1 ? null : const _NoClip(),
+        child: Align(
+          heightFactor: shown,
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: EdgeInsets.only(top: index == 0 ? 0 : ShelfGroup.gap),
+            child: box,
           ),
         ),
       ),

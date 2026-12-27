@@ -152,8 +152,20 @@ class _SourcesState extends State<_Sources>
         width: _pitch * count - ShelfGroup.gap,
         height: math.max(88, 58 + _namesHeight(context)),
         child: AnimatedBuilder(
-          animation: Listenable.merge([_move, widget.enter]),
-          builder: _tiles,
+          animation: widget.enter,
+          builder: (_, child) {
+            final rises = Curves.easeOutCubic.transform(
+              _part(widget.enter.value, .4, .95),
+            );
+            return Opacity(
+              opacity: rises,
+              child: Transform.translate(
+                offset: Offset(0, 30 * (1 - rises)),
+                child: child,
+              ),
+            );
+          },
+          child: AnimatedBuilder(animation: _move, builder: _tiles),
         ),
       );
       if (fits) return row;
@@ -190,54 +202,45 @@ class _SourcesState extends State<_Sources>
     double edge(double t) => (_from + (widget.chosen - _from) * t) * _pitch;
     final start = edge(onward ? tail : lead);
     final end = edge(onward ? lead : tail) + wide;
-    final rises = Curves.easeOutCubic.transform(
-      _part(widget.enter.value, .4, .95),
-    );
-    return Opacity(
-      opacity: rises,
-      child: Transform.translate(
-        offset: Offset(0, 30 * (1 - rises)),
-        child: Stack(
-          children: [
-            for (var i = 0; i < count; i++)
-              PositionedDirectional(
-                start: i * _pitch,
-                width: wide,
-                top: 0,
-                bottom: 0,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: settingsGroupColor(context),
-                    borderRadius: BorderRadiusDirectional.horizontal(
-                      start: i == 0 ? ShelfGroup.outer : ShelfGroup.inner,
-                      end: i == count - 1 ? ShelfGroup.outer : ShelfGroup.inner,
-                    ),
-                  ),
-                ),
-              ),
-            PositionedDirectional(
-              start: start,
-              width: end - start,
-              top: 0,
-              bottom: 0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: _fill(scheme),
-                  borderRadius: const BorderRadius.all(ShelfGroup.outer),
+    return Stack(
+      children: [
+        for (var i = 0; i < count; i++)
+          PositionedDirectional(
+            start: i * _pitch,
+            width: wide,
+            top: 0,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: settingsGroupColor(context),
+                borderRadius: BorderRadiusDirectional.horizontal(
+                  start: i == 0 ? ShelfGroup.outer : ShelfGroup.inner,
+                  end: i == count - 1 ? ShelfGroup.outer : ShelfGroup.inner,
                 ),
               ),
             ),
-            for (final (i, source) in widget.sources.indexed)
-              PositionedDirectional(
-                start: i * _pitch,
-                width: wide,
-                top: 0,
-                bottom: 0,
-                child: _tile(context, i, source, start, end, wide),
-              ),
-          ],
+          ),
+        PositionedDirectional(
+          start: start,
+          width: end - start,
+          top: 0,
+          bottom: 0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _fill(scheme),
+              borderRadius: const BorderRadius.all(ShelfGroup.outer),
+            ),
+          ),
         ),
-      ),
+        for (final (i, source) in widget.sources.indexed)
+          PositionedDirectional(
+            start: i * _pitch,
+            width: wide,
+            top: 0,
+            bottom: 0,
+            child: _tile(context, i, source, start, end, wide),
+          ),
+      ],
     );
   }
 

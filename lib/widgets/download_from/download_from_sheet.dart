@@ -791,37 +791,40 @@ class _Fan extends StatelessWidget {
   final Animation<double> open;
 
   @override
-  Widget build(BuildContext context) => FittedBox(
-    child: SizedBox.square(
-      dimension: 84,
-      child: AnimatedBuilder(
-        animation: open,
-        builder: (context, _) {
-          final t = Curves.easeOutBack.transform(_part(open.value, .1, .75));
-          return Stack(
-            alignment: Alignment.center,
-            clipBehavior: Clip.none,
-            children: [
-              for (var i = math.min(3, covers.length) - 1; i >= 0; i--)
-                Transform.translate(
-                  offset: Offset(const [0.0, 10.0, -10.0][i] * t, 0),
-                  child: Transform.rotate(
-                    angle: const [0.0, .16, -.16][i] * t,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(13),
-                      child: SizedBox.square(
-                        dimension: 66,
-                        child: _Cover(covers[i], size: 66),
-                      ),
+  Widget build(BuildContext context) {
+    final pictures = [
+      for (final cover in covers.take(3))
+        ClipRRect(
+          borderRadius: BorderRadius.circular(13),
+          child: SizedBox.square(dimension: 66, child: _Cover(cover, size: 66)),
+        ),
+    ];
+    return FittedBox(
+      child: SizedBox.square(
+        dimension: 84,
+        child: AnimatedBuilder(
+          animation: open,
+          builder: (context, _) {
+            final t = Curves.easeOutBack.transform(_part(open.value, .1, .75));
+            return Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                for (var i = pictures.length - 1; i >= 0; i--)
+                  Transform.translate(
+                    offset: Offset(const [0.0, 10.0, -10.0][i] * t, 0),
+                    child: Transform.rotate(
+                      angle: const [0.0, .16, -.16][i] * t,
+                      child: pictures[i],
                     ),
                   ),
-                ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A cover, over the picture of its row until it is ready.
