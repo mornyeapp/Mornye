@@ -1379,16 +1379,6 @@ class SettingsSearchCatalog {
              ],
            ),
            SettingsSearchEntry(
-             icon: Icons.translate_outlined,
-             title: l10n.downloadNeteaseIncludeTranslation,
-             keywords: const ['translated lyrics'],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.text_fields_outlined,
-             title: l10n.downloadNeteaseIncludeRomanization,
-             keywords: const ['romanized lyrics', 'latin'],
-           ),
-           SettingsSearchEntry(
              icon: Icons.record_voice_over_outlined,
              title: l10n.downloadAppleQqMultiPerson,
              keywords: const ['duet', 'multi singer'],
@@ -1397,11 +1387,6 @@ class SettingsSearchCatalog {
              icon: Icons.graphic_eq_outlined,
              title: l10n.downloadAppleElrcWordSync,
              keywords: const ['word synced', 'elrc'],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.language_outlined,
-             title: l10n.downloadMusixmatchLanguage,
-             keywords: const ['lyrics locale'],
            ),
          ],
        ),

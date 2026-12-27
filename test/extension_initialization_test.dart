@@ -689,11 +689,8 @@ void main() {
       const persisted = AppSettings(
         lyricsProviders: providers,
         lyricsPreferBestTiming: false,
-        lyricsIncludeTranslationNetease: true,
-        lyricsIncludeRomanizationNetease: true,
-        lyricsMultiPersonWordByWord: true,
-        lyricsAppleElrcWordSync: true,
-        musixmatchLanguage: 'id',
+        lyricsMultiPersonWordByWord: false,
+        lyricsAppleElrcWordSync: false,
       );
       SharedPreferences.setMockInitialValues({
         'app_settings': jsonEncode(persisted.toJson()),
@@ -710,17 +707,11 @@ void main() {
       final loaded = container.read(settingsProvider);
       expect(loaded.lyricsProviders, providers);
       expect(loaded.lyricsPreferBestTiming, isFalse);
-      expect(loaded.lyricsIncludeTranslationNetease, isTrue);
-      expect(loaded.lyricsIncludeRomanizationNetease, isTrue);
-      expect(loaded.lyricsMultiPersonWordByWord, isTrue);
-      expect(loaded.lyricsAppleElrcWordSync, isTrue);
-      expect(loaded.musixmatchLanguage, 'id');
+      expect(loaded.lyricsMultiPersonWordByWord, isFalse);
+      expect(loaded.lyricsAppleElrcWordSync, isFalse);
       expect(loaded.lyricsFetchOptions, {
-        'include_translation_netease': true,
-        'include_romanization_netease': true,
-        'multi_person_word_by_word': true,
-        'apple_elrc_word_sync': true,
-        'musixmatch_language': 'id',
+        'multi_person_word_by_word': false,
+        'apple_elrc_word_sync': false,
         'prefer_best_timing': false,
       });
     },
@@ -768,8 +759,8 @@ void main() {
         'extension:example.provider.fallback',
       ];
       const options = <String, dynamic>{
-        'include_translation_netease': true,
-        'musixmatch_language': 'id',
+        'multi_person_word_by_word': false,
+        'prefer_best_timing': false,
       };
       final masterKey = base64Encode(List.filled(32, 7));
 

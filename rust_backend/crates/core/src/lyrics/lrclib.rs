@@ -36,7 +36,7 @@ impl LrcLibResponse {
             return false;
         }
         if !track.trim().is_empty() || !artist.trim().is_empty() {
-            return matching::titles_match(self.track_name(), track, false)
+            return matching::titles_match(self.track_name(), track)
                 && matching::artists_match(&self.artist_name, artist);
         }
         let query = matching::normalize_loose_artist(query);

@@ -34,6 +34,7 @@ import 'package:mornye/services/scrobbling/scrobbler.dart';
 import 'package:mornye/services/spatial_audio.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/lyrics_provider_names.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
 
@@ -352,7 +353,7 @@ List<PictureSource> _lyricsSources(
       if (names[id] case final name?)
         PictureSource(id, name)
       else if (!id.startsWith('extension:'))
-        PictureSource(id, id.replaceAll('_', ' ')),
+        PictureSource(id, lyricsProviderDisplayName(id, names)),
   ];
 }
 

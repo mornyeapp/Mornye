@@ -1072,16 +1072,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     _syncLyricsSettingsToBackend();
   }
 
-  void setLyricsIncludeTranslationNetease(bool enabled) {
-    _commit(state.copyWith(lyricsIncludeTranslationNetease: enabled));
-    _syncLyricsSettingsToBackend();
-  }
-
-  void setLyricsIncludeRomanizationNetease(bool enabled) {
-    _commit(state.copyWith(lyricsIncludeRomanizationNetease: enabled));
-    _syncLyricsSettingsToBackend();
-  }
-
   void setLyricsMultiPersonWordByWord(bool enabled) {
     _commit(state.copyWith(lyricsMultiPersonWordByWord: enabled));
     _syncLyricsSettingsToBackend();
@@ -1089,13 +1079,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setLyricsAppleElrcWordSync(bool enabled) {
     _commit(state.copyWith(lyricsAppleElrcWordSync: enabled));
-    _syncLyricsSettingsToBackend();
-  }
-
-  void setMusixmatchLanguage(String languageCode) {
-    _commit(
-      state.copyWith(musixmatchLanguage: languageCode.trim().toLowerCase()),
-    );
     _syncLyricsSettingsToBackend();
   }
 

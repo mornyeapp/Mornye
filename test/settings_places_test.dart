@@ -1552,7 +1552,7 @@ void main() {
       (SettingsPart.player, [_l10n.playerCoverSize, _l10n.playerCoverFade]),
       (SettingsPart.upNext, [_l10n.autoplayRandomness]),
       (SettingsPart.reading, [_l10n.lyricsTextSize]),
-      (SettingsPart.sources, [_l10n.downloadNeteaseIncludeTranslation]),
+      (SettingsPart.sources, [_l10n.downloadAppleQqMultiPerson]),
       (SettingsPart.folders, [_l10n.librarySongTap]),
       (SettingsPart.general, [_l10n.optionsUpdateChannel]),
     ]) {

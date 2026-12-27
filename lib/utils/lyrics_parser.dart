@@ -296,7 +296,7 @@ class LyricsParser {
         ?.trim()
         .replaceFirst(RegExp(r'\s+API$', caseSensitive: false), '');
     provider ??= RegExp(
-      r'\(source:\s*([^\)]+)\)',
+      r'\(source:\s*([^\)]+?)(?:\s\(cached\))?\)',
       caseSensitive: false,
     ).firstMatch(credit)?.group(1)?.trim();
     provider = provider?.replaceFirst(

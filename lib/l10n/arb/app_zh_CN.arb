@@ -4837,23 +4837,15 @@
   "@lyricsProviderLrclibDesc": {
     "description": "Description for LRCLIB provider"
   },
-  "lyricsProviderNeteaseDesc": "网易云音乐（亚洲歌曲表现好）",
-  "@lyricsProviderNeteaseDesc": {
-    "description": "Description for Netease provider"
-  },
-  "lyricsProviderMusixmatchDesc": "最大的歌词数据库（多语言）",
-  "@lyricsProviderMusixmatchDesc": {
-    "description": "Description for Musixmatch provider"
-  },
-  "lyricsProviderAppleMusicDesc": "逐字同步歌词（通过代理）",
-  "@lyricsProviderAppleMusicDesc": {
-    "description": "Description for Apple Music provider"
+  "lyricsProviderPaxsenixDesc": "来自Paxsenix的逐字Apple Music歌词",
+  "@lyricsProviderPaxsenixDesc": {
+    "description": "Description for the Paxsenix provider, which sends Apple Music lyrics"
   },
   "lyricsProviderQqMusicDesc": "QQ音乐（中文歌友好，直连 API）",
   "@lyricsProviderQqMusicDesc": {
     "description": "Description for QQ Music provider"
   },
-  "lyricsProviderLyricsPlusDesc": "逐字卡拉OK歌词（Apple/Musixmatch/Spotify/QQ，走代理）",
+  "lyricsProviderLyricsPlusDesc": "逐字卡拉OK歌词（Apple/Musixmatch/Spotify/QQ）",
   "@lyricsProviderLyricsPlusDesc": {
     "description": "Description for LyricsPlus provider"
   },
@@ -5236,30 +5228,6 @@
   "@downloadEmbedLyricsDisabled": {
     "description": "Subtitle when lyrics embedding is blocked by metadata toggle"
   },
-  "downloadNeteaseIncludeTranslation": "网易云：包含翻译",
-  "@downloadNeteaseIncludeTranslation": {
-    "description": "Setting to include translated lyrics from Netease"
-  },
-  "downloadNeteaseIncludeTranslationEnabled": "包含中文翻译行",
-  "@downloadNeteaseIncludeTranslationEnabled": {
-    "description": "Subtitle when Netease translation is on"
-  },
-  "downloadNeteaseIncludeTranslationDisabled": "仅原始歌词",
-  "@downloadNeteaseIncludeTranslationDisabled": {
-    "description": "Subtitle when Netease translation is off"
-  },
-  "downloadNeteaseIncludeRomanization": "网易云：包含罗马音",
-  "@downloadNeteaseIncludeRomanization": {
-    "description": "Setting to include romanized lyrics from Netease"
-  },
-  "downloadNeteaseIncludeRomanizationEnabled": "包含罗马音行",
-  "@downloadNeteaseIncludeRomanizationEnabled": {
-    "description": "Subtitle when Netease romanization is on"
-  },
-  "downloadNeteaseIncludeRomanizationDisabled": "无罗马音",
-  "@downloadNeteaseIncludeRomanizationDisabled": {
-    "description": "Subtitle when Netease romanization is off"
-  },
   "downloadAppleQqMultiPerson": "Apple / QQ：多人歌词",
   "@downloadAppleQqMultiPerson": {
     "description": "Setting for word-by-word multi-person lyrics from Apple Music and QQ Music"
@@ -5284,14 +5252,6 @@
   "@downloadAppleElrcWordSyncDisabled": {
     "description": "Subtitle when Apple Music eLRC word sync is disabled"
   },
-  "downloadMusixmatchLanguage": "Musixmatch语言",
-  "@downloadMusixmatchLanguage": {
-    "description": "Setting for Musixmatch lyrics translation language"
-  },
-  "downloadMusixmatchLanguageAuto": "自动（原始语言）",
-  "@downloadMusixmatchLanguageAuto": {
-    "description": "Subtitle when no language is set"
-  },
   "downloadFilterContributing": "过滤参与艺术家",
   "@downloadFilterContributing": {
     "description": "Setting to strip contributing artists from Album Artist folder name"
@@ -5307,22 +5267,6 @@
   "downloadProvidersNoneEnabled": "未启用任何提供商",
   "@downloadProvidersNoneEnabled": {
     "description": "Shown when no lyrics providers are active"
-  },
-  "downloadMusixmatchLanguageCode": "语言代码",
-  "@downloadMusixmatchLanguageCode": {
-    "description": "Label for Musixmatch language input field"
-  },
-  "downloadMusixmatchLanguageHint": "如en、de、ja",
-  "@downloadMusixmatchLanguageHint": {
-    "description": "Placeholder for Musixmatch language input"
-  },
-  "downloadMusixmatchLanguageDesc": "输入BCP-47语言代码（如en、de、ja）以从Musixmatch请求翻译歌词。",
-  "@downloadMusixmatchLanguageDesc": {
-    "description": "Description in Musixmatch language picker"
-  },
-  "downloadMusixmatchAuto": "自动",
-  "@downloadMusixmatchAuto": {
-    "description": "Button to clear Musixmatch language (use auto)"
   },
   "downloadNetworkAnySubtitle": "使用WiFi或移动数据",
   "@downloadNetworkAnySubtitle": {
@@ -7977,10 +7921,6 @@
         "type": "String"
       }
     }
-  },
-  "aboutPaxsenixSubtitle": "Musixmatch、网易云、Apple Music、QQ音乐、Spotify、Deezer、YouTube、酷狗、酷我、Genius 的歌词代理，歌词界的搬运工",
-  "@aboutPaxsenixSubtitle": {
-    "description": "Subtitle for Paxsenix special thanks entry on the about page"
   },
   "snackbarPlayingNext": "正在播放下一曲",
   "@snackbarPlayingNext": {
@@ -11979,10 +11919,6 @@
   "aboutAppManager": "应用管理者与版主",
   "@aboutAppManager": {
     "description": "Role description for the contributor who manages the app's community and moderates it"
-  },
-  "lyricsProviderBuiltInProxyDesc": "内置来源（经代理）",
-  "@lyricsProviderBuiltInProxyDesc": {
-    "description": "Lyrics provider priority: description of a built-in lyrics source that is reached through the app's proxy"
   },
   "lyricsProviderLineSyncedDirectDesc": "逐行同步歌词（直连）",
   "@lyricsProviderLineSyncedDirectDesc": {

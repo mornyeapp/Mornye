@@ -1,14 +1,9 @@
 /// Display names for the built-in lyrics providers, by backend id.
 const builtInLyricsProviderNames = <String, String>{
   'lrclib': 'LRCLIB',
-  'netease': 'Netease',
-  'musixmatch': 'Musixmatch',
-  'apple_music': 'Apple Music',
+  'apple_music': 'Paxsenix',
   'mornye_lyrics': 'Zarz-LRC',
   'qqmusic': 'QQ Music',
-  'spotify': 'Spotify',
-  'deezer': 'Deezer',
-  'youtube': 'YouTube',
   'kugou': 'Kugou',
   'genius': 'Genius',
   'lyricsplus': 'LyricsPlus',

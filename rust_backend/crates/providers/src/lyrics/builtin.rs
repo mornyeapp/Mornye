@@ -1,6 +1,6 @@
 mod apple;
 mod direct;
-mod proxy;
+mod lyrics_plus;
 mod ttml;
 
 pub use direct::genius_text;
@@ -16,30 +16,15 @@ use mornye_network::NetworkService;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-/// Shared platform resolution remains a separate domain. Its implementation
-/// must preserve the full resolver chain and observe the lookup cancellation.
-pub trait TrackResolver: Send + Sync + 'static {
-    fn deezer_id_from_spotify(
-        &self,
-        spotify_id: &str,
-        check: &Check<'_>,
-    ) -> Result<String, LyricsError>;
-}
-
 pub struct BuiltinLyricsClient {
     http: LyricsHttp,
     lrclib: LrcLibClient,
-    resolver: Arc<dyn TrackResolver>,
     apple_token: Mutex<String>,
 }
 
 impl BuiltinLyricsClient {
-    pub fn new(
-        network: &Arc<NetworkService>,
-        version: impl Into<AppVersion>,
-        resolver: Arc<dyn TrackResolver>,
-    ) -> Self {
-        Self::with_endpoints(network, version, resolver, BTreeMap::new())
+    pub fn new(network: &Arc<NetworkService>, version: impl Into<AppVersion>) -> Self {
+        Self::with_endpoints(network, version, BTreeMap::new())
             .expect("built-in provider endpoints")
     }
 
@@ -48,7 +33,6 @@ impl BuiltinLyricsClient {
     pub fn with_endpoints(
         network: &Arc<NetworkService>,
         version: impl Into<AppVersion>,
-        resolver: Arc<dyn TrackResolver>,
         endpoints: BTreeMap<String, String>,
     ) -> Result<Self, LyricsError> {
         Ok(Self {
@@ -61,7 +45,6 @@ impl BuiltinLyricsClient {
                 super::http::BROWSER_UA.into(),
             )?,
             http: LyricsHttp::new(network, version, endpoints)?,
-            resolver,
             apple_token: Mutex::new(String::new()),
         })
     }
@@ -75,13 +58,8 @@ impl BuiltinLyricsClient {
         check().map_err(LyricsError::Cancelled)?;
         match provider {
             "lrclib" => self.lrclib.fetch_lyrics(request, check),
-            "netease" => self.netease(request, check),
-            "musixmatch" => self.musixmatch(request, check),
-            "apple_music" => self.apple(request, check),
+            "apple_music" => self.paxsenix(request, check),
             "mornye_lyrics" | "spotiflac_lyrics" => self.zarz_lrc_lyrics(request, check),
-            "spotify" => self.spotify(request, check),
-            "deezer" => self.deezer(request, check),
-            "youtube" => self.youtube(request, check),
             "lyricsplus" => self.lyrics_plus(request, "", check),
             "qqmusic" => self.qqmusic(request, check),
             "kugou" => self.kugou(request, check),
@@ -147,15 +125,9 @@ impl LyricsFetcher for BuiltinLyricsClient {
         }
         if retryable(&result)
             && simplified != request.track
-            && matches!(
-                provider,
-                "netease" | "spotify" | "youtube" | "kugou" | "genius" | "lyricsplus"
-            )
+            && matches!(provider, "kugou" | "genius" | "lyricsplus")
         {
             attempt.track = simplified;
-            if provider == "spotify" {
-                attempt.spotify_id.clear();
-            }
             result = self.fetch_once(provider, &attempt, check);
         }
         result
@@ -175,15 +147,6 @@ fn from_text(text: &str, provider: &str, source: &str) -> Result<LyricsResponse,
             "no lyrics found on {provider}"
         )))
     }
-}
-
-fn artists(artists: &[models::Artist]) -> String {
-    artists
-        .iter()
-        .map(|artist| artist.name.trim())
-        .filter(|name| !name.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 fn select<'a, T>(
@@ -215,7 +178,7 @@ fn select<'a, T>(
 }
 
 fn matches(track: &str, artist: &str, duration: f64, request: &SearchRequest) -> bool {
-    matching::titles_match(track, &request.track, false)
+    matching::titles_match(track, &request.track)
         && matching::artists_match(artist, &request.artist)
         && matching::duration_matches(duration, request.duration)
 }

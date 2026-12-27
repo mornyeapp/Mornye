@@ -167,7 +167,7 @@ class AboutPage extends StatelessWidget {
               _AboutSettingsItem(
                 icon: Icons.lyrics_outlined,
                 title: 'Paxsenix',
-                subtitle: context.l10n.aboutPaxsenixSubtitle,
+                subtitle: context.l10n.lyricsProviderPaxsenixDesc,
                 onTap: () => _launchUrl(context, 'https://lyrics.paxsenix.org'),
                 showDivider: false,
               ),

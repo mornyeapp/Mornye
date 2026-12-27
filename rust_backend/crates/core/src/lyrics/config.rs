@@ -11,14 +11,10 @@ pub const DEFAULT_PROVIDERS: &[&str] = &[
 ];
 pub const BUILTIN_PROVIDERS: &[&str] = &[
     "lrclib",
-    "netease",
-    "musixmatch",
+    // Apple Music lyrics from Paxsenix; saved settings hold this ID.
     "apple_music",
     "mornye_lyrics",
     "qqmusic",
-    "spotify",
-    "deezer",
-    "youtube",
     "kugou",
     "genius",
     "lyricsplus",
@@ -28,12 +24,8 @@ pub const BUILTIN_PROVIDERS: &[&str] = &[
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FetchOptions {
-    pub include_translation_netease: bool,
-    pub include_romanization_netease: bool,
     pub multi_person_word_by_word: bool,
     pub apple_elrc_word_sync: bool,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub musixmatch_language: String,
     /// Choose the provider result with the best timing (word, then line,
     /// then plain) instead of the first provider that has lyrics. Provider
     /// order still breaks ties.
@@ -41,22 +33,16 @@ pub struct FetchOptions {
 }
 
 crate::json::lenient_deserialize!(FetchOptions {
-    "include_translation_netease" => include_translation_netease,
-    "include_romanization_netease" => include_romanization_netease,
     "multi_person_word_by_word" => multi_person_word_by_word,
     "apple_elrc_word_sync" => apple_elrc_word_sync,
-    "musixmatch_language" => musixmatch_language,
     "prefer_best_timing" => prefer_best_timing,
 });
 
 impl Default for FetchOptions {
     fn default() -> Self {
         Self {
-            include_translation_netease: false,
-            include_romanization_netease: false,
             multi_person_word_by_word: true,
             apple_elrc_word_sync: false,
-            musixmatch_language: String::new(),
             prefer_best_timing: true,
         }
     }
@@ -75,14 +61,6 @@ impl FetchOptions {
         next.update(&mut serde_json::Deserializer::from_str(document.get()))?;
         *self = next;
         Ok(())
-    }
-
-    pub fn normalize(&mut self) {
-        self.musixmatch_language = lowercase(self.musixmatch_language.trim())
-            .chars()
-            .filter(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '-' | '_'))
-            .take(16)
-            .collect();
     }
 }
 
@@ -112,13 +90,11 @@ pub fn available_providers() -> Vec<AvailableProvider> {
             false,
             "Open-source synced lyrics database",
         ),
-        ("netease", "Netease", true, "NetEase Cloud Music lyrics"),
-        ("musixmatch", "Musixmatch", true, "Musixmatch lyrics"),
         (
             "apple_music",
-            "Apple Music",
+            "Paxsenix",
             true,
-            "Apple Music synced lyrics via Paxsenix",
+            "Word-by-word Apple Music lyrics from Paxsenix",
         ),
         (
             "mornye_lyrics",
@@ -132,9 +108,6 @@ pub fn available_providers() -> Vec<AvailableProvider> {
             false,
             "Direct QQ Music line-synced lyrics",
         ),
-        ("spotify", "Spotify", true, "Spotify synced lyrics"),
-        ("deezer", "Deezer", true, "Deezer lyrics"),
-        ("youtube", "YouTube", true, "YouTube lyrics"),
         ("kugou", "Kugou", false, "Direct Kugou synced lyrics"),
         ("genius", "Genius", false, "Direct Genius lyrics"),
         (
@@ -233,18 +206,15 @@ pub fn cache_key(
     let mut extensions: Vec<_> = extensions.iter().map(|id| lowercase(id.trim())).collect();
     extensions.sort();
     format!(
-        "{}|{}|{}|{:.0}|{}|{}|{}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{:.0}|{}|{}|{}|{}|{}",
         spotify_id.trim(),
         lowercase(artist.trim()),
         lowercase(track.trim()),
         (duration / 10.0).round() * 10.0,
         providers.join(","),
         extensions.join(","),
-        options.include_translation_netease,
-        options.include_romanization_netease,
         options.multi_person_word_by_word,
         options.apple_elrc_word_sync,
-        options.musixmatch_language,
         // The timing choice can pick another provider's result. The extra
         // field also retires results cached before the choice existed.
         options.prefer_best_timing
@@ -278,6 +248,30 @@ mod tests {
     }
 
     #[test]
+    fn sources_paxsenix_stopped_offering_leave_a_saved_order() {
+        let configured = [
+            "spotify",
+            "musixmatch",
+            "apple_music",
+            "netease",
+            "deezer",
+            "youtube",
+            "lrclib",
+        ]
+        .map(String::from);
+        assert_eq!(
+            normalize_provider_order(&configured),
+            ["apple_music", "lrclib"]
+        );
+        assert_eq!(provider_order(&["musixmatch".into()]), DEFAULT_PROVIDERS);
+        assert!(
+            available_providers()
+                .iter()
+                .any(|p| p.id == "apple_music" && p.name == "Paxsenix")
+        );
+    }
+
+    #[test]
     fn best_timing_is_the_default_and_changes_the_cache_key() {
         let mut options = FetchOptions::default();
         assert!(options.prefer_best_timing);
@@ -291,7 +285,7 @@ mod tests {
         assert_ne!(key(&options), best);
         // A partial update of another option keeps the choice.
         options
-            .update_json(r#"{"musixmatch_language":"id"}"#)
+            .update_json(r#"{"apple_elrc_word_sync":true}"#)
             .unwrap();
         assert!(!options.prefer_best_timing);
     }

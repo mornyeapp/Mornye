@@ -103,7 +103,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(l10n.lyricsProviderPlainDirectDesc), findsOneWidget);
-      expect(find.text(l10n.lyricsProviderBuiltInProxyDesc), findsNWidgets(3));
+      expect(find.text('Paxsenix'), findsOneWidget);
+      expect(find.text(l10n.lyricsProviderPaxsenixDesc), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -247,7 +248,7 @@ void main() {
       );
       // Enabled and turned-off rows both take the settings group fill.
       final fills = {
-        for (final name in ['LRCLIB', 'Netease'])
+        for (final name in ['LRCLIB', 'Paxsenix'])
           tester
               .widget<Material>(
                 find

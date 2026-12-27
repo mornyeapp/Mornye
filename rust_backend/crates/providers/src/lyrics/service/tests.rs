@@ -283,7 +283,7 @@ fn at_most_three_providers_run_and_shutdown_joins_cancelled_calls() {
         .set_providers(&[
             "lrclib".into(),
             "apple_music".into(),
-            "netease".into(),
+            "genius".into(),
             "qqmusic".into(),
             "extension:example.lyrics".into(),
         ])
@@ -551,10 +551,11 @@ fn config_changes_prevent_late_results_from_repopulating_current_cache() {
         let calls = calls.clone();
         move |_, request, check| {
             calls.fetch_add(1, Ordering::AcqRel);
-            if request.options.musixmatch_language.is_empty() {
-                wait_gate(&gate, check)?;
+            if request.options.apple_elrc_word_sync {
+                return Ok(lyrics("new"));
             }
-            Ok(lyrics(&request.options.musixmatch_language))
+            wait_gate(&gate, check)?;
+            Ok(lyrics("old"))
         }
     });
     let old = {
@@ -564,17 +565,17 @@ fn config_changes_prevent_late_results_from_repopulating_current_cache() {
     until(|| calls.load(Ordering::Acquire) == 1);
     service
         .set_options(FetchOptions {
-            musixmatch_language: " EN! ".into(),
+            apple_elrc_word_sync: true,
             ..FetchOptions::default()
         })
         .unwrap();
-    assert_eq!(service.fetch(request(), &|| Ok(())).unwrap().source, "en");
+    assert_eq!(service.fetch(request(), &|| Ok(())).unwrap().source, "new");
     gate.store(true, Ordering::Release);
-    assert_eq!(old.join().unwrap().unwrap().source, "");
+    assert_eq!(old.join().unwrap().unwrap().source, "old");
     assert_eq!(service.cache_size(), 1);
     assert_eq!(
         service.fetch(request(), &|| Ok(())).unwrap().source,
-        "en (cached)"
+        "new (cached)"
     );
     assert_eq!(calls.load(Ordering::Acquire), 2);
 }
@@ -676,7 +677,7 @@ fn shutdown_flushes_cache_and_rejects_retained_mutations() {
     );
     assert_eq!(
         service.set_options(FetchOptions {
-            musixmatch_language: "id".into(),
+            apple_elrc_word_sync: true,
             ..Default::default()
         }),
         Err(closed.clone())
@@ -708,7 +709,7 @@ fn fetch_from_asks_only_the_chosen_provider_and_bypasses_the_cache() {
     service
         .set_providers(&[
             "lrclib".into(),
-            "netease".into(),
+            "genius".into(),
             "extension:example.lyrics".into(),
         ])
         .unwrap();
@@ -721,10 +722,10 @@ fn fetch_from_asks_only_the_chosen_provider_and_bypasses_the_cache() {
     asked.lock().unwrap().clear();
     assert_eq!(
         service
-            .fetch_from(" Netease ", request(), &|| Ok(()))
+            .fetch_from(" Genius ", request(), &|| Ok(()))
             .unwrap()
             .source,
-        "netease"
+        "genius"
     );
     assert_eq!(
         service
@@ -735,11 +736,11 @@ fn fetch_from_asks_only_the_chosen_provider_and_bypasses_the_cache() {
     );
     assert_eq!(
         *asked.lock().unwrap(),
-        ["netease", "extension:example.lyrics"]
+        ["genius", "extension:example.lyrics"]
     );
     assert_eq!(
         service.enabled_providers(),
-        ["lrclib", "netease", "extension:example.lyrics"]
+        ["lrclib", "genius", "extension:example.lyrics"]
     );
 }
 
@@ -943,7 +944,7 @@ fn instrumental_and_empty_results_lose_to_real_lyrics() {
 fn fetch_from_rejects_disabled_providers_and_honours_cancellation() {
     let service = service(|provider, _, _| Ok(lyrics(provider)));
     assert!(matches!(
-        service.fetch_from("netease", request(), &|| Ok(())),
+        service.fetch_from("genius", request(), &|| Ok(())),
         Err(LyricsError::Other(_))
     ));
     assert!(matches!(

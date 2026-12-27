@@ -103,7 +103,7 @@ void main() {
                       artist: 'Artist',
                       loadProviders: () async => [
                         'lrclib',
-                        'netease',
+                        'genius',
                         'extension:example.lyrics',
                       ],
                       fetch: (provider) => switch (provider) {
@@ -111,9 +111,7 @@ void main() {
                           'lyrics': '[00:01.00]From LRCLIB',
                           'sync_type': 'LINE_SYNCED',
                         }),
-                        'netease' => Future.error(
-                          Exception('lyrics not found'),
-                        ),
+                        'genius' => Future.error(Exception('lyrics not found')),
                         _ => slow.future,
                       },
                     );
@@ -130,7 +128,7 @@ void main() {
       await _openSheet(tester);
 
       expect(find.text('LRCLIB'), findsOneWidget);
-      expect(find.text('Netease'), findsOneWidget);
+      expect(find.text('Genius'), findsOneWidget);
       expect(find.text('example.lyrics'), findsOneWidget);
       expect(find.text('From LRCLIB'), findsOneWidget);
       expect(find.textContaining('Synced'), findsOneWidget);
@@ -197,7 +195,7 @@ void main() {
                     onPressed: () => choosePlayerLyrics(
                       context,
                       metadata,
-                      loadProviders: () async => ['lrclib', 'netease'],
+                      loadProviders: () async => ['lrclib', 'genius'],
                       fetch: (provider) async => {
                         'lyrics': '[00:02.00]From $provider',
                         'sync_type': 'LINE_SYNCED',
@@ -234,14 +232,14 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(saved, isEmpty);
-      expect(find.text('From netease'), findsOneWidget);
+      expect(find.text('From genius'), findsOneWidget);
 
-      await tester.tap(find.text('From netease'));
+      await tester.tap(find.text('From genius'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Replace'));
       await tester.pumpAndSettle();
-      expect(saved, ['[00:02.00]From netease']);
-      expect(metadata.lyrics.lines.single.text, 'From netease');
+      expect(saved, ['[00:02.00]From genius']);
+      expect(metadata.lyrics.lines.single.text, 'From genius');
       expect(find.text('Lyrics saved'), findsOneWidget);
     });
 
@@ -288,7 +286,7 @@ void main() {
                       context,
                       title: 'Song',
                       artist: 'Artist',
-                      loadProviders: () async => ['lrclib', 'netease'],
+                      loadProviders: () async => ['lrclib', 'genius'],
                       fetch: (provider) async => provider == 'lrclib'
                           ? {
                               'lyrics': '[00:01.00]From LRCLIB',
@@ -356,7 +354,7 @@ void main() {
                         context,
                         title: 'Song',
                         artist: 'Artist',
-                        loadProviders: () async => ['lrclib', 'netease'],
+                        loadProviders: () async => ['lrclib', 'genius'],
                         fetch: (provider) async => provider == 'lrclib'
                             ? {
                                 'lyrics': '[00:01.00]From LRCLIB',

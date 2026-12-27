@@ -384,8 +384,8 @@ control. Lower the volume before you press play.
 <br>
 
 From the providers in **Settings > Lyrics > Lyrics Provider Priority**, tried
-top to bottom until one has the song. By default that is Apple Music (through
-Paxsenix), lrc.red, Zarz-LRC, LyricsPlus and LRCLIB; you can
+top to bottom until one has the song. By default that is Paxsenix (lyrics from
+Apple Music), lrc.red, Zarz-LRC, LyricsPlus and LRCLIB; you can
 reorder them or turn on others. Lyrics already in a file always come first.
 If a file has none, tap **Search online** on the player's lyrics page.
 

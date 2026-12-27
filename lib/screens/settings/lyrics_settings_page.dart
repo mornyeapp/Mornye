@@ -15,10 +15,8 @@ import 'package:mornye/screens/settings/lyrics_provider_priority_page.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
-import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -48,11 +46,8 @@ LyricsSettingsSection lyricsSectionFor(AppLocalizations l10n, String label) {
         l10n.lyricsMode: sources,
         l10n.lyricsProvidersTitle: sources,
         l10n.lyricsPreferBestTiming: sources,
-        l10n.downloadNeteaseIncludeTranslation: sources,
-        l10n.downloadNeteaseIncludeRomanization: sources,
         l10n.downloadAppleQqMultiPerson: sources,
         l10n.downloadAppleElrcWordSync: sources,
-        l10n.downloadMusixmatchLanguage: sources,
       }[label] ??
       LyricsSettingsSection.reading;
 }
@@ -582,26 +577,6 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     final l10n = context.l10n;
     return [
       SettingsSwitchItem(
-        key: const ValueKey('lyrics-option-netease-translation'),
-        icon: Icons.translate_outlined,
-        title: l10n.downloadNeteaseIncludeTranslation,
-        subtitle: settings.lyricsIncludeTranslationNetease
-            ? l10n.downloadNeteaseIncludeTranslationEnabled
-            : l10n.downloadNeteaseIncludeTranslationDisabled,
-        value: settings.lyricsIncludeTranslationNetease,
-        onChanged: notifier.setLyricsIncludeTranslationNetease,
-      ),
-      SettingsSwitchItem(
-        key: const ValueKey('lyrics-option-netease-romanization'),
-        icon: Icons.text_fields_outlined,
-        title: l10n.downloadNeteaseIncludeRomanization,
-        subtitle: settings.lyricsIncludeRomanizationNetease
-            ? l10n.downloadNeteaseIncludeRomanizationEnabled
-            : l10n.downloadNeteaseIncludeRomanizationDisabled,
-        value: settings.lyricsIncludeRomanizationNetease,
-        onChanged: notifier.setLyricsIncludeRomanizationNetease,
-      ),
-      SettingsSwitchItem(
         key: const ValueKey('lyrics-option-multi-person'),
         icon: Icons.record_voice_over_outlined,
         title: l10n.downloadAppleQqMultiPerson,
@@ -620,19 +595,6 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
             : l10n.downloadAppleElrcWordSyncDisabled,
         value: settings.lyricsAppleElrcWordSync,
         onChanged: notifier.setLyricsAppleElrcWordSync,
-      ),
-      SettingsItem(
-        key: const ValueKey('lyrics-option-musixmatch-language'),
-        icon: Icons.language_outlined,
-        title: l10n.downloadMusixmatchLanguage,
-        subtitle: settings.musixmatchLanguage.isEmpty
-            ? l10n.downloadMusixmatchLanguageAuto
-            : settings.musixmatchLanguage.toUpperCase(),
-        onTap: () => _showMusixmatchLanguagePicker(
-          context,
-          ref,
-          settings.musixmatchLanguage,
-        ),
         showDivider: false,
       ),
     ];
@@ -731,69 +693,4 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
       subtitle: context.l10n.lyricsModeBothSubtitle,
     ),
   ];
-
-  void _showMusixmatchLanguagePicker(
-    BuildContext context,
-    WidgetRef ref,
-    String currentLanguage,
-  ) {
-    final controller = TextEditingController(text: currentLanguage);
-
-    showAppScrollableBottomSheet<void>(
-      context: context,
-      title: context.l10n.downloadMusixmatchLanguage,
-      subtitle: context.l10n.downloadMusixmatchLanguageDesc,
-      builder: (context, scrollController) => SingleChildScrollView(
-        controller: scrollController,
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppTextField(
-              controller: controller,
-              textInputAction: TextInputAction.done,
-              label: context.l10n.downloadMusixmatchLanguageCode,
-              hint: context.l10n.downloadMusixmatchLanguageHint,
-            ),
-            const SizedBox(height: 16),
-            Builder(
-              builder: (context) {
-                final actions = [
-                  AppDialogAction(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(context.l10n.dialogCancel),
-                  ),
-                  AppDialogAction(
-                    onPressed: () {
-                      ref
-                          .read(settingsProvider.notifier)
-                          .setMusixmatchLanguage('');
-                      Navigator.pop(context);
-                    },
-                    child: Text(context.l10n.downloadMusixmatchAuto),
-                  ),
-                  AppDialogAction(
-                    filled: true,
-                    onPressed: () {
-                      final normalized = controller.text
-                          .trim()
-                          .toLowerCase()
-                          .replaceAll(RegExp(r'[^a-z0-9\-_]'), '');
-                      ref
-                          .read(settingsProvider.notifier)
-                          .setMusixmatchLanguage(normalized);
-                      Navigator.pop(context);
-                    },
-                    child: Text(context.l10n.dialogSave),
-                  ),
-                ];
-                return AppSheetActions(actions: actions);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

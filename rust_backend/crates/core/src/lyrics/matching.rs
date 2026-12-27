@@ -129,12 +129,10 @@ pub fn contains_words(value: &str, sequence: &str) -> bool {
     !sequence.is_empty() && value.windows(sequence.len()).any(|words| words == sequence)
 }
 
-pub fn titles_match(candidate: &str, expected: &str, decorated: bool) -> bool {
+pub fn titles_match(candidate: &str, expected: &str) -> bool {
     let candidate = lowercase(simplify_track(candidate).trim());
     let expected = lowercase(simplify_track(expected).trim());
-    !candidate.is_empty()
-        && !expected.is_empty()
-        && (candidate == expected || (decorated && contains_words(&candidate, &expected)))
+    !candidate.is_empty() && candidate == expected
 }
 
 pub fn artists_match(candidate: &str, expected: &str) -> bool {
@@ -152,11 +150,6 @@ pub fn artists_match(candidate: &str, expected: &str) -> bool {
 
 pub fn duration_matches(candidate: f64, expected: f64) -> bool {
     candidate <= 0.0 || expected <= 0.0 || (candidate - expected).abs() <= 10.0
-}
-
-pub fn artist_in_title(candidate: &str, artist: &str) -> bool {
-    let expected = normalize_loose_artist(&primary_artist(artist));
-    contains_words(&normalize_loose_artist(candidate), &expected)
 }
 
 pub fn is_likely_instrumental(title: &str) -> bool {
@@ -194,20 +187,6 @@ pub fn score(
         } else {
             0
         }
-}
-
-pub fn clock_duration(value: &str) -> f64 {
-    let mut total = 0_isize;
-    if value.trim().is_empty() {
-        return 0.0;
-    }
-    for part in value.trim().split(':') {
-        let Ok(value) = part.trim().parse::<isize>() else {
-            return 0.0;
-        };
-        total = total.wrapping_mul(60).wrapping_add(value);
-    }
-    total as f64
 }
 
 #[cfg(test)]

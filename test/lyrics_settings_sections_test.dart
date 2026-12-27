@@ -258,11 +258,8 @@ void main() {
       findsOneWidget,
     );
     for (final option in [
-      _l10n.downloadNeteaseIncludeTranslation,
-      _l10n.downloadNeteaseIncludeRomanization,
       _l10n.downloadAppleQqMultiPerson,
       _l10n.downloadAppleElrcWordSync,
-      _l10n.downloadMusixmatchLanguage,
     ]) {
       expect(find.text(option).hitTestable(), findsOneWidget, reason: option);
     }
@@ -288,7 +285,7 @@ void main() {
     expect(find.text(_l10n.lyricsMode), findsNothing);
     expect(find.text(_l10n.lyricsProvidersTitle), findsNothing);
     expect(find.text(_l10n.lyricsSectionFromProviders), findsNothing);
-    expect(find.text(_l10n.downloadMusixmatchLanguage), findsNothing);
+    expect(find.text(_l10n.downloadAppleElrcWordSync), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -299,14 +296,14 @@ void main() {
       tester,
       SettingsPartPage(
         SettingsPart.sources,
-        target: _l10n.downloadMusixmatchLanguage,
+        target: _l10n.downloadAppleElrcWordSync,
       ),
       settings: const AppSettings(embedMetadata: false),
     );
     await tester.pump(const Duration(seconds: 1));
     expect(
       find.byKey(
-        ValueKey('settings-highlight:${_l10n.downloadMusixmatchLanguage}'),
+        ValueKey('settings-highlight:${_l10n.downloadAppleElrcWordSync}'),
       ),
       findsOneWidget,
     );

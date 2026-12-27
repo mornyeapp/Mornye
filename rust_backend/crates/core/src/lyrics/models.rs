@@ -10,59 +10,6 @@ pub struct Artist {
 lenient_deserialize!(Artist { "name" => name, });
 
 #[derive(Clone, Debug, Default)]
-pub struct SpotifySong {
-    pub track_id: String,
-    pub name: String,
-    pub artist_name: String,
-    pub duration: String,
-}
-lenient_deserialize!(SpotifySong { "trackid" => track_id, "name" => name, "artistname" => artist_name, "duration" => duration, });
-
-#[derive(Clone, Debug, Default)]
-pub struct YouTubeSong {
-    pub video_id: String,
-    pub title: String,
-    pub author: String,
-    pub duration: String,
-}
-lenient_deserialize!(YouTubeSong { "videoid" => video_id, "title" => title, "author" => author, "duration" => duration, });
-
-#[derive(Clone, Debug, Default)]
-pub struct NeteaseSong {
-    pub name: String,
-    pub id: i64,
-    pub artists: Option<Vec<Artist>>,
-}
-lenient_deserialize!(NeteaseSong { "name" => name, "id" => id, "artists" => artists, });
-#[derive(Clone, Debug, Default)]
-pub struct NeteaseResults {
-    pub songs: Option<Vec<NeteaseSong>>,
-    pub song_count: isize,
-}
-lenient_deserialize!(NeteaseResults { "songs" => songs, "songcount" => song_count, });
-#[derive(Clone, Debug, Default)]
-pub struct NeteaseSearch {
-    pub result: NeteaseResults,
-    pub code: isize,
-    pub message: String,
-    pub msg: String,
-}
-lenient_deserialize!(NeteaseSearch { "result" => result, "code" => code, "message" => message, "msg" => msg, });
-#[derive(Clone, Debug, Default)]
-pub struct LyricField {
-    pub lyric: String,
-}
-lenient_deserialize!(LyricField { "lyric" => lyric, });
-#[derive(Clone, Debug, Default)]
-pub struct NeteaseLyrics {
-    pub lrc: Option<LyricField>,
-    pub tlyric: Option<LyricField>,
-    pub romalrc: Option<LyricField>,
-    pub code: isize,
-}
-lenient_deserialize!(NeteaseLyrics { "lrc" => lrc, "tlyric" => tlyric, "romalrc" => romalrc, "code" => code, });
-
-#[derive(Clone, Debug, Default)]
 pub struct AppleSongId {
     pub id: String,
 }

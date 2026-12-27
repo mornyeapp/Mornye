@@ -163,19 +163,6 @@ fn apple_vocal_sides(text: &str, payload: &ApplePayload) -> String {
         .join("\n")
 }
 
-#[derive(Default)]
-struct ProxyPayload {
-    kind: String,
-    content: Option<Vec<PaxLine>>,
-    lyrics: Option<Vec<PaxLine>>,
-    lyrics_text: String,
-    plain_lyrics: String,
-}
-lenient_deserialize!(ProxyPayload {
-    "type" => kind, "content" => content, "lyrics" => lyrics,
-    "lyrics_text" => lyrics_text, "plain_lyrics" => plain_lyrics,
-});
-
 fn append_detail(output: &mut String, details: &[PaxDetail], word_timing: bool) {
     let mut last_start = String::new();
     for detail in details {
@@ -512,71 +499,6 @@ fn apple_supplement_lines(
         }
     }
     best
-}
-
-/// Failure strings describe unavailable proxy payloads, not an absent track.
-pub fn parse_proxy(
-    raw: &str,
-    provider: &str,
-    multi_person: bool,
-) -> Result<LyricsResponse, String> {
-    if let Ok(value) = json::decode::<Option<String>>(raw) {
-        let value = value.unwrap_or_default();
-        if value.trim().is_empty() {
-            return Err(format!("{provider} returned empty lyrics"));
-        }
-        return Ok(LyricsResponse::from_text(value.trim(), provider, provider));
-    }
-    // Go checks these aliases through json.RawMessage. An unused number may
-    // exceed float64's range without invalidating an otherwise usable payload.
-    if let Ok(value) = json::decode::<BTreeMap<String, Box<RawValue>>>(raw) {
-        for key in ["lyrics", "lyric", "lyrics_text", "plain_lyrics"] {
-            if let Some(text) = value
-                .get(key)
-                .and_then(|value| json::decode::<Option<String>>(value.get()).ok().flatten())
-                .filter(|value| !value.trim().is_empty())
-            {
-                return Ok(LyricsResponse::from_text(text.trim(), provider, provider));
-            }
-        }
-    }
-    if let Ok(value) = json::decode::<ProxyPayload>(raw) {
-        let content = value.content.as_deref().unwrap_or_default();
-        let lyrics = value.lyrics.as_deref().unwrap_or_default();
-        let text = if !value.lyrics_text.trim().is_empty() {
-            Some(value.lyrics_text)
-        } else if !lyrics.is_empty() {
-            Some(format_pax_content("Syllable", lyrics, multi_person, true))
-        } else if !content.is_empty() {
-            Some(format_pax_content(
-                if value.kind.is_empty() {
-                    "Syllable"
-                } else {
-                    &value.kind
-                },
-                content,
-                multi_person,
-                true,
-            ))
-        } else if !value.plain_lyrics.trim().is_empty() {
-            Some(value.plain_lyrics)
-        } else {
-            None
-        };
-        if let Some(text) = text {
-            return Ok(LyricsResponse::from_text(&text, provider, provider));
-        }
-    }
-    let raw = raw.trim();
-    if !raw.is_empty() && !raw.starts_with(['{', '[']) {
-        return Ok(LyricsResponse::from_text(raw, provider, provider));
-    }
-    if json::decode::<Box<RawValue>>(raw).is_ok() {
-        return Err(format!(
-            "{provider} returned a response without usable lyrics"
-        ));
-    }
-    Err(format!("failed to decode {provider} lyrics response"))
 }
 
 #[derive(Clone, Debug, Default, Serialize)]

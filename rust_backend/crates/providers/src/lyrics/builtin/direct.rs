@@ -435,18 +435,8 @@ mod tests {
     #[test]
     #[ignore = "requires live QQ Music access"]
     fn live_qqmusic_matches_by_suggestion_and_checks_length() {
-        struct Resolver;
-        impl TrackResolver for Resolver {
-            fn deezer_id_from_spotify(
-                &self,
-                _: &str,
-                _: &Check<'_>,
-            ) -> Result<String, LyricsError> {
-                unreachable!("QQ Music does not resolve tracks")
-            }
-        }
         let network = NetworkService::new().unwrap();
-        let client = BuiltinLyricsClient::new(&network, "", Arc::new(Resolver));
+        let client = BuiltinLyricsClient::new(&network, "");
         let mut request = SearchRequest {
             track: "晴天".into(),
             artist: "周杰伦".into(),

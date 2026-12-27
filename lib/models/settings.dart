@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:json_annotation/json_annotation.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/automix_options.dart';
@@ -695,14 +696,10 @@ class AppSettings {
   /// line-synced, then plain) instead of the first provider's lyrics.
   /// [lyricsProviders] order still decides between equals.
   final bool lyricsPreferBestTiming;
-  final bool lyricsIncludeTranslationNetease;
-  final bool lyricsIncludeRomanizationNetease;
   final bool
   lyricsMultiPersonWordByWord; // Enable v1/v2 + [bg:] tags for Apple/QQ syllable lyrics
   final bool
   lyricsAppleElrcWordSync; // Preserve Apple Music inline word timestamps for eLRC-capable players
-  final String
-  musixmatchLanguage; // Optional ISO language code for Musixmatch localized lyrics
 
   /// AI lyrics translation. The API key lives in secure storage, never here.
   final String lyricsAiProvider;
@@ -977,11 +974,8 @@ class AppSettings {
       'lrclib',
     ],
     this.lyricsPreferBestTiming = true,
-    this.lyricsIncludeTranslationNetease = false,
-    this.lyricsIncludeRomanizationNetease = false,
     this.lyricsMultiPersonWordByWord = true,
     this.lyricsAppleElrcWordSync = true,
-    this.musixmatchLanguage = '',
     this.lyricsAiProvider = 'openai',
     this.lyricsAiBaseUrl = '',
     this.lyricsAiModel = '',
@@ -1010,11 +1004,8 @@ class AppSettings {
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   Map<String, dynamic> get lyricsFetchOptions => {
-    'include_translation_netease': lyricsIncludeTranslationNetease,
-    'include_romanization_netease': lyricsIncludeRomanizationNetease,
     'multi_person_word_by_word': lyricsMultiPersonWordByWord,
     'apple_elrc_word_sync': lyricsAppleElrcWordSync,
-    'musixmatch_language': musixmatchLanguage,
     'prefer_best_timing': lyricsPreferBestTiming,
   };
 
@@ -1234,11 +1225,8 @@ class AppSettings {
     bool? hasCompletedTutorial,
     List<String>? lyricsProviders,
     bool? lyricsPreferBestTiming,
-    bool? lyricsIncludeTranslationNetease,
-    bool? lyricsIncludeRomanizationNetease,
     bool? lyricsMultiPersonWordByWord,
     bool? lyricsAppleElrcWordSync,
-    String? musixmatchLanguage,
     String? lyricsAiProvider,
     String? lyricsAiBaseUrl,
     String? lyricsAiModel,
@@ -1517,17 +1505,10 @@ class AppSettings {
       lyricsProviders: lyricsProviders ?? this.lyricsProviders,
       lyricsPreferBestTiming:
           lyricsPreferBestTiming ?? this.lyricsPreferBestTiming,
-      lyricsIncludeTranslationNetease:
-          lyricsIncludeTranslationNetease ??
-          this.lyricsIncludeTranslationNetease,
-      lyricsIncludeRomanizationNetease:
-          lyricsIncludeRomanizationNetease ??
-          this.lyricsIncludeRomanizationNetease,
       lyricsMultiPersonWordByWord:
           lyricsMultiPersonWordByWord ?? this.lyricsMultiPersonWordByWord,
       lyricsAppleElrcWordSync:
           lyricsAppleElrcWordSync ?? this.lyricsAppleElrcWordSync,
-      musixmatchLanguage: musixmatchLanguage ?? this.musixmatchLanguage,
       lyricsAiProvider: lyricsAiProvider ?? this.lyricsAiProvider,
       lyricsAiBaseUrl: lyricsAiBaseUrl ?? this.lyricsAiBaseUrl,
       lyricsAiModel: lyricsAiModel ?? this.lyricsAiModel,
@@ -1574,16 +1555,28 @@ class AppSettings {
     _ => homeLayout.shows(section),
   };
 
+  /// Lyrics sources that Paxsenix no longer offers; a saved order drops them.
+  static const _retiredLyricsProviders = {
+    'netease',
+    'musixmatch',
+    'spotify',
+    'deezer',
+    'youtube',
+  };
+
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final settings = _$AppSettingsFromJson(json);
-    if (!settings.lyricsProviders.contains('spotiflac_lyrics')) {
-      return settings;
-    }
-    return settings.copyWith(
-      lyricsProviders: {
-        for (final provider in settings.lyricsProviders)
+    final saved = settings.lyricsProviders;
+    final providers = {
+      for (final provider in saved)
+        if (!_retiredLyricsProviders.contains(provider))
           provider == 'spotiflac_lyrics' ? 'mornye_lyrics' : provider,
-      }.toList(),
+    }.toList();
+    if (listEquals(saved, providers)) return settings;
+    return settings.copyWith(
+      lyricsProviders: providers.isEmpty
+          ? const AppSettings().lyricsProviders
+          : providers,
     );
   }
   Map<String, dynamic> toJson() => {

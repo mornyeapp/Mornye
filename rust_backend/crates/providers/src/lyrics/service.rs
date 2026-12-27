@@ -169,8 +169,7 @@ impl LyricsService {
             .clone()
     }
 
-    pub fn set_options(&self, mut options: FetchOptions) -> Result<(), LyricsError> {
-        options.normalize();
+    pub fn set_options(&self, options: FetchOptions) -> Result<(), LyricsError> {
         let mut state = self.inner.state.lock().expect("lyrics service lock");
         self.inner.check(&|| Ok(()))?;
         if state.options != options {

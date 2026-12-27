@@ -341,14 +341,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
           .toList() ??
       const ['apple_music', 'lrcred', 'mornye_lyrics', 'lyricsplus', 'lrclib'],
   lyricsPreferBestTiming: json['lyricsPreferBestTiming'] as bool? ?? true,
-  lyricsIncludeTranslationNetease:
-      json['lyricsIncludeTranslationNetease'] as bool? ?? false,
-  lyricsIncludeRomanizationNetease:
-      json['lyricsIncludeRomanizationNetease'] as bool? ?? false,
   lyricsMultiPersonWordByWord:
       json['lyricsMultiPersonWordByWord'] as bool? ?? true,
   lyricsAppleElrcWordSync: json['lyricsAppleElrcWordSync'] as bool? ?? true,
-  musixmatchLanguage: json['musixmatchLanguage'] as String? ?? '',
   lyricsAiProvider: json['lyricsAiProvider'] as String? ?? 'openai',
   lyricsAiBaseUrl: json['lyricsAiBaseUrl'] as String? ?? '',
   lyricsAiModel: json['lyricsAiModel'] as String? ?? '',
@@ -576,11 +571,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'hasCompletedTutorial': instance.hasCompletedTutorial,
   'lyricsProviders': instance.lyricsProviders,
   'lyricsPreferBestTiming': instance.lyricsPreferBestTiming,
-  'lyricsIncludeTranslationNetease': instance.lyricsIncludeTranslationNetease,
-  'lyricsIncludeRomanizationNetease': instance.lyricsIncludeRomanizationNetease,
   'lyricsMultiPersonWordByWord': instance.lyricsMultiPersonWordByWord,
   'lyricsAppleElrcWordSync': instance.lyricsAppleElrcWordSync,
-  'musixmatchLanguage': instance.musixmatchLanguage,
   'lyricsAiProvider': instance.lyricsAiProvider,
   'lyricsAiBaseUrl': instance.lyricsAiBaseUrl,
   'lyricsAiModel': instance.lyricsAiModel,

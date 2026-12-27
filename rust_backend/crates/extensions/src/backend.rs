@@ -138,11 +138,7 @@ impl Backend {
         let availability = Arc::new(AvailabilityService::new(Arc::new(resolver), deezer.clone()));
         let lyrics = Arc::new(LyricsService::new(Arc::new(InstalledLyricsFetcher::new(
             &manager,
-            BuiltinLyricsClient::new(
-                &network,
-                environment.shared_app_version(),
-                availability.clone(),
-            ),
+            BuiltinLyricsClient::new(&network, environment.shared_app_version()),
         ))));
         lyrics
             .set_providers(lyrics_providers)
