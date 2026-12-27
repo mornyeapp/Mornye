@@ -94,7 +94,25 @@ class _TextPromptPageState extends State<TextPromptPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final panel = SheetPageFrame.of(context) == SheetPageForm.panel;
+    final form = SheetPageFrame.of(context);
+    final dialog = form == SheetPageForm.dialog;
+    // In a dialog it looks like SheetPageAnswers, whose button would take
+    // the focus from the field.
+    final save = FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: dialog
+            ? null
+            : Size.fromHeight(form == SheetPageForm.panel ? 40 : 56),
+        padding: dialog
+            ? EdgeInsets.symmetric(
+                horizontal: tokens.gapXl,
+                vertical: tokens.gapSm,
+              )
+            : null,
+      ),
+      onPressed: _submit,
+      child: Text(widget.confirmLabel, textAlign: TextAlign.center),
+    );
     return AppBottomSheet(
       title: widget.title,
       subtitle: widget.subtitle,
@@ -127,13 +145,10 @@ class _TextPromptPageState extends State<TextPromptPage> {
                 onSubmitted: widget.maxLines == 1 ? (_) => _submit() : null,
               ),
               SizedBox(height: tokens.gapLg),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: Size.fromHeight(panel ? 40 : 56),
-                ),
-                onPressed: _submit,
-                child: Text(widget.confirmLabel, textAlign: TextAlign.center),
-              ),
+              if (dialog)
+                Align(alignment: AlignmentDirectional.centerEnd, child: save)
+              else
+                save,
             ],
           ),
         ),

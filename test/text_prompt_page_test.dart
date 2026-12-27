@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
@@ -134,6 +135,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(names, [null]);
     expect(find.text('Details').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('the button is small in a dialog and wide under a thumb', (
+    tester,
+  ) async {
+    for (final (form, wide) in [
+      (MenuForm.computer, false),
+      (MenuForm.phone, true),
+    ]) {
+      await openMenuFlow(
+        tester,
+        form: form,
+        menu: false,
+        rows: (context, _) => [
+          ContextMenuAction(
+            icon: Icons.edit_outlined,
+            label: 'Rename',
+            onSelected: () => SheetFlow.run(
+              context,
+              (flow) => flow
+                  .step<String>(
+                    (_) => const TextPromptPage(
+                      title: 'Rename playlist',
+                      confirmLabel: 'Save',
+                    ),
+                  )
+                  .ask(),
+            ),
+          ),
+        ],
+      );
+      final button = tester.getRect(find.widgetWithText(FilledButton, 'Save'));
+      final field = tester.getRect(find.byType(AppTextField));
+      expect(button.right, moreOrLessEquals(field.right, epsilon: 1));
+      expect(button.width > field.width / 2, wide);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('without a menu the name is a dialog', (tester) async {
