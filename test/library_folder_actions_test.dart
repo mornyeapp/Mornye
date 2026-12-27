@@ -97,10 +97,11 @@ void main() {
 
     await tester.tap(find.text('Remove library folder').hitTestable());
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AlertDialog), findsOneWidget);
     expect(sheets, findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Cancel'));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(library.removed, isEmpty);
 
     await tester.tap(find.text('Remove library folder').hitTestable());

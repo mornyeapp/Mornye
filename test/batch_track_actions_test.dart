@@ -7,7 +7,6 @@ import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_action_button.dart';
-import 'package:mornye/widgets/sheet_pages.dart';
 
 void main() {
   for (final mornye in [false, true]) {
@@ -176,7 +175,7 @@ void main() {
       await tester.tap(convertButton);
       await tester.pumpAndSettle();
 
-      expect(find.byType(SheetQuestionPage), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
       expect(
         find.textContaining('Original files will be deleted'),
         findsOneWidget,

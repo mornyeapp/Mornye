@@ -430,7 +430,7 @@ void main() {
     expect(sheets, findsOneWidget);
 
     // Back to the name as it was typed, and to the menu.
-    await tester.tap(find.byTooltip('Back').hitTestable());
+    await tester.tap(find.text('Cancel').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('Desk').hitTestable(), findsOneWidget);
     expect(desk().settings, before);
@@ -451,7 +451,7 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('a reset is asked in the menu, and Back leads to its rows', (
+  testWidgets('a reset is asked in the menu, and Cancel leads to its rows', (
     tester,
   ) async {
     final container = await _pump(tester);
@@ -465,7 +465,7 @@ void main() {
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
     expect(sheets, findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Cancel'));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(_now(container), before);
     expect(sheets, findsOneWidget);
@@ -506,9 +506,10 @@ void main() {
     await tester.tap(find.byTooltip('Delete preset'));
     await tester.pumpAndSettle();
     expect(sheets, findsOneWidget);
-    expect(find.byType(AlertDialog), findsNothing);
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(sheets, findsOneWidget);
     expect(container.read(equalizerProvider).presets, isEmpty);
     expect(find.byTooltip('Delete preset'), findsNothing);
 

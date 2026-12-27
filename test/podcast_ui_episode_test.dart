@@ -353,7 +353,7 @@ void main() {
         await _menuOf(tester, 'Episode 1');
         expect(find.text('Show in File Manager'), findsNothing);
         if (!mornye) {
-          // The details and the question are pages of the menu's sheet.
+          // The details are a page of the menu's sheet, the question its card.
           await tester.tap(find.text('Episode details'));
           await _settle(tester);
           expect(openSurfaces(), 1);
@@ -362,7 +362,7 @@ void main() {
           await tester.tap(find.text('Remove download'));
           await _settle(tester);
           expect(openSurfaces(), 1);
-          await tester.tap(backButton());
+          await tester.tap(find.text('Cancel'));
           await _settle(tester);
         }
         await tester.tap(find.text('Remove download'));

@@ -260,7 +260,8 @@ void main() {
         await tester.tap(remove.last);
         await turnPage(tester);
         expect(openSurfaces(), 1);
-        await tester.tap(backButton());
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
         await turnPage(tester);
         expect(repo.removed, isEmpty);
         await tester.tap(remove.last);

@@ -125,13 +125,38 @@ class SheetFlow {
             builder: builder,
           );
     }
+    return _over<T>(pages, builder);
+  }
+
+  static Future<T?> _over<T>(
+    SheetPagesController pages,
+    WidgetBuilder builder, [
+    SheetQuestionPage? question,
+  ]) {
     final page = _SheetPage(
       builder,
       result: Completer<Object?>(),
+      question: question,
+      follows: true,
       kind: _PageKind.choice,
     );
     pages._push(page);
     return page.result!.future.then((value) => value as T?);
+  }
+
+  /// Asks a yes or no question over the page [context] is in: a sheet rises
+  /// into its card and sinks back with the answer. Null where there are no
+  /// pages.
+  static Future<bool?>? confirm(
+    BuildContext context,
+    SheetQuestionPage question,
+  ) {
+    final pages = context
+        .getInheritedWidgetOfExactType<SheetPageScope>()
+        ?.pages;
+    return pages == null || pages._closed
+        ? null
+        : _over<bool>(pages, (_) => question, question);
   }
 
   /// A page of this flow, shown by [SheetStep.ask]. [otherwise] opens it as
@@ -148,7 +173,8 @@ class SheetFlow {
     kind: last ? _PageKind.end : _PageKind.step,
   );
 
-  /// A yes or no question: a page while a sheet is open, else a dialog.
+  /// A yes or no question: the card an open sheet becomes, else a dialog.
+  /// What has to be looked over first, such as a list of files, is a [step].
   SheetStep<bool> question({
     required String title,
     String? message,
@@ -163,6 +189,8 @@ class SheetFlow {
       confirmLabel: confirmLabel,
       cancelLabel: _context.l10n.dialogCancel,
       removes: destructive,
+      cancelIsDefault: cancelIsDefault,
+      confirmIsDefault: confirmIsDefault,
     );
     return SheetStep._(
       this,
@@ -350,8 +378,8 @@ class SheetStep<T> {
         _page = _SheetPage(
           _builder,
           result: answer,
-          // After another page it turns like one, also in a computer's menu.
-          question: _flow._begun ? null : _question,
+          question: _question,
+          follows: _flow._begun,
           kind: _kind,
         ),
       );

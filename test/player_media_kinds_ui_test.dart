@@ -417,7 +417,8 @@ void main() {
       expect(openSurfaces(), 1);
       if (!mornye) {
         // Back from the question is the list, and from there the menu.
-        await tap(backButton());
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         await tap(find.byKey(const ValueKey('lyrics-language-ar')));
         await tap(find.text('Cancel').hitTestable());
         await tap(backButton());

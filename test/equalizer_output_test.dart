@@ -288,10 +288,10 @@ void main() {
       await tester.tap(findByTooltip('Remove'));
       await tester.pumpAndSettle();
       expect(find.text('Remove the setting for Car Audio?'), findsOneWidget);
-      // It is asked in the sheet of the outputs, where Back leads to them.
+      // The sheet of the outputs asks it, and Cancel leads back to them.
       final sheets = find.byType(BottomSheet, skipOffstage: false);
       expect(sheets, findsOneWidget);
-      await tester.tap(findByTooltip('Back').hitTestable());
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(container.read(equalizerProvider).outputs.keys, [_car.key]);
       await tester.tap(findByTooltip('Remove'));

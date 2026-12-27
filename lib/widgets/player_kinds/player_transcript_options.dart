@@ -281,22 +281,11 @@ Future<void> _translate(
       final provider = config.provider == LyricsAiProvider.custom
           ? Uri.parse(config.openAiBase).host
           : lyricsAiProviderName(l10n, config.provider);
-      final message = l10n.transcriptTranslateInfo(provider);
       final confirmed = await flow
-          .step<bool>(
-            (_) => SheetQuestionPage(
-              title: target.nativeName,
-              content: Text(message),
-              confirmLabel: l10n.lyricsAiTranslation,
-              cancelLabel: l10n.dialogCancel,
-              removes: false,
-            ),
-            otherwise: () => showAppConfirmDialog(
-              context,
-              title: target.nativeName,
-              message: message,
-              confirmLabel: l10n.lyricsAiTranslation,
-            ),
+          .question(
+            title: target.nativeName,
+            message: l10n.transcriptTranslateInfo(provider),
+            confirmLabel: l10n.lyricsAiTranslation,
           )
           .ask();
       if (confirmed == true) {

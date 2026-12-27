@@ -125,8 +125,8 @@ void main() {
     expect(find.text('Clear it all?'), findsOneWidget);
     expect(sheets, findsOneWidget);
 
-    // Back leads to the rows, where another one closes the menu and runs.
-    await tester.tap(findByTooltip('Back'));
+    // Cancel leads to the rows, where another one closes the menu and runs.
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Clear it all?'), findsNothing);
     expect(done, isEmpty);

@@ -180,7 +180,10 @@ void main() {
               true,
             );
         await tester.pumpAndSettle();
-        expect(find.text('Convert Format on Studio PC'), findsOneWidget);
+        expect(
+          find.text('Convert Format on Studio PC').hitTestable(),
+          findsOneWidget,
+        );
         expect(client.posts, isEmpty);
         expect(accepted, 0);
         await tester.tap(find.text('Convert Format'));

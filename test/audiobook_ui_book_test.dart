@@ -873,7 +873,7 @@ void _materialTests() {
     await tester.tap(find.text('Start over'));
     await tester.pumpAndSettle();
     expect(openSurfaces(), 1);
-    await tester.tap(backButton());
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Mark as not finished').hitTestable(), findsOne);
     expect(harness.played, isEmpty);

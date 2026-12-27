@@ -370,8 +370,10 @@ void main() {
     await tester.tap(convert);
     await turnPage(tester);
     expect(find.textContaining('to MP3').hitTestable(), findsOneWidget);
-    expect(openSurfaces(), 1);
-    await tester.tap(backButton());
+    // On a card, which the system's Back lowers as Cancel does.
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await turnPage(tester);
     expect(find.byType(BatchConvertSheet), findsOneWidget);
     // The choice is still made: it asks the same again.

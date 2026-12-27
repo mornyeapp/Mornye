@@ -276,9 +276,11 @@ void main() {
       await leave();
       await settle(tester);
       expect(find.text('Discard Changes?').hitTestable(), findsOneWidget);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(sheets, findsOneWidget);
       await tester.tap(find.text('Cancel').hitTestable());
       await settle(tester);
+      expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('Song B').hitTestable(), findsOneWidget);
     }
     await tester.tap(back());
@@ -297,9 +299,9 @@ void main() {
     expect(find.text('First Part').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Split into Tracks'));
     await settle(tester);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Split CUE Album').hitTestable(), findsOneWidget);
-    await tester.tap(back());
+    await tester.tap(find.text('Cancel'));
     await settle(tester);
     expect(find.text('First Part').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Split into Tracks').hitTestable());

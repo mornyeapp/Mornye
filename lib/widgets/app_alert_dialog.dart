@@ -103,46 +103,37 @@ Future<bool> showAppConfirmDialog(
     confirmLabel: confirmLabel,
     cancelLabel: cancelLabel ?? context.l10n.dialogCancel,
     removes: destructive || errorConfirm,
+    cancelIsDefault: cancelIsDefault,
+    confirm: (context, onYes) => AppDialogAction(
+      filled: filled,
+      isDefault: confirmIsDefault,
+      isDestructive: destructive,
+      style: !errorConfirm
+          ? confirmStyle
+          : filled
+          ? FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            )
+          : TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+      onPressed: onYes,
+      child: Text(confirmLabel),
+    ),
   );
-  // Asked by a row of a menu, it is a page of the menu or takes the row's
-  // place in it. Asked by a page of a sheet, it is the sheet's next page.
-  if (SheetPagesController.takeQuestion(question) case final answer?) {
+  // Asked by a row of a menu or by a page of a sheet, it is the card that
+  // sheet becomes. A menu beside its row asks it in there.
+  if (SheetPagesController.takeQuestion(question) ??
+          SheetFlow.confirm(context, question)
+      case final answer?) {
     return await answer ?? false;
-  }
-  if (SheetPageScope.isIn(context)) {
-    return await SheetFlow.choose<bool>(context, (_) => question) ?? false;
   }
   final result = await showAppDialog<bool>(
     context: context,
     barrierDismissible: barrierDismissible,
-    builder: (context) => AppAlertDialog(
-      title: Text(title),
-      content: content ?? (message == null ? null : Text(message)),
-      actions: [
-        AppDialogAction(
-          isDefault: cancelIsDefault,
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(cancelLabel ?? context.l10n.dialogCancel),
-        ),
-        AppDialogAction(
-          filled: filled,
-          isDefault: confirmIsDefault,
-          isDestructive: destructive,
-          style: !errorConfirm
-              ? confirmStyle
-              : filled
-              ? FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error,
-                  foregroundColor: Theme.of(context).colorScheme.onError,
-                )
-              : TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                ),
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(confirmLabel),
-        ),
-      ],
-    ),
+    builder: (context) =>
+        question.card(context, onAnswer: (yes) => Navigator.pop(context, yes)),
   );
   return result ?? false;
 }

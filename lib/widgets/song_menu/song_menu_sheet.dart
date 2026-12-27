@@ -27,6 +27,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/playlist_pocket/pocket_flight.dart'
     show HandGive;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_lift.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/song_action_sheet.dart';
 import 'package:mornye/widgets/song_menu/lifted_cover.dart';
@@ -204,9 +205,15 @@ class _Session {
     asksInPlace: asksInPlace,
   )..coverRect = () => headerCover;
 
+  RenderBox? get _headerBox =>
+      headerKey.currentContext?.findRenderObject() as RenderBox?;
+
+  /// Where the sheet shows its cover: in the header, or in the card of the
+  /// question the sheet has become.
   Rect? get headerCover {
-    final box = headerKey.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    if (pages.cardPicture case final picture?) return picture;
+    final box = _headerBox;
+    if (box == null || !box.attached || !box.hasSize) return null;
     return MatrixUtils.transformRect(
       box.getTransformTo(null),
       Offset.zero & box.size,
@@ -415,6 +422,13 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
     final pictured = _session.pictures(subject);
     final layout = _session.layoutOf(menu);
     _enter(subject, layout);
+    _HeaderCover cover(Animation<double> inner) => _HeaderCover(
+      session: _session,
+      subject: subject!,
+      play: layout.play,
+      flight: _flight,
+      inner: inner,
+    );
     return _MenuScope(
       subject: subject,
       layout: layout,
@@ -425,14 +439,12 @@ class _SongMenuSheetState extends ConsumerState<_SongMenuSheet>
             : 0,
         cover: !pictured
             ? null
-            : (context, inner) => Positioned.fill(
-                child: _HeaderCover(
-                  session: _session,
-                  subject: subject!,
-                  play: layout.play,
-                  flight: _flight,
-                  inner: inner,
-                ),
+            : (_, inner) => Positioned.fill(child: cover(inner)),
+        picture: !pictured
+            ? null
+            : (
+                child: Builder(builder: cover(kAlwaysDismissedAnimation).still),
+                box: () => _session._headerBox,
               ),
       ),
     );
@@ -591,19 +603,40 @@ class _HeaderCover extends StatelessWidget {
       flight: flight,
       source: cover,
       to: () => session.headerCover,
-      corner: subject.round ? 0.5 : _HeaderSize.corner,
+      corner: _corner,
       size: _HeaderSize.of(context).size,
-      child: switch (subject.picture) {
-        final picture? => FittedBox(child: picture),
-        null => _Picture(
-          art: subject.art ?? subject.arts.firstOrNull,
-          songFile: subject.songFile,
-          icon: subject.icon,
-          cover: cover,
-        ),
-      },
+      child: _picture,
     );
   }
+
+  double get _corner => subject.round ? 0.5 : _HeaderSize.corner;
+
+  Widget get _picture => switch (subject.picture) {
+    final picture? => FittedBox(child: picture),
+    null => _Picture(
+      art: subject.art ?? subject.arts.firstOrNull,
+      songFile: subject.songFile,
+      icon: subject.icon,
+      cover: session.cover,
+    ),
+  };
+
+  /// The cover once more, for a card. It is away while the cover flies.
+  Widget still(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([flight, session.hopped]),
+    builder: (_, child) => Visibility.maintain(
+      visible: flight.value == 1 && !session.hopped.value,
+      child: child!,
+    ),
+    child: subject.arts.length > 1
+        ? _fan(context)
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(
+              _corner * SheetLift.pictureExtent,
+            ),
+            child: _picture,
+          ),
+  );
 
   /// Up to three covers behind each other, the first one in front.
   Widget _fan(BuildContext context) {

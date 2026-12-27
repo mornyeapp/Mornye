@@ -328,7 +328,7 @@ void main() {
     expect(said, ['null']);
   });
 
-  testWidgets('a question is a page of an open sheet, else a dialog', (
+  testWidgets('a question is the card of an open sheet, else a dialog', (
     tester,
   ) async {
     Future<void> steps(SheetFlow flow) async {
@@ -352,10 +352,13 @@ void main() {
     });
     await tester.tap(find.text('Go'));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('Sure?'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Sure?').hitTestable(), findsOneWidget);
+    expect(find.text('Go').hitTestable(), findsNothing);
+    expect(sheets, findsOneWidget);
     await tester.tap(find.text('Yes'));
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     await tester.tap(back());
     await tester.pumpAndSettle();
     expect(find.text('Sure?'), findsOneWidget);

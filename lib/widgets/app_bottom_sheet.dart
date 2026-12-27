@@ -39,6 +39,7 @@ import 'package:mornye/widgets/player_underlay.dart'
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/sheet_drag.dart';
+import 'package:mornye/widgets/sheet_lift.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 
@@ -1175,7 +1176,8 @@ class _SheetPosition extends AnimationController {
 /// The refreshed Material sheet's route. Its scrim follows a scrolling
 /// sheet inside being pulled toward closing as it follows the route's drag.
 class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
-    with MaterialPopupMotion<T> {
+    with MaterialPopupMotion<T>
+    implements SheetLiftRoute {
   _AppSheetRoute({
     required this.recedes,
     required this.stacks,
@@ -1197,6 +1199,9 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
 
   /// See [ModalSheetDragSource.sheetOpen].
   final sheetOpen = ValueNotifier<double>(1);
+
+  @override
+  late final lift = SheetLift(navigator!);
 
   // A vertical drag that already won can report a drag end even on pointer
   // cancellation. Let the sheet settle back up instead of dismissing it.
@@ -1425,18 +1430,26 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
-    if (!stacks) return super.buildPage(context, animation, secondaryAnimation);
     final theme = Theme.of(context);
-    return _SheetStack(
-      route: this,
-      inset: MediaQuery.paddingOf(context).top,
-      shape:
-          theme.bottomSheetTheme.shape ??
-          const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-      dim: theme.colorScheme.scrim,
-      child: super.buildPage(context, animation, secondaryAnimation),
+    final page = super.buildPage(context, animation, secondaryAnimation);
+    return SheetLiftView(
+      lift: lift,
+      route: animation,
+      child: !stacks
+          ? page
+          : _SheetStack(
+              route: this,
+              inset: MediaQuery.paddingOf(context).top,
+              shape:
+                  theme.bottomSheetTheme.shape ??
+                  const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                  ),
+              dim: theme.colorScheme.scrim,
+              child: page,
+            ),
     );
   }
 
@@ -1453,6 +1466,7 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T>
       animation?.removeListener(_recede);
       SheetRecede.drive(this, null, 0);
     }
+    lift.dispose();
     sheetOpen.dispose();
     super.dispose();
   }
