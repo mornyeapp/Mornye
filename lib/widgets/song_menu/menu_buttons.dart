@@ -15,6 +15,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
 import 'package:mornye/widgets/sheet_pages.dart' show SheetPageScope;
+import 'package:mornye/widgets/song_menu/menu_accents.dart';
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
 
 const _still = AppMotionSpec(Duration.zero, Curves.linear);
@@ -186,7 +187,10 @@ class _MenuButtonRowState extends State<MenuButtonRow> {
           child: Row(
             children: [
               if (strong != null)
-                SizedBox(width: strongWidth, child: button(strong, 0, 1)),
+                SizedBox(
+                  width: strongWidth,
+                  child: LiveAccents(child: button(strong, 0, 1)),
+                ),
               if (strong != null && buttons.isNotEmpty)
                 SizedBox(width: tokens.gapSm),
               if (buttons.isNotEmpty)
@@ -507,8 +511,9 @@ class MenuTiles extends StatelessWidget {
                           final alone = row * 2 + 1 == tiles.length;
                           final start = column == 0;
                           final end = column == 1 || alone;
-                          return _MenuTile(
-                            action: tiles[row * 2 + column],
+                          final action = tiles[row * 2 + column];
+                          final tile = _MenuTile(
+                            action: action,
                             onSelected: onSelected,
                             radius: BorderRadiusDirectional.only(
                               topStart: row == 0 && start ? outer : inner,
@@ -519,6 +524,10 @@ class MenuTiles extends StatelessWidget {
                               bottomEnd: row == rows - 1 && end ? outer : inner,
                             ),
                           );
+                          // One that turns on in place keeps its press.
+                          return action.checked || action.stays
+                              ? LiveAccents(active: action.checked, child: tile)
+                              : tile;
                         }(),
                       ),
                     ],

@@ -31,6 +31,7 @@ import 'package:mornye/widgets/sheet_lift.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/song_action_sheet.dart';
 import 'package:mornye/widgets/song_menu/lifted_cover.dart';
+import 'package:mornye/widgets/song_menu/menu_accents.dart';
 import 'package:mornye/widgets/song_menu/menu_buttons.dart';
 import 'package:mornye/widgets/song_menu/menu_kind.dart';
 
@@ -132,26 +133,28 @@ class _CoverAccents extends StatelessWidget {
         builder: (context) {
           final cover = Theme.of(context);
           final scheme = cover.colorScheme;
-          return Theme(
-            data: app.copyWith(
-              sliderTheme: cover.sliderTheme,
-              progressIndicatorTheme: cover.progressIndicatorTheme,
-              colorScheme: app.colorScheme.copyWith(
-                primary: scheme.primary,
-                onPrimary: scheme.onPrimary,
-                primaryContainer: scheme.primaryContainer,
-                onPrimaryContainer: scheme.onPrimaryContainer,
-                secondary: scheme.secondary,
-                onSecondary: scheme.onSecondary,
-                secondaryContainer: scheme.secondaryContainer,
-                onSecondaryContainer: scheme.onSecondaryContainer,
-                tertiary: scheme.tertiary,
-                onTertiary: scheme.onTertiary,
-                tertiaryContainer: scheme.tertiaryContainer,
-                onTertiaryContainer: scheme.onTertiaryContainer,
-              ),
+          final live = app.copyWith(
+            sliderTheme: cover.sliderTheme,
+            progressIndicatorTheme: cover.progressIndicatorTheme,
+            colorScheme: app.colorScheme.copyWith(
+              primary: scheme.primary,
+              onPrimary: scheme.onPrimary,
+              primaryContainer: scheme.primaryContainer,
+              onPrimaryContainer: scheme.onPrimaryContainer,
+              secondary: scheme.secondary,
+              onSecondary: scheme.onSecondary,
+              secondaryContainer: scheme.secondaryContainer,
+              onSecondaryContainer: scheme.onSecondaryContainer,
+              tertiary: scheme.tertiary,
+              onTertiary: scheme.onTertiary,
+              tertiaryContainer: scheme.tertiaryContainer,
+              onTertiaryContainer: scheme.onTertiaryContainer,
             ),
-            child: child,
+          );
+          return MenuAccents(
+            app: app,
+            live: live,
+            child: Theme(data: live, child: child),
           );
         },
       ),
@@ -851,6 +854,16 @@ class _MenuPage extends StatelessWidget {
   final _Session session;
 
   @override
+  Widget build(BuildContext context) =>
+      HeldAccents(child: _MenuRows(session: session));
+}
+
+class _MenuRows extends StatelessWidget {
+  const _MenuRows({required this.session});
+
+  final _Session session;
+
+  @override
   Widget build(BuildContext context) {
     final menu = _MenuScope.of(context);
     final layout = menu.layout;
@@ -916,6 +929,18 @@ String _pageTitle(BuildContext context, MenuSpot page) => switch (page) {
 /// A page of the menu for the actions of one kind.
 class _PartPage extends StatelessWidget {
   const _PartPage({required this.session, required this.page});
+
+  final _Session session;
+  final MenuSpot page;
+
+  @override
+  Widget build(BuildContext context) => HeldAccents(
+    child: _PartRows(session: session, page: page),
+  );
+}
+
+class _PartRows extends StatelessWidget {
+  const _PartRows({required this.session, required this.page});
 
   final _Session session;
   final MenuSpot page;
@@ -1033,12 +1058,14 @@ Widget menuRow(
   return SettingsDimmed(
     enabled: onTap != null,
     child: action.checked && !action.stays
-        ? SettingsItem.choice(
-            icon: action.icon,
-            title: action.label,
-            subtitle: action.value,
-            selected: true,
-            onTap: onTap,
+        ? LiveAccents(
+            child: SettingsItem.choice(
+              icon: action.icon,
+              title: action.label,
+              subtitle: action.value,
+              selected: true,
+              onTap: onTap,
+            ),
           )
         : SettingsItem(
             icon: action.icon,
