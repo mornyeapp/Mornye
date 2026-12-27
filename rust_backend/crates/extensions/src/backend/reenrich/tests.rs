@@ -607,6 +607,10 @@ fn candidates_are_ranked_unique_and_capped_and_weak_matches_wait_for_a_choice() 
 #[test]
 fn a_selected_candidate_is_applied_as_given_without_any_search() {
     let fixture = providers(&[("provider-a", WRONG_SONGS), ("provider-b", RIGHT_SONG)]);
+    // Opus has no native tag writer, so its answer is still a plan.
+    let environment = fixture.backend.environment();
+    let file = environment.data_directory().join("song.opus");
+    std::fs::write(&file, b"OggS").unwrap();
     let candidate = json!({"provider_id":"provider-b","id":"chosen","name":"Signal",
         "artists":"Lead Artist","album_name":"Other Release","release_date":"1999",
         "duration_ms":200_000,"track_number":5,"total_tracks":12,
@@ -615,7 +619,7 @@ fn a_selected_candidate_is_applied_as_given_without_any_search() {
     for preview in [true, false] {
         let response = fixture
             .reenrich(song(
-                json!({"preview_only":preview,"selected_candidate":candidate,
+                json!({"file_path":file,"preview_only":preview,"selected_candidate":candidate,
                 "release_date":"2020","track_number":1,"update_fields":fields}),
             ))
             .unwrap();

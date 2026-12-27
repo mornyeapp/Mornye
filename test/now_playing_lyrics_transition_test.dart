@@ -7905,6 +7905,9 @@ void main() {
             Brightness.dark,
           );
         }
+        // On a phone the sheet may have to scroll to its last row.
+        await tester.ensureVisible(find.text('Reset'));
+        await settlePlayer(tester);
         await tester.tap(find.text('Reset'));
         await settlePlayer(tester);
         await tester.tapAt(const Offset(10, 10));
