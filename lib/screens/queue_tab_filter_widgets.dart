@@ -572,7 +572,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         !covers &&
         !songsTable &&
         totalTrackCount == 0 &&
-        (_activeFilterCount > 0 || allFilteredUnifiedItems.isNotEmpty);
+        // Songs read before their count get the count's row instead.
+        (allFilteredUnifiedItems.isEmpty
+            ? _activeFilterCount > 0
+            : !isPageLoading);
 
     Widget trackCountHeader() => SliverToBoxAdapter(
       child: _countHeaderRow(
@@ -670,13 +673,16 @@ extension _QueueTabFilterWidgets on _QueueTabState {
 
     final counted =
         totalTrackCount > 0 && filterMode == 'all' && !songsTable && !covers;
-    // The page's first read, or one in another order. Collections over the
-    // songs wait for them, or the rows between would push them down.
+    // The page's first read, or one in another order. Collections wait for the
+    // songs under them, and both for the rows a count puts over them.
     final reading =
         isPageLoading &&
         leadCount + gridCount == 0 &&
-        filteredUnifiedItems.isEmpty &&
-        orderedAlbums.isEmpty;
+        (filteredUnifiedItems.isEmpty && orderedAlbums.isEmpty ||
+            filterMode == 'all' &&
+                !covers &&
+                !songsTable &&
+                totalTrackCount == 0);
     Widget loadingMark() => Padding(
       padding: EdgeInsets.fromLTRB(edge, 12, edge, 8),
       child: Center(

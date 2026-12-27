@@ -11,6 +11,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/queue_tab.dart';
@@ -118,11 +119,13 @@ void main() {
     }
   }
 
-  /// [section] opens that page of the Mornye Library.
+  /// [section] opens that page of the Mornye Library. With [lateCount] the
+  /// songs are read before their count.
   Future<void> open(
     WidgetTester tester, {
     String page = 'all',
     String? section,
+    bool lateCount = false,
   }) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
@@ -196,6 +199,15 @@ void main() {
           downloadQueueLookupProvider.overrideWith(
             (ref) => DownloadQueueLookup.fromItems(ref.watch(_downloads)),
           ),
+          if (lateCount)
+            libraryCountsProvider.overrideWith((ref, request) async {
+              await Future<void>.delayed(const Duration(milliseconds: 120));
+              return const QueueLibraryCounts(
+                allTrackCount: songs,
+                albumCount: 3,
+                singleTrackCount: 0,
+              );
+            }),
         ],
         child: MaterialApp(
           theme: section == null
@@ -356,24 +368,25 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('playlists over the Mornye songs come in where they stay', (
-    tester,
-  ) async {
-    await open(tester, section: 'all');
-    final list = find.text('Playlist');
-    final tops = <double>{};
-    final shown = <double>[];
-    for (var i = 0; i < 90; i++) {
-      await live(tester);
-      if (list.evaluate().isEmpty) continue;
-      tops.add(tester.getTopLeft(list).dy);
-      shown.add(strength(tester, list));
-    }
-    expect(tops, hasLength(1));
-    expect(between(shown), greaterThan(3));
-    expect(shown.last, 1);
-    await close(tester);
-  });
+  for (final lateCount in [false, true]) {
+    testWidgets('playlists over the Mornye songs come in where they stay '
+        '(late count: $lateCount)', (tester) async {
+      await open(tester, section: 'all', lateCount: lateCount);
+      final list = find.text('Playlist');
+      final tops = <double>{};
+      final shown = <double>[];
+      for (var i = 0; i < 90; i++) {
+        await live(tester);
+        if (list.evaluate().isEmpty) continue;
+        tops.add(tester.getTopLeft(list).dy);
+        shown.add(strength(tester, list));
+      }
+      expect(tops, hasLength(1));
+      expect(between(shown), greaterThan(3));
+      expect(shown.last, 1);
+      await close(tester);
+    });
+  }
 
   testWidgets('picking songs in Mornye slides the list, never jumps it', (
     tester,
