@@ -14,6 +14,7 @@ import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -289,6 +290,30 @@ void main() {
     await settle(tester);
     expect(find.byType(EditMetadataSheet), findsNothing);
     expect(inMenu(tester, 'Edit Metadata'), isTrue);
+  });
+
+  testWidgets('a conversion is set, asked about and set again in the menu', (
+    tester,
+  ) async {
+    await openRow(tester, 'Convert Format');
+    expect(sheets, findsOneWidget);
+    final convert = find.text('FLAC → Opus @ 128k').hitTestable();
+    expect(find.byType(BatchConvertSheet), findsOneWidget);
+    await tester.tap(find.text('Opus').hitTestable());
+    await settle(tester);
+    await tester.tap(convert);
+    await settle(tester);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Confirm Conversion').hitTestable(), findsOneWidget);
+    // Cancel leads back to the options as they were set.
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(sheets, findsOneWidget);
+    expect(convert, findsOneWidget);
+    await tester.tap(back());
+    await settle(tester);
+    expect(inMenu(tester, 'Convert Format'), isTrue);
   });
 
   testWidgets('a CUE sheet is read, shown and split from the menu', (

@@ -50,7 +50,16 @@ SheetStep<BatchConvertChoice> batchConvertStep(
   BuildContext context, {
   required List<String> formats,
   required String title,
-  required String confirmLabel,
+  String? subtitle,
+  String? confirmLabel,
+  String Function(
+    String format,
+    String bitrate,
+    bool isLosslessTarget,
+    LosslessConversionQuality losslessQuality,
+  )?
+  confirmLabelBuilder,
+  bool sourceIsLossless = true,
   int? sourceBitDepth,
   int? sourceSampleRate,
   List<ConversionSource>? sources,
@@ -58,7 +67,10 @@ SheetStep<BatchConvertChoice> batchConvertStep(
   Widget page(BuildContext sheetContext) => BatchConvertSheet(
     formats: formats,
     title: title,
+    subtitle: subtitle,
     confirmLabel: confirmLabel,
+    confirmLabelBuilder: confirmLabelBuilder,
+    sourceIsLossless: sourceIsLossless,
     sourceBitDepth: sourceBitDepth,
     sourceSampleRate: sourceSampleRate,
     sources: sources,

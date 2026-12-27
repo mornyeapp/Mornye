@@ -222,7 +222,7 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     );
   }
 
-  Future<void> _showConvertSheet(BuildContext context) {
+  Future<void> _showConvertSheet(BuildContext context) async {
     final currentFormat = _currentFileFormat;
     final isLosslessSource = isLosslessConversionSource(currentFormat);
 
@@ -232,17 +232,17 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       sourceSampleRate: sampleRate,
     );
 
-    final labels = context.l10n.losslessConversionLabels;
+    final l10n = context.l10n;
+    final labels = l10n.losslessConversionLabels;
 
-    return showAppModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      // The sheet draws its own glass.
-      mornyeGlass: false,
-      builder: (sheetContext) => BatchConvertSheet(
+    final convert = await SheetFlow.run<BatchConvertChoice?>(context, (
+      flow,
+    ) async {
+      final options = batchConvertStep(
+        flow,
+        context,
         formats: formats,
-        title: context.l10n.trackConvertTitle,
+        title: l10n.trackConvertTitle,
         subtitle: currentFormat,
         sourceIsLossless: isLosslessSource,
         sourceBitDepth: bitDepth,
@@ -262,7 +262,7 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
         confirmLabelBuilder:
             (format, bitrate, isLosslessTarget, losslessQuality) {
               return isLosslessTarget
-                  ? context.l10n.trackConvertActionLabelLossless(
+                  ? l10n.trackConvertActionLabelLossless(
                       currentFormat,
                       format,
                       losslessQualityLabel(
@@ -271,31 +271,36 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
                         originalQualityLabel: labels.originalQuality,
                       ),
                     )
-                  : context.l10n.trackConvertActionLabelLossy(
+                  : l10n.trackConvertActionLabelLossy(
                       currentFormat,
                       format,
                       bitrate,
                     );
             },
-        onConvert:
-            (
-              format,
-              bitrate,
-              losslessQuality,
-              losslessProcessing,
-              keepOriginal,
-            ) {
-              Navigator.pop(sheetContext);
-              _confirmAndConvert(
-                context: this.context,
-                sourceFormat: currentFormat,
-                targetFormat: format,
-                bitrate: bitrate,
-                losslessQuality: losslessQuality,
-                losslessProcessing: losslessProcessing,
-                keepOriginal: keepOriginal,
-              );
-            },
+      );
+      while (true) {
+        final choice = await options.ask();
+        if (choice == null || !mounted) return null;
+        final question = flow.question(
+          title: l10n.trackConvertConfirmTitle,
+          message: _convertQuestion(l10n, currentFormat, choice),
+          confirmLabel: l10n.trackConvertFormat,
+          confirmIsDefault: true,
+        );
+        if (await question.ask() ?? false) return choice;
+        // A dialog has no page before it.
+        if (!flow.hasPages) return null;
+      }
+    });
+    // It tells its own progress, over the page.
+    if (convert == null || !mounted) return;
+    unawaited(
+      _performConversion(
+        targetFormat: convert.format,
+        bitrate: convert.bitrate,
+        losslessQuality: convert.quality,
+        losslessProcessing: convert.processing,
+        keepOriginal: convert.keepOriginal,
       ),
     );
   }
@@ -639,76 +644,30 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     }
   }
 
-  void _confirmAndConvert({
-    required BuildContext context,
-    required String sourceFormat,
-    required String targetFormat,
-    required String bitrate,
-    LosslessConversionQuality losslessQuality =
-        const LosslessConversionQuality(),
-    LosslessConversionProcessing losslessProcessing =
-        const LosslessConversionProcessing(),
-    bool keepOriginal = false,
-  }) {
-    final isLossless = isLosslessConversionTarget(targetFormat);
-    showAppDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AppAlertDialog(
-          title: Text(dialogContext.l10n.trackConvertConfirmTitle),
-          content: Text(
-            keepOriginal
-                ? dialogContext.l10n.trackConvertConfirmKeepOriginal(
-                    sourceFormat,
-                    targetFormat,
-                  )
-                : isLossless && losslessQuality.hasCaps
-                ? dialogContext.l10n.trackConvertConfirmMessageLosslessCapped(
-                    sourceFormat,
-                    targetFormat,
-                    losslessQualityLabel(
-                      losslessQuality,
-                      originalLabel:
-                          dialogContext.l10n.losslessConversionLabels.original,
-                      originalQualityLabel: dialogContext
-                          .l10n
-                          .losslessConversionLabels
-                          .originalQuality,
-                    ),
-                  )
-                : isLossless
-                ? dialogContext.l10n.trackConvertConfirmMessageLossless(
-                    sourceFormat,
-                    targetFormat,
-                  )
-                : dialogContext.l10n.trackConvertConfirmMessage(
-                    sourceFormat,
-                    targetFormat,
-                    bitrate,
-                  ),
-          ),
-          actions: [
-            AppDialogAction(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(dialogContext.l10n.dialogCancel),
-            ),
-            AppDialogAction(
-              filled: true,
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                _performConversion(
-                  targetFormat: targetFormat,
-                  bitrate: bitrate,
-                  losslessQuality: losslessQuality,
-                  losslessProcessing: losslessProcessing,
-                  keepOriginal: keepOriginal,
-                );
-              },
-              child: Text(dialogContext.l10n.trackConvertFormat),
-            ),
-          ],
-        );
-      },
+  static String _convertQuestion(
+    AppLocalizations l10n,
+    String source,
+    BatchConvertChoice choice,
+  ) {
+    final target = choice.format;
+    if (choice.keepOriginal) {
+      return l10n.trackConvertConfirmKeepOriginal(source, target);
+    }
+    if (!isLosslessConversionTarget(target)) {
+      return l10n.trackConvertConfirmMessage(source, target, choice.bitrate);
+    }
+    if (!choice.quality.hasCaps) {
+      return l10n.trackConvertConfirmMessageLossless(source, target);
+    }
+    final labels = l10n.losslessConversionLabels;
+    return l10n.trackConvertConfirmMessageLosslessCapped(
+      source,
+      target,
+      losslessQualityLabel(
+        choice.quality,
+        originalLabel: labels.original,
+        originalQualityLabel: labels.originalQuality,
+      ),
     );
   }
 
