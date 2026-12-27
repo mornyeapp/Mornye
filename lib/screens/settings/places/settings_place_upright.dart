@@ -112,13 +112,12 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
     final margin = room.left;
     // Keep the tabs with the bottom of the growing picture. A distant
     // tile should not carry the tabs all the way across the list.
-    final tabTravel = head.tabs
-        ? ((route.tileRect(place)?.bottom ?? room.bottom + 48) - room.bottom)
-              .clamp(0.0, head.travel + PlaceTabs.height)
-        : 0.0;
+    double tabTravel() =>
+        ((route.tileRect(place)?.bottom ?? room.bottom + 48) - room.bottom)
+            .clamp(0.0, head.travel + PlaceTabs.height);
     final under = ((shrunk - head.travel) / 24).clamp(0.0, 1.0);
     final ground = overlaps || under > 0 ? 1.0 : 0.0;
-    return Stack(
+    final stack = Stack(
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
@@ -156,9 +155,13 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
             right: 0,
             top: room.bottom + 10,
             child: page._rowFade.fade(
-              child: RepaintingTranslation(
-                distance: page._opening.drive(
-                  Tween(begin: tabTravel, end: 0.0),
+              child: AnimatedBuilder(
+                animation: page._opening,
+                builder: (context, tabs) => RepaintingTranslation(
+                  distance: page._opening.drive(
+                    Tween(begin: tabTravel(), end: 0.0),
+                  ),
+                  child: tabs,
                 ),
                 child: PlaceTabs(
                   parts: parts,
@@ -220,6 +223,9 @@ class _UprightHead extends SliverPersistentHeaderDelegate {
         ),
       ],
     );
+    // Tight constraints keep the growing tile's layout in this box. Past it,
+    // the sliver would build the whole head again on every frame.
+    return SizedBox.expand(child: stack);
   }
 }
 
