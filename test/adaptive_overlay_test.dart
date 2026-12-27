@@ -670,14 +670,16 @@ void main() {
                 child: const Text('Open notice'),
                 onPressed: () => showAppAnnouncementDialog(
                   context,
-                  announcement: const RemoteAnnouncement(
-                    id: 'notice',
-                    enabled: true,
-                    title: 'Service notice',
-                    message: 'An announcement without an external action.',
-                    dismissible: false,
-                  ),
-                  onDismiss: () => dismissals++,
+                  announcements: const [
+                    RemoteAnnouncement(
+                      id: 'notice',
+                      enabled: true,
+                      title: 'Service notice',
+                      message: 'An announcement without an external action.',
+                      dismissible: false,
+                    ),
+                  ],
+                  onDismiss: (_) => dismissals++,
                 ),
               ),
             ),

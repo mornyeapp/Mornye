@@ -38,6 +38,7 @@ class SheetWords {
     this.body,
     this.bodyId,
     this.actions = const [],
+    this.scroll,
   });
 
   final Object id;
@@ -56,6 +57,9 @@ class SheetWords {
 
   /// The leading one first.
   final List<SheetAction> actions;
+
+  /// Moves the words, for a sheet that turns to other long ones.
+  final ScrollController? scroll;
 
   VoidCallback? get confirm {
     final lead = actions.firstOrNull;
@@ -103,6 +107,7 @@ class _Words extends StatelessWidget {
             fadeContent: true,
             size: 28,
             child: SingleChildScrollView(
+              controller: words.scroll,
               padding: sides.copyWith(top: padding.top),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -188,7 +193,7 @@ class _Words extends StatelessWidget {
                   ].join('\n'),
                   step: 0,
                   alignment: AlignmentDirectional.bottomEnd,
-                  child: shape.stacks
+                  child: shape.stacks || !_fitSideBySide(context)
                       ? _StackedActions(
                           actions: actions,
                           width: shape.wordsWidth,
@@ -216,10 +221,41 @@ class _Words extends StatelessWidget {
       ],
     );
   }
+
+  /// Whether a wide sheet has its buttons at the end of a line. Two filled
+  /// ones need all of them on it; a single one may stand under the quiet.
+  bool _fitSideBySide(BuildContext context) {
+    final actions = words.actions;
+    final loud = actions.where(
+      (action) => action.tone != SheetActionTone.quiet,
+    );
+    if (loud.length < 2) return true;
+    final taken = [
+      for (final action in actions)
+        _labelWidth(context, action.label, 15) +
+            (action.tone == SheetActionTone.quiet ? 28 : 48),
+    ].reduce((a, b) => a + b);
+    return taken + 6 * (actions.length - 1) <= shape.wordsWidth;
+  }
 }
 
-/// The leading button over the whole width, and the quiet ones side by side
-/// under it where their words fit.
+double _labelWidth(BuildContext context, String label, double size) {
+  final style = Theme.of(
+    context,
+  ).textTheme.labelLarge?.copyWith(fontSize: size, fontWeight: FontWeight.w600);
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+/// The buttons in their order, each over the whole width; quiet ones that
+/// follow each other stand side by side where their words fit.
 class _StackedActions extends StatelessWidget {
   const _StackedActions({
     required this.actions,
@@ -233,32 +269,22 @@ class _StackedActions extends StatelessWidget {
 
   bool _fit(BuildContext context, List<SheetAction> quiet) {
     final room = width / quiet.length - 28;
-    final style = Theme.of(
-      context,
-    ).textTheme.labelLarge?.copyWith(fontSize: 15.5);
-    return quiet.every((action) {
-      final painter = TextPainter(
-        text: TextSpan(text: action.label, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: 1,
-      )..layout();
-      final fits = painter.width <= room;
-      painter.dispose();
-      return fits;
-    });
+    return quiet.every(
+      (action) => _labelWidth(context, action.label, 15.5) <= room,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final loud = [
-      for (final action in actions)
-        if (action.tone != SheetActionTone.quiet) action,
-    ];
-    final quiet = [
-      for (final action in actions)
-        if (action.tone == SheetActionTone.quiet) action,
-    ];
+    final rows = <List<SheetAction>>[];
+    for (final action in actions) {
+      if (action.tone == SheetActionTone.quiet &&
+          rows.lastOrNull?.last.tone == SheetActionTone.quiet) {
+        rows.last.add(action);
+      } else {
+        rows.add([action]);
+      }
+    }
     Widget button(SheetAction action) => _ActionButton(
       action: action,
       height: action.tone == SheetActionTone.quiet ? 48 : 58,
@@ -270,16 +296,17 @@ class _StackedActions extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 6,
       children: [
-        for (final action in loud) button(action),
-        if (quiet.isNotEmpty)
-          if (_fit(context, quiet))
+        for (final row in rows)
+          if (row.length == 1)
+            button(row.single)
+          else if (_fit(context, row))
             Row(
               children: [
-                for (final action in quiet) Expanded(child: button(action)),
+                for (final action in row) Expanded(child: button(action)),
               ],
             )
           else
-            for (final action in quiet) button(action),
+            for (final action in row) button(action),
       ],
     );
   }

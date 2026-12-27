@@ -42,6 +42,7 @@ class PictureSheet extends StatelessWidget {
   const PictureSheet({
     super.key,
     required this.picture,
+    this.pictureId,
     required this.words,
     this.moment = SheetMoment.offer,
     this.progress,
@@ -53,6 +54,10 @@ class PictureSheet extends StatelessWidget {
   });
 
   final SheetPicture picture;
+
+  /// Another one lets the picture arrive anew over the one before. Null
+  /// keeps it the same picture, which moves with [moment].
+  final Object? pictureId;
   final SheetWords words;
   final SheetMoment moment;
 
@@ -86,15 +91,29 @@ class PictureSheet extends StatelessWidget {
     final page = this.page;
     final compact = shape.compact;
     final underHandle = !shape.floats;
+    final stage = SheetStage(
+      key: pictureId == null ? null : ValueKey(pictureId),
+      picture: picture,
+      moment: moment,
+      progress: progress,
+      underHandle: underHandle && !shape.beside,
+    );
+    final turn = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 260), Curves.linear),
+    );
     final sheet = PictureSheetFrame(
       shape: shape,
       fills: page != null,
-      picture: SheetStage(
-        picture: picture,
-        moment: moment,
-        progress: progress,
-        underHandle: underHandle && !shape.beside,
-      ),
+      picture: pictureId == null
+          ? stage
+          : AnimatedSwitcher(
+              duration: turn.duration,
+              switchInCurve: turn.curve,
+              layoutBuilder: (current, before) =>
+                  Stack(fit: StackFit.expand, children: [...before, ?current]),
+              child: stage,
+            ),
       words: StepSwap(
         value: (page != null, compact),
         axis: Axis.horizontal,

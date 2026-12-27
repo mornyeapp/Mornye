@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -14,223 +16,277 @@ import 'package:mornye/widgets/picture_sheet/picture_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
+/// The messages of the server, one after the other in the same sheet, each
+/// with the buttons it brings.
 class AppAnnouncementDialog extends StatefulWidget {
-  final RemoteAnnouncement announcement;
-  final VoidCallback onDismiss;
-
   const AppAnnouncementDialog({
     super.key,
-    required this.announcement,
+    required this.announcements,
     required this.onDismiss,
-  });
+    this.pages = const {},
+  }) : assert(announcements.length > 0);
+
+  final List<RemoteAnnouncement> announcements;
+
+  /// Called for each message the person is done with.
+  final ValueChanged<RemoteAnnouncement> onDismiss;
+
+  /// The pages a button can open, by the name the server uses.
+  final Map<String, VoidCallback> pages;
 
   @override
   State<AppAnnouncementDialog> createState() => _AppAnnouncementDialogState();
 }
 
 class _AppAnnouncementDialogState extends State<AppAnnouncementDialog> {
-  RemoteAnnouncement get announcement => widget.announcement;
+  final _scroll = ScrollController();
+  int _index = 0;
+
+  /// Runs while a message takes the place of the one before, so that a second
+  /// tap on the button does not close one nobody has read.
+  Timer? _turning;
 
   /// Shown in the dialog, as a page message would sit behind it.
   bool _openFailed = false;
 
-  void _close(BuildContext context) {
-    widget.onDismiss();
-    Navigator.pop(context);
+  RemoteAnnouncement get _message => widget.announcements[_index];
+  bool get _isLast => _index == widget.announcements.length - 1;
+
+  @override
+  void dispose() {
+    _turning?.cancel();
+    _scroll.dispose();
+    super.dispose();
   }
 
-  Future<void> _openCta(BuildContext context) async {
-    final ctaUrl = announcement.ctaUrl;
-    if (ctaUrl == null || ctaUrl.isEmpty) {
-      setState(() => _openFailed = true);
+  void _finish() {
+    widget.onDismiss(_message);
+    if (_isLast) {
+      Navigator.pop(context);
+      return;
+    }
+    _turning = Timer(const Duration(milliseconds: 400), () => _turning = null);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      _index++;
+      _openFailed = false;
+    });
+  }
+
+  Future<void> _press(AnnouncementButton button) async {
+    if (_turning != null) return;
+    if (button.closes) return _finish();
+
+    // A page of the app would open behind the sheet. The messages after this
+    // one wait for the next start.
+    if (widget.pages[button.page] case final open?) {
+      widget.onDismiss(_message);
+      Navigator.pop(context);
+      open();
       return;
     }
 
-    final uri = Uri.tryParse(ctaUrl);
-    if (uri == null) {
-      setState(() => _openFailed = true);
-      return;
-    }
-
+    final message = _message;
     bool launched;
     try {
-      launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      launched = await launchUrl(
+        Uri.parse(button.url!),
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {
       launched = false;
     }
-    if (!context.mounted) return;
-    if (!launched) {
-      setState(() => _openFailed = true);
-      return;
-    }
-
-    widget.onDismiss();
-    Navigator.pop(context);
+    if (!mounted || message != _message) return;
+    if (launched && !button.keepsOpen) return _finish();
+    setState(() => _openFailed = !launched);
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isUrgent = announcement.priority.toLowerCase() == 'high';
-    final notice = _openFailed
-        ? PromptNotice(context.l10n.announcementUnableToOpenLink)
-        : null;
-    Widget withNotice(Widget message) => notice == null
-        ? message
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [message, const SizedBox(height: 12), notice],
-          );
-
-    // The notice can only be closed through an explicit affordance: never by
-    // tapping the scrim or the system back button (handled by the barrier and
-    // PopScope below). Always keep at least one way out (the X). A
-    // non-dismissible announcement may omit the X only when it carries a CTA,
-    // so the user can never get permanently trapped.
-    final showCloseButton = announcement.dismissible || !announcement.hasCta;
+    final l10n = context.l10n;
+    final message = _message;
+    final isUrgent = message.isUrgent;
+    // Neither the scrim nor the back button closes it, only its buttons do.
+    final buttons = message.buttonsWhere(
+      widget.pages.containsKey,
+      stuck: _openFailed,
+    );
 
     if (materialRefreshedLayout(context)) {
-      final l10n = context.l10n;
-      final link = announcement.hasCta ? announcement.ctaLabel! : null;
-      // What an urgent one asks for comes first, else reading it is enough.
-      final linkLeads = link != null && (isUrgent || !showCloseButton);
       return PictureSheet(
-        picture: NewsPicture(urgent: isUrgent),
+        picture: NewsPicture(urgent: isUrgent, icon: message.icon),
+        pictureId: message.id,
         canClose: false,
         words: SheetWords(
-          id: announcement.id,
-          title: announcement.title,
-          text: announcement.message,
+          id: message.id,
+          title: message.title,
+          text: message.message,
           notice: _openFailed ? l10n.announcementUnableToOpenLink : null,
+          scroll: _scroll,
           actions: [
-            if (linkLeads) SheetAction(link, () => _openCta(context)),
-            if (showCloseButton)
-              linkLeads
-                  ? SheetAction.quiet(l10n.dialogClose, () => _close(context))
-                  : SheetAction(l10n.announcementGotIt, () => _close(context)),
-            if (link != null && !linkLeads)
-              SheetAction.quiet(link, () => _openCta(context)),
+            for (final (i, button) in buttons.indexed)
+              SheetAction(
+                _label(button, alone: buttons.length == 1),
+                () => _press(button),
+                tone: switch (_look(buttons, i)) {
+                  AnnouncementButtonLook.main => SheetActionTone.main,
+                  AnnouncementButtonLook.soft => SheetActionTone.tonal,
+                  AnnouncementButtonLook.text => SheetActionTone.quiet,
+                },
+              ),
           ],
         ),
       );
     }
 
-    // A Mornye computer shows an alert panel: Close and the link as push
-    // buttons at the bottom right instead of an X in the corner.
-    if (isDesktopPlatform && context.isMornye) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final desktop = isDesktopPlatform && context.isMornye;
+    final icon = AppIcon.adaptive(
+      newsIcon(message.icon, urgent: isUrgent),
+      size: desktop ? 32 : null,
+      color: isUrgent ? colorScheme.error : colorScheme.primary,
+    );
+    final text = Theme.of(context).textTheme;
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: 260,
+            maxWidth: desktop ? double.infinity : 480,
+          ),
+          child: SingleChildScrollView(
+            controller: _scroll,
+            child: Text(
+              message.message,
+              style: desktop
+                  ? text.bodySmall?.copyWith(
+                      fontSize: 12,
+                      height: 1.4,
+                      color: colorScheme.onSurface,
+                    )
+                  : text.bodyMedium?.copyWith(height: 1.45),
+            ),
+          ),
+        ),
+        if (_openFailed) ...[
+          const SizedBox(height: 12),
+          PromptNotice(l10n.announcementUnableToOpenLink),
+        ],
+      ],
+    );
+
+    // A Mornye computer shows an alert panel: push buttons at the bottom
+    // right, the leading one last, instead of an X in the corner.
+    if (desktop) {
       return PopScope(
         canPop: false,
         child: DesktopAlertPanel(
-          icon: AppIcon.adaptive(
-            isUrgent ? Icons.priority_high_rounded : Icons.campaign_rounded,
-            size: 32,
-            color: isUrgent ? colorScheme.error : colorScheme.primary,
-          ),
-          title: announcement.title,
-          body: withNotice(
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 260),
-              child: SingleChildScrollView(
-                child: Text(
-                  announcement.message,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontSize: 12,
-                    height: 1.4,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          icon: icon,
+          title: message.title,
+          body: body,
           actions: [
-            if (showCloseButton)
+            for (final (i, button) in buttons.indexed.toList().reversed)
               DesktopPushButton(
-                label: MaterialLocalizations.of(context).closeButtonLabel,
-                accent: !announcement.hasCta,
-                onPressed: () => _close(context),
-              ),
-            if (announcement.hasCta)
-              DesktopPushButton(
-                accent: true,
-                label: announcement.ctaLabel!,
-                onPressed: () => _openCta(context),
+                label: _label(button),
+                accent: _look(buttons, i) == AnnouncementButtonLook.main,
+                onPressed: () => _press(button),
               ),
           ],
         ),
       );
     }
 
-    final actions = <Widget>[
-      if (announcement.hasCta)
-        AppDialogAction(
-          filled: true,
-          onPressed: () => _openCta(context),
-          child: Text(announcement.ctaLabel!),
-        ),
-    ];
-    final message = ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 260, maxWidth: 480),
-      child: SingleChildScrollView(
-        child: Text(
-          announcement.message,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.45),
-        ),
-      ),
-    );
-
+    // The X stands for a closing button without words of its own.
+    final cross = buttons
+        .where((button) => button.closes && button.label == null)
+        .firstOrNull;
     return PopScope(
       canPop: false,
       child: AppAlertDialog(
         title: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AppIcon.adaptive(
-              isUrgent ? Icons.priority_high_rounded : Icons.campaign_rounded,
-              color: isUrgent ? colorScheme.error : colorScheme.primary,
-            ),
+            icon,
             const SizedBox(width: 12),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Text(announcement.title),
+                child: Text(message.title),
               ),
             ),
-            if (showCloseButton)
+            if (cross != null)
               AppIconButton(
                 icon: const AppIcon.adaptive(Icons.close_rounded),
                 tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () => _close(context),
+                onPressed: () => _press(cross),
               ),
           ],
         ),
-        content: withNotice(message),
-        actions: actions,
+        content: body,
+        // The confirming action comes last here.
+        actions: [
+          for (final (i, button) in buttons.indexed.toList().reversed)
+            if (button != cross)
+              AppDialogAction(
+                filled: _look(buttons, i) == AnnouncementButtonLook.main,
+                outlined: _look(buttons, i) == AnnouncementButtonLook.soft,
+                onPressed: () => _press(button),
+                child: Text(_label(button)),
+              ),
+        ],
       ),
     );
+  }
+
+  /// The server's words, or the app's own for a closing button without any.
+  /// The one button of the last message says it was read.
+  String _label(AnnouncementButton button, {bool alone = false}) {
+    final l10n = context.l10n;
+    if (button.label case final label?) return label;
+    if (!_isLast) return l10n.setupNext;
+    return alone ? l10n.announcementGotIt : l10n.dialogClose;
+  }
+
+  /// The first button leads unless the server says otherwise, and only one
+  /// does.
+  AnnouncementButtonLook _look(List<AnnouncementButton> buttons, int index) {
+    final look =
+        buttons[index].look ??
+        (index == 0
+            ? AnnouncementButtonLook.main
+            : AnnouncementButtonLook.text);
+    final led = [
+      for (var i = 0; i < index; i++) _look(buttons, i),
+    ].contains(AnnouncementButtonLook.main);
+    return led && look == AnnouncementButtonLook.main
+        ? AnnouncementButtonLook.soft
+        : look;
   }
 }
 
 Future<void> showAppAnnouncementDialog(
   BuildContext context, {
-  required RemoteAnnouncement announcement,
-  required VoidCallback onDismiss,
+  required List<RemoteAnnouncement> announcements,
+  required ValueChanged<RemoteAnnouncement> onDismiss,
+  Map<String, VoidCallback> pages = const {},
 }) {
-  if (materialRefreshedLayout(context)) {
-    return showPictureSheet<void>(
-      context: context,
-      dismissible: false,
-      builder: (context) => AppAnnouncementDialog(
-        announcement: announcement,
-        onDismiss: onDismiss,
-      ),
-    );
-  }
-  return showAppDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) =>
-        AppAnnouncementDialog(announcement: announcement, onDismiss: onDismiss),
+  Widget dialog(BuildContext _) => AppAnnouncementDialog(
+    announcements: announcements,
+    onDismiss: onDismiss,
+    pages: pages,
   );
+  return materialRefreshedLayout(context)
+      ? showPictureSheet<void>(
+          context: context,
+          dismissible: false,
+          builder: dialog,
+        )
+      : showAppDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: dialog,
+        );
 }

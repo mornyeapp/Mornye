@@ -149,8 +149,8 @@ void main() {
       mornye: true,
       show: (context) => showAppAnnouncementDialog(
         context,
-        announcement: _notice,
-        onDismiss: () => dismissals++,
+        announcements: const [_notice],
+        onDismiss: (_) => dismissals++,
       ),
     );
     expect(find.byType(DesktopAlertPanel), findsOneWidget);
@@ -182,8 +182,8 @@ void main() {
         size: desktop ? const Size(1200, 800) : const Size(400, 800),
         show: (context) => showAppAnnouncementDialog(
           context,
-          announcement: _notice,
-          onDismiss: () {},
+          announcements: const [_notice],
+          onDismiss: (_) {},
         ),
       );
       await tester.tap(find.text('Read more'));

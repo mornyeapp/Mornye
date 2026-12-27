@@ -200,14 +200,16 @@ void main() {
       _opener(
         (context) => showAppAnnouncementDialog(
           context,
-          announcement: const RemoteAnnouncement(
-            id: 'n',
-            enabled: true,
-            title: 'Service notice',
-            message: 'An announcement without an external action.',
-            dismissible: false,
-          ),
-          onDismiss: () => dismissed++,
+          announcements: const [
+            RemoteAnnouncement(
+              id: 'n',
+              enabled: true,
+              title: 'Service notice',
+              message: 'An announcement without an external action.',
+              dismissible: false,
+            ),
+          ],
+          onDismiss: (_) => dismissed++,
         ),
       ),
     );
@@ -229,18 +231,60 @@ void main() {
     expect(find.text('Service notice'), findsNothing);
   });
 
+  for (final priority in ['normal', 'high']) {
+    testWidgets('a $priority announcement puts its link above Close', (
+      tester,
+    ) async {
+      reduceMotion(tester);
+      var dismissed = 0;
+      await tester.pumpWidget(
+        _opener(
+          (context) => showAppAnnouncementDialog(
+            context,
+            announcements: [
+              RemoteAnnouncement(
+                id: 'n',
+                enabled: true,
+                title: 'Service notice',
+                message: 'An announcement with a link.',
+                ctaEnabled: true,
+                ctaLabel: 'Read more',
+                ctaUrl: 'https://example.com/notice',
+                priority: priority,
+              ),
+            ],
+            onDismiss: (_) => dismissed++,
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Got it'), findsNothing);
+      expect(
+        tester.getRect(find.text('Read more')).bottom,
+        lessThan(tester.getRect(find.text('Close')).top),
+      );
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(dismissed, 1);
+      expect(find.text('Service notice'), findsNothing);
+    });
+  }
+
   testWidgets('a Mornye phone keeps the corner X', (tester) async {
     await tester.pumpWidget(
       _app(
         MornyeTheme.build(Brightness.dark),
         (_) => AppAnnouncementDialog(
-          announcement: const RemoteAnnouncement(
-            id: 'n',
-            enabled: true,
-            title: 'Service notice',
-            message: 'An announcement without an external action.',
-          ),
-          onDismiss: () {},
+          announcements: const [
+            RemoteAnnouncement(
+              id: 'n',
+              enabled: true,
+              title: 'Service notice',
+              message: 'An announcement without an external action.',
+            ),
+          ],
+          onDismiss: (_) {},
         ),
       ),
     );
