@@ -37,6 +37,10 @@ class SheetFlow {
 
   /// How many pages of a menu lie under this flow.
   final int _under;
+
+  /// Whether one of its pages is in the sheet already.
+  bool get _begun => (_pages?._pages.length ?? 0) > _under;
+
   SheetPagesController? _pages;
   bool _shown = false;
   bool _left = false;
@@ -346,7 +350,8 @@ class SheetStep<T> {
         _page = _SheetPage(
           _builder,
           result: answer,
-          question: _question,
+          // After another page it turns like one, also in a computer's menu.
+          question: _flow._begun ? null : _question,
           kind: _kind,
         ),
       );

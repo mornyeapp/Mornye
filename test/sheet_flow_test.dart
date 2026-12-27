@@ -119,8 +119,10 @@ void main() {
                             ContextMenuAction(
                               icon: Icons.travel_explore,
                               label: 'Enrich',
-                              kind: MenuKind.findDetails,
-                              onSelected: () => enrich(context),
+                              kind: steps == null
+                                  ? MenuKind.findDetails
+                                  : MenuKind.asks,
+                              onSelected: () => run(context),
                             ),
                             ContextMenuAction(
                               icon: Icons.info_outline,
@@ -359,6 +361,45 @@ void main() {
     expect(find.text('Sure?'), findsOneWidget);
     expect(said, ['null']);
   });
+
+  testWidgets('a question after a page turns beside the menu of a computer', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await open(
+      tester,
+      menu: true,
+      steps: (flow) async {
+        final first = flow.step<String>((_) => _page('First', 'Go'));
+        final question = flow.question(title: 'Sure?', confirmLabel: 'Yes');
+        while (await first.ask() != null) {
+          if (await question.ask() ?? false) return;
+        }
+      },
+    );
+    await tester.pumpAndSettle();
+    double menuHeight() => tester
+        .getSize(
+          find
+              .ancestor(
+                of: find.text('Details'),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .height;
+    final height = menuHeight();
+    await tester.tap(find.text('Go'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sure?').hitTestable(), findsOneWidget);
+    expect(find.text('Go').hitTestable(), findsNothing);
+    expect(menuHeight(), height);
+    await tester.tap(back().hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Go').hitTestable(), findsOneWidget);
+    expect(find.text('Sure?').hitTestable(), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('on a computer the steps share one dialog with Back and Close', (
     tester,
