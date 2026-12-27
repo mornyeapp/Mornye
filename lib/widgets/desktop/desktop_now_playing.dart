@@ -706,12 +706,16 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   /// The widest the cover column gets, in any window.
   static const _largestColumnWidth = 520.0;
 
-  /// The cover column's width under [limit], leaving room for the title and
-  /// transport below. It never drops under the transport's 48dp targets.
+  /// The cover column's width under [limit], leaving room beside it and for
+  /// the title and transport below. It never drops under the transport's 48dp
+  /// targets.
   static double _columnWidthFor(BoxConstraints constraints, double limit) =>
       math.max(
         _transportWidth,
-        math.min(limit, constraints.maxHeight - _detailsHeight),
+        math.min(
+          math.min(limit, constraints.maxWidth - 48),
+          constraints.maxHeight - _detailsHeight,
+        ),
       );
 
   /// The narrowest Material transport: three 48dp targets and the shuffle
@@ -812,7 +816,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
           textDirection: Directionality.of(context),
           start: centerX - columnWidth / 2,
           top: overButtons ? 40 : 0,
-          bottom: overButtons ? 32 : 0,
+          // Clear of the buttons, except where a low window has no room for it.
+          bottom: overButtons
+              ? (constraints.maxHeight - 430).clamp(32.0, 52.0)
+              : 0,
           width: columnWidth,
           child: IgnorePointer(
             ignoring: single && size >= 0.5,
