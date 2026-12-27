@@ -9,6 +9,7 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
@@ -350,6 +351,157 @@ void main() {
       },
     );
   }
+
+  testWidgets('a remote re-enrich goes on in one sheet', (tester) async {
+    final client = FakeLinkClient(
+      onGet: (_, _) => {
+        'actions': ['reEnrich', 'reEnrichPreview'],
+        'jobs': <Object?>[],
+      },
+      onPost: (_, body) => LinkLibraryJob(
+        id: body['id'] as String,
+        action: LinkLibraryAction.values.byName(body['action'] as String),
+        status: LinkLibraryJobStatus.completed,
+        total: 1,
+        finished: 1,
+        succeeded: 1,
+        results: [
+          {
+            'songId': 'l:desktop_song',
+            'title': 'Song',
+            'changes': [
+              {'field': 'genre', 'oldValue': '', 'newValue': 'Ambient'},
+            ],
+          },
+        ],
+      ).toJson(),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        linkPhoneClientProvider.overrideWithValue(client),
+        linkLibraryReconcileProvider.overrideWithValue((_, _) async {}),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await client.close();
+    });
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => unawaited(
+                  runLinkLibraryAction(context, container, [
+                    item,
+                  ], LinkLibraryAction.reEnrich),
+                ),
+                child: const Text('Remote re-enrich'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Remote re-enrich'));
+    await tester.pumpAndSettle();
+    final sheet = tester.element(find.byType(BottomSheet));
+    final review = find.text('Review changes').hitTestable();
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ambient').hitTestable(), findsOneWidget);
+    // Back leads to the fields, and the same sheet goes on from there.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+    expect(tester.element(find.byType(BottomSheet)), same(sheet));
+    await tester.tap(find.text('Apply changes').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(
+      [for (final post in client.posts) post.body['action']],
+      ['reEnrichPreview', 'reEnrichPreview', 'reEnrich'],
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('remote tags open for editing in the sheet that read them', (
+    tester,
+  ) async {
+    final client = FakeLinkClient(
+      onGet: (_, _) => {
+        'actions': ['readMetadata', 'editMetadata'],
+        'jobs': <Object?>[],
+      },
+      onPost: (_, body) => LinkLibraryJob(
+        id: body['id'] as String,
+        action: LinkLibraryAction.values.byName(body['action'] as String),
+        status: LinkLibraryJobStatus.completed,
+        total: 1,
+        finished: 1,
+        succeeded: 1,
+        results: const [
+          {
+            'songId': 'l:desktop_song',
+            'metadata': {'title': 'Tide Tables'},
+          },
+        ],
+      ).toJson(),
+    );
+    final read = client.holdPost = Completer<void>();
+    final container = ProviderContainer(
+      overrides: [
+        linkPhoneClientProvider.overrideWithValue(client),
+        linkLibraryReconcileProvider.overrideWithValue((_, _) async {}),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await client.close();
+    });
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => unawaited(
+                  runLinkLibraryAction(context, container, [
+                    item,
+                  ], LinkLibraryAction.editMetadata),
+                ),
+                child: const Text('Remote edit'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Remote edit'));
+    await pumpFrames(tester);
+    final sheet = tester.element(find.byType(BottomSheet));
+    expect(find.byType(EditMetadataSheet), findsNothing);
+    read.complete();
+    await pumpFrames(tester);
+    expect(find.byType(EditMetadataSheet), findsOneWidget);
+    expect(find.text('Tide Tables').hitTestable(), findsOneWidget);
+    expect(tester.element(find.byType(BottomSheet)), same(sheet));
+    await tester.binding.handlePopRoute();
+    await pumpFrames(tester);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(client.posts, hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('a host that changes no files says so and is asked nothing', (
     tester,
