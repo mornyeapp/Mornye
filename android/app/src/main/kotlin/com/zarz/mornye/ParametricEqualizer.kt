@@ -122,8 +122,7 @@ internal data class ParametricFilter(
  * filters. The platform equalizer is a bank of fixed bands and cannot hold
  * a filter with its own frequency and width.
  *
- * [configure] is called from the platform thread, everything else from the
- * playback thread.
+ * The player thread publishes a plan. The playback thread owns the filter state.
  */
 internal class ParametricEqualizerDsp {
     private class Plan(val inputGain: Double, val filters: List<ParametricFilter>, val peaksOnly: Boolean = false)
@@ -184,6 +183,12 @@ internal class ParametricEqualizerDsp {
         plan = null
     }
 
+    /** Losing the session limiter must not also remove a cut from decoded PCM. */
+    fun sessionFailed() {
+        val current = plan
+        plan = if (current != null && current.inputGain < 1.0) Plan(current.inputGain, emptyList()) else null
+    }
+
     fun prepare(sampleRate: Int, channelCount: Int) {
         rate = sampleRate.toDouble()
         channels = channelCount
@@ -191,9 +196,9 @@ internal class ParametricEqualizerDsp {
         built = null
     }
 
-    /** Forgets the filters' memory, as after a seek. */
+    /** A seek breaks continuity. Start with the current preset, even mid-ramp. */
     fun reset() {
-        state.fill(0.0)
+        built = null
         peakGain = 1.0
     }
 
@@ -207,11 +212,12 @@ internal class ParametricEqualizerDsp {
         val smooth = built?.peaksOnly == false && next.filters.size == sections
         if (!smooth) {
             sections = next.filters.size
-            coefficients = DoubleArray(sections * 5)
-            targets = DoubleArray(sections * 5)
-            state = DoubleArray(sections * channels * 2)
-        } else if (targets.size != sections * 5) {
-            targets = DoubleArray(sections * 5)
+            if (coefficients.size != sections * 5) {
+                coefficients = DoubleArray(sections * 5)
+                targets = DoubleArray(sections * 5)
+            }
+            val size = sections * channels * 2
+            if (state.size == size) state.fill(0.0) else state = DoubleArray(size)
         }
         for (index in next.filters.indices) {
             next.filters[index].writeCoefficients(rate, targets, index * 5)

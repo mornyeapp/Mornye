@@ -190,6 +190,41 @@ class ParametricEqualizerTest {
     }
 
     @Test
+    fun rewindUsesTheLatestPreampFromTheFirstFrame() {
+        val dsp = ParametricEqualizerDsp()
+        val output = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
+        fun firstSample(): Float {
+            output.clear()
+            assertTrue(dsp.process(floats(floatArrayOf(1f)), output, C.ENCODING_PCM_FLOAT))
+            return output.getFloat(0)
+        }
+        for (midRamp in listOf(false, true)) {
+            dsp.configure(configuration(emptyList(), inputGain = -1.0))
+            dsp.prepare(48000, 1)
+            assertEquals(0.8912509f, firstSample(), 0.000001f)
+            dsp.configure(configuration(emptyList(), inputGain = -24.0))
+            if (midRamp) firstSample()
+            dsp.reset()
+            repeat(3) { assertEquals(0.06309573f, firstSample(), 0.000001f) }
+        }
+    }
+
+    @Test
+    fun losingTheSessionRetainsOnlyTheParametricCutUntilDisabled() {
+        val dsp = ParametricEqualizerDsp()
+        val filters = listOf(filter("peak", 1000.0, 8.0, 1.0))
+        dsp.configure(configuration(filters, inputGain = -24.0))
+        dsp.sessionFailed()
+        dsp.reset()
+        assertEquals(-24.0, gainAt(dsp, 1000.0), 0.01)
+        dsp.configure(mapOf("enabled" to false))
+        assertFalse(dsp.active)
+        dsp.configure(configuration(filters, inputGain = 3.0))
+        dsp.sessionFailed()
+        assertFalse(dsp.active)
+    }
+
+    @Test
     fun inputGainAndSeveralFiltersAddUp() {
         val dsp = ParametricEqualizerDsp()
         dsp.configure(

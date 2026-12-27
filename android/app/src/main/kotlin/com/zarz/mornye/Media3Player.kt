@@ -38,6 +38,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.IOException
+import xyz.luan.audioplayers.player.EqualizerVolume
 import xyz.luan.audioplayers.player.PlaybackEqualizer
 
 /**
@@ -248,6 +249,7 @@ internal class Media3Player(
     private val sources = Media3SourceFactory(appContext)
     private val queue = Media3Queue<Item> { it.id }
     private val exo: ExoPlayer
+    private val outputVolume: EqualizerVolume
     val sessionId: Int
     private var pending: MethodChannel.Result? = null
     private var stopped = false
@@ -285,6 +287,7 @@ internal class Media3Player(
             .setSkipSilenceEnabled(false)
             .setWakeMode(C.WAKE_MODE_NONE)
             .build()
+        outputVolume = EqualizerVolume { volume, _ -> exo.volume = volume }
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setAudioOffloadPreferences(
                 AudioOffloadPreferences.Builder()
@@ -587,9 +590,10 @@ internal class Media3Player(
             }
             // The first decoded buffer already needs the PCM filters. Only
             // the session effect has to wait for the output to open.
-            equalizer.configure(parametric.configure(configuration))
+            val remaining = parametric.configure(configuration)
+            outputVolume.configure(remaining, pcmFiltered = parametric.active, updateEffect = equalizer::configure)
         } catch (error: Exception) {
-            parametric.disable()
+            parametric.sessionFailed()
             equalizer.configure(null)
             throw error
         }
@@ -605,7 +609,7 @@ internal class Media3Player(
         try {
             update()
         } catch (error: Exception) {
-            parametric.disable()
+            parametric.sessionFailed()
             equalizer.configure(null)
             reportFailure("Equalizer unavailable on output", error)
             emit(mapOf("event" to "equalizerError", "revision" to equalizerRevision))
@@ -613,7 +617,7 @@ internal class Media3Player(
     }
 
     private fun applyVolume(volume: Double) {
-        exo.volume = volume.toFloat().coerceIn(0f, 1f)
+        outputVolume.set(volume.toFloat().coerceIn(0f, 1f))
     }
 
     private fun supersede() {

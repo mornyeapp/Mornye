@@ -3,10 +3,12 @@ package com.zarz.mornye
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import xyz.luan.audioplayers.player.EqualizerEffect
 import xyz.luan.audioplayers.player.EqualizerSettings
+import xyz.luan.audioplayers.player.EqualizerVolume
 
 class EqualizerSettingsTest {
     private val frequencies = listOf(60.0, 230.0, 910.0, 3600.0, 14000.0)
@@ -75,6 +77,70 @@ class EqualizerSettingsTest {
         eq.configure(null)
         eq.opened(7)
         assertEquals(2, effects.size)
+    }
+
+    @Test
+    fun preampIsAppliedOnceWhileTheMixerOpensClosesAndChangesSession() {
+        val effects = mutableListOf<Effect>()
+        val eq = OutputEqualizer { Effect(it).also(effects::add) }
+        val writes = mutableListOf<Pair<Float, Float>>()
+        val volume = EqualizerVolume { left, right -> writes.add(left to right) }
+        val preset = requireNotNull(EqualizerSettings.parse(configuration(
+            "inputGain" to -24.0, "balance" to 0.25, "compressor" to true,
+        )))
+        volume.set(1f, 0.5f)
+        repeat(3) { volume.configure(preset, updateEffect = eq::configure) }
+        assertTrue(effects.isEmpty())
+        assertEquals(0.06309573f, writes.last().first, 0.000001f)
+        assertEquals(writes.last().first / 2, writes.last().second, 0f)
+        eq.opened(7)
+        eq.closed()
+        eq.opened(8)
+        eq.sessionChanged(9)
+        assertEquals(2, writes.size)
+        assertEquals(3, effects.size)
+        for (effect in effects) assertEquals(preset.copy(inputGain = 0f), effect.settings)
+        volume.set(0f, 0f)
+        assertEquals(0f to 0f, writes.last())
+        volume.set(0.25f, 0.5f)
+        assertEquals(0.25f * 0.06309573f, writes.last().first, 0.000001f)
+        volume.configure(null, updateEffect = eq::configure)
+        assertTrue(effects.last().closed)
+        assertEquals(0.25f to 0.5f, writes.last())
+    }
+
+    @Test
+    fun failedEffectsNeverReleaseTheCutAndBoostStaysOnTheMixer() {
+        val preset = requireNotNull(EqualizerSettings.parse(configuration("inputGain" to -48.0)))
+        var level = 1f
+        val volume = EqualizerVolume { left, _ -> level = left }
+        assertThrows(IllegalStateException::class.java) {
+            volume.configure(preset) {
+                assertEquals(0.00398107f, level, 0.000001f)
+                error("Output unavailable")
+            }
+        }
+        volume.set(0.5f)
+        assertEquals(0.5f * 0.00398107f, level, 0.000001f)
+        val boost = preset.copy(inputGain = 6f)
+        volume.configure(boost) {
+            assertEquals(boost, it)
+            assertEquals(0.5f * 0.00398107f, level, 0.000001f)
+        }
+        assertEquals(0.5f, level, 0f)
+    }
+
+    @Test
+    fun aFlatCutRespectsTheCeilingWithoutStackingOrDiscardingThePcmLimiter() {
+        val flat = requireNotNull(EqualizerSettings.parse(configuration("gains" to List(5) { 0.0 })))
+        var level = 1f
+        val volume = EqualizerVolume { left, _ -> level = left }
+        volume.configure(flat.copy(inputGain = -0.25f)) { assertNull(it) }
+        assertEquals(0.9440609f, level, 0.000001f)
+        volume.configure(flat.copy(inputGain = -24f)) { assertNull(it) }
+        assertEquals(0.06309573f, level, 0.000001f)
+        volume.configure(flat, pcmFiltered = true) { assertEquals(flat, it) }
+        assertEquals(1f, level, 0f)
     }
 
     @Test

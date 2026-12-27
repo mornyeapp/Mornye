@@ -17,9 +17,7 @@ class MediaPlayerWrapper(
     private var released = false
     private var started = false
     private var equalizer: RoutedEqualizer? = null
-    private var limitVolume = false
-    private var left = 1f
-    private var right = 1f
+    private val volume = EqualizerVolume(mediaPlayer::setVolume)
     private val mixedOutput = MixedOutput(wrappedPlayer, mediaPlayer.audioSessionId)
     private var playbackParamsApplied = false
 
@@ -33,23 +31,21 @@ class MediaPlayerWrapper(
             return
         }
         try {
-            val settings = EqualizerSettings.parse(configuration)
-            if (settings == null || settings.flat) {
-                clearEffect()
-                setVolumeLimit(settings?.limiter == true)
-                return
+            volume.configure(EqualizerSettings.parse(configuration)) { settings ->
+                if (settings == null) {
+                    clearEffect()
+                    return@configure
+                }
+                val routed = equalizer ?: RoutedEqualizer(mediaPlayer) { revision ->
+                    // A failed boost has its volume compensation removed in Dart.
+                    // Do not reapply it on resume without a fresh configuration.
+                    equalizer = null
+                    wrappedPlayer.handleLog("mornye.equalizerFailed:$revision")
+                }.also { equalizer = it }
+                routed.configure(settings, configuration["revision"] as? Int, started)
             }
-            setVolumeLimit(false)
-            val routed = equalizer ?: RoutedEqualizer(mediaPlayer) { revision ->
-                // A failed boost has its volume compensation removed in Dart.
-                // Do not reapply it on resume without a fresh configuration.
-                equalizer = null
-                wrappedPlayer.handleLog("mornye.equalizerFailed:$revision")
-            }.also { equalizer = it }
-            routed.configure(settings, configuration["revision"] as? Int, started)
         } catch (error: Exception) {
             clearEffect()
-            setVolumeLimit(false)
             throw error
         }
     }
@@ -105,16 +101,7 @@ class MediaPlayerWrapper(
     }
 
     override fun setVolume(leftVolume: Float, rightVolume: Float) {
-        left = leftVolume
-        right = rightVolume
-        val scale = if (limitVolume) EqualizerSettings.volumeScale(left, right) else 1f
-        mediaPlayer.setVolume(left * scale, right * scale)
-    }
-
-    private fun setVolumeLimit(active: Boolean) {
-        if (limitVolume == active) return
-        limitVolume = active
-        setVolume(left, right)
+        volume.set(leftVolume, rightVolume)
     }
 
     /** Applies [rate] with the player's pitch (see [WrappedPlayer.pitchAt]). */
@@ -191,7 +178,7 @@ class MediaPlayerWrapper(
     override fun reset() {
         started = false
         clearEffect()
-        limitVolume = false
+        volume.reset()
         mixedOutput.hold(false)
         mediaPlayer.reset()
     }

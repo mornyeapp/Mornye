@@ -10,6 +10,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.audio.AudioSink
@@ -479,6 +480,53 @@ class Media3PlayerPluginTest {
         }
         assertEquals("superseded", third.failure().first)
         clear.success()
+    }
+
+    @SdkSuppress(minSdkVersion = 28)
+    @Test fun media3KeepsThePreampWhileRewindingAndReopeningTheOutput() {
+        val session = create()
+        fun field(owner: Any, name: String) =
+            owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner)
+        val worker = field(plugin, "worker") as Handler
+        fun volume(): Float {
+            val read = FutureTask {
+                val players = field(plugin, "players") as Map<*, *>
+                (field(requireNotNull(players["a"]), "exo") as Player).volume
+            }
+            worker.post(read)
+            return read.get(2, TimeUnit.SECONDS)
+        }
+        val preset = mapOf(
+            "enabled" to true, "inputGain" to -24.0, "gains" to List(5) { 0.0 },
+            "frequencies" to listOf(63.0, 250.0, 1000.0, 4000.0, 16000.0),
+        )
+        fun configure(settings: Map<String, Any?>) {
+            call("setEqualizer", mapOf("configuration" to settings)).success()
+        }
+        call("setVolume", mapOf("volume" to 0.5)).success()
+        configure(preset)
+        val quiet = 0.5f * 0.06309573f
+        assertEquals(quiet, volume(), 0.000001f)
+        setSource(wav("rewind.wav", 8.0))
+        call("play").success()
+        awaitState("playing")
+        awaitSessionEffect(session, false)
+        call("seek", mapOf("positionMs" to 3000)).success()
+        configure(preset + ("gains" to listOf(1.0, -2.0, 0.0, 0.0, 0.0)))
+        awaitSessionEffect(session, true)
+        for (target in listOf(2700, 2400, 2100)) {
+            call("seek", mapOf("positionMs" to target)).success()
+            assertEquals(quiet, volume(), 0.000001f)
+        }
+        call("pause").success()
+        call("seek", mapOf("positionMs" to 1800)).success()
+        call("play").success()
+        awaitState("playing")
+        assertEquals(quiet, volume(), 0.000001f)
+        call("setVolume", mapOf("volume" to 0.25)).success()
+        assertEquals(quiet / 2, volume(), 0.000001f)
+        configure(mapOf("enabled" to false))
+        assertEquals(0.25f, volume(), 0f)
     }
 
     @SdkSuppress(minSdkVersion = 28)

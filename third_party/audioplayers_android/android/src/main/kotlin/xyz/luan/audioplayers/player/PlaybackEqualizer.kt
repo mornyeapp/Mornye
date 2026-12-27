@@ -80,6 +80,55 @@ data class EqualizerSettings(
     }
 }
 
+/**
+ * Keep cuts on the player. Android can render audio before its session effect
+ * attaches, or while the mixer is being replaced after a seek. Always scale
+ * the requested channel volumes, never the result of an earlier fade or cut.
+ */
+class EqualizerVolume(private val write: (Float, Float) -> Unit) {
+    private var left = 1f
+    private var right = 1f
+    private var attenuation = 1f
+    private var limit = false
+
+    fun set(left: Float, right: Float = left) {
+        this.left = left
+        this.right = right
+        val scale = if (limit) minOf(attenuation, EqualizerSettings.volumeScale(left, right)) else attenuation
+        write(left * scale, right * scale)
+    }
+
+    fun configure(
+        settings: EqualizerSettings?,
+        pcmFiltered: Boolean = false,
+        updateEffect: (EqualizerSettings?) -> Unit,
+    ) {
+        val gain = settings?.inputGain ?: 0f
+        val next = if (gain < 0f) 10.0.pow(gain / 20.0).toFloat() else 1f
+        val remaining = if (gain < 0f) settings?.copy(inputGain = 0f) else settings
+        // Filtered PCM can still need the session limiter even with flat bands.
+        val flat = !pcmFiltered && remaining?.flat == true
+        val cap = flat && remaining.limiter
+
+        // Lower before changing effects. Only raise after removing the old boost.
+        if (next < attenuation) update(next, cap)
+        updateEffect(if (flat) null else remaining)
+        update(next, cap)
+    }
+
+    private fun update(next: Float, cap: Boolean) {
+        if (next == attenuation && cap == limit) return
+        attenuation = next
+        limit = cap
+        set(left, right)
+    }
+
+    fun reset() {
+        attenuation = 1f
+        limit = false
+    }
+}
+
 interface EqualizerEffect {
     fun configure(settings: EqualizerSettings)
     fun close()
