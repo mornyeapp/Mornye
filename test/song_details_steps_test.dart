@@ -236,4 +236,54 @@ void main() {
     expect(calls, contains('readFileMetadata'));
     expect(calls, isNot(contains('reEnrichFile')));
   });
+
+  testWidgets('the tags are edited in the menu, which Back leads to', (
+    tester,
+  ) async {
+    await openRow(tester, 'Edit Metadata');
+    expect(sheets, findsOneWidget);
+    expect(find.byType(EditMetadataSheet), findsOneWidget);
+    expect(find.byType(SheetPageHeader).hitTestable(), findsOneWidget);
+    await tester.tap(back());
+    await settle(tester);
+    expect(find.byType(EditMetadataSheet), findsNothing);
+    expect(inMenu(tester, 'Edit Metadata'), isTrue);
+  });
+
+  testWidgets('typed tags ask before Back, a tap beside and a pull down', (
+    tester,
+  ) async {
+    await openRow(tester, 'Edit Metadata');
+    final title = find.byWidgetPredicate(
+      (widget) => widget is EditableText && widget.controller.text == 'Song A',
+    );
+    await tester.ensureVisible(title);
+    await tester.enterText(title, 'Song B');
+    await settle(tester);
+
+    for (final leave in <Future<void> Function()>[
+      () => tester.tap(back()),
+      () => tester.binding.handlePopRoute(),
+      () => tester.tapAt(const Offset(200, 20)),
+      () => tester.fling(
+        find.text('Edit Metadata').hitTestable(),
+        const Offset(0, 700),
+        2000,
+      ),
+    ]) {
+      await leave();
+      await settle(tester);
+      expect(find.text('Discard Changes?').hitTestable(), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.tap(find.text('Cancel').hitTestable());
+      await settle(tester);
+      expect(find.text('Song B').hitTestable(), findsOneWidget);
+    }
+    await tester.tap(back());
+    await settle(tester);
+    await tester.tap(find.text('Discard').hitTestable());
+    await settle(tester);
+    expect(find.byType(EditMetadataSheet), findsNothing);
+    expect(inMenu(tester, 'Edit Metadata'), isTrue);
+  });
 }

@@ -141,7 +141,8 @@ void main() {
       if (afterSave) {
         await _settleFileIo(tester);
       } else {
-        await tester.pumpAndSettle();
+        // Its page says that the tags are read for as long as it takes.
+        await tester.pump(const Duration(seconds: 1));
       }
       if (afterSave) {
         expect(find.byType(EditMetadataSheet), findsOneWidget);
