@@ -810,10 +810,10 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   /// page's height at once, so a finger moves it.
   bool _easing = false;
 
-  /// Where the finger last left the screen, to tell a tap beside the sheet,
-  /// which closes it, from the system's back, which turns a page back. No
-  /// place where the system took the finger away.
-  (Offset?, DateTime)? _lastUp;
+  /// How the finger last left the screen, to tell a tap beside the sheet,
+  /// which closes it, from the system's back, which turns a page back.
+  /// Taken where the system took the finger away.
+  ({bool taken, bool beside, DateTime at})? _lastUp;
 
   /// When a scrolling page was last pulled down to where it closes.
   DateTime? _pulledShut;
@@ -855,11 +855,14 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   }
 
   void _pointer(PointerEvent event) {
-    if (event is PointerUpEvent) {
-      _lastUp = (event.position, DateTime.now());
-    } else if (event is PointerCancelEvent) {
-      _lastUp = (null, DateTime.now());
-    }
+    final taken = event is PointerCancelEvent;
+    if (!taken && event is! PointerUpEvent) return;
+    // Measured now: the page a tap opens may be smaller than the tapped one.
+    _lastUp = (
+      taken: taken,
+      beside: !taken && _beside(event.position),
+      at: DateTime.now(),
+    );
   }
 
   static bool _justNow(DateTime? time) =>
@@ -934,21 +937,20 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   /// beside it and a pull down do on every page.
   void _popped(bool popped, Object? _) {
     if (popped) return;
-    final up = _justNow(_lastUp?.$2) ? _lastUp : null;
+    final up = _justNow(_lastUp?.at) ? _lastUp : null;
     final pulled =
         _justNow(_pulledShut) || (_pages.route?.animation?.value ?? 1) < 1;
     // The system took the finger away: the sheet settles where it was.
-    if (pulled && up != null && up.$1 == null) return;
-    if (pulled || _beside(up?.$1) || _pages.depth == 0) {
+    if (pulled && (up?.taken ?? false)) return;
+    if (pulled || (up?.beside ?? false) || _pages.depth == 0) {
       return _pages.dismiss();
     }
     _pages.back();
   }
 
-  bool _beside(Offset? place) {
+  bool _beside(Offset place) {
     final box = context.findRenderObject();
-    return place != null &&
-        box is RenderBox &&
+    return box is RenderBox &&
         box.hasSize &&
         !(Offset.zero & box.size).contains(box.globalToLocal(place));
   }
