@@ -237,6 +237,7 @@ extension _QueueTabNavigation on _QueueTabState {
               albumName: album.albumName,
               artistName: album.artistName,
               coverUrl: album.coverUrl,
+              sampleFile: album.sampleFilePath,
             ),
     );
   }

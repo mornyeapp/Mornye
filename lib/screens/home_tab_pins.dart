@@ -154,6 +154,7 @@ Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
         albumName: pin.title,
         artistName: pin.subtitle,
         coverUrl: pin.cover,
+        sampleFile: pin.coverFile,
       );
     case HomePinKind.playlist:
       screen = LibraryTracksFolderScreen(
