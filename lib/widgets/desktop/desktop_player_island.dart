@@ -68,6 +68,7 @@ typedef _IslandFit = ({
   bool modes,
   bool lyrics,
   bool upNext,
+  bool airPlay,
   bool volume,
   bool time,
 });
@@ -137,11 +138,13 @@ class _IslandMetrics {
   double get _trailing => (full - rest) / 2 - gap;
 
   /// What fits beside [live] buttons that show only while they matter.
-  _IslandFit fit(MediaKind kind, {required int live}) {
+  _IslandFit fit(MediaKind kind, {required int live, required bool routable}) {
     final hasLyrics = !kind.isLive;
     final hasModes = !kind.isLive;
     // More is always there.
     var room = _trailing - button - live * button;
+    final airPlay = routable && room >= button;
+    if (airPlay) room -= button;
     final lyrics = hasLyrics && room >= button;
     if (lyrics) room -= button;
     final upNext = room >= button;
@@ -154,6 +157,7 @@ class _IslandMetrics {
       modes: modes,
       lyrics: lyrics,
       upNext: upNext,
+      airPlay: airPlay,
       volume: upNext && room >= _volume,
       time: titleRoom >= 280,
     );
@@ -360,6 +364,7 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
     );
     final canDismiss = loaded && _canDismissDesktopPlayer(ref);
     final link = ref.watch(linkDevicesAvailableProvider);
+    final airPlay = ref.watch(desktopAirPlayPlayerProvider);
 
     Widget extra(Widget child) => FadeTransition(
       opacity: _extrasOpacity,
@@ -418,10 +423,12 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
             enabled: loaded,
             downloading: downloading,
             casting: casting,
+            airPlay: _expanded ? airPlay : null,
             link: link,
             canDismiss: canDismiss,
             appTheme: widget.appTheme,
             onMenu: (open) {
+              if (!mounted) return;
               _menu = open;
               _settle(open ? Duration.zero : _closeDelay);
             },
@@ -430,8 +437,6 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
         return LayoutBuilder(
           builder: (context, constraints) {
             final pane = constraints.maxWidth;
-            final metrics = _IslandMetrics(pane);
-            final fit = metrics.fit(kind, live: live);
             final last = _pane;
             final tucked = _tucks;
             _pane = pane;
@@ -443,7 +448,7 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
             final motion = last != null && (pane - last).abs() >= _paneJump
                 ? AppMotion.surface(context)
                 : const AppMotionSpec(Duration.zero, Curves.linear);
-            final parts = [
+            List<Widget> parts(_IslandFit fit) => [
               if (fit.time) LayoutId(id: _IslandPart.time, child: time),
               if (fit.modes) LayoutId(id: _IslandPart.shuffle, child: shuffle),
               LayoutId(id: _IslandPart.transport, child: transport),
@@ -460,8 +465,16 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
               duration: motion.duration,
               curve: motion.curve,
               builder: (context, width, _) {
+                // A resize can cross several button thresholds. Only place
+                // controls that fit the current frame of the animation.
+                final metrics = _IslandMetrics(width);
+                final fit = metrics.fit(
+                  kind,
+                  live: live,
+                  routable: airPlay != null && !casting,
+                );
                 final layout = _IslandLayout(
-                  metrics: width == pane ? metrics : _IslandMetrics(width),
+                  metrics: metrics,
                   fit: fit,
                   open: _open,
                   tucked: _tucked,
@@ -476,7 +489,7 @@ class _PlayerIslandState extends ConsumerState<_PlayerIsland>
                   child: _surface(
                     CustomMultiChildLayout(
                       delegate: _IslandPartsLayout(layout, relayout: _shape),
-                      children: parts,
+                      children: parts(fit),
                     ),
                   ),
                 );
@@ -1101,6 +1114,7 @@ class _IslandControls extends StatelessWidget {
     required this.enabled,
     required this.downloading,
     required this.casting,
+    required this.airPlay,
     required this.link,
     required this.canDismiss,
     required this.appTheme,
@@ -1112,6 +1126,7 @@ class _IslandControls extends StatelessWidget {
   final bool enabled;
   final bool downloading;
   final bool casting;
+  final String? airPlay;
   final bool link;
   final bool canDismiss;
   final ThemeData appTheme;
@@ -1156,6 +1171,12 @@ class _IslandControls extends StatelessWidget {
             ],
           ),
         ),
+        if (fit.airPlay)
+          slot(
+            airPlay == null
+                ? const SizedBox.shrink()
+                : DesktopAirPlayButton(playerId: airPlay!, onMenu: onMenu),
+          ),
         if (downloading) app(const DesktopDownloadsButton()),
         if (casting) app(const DesktopCastButton()),
         if (fit.volume)

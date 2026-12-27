@@ -39,6 +39,7 @@ import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
+import 'package:mornye/widgets/desktop/desktop_airplay_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
@@ -325,6 +326,7 @@ void main() {
     bool? reducedMotion,
     double? interfaceSize,
     int downloads = 0,
+    String? airPlayPlayerId,
     TextDirection? direction,
     Widget body = const Center(child: Text('content')),
   }) async {
@@ -348,6 +350,8 @@ void main() {
             playerMode: playerMode,
             playerExpanded: playerExpanded,
           ),
+          if (airPlayPlayerId != null)
+            desktopAirPlayPlayerProvider.overrideWithValue(airPlayPlayerId),
           if (downloads > 0)
             downloadQueueLookupProvider.overrideWithValue(
               DownloadQueueLookup.fromItems([
@@ -417,6 +421,28 @@ void main() {
   /// The card of the Material player.
   final island = find.byKey(const ValueKey('desktop-player-island'));
 
+  Future<void> Function(bool) mockAirPlay(WidgetTester tester) {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    late MethodChannel picker;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+      call,
+    ) async {
+      if (call.method == 'create') {
+        final args = call.arguments as Map;
+        picker = MethodChannel('${args['viewType']}/${args['id']}');
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    });
+    return (open) => messenger.handlePlatformMessage(
+      picker.name,
+      picker.codec.encodeMethodCall(MethodCall('presenting', open)),
+      (_) {},
+    );
+  }
+
   /// Rests a mouse on the Material player's title, which opens it.
   Future<TestGesture> openIsland(
     WidgetTester tester, {
@@ -471,6 +497,32 @@ void main() {
     expect(find.byType(MornyeBottomBar), findsNothing);
     expect(find.byType(MiniPlayer), findsNothing);
   }
+
+  testWidgets(
+    'AirPlay keeps the Material player open while the pointer visits the native menu',
+    (tester) async {
+      final present = mockAirPlay(tester);
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1500,
+        airPlayPlayerId: 'music-player',
+      );
+      final picker = find.byType(AppKitView);
+      expect(picker, findsNothing);
+      final mouse = await openIsland(tester);
+      expect(picker, findsOneWidget);
+      await present(true);
+      await mouse.moveTo(Offset.zero);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(picker, findsOneWidget);
+      await present(false);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(picker, findsNothing);
+    },
+  );
 
   for (final mornye in [false, true]) {
     testWidgets('paused desktop player dismisses and returns for a new song '
@@ -880,6 +932,35 @@ void main() {
       expect(player, findsNothing);
       expect(find.text('content'), findsOneWidget);
       expect(shellFocus.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('AirPlay sits beside the volume control and follows the '
+        'player bar on resize ($mornye)', (tester) async {
+      mockAirPlay(tester);
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1500,
+        playerExpanded: true,
+        airPlayPlayerId: 'current-deck',
+      );
+      await tester.pumpAndSettle();
+      final picker = find.byType(AppKitView);
+      final view = tester.widget<AppKitView>(picker);
+      expect(view.viewType, 'com.zarz.mornye/airplay');
+      expect(view.creationParams, containsPair('playerId', 'current-deck'));
+      final volume = mornye
+          ? find.byKey(const ValueKey('desktop-player-volume'))
+          : find.byType(PlayerVolumeControl);
+      final position = tester.getRect(picker);
+      final speaker = tester.getRect(volume);
+      expect(position.overlaps(speaker), isFalse);
+      expect(position.center.dy, closeTo(speaker.center.dy, 3));
+      for (final width in [1000.0, 800.0, 680.0, 615.0, 1500.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpAndSettle();
+        if (mornye || width == 1500) expect(picker, findsOneWidget);
+      }
     });
 
     testWidgets('a resize keeps the sidebar, inspector and player controls '

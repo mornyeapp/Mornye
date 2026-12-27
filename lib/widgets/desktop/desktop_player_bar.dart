@@ -39,6 +39,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
+import 'package:mornye/widgets/desktop/desktop_airplay_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_cast_button.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
@@ -138,7 +139,12 @@ class DesktopPlayerBar extends ConsumerWidget {
     if (!ref.watch(playerUiEnabledProvider)) return const SizedBox.shrink();
     final mediaItem = ref.watch(currentMediaItemProvider).value;
     return context.isMornye
-        ? _OpaqueLabels(child: _MornyePlayerBar(mediaItem: mediaItem))
+        ? _OpaqueLabels(
+            child: _MornyePlayerBar(
+              mediaItem: mediaItem,
+              airPlay: ref.watch(desktopAirPlayPlayerProvider),
+            ),
+          )
         // The island takes the track's artwork scheme; the menus it opens
         // keep the app scheme. Only the fill fades: moving the whole scheme
         // rebuilt the player on every frame of a song change.
@@ -195,9 +201,10 @@ void _toggleNowPlaying() =>
 /// toolbar sizes rather than touch sizes. A narrow window keeps the track
 /// and the transport, as on a phone; the cover opens the rest.
 class _MornyePlayerBar extends StatelessWidget {
-  const _MornyePlayerBar({required this.mediaItem});
+  const _MornyePlayerBar({required this.mediaItem, required this.airPlay});
 
   final MediaItem? mediaItem;
+  final String? airPlay;
 
   /// The capsule's width below which its display would have no room beside
   /// every control.
@@ -228,12 +235,15 @@ class _MornyePlayerBar extends StatelessWidget {
             padding: const EdgeInsetsDirectional.fromSTEB(11, 4, 8, 4),
             child: LayoutBuilder(
               builder: (context, constraints) =>
-                  constraints.maxWidth < _compactWidth - 19
+                  constraints.maxWidth <
+                      _compactWidth - 19 + (airPlay == null ? 0 : 37)
                   ? Row(
                       children: [
                         Expanded(child: _MornyeLcd(mediaItem: mediaItem)),
                         const SizedBox(width: 8),
                         _Transport(enabled: loaded),
+                        if (airPlay != null && constraints.maxWidth >= 320)
+                          DesktopAirPlayButton(playerId: airPlay!),
                       ],
                     )
                   : Row(
@@ -260,6 +270,8 @@ class _MornyePlayerBar extends StatelessWidget {
                         Expanded(child: _MornyeLcd(mediaItem: mediaItem)),
                         const SizedBox(width: 8),
                         _TrailingControls(enabled: loaded),
+                        if (airPlay != null)
+                          DesktopAirPlayButton(playerId: airPlay!),
                       ],
                     ),
             ),

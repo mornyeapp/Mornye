@@ -83,6 +83,8 @@
 		<string>_mornye._tcp</string>
 		<string>_googlecast._tcp</string>
 		<string>_fcast._tcp</string>
+		<string>_musc._tcp</string>
+		<string>_musp._tcp</string>
 	</array>
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>

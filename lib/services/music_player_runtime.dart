@@ -463,6 +463,18 @@ class MusicPlayerRuntime {
       )..configure(_settings);
   AppSettings _settings;
   MusicPlayerHandler? _handler;
+  final _airPlayPlayerId = ValueNotifier<String?>(null);
+
+  /// The local music player only. A preview or an effects player may also
+  /// be playing through the Darwin plugin at the same time.
+  ValueListenable<String?> get airPlayPlayerId => _airPlayPlayerId;
+
+  void refreshAirPlayPlayer(MusicPlayerHandler owner) {
+    if (!_disposed && identical(owner, _handler)) {
+      _airPlayPlayerId.value = owner.airPlayPlayerId;
+    }
+  }
+
   void Function()? _unsubscribeSourceDeletion;
   void Function()? _unsubscribeSourceMetadata;
   Future<MusicPlayerHandler>? _initFuture;
@@ -788,6 +800,7 @@ class MusicPlayerRuntime {
       throw StateError('This playback runtime already owns a handler');
     }
     _handler = handler;
+    if (dependencies.isMacOS) refreshAirPlayPlayer(handler);
     if (!identical(existing, handler)) {
       _unsubscribeSourceDeletion = dependencies.sourceDeletionEvents.subscribe(
         handler.onSourceDeleted,
@@ -810,6 +823,7 @@ class MusicPlayerRuntime {
     _unsubscribeSourceMetadata?.call();
     _unsubscribeSourceMetadata = null;
     _handler = null;
+    _airPlayPlayerId.value = null;
     _restoreFuture = null;
     if (!_handlers.isClosed) _handlers.add(null);
   }
@@ -1012,6 +1026,7 @@ class MusicPlayerRuntime {
     await _ranker?.dispose();
     await _suggestionOutcomes?.dispose();
     await _songAnalysis?.dispose();
+    _airPlayPlayerId.dispose();
     await _handlers.close();
     await _mutedPlaybackEvents.close();
     await _unplayableSongs.close();

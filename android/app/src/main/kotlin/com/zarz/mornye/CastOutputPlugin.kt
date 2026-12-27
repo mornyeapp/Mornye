@@ -514,7 +514,7 @@ internal class CastOutputPlugin : FlutterPlugin, ActivityAware, EventChannel.Str
         const val HANDOVER_WAKE_MS = 60_000L
 
         /** What Rust looks for on Android when Dart names no kinds. */
-        val RUST_KINDS = listOf("dlna", "fcast", "roku")
+        val RUST_KINDS = listOf("dlna", "fcast", "bluos", "roku")
 
         /** Calls that go to the Rust session while it owns the output. */
         val RUST_SESSION_METHODS = setOf(

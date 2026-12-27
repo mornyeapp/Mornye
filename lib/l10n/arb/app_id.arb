@@ -13275,6 +13275,8 @@
   "recognizeSaved": "Tersimpan di Baru Dikenali",
   "audioOutputAirPlay": "AirPlay dan Bluetooth",
   "audioOutputCastConnectFailed": "Tidak dapat terhubung ke {device}",
+  "audioOutputBluosPrimary": "Pilih pemutar utama grup BluOS ini.",
+  "audioOutputBluosSetup": "Siapkan pemutar ini di aplikasi BluOS terlebih dahulu.",
   "sectionExistingDownloads": "File yang Sudah Ada",
   "reorganizeLibraryTitle": "Terapkan Aturan ke File yang Sudah Ada",
   "reorganizeLibrarySubtitle": "Pindahkan dan ubah nama download serta file Koleksi Lokal di folder download kamu supaya mengikuti aturan folder dan nama file di atas",

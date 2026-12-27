@@ -231,7 +231,21 @@ class MusicPlayerHandler extends BaseAudioHandler
   final MusicPlayerRuntime _runtime;
   PlaybackDependencies get _dependencies => _runtime.dependencies;
   AppSettings get _settings => _runtime.settings;
-  late PlaybackDeck _player;
+  late PlaybackDeck _currentDeck;
+  PlaybackDeck get _player => _currentDeck;
+
+  // A prepared gapless or mix deck must not take over the picker until it
+  // actually becomes the playing deck. Cast has no local AVPlayer.
+  set _player(PlaybackDeck value) {
+    _currentDeck = value;
+    if (_dependencies.isMacOS) _runtime.refreshAirPlayPlayer(this);
+  }
+
+  String? get airPlayPlayerId => switch (_activeDeck) {
+    AudioplayersPlaybackDeck(:final playerId) => playerId,
+    _ => null,
+  };
+
   late final _MusicCast _cast;
   late final _MusicAutoMix _autoMix;
   late final _MusicGapless _gapless = _MusicGapless(this);
@@ -627,8 +641,13 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   /// A music deck that can play a CUE track's part of its audio file.
-  PlaybackDeck _createDeck(String playerId) =>
-      ClipPlaybackDeck(_dependencies.createDeck(playerId));
+  PlaybackDeck _createDeck(String playerId) {
+    final deck = _dependencies.createDeck(playerId);
+    if (_dependencies.isMacOS && deck is SwitchingPlaybackDeck) {
+      deck.onActiveDeckChanged = () => _runtime.refreshAirPlayPlayer(this);
+    }
+    return ClipPlaybackDeck(deck);
+  }
 
   /// Whether the current song is a CUE sheet track.
   bool get _playsCueTrack =>

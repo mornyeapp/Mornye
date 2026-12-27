@@ -18398,6 +18398,14 @@
       }
     }
   },
+  "audioOutputBluosPrimary": "Select the primary player of this BluOS group.",
+  "@audioOutputBluosPrimary": {
+    "description": "The selected player follows another BluOS player in a group."
+  },
+  "audioOutputBluosSetup": "Set up this player in the BluOS app first.",
+  "@audioOutputBluosSetup": {
+    "description": "The receiver needs initial setup in its own app before it can play audio."
+  },
   "collectionSuggestionsAddHere": "Add to this playlist",
   "@collectionSuggestionsAddHere": {
     "description": "Tooltip of the button that adds a suggested song to the user's playlist shown above"

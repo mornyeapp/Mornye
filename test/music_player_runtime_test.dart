@@ -26,6 +26,7 @@ import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/cast_playback_deck.dart' show CastSongRefused;
+import 'package:mornye/services/exclusive_output_deck.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_database.dart';
@@ -46,7 +47,12 @@ import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
     show Media3EngineDeck;
 import 'package:mornye/services/music_playback_deck.dart'
-    show UsbAudioStatus, UsbVolumeState, usbAudioStatus, usbHardwareVolume;
+    show
+        AudioplayersPlaybackDeck,
+        UsbAudioStatus,
+        UsbVolumeState,
+        usbAudioStatus,
+        usbHardwareVolume;
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/network_metadata_service.dart';
 import 'package:mornye/services/network_playback_cache.dart';
@@ -182,6 +188,25 @@ class _Deck implements PlaybackDeck {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _DarwinDeck extends _AlbumDeck implements AudioplayersPlaybackDeck {
+  _DarwinDeck(this.playerId);
+
+  @override
+  PlaybackTempoSupport get tempoSupport => PlaybackTempoSupport.full;
+
+  @override
+  final String playerId;
+
+  @override
+  double get maximumAppliedGain => 1;
+
+  @override
+  bool get appliesEqualizer => false;
+
+  @override
+  Future<void> refreshNativeStatus() async {}
 }
 
 class _UsbDeck extends _Deck {
@@ -815,6 +840,7 @@ MusicPlayerRuntime _runtime({
   SuggestionOutcomes Function()? createSuggestionOutcomes,
   bool isIOS = false,
   bool isAndroid = false,
+  bool? isMacOS,
   void Function()? onMediaButtonClaim,
   Future<void> Function()? synchronizePlaybackState,
   _Session? session,
@@ -898,6 +924,7 @@ MusicPlayerRuntime _runtime({
       sourceMetadataEvents: sourceMetadataEvents ?? SourceMetadataEvents(),
       isAndroid: isAndroid,
       isIOS: isIOS,
+      isMacOS: isMacOS,
     ),
   );
   addTearDown(runtime.dispose);
@@ -1571,6 +1598,83 @@ void main() {
   }
 
   test(
+    'macOS AirPlay changes player only when a gapless track starts',
+    () async {
+      final decks = <_DarwinDeck>[];
+      final runtime = _runtime(
+        isMacOS: true,
+        settings: const AppSettings(gaplessPlayback: true, autoMix: false),
+        createDeck: (id) {
+          final deck = _DarwinDeck(id);
+          decks.add(deck);
+          return deck;
+        },
+      );
+      final player = await runtime.initialize();
+      await player.setQueueAndPlay([
+        _track,
+        const PlayableMedia(
+          id: 'two',
+          source: '/two.flac',
+          title: 'Two',
+          artist: 'Artist',
+        ),
+      ]);
+      final first = decks.single;
+      first.positions.add(const Duration(seconds: 45));
+      for (var i = 0; i < 30 && decks.length < 2; i++) {
+        await _settle();
+      }
+      expect(decks, hasLength(2));
+      await _settle();
+      expect(decks.last.sources, ['/two.flac']);
+      expect(runtime.airPlayPlayerId.value, first.playerId);
+      first.complete();
+      for (var i = 0; i < 30 && player.mediaItem.value?.id != 'two'; i++) {
+        await _settle();
+      }
+      expect(player.mediaItem.value?.id, 'two');
+      expect(runtime.airPlayPlayerId.value, decks.last.playerId);
+      expect(runtime.airPlayPlayerId.value, isNot(first.playerId));
+    },
+  );
+
+  test(
+    'macOS AirPlay follows the actual deck across exclusive output changes',
+    () async {
+      var available = false;
+      late ExclusiveOutputDeck output;
+      final runtime = _runtime(
+        isMacOS: true,
+        createDeck: (id) => output = ExclusiveOutputDeck(
+          shared: _DarwinDeck(id),
+          createExclusive: _Deck.new,
+          exclusiveAvailable: () => available,
+        ),
+      );
+      final previous = playbackExclusiveOutput.value;
+      final previousStatus = playbackExclusiveStatus.value;
+      addTearDown(() {
+        playbackExclusiveOutput.value = previous;
+        playbackExclusiveStatus.value = previousStatus;
+      });
+      await runtime.initialize();
+      expect(runtime.airPlayPlayerId.value, 'music-player');
+      playbackExclusiveOutput.value = true;
+      await output.configureOutput();
+      expect(runtime.airPlayPlayerId.value, 'music-player');
+      available = true;
+      await output.configureOutput();
+      expect(runtime.airPlayPlayerId.value, isNull);
+      playbackExclusiveOutput.value = false;
+      await output.configureOutput();
+      expect(runtime.airPlayPlayerId.value, 'music-player');
+      await runtime.dispose();
+      expect(runtime.airPlayPlayerId.value, isNull);
+    },
+  );
+
+  test(
     'Cast handoff keeps position, controls and queue, and disconnect returns paused',
     () async {
       const channel = MethodChannel('runtime-cast-test');
@@ -1586,7 +1690,12 @@ void main() {
       final local = <_Deck>[];
       final tv = <_CastDeck>[];
       final runtime = _runtime(
-        decks: local,
+        isMacOS: true,
+        createDeck: (id) {
+          final deck = _DarwinDeck(id);
+          local.add(deck);
+          return deck;
+        },
         createCastDeck: (_, _) {
           final deck = _CastDeck();
           tv.add(deck);
@@ -1594,6 +1703,7 @@ void main() {
         },
       );
       final handler = MusicPlayerHandler(runtime: runtime, castOutput: output);
+      expect(runtime.airPlayPlayerId.value, 'music-player');
       await output.initialize();
       await handler.setQueueAndPlay([
         _track,
@@ -1619,6 +1729,7 @@ void main() {
       });
       await handler.play();
       // The receiver plays at normal speed, whatever the setting.
+      expect(runtime.airPlayPlayerId.value, isNull);
       expect(handler.playbackState.value.speed, 1);
       expect(playbackTempoSupport.value, PlaybackTempoSupport.none);
       expect(local.single.disposals, 1);
@@ -1640,6 +1751,7 @@ void main() {
         await _settle();
       }
       expect(local, hasLength(2));
+      expect(runtime.airPlayPlayerId.value, 'music-player');
       expect(local.last.sources.last, '/two.flac');
       expect(local.last.state, isNot(PlaybackDeckState.playing));
       expect(handler.playbackState.value.playing, isFalse);

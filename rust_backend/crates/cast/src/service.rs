@@ -19,7 +19,7 @@
 //! | `register`   | `{"source","mime"}`                | `{"url"}`         |
 //! | `clearMedia`, `closeMedia` |                      | null              |
 //!
-//! Kinds are `cast`, `dlna`, `fcast` and `roku`; without `kinds` all are
+//! Kinds are `cast`, `dlna`, `fcast`, `bluos` and `roku`; without `kinds` all are
 //! browsed. Android keeps Google's sender for Google Cast and uses this one
 //! for the other kinds and the media methods.
 
@@ -89,6 +89,13 @@ impl CastService {
                 }
                 Ok(Value::Null)
             }
+            #[cfg(any(target_os = "ios", test))]
+            "bluosBonjour" => {
+                if let Some(discovery) = self.discovery.lock().expect("cast discovery").as_mut() {
+                    discovery.bluos_bonjour(args);
+                }
+                Ok(Value::Null)
+            }
             "devices" => Ok(json!(
                 self.devices
                     .lock()
@@ -138,10 +145,7 @@ impl CastService {
                     Ok(Value::Null)
                 })
             }
-            "load" => {
-                let item = Item::from_request(args)?;
-                self.control(Control::Load(Box::new(item)))
-            }
+            "load" => self.control(Control::Load(Box::new(Item::from_request(args)?))),
             "play" => self.control(Control::Play),
             "pause" => self.control(Control::Pause),
             "stop" => self.control(Control::Stop),
@@ -217,26 +221,40 @@ impl CastService {
         dlna.then(|| status.sink.clone().unwrap_or_default())
     }
 
-    /// The kind of the session's receiver, also after it disconnected.
-    fn kind(&self) -> Option<Kind> {
-        let status = self.status.lock().expect("cast status");
-        status.device.as_ref().map(|device| device.kind)
-    }
-
     fn control(&self, control: Control) -> Result<Value, String> {
         let slot = Arc::clone(&self.session);
-        let disconnected = match self.kind() {
-            None | Some(Kind::Cast) => "TV is disconnected",
-            Some(_) => "Device is disconnected",
-        };
+        let status = Arc::clone(&self.status);
+        let media = Arc::clone(&self.media);
         self.wait(async move {
             let guard = slot.lock().await;
+            // A concurrent connect can switch receivers. Choose the URL
+            // policy while holding the same slot as the command's recipient.
+            let kind = status
+                .lock()
+                .expect("cast status")
+                .device
+                .as_ref()
+                .map(|d| d.kind);
+            let disconnected = match kind {
+                None | Some(Kind::Cast) => "TV is disconnected",
+                Some(_) => "Device is disconnected",
+            };
             let session = guard
                 .as_ref()
                 .filter(|session| !session.is_closed())
                 .ok_or(disconnected)?
                 .clone();
             drop(guard);
+            if kind == Some(Kind::Bluos)
+                && let Control::Load(item) = &control
+                && !media
+                    .lock()
+                    .expect("cast media")
+                    .as_ref()
+                    .is_some_and(|server| server.serves_audio(&item.url))
+            {
+                return Err("This audio is no longer shared with the player".into());
+            }
             session.control(control).await.map(|()| Value::Null)
         })
     }
@@ -298,11 +316,11 @@ mod tests {
 
     #[test]
     fn discovery_kinds_default_to_all() {
-        assert_eq!(kinds(&Value::Null).len(), 4);
-        let listed = kinds(&json!(["dlna", "fcast", "roku", "other"]));
+        assert_eq!(kinds(&Value::Null).len(), 5);
+        let listed = kinds(&json!(["dlna", "fcast", "bluos", "roku", "other"]));
         assert_eq!(
             listed.into_iter().collect::<Vec<_>>(),
-            [Kind::Dlna, Kind::Fcast, Kind::Roku]
+            [Kind::Dlna, Kind::Fcast, Kind::Bluos, Kind::Roku]
         );
         assert!(kinds(&json!([])).is_empty());
     }
@@ -334,5 +352,51 @@ mod tests {
             gone("dlna:uuid:1"),
             "This device is no longer on the network"
         );
+    }
+
+    #[tokio::test]
+    async fn bluos_service_routes_the_app_commands_and_refuses_expired_urls() {
+        let node = crate::bluos_tests::Node::idle().await;
+        let device = node.device.clone();
+        tokio::task::spawn_blocking(move || {
+            let cast = CastService::new(|_, _| {}).unwrap();
+            cast.devices
+                .lock()
+                .unwrap()
+                .insert(device.id.clone(), device);
+            cast.call("connect", &json!({"deviceId":"bluos:test"}))
+                .unwrap();
+            let state = || cast.call("state", &Value::Null).unwrap();
+            assert_eq!(state()["kind"], "bluos");
+            cast.call("serve", &json!({"host":"127.0.0.1"})).unwrap();
+            let load = |url: &str| {
+                cast.call(
+                    "load",
+                    &json!({"url":url,"mime":"audio/flac","token":12,"duration":120000}),
+                )
+            };
+            assert!(load("https://example.invalid/stream").is_err());
+            let track = tempfile::NamedTempFile::new().unwrap();
+            let shared = cast
+                .call(
+                    "register",
+                    &json!({"source":track.path(),"mime":"audio/flac"}),
+                )
+                .unwrap();
+            let url = shared["url"].as_str().unwrap();
+            load(url).unwrap();
+            assert_eq!(state()["token"], 12);
+            assert_eq!(state()["state"], crate::status::state::PAUSED);
+            cast.call("play", &Value::Null).unwrap();
+            assert_eq!(state()["state"], crate::status::state::PLAYING);
+            cast.call("stop", &Value::Null).unwrap();
+            cast.call("clearMedia", &Value::Null).unwrap();
+            assert!(load(url).is_err());
+            cast.call("disconnect", &Value::Null).unwrap();
+            assert_eq!(state()["connected"], false);
+        })
+        .await
+        .unwrap();
+        drop(node);
     }
 }

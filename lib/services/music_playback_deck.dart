@@ -382,6 +382,10 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   static Stream<dynamic>? _nativeEvents;
   static int _nextToken = 0;
   final AudioPlayer _ordinary;
+
+  /// The native player this deck owns, also used by the macOS route picker.
+  String get playerId => _ordinary.playerId;
+
   final bool _equalizerAvailable;
   final bool _platformChainsPlayers;
   bool get _chainsPlayers => debugChainsPlayers ?? _platformChainsPlayers;

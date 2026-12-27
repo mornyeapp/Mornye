@@ -47,7 +47,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
   });
-  const searching = 'Looking for Google Cast, DLNA and FCast devices…';
+  const searching = 'Looking for Google Cast, DLNA, FCast and BluOS devices…';
 
   testWidgets(
     'iOS opens AirPlay from the sheet and keeps controls up until it closes',
@@ -142,7 +142,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Google Cast, DLNA and FCast devices on the same Wi-Fi network',
+          'Google Cast, DLNA, FCast and BluOS devices on the same Wi-Fi network',
         ),
         findsOneWidget,
       );
@@ -161,7 +161,7 @@ void main() {
           {'id': '', 'name': 'Broken entry'},
         ],
       });
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('Living Room'), findsOneWidget);
       expect(find.text('Google Cast · Chromecast'), findsOneWidget);
       expect(find.text('Broken entry'), findsNothing);
@@ -203,7 +203,7 @@ void main() {
     );
     expect(find.text('Other TVs and speakers'), findsOneWidget);
     expect(
-      find.text('DLNA and FCast devices on the same Wi-Fi network'),
+      find.text('DLNA, FCast and BluOS devices on the same Wi-Fi network'),
       findsOneWidget,
     );
     await tester.tap(find.text('This device and Bluetooth'));
@@ -328,9 +328,12 @@ void main() {
       final discover = calls.lastWhere((call) => call.method == 'discover');
       expect(discover.arguments, {
         'on': true,
-        'kinds': ['dlna', 'fcast', 'roku'],
+        'kinds': ['dlna', 'fcast', 'bluos', 'roku'],
       });
-      expect(find.text('Looking for DLNA and FCast devices…'), findsOneWidget);
+      expect(
+        find.text('Looking for DLNA, FCast and BluOS devices…'),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 

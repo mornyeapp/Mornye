@@ -23,6 +23,11 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
 
   var globalContext = AudioContext()
   var players = [String: WrappedMediaPlayer]()
+  #if os(macOS)
+    private lazy var routePickers = AirPlayPickerFactory(messenger: binaryMessenger) {
+      [weak self] id in self?.players[id]?.routePlayer
+    }
+  #endif
 
   init(
     registrar: FlutterPluginRegistrar,
@@ -70,6 +75,9 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
       globalMethodChannel: globalMethods,
       globalEventChannel: globalEvents)
     registrar.addMethodCallDelegate(instance, channel: methods)
+    #if os(macOS)
+      registrar.register(instance.routePickers, withId: "com.zarz.mornye/airplay")
+    #endif
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
@@ -83,11 +91,15 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
     }
   }
 
+  @MainActor
   private func disposePlayers() async {
     for (_, player) in self.players {
       await player.dispose()
     }
     self.players = [:]
+    #if os(macOS)
+      routePickers.refresh()
+    #endif
   }
 
   private func handleGlobalMethodCall(call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -392,7 +404,12 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
       player.eventHandler.onError(code: code, message: message, details: nil)
     } else if method == "dispose" {
       await player.dispose()
-      self.players[playerId] = nil
+      if self.players[playerId] === player {
+        self.players[playerId] = nil
+        #if os(macOS)
+          routePickers.refresh()
+        #endif
+      }
     } else {
       result(FlutterMethodNotImplemented)
       return
@@ -414,6 +431,9 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
       eventHandler: eventHandler
     )
     players[playerId] = newPlayer
+    #if os(macOS)
+      routePickers.refresh()
+    #endif
   }
 
   func getPlayer(playerId: String) -> WrappedMediaPlayer? {
