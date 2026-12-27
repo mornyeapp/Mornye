@@ -7,6 +7,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart' show AppSheetHandle;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -19,6 +20,8 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/motion/selected_row_morph.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_choice_settle.dart' show sheetPageOnShow;
+import 'package:mornye/widgets/sheet_pages.dart';
 
 /// The field and focus stay with their line when it scrolls out of view.
 class LyricsEditorLine {
@@ -169,7 +172,8 @@ Widget buildLyricsEditorRow(
 }
 
 /// Lyrics and translation share a sheet. Each editor places Cancel and Save
-/// alongside its own timing tools or track warning.
+/// alongside its own timing tools or track warning. [mayLeave] asks before a
+/// change is lost; as a page, the sheet asks it on every way out.
 Widget buildLyricsEditorFrame(
   BuildContext context, {
   required GlobalKey<ScaffoldMessengerState> messengerKey,
@@ -179,7 +183,7 @@ Widget buildLyricsEditorFrame(
   required Widget Function(List<Widget> actions) footer,
   required bool dirty,
   required bool saving,
-  required Future<void> Function() onClose,
+  required Future<bool> Function() mayLeave,
   required Key saveKey,
   required VoidCallback? onSave,
 }) {
@@ -188,7 +192,19 @@ Widget buildLyricsEditorFrame(
   final l10n = context.l10n;
   final theme = Theme.of(context);
   final scheme = theme.colorScheme;
-  final close = saving ? null : onClose;
+  final scope = SheetPageScope.of(context);
+  if (scope != null && sheetPageOnShow(context)) {
+    scope.leaves = dirty || saving ? mayLeave : null;
+  }
+  Future<void> leave() async {
+    if (scope != null) {
+      scope.depth == 0 ? scope.pages.dismiss() : scope.pages.back();
+    } else if (await mayLeave() && context.mounted) {
+      Navigator.of(context).pop(false);
+    }
+  }
+
+  final close = saving ? null : leave;
   final save = dirty && !saving ? onSave : null;
   final heading = Column(
     crossAxisAlignment: desktop
@@ -221,23 +237,39 @@ Widget buildLyricsEditorFrame(
       ],
     ],
   );
-  final header = Padding(
-    padding: desktop
-        ? const EdgeInsets.fromLTRB(24, 22, 24, 12)
-        : const EdgeInsetsDirectional.fromSTEB(24, 20, 12, 12),
-    child: desktop
-        ? heading
-        : Row(
-            children: [
-              Expanded(child: heading),
-              AppIconButton(
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                onPressed: close,
-                icon: const AppIcon.adaptive(Icons.close),
-              ),
-            ],
-          ),
+  final closeButton = AppIconButton(
+    tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+    onPressed: close,
+    icon: const AppIcon.adaptive(Icons.close),
   );
+  final header = scope != null
+      ? Column(
+          children: [
+            const AppSheetHandle(),
+            SheetPageHeader(
+              title: title,
+              subtitle: subtitle,
+              trailing:
+                  scope.depth == 0 &&
+                      SheetPageFrame.of(context) == SheetPageForm.sheet
+                  ? closeButton
+                  : null,
+            ),
+          ],
+        )
+      : Padding(
+          padding: desktop
+              ? const EdgeInsets.fromLTRB(24, 22, 24, 12)
+              : const EdgeInsetsDirectional.fromSTEB(24, 20, 12, 12),
+          child: desktop
+              ? heading
+              : Row(
+                  children: [
+                    Expanded(child: heading),
+                    closeButton,
+                  ],
+                ),
+        );
   final actions = <Widget>[
     if (desktop) ...[
       DesktopPushButton(label: l10n.dialogCancel, onPressed: close),
@@ -305,24 +337,26 @@ Widget buildLyricsEditorFrame(
       ),
     ),
   );
+  // Keep keyboard animation frames from rebuilding the line list.
+  final sized = isDesktopPlatform
+      ? body
+      : SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.92,
+          child: Builder(
+            builder: (context) => Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: body,
+            ),
+          ),
+        );
+  if (scope != null) return sized;
   return PopScope(
     canPop: !dirty && !saving,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) unawaited(onClose());
+      if (!didPop) unawaited(leave());
     },
-    // Keep keyboard animation frames from rebuilding the line list.
-    child: isDesktopPlatform
-        ? body
-        : SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.92,
-            child: Builder(
-              builder: (context) => Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.viewInsetsOf(context).bottom,
-                ),
-                child: body,
-              ),
-            ),
-          ),
+    child: sized,
   );
 }

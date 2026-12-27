@@ -17,6 +17,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/lyrics_editor_frame.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 
 final _log = AppLogger('LyricsTranslationEditor');
 
@@ -50,18 +51,29 @@ Future<void> openLyricsTranslationEditor(
   }
   if (!context.mounted) return;
   final shown = translations.display(original);
-  final saved = await showAppModalBottomSheet<bool>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    enableDrag: false,
+  final target = translations.targetFor(original);
+  Widget editor(BuildContext _) => LyricsTranslationEditorSheet(
+    metadata: metadata,
+    original: original,
+    shown: shown,
+    target: target,
+  );
+  final saved = await SheetFlow.run(
+    context,
+    (flow) => flow
+        .step<bool>(
+          editor,
+          otherwise: () => showAppModalBottomSheet<bool>(
+            context: context,
+            useRootNavigator: true,
+            isScrollControlled: true,
+            enableDrag: false,
+            dialogSize: AppDialogSize.wide,
+            builder: editor,
+          ),
+        )
+        .ask(),
     dialogSize: AppDialogSize.wide,
-    builder: (_) => LyricsTranslationEditorSheet(
-      metadata: metadata,
-      original: original,
-      shown: shown,
-      target: translations.targetFor(original),
-    ),
   );
   if (saved == true && context.mounted) {
     showAppSnackBar(
@@ -213,11 +225,8 @@ class _LyricsTranslationEditorSheetState
     );
   }
 
-  Future<void> _close() async {
-    if (_saving) return;
-    if (_dirty && !await showDiscardChangesDialog(context)) return;
-    if (mounted) Navigator.of(context).pop(false);
-  }
+  Future<bool> _mayLeave() async =>
+      !_saving && (!_dirty || await showDiscardChangesDialog(context));
 
   Future<void> _save() async {
     if (_saving || !_dirty || !_editingCurrentTrack) return;
@@ -242,7 +251,7 @@ class _LyricsTranslationEditorSheetState
           .saveManualTranslation(widget.original, edited);
       ref.read(settingsProvider.notifier).setPlayerShowTranslation(true);
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      SheetFlow.answer(context, true);
     } on LyricsSaveUnsupported {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -282,7 +291,7 @@ class _LyricsTranslationEditorSheetState
       footer: (actions) => _buildFooter(context, actions),
       dirty: _dirty,
       saving: _saving,
-      onClose: _close,
+      mayLeave: _mayLeave,
       saveKey: const ValueKey('lyrics-translation-editor-save'),
       onSave: _editingCurrentTrack ? _save : null,
     );

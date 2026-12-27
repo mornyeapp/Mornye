@@ -30,6 +30,8 @@ import 'package:mornye/widgets/lyrics_provider_picker.dart';
 import 'package:mornye/widgets/lyrics_translation_editor_sheet.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/lyrics_size_setting.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart'
+    show ContextMenuAction;
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
@@ -616,9 +618,13 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
       if (canEdit) ('edit', l10n.lyricsEditTitle, Icons.edit_note),
     ];
     _setOpen(true);
-    String? action;
+    // What a row opens keeps the player's controls visible until it closes.
     try {
       final anchor = mornyeMenuAnchor(buttonContext);
+      if (materialRefreshedLayout(context)) {
+        await _showSongMenu(buttonContext, original, actions, anchor);
+        return;
+      }
       var menuWidth = 240.0;
       for (final (_, label, _) in actions) {
         final painter = TextPainter(
@@ -634,6 +640,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
         if (painter.width + 80 > menuWidth) menuWidth = painter.width + 80;
         painter.dispose();
       }
+      final String? action;
       if (context.isMornye) {
         action = await showMornyeContextMenu<String>(
           context: buttonContext,
@@ -659,103 +666,110 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
           context: buttonContext,
           preferAbove: true,
           fallbackAnchor: anchor,
-          subject: switch (widget.metadata.item) {
-            final item? => MenuSubject(
-              title: item.title,
-              subtitle: item.artist,
-              art: item.artUri?.toString(),
-              icon: Icons.lyrics_outlined,
-            ),
-            null => null,
-          },
           items: [
             for (final (value, label, icon) in actions)
               AppMenuItem(
                 value: value,
                 label: label,
                 leading: AppIcon(icon, size: 20),
-                kind: switch (value) {
-                  'pronunciation' ||
-                  'mainLine' ||
-                  'translation' ||
-                  'timing' ||
-                  'choose' => MenuKind.value,
-                  _ => null,
-                },
               ),
           ],
         );
       }
-      if (!mounted) return;
-      final notifier = ref.read(settingsProvider.notifier);
-      switch (action) {
-        case 'pronunciation':
-          notifier.setPlayerShowPronunciation(
-            !settings.playerShowPronunciation,
-          );
-        case 'mainLine':
-          // The original moves under the romanization, so that line shows.
-          if (!romanizedMain && !showsBoth) {
-            notifier.setPlayerShowPronunciation(true);
-          }
-          notifier.setLyricsRomanizedMainLine(!romanizedMain);
-        case 'translation':
-          notifier.setPlayerShowTranslation(!settings.playerShowTranslation);
-        case 'cancelTranslation':
-          ref.read(lyricsTranslationProvider.notifier).cancel();
-        case 'saveTranslation':
-          unawaited(_saveTranslation());
-      }
+      if (action != null) await _run(action, original);
     } finally {
-      // The language sheet, the timing sheet, the picker and the editors keep
-      // controls visible until they close.
-      if (action != 'translateInto' &&
-          action != 'choose' &&
-          action != 'edit' &&
-          action != 'editTranslation' &&
-          action != 'timing') {
-        _setOpen(false);
-      }
+      _setOpen(false);
     }
-    if (action == 'timing') {
-      try {
+  }
+
+  /// Material's menu of [actions]: what a row opens is its next page.
+  Future<void> _showSongMenu(
+    BuildContext buttonContext,
+    ParsedLyrics original,
+    List<(String, String, IconData)> actions,
+    Rect? anchor,
+  ) async {
+    Future<void>? work;
+    await showSongMenu(
+      buttonContext,
+      at: anchor?.topRight,
+      aboveEnd: true,
+      lifts: false,
+      menu: (_, _) => SongMenu(
+        subject: switch (widget.metadata.item) {
+          final item? => MenuSubject(
+            title: item.title,
+            subtitle: item.artist,
+            art: item.artUri?.toString(),
+            icon: Icons.lyrics_outlined,
+          ),
+          null => null,
+        },
+        flat: true,
+        groups: [
+          [
+            for (final (value, label, icon) in actions)
+              ContextMenuAction(
+                icon: icon,
+                label: label,
+                kind: switch (value) {
+                  'pronunciation' ||
+                  'mainLine' ||
+                  'translation' => MenuKind.value,
+                  'timing' || 'choose' => MenuKind.hostedValue,
+                  'translateInto' => MenuKind.asks,
+                  // Too wide for the panel beside a computer's menu.
+                  'edit' || 'editTranslation' => MenuKind.roomyTool,
+                  _ => null,
+                },
+                onSelected: () => work = _run(value, original),
+              ),
+          ],
+        ],
+      ),
+    );
+    await work;
+  }
+
+  /// Does what a row of the menu says; done once what it opened has closed.
+  Future<void> _run(String action, ParsedLyrics original) async {
+    if (!mounted) return;
+    final settings = ref.read(settingsProvider);
+    final notifier = ref.read(settingsProvider.notifier);
+    switch (action) {
+      case 'pronunciation':
+        notifier.setPlayerShowPronunciation(!settings.playerShowPronunciation);
+      case 'mainLine':
+        // The original moves under the romanization, so that line shows.
+        final romanizedMain = settings.lyricsRomanizedMainLine;
+        if (!romanizedMain && !settings.playerShowPronunciation) {
+          notifier.setPlayerShowPronunciation(true);
+        }
+        notifier.setLyricsRomanizedMainLine(!romanizedMain);
+      case 'translation':
+        notifier.setPlayerShowTranslation(!settings.playerShowTranslation);
+      case 'cancelTranslation':
+        ref.read(lyricsTranslationProvider.notifier).cancel();
+      case 'saveTranslation':
+        unawaited(_saveTranslation());
+      case 'timing':
         final item = widget.metadata.item;
-        if (mounted) {
-          await showLyricsTimingSheet(
-            context,
-            songKey: songLyricsOffsetKeyOf(item),
-            songTitle: item?.title,
-          );
-        }
-      } finally {
-        _setOpen(false);
-      }
-    }
-    if (action == 'choose') {
-      try {
-        if (mounted) await choosePlayerLyrics(context, widget.metadata);
-      } finally {
-        _setOpen(false);
-      }
-    }
-    if (action == 'edit') {
-      try {
-        if (mounted) await openLyricsEditor(context, widget.metadata);
-      } finally {
-        _setOpen(false);
-      }
-    }
-    if (action == 'editTranslation') {
-      try {
-        if (mounted) {
-          await openLyricsTranslationEditor(context, widget.metadata);
-        }
-      } finally {
-        _setOpen(false);
-      }
-    }
-    if (action == 'translate' || action == 'translateInto') {
-      await _translate(original, choose: action == 'translateInto');
+        await showLyricsTimingSheet(
+          context,
+          songKey: songLyricsOffsetKeyOf(item),
+          songTitle: item?.title,
+        );
+      case 'choose':
+        await choosePlayerLyrics(context, widget.metadata);
+      case 'edit':
+        await openLyricsEditor(context, widget.metadata);
+      case 'editTranslation':
+        await openLyricsTranslationEditor(context, widget.metadata);
+      case 'translate':
+        unawaited(_translate(original));
+      case 'translateInto':
+        // The menu may be open again before the translation is there.
+        if (await _chooseLanguage(original)) unawaited(_translate(original));
     }
   }
 
@@ -818,38 +832,38 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     }
   }
 
-  /// Translates into the song's language, or into one picked now when
-  /// [choose] is set. A picked language stays with this song alone.
-  Future<void> _translate(ParsedLyrics lyrics, {required bool choose}) async {
+  /// Picks the language [lyrics] are translated into, which stays with this
+  /// song alone. False when none was picked.
+  Future<bool> _chooseLanguage(ParsedLyrics lyrics) async {
     final l10n = context.l10n;
-    final settings = ref.read(settingsProvider);
+    final translations = ref.read(lyricsTranslationProvider.notifier);
+    final provider = LyricsAiProvider.fromId(
+      ref.read(settingsProvider).lyricsAiProvider,
+    );
+    final picked = await showLyricsLanguagePicker(
+      context,
+      title: l10n.lyricsTranslateSheetTitle,
+      subtitle: l10n.lyricsTranslateSheetSubtitle(
+        lyricsAiProviderName(l10n, provider),
+      ),
+      selected: translations.songLanguage(lyrics) ?? '',
+      appDefaultLabel: l10n.lyricsTranslateSongDefault(
+        translations.settingsTargetFor(lyrics).nativeName,
+      ),
+    );
+    if (picked == null || !mounted) return false;
+    translations.chooseSongLanguage(lyrics, picked);
+    return true;
+  }
+
+  /// Translates into the song's language, and says what went wrong.
+  Future<void> _translate(ParsedLyrics lyrics) async {
     final translations = ref.read(lyricsTranslationProvider.notifier);
     final settingsNotifier = ref.read(settingsProvider.notifier);
-    if (choose) {
-      final provider = LyricsAiProvider.fromId(settings.lyricsAiProvider);
-      final picked = await showLyricsLanguagePicker(
-        context,
-        title: l10n.lyricsTranslateSheetTitle,
-        subtitle: l10n.lyricsTranslateSheetSubtitle(
-          lyricsAiProviderName(l10n, provider),
-        ),
-        selected: translations.songLanguage(lyrics) ?? '',
-        appDefaultLabel: l10n.lyricsTranslateSongDefault(
-          translations.settingsTargetFor(lyrics).nativeName,
-        ),
-      );
-      if (picked == null || !mounted) {
-        _setOpen(false);
-        return;
-      }
-      translations.chooseSongLanguage(lyrics, picked);
-    }
     final code = translations.targetFor(lyrics).code;
     if (!ref.read(settingsProvider).playerShowTranslation) {
       settingsNotifier.setPlayerShowTranslation(true);
     }
-    // Not after the translation: the menu may be open again by then.
-    _setOpen(false);
     final outcome = await ref
         .read(lyricsTranslationProvider.notifier)
         .translate(lyrics, language: code, owner: widget.translationOwner);

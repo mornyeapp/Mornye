@@ -31,6 +31,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/lyrics_editor_frame.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
@@ -53,7 +54,8 @@ bool canSavePlayerLyrics(PlayerMetadataController metadata) {
 }
 
 /// Opens the lyrics editor for [metadata]'s track: a full-height sheet on
-/// phones, a 720dp editor dialog on desktop.
+/// phones, a 720dp editor dialog on desktop, or the next page of the menu
+/// that asked for it.
 Future<void> openLyricsEditor(
   BuildContext context,
   PlayerMetadataController metadata,
@@ -72,15 +74,25 @@ Future<void> openLyricsEditor(
     return;
   }
   if (!context.mounted) return;
-  final saved = await showAppModalBottomSheet<bool>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    // A swipe would skip the unsaved changes check; Cancel and the close
-    // button ask first.
-    enableDrag: false,
+  Widget editor(BuildContext _) =>
+      LyricsEditorSheet(metadata: metadata, edit: edit);
+  final saved = await SheetFlow.run(
+    context,
+    (flow) => flow
+        .step<bool>(
+          editor,
+          otherwise: () => showAppModalBottomSheet<bool>(
+            context: context,
+            useRootNavigator: true,
+            isScrollControlled: true,
+            // A swipe would skip the unsaved changes check.
+            enableDrag: false,
+            dialogSize: AppDialogSize.wide,
+            builder: editor,
+          ),
+        )
+        .ask(),
     dialogSize: AppDialogSize.wide,
-    builder: (_) => LyricsEditorSheet(metadata: metadata, edit: edit),
   );
   if (saved == true && context.mounted) {
     showAppSnackBar(context, content: Text(l10n.lyricsEditSaved));
@@ -270,11 +282,8 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     _markChanged();
   }
 
-  Future<void> _close() async {
-    if (_saving) return;
-    if (_dirty && !await showDiscardChangesDialog(context)) return;
-    if (mounted) Navigator.of(context).pop(false);
-  }
+  Future<bool> _mayLeave() async =>
+      !_saving && (!_dirty || await showDiscardChangesDialog(context));
 
   Future<void> _save() async {
     if (_saving || !_dirty) return;
@@ -282,7 +291,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     try {
       await widget.metadata.saveEditedLyrics(_draft.toLrc(), edit: widget.edit);
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      SheetFlow.answer(context, true);
     } catch (error) {
       _log.w('Could not save edited lyrics: $error');
       if (!mounted) return;
@@ -343,7 +352,7 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
     footer: (actions) => _buildFooter(context, actions),
     dirty: _dirty,
     saving: _saving,
-    onClose: _close,
+    mayLeave: _mayLeave,
     saveKey: const ValueKey('lyrics-editor-save'),
     onSave: _save,
   );
