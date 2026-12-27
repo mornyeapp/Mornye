@@ -1,11 +1,20 @@
 package com.zarz.mornye
 
-import java.io.RandomAccessFile
+import java.io.DataInputStream
+import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+/** The part of a `RandomAccessFile` used here: that one cannot read a lease. */
+private class SongReader(input: FileInputStream) : DataInputStream(input) {
+    private val channel = input.channel
+    val filePointer: Long get() = channel.position()
+    fun length(): Long = channel.size()
+    fun seek(position: Long) { channel.position(position) }
+}
+
 /** Bounded DSF/uncompressed DSDIFF reader. Samples are normalized to MSB first. */
-internal class DsdFile private constructor(private val file: RandomAccessFile) : DsdSource {
+internal class DsdFile private constructor(private val file: SongReader) : DsdSource {
     override var rate = 0
         private set
     override var channels = 0
@@ -21,7 +30,7 @@ internal class DsdFile private constructor(private val file: RandomAccessFile) :
 
     companion object {
         fun open(path: String): DsdFile? {
-            val file = RandomAccessFile(path, "r")
+            val file = SongReader(SongFile.open(path))
             try {
                 val magic = ByteArray(4)
                 if (file.read(magic) != 4 || (!magic.contentEquals("DSD ".toByteArray()) &&

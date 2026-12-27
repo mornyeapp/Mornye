@@ -3,6 +3,9 @@
 #include <wavpack.h>
 #include "flac_pcm_source.h"
 #include "pcm_buffer.h"
+#include "song_file.h"
+
+#include <sys/stat.h>
 
 #include <algorithm>
 #include <atomic>
@@ -258,6 +261,27 @@ public:
     }
 };
 
+FILE *asFile(void *id) { return static_cast<FILE *>(id); }
+
+// WavPack's own reader opens a path, which a lease may refuse.
+WavpackStreamReader64 wavPackReader{
+    [](void *id, void *data, int32_t count) {
+        return static_cast<int32_t>(std::fread(data, 1, static_cast<size_t>(count), asFile(id)));
+    },
+    nullptr, // write
+    [](void *id) { return static_cast<int64_t>(ftello(asFile(id))); },
+    [](void *id, int64_t position) { return fseeko(asFile(id), static_cast<off_t>(position), SEEK_SET); },
+    [](void *id, int64_t delta, int mode) { return fseeko(asFile(id), static_cast<off_t>(delta), mode); },
+    [](void *id, int c) { return std::ungetc(c, asFile(id)); },
+    [](void *id) {
+        struct stat info{};
+        return fstat(fileno(asFile(id)), &info) == 0 ? static_cast<int64_t>(info.st_size) : int64_t{0};
+    },
+    [](void *) { return 1; }, // can seek
+    nullptr, // truncate
+    [](void *id) { return std::fclose(asFile(id)); },
+};
+
 class DsdDecoder {
 public:
     WavpackContext *context = nullptr;
@@ -269,7 +293,10 @@ public:
     DsdDecoder() = default;
     bool open(const char *path, std::string *errorOut) {
         char error[80]{};
-        context = WavpackOpenFileInput(path, error, OPEN_DSD_NATIVE | OPEN_ALT_TYPES, 0);
+        FILE *file = openSongFile(path);
+        if (!file) return fail(errorOut, "Cannot open WavPack file");
+        // The context closes the file, also when it cannot be read.
+        context = WavpackOpenFileInputEx64(&wavPackReader, file, nullptr, error, OPEN_DSD_NATIVE | OPEN_ALT_TYPES, 0);
         if (!context) return fail(errorOut, "Cannot open WavPack file");
         channels = WavpackGetNumChannels(context);
         rate = static_cast<int>(WavpackGetNativeSampleRate(context));

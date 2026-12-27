@@ -93,6 +93,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **Extensions that could not start**: On some phones the system loses the key that protects the settings of your extensions. After that, extensions that need a browser check stopped starting for good, with "device verification storage unavailable". They start again and ask you to sign in once more.
+- **DAC and hi-res output for songs in a chosen folder**: On Android, *USB DAC*, *USB DAC, direct* and *Hi-res player* could not open a song when Mornye only had access to its folder, and played it the normal way without saying why. They now open it.
 - **Song titles on busy covers**: In the Material style with the full screen cover, the title and artist in the player could disappear into the picture behind them. The cover now blends into the page's color just above the title, so the text stays readable on any cover, in the light and dark theme.
 - **Lyrics without a flash**: With lyrics timed to each word, a line that had just been sung went dim, lit up again and only then faded, most visibly in the Mornye style and with a translation under it. It now fades in one go. Thanks @mattgit-stuff.
 - **The right name under the lyrics**: Lyrics from LyricsPlus were credited to Paxsenix, and other sources could show up as "Zarz-LRC (cached". Each source now appears under its own name.
