@@ -97,6 +97,16 @@ abstract class StageStep {
   double get reach =>
       math.sqrt(math.pow(stage.width, 2) + math.pow(stage.height, 2)) / 1003.5;
 
+  /// [radius], or more where a [shape] growing at [x], [y] would leave the
+  /// far corner of a wide screen open between its points.
+  double covering(SoftShape shape, double x, double y, double radius) {
+    final far = Offset(
+      math.max(x.abs(), (stage.width - x).abs()),
+      math.max(y.abs(), (stage.height - y).abs()),
+    );
+    return math.max(radius, far.distance * 1.02 / shape.radii.reduce(math.min));
+  }
+
   static double rush(double f) => f * f * (1.6 - .6 * f);
 
   /// Adds a shape to an entrance.

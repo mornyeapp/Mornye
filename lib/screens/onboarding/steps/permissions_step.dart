@@ -228,13 +228,14 @@ class PermissionsStep extends OnboardingStep {
       (SoftShape.sun, -62.0, 1.05, 640.0, .24),
       (SoftShape.burst, -72.0, -.05, 560.0, .16),
     ].indexed) {
+      final (left, top) = (width + x, stage.height * y);
+      final full = radius * reach;
       OnboardingStep.grow(
         path,
         shape,
-        width + x,
-        stage.height * y,
-        radius *
-            reach *
+        left,
+        top,
+        (i == 0 ? covering(shape, left, top, full) : full) *
             OnboardingStep.rush(segment(f, delay * .6, .85 + delay * .6)),
         f * (i.isOdd ? 2 : -2),
       );

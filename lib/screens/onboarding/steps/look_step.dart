@@ -299,13 +299,14 @@ class LookStep extends OnboardingStep {
     final path = Path();
     for (final (i, shape) in _shapes.indexed) {
       final delay = 5 - i;
+      final (x, y) = (frame.x(_swatchX(i)), frame.y(_swatchY));
+      final full = const [760, 620, 900, 780, 700, 900][i] * reach;
       OnboardingStep.grow(
         path,
         shape,
-        frame.x(_swatchX(i)),
-        frame.y(_swatchY),
-        const [760, 620, 900, 780, 700, 900][i] *
-            reach *
+        x,
+        y,
+        (delay == 0 ? covering(shape, x, y, full) : full) *
             OnboardingStep.rush(segment(f, delay * .055, .76 + delay * .045)),
         shape == SoftShape.heart ? f * .5 : f * (i.isOdd ? 1.5 : -1.5),
       );

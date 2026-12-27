@@ -5,6 +5,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_flow.dart';
 import 'package:mornye/screens/onboarding/onboarding_step.dart';
+import 'package:mornye/screens/onboarding/stage_step.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -518,6 +519,46 @@ void main() {
         }
         if (page != OnboardingPage.ready) await next(tester);
       }
+    });
+  }
+
+  for (final size in const [Size(412, 915), Size(915, 412), Size(1280, 800)]) {
+    testWidgets('every step covers the one before it at $size', (tester) async {
+      final setup = _Setup()
+        ..folder = 'Music'
+        ..allowed.addAll(SetupTicket.values);
+      await open(tester, setup: setup, size: size);
+      final seen = <StageStep>{};
+      Future<void> turn(String button) async {
+        await tester.tap(find.text(button));
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          for (final clip in tester.widgetList<ClipPath>(
+            find.byType(ClipPath),
+          )) {
+            final clipper = clip.clipper;
+            if (clipper is! StageEntranceClipper) continue;
+            if (clipper.arriving() case (final step, _) when seen.add(step)) {
+              // A part left open would vanish as the step comes to rest.
+              final cover = step.entrance(1);
+              final Size(:width, :height) = step.stage.size;
+              for (var x = 1.0; x < width; x += 12) {
+                for (var y = 1.0; y < height; y += 12) {
+                  final at = Offset(x, y);
+                  expect(cover.contains(at), isTrue, reason: '$step at $at');
+                }
+              }
+            }
+          }
+        }
+      }
+
+      await turn('Get Started');
+      for (final page in OnboardingPage.values.skip(1)) {
+        if (page != OnboardingPage.ready) await turn('Next');
+      }
+      // Every one but the welcome, which nothing comes before.
+      expect(seen, hasLength(OnboardingPage.values.length - 1));
     });
   }
 
