@@ -566,6 +566,7 @@ class _HomeQuickRowTile extends ConsumerWidget {
                   height: extent,
                   child: PlayingTileCover(
                     on: on,
+                    current: current,
                     playing: playback.isPlaying,
                     loading: playback.isLoading,
                     side: extent * 0.82,

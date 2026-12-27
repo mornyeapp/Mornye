@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -8,8 +9,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/arrival_day.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/home_stage/cover_kick.dart';
 import 'package:mornye/widgets/home_stage/home_stage.dart';
@@ -22,6 +25,19 @@ import 'package:mornye/widgets/progress_wave.dart';
 import 'support/painted_objects.dart';
 import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
+
+/// Answers when the test says so.
+class _LatePalette extends PlayerArtworkPalette {
+  static final red = ColorScheme.fromSeed(seedColor: Colors.red);
+  final scheme = Completer<ColorScheme?>();
+
+  @override
+  ColorScheme? peek(String source, Brightness brightness) => null;
+
+  @override
+  Future<ColorScheme?> resolve(String source, Brightness brightness) =>
+      scheme.future;
+}
 
 Widget _app(Widget child, {bool still = false, TextDirection? direction}) =>
     ProviderScope(
@@ -794,6 +810,84 @@ void main() {
     expect([for (var i = 1; i < 6; i++) paints(i)], [0, 0, 0, 0, 0]);
     await tester.pumpWidget(const SizedBox());
     expect(DecorativePhase.debugClockRunning, isFalse);
+  });
+
+  testWidgets('the disc on a playing cover leaves with what it showed', (
+    tester,
+  ) async {
+    Widget cover({
+      required double on,
+      required bool current,
+      required bool playing,
+      bool loading = false,
+    }) => _app(
+      Center(
+        child: SizedBox.square(
+          dimension: 56,
+          child: PlayingTileCover(
+            on: on,
+            current: current,
+            playing: playing,
+            loading: loading,
+            side: 48,
+            child: const ColoredBox(color: Colors.teal),
+          ),
+        ),
+      ),
+    );
+    final spinner = find.byType(AppLoadingIndicator);
+    await tester.pumpWidget(
+      cover(on: 1, current: true, playing: false, loading: true),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(spinner, findsOneWidget);
+
+    // The song starts: no pause sign in place of the spinner.
+    await tester.pumpWidget(cover(on: 1, current: true, playing: true));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(spinner, findsOneWidget);
+    expect(find.byIcon(Icons.pause_rounded), findsNothing);
+    await pumpFrames(tester);
+    expect(spinner, findsNothing);
+
+    // Another song takes over: no Play on the tile that goes back.
+    await tester.pumpWidget(cover(on: .8, current: false, playing: false));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a cover read late brings its colours in on the way', (
+    tester,
+  ) async {
+    final palette = _LatePalette();
+    PlayerArtworkTheme.debugPalette = palette;
+    addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+    late Color shown;
+    Widget tile({required bool current}) => _app(
+      PlayingTile(
+        current: current,
+        cover: 'https://example.com/cover.jpg',
+        builder: (context, on) {
+          shown = Theme.of(context).colorScheme.primaryContainer;
+          return const SizedBox.square(dimension: 56);
+        },
+      ),
+    );
+    await tester.pumpWidget(tile(current: false));
+    final app = shown;
+    await tester.pumpWidget(tile(current: true));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(shown, app);
+
+    palette.scheme.complete(_LatePalette.red);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    final between = shown;
+    await pumpFrames(tester);
+    expect(shown, _LatePalette.red.primaryContainer);
+    expect(between, isNot(app));
+    expect(between, isNot(shown));
   });
 
   testWidgets('the tile that grows takes its room from the others alike', (

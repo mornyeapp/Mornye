@@ -1453,6 +1453,7 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
       child: cover,
       builder: (context, corner, cover) => PlayingTileCover(
         on: on,
+        current: playback.isCurrent,
         playing: playback.isPlaying,
         loading: playback.isLoading,
         side: _playingCover,
@@ -1461,12 +1462,16 @@ class _HomeSongRowState extends ConsumerState<_HomeSongRow> {
         child: cover!,
       ),
     );
-    if (!playback.isCurrent) return face;
+    // The same widget either way, or the cover starts over as its song ends.
     return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => ref
-          .read(musicPlayerControllerProvider)
-          .togglePlayPause(playback.isPlaying),
+      behavior: playback.isCurrent
+          ? HitTestBehavior.opaque
+          : HitTestBehavior.deferToChild,
+      onTap: playback.isCurrent
+          ? () => ref
+                .read(musicPlayerControllerProvider)
+                .togglePlayPause(playback.isPlaying)
+          : null,
       child: face,
     );
   }

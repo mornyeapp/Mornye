@@ -52,7 +52,8 @@ class _PlayingTileState extends State<PlayingTile> {
     );
     return PlayerArtworkTheme(
       artUri: _coloured ? widget.cover : null,
-      animates: false,
+      // The colours of a cover that was not read yet come in on the way.
+      animates: _coloured,
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: widget.current ? 1 : 0),
         duration: motion.duration,
@@ -72,6 +73,7 @@ class PlayingTileCover extends StatefulWidget {
   const PlayingTileCover({
     super.key,
     required this.on,
+    this.current = true,
     required this.playing,
     required this.loading,
     required this.side,
@@ -81,6 +83,9 @@ class PlayingTileCover extends StatefulWidget {
   });
 
   final double on;
+
+  /// Whether its song is on air, which ends before [on] is back at 0.
+  final bool current;
   final bool playing;
   final bool loading;
 
@@ -100,6 +105,9 @@ class PlayingTileCover extends StatefulWidget {
 
 class _PlayingTileCoverState extends State<PlayingTileCover> {
   bool _turns = false;
+
+  /// What the disc over the cover shows, kept while it fades out.
+  ({bool loading, bool playing, bool tinted})? _disc;
 
   void _turn(bool turns) {
     if (_turns == turns) return;
@@ -129,9 +137,19 @@ class _PlayingTileCoverState extends State<PlayingTileCover> {
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
-    final asks = on > 0.5 && (widget.lit || widget.loading || !widget.playing);
+    final asks =
+        on > 0.5 &&
+        (widget.lit || widget.current && (widget.loading || !widget.playing));
     final asksToPlay = on <= 0.5 && widget.lit;
     final disc = widget.side * 0.62;
+    if (asks || asksToPlay) {
+      _disc = (
+        loading: widget.loading,
+        playing: widget.playing,
+        tinted: on > 0.5,
+      );
+    }
+    final face = _disc;
     return Stack(
       alignment: Alignment.center,
       fit: StackFit.expand,
@@ -155,37 +173,45 @@ class _PlayingTileCoverState extends State<PlayingTileCover> {
             opacity: asks || asksToPlay ? 1 : 0,
             duration: fade.duration,
             curve: fade.curve,
-            child: Center(
-              child: Container(
-                width: disc,
-                height: disc,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: on > 0.5
-                      ? scheme.primaryContainer.withValues(alpha: 0.76)
-                      : Colors.black.withValues(alpha: 0.45),
-                ),
-                child: widget.loading
-                    ? AppLoadingIndicator(
-                        size: disc * 0.6,
-                        strokeWidth: 2.5,
-                        color: scheme.onPrimaryContainer,
-                      )
-                    : GlyphSwap(
-                        value: widget.playing,
-                        child: Icon(
-                          widget.playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: disc * 0.72,
-                          color: on > 0.5
-                              ? scheme.onPrimaryContainer
-                              : Colors.white,
-                        ),
+            // A hidden spinner must not keep turning.
+            onEnd: () {
+              if (!asks && !asksToPlay && _disc != null) {
+                setState(() => _disc = null);
+              }
+            },
+            child: face == null
+                ? null
+                : Center(
+                    child: Container(
+                      width: disc,
+                      height: disc,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: face.tinted
+                            ? scheme.primaryContainer.withValues(alpha: 0.76)
+                            : Colors.black.withValues(alpha: 0.45),
                       ),
-              ),
-            ),
+                      child: GlyphSwap(
+                        value: (face.loading, face.playing),
+                        child: face.loading
+                            ? AppLoadingIndicator(
+                                size: disc * 0.6,
+                                strokeWidth: 2.5,
+                                color: scheme.onPrimaryContainer,
+                              )
+                            : Icon(
+                                face.playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                size: disc * 0.72,
+                                color: face.tinted
+                                    ? scheme.onPrimaryContainer
+                                    : Colors.white,
+                              ),
+                      ),
+                    ),
+                  ),
           ),
         ),
       ],
