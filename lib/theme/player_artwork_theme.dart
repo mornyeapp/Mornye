@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 
 /// Cover schemes for [PlayerArtworkTheme]: [CoverPalette] with the neutral
@@ -347,8 +348,16 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
     final progress = base.progressIndicatorTheme;
     final navBar = base.navigationBarTheme;
     final slider = base.sliderTheme;
+    // Mornye's sheets and dialogs keep their own ground.
+    final mornye = base.extension<MornyeTheme>() != null;
     return base.copyWith(
       colorScheme: scheme,
+      bottomSheetTheme: base.bottomSheetTheme.copyWith(
+        backgroundColor: mornye ? null : scheme.surfaceContainerLow,
+      ),
+      dialogTheme: base.dialogTheme.copyWith(
+        backgroundColor: mornye ? null : scheme.surfaceContainerHigh,
+      ),
       canvasColor: scheme.surface,
       scaffoldBackgroundColor: scheme.surface,
       appBarTheme: appBar.copyWith(

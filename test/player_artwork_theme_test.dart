@@ -133,6 +133,34 @@ void main() {
       expect(palette.requests, [_coverA]);
     });
 
+    testWidgets('sheets and dialogs take the cover scheme in Material only', (
+      tester,
+    ) async {
+      palette.cached[_coverA] = red;
+      Future<ThemeData> under(ThemeData theme) async {
+        await tester.pumpWidget(host(_coverA, theme));
+        await tester.pumpAndSettle();
+        return Theme.of(tester.element(find.byKey(probe)));
+      }
+
+      final material = await under(AppTheme.light());
+      expect(
+        material.bottomSheetTheme.backgroundColor,
+        red.surfaceContainerLow,
+      );
+      expect(material.dialogTheme.backgroundColor, red.surfaceContainerHigh);
+      final mornye = MornyeTheme.build(Brightness.light);
+      final scoped = await under(mornye);
+      expect(
+        scoped.bottomSheetTheme.backgroundColor,
+        mornye.bottomSheetTheme.backgroundColor,
+      );
+      expect(
+        scoped.dialogTheme.backgroundColor,
+        mornye.dialogTheme.backgroundColor,
+      );
+    });
+
     testWidgets('a static row theme ignores tab visibility changes', (
       tester,
     ) async {
