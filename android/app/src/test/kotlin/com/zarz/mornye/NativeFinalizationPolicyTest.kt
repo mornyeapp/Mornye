@@ -134,6 +134,30 @@ class NativeFinalizationPolicyTest {
     }
 
     @Test
+    fun providerFallbackHonorsOnlyTheDeliveringProvidersConversionRequest() {
+        val stream = checkNotNull(javaClass.getResourceAsStream("/finalization_provider_cases.tsv"))
+        stream.bufferedReader().useLines { lines ->
+            for (line in lines) {
+                if (line.isBlank() || line.startsWith("#")) continue
+                val fields = line.split('\t')
+                assertEquals("invalid shared fixture: $line", 7, fields.size)
+                val policy = NativeFinalizationPolicy.ContainerPolicy(
+                    requestedService = fields[0],
+                    requestedExtension = fields[2],
+                    actualService = fields[1],
+                    requestRequiresConversion = fields[3].toBooleanStrict(),
+                    resultRequiresConversion = fields[4].toBooleanStrict(),
+                )
+                assertEquals(
+                    line,
+                    fields[6].toBooleanStrict(),
+                    policy.shouldProbe && policy.shouldConvert(fields[5]),
+                )
+            }
+        }
+    }
+
+    @Test
     fun lateAlbumMetadataResolvesOnlyThePendingFolderLeaf() {
         assertEquals(
             "Playlist/Artist/[2024] Album",

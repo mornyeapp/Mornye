@@ -123,8 +123,6 @@ class _DownloadRun {
   bool redirectedByHook = false;
   String actualQuality = '';
   String? resultOutputExt;
-  bool shouldPreserveNativeM4a = false;
-  bool forceContainerConversion = false;
 
   /// Filled by the SAF embed op from the local temp so the final quality
   /// probe doesn't have to copy the published file back out of SAF.
@@ -682,28 +680,9 @@ class _DownloadRun {
     }
 
     final actualService =
-        result.service?.toLowerCase() ?? item.service.toLowerCase();
+        normalizeOptionalString(result.service)?.toLowerCase() ??
+        item.service.toLowerCase();
     resultOutputExt = result.outputExtension(path: filePath);
-    final resultAudioFormat = normalizeAudioFormatValue(result.audioCodec);
-    final resultIsKnownLossyAudio =
-        isLossyAudioFormat(resultAudioFormat) &&
-        !isInconclusiveAudioCodec(resultAudioFormat);
-    forceContainerConversion =
-        result.requiresContainerConversion ||
-        (!resultIsKnownLossyAudio &&
-            n._shouldRequestContainerConversion(actualService, safOutputExt));
-    final preferredOutputExt = n._extensionPreferredOutputExt(actualService);
-    shouldPreserveNativeM4a =
-        // M4A/MP4 may contain FLAC. A requested FLAC output must reach the
-        // codec probe even if the extension did not ask for conversion.
-        safOutputExt != '.flac' &&
-        !forceContainerConversion &&
-        (resultOutputExt == '.m4a' ||
-            resultOutputExt == '.mp4' ||
-            preferredOutputExt == '.m4a' ||
-            preferredOutputExt == '.mp4' ||
-            n._extensionPreservesNativeOutputExt(actualService, '.m4a') ||
-            n._extensionPreservesNativeOutputExt(actualService, '.mp4'));
     final requestTrack = trackToDownload;
     trackToDownload = buildTrackForMetadataEmbedding(
       trackToDownload,
@@ -1029,17 +1008,35 @@ class _DownloadRun {
     }
 
     if (isM4aFile || shouldForceDashSafM4aHandling) {
+      final format = normalizeAudioFormatValue(result.audioCodec);
+      final knownLossy =
+          isLossyAudioFormat(format) && !isInconclusiveAudioCodec(format);
+      final policy = DownloadContainerPolicy(
+        requestedService: item.service,
+        requestedExtension: safOutputExt,
+        result: result,
+        requestRequiresConversion:
+            !knownLossy &&
+            n._shouldRequestContainerConversion(item.service, safOutputExt),
+      );
+      final shouldPreserveNativeM4a =
+          !policy.shouldProbe &&
+          (resultOutputExt == '.m4a' ||
+              resultOutputExt == '.mp4' ||
+              n._extensionPreferredOutputExt(actualService) == '.m4a' ||
+              n._extensionPreservesNativeOutputExt(actualService, '.m4a') ||
+              n._extensionPreservesNativeOutputExt(actualService, '.mp4'));
       if (isContentUriPath && effectiveSafMode) {
         if (shouldPreserveNativeM4a) {
           await _preserveSafNativeM4a(path);
         } else {
-          await _convertSafM4aToFlac(path);
+          await _convertSafM4aToFlac(path, policy);
         }
       } else {
         if (shouldPreserveNativeM4a) {
           await _preserveLocalNativeM4a(path);
         } else {
-          await _convertLocalM4aToFlac(path);
+          await _convertLocalM4aToFlac(path, policy);
         }
       }
     } else if (metadataEmbeddingEnabled &&
@@ -1260,8 +1257,11 @@ class _DownloadRun {
     }
   }
 
-  Future<void> _convertSafM4aToFlac(String currentFilePath) async {
-    _log.d('M4A file detected (SAF), converting to FLAC...');
+  Future<void> _convertSafM4aToFlac(
+    String currentFilePath,
+    DownloadContainerPolicy policy,
+  ) async {
+    _log.d('Checking audio codec in SAF container...');
     String? branch;
     String? producedFileName;
     try {
@@ -1279,12 +1279,7 @@ class _DownloadRun {
           final codec = await FFmpegProbe.audioCodec(tempPath);
           final isAlreadyNativeFlac =
               codec == 'flac' && await FFmpegProbe.isNativeFlacFile(tempPath);
-          final shouldAttemptConversion =
-              shouldAttemptLosslessContainerConversion(
-                forceConversion: forceContainerConversion,
-                probedCodec: codec,
-              );
-          if (!shouldAttemptConversion) {
+          if (!policy.shouldConvert(codec)) {
             _log.d(
               'Preserving native container; audio codec is ${codec ?? 'unknown'}, '
               'no FLAC container conversion needed.',
@@ -1401,8 +1396,11 @@ class _DownloadRun {
     }
   }
 
-  Future<void> _convertLocalM4aToFlac(String currentFilePath) async {
-    _log.d('M4A file detected, attempting conversion to FLAC...');
+  Future<void> _convertLocalM4aToFlac(
+    String currentFilePath,
+    DownloadContainerPolicy policy,
+  ) async {
+    _log.d('Checking audio codec in local container...');
 
     try {
       final file = File(currentFilePath);
@@ -1421,12 +1419,7 @@ class _DownloadRun {
           final isAlreadyNativeFlac =
               codec == 'flac' &&
               await FFmpegProbe.isNativeFlacFile(currentFilePath);
-          final shouldAttemptConversion =
-              shouldAttemptLosslessContainerConversion(
-                forceConversion: forceContainerConversion,
-                probedCodec: codec,
-              );
-          if (!shouldAttemptConversion) {
+          if (!policy.shouldConvert(codec)) {
             _log.d(
               'Preserving native container; audio codec is ${codec ?? 'unknown'}, '
               'no FLAC container conversion needed.',

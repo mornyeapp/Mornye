@@ -205,12 +205,6 @@ internal fun NativeDownloadFinalizer.desiredFileName(input: NativeDownloadFinali
     return "$base$ext"
 }
 
-internal fun NativeDownloadFinalizer.shouldForceContainerConversion(input: NativeDownloadFinalizer.FinalizeInput, state: NativeDownloadFinalizer.FinalizeState): Boolean {
-    if (input.result.optBoolean("requires_container_conversion", false)) return true
-    if (input.request.optBoolean("requires_container_conversion", false)) return true
-    return false
-}
-
 internal fun NativeDownloadFinalizer.probePrimaryAudioCodec(path: String, shouldCancel: () -> Boolean = { false }): String {
     val result = runFFmpegArguments(
         arrayOf(
