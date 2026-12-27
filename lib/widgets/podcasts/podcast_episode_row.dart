@@ -833,6 +833,7 @@ Future<void> showPodcastEpisodeMenu(
         ContextMenuAction(
           icon: Icons.info_outline,
           label: l10n.podcastEpisodeDetails,
+          kind: MenuKind.hostedTool,
           onSelected: () => showPodcastEpisodeDetails(context, view),
         ),
       ],

@@ -34,6 +34,7 @@ import 'package:mornye/widgets/spoken/spoken_parts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart' show backButton, openSurfaces;
 import 'support/tooltip_finder.dart';
 
 String _feed(int n) => 'https://example.com/feeds/show-$n.xml';
@@ -803,6 +804,33 @@ void main() {
         await tester.pump();
         expect(find.text("Couldn't refresh 1 show"), findsOneWidget);
         await tester.pumpAndSettle(const Duration(seconds: 1));
+      });
+
+      testWidgets('Add by link opens the show of the link', (tester) async {
+        final show = _show(1);
+        final world = _World(
+          preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
+        );
+        await _pump(tester, world, mornye: mornye, home: _mainView());
+
+        await _openMenu(tester);
+        await tester.tap(find.text('Add by link'));
+        await tester.pumpAndSettle();
+        expect(openSurfaces(), 1);
+        if (!mornye) {
+          await tester.tap(backButton());
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Add by link'));
+          await tester.pumpAndSettle();
+        }
+        await tester.enterText(find.byType(EditableText).last, _feed(1));
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<PodcastShowScreen>(find.byType(PodcastShowScreen)),
+          isA<PodcastShowScreen>().having((s) => s.feedUrl, 'link', _feed(1)),
+        );
+        expect(world.previewReads, 1);
       });
 
       testWidgets('Unfollow asks first and returns the page to Follow', (

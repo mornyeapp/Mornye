@@ -42,6 +42,8 @@ import 'package:mornye/widgets/radio/radio_common.dart'
         mediaSearchRowWidth,
         radioDesktopShift;
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+import 'package:mornye/widgets/text_prompt_page.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 /// Rows the main view shows of Continue listening and of New episodes; a
@@ -130,6 +132,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         ContextMenuAction(
           icon: Icons.add_link,
           label: l10n.podcastAddByLink,
+          kind: MenuKind.hostedTool,
           onSelected: _addByLink,
         ),
       ],
@@ -157,10 +160,21 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
   }
 
   Future<void> _addByLink() async {
-    final link = await showAppDialog<String>(
-      context: context,
-      builder: (context) => const _AddByLinkDialog(),
-    );
+    final link =
+        await (SheetPagesController.takeOver<String>(
+              (page) => TextPromptPage(
+                title: page.l10n.podcastAddByLink,
+                subtitle: page.l10n.podcastFeedLink,
+                hint: 'https://',
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                confirmLabel: page.l10n.podcastOpen,
+              ),
+            ) ??
+            showAppDialog<String>(
+              context: context,
+              builder: (context) => const _AddByLinkDialog(),
+            ));
     if (link == null || link.trim().isEmpty || !mounted) return;
     await openPodcastShow(context, link.trim());
   }

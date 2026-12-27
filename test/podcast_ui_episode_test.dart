@@ -21,6 +21,7 @@ import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart' show backButton, openSurfaces;
 import 'support/tooltip_finder.dart';
 
 const _feedUrl = 'https://example.com/feeds/show.xml';
@@ -351,11 +352,25 @@ void main() {
 
         await _menuOf(tester, 'Episode 1');
         expect(find.text('Show in File Manager'), findsNothing);
+        if (!mornye) {
+          // The details and the question are pages of the menu's sheet.
+          await tester.tap(find.text('Episode details'));
+          await _settle(tester);
+          expect(openSurfaces(), 1);
+          await tester.tap(backButton());
+          await _settle(tester);
+          await tester.tap(find.text('Remove download'));
+          await _settle(tester);
+          expect(openSurfaces(), 1);
+          await tester.tap(backButton());
+          await _settle(tester);
+        }
         await tester.tap(find.text('Remove download'));
         await _settle(tester);
         expect(world.actions?.removed ?? const [], isEmpty);
         await tester.tap(find.text('Remove').last);
         await _settle(tester);
+        expect(openSurfaces(), 0);
         expect(world.actions!.removed, [_episode(1).id]);
 
         await tester.tap(findByTooltip('Downloaded'));
