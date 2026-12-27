@@ -31,6 +31,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart'
     show showCannotOpenFileSnackBar;
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/collection_press.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
@@ -279,8 +280,10 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
                   subtitle: l10n.tracksCount(playlist.trackCount),
                   semanticLabel: playlist.name,
                   onPlay: (_, ref) => playSavedPlaylist(ref, playlist.id),
-                  cover: (context, size) =>
-                      PlaylistCover(playlist: playlist, size: size),
+                  cover: (context, size) => CollectionPress.playlist(
+                    playlist.id,
+                    child: PlaylistCover(playlist: playlist, size: size),
+                  ),
                   onTap: () => pushCardPage<void>(
                     context,
                     (_) => LibraryTracksFolderScreen(

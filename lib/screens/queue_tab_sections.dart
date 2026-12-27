@@ -945,7 +945,8 @@ class _LibrarySectionHeader extends StatelessWidget {
   }
 }
 
-/// The menu of an artist or a genre, for a long press or a right click.
+/// The menu of an artist or a genre, for a long press or a right click, and
+/// the early start of its page.
 class _BrowseMenu extends ConsumerWidget {
   const _BrowseMenu({
     super.key,
@@ -995,7 +996,9 @@ class _BrowseMenu extends ConsumerWidget {
         if (artist) artistPictureMenuActions(context, ref, entry.artist),
       ],
     ),
-    child: child,
+    child: artist
+        ? CollectionPress.artist(entry.artist, child: child)
+        : CollectionPress.genre(entry.key, child: child),
   );
 
   /// The artist's own picture, else a cover of theirs, as on the page.

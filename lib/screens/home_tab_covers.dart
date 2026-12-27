@@ -1951,7 +1951,10 @@ _HomeCover _homeMixCover(
     title: title,
     subtitle: subtitle,
     label: subtitle.isEmpty ? title : '$title, $subtitle',
-    art: (context, size) => LibraryMixCover(items: view.items, size: size),
+    art: (context, size) => CollectionPress.mix(
+      view.items,
+      child: LibraryMixCover(items: view.items, size: size),
+    ),
     onTap: open,
     onPlay: () => _homePlayMix(context, ref, view),
     onMenu: (tile, position) {
@@ -2037,7 +2040,8 @@ _HomeCover _homeLovedCover(BuildContext context, WidgetRef ref, int count) {
     title: title,
     subtitle: subtitle,
     label: '$title, $subtitle',
-    art: (context, size) => _HomeLovedArt(size: size),
+    art: (context, size) =>
+        CollectionPress.loved(child: _HomeLovedArt(size: size)),
     onTap: open,
     onPlay: play,
     onMenu: (tile, position) => showContextMenu(
@@ -2162,21 +2166,25 @@ _HomeCover _homePinCover(BuildContext context, WidgetRef ref, HomePin pin) {
     round: pin.kind == HomePinKind.artist,
     art: (context, size) {
       final colorScheme = Theme.of(context).colorScheme;
-      if (pin.kind == HomePinKind.loved) return _HomeLovedArt(size: size);
-      return _homePinArtwork(
-        context,
-        shown,
-        size,
-        fallback: ColoredBox(
-          color: colorScheme.surfaceContainerHighest,
-          child: Center(
-            child: Icon(
-              _homePinIcon(pin.kind),
-              size: size * 0.3,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
+      return _homePinPress(
+        pin,
+        pin.kind == HomePinKind.loved
+            ? _HomeLovedArt(size: size)
+            : _homePinArtwork(
+                context,
+                shown,
+                size,
+                fallback: ColoredBox(
+                  color: colorScheme.surfaceContainerHighest,
+                  child: Center(
+                    child: Icon(
+                      _homePinIcon(pin.kind),
+                      size: size * 0.3,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
       );
     },
     onTap: open,

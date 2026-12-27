@@ -1049,10 +1049,119 @@ Future<void> prepareTrackDetailsCover(
   await warm().timeout(budget, onTimeout: () => expired = true);
 }
 
-/// Start the large local cover after the finger has rested briefly. A fling,
-/// a cancelled touch or a recycled cell should never queue more artwork.
-/// A quick tap still opens immediately through the header's ordinary path.
-class AlbumCoverPress extends StatefulWidget {
+/// One touch that rested on a [RestedPress], and what it holds for the page
+/// it may open.
+class RestedTouch {
+  final _held = <VoidCallback>[];
+  bool _over = false;
+
+  /// Whether the touch was taken back, or its page has long taken over.
+  bool get isOver => _over;
+
+  /// Calls [release] once the touch is over.
+  void hold(VoidCallback release) => _over ? release() : _held.add(release);
+
+  void _end() {
+    if (_over) return;
+    _over = true;
+    for (final release in _held) {
+      release();
+    }
+  }
+}
+
+/// Lets the page behind [child] start early, once the finger has rested on it
+/// briefly. A fling, a cancelled touch or a recycled cell should never queue
+/// more artwork. A quick tap still opens through the page's ordinary path, as
+/// everything does in Mornye and on a television.
+class RestedPress extends StatefulWidget {
+  const RestedPress({
+    super.key,
+    required this.subject,
+    required this.onRest,
+    this.enabled = true,
+    required this.child,
+  });
+
+  /// What [child] opens: another one takes the touch back.
+  final Object subject;
+  final void Function(BuildContext context, RestedTouch touch) onRest;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<RestedPress> createState() => _RestedPressState();
+}
+
+class _RestedPressState extends State<RestedPress> {
+  /// How long the page has to take over what the touch holds.
+  static const _handOver = Duration(seconds: 2);
+
+  Timer? _timer;
+  RestedTouch? _touch;
+
+  void _pressed(bool down) {
+    _timer?.cancel();
+    if (!down) {
+      if (_touch case final touch?) _timer = Timer(_handOver, touch._end);
+      return;
+    }
+    _touch?._end();
+    _touch = null;
+    if (context.isMornye || isAndroidTv) return;
+    _timer = Timer(const Duration(milliseconds: 36), () {
+      if (context.isMornye || !TickerMode.valuesOf(context).enabled) return;
+      widget.onRest(context, _touch = RestedTouch());
+    });
+  }
+
+  void _takeBack() {
+    _timer?.cancel();
+    _touch?._end();
+    _touch = null;
+  }
+
+  @override
+  void didUpdateWidget(RestedPress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.subject != widget.subject) _takeBack();
+  }
+
+  @override
+  void dispose() {
+    _takeBack();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PressTracker(
+    enabled: widget.enabled,
+    onHighlightChanged: _pressed,
+    onTakenBack: _takeBack,
+    child: widget.child,
+  );
+}
+
+/// Decodes the [covers] a page opens with and works out its [colours]. On
+/// devices with less headroom the pictures come first.
+void decodeCoversAhead(
+  BuildContext context,
+  List<ImageProvider> covers,
+  VoidCallback colours,
+) {
+  final decoded = Future.wait([
+    for (final cover in covers)
+      precacheImage(cover, context, onError: (_, _) {}),
+  ]);
+  if (MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)) {
+    colours();
+  } else {
+    decoded.whenComplete(colours);
+  }
+}
+
+/// Starts the large local cover of an album's page and then its colours.
+class AlbumCoverPress extends StatelessWidget {
   const AlbumCoverPress({
     super.key,
     required this.source,
@@ -1064,67 +1173,38 @@ class AlbumCoverPress extends StatefulWidget {
   final String? embeddedFile;
   final Widget child;
 
-  @override
-  State<AlbumCoverPress> createState() => _AlbumCoverPressState();
-}
-
-class _AlbumCoverPressState extends State<AlbumCoverPress> {
-  Timer? _rest;
-
-  void _pressed(bool down) {
-    _rest?.cancel();
-    if (!down || context.isMornye || isAndroidTv) return;
-    _rest = Timer(const Duration(milliseconds: 36), () {
-      if (context.isMornye || !TickerMode.valuesOf(context).enabled) return;
-      final path =
-          DownloadedEmbeddedCoverResolver.peekOriginal(widget.embeddedFile) ??
-          coverFilePath(widget.source);
-      if (path == null) return;
-      final brightness = Theme.of(context).brightness;
-      void colours() {
+  void _start(BuildContext context, RestedTouch _) {
+    final path =
+        DownloadedEmbeddedCoverResolver.peekOriginal(embeddedFile) ??
+        coverFilePath(source);
+    if (path == null) return;
+    final brightness = Theme.of(context).brightness;
+    decodeCoversAhead(
+      context,
+      [
+        coverImageProvider(
+          path,
+          cacheWidth: detailHeaderCoverCacheWidth(context),
+        )!,
+      ],
+      () {
         if (CoverPalette.peek(path, brightness, neutralGrayscale: true) !=
             null) {
           return;
         }
         CoverPalette.resolve(path, brightness, neutralGrayscale: true).ignore();
-      }
-
-      final cover = coverImageProvider(
-        path,
-        cacheWidth: detailHeaderCoverCacheWidth(context),
-      )!;
-      final decoded = precacheImage(cover, context, onError: (_, _) {});
-      // Let the large image decode first on devices with less headroom.
-      if (MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)) {
-        colours();
-      } else {
-        decoded.whenComplete(colours);
-      }
-    });
+      },
+    );
   }
 
   @override
-  void didUpdateWidget(AlbumCoverPress oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.source != widget.source ||
-        oldWidget.embeddedFile != widget.embeddedFile) {
-      _rest?.cancel();
-    }
-  }
-
-  @override
-  void dispose() {
-    _rest?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => PressTracker(
+  Widget build(BuildContext context) => RestedPress(
+    subject: (source, embeddedFile),
     enabled:
-        (widget.source != null && !isHttpCoverUrl(widget.source)) ||
-        widget.embeddedFile?.isNotEmpty == true,
-    onHighlightChanged: _pressed,
-    child: widget.child,
+        (source != null && !isHttpCoverUrl(source)) ||
+        embeddedFile?.isNotEmpty == true,
+    onRest: _start,
+    child: child,
   );
 }
 

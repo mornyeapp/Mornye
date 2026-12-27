@@ -27,6 +27,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/collection_hero/collection_press.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
@@ -543,7 +544,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
           onContextMenu: (position) => _showHitMenu(hit, position),
           queueSwipe: swipe,
         );
-    if (!song) return card();
+    if (!song) return _press(hit, card());
     // Song rows follow the file they play, so a track change rebuilds only
     // the rows involved.
     return _dragSource(
@@ -850,8 +851,22 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
         ),
       ),
     );
-    return song ? _dragSource(hit, tile, key: key) : tile;
+    return song ? _dragSource(hit, tile, key: key) : _press(hit, tile);
   }
+
+  /// Starts the page of [hit] early under a resting finger.
+  static Widget _press(LibrarySearchHit hit, Widget child) =>
+      switch (hit.kind) {
+        LibrarySearchKind.artists => CollectionPress.artist(
+          hit.title,
+          child: child,
+        ),
+        LibrarySearchKind.playlists => CollectionPress.playlist(
+          hit.id,
+          child: child,
+        ),
+        LibrarySearchKind.songs || LibrarySearchKind.albums => child,
+      };
 
   Widget _shelf(LibrarySearchKind kind, List<LibrarySearchHit> hits) {
     final artist = kind == LibrarySearchKind.artists;

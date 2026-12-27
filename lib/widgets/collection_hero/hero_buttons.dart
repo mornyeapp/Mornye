@@ -161,10 +161,7 @@ class _HeroMainButtonState extends State<HeroMainButton>
             scheme.surfaceContainerHighest,
             scheme.onSurface.withValues(alpha: 0.38),
           );
-    final fade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
-    );
+    final fade = AppMotion.effects(context, _tonesFade);
     return Tooltip(
       message: widget.label,
       excludeFromSemantics: true,
@@ -232,6 +229,9 @@ class _HeroMainButtonState extends State<HeroMainButton>
     );
   }
 }
+
+/// How the buttons of a header take a cover's colours that arrive late.
+const _tonesFade = AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut);
 
 /// The disc's colour and the one of what lies on it.
 class _TonesTween extends Tween<(Color, Color)> {
@@ -363,26 +363,21 @@ class HeroRowButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
-    );
-    // The songs can arrive once the button is there.
+    final fade = AppMotion.effects(context, _tonesFade);
+    // The songs and the cover's colours can arrive once the button is there.
     return TweenAnimationBuilder(
-      tween: Tween<double>(end: onPressed == null ? 0 : 1),
+      tween: _TonesTween(
+        onPressed == null
+            ? (
+                scheme.onSurface.withValues(alpha: 0.12),
+                scheme.onSurface.withValues(alpha: 0.38),
+              )
+            : (scheme.surfaceContainerHigh, iconColor ?? scheme.onSurface),
+      ),
       duration: fade.duration,
       curve: fade.curve,
-      builder: (context, on, _) {
-        final ink = Color.lerp(
-          scheme.onSurface.withValues(alpha: 0.38),
-          iconColor ?? scheme.onSurface,
-          on,
-        )!;
-        final fill = Color.lerp(
-          scheme.onSurface.withValues(alpha: 0.12),
-          scheme.surfaceContainerHigh,
-          on,
-        )!;
+      builder: (context, tones, _) {
+        final (fill, ink) = tones;
         final glyph = AppIcon(
           icon,
           size: 24,

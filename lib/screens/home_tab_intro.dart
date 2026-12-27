@@ -3128,13 +3128,16 @@ class _HomeMixesShelf extends ConsumerWidget {
           title: title,
           subtitle: subtitle,
           semanticLabel: subtitle.isEmpty ? title : '$title, $subtitle',
-          cover: view.mix.kind == LibraryMixKind.artistRadio
-              ? LibraryRadioCover(
-                  artists: view.mix.artists,
-                  items: view.items,
-                  size: coverSize,
-                )
-              : LibraryMixCover(items: view.items, size: coverSize),
+          cover: CollectionPress.mix(
+            view.items,
+            child: view.mix.kind == LibraryMixKind.artistRadio
+                ? LibraryRadioCover(
+                    artists: view.mix.artists,
+                    items: view.items,
+                    size: coverSize,
+                  )
+                : LibraryMixCover(items: view.items, size: coverSize),
+          ),
           onTap: () =>
               pushCardPage<void>(context, (_) => LibraryMixScreen(view: view)),
         );
@@ -3850,12 +3853,15 @@ class _HomeShortcuts extends ConsumerWidget {
     final pills = [
       for (final (index, shortcut) in shortcuts.indexed)
         if (_entry(context, ref, shortcut) case final entry)
-          _HomeShortcutPill(
-            label: entry.label,
-            icon: entry.icon,
-            onTap: entry.onTap,
-            onMenu: (position) =>
-                _showMenu(context, ref, shortcuts, index, position, player),
+          _press(
+            shortcut,
+            _HomeShortcutPill(
+              label: entry.label,
+              icon: entry.icon,
+              onTap: entry.onTap,
+              onMenu: (position) =>
+                  _showMenu(context, ref, shortcuts, index, position, player),
+            ),
           ),
       for (final pin in ref.watch(homePinsProvider))
         _HomePinShortcutTile(
@@ -3880,6 +3886,14 @@ class _HomeShortcuts extends ConsumerWidget {
       ),
     );
   }
+
+  /// Starts the page of [shortcut] early under a resting finger.
+  static Widget _press(HomeShortcut shortcut, Widget child) =>
+      switch (shortcut) {
+        HomeShortcut.loved => CollectionPress.loved(child: child),
+        HomeShortcut.wishlist => CollectionPress.wishlist(child: child),
+        _ => child,
+      };
 
   ({String label, IconData icon, VoidCallback onTap}) _entry(
     BuildContext context,

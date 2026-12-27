@@ -35,6 +35,9 @@ class CoverCollage extends StatefulWidget {
   static const most = 5;
   static const fewest = 3;
 
+  /// The side every cover is drawn at in a collage of [size].
+  static double coverSide(double size) => size * _places[0].$3 / 412;
+
   final List<CollageCover> covers;
   final double size;
 
@@ -347,7 +350,7 @@ class _CoverCollageState extends State<CoverCollage>
     final scroll = HeroScope.maybeOf(context)?.scroll;
     final empty = Theme.of(context).colorScheme.surfaceContainerHigh;
     final repaint = Listenable.merge([_pulse, scroll]);
-    final whole = widget.size * _places[0].$3 / 412;
+    final whole = CoverCollage.coverSide(widget.size);
     return SizedBox.square(
       dimension: widget.size,
       child: Flow(

@@ -21,6 +21,7 @@ import 'package:mornye/widgets/collection_hero/collection_collage.dart';
 import 'package:mornye/widgets/collection_hero/hero_artist_portrait.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
+import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/late_part.dart';
 
@@ -283,6 +284,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(between, isNot(before));
     expect(icon(), isNot(between));
+  });
+
+  testWidgets('a round button of the row fades to them too', (tester) async {
+    Future<void> show(Color seed) => tester.pumpWidget(
+      _app(
+        Theme(
+          data: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: seed)),
+          child: Center(
+            child: HeroRowButton(
+              icon: Icons.shuffle,
+              label: 'Shuffle',
+              onPressed: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    Color? fill() => tester
+        .widget<ExpressiveIconButton>(find.byType(ExpressiveIconButton))
+        .backgroundColor;
+
+    await show(Colors.green);
+    final before = fill();
+    await show(Colors.purple);
+    expect(fill(), before);
+    await tester.pump(const Duration(milliseconds: 40));
+    final between = fill();
+    await tester.pumpAndSettle();
+    expect(between, isNot(before));
+    expect(fill(), isNot(between));
   });
 
   testWidgets('a collage cover stays while its next song is looked up', (

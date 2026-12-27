@@ -214,12 +214,17 @@ class PressTracker extends StatefulWidget {
   const PressTracker({
     super.key,
     required this.onHighlightChanged,
+    this.onTakenBack,
     this.enabled = true,
     this.yieldToInnerControls = false,
     required this.child,
   });
 
   final ValueChanged<bool>? onHighlightChanged;
+
+  /// Follows the highlight's end when the finger slid away or the touch was
+  /// cancelled, and so opens nothing.
+  final VoidCallback? onTakenBack;
   final bool enabled;
 
   /// For a row that holds controls of its own, such as a button: a touch on
@@ -259,7 +264,7 @@ class _PressTrackerState extends State<PressTracker> {
 
   void _move(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
-    if ((event.position - _origin).distance > _slop) _end();
+    if ((event.position - _origin).distance > _slop) _end(takenBack: true);
   }
 
   void _up(PointerUpEvent event) {
@@ -267,20 +272,22 @@ class _PressTrackerState extends State<PressTracker> {
   }
 
   void _cancel(PointerCancelEvent event) {
-    if (event.pointer == _pointer) _end();
+    if (event.pointer == _pointer) _end(takenBack: true);
   }
 
-  void _end() {
+  void _end({bool takenBack = false}) {
     if (_pointer == null) return;
     _pointer = null;
     // Pointer cancel can reach the original hit path after the row is gone.
-    if (mounted) _report(false);
+    if (!mounted) return;
+    _report(false);
+    if (takenBack) widget.onTakenBack?.call();
   }
 
   @override
   void didUpdateWidget(PressTracker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled) _end();
+    if (!widget.enabled) _end(takenBack: true);
   }
 
   @override

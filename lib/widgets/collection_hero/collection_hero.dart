@@ -113,6 +113,22 @@ class CollectionHero extends StatefulWidget {
         : side;
   }
 
+  /// The picture's side on the page that opens over [context], in any form;
+  /// null where that page keeps its picture small.
+  static double? sideOnPage(BuildContext context, HeroPictureKind kind) {
+    final width = MediaQuery.widthOf(context);
+    return switch (collectionFormOf(context)) {
+      null => null,
+      CollectionForm.over => sideFor(context, kind, width),
+      CollectionForm.side => _sideBeside(context, width),
+      CollectionForm.pane => CollectionColumns.of(context).side,
+    };
+  }
+
+  /// The picture's side beside its details on a page [width] wide.
+  static double _sideBeside(BuildContext context, double width) =>
+      math.min(width * 0.46, MediaQuery.heightOf(context) * 0.36);
+
   @override
   State<CollectionHero> createState() => _CollectionHeroState();
 }
@@ -320,7 +336,7 @@ class _CollectionHeroState extends State<CollectionHero>
     final end = pane ? columns.end : left;
     final side = pane
         ? columns.side
-        : math.min(width * 0.46, MediaQuery.sizeOf(context).height * 0.36);
+        : CollectionHero._sideBeside(context, width);
     final textStart = pane ? left : left + side + 36;
     // A bar button's circle stands 4 inside its touch target.
     final inset = edge + 4;

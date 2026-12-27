@@ -920,6 +920,14 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     ),
   };
 
+  /// The early start of the page a non-playlist entry opens.
+  Widget _specialPress(_CollectionEntryType type, Widget child) =>
+      switch (type) {
+        _CollectionEntryType.loved => CollectionPress.loved(child: child),
+        _CollectionEntryType.wishlist => CollectionPress.wishlist(child: child),
+        _ => child,
+      };
+
   /// A playlist entry that accepts dragged tracks and outlines itself while
   /// one hovers, unless it answers in another way. [builder] gets the entry's
   /// tap and long-press actions and whether a track hovers.
@@ -950,15 +958,19 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       },
       builder: (context, candidateData, rejectedData) {
         final isHovering = candidateData.isNotEmpty;
-        final child = builder(
-          context,
-          _isPlaylistSelectionMode
-              ? () => _togglePlaylistSelection(playlist.id)
-              : () => _openPlaylistById(playlist.id),
-          _isPlaylistSelectionMode
-              ? () => _togglePlaylistSelection(playlist.id)
-              : () => _enterPlaylistSelectionMode(playlist.id),
-          isHovering,
+        final child = CollectionPress.playlist(
+          playlist.id,
+          enabled: !_isPlaylistSelectionMode,
+          child: builder(
+            context,
+            _isPlaylistSelectionMode
+                ? () => _togglePlaylistSelection(playlist.id)
+                : () => _openPlaylistById(playlist.id),
+            _isPlaylistSelectionMode
+                ? () => _togglePlaylistSelection(playlist.id)
+                : () => _enterPlaylistSelectionMode(playlist.id),
+            isHovering,
+          ),
         );
         if (!outlined) return child;
         final tint = AppMotion.effectsFast(
@@ -1029,26 +1041,29 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         _CollectionEntryType.wishlist => collectionState.wishlist,
         _ => const <CollectionTrackEntry>[],
       };
-      return _buildCollectionGridItem(
-        context: context,
-        colorScheme: colorScheme,
-        pocket: pocket
-            ? (front) => PocketCell(
-                songs: [
-                  for (final song in newest.take(PocketMotion.covers))
-                    song.track,
-                ],
-                front: front,
-              )
-            : null,
-        icon: icon,
-        iconBgColor: color,
-        glyphColor: _specialGlyphColor(colorScheme, entry.type),
-        title: title,
-        countLabel: entry.type == _CollectionEntryType.favoriteArtists
-            ? context.l10n.collectionArtistCount(count)
-            : context.l10n.collectionPlaylistTracks(count),
-        onTap: onTap,
+      return _specialPress(
+        entry.type,
+        _buildCollectionGridItem(
+          context: context,
+          colorScheme: colorScheme,
+          pocket: pocket
+              ? (front) => PocketCell(
+                  songs: [
+                    for (final song in newest.take(PocketMotion.covers))
+                      song.track,
+                  ],
+                  front: front,
+                )
+              : null,
+          icon: icon,
+          iconBgColor: color,
+          glyphColor: _specialGlyphColor(colorScheme, entry.type),
+          title: title,
+          countLabel: entry.type == _CollectionEntryType.favoriteArtists
+              ? context.l10n.collectionArtistCount(count)
+              : context.l10n.collectionPlaylistTracks(count),
+          onTap: onTap,
+        ),
       );
     }
     final playlist = collectionState.playlists[entry.playlistIndex];
@@ -1167,15 +1182,18 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       final countText = entry.type == _CollectionEntryType.favoriteArtists
           ? context.l10n.collectionArtistCount(count)
           : context.l10n.collectionPlaylistTracks(count);
-      return _buildCollectionListItem(
-        context: context,
-        colorScheme: colorScheme,
-        icon: icon,
-        iconBgColor: color,
-        glyphColor: _specialGlyphColor(colorScheme, entry.type),
-        title: title,
-        subtitle: '${context.l10n.collectionFoldersTitle} • $countText',
-        onTap: onTap,
+      return _specialPress(
+        entry.type,
+        _buildCollectionListItem(
+          context: context,
+          colorScheme: colorScheme,
+          icon: icon,
+          iconBgColor: color,
+          glyphColor: _specialGlyphColor(colorScheme, entry.type),
+          title: title,
+          subtitle: '${context.l10n.collectionFoldersTitle} • $countText',
+          onTap: onTap,
+        ),
       );
     }
     final playlist = collectionState.playlists[entry.playlistIndex];
