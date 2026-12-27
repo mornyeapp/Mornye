@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show max, min;
 import 'package:mornye/utils/saf_display_path.dart';
 import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path/path.dart' as p;
 import 'package:mornye/models/library_scan_failure.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -179,6 +181,7 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
   /// source keeps its state, so its indexed songs stay visible.
   NetworkSourceAvailability? _networkAvailability;
   final NotificationService _notificationService = NotificationService();
+  int _songsBeforeScan = 0;
   static const _progressPollingInterval = Duration(milliseconds: 350);
   static const _progressStreamBootstrapTimeout = Duration(milliseconds: 900);
   late final ProgressStreamPoller<Map<String, dynamic>> _progressPoller =

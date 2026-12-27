@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The downloads widget in the launcher's list of widgets, which cannot draw one. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_shape_container" android:tint="@color/widgetPreviewCard" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:padding="10dp"
+        android:scaleType="fitCenter" android:src="@drawable/widget_preview_run" android:importantForAccessibility="no" />
+</FrameLayout>

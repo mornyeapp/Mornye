@@ -30,9 +30,17 @@ class LiveUpdateTest {
     fun `the chip counts songs while the count fits`() {
         assertEquals("78%", liveChipText(RunProgress(0, 1, 78)))
         assertNull(liveChipText(RunProgress(0, 1, -1)))
-        assertEquals("12/25", liveChipText(RunProgress(12, 25, 49)))
+        assertEquals("13/25", liveChipText(RunProgress(12, 25, 49)))
         assertEquals("999/999", liveChipText(RunProgress(999, 999, 99)))
         assertEquals("49%", liveChipText(RunProgress(490, 1000, 49)))
+    }
+
+    @Test
+    fun `the chip says what the person chose`() {
+        val run = RunProgress(3, 9, 40)
+        assertEquals("4/9", liveChipText(run, OutsideLook.COUNT_SONGS))
+        assertEquals("40%", liveChipText(run, OutsideLook.COUNT_PERCENT))
+        assertNull(liveChipText(run, OutsideLook.COUNT_OFF))
     }
 
     @Test

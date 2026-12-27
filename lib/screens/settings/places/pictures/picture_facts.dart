@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Color, ThemeMode;
+import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/models/settings.dart' show StartupTab;
 import 'package:mornye/providers/theme_provider.dart' show DynamicColorSchemes;
 import 'package:mornye/screens/settings/places/pictures/picture_words.dart';
@@ -196,6 +197,7 @@ class PictureFacts {
     this.startTab = StartupTab.home,
     this.radioTab = false,
     this.extensionTab = true,
+    this.outside = const OutsideLook(),
     this.backupOn = false,
     this.backupRunning = false,
     this.backupFailed = false,
@@ -318,6 +320,9 @@ class PictureFacts {
   final StartupTab startTab;
   final bool radioTab;
   final bool extensionTab;
+
+  /// The notifications and widgets.
+  final OutsideLook outside;
   final bool backupOn;
   final bool backupRunning;
   final bool backupFailed;
@@ -392,6 +397,7 @@ class PictureFacts {
         startTab: startTab,
         radioTab: radioTab,
         extensionTab: extensionTab,
+        outside: outside,
         backupOn: backupOn,
         backupRunning: backupRunning,
         backupFailed: backupFailed,
@@ -460,6 +466,7 @@ class PictureFacts {
     startTab,
     radioTab,
     extensionTab,
+    outside,
     backupOn,
     backupRunning,
     backupFailed,

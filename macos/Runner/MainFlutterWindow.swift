@@ -35,7 +35,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private static let windowControlsInset: CGFloat = 20
 
   private var windowChannel: FlutterMethodChannel?
-  private var statusItem: NSStatusItem?
+  private var tray: TrayMenu?
   private var hideOnClose = false
   private(set) var hiddenInMenuBar = false
   private var hotKeys: [UInt32: EventHotKeyRef] = [:]
@@ -50,7 +50,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   // borderless Flutter button) both consult the window delegate.
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     saveWindowFrame()
-    guard hideOnClose, statusItem != nil, attachedSheet == nil else { return true }
+    guard hideOnClose, tray != nil, attachedSheet == nil else { return true }
     stopWindowResize()
     hiddenInMenuBar = true
     orderOut(nil)
@@ -66,42 +66,30 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   private func setTrayMenu(_ args: [String: Any]) {
     hideOnClose = args["hide"] as? Bool == true
-    guard let show = args["show"] as? String else {
+    guard args["show"] is String else {
       if hiddenInMenuBar { restoreFromMenuBar() }
-      if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
-      statusItem = nil
+      tray?.remove()
+      tray = nil
       if delegate === self { delegate = nil }
       return
     }
-    if statusItem == nil {
-      delegate = self
-      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-      item.button?.image = Self.makeMenuBarIcon(accessibilityDescription: show)
-      item.button?.toolTip = "Mornye"
-      statusItem = item
-    } else {
-      statusItem?.button?.image?.accessibilityDescription = show
+    if let tray {
+      tray.labels = args
+      return
     }
-    let menu = NSMenu()
-    for key in ["show", "title", "previous", "playPause", "next", "stop", "downloads", "quit"] {
-      guard let label = args[key] as? String else { continue }
-      if key == "title" || key == "downloads" || key == "quit" {
-        menu.addItem(.separator())
-      }
-      let item = NSMenuItem(title: label, action: nil, keyEquivalent: "")
-      if key != "title" {
-        item.target = self
-        item.action = #selector(handleTrayAction(_:))
-        item.representedObject = key
-      }
-      menu.addItem(item)
-    }
-    statusItem?.menu = menu
+    delegate = self
+    tray = TrayMenu(
+      labels: args,
+      ask: { [weak self] scale, reply in
+        guard let channel = self?.windowChannel else { return reply(nil) }
+        channel.invokeMethod("trayCard", arguments: scale, result: reply)
+      },
+      run: { [weak self] in self?.runTrayAction($0, then: $1) })
   }
 
   /// Renders `logo.svg` as a monochrome macOS template image so the menu bar
   /// automatically adapts it to Light and Dark Mode.
-  private static func makeMenuBarIcon(accessibilityDescription: String) -> NSImage {
+  static func makeMenuBarIcon(accessibilityDescription: String) -> NSImage {
     let size = NSSize(width: 18, height: 18)
     let image = NSImage(size: size, flipped: true) { rect in
       // logo.svg scales the paths by four, then translates by (-124, -92).
@@ -186,14 +174,17 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   }
 
   @objc private func handleTrayAction(_ item: NSMenuItem) {
-    guard let action = item.representedObject as? String else { return }
+    if let action = item.representedObject as? String { runTrayAction(action) {} }
+  }
+
+  private func runTrayAction(_ action: String, then done: @escaping () -> Void) {
     if action == "quit" {
       NSApp.terminate(nil)
       return
     }
-    if action == "show" || action == "downloads" { restoreFromMenuBar() }
+    if ["show", "downloads", "recognize"].contains(action) { restoreFromMenuBar() }
     if action != "show" {
-      windowChannel?.invokeMethod("trayAction", arguments: action)
+      windowChannel?.invokeMethod("trayAction", arguments: action) { _ in done() }
     }
   }
 

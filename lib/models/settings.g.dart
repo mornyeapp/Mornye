@@ -226,6 +226,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   homeLayout: json['homeLayout'] == null
       ? const HomeLayout()
       : homeLayoutFromJson(json['homeLayout']),
+  outsideLook: json['outsideLook'] == null
+      ? const OutsideLook()
+      : outsideLookFromJson(json['outsideLook']),
   libraryLayout: json['libraryLayout'] == null
       ? const LibraryLayout()
       : libraryLayoutFromJson(json['libraryLayout']),
@@ -509,6 +512,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'homeContinueListening': instance.homeContinueListening,
   'homeRecommendations': instance.homeRecommendations,
   'homeLayout': instance.homeLayout.toJson(),
+  'outsideLook': instance.outsideLook.toJson(),
   'libraryLayout': instance.libraryLayout.toJson(),
   'selectionBarOrder': instance.selectionBarOrder,
   'separateSingles': instance.separateSingles,

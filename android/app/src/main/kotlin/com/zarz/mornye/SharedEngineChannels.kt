@@ -29,6 +29,7 @@ internal object SharedEngineChannels {
         engine.plugins.add(CodeScannerPlugin())
         PlayerWidgetBridge.attach(context, engine)
         AppActionBridge.attach(context, engine)
+        OutsideNotices.attach(context, engine)
         registerPlaybackBackend(context, MethodChannel(engine.dartExecutor.binaryMessenger, BACKEND_CHANNEL))
         MethodChannel(engine.dartExecutor.binaryMessenger, COVERS_CHANNEL).setMethodCallHandler { call, result ->
             if (call.method == "provider") {

@@ -1,5 +1,4 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -277,58 +276,6 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     }, variant: TargetPlatformVariant.desktop());
-
-    testWidgets(
-      'Android Appearance opens the player widget editor (mornye: $mornye)',
-      (tester) async {
-        debugDesktopPlatformOverride = false;
-        addTearDown(() => debugDesktopPlatformOverride = null);
-        SharedPreferences.setMockInitialValues({
-          kThemeStyleKey: mornye ? 'mornye' : 'material',
-        });
-        const backend = MethodChannel('com.zarz.mornye/backend');
-        final messenger = tester.binding.defaultBinaryMessenger;
-        var opens = 0;
-        messenger.setMockMethodCallHandler(backend, (call) async {
-          if (call.method != 'openPlayerWidgetSettings') return null;
-          opens++;
-          return true;
-        });
-        addTearDown(() => messenger.setMockMethodCallHandler(backend, null));
-        const page = AppearanceSettingsPage();
-        await openSettings(
-          tester,
-          await SharedPreferences.getInstance(),
-          home: mornye
-              ? const MornyeSettingsTheme(child: page)
-              : const SettingsPartPage(SettingsPart.layout),
-        );
-        final l10n = AppLocalizations.of(
-          tester.element(find.byType(AppearanceSettingsPage)),
-        );
-        final entry = SettingsSearchCatalog(l10n).appearance.singleWhere(
-          (entry) => entry.title == l10n.appearancePlayerWidget,
-        );
-        expect(entry.matches(SettingsSearchQuery('widget')), isTrue);
-        // Material keeps the row with the Home rows, on Layout and Home.
-        expect(
-          appearanceSectionFor(l10n, entry.targetLabel),
-          AppearanceSettingsSection.layout,
-        );
-        final target = find.text(entry.targetLabel);
-        await tester.scrollUntilVisible(
-          target,
-          250,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(target);
-        await tester.pumpAndSettle();
-        expect(opens, 1);
-        expect(find.text(l10n.appearancePlayerWidgetUnavailable), findsNothing);
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.android),
-    );
   }
 
   testWidgets('a Mornye computer can go pure black in the dark', (

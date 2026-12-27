@@ -112,8 +112,11 @@ Future<void> queueLocalTracksAsFlac(
               includeExtensions: includeExtensions,
             ),
             shouldStop: () => work.cancelled,
-            onProgress: (index, item) =>
-                work.update(current: index + 1, detail: item.trackName),
+            onProgress: (index, item) => work.update(
+              current: index + 1,
+              detail: item.trackName,
+              cover: item.coverPath,
+            ),
           );
           if (work.cancelled) return null;
           if (matches.tracks.isEmpty) {
@@ -530,6 +533,7 @@ class _ReEnrichRun {
         onProgress: (index, item) => work.update(
           current: index + 1,
           detail: '${item.trackName} - ${item.artistName}',
+          cover: item.coverPath,
         ),
       );
       if (!context.mounted) work.markStopped();
@@ -740,6 +744,7 @@ class _ReEnrichRun {
           onProgress: (index, item) => work.update(
             current: index + 1,
             detail: '${item.trackName} - ${item.artistName}',
+            cover: item.coverPath,
           ),
         );
         if (!context.mounted) work.markStopped();

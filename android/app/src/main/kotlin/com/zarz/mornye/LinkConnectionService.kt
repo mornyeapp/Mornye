@@ -219,10 +219,11 @@ class LinkConnectionService : Service() {
     }
 
     private fun notification(name: String): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
+        OutsideNotices.builder(this, CHANNEL_ID)
             .setContentTitle("Mornye Link")
             .setContentText(name)
-            .setSmallIcon(R.drawable.ic_notification_airplay)
+            .setLargeIcon(NoticePictures.mark(this, R.drawable.ic_notification_laptop, OutsideLook.read(this).shape))
+            .setShowWhen(false)
             .setContentIntent(mainActivityContentIntent())
             .setOngoing(true)
             .setOnlyAlertOnce(true)

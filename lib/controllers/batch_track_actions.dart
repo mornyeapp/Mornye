@@ -306,7 +306,11 @@ Future<void> _convertAll(
     action: (work) async {
       for (final (index, item) in items.indexed) {
         if (work.cancelled) break;
-        work.update(current: index + 1, detail: item.trackName);
+        work.update(
+          current: index + 1,
+          detail: item.trackName,
+          cover: item.localCoverPath ?? item.coverUrl,
+        );
         await convert(item);
       }
       await container
@@ -797,7 +801,11 @@ Future<void> _replayGainAll(
     action: (work) async {
       for (final (index, item) in selectedItems.indexed) {
         if (work.cancelled) break;
-        work.update(current: index + 1, detail: item.trackName);
+        work.update(
+          current: index + 1,
+          detail: item.trackName,
+          cover: item.localCoverPath ?? item.coverUrl,
+        );
         await process(item);
       }
       if (successCount > 0) {

@@ -4,6 +4,7 @@ import 'package:mornye/screens/settings/places/pictures/appearance_pictures.dart
 import 'package:mornye/screens/settings/places/pictures/download_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/library_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/lyrics_pictures.dart';
+import 'package:mornye/screens/settings/places/pictures/outside_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_facts.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_look.dart';
@@ -24,6 +25,7 @@ class PlacePictures {
   late final LibraryPictures _library = LibraryPictures(_kit);
   late final DownloadPictures _downloads = DownloadPictures(_kit);
   late final AppPictures _app = AppPictures(_kit);
+  late final OutsidePictures _outside = OutsidePictures(_kit);
 
   // Springs are aimed while painting, so a change needs a few more frames
   // before it is known whether anything moves.
@@ -118,6 +120,7 @@ class PlacePictures {
     SettingsPart.tags => _downloads.tags(room, t, head: head),
     SettingsPart.storage => _app.storage(room, t, tile: tile, head: head),
     SettingsPart.general => _app.general(room, t),
+    SettingsPart.outside => _outside.outside(room, t),
     SettingsPart.backup => _app.backup(room, t),
     SettingsPart.accounts => _app.accounts(room, t),
     SettingsPart.about => _app.about(room, t),

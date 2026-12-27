@@ -21,6 +21,14 @@
     <string name="player_widget_customize">Pilih tampilan widget ini di layar utama.</string>
     <string name="player_widget_style">Gaya</string>
     <string name="player_widget_layout">Tata letak</string>
+    <string name="player_widget_layout_covers">Sampul</string>
+    <string name="player_widget_layout_covers_description">Sampul lagumu dalam berbagai bentuk, dengan lagu berikutnya kalau widget cukup besar.</string>
+    <string name="player_widget_shape">Bentuk sampul</string>
+    <string name="player_widget_shape_app">Ikuti aplikasi</string>
+    <string name="player_widget_shape_shapes">Bentuk lembut</string>
+    <string name="player_widget_shape_rounded">Membulat</string>
+    <string name="player_widget_shape_circle">Lingkaran</string>
+    <string name="player_widget_show_next">Tampilkan lagu berikutnya</string>
     <string name="player_widget_layout_detailed">Lengkap</string>
     <string name="player_widget_layout_classic">Klasik</string>
     <string name="player_widget_layout_detailed_description">Menambah garis progres, waktu, dan tombol lain kalau widget cukup besar.</string>

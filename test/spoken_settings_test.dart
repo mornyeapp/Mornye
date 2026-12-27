@@ -41,10 +41,8 @@ Future<ProviderContainer> _pump(
   bool mornye = false,
   Locale? locale,
   AppSettings settings = const AppSettings(),
-  bool permission = true,
   int downloadsSize = 0,
   Future<int>? pendingSize,
-  List<String>? asked,
   List<({String folder, String label})?>? folders,
   Size size = const Size(400, 900),
 }) async {
@@ -60,10 +58,6 @@ Future<ProviderContainer> _pump(
       podcastDownloadsSizeProvider.overrideWith(
         (ref) async => pendingSize ?? downloadsSize,
       ),
-      notificationPermissionRequestProvider.overrideWithValue(() async {
-        asked?.add('notification');
-        return permission;
-      }),
       podcastFolderPickerProvider.overrideWithValue(
         (title, current) async => folders?.removeAt(0),
       ),
@@ -236,41 +230,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
-
-    testWidgets('notices ask for the permission first ($style)', (
-      tester,
-    ) async {
-      final asked = <String>[];
-      final container = await _pump(
-        tester,
-        const PodcastsSettingsPage(),
-        mornye: mornye,
-        permission: false,
-        asked: asked,
-      );
-      await _tap(tester, 'Notify about new episodes');
-      expect(asked, ['notification']);
-      expect(container.read(settingsProvider).podcastNewEpisodeNotice, isFalse);
-      expect(find.textContaining('Notifications are off'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
   }
-
-  testWidgets('notices turn on once allowed, and off without asking', (
-    tester,
-  ) async {
-    final asked = <String>[];
-    final container = await _pump(
-      tester,
-      const PodcastsSettingsPage(),
-      asked: asked,
-    );
-    await _tap(tester, 'Notify about new episodes');
-    expect(container.read(settingsProvider).podcastNewEpisodeNotice, isTrue);
-    await _tap(tester, 'Notify about new episodes');
-    expect(container.read(settingsProvider).podcastNewEpisodeNotice, isFalse);
-    expect(asked, ['notification']);
-  });
 
   testWidgets('the downloads row shows the space and opens Podcasts', (
     tester,
@@ -397,7 +357,6 @@ void main() {
     final spoken = targets(catalog.spoken);
     for (final title in [
       'Check for new episodes',
-      'Notify about new episodes',
       'Download new episodes',
       'Remove downloads after listening',
       'Episode folder',

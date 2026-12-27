@@ -22,6 +22,7 @@ class PictureWords {
     this.outputMixed = '96 kHz in, 48 kHz out',
     this.outputDirect = '96 kHz in, 96 kHz out',
     this.songs = _songs,
+    this.downloaded = _downloaded,
     this.songSize = _songSize,
     this.askedFirst = _askedFirst,
     this.noExtensions = 'No extensions installed',
@@ -55,6 +56,7 @@ class PictureWords {
     outputMixed: l10n.settingsPictureOutput(96, 48),
     outputDirect: l10n.settingsPictureOutput(96, 96),
     songs: l10n.homeFirstSongs,
+    downloaded: (count) => l10n.notifTracksDownloadedSuccess(count),
     songSize: l10n.settingsPictureSongSize,
     askedFirst: l10n.settingsPictureAskedFirst,
     noExtensions: l10n.extensionsNoExtensions,
@@ -96,6 +98,9 @@ class PictureWords {
 
   final String Function(int count) songs;
 
+  /// What the notice of a finished run says.
+  final String Function(int count) downloaded;
+
   /// A download's format and about how many megabytes a song takes.
   final String Function(String format, int megabytes) songSize;
 
@@ -116,6 +121,7 @@ class PictureWords {
   final String upc;
 
   static String _songs(int count) => count == 1 ? '1 song' : '$count songs';
+  static String _downloaded(int count) => '${_songs(count)} downloaded';
   static String _songSize(String format, int megabytes) =>
       '$format, $megabytes MB a song';
   static String _askedFirst(String name) => '$name is asked first';

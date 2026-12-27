@@ -1,0 +1,115 @@
+package com.zarz.mornye
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OutsideTest {
+    private fun song(index: Int, state: RunSongState, cover: String = "cover$index", album: String = "") =
+        RunSong("Song $index", "Artist", cover, state, album)
+
+    private fun run(done: Int, waiting: Int) = List(done) { song(it, RunSongState.DONE) } +
+        song(done, RunSongState.NOW) + List(waiting) { song(done + 1 + it, RunSongState.WAITING) }
+
+    @Test
+    fun `a short run is kept whole and a long one around its song`() {
+        assertEquals(9, RunSongs.around(run(done = 4, waiting = 4)).songs.size)
+        val long = RunSongs.around(run(done = 200, waiting = 800))
+        assertEquals("Song 200", long.now?.title)
+        assertEquals("Song 199", long.done.first().title)
+        assertEquals("Song 201", long.waiting.first().title)
+        assertTrue(long.songs.size <= 18)
+    }
+
+    @Test
+    fun `songs survive being stored`() {
+        val songs = RunSongs(run(done = 1, waiting = 1) + song(9, RunSongState.FAILED))
+        assertEquals(songs, RunSongs.parse(songs.toJson()))
+        assertEquals(RunSongs(), RunSongs.parse("not json"))
+        assertEquals(RunSongs(), RunSongs.parse(null))
+    }
+
+    @Test
+    fun `an album is only one when all songs share it`() {
+        val album = List(3) { song(it, RunSongState.WAITING, cover = "same", album = "Album") }
+        assertNotNull(RunSongs(album).album)
+        assertNull(RunSongs(album.take(1)).album)
+        assertNull(RunSongs(album + song(4, RunSongState.WAITING)).album)
+    }
+
+    @Test
+    fun `the time left waits until it can be guessed`() {
+        val clock = RunClock()
+        assertNull(clock.left(0f, 0))
+        assertNull(clock.left(0.01f, 3_000))
+        assertEquals(30_000L, clock.left(0.25f, 10_000))
+        // The same guess stands for a second.
+        assertEquals(30_000L, clock.left(0.30f, 10_500))
+        // Fewer done than before is another run.
+        assertNull(clock.left(0.05f, 12_000))
+    }
+
+    @Test
+    fun `a newer version is recognised as in the app`() {
+        for ((latest, current, newer) in listOf(
+            Triple("5.6.2", "5.6.1", true), Triple("5.10.0", "5.9.9", true), Triple("5.6.1", "5.6.1", false),
+            Triple("5.6.0", "5.6.1", false), Triple("5.6.1", "5.6.1-preview2", true), Triple("5.6.1-preview2", "5.6.1", false),
+            Triple("5.6.1-preview10", "5.6.1-preview2", true), Triple("nightly", "5.6.1", false),
+        )) {
+            assertEquals("$latest after $current", newer, VersionNotice.isNewer(latest, current))
+        }
+    }
+
+    @Test
+    fun `the channel decides which release counts`() {
+        val body = """[{"tag_name":"v6.0.0-beta1","prerelease":true,"body":""},{"tag_name":"v5.7.0","body":"- One"}]"""
+        assertEquals("6.0.0-beta1", VersionNotice.newest(body, "preview")?.version)
+        assertEquals("5.7.0", VersionNotice.newest(body, "stable")?.version)
+        assertNull(VersionNotice.newest("[]", "stable"))
+    }
+
+    @Test
+    fun `the notice takes the first three points without their marks`() {
+        val notes = """
+            ## Added
+            - **Queue** in [the player](https://example.com). Swipe up to open it.
+            * `Second` point.
+            Words that are no point.
+            - **A new heading**: What it means, at length.
+            - Fourth
+        """.trimIndent()
+        assertEquals(listOf("Queue in the player", "Second point", "A new heading"), VersionNotice.highlights(notes))
+        assertEquals(listOf("A heading"), VersionNotice.highlights("- **A heading:** More of it."))
+    }
+
+    @Test
+    fun `an old choice of the default layout follows the default`() {
+        assertEquals(PLAYER_WIDGET_COVERS, playerWidgetLook(null))
+        assertEquals(PLAYER_WIDGET_COVERS, playerWidgetLook("detailed"))
+        assertEquals(PLAYER_WIDGET_DETAILED, playerWidgetLook(PLAYER_WIDGET_DETAILED))
+        assertEquals(PLAYER_WIDGET_CLASSIC, playerWidgetLook(PLAYER_WIDGET_CLASSIC))
+    }
+
+    @Test
+    fun `everything in the covers layout stays inside the widget`() {
+        for (width in 40..900 step 10) for (height in 40..900 step 10) for (next in 0..4) {
+            val plan = CoversPlan(width.toFloat(), height.toFloat(), next, artist = true)
+            val name = "$width x $height with $next, ${plan.form}"
+            val places = plan.buttons.map { it.second } + plan.play + listOfNotNull(plan.line, plan.times)
+            for (place in places) {
+                assertTrue("$name: $place", place.left >= 0 && place.top >= -0.5f)
+                assertTrue("$name: $place", place.right <= width + 0.5f && place.bottom <= height + 0.5f)
+            }
+            for ((command, place) in plan.buttons) {
+                assertTrue("$name: $command is ${place.width} wide", place.width >= 36)
+                assertFalse("$name: $command under Play", place.right > plan.play.left && place.y in plan.play.top..plan.play.bottom &&
+                    place.left < plan.play.right)
+            }
+            assertTrue("$name: words", plan.form == CoversPlan.Form.CELL || plan.text.width >= 50)
+            assertTrue("$name: rows", plan.rows <= next && plan.pieces <= next)
+        }
+    }
+}

@@ -14,6 +14,7 @@
 
 #include "dolby_media_player.h"
 #include "taskbar_controls.h"
+#include "tray_card.h"
 #include "win32_window.h"
 #include "window_frame.h"
 
@@ -62,6 +63,9 @@ class FlutterWindow : public Win32Window {
 
   void AddTrayIcon(HWND window);
   void RemoveTrayIcon(HWND window);
+  // Asks the app for the card, then shows the menu with it on top, or with
+  // rows of text alone when there is none in time.
+  void OpenTrayMenu(HWND window);
   void ShowTrayMenu(HWND window);
 
   bool SetWindowMode(const std::string& mode);
@@ -116,6 +120,10 @@ class FlutterWindow : public Win32Window {
   std::optional<flutter::EncodableValue> tray_menu_;
   bool tray_visible_ = false;
   bool tray_quitting_ = false;
+  std::optional<TrayCard> tray_card_;
+  POINT tray_point_ = {};
+  UINT tray_dpi_ = 96;
+  int tray_request_ = 0;
 
   int startup_redraws_left_ = 0;
   bool start_maximized_ = false;

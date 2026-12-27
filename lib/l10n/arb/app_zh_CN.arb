@@ -11809,9 +11809,9 @@
   "@settingsPodcastAutoRefreshSubtitle": {
     "description": "Explanation under the Check for new episodes switch"
   },
-  "settingsPodcastNotice": "新单集通知",
+  "settingsPodcastNotice": "新单集",
   "@settingsPodcastNotice": {
-    "description": "Podcast switch: show a notification when a followed show has a new episode"
+    "description": "Switch under Notify me about: show a notification when a followed show has a new episode"
   },
   "settingsPodcastNoticeSubtitle": "你关注的节目有新单集时显示通知",
   "@settingsPodcastNoticeSubtitle": {
@@ -17820,5 +17820,33 @@
   "downloadFromSilent": "{name} 没有响应",
   "downloadFromNamed": "从 {name} 下载",
   "downloadFromAdd": "添加扩展",
-  "downloadFromAll": "所有扩展"
+  "downloadFromAll": "所有扩展",
+  "noticeVersionOut": "Mornye {version} 已发布",
+  "noticeVersionText": "打开查看有哪些变化",
+  "noticeVersionSkip": "跳过此版本",
+  "noticeNewEpisode": "新单集",
+  "noticeMoreSongs": "{count, plural, other{乐库新增 {count} 首歌曲}}",
+  "liveActivityOf": "{done}/{total}",
+  "outsideTitle": "通知和小组件",
+  "outsideSubtitle": "外观以及接收哪些通知",
+  "outsideShape": "封面形状",
+  "outsideShapeShapes": "图形",
+  "outsideShapeRounded": "圆角",
+  "outsideShapeCircle": "圆形",
+  "outsideCoverColors": "封面颜色",
+  "outsideCoverColorsSubtitle": "进度使用歌曲的颜色",
+  "outsidePictures": "通知中的封面",
+  "outsidePicturesSubtitle": "下载完成后显示已保存的歌曲",
+  "outsideCount": "下载时的计数",
+  "outsideCountStatusBar": "在状态栏中，需要 Android 16 或更高版本",
+  "outsideCountIsland": "在灵动岛中",
+  "outsideCountPercent": "百分比",
+  "outsideNotices": "通知我",
+  "outsideNoticeDownloads": "下载完成",
+  "outsideNoticeLibrary": "乐库中的新歌曲",
+  "outsideNoticeVersions": "Mornye 新版本",
+  "outsideNoticeVersionsOff": "请先开启“{setting}”",
+  "outsideWidgets": "小组件",
+  "outsideDownloadsWidget": "自定义下载小组件",
+  "outsideDownloadsWidgetSubtitle": "更改主题、颜色和透明度"
 }

@@ -113,7 +113,7 @@ class SettingsSearchCatalog {
        ],
        appearance = _forPlayer(
          builtInPlayer,
-         {l10n.homeContinueListening, l10n.appearancePlayerWidget},
+         {l10n.homeContinueListening},
          [
            SettingsSearchEntry(
              icon: Icons.palette_outlined,
@@ -305,13 +305,6 @@ class SettingsSearchCatalog {
                  'snowfall',
                  'winter',
                ],
-             ),
-           if (defaultTargetPlatform == TargetPlatform.android && !isAndroidTv)
-             SettingsSearchEntry(
-               icon: Icons.widgets_outlined,
-               title: l10n.appearancePlayerWidget,
-               subtitle: l10n.appearancePlayerWidgetSubtitle,
-               keywords: const ['widget', 'launcher', 'home screen', 'opacity'],
              ),
            SettingsSearchEntry(
              icon: Icons.play_circle_outline,
@@ -1108,6 +1101,75 @@ class SettingsSearchCatalog {
            keywords: const ['different quality', 'multiple versions'],
          ),
        ],
+       outside = _forPlayer(
+         builtInPlayer,
+         {l10n.settingsPodcastNotice, l10n.appearancePlayerWidget},
+         [
+           SettingsSearchEntry(
+             icon: Icons.interests_outlined,
+             title: l10n.outsideShape,
+             keywords: const ['notification', 'widget', 'circle', 'square'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.palette_outlined,
+             title: l10n.outsideCoverColors,
+             subtitle: l10n.outsideCoverColorsSubtitle,
+             keywords: const ['notification', 'progress', 'color'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.photo_library_outlined,
+             title: l10n.outsidePictures,
+             subtitle: l10n.outsidePicturesSubtitle,
+             keywords: const ['notification', 'picture', 'artwork'],
+           ),
+           if (!isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.timelapse_outlined,
+               title: l10n.outsideCount,
+               subtitle: defaultTargetPlatform == TargetPlatform.android
+                   ? l10n.outsideCountStatusBar
+                   : l10n.outsideCountIsland,
+               keywords: const ['live update', 'live activity', 'percent'],
+             ),
+           SettingsSearchEntry(
+             icon: Icons.download_done_outlined,
+             title: l10n.outsideNoticeDownloads,
+             keywords: const ['notification', 'alert', 'download'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.library_music_outlined,
+             title: l10n.outsideNoticeLibrary,
+             keywords: const ['notification', 'alert', 'scan'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.podcasts,
+             title: l10n.settingsPodcastNotice,
+             subtitle: l10n.settingsPodcastNoticeSubtitle,
+             keywords: const ['podcast', 'notification', 'alert'],
+           ),
+           if (defaultTargetPlatform != TargetPlatform.iOS)
+             SettingsSearchEntry(
+               icon: Icons.new_releases_outlined,
+               title: l10n.outsideNoticeVersions,
+               keywords: const ['notification', 'alert', 'update'],
+             ),
+           if (defaultTargetPlatform == TargetPlatform.android &&
+               !isAndroidTv) ...[
+             SettingsSearchEntry(
+               icon: Icons.widgets_outlined,
+               title: l10n.appearancePlayerWidget,
+               subtitle: l10n.appearancePlayerWidgetSubtitle,
+               keywords: const ['widget', 'launcher', 'home screen', 'opacity'],
+             ),
+             SettingsSearchEntry(
+               icon: Icons.downloading_outlined,
+               title: l10n.outsideDownloadsWidget,
+               subtitle: l10n.outsideDownloadsWidgetSubtitle,
+               keywords: const ['widget', 'launcher', 'home screen', 'queue'],
+             ),
+           ],
+         ],
+       ),
        // The page is listed only with the built-in player.
        spoken = [
          SettingsSearchEntry(
@@ -1121,12 +1183,6 @@ class SettingsSearchCatalog {
            title: l10n.settingsPodcastAutoRefresh,
            subtitle: l10n.settingsPodcastAutoRefreshSubtitle,
            keywords: const ['podcast', 'refresh', 'feed', 'update'],
-         ),
-         SettingsSearchEntry(
-           icon: Icons.notifications_outlined,
-           title: l10n.settingsPodcastNotice,
-           subtitle: l10n.settingsPodcastNoticeSubtitle,
-           keywords: const ['podcast', 'notification', 'alert'],
          ),
          SettingsSearchEntry(
            icon: Icons.download_outlined,
@@ -1886,6 +1942,9 @@ class SettingsSearchCatalog {
   final List<SettingsSearchEntry> playback;
   final List<SettingsSearchEntry> metadata;
   final List<SettingsSearchEntry> lyrics;
+
+  /// The notifications and widgets.
+  final List<SettingsSearchEntry> outside;
 
   /// The Podcasts and audiobooks page.
   final List<SettingsSearchEntry> spoken;

@@ -1,6 +1,4 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +12,6 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/screens/settings/selection_buttons_page.dart';
-import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -38,7 +35,6 @@ import 'package:mornye/widgets/settings_percent_slider.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
-import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/custom_font_setting.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
@@ -72,7 +68,6 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.homeRecommendedForYou: layout,
     l10n.homeEdit: layout,
     l10n.appearanceCoverSearch: layout,
-    l10n.appearancePlayerWidget: layout,
     l10n.appearanceUseSystemFont: textAndMotion,
     l10n.appearanceCustomFont: textAndMotion,
     l10n.appearanceHeroAnimations: textAndMotion,
@@ -80,28 +75,6 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.appearanceForceBlur: textAndMotion,
   }[label];
 }
-
-/// Only an Android phone or tablet with the built-in player has the widget.
-bool _showsPlayerWidgetRow({required bool builtInPlayer}) =>
-    builtInPlayer &&
-    defaultTargetPlatform == TargetPlatform.android &&
-    !isAndroidTv;
-
-/// Opens the widget's own settings sheet, for launchers without Edit.
-Widget _playerWidgetRow(BuildContext context) => SettingsItem(
-  key: const ValueKey('player-widget-settings'),
-  icon: Icons.widgets_outlined,
-  title: context.l10n.appearancePlayerWidget,
-  subtitle: context.l10n.appearancePlayerWidgetSubtitle,
-  onTap: () async {
-    final opened = await PlatformBridge.openPlayerWidgetSettings();
-    if (opened || !context.mounted) return;
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.appearancePlayerWidgetUnavailable),
-    );
-  },
-);
 
 SettingsSwitchItem _softLightBackground(
   AppLocalizations l10n,
@@ -398,10 +371,6 @@ class AppearanceSettingsPage extends ConsumerWidget {
                         .read(settingsProvider.notifier)
                         .setDesktopSongsTable,
                   ),
-                if (_showsPlayerWidgetRow(
-                  builtInPlayer: settings.usesBuiltInPlayer,
-                ))
-                  _playerWidgetRow(context),
                 if (settings.usesBuiltInPlayer)
                   SettingsSwitchItem(
                     key: const ValueKey('home-continue-listening'),
@@ -730,11 +699,6 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
               onTap: () =>
                   pushPage<void>(context, (_) => const HomeLayoutPage()),
             ),
-            // After the rows the drawing above shows.
-            if (_showsPlayerWidgetRow(
-              builtInPlayer: settings.usesBuiltInPlayer,
-            ))
-              _playerWidgetRow(context),
           ],
         ),
       ),

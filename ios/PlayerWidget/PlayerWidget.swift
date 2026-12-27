@@ -10,11 +10,49 @@ enum PlayerWidgetAppearance: String, AppEnum {
     ]
 }
 
+enum PlayerWidgetLayout: String, AppEnum {
+    case covers, classic
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Layout"
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .covers: "Covers", .classic: "Classic",
+    ]
+}
+
+enum PlayerWidgetCoverShape: String, AppEnum {
+    case app, soft, rounded, circle
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Cover shape"
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .app: "App setting", .soft: "Soft shape", .rounded: "Rounded", .circle: "Circle",
+    ]
+}
+
 struct PlayerWidgetConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Player appearance"
     static var description = IntentDescription("Choose the colors and details shown in your music widget.")
+    // iOS lists the options in this order.
+    @Parameter(title: "Layout", default: .covers) var layout: PlayerWidgetLayout
     @Parameter(title: "Appearance", default: .artwork) var appearance: PlayerWidgetAppearance
+    @Parameter(title: "Cover shape", default: .app) var coverShape: PlayerWidgetCoverShape
     @Parameter(title: "Show artist name", default: true) var showArtist: Bool
+    @Parameter(title: "Show next songs", default: true) var showNext: Bool
+
+    static var parameterSummary: some ParameterSummary {
+        When(\.$layout, .equalTo, .classic) {
+            Summary {
+                \.$layout
+                \.$appearance
+                \.$showArtist
+            }
+        } otherwise: {
+            Summary {
+                \.$layout
+                \.$appearance
+                \.$coverShape
+                \.$showArtist
+                \.$showNext
+            }
+        }
+    }
 }
 
 struct PlayerEntry: TimelineEntry {
@@ -22,36 +60,41 @@ struct PlayerEntry: TimelineEntry {
     let state: PlayerWidgetState
     let configuration: PlayerWidgetConfiguration
     let artworkImage: UIImage?
+    var nextImages: [UIImage?] = []
+
+    /// Reads the covers from the shared folder.
+    static func made(of state: PlayerWidgetState, _ configuration: PlayerWidgetConfiguration) -> PlayerEntry {
+        func image(_ url: URL?) -> UIImage? { url.flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) } }
+        var (state, artwork) = (state, image(state.artworkURL))
+        // The state of an earlier version of the app has no tone.
+        if state.tone == nil { state.tone = artwork?.cgImage.flatMap { CoverTone($0) } }
+        let next = configuration.layout == .covers && configuration.showNext ? Array(state.next.prefix(3)) : []
+        return PlayerEntry(date: .now, state: state, configuration: configuration, artworkImage: artwork,
+                           nextImages: next.map { image(PlayerWidgetState.file($0.cover)) })
+    }
 }
 
 struct PlayerTimelineProvider: AppIntentTimelineProvider {
-    private static func loadArtwork(for state: PlayerWidgetState) -> UIImage? {
-        guard let url = state.artworkURL, let data = try? Data(contentsOf: url) else {
-            return nil
-        }
-        return UIImage(data: data)
-    }
-
     func placeholder(in context: Context) -> PlayerEntry {
         PlayerEntry(date: .now, state: .preview, configuration: PlayerWidgetConfiguration(), artworkImage: nil)
     }
 
     func snapshot(for configuration: PlayerWidgetConfiguration, in context: Context) async -> PlayerEntry {
-        let state: PlayerWidgetState = context.isPreview ? .preview : .read()
-        let image = context.isPreview ? nil : Self.loadArtwork(for: state)
-        return PlayerEntry(date: .now, state: state, configuration: configuration, artworkImage: image)
+        let state = PlayerWidgetState.read()
+        return PlayerEntry.made(of: context.isPreview && !state.canPlay ? .preview : state, configuration)
     }
 
     func timeline(for configuration: PlayerWidgetConfiguration, in context: Context) async -> Timeline<PlayerEntry> {
-        let state = PlayerWidgetState.read()
-        let image = Self.loadArtwork(for: state)
-        return Timeline(entries: [PlayerEntry(date: .now, state: state, configuration: configuration, artworkImage: image)], policy: .never)
+        Timeline(entries: [PlayerEntry.made(of: .read(), configuration)], policy: .never)
     }
 }
 
+/// The classic layout: the cover beside or above the names, on a plain card.
 struct PlayerWidgetView: View {
     let entry: PlayerEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetContentMargins) private var margins
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     private var isLight: Bool { entry.configuration.appearance == .light }
     private var foreground: Color { isLight ? Color(red: 0.10, green: 0.09, blue: 0.12) : .white }
@@ -100,6 +143,7 @@ struct PlayerWidgetView: View {
                 }
             }
         }
+        .padding(margins)
         .foregroundStyle(foreground)
         .containerBackground(for: .widget) {
             LinearGradient(colors: [background.opacity(0.88), background], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -110,7 +154,11 @@ struct PlayerWidgetView: View {
     private var artwork: some View {
         Group {
             if let image = entry.artworkImage {
-                Image(uiImage: image).resizable().scaledToFit()
+                if #available(iOS 18.0, *) {
+                    Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit()
+                } else {
+                    Image(uiImage: image).resizable().scaledToFit()
+                }
             } else {
                 RoundedRectangle(cornerRadius: 12).fill(foreground.opacity(0.08))
                     .overlay(Image(systemName: "music.note").font(.system(size: 32, weight: .medium)))
@@ -149,8 +197,9 @@ struct PlayerWidgetView: View {
             Image(systemName: symbol)
                 .font(.system(size: prominent ? 19 : 20, weight: .semibold))
                 .frame(width: family == .systemSmall ? 36 : 44, height: family == .systemSmall ? 36 : 44)
-                .foregroundStyle(prominent ? background : foreground)
-                .background(prominent ? foreground : .clear, in: Circle())
+                // A tinted widget draws both in one color, which would hide the symbol.
+                .foregroundStyle(prominent && renderingMode != .accented ? background : foreground)
+                .background(prominent ? foreground.opacity(renderingMode == .accented ? 0.25 : 1) : .clear, in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -167,7 +216,12 @@ struct PlayerWidgetContent: View {
     var body: some View {
         switch family {
         case .accessoryRectangular, .accessoryCircular, .accessoryInline: AccessoryPlayerView(entry: entry)
-        default: PlayerWidgetView(entry: entry)
+        default:
+            if entry.configuration.layout == .classic {
+                PlayerWidgetView(entry: entry)
+            } else {
+                CoverPlayerView(entry: entry)
+            }
         }
     }
 }
@@ -195,5 +249,7 @@ struct MornyePlayerWidget: Widget {
         .supportedFamilies([
             .systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline,
         ])
+        // Covers reach the edges; the classic layout keeps its margins itself.
+        .contentMarginsDisabled()
     }
 }

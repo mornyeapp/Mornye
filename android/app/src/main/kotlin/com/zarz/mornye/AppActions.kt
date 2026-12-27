@@ -34,6 +34,10 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
     /** The page download notifications open, a NotificationPage in Dart. */
     const val PAGE_DOWNLOADS = "downloads"
 
+    /** A tapped notice: a NotificationLink in Dart, and the button if it was one. */
+    const val EXTRA_NOTICE = "com.zarz.mornye.extra.NOTICE"
+    const val EXTRA_BUTTON = "com.zarz.mornye.extra.BUTTON"
+
     private val main = Handler(Looper.getMainLooper())
     private var engine: FlutterEngine? = null
     private var channel: MethodChannel? = null
@@ -93,6 +97,7 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
     fun handleIntent(intent: Intent?) {
         val request = requestOf(intent) ?: return
         intent?.removeExtra(EXTRA_ACTION)
+        intent?.removeExtra(EXTRA_NOTICE)
         // Opened again from Recents, the task still carries its first intent.
         if (intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (!send(request.first, request.second)) pending = request
@@ -109,6 +114,9 @@ internal object AppActionBridge : FlutterEngine.EngineLifecycleListener {
             return "play" to mapOf("query" to query, "extras" to extras)
         }
         Handoff.request(intent)?.let { return "continue" to it }
+        intent.getStringExtra(EXTRA_NOTICE)?.let {
+            return "notice" to mapOf("link" to it, "button" to intent.getStringExtra(EXTRA_BUTTON).orEmpty())
+        }
         val id = intent.getStringExtra(EXTRA_ACTION) ?: return null
         return when (id) {
             PAGE_DOWNLOADS -> "page" to id
@@ -175,6 +183,13 @@ class WorkControlReceiver : BroadcastReceiver() {
                 val kind = intent.getStringExtra(EXTRA_KIND).orEmpty()
                 if (!AppActionBridge.send("cancelWork", kind) { finish() }) finish()
             }
+            ACTION_NOTICE -> {
+                NotificationManagerCompat.from(app).cancel(intent.getIntExtra(EXTRA_ID, 0))
+                val link = intent.getStringExtra(AppActionBridge.EXTRA_NOTICE).orEmpty()
+                val button = intent.getStringExtra(AppActionBridge.EXTRA_BUTTON).orEmpty()
+                if (button == VersionNotice.BUTTON_SKIP) VersionNotice.skip(app, link)
+                if (!AppActionBridge.send("notice", mapOf("link" to link, "button" to button)) { finish() }) finish()
+            }
             ACTION_PAUSE, ACTION_RESUME, ACTION_CANCEL -> {
                 val control = when (action) {
                     ACTION_PAUSE -> "pause"
@@ -206,6 +221,7 @@ class WorkControlReceiver : BroadcastReceiver() {
             DownloadService.showPaused(context, songs = 0)
         } else {
             NotificationManagerCompat.from(context).cancel(DownloadService.DOWNLOAD_RESULT_NOTIFICATION_ID)
+            DownloadQueueWidgetProvider.push(context, null)
         }
     }
 
@@ -215,5 +231,9 @@ class WorkControlReceiver : BroadcastReceiver() {
         const val ACTION_CANCEL = "com.zarz.mornye.action.DOWNLOADS_CANCEL"
         const val ACTION_CANCEL_WORK = "com.zarz.mornye.action.CANCEL_WORK"
         const val EXTRA_KIND = "kind"
+
+        /** A button that settles a notice without opening the app. */
+        const val ACTION_NOTICE = "com.zarz.mornye.action.NOTICE_BUTTON"
+        const val EXTRA_ID = "id"
     }
 }

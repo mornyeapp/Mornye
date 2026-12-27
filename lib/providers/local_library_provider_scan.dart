@@ -301,6 +301,7 @@ extension _LocalLibraryScan on LocalLibraryNotifier {
         scanWasCancelled: false,
         scanningSourceId: activeSourceId,
       );
+      _songsBeforeScan = state.totalCount;
       _resetScanNotificationTracking();
       // Hold before the first progress notification so Android shows a single
       // foreground-service notification; released in the final cleanup below.
@@ -740,6 +741,7 @@ extension _LocalLibraryScan on LocalLibraryNotifier {
       totalTracks: state.totalCount,
       excludedDownloadedCount: skippedDownloads,
       errorCount: state.scanErrorCount,
+      newSongs: max(0, state.totalCount - _songsBeforeScan),
     );
   }
 
@@ -954,18 +956,35 @@ extension _LocalLibraryScan on LocalLibraryNotifier {
     required int totalTracks,
     required int excludedDownloadedCount,
     required int errorCount,
+    required int newSongs,
   }) async {
     try {
+      final covers = newSongs == 0
+          ? const <String>[]
+          : await _newestCovers(newSongs);
       await _queueScanNotification(
         () => _notificationService.showLibraryScanComplete(
           totalTracks: totalTracks,
           excludedDownloadedCount: excludedDownloadedCount,
           errorCount: errorCount,
+          newSongs: newSongs,
+          covers: covers,
         ),
       );
     } catch (e) {
       _log.w('Failed to show scan complete notification: $e');
     }
+  }
+
+  /// The covers of the newest [songs], each once.
+  Future<List<String>> _newestCovers(int songs) async {
+    final rows = await _db.getQueueTrackPage(
+      QueueLibraryDbQuery(source: 'local', limit: min(songs, 40)),
+    );
+    return {
+      for (final row in rows)
+        ?UnifiedLibraryItem.fromQueueRow(row)?.localCoverPath,
+    }.take(3).toList();
   }
 
   Future<void> _showScanFailedNotification(String message) async {

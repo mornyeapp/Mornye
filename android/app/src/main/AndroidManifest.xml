@@ -340,6 +340,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Tells of a new version while the app is closed -->
+        <service
+            android:name=".VersionCheckService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Library scans and app update downloads with the screen off -->
         <receiver
             android:name=".WorkControlReceiver"

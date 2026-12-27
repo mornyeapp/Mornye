@@ -241,6 +241,9 @@ class UpdateChecker {
       ? AppInfo.githubRepo
       : AppInfo.desktopGithubRepo;
 
+  static String releasesUrl(String repo) =>
+      'https://api.github.com/repos/$repo/releases?per_page=30';
+
   /// Installed versions this many stable releases (or more) behind must
   /// update before continuing to use the app.
   static const int forceUpdateThreshold = 3;
@@ -280,7 +283,7 @@ class UpdateChecker {
     final cachedEtag = cached[_cachedEtagKey] as String?;
     try {
       final response = await (_client?.get ?? http.get)(
-        Uri.parse('https://api.github.com/repos/$repo/releases?per_page=30'),
+        Uri.parse(releasesUrl(repo)),
         headers: {
           'Accept': 'application/vnd.github.v3+json',
           'Cache-Control': 'no-cache',

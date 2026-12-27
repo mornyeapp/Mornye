@@ -5,6 +5,7 @@ import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/metadata_separators.dart';
+import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/utils/artist_utils.dart';
 
 part 'settings.g.dart';
@@ -21,6 +22,11 @@ enum LockScreenLyricsPreference { original, romanization, translation }
 HomeLayout homeLayoutFromJson(Object? value) => value is Map
     ? HomeLayout.fromJson(Map<String, dynamic>.from(value))
     : const HomeLayout();
+
+/// The saved look outside the app, or the shipped one.
+OutsideLook outsideLookFromJson(Object? value) => value is Map
+    ? OutsideLook.fromJson(Map<String, dynamic>.from(value))
+    : const OutsideLook();
 
 /// A saved Library overview layout, or the shipped one.
 LibraryLayout libraryLayoutFromJson(Object? value) => value is Map
@@ -534,6 +540,11 @@ class AppSettings {
   @JsonKey(fromJson: homeLayoutFromJson)
   final HomeLayout homeLayout;
 
+  /// How notifications, widgets and Live Activities look, and which there
+  /// are.
+  @JsonKey(fromJson: outsideLookFromJson)
+  final OutsideLook outsideLook;
+
   /// The order of the Mornye Library overview's rows and the ones unchecked.
   @JsonKey(fromJson: libraryLayoutFromJson)
   final LibraryLayout libraryLayout;
@@ -899,6 +910,7 @@ class AppSettings {
     this.homeContinueListening = true,
     this.homeRecommendations = true,
     this.homeLayout = const HomeLayout(),
+    this.outsideLook = const OutsideLook(),
     this.libraryLayout = const LibraryLayout(),
     this.selectionBarOrder = const [],
     this.separateSingles = false,
@@ -1161,6 +1173,7 @@ class AppSettings {
     bool? homeContinueListening,
     bool? homeRecommendations,
     HomeLayout? homeLayout,
+    OutsideLook? outsideLook,
     LibraryLayout? libraryLayout,
     List<String>? selectionBarOrder,
     bool? separateSingles,
@@ -1418,6 +1431,7 @@ class AppSettings {
           homeContinueListening ?? this.homeContinueListening,
       homeRecommendations: homeRecommendations ?? this.homeRecommendations,
       homeLayout: homeLayout ?? this.homeLayout,
+      outsideLook: outsideLook ?? this.outsideLook,
       libraryLayout: libraryLayout ?? this.libraryLayout,
       selectionBarOrder: selectionBarOrder ?? this.selectionBarOrder,
       separateSingles: separateSingles ?? this.separateSingles,

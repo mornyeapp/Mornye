@@ -714,7 +714,9 @@ open class MainActivity: DiscordRpcActivity() {
                         "isAndroidTv" -> result.success(isTelevisionDevice())
                         "getAndroidSdkVersion" -> result.success(Build.VERSION.SDK_INT)
                         "openPlayerWidgetSettings" -> {
-                            PlayerWidgetConfigurationActivity.openFromSettings(this@MainActivity)
+                            PlayerWidgetConfigurationActivity.openFromSettings(
+                                this@MainActivity, downloads = call.argument<Boolean>("downloads") == true,
+                            )
                             result.success(true)
                         }
                         "processPendingExtensionCallbacks" -> {

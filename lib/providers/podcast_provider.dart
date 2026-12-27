@@ -95,10 +95,15 @@ final podcastNewEpisodeNoticeProvider =
     Provider<Future<void> Function(List<PodcastNewEpisode> episodes)>(
       (ref) => (episodes) {
         final feeds = {for (final found in episodes) found.show.feedUrl};
-        return NotificationService().showNewEpisodes([
-          for (final found in episodes)
-            (showTitle: found.show.title, episodeTitle: found.episode.title),
-        ], feedUrl: feeds.length == 1 ? feeds.single : null);
+        return NotificationService().showNewEpisodes(
+          [
+            for (final found in episodes)
+              (showTitle: found.show.title, episodeTitle: found.episode.title),
+          ],
+          feedUrl: feeds.length == 1 ? feeds.single : null,
+          episode: episodes.length == 1 ? episodes.single.episode.id : null,
+          covers: {for (final found in episodes) ?found.show.imageUrl}.toList(),
+        );
       },
     );
 

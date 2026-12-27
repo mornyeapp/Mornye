@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show exit;
 
 import 'package:http/http.dart' as http;
@@ -36,12 +37,16 @@ class UpdateDialog extends StatefulWidget {
   /// many releases behind and updating is mandatory.
   final bool forced;
 
+  /// Starts the download at once, for a notice whose Download was pressed.
+  final bool startNow;
+
   const UpdateDialog({
     super.key,
     required this.updateInfo,
     required this.onDismiss,
     required this.onDisableUpdates,
     this.forced = false,
+    this.startNow = false,
   });
 
   @override
@@ -49,6 +54,33 @@ class UpdateDialog extends StatefulWidget {
 }
 
 class _UpdateDialogState extends State<UpdateDialog> {
+  /// The dialog on screen, which the buttons of update notices reach.
+  static _UpdateDialogState? _open;
+
+  /// The last finished download, which outlives its dialog.
+  static ({String version, String path})? _ready;
+
+  @override
+  void initState() {
+    super.initState();
+    _open = this;
+    if (widget.startNow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _goOn());
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_open == this) _open = null;
+    super.dispose();
+  }
+
+  /// Does what comes next: downloads, tries again, or installs.
+  void _goOn() {
+    if (!mounted || _isDownloading || _desktopFinish != null) return;
+    unawaited(_downloadedPath == null ? _downloadAndInstall() : _install());
+  }
+
   bool _isDownloading = false;
   double _progress = 0;
   String _statusText = '';
@@ -192,6 +224,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
     // A file finished just as Cancel came is not installed either.
     if (filePath != null && !stopped) {
+      _ready = (version: widget.updateInfo.version, path: filePath);
       await notificationService.cancelUpdateNotification();
 
       await notificationService.showUpdateDownloadComplete(
@@ -230,7 +263,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
     } else {
       await notificationService.cancelUpdateNotification();
 
-      await notificationService.showUpdateDownloadFailed();
+      await notificationService.showUpdateDownloadFailed(
+        version: widget.updateInfo.version,
+      );
 
       if (mounted) {
         setState(() {
@@ -1479,7 +1514,13 @@ Future<void> showUpdateDialog(
   required UpdateInfo updateInfo,
   required VoidCallback onDisableUpdates,
   bool forced = false,
+  bool startNow = false,
 }) async {
+  // The check at the start and a tapped notice can both come here.
+  if (_UpdateDialogState._open case final open?) {
+    if (startNow) open._goOn();
+    return;
+  }
   // A phone takes the update as a sheet from the bottom edge; a required one
   // cannot be dragged, tapped or backed away.
   if (materialPhoneLayout(context)) {
@@ -1491,6 +1532,7 @@ Future<void> showUpdateDialog(
         onDismiss: () {},
         onDisableUpdates: onDisableUpdates,
         forced: forced,
+        startNow: startNow,
       ),
     );
   }
@@ -1502,6 +1544,15 @@ Future<void> showUpdateDialog(
       onDismiss: () {},
       onDisableUpdates: onDisableUpdates,
       forced: forced,
+      startNow: startNow,
     ),
   );
+}
+
+/// Installs [version] if its download is still at hand.
+Future<bool> installReadyUpdate(String? version) async {
+  final ready = _UpdateDialogState._ready;
+  if (ready == null || ready.version != version) return false;
+  await ApkDownloader.installApk(ready.path);
+  return true;
 }

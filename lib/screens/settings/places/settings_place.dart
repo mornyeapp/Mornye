@@ -29,7 +29,10 @@ enum SettingsPlace {
   downloads(Icons.download_outlined, [SettingsPart.quality], leads: true),
   files(Icons.folder_outlined, [SettingsPart.files, SettingsPart.tags]),
   extensions(Icons.extension_outlined, [SettingsPart.extensions]),
-  general(Icons.settings_outlined, [SettingsPart.general], leads: true),
+  general(Icons.settings_outlined, [
+    SettingsPart.general,
+    SettingsPart.outside,
+  ], leads: true),
   storage(Icons.storage_outlined, [SettingsPart.storage]),
   backup(Icons.settings_backup_restore, [SettingsPart.backup]),
   accounts(Icons.person_outline, [SettingsPart.accounts]),
@@ -76,6 +79,7 @@ enum SettingsPart {
   tags,
   storage,
   general,
+  outside,
   backup,
   accounts,
   about;
@@ -105,6 +109,7 @@ enum SettingsPart {
     tags => l10n.settingsPartTags,
     storage => l10n.settingsPartStorage,
     general => l10n.settingsPartGeneral,
+    outside => l10n.outsideTitle,
     backup => l10n.settingsPartBackup,
     accounts => l10n.settingsPartAccounts,
     about => l10n.settingsAbout,

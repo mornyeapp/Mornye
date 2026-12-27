@@ -24,6 +24,7 @@ import 'package:mornye/providers/media_kinds_wiring.dart' show podcastFeedLink;
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/version_watch_provider.dart';
 import 'package:mornye/providers/playback_notification_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
@@ -50,6 +51,7 @@ import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/services/update_checker.dart';
+import 'package:mornye/services/version_memory.dart';
 import 'package:mornye/widgets/app_announcement_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/download_queue_feedback.dart';
@@ -65,6 +67,7 @@ import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/tablet_navigation_bar.dart';
 import 'package:mornye/widgets/tv_shell.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
+import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
@@ -325,6 +328,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _servicesL10n = l10n;
     _servicesLanguageTag = languageTag;
     NotificationService().updateStrings(l10n);
+    ref.read(versionWatchProvider).refresh();
     unawaited(AppActionService.instance.setTitles(l10n));
     final playback = ref.read(musicPlayerRuntimeProvider);
     playback.updateStrings(
@@ -345,19 +349,35 @@ class _MainShellState extends ConsumerState<MainShell>
   }
 
   ProviderSubscription<void>? _iconProgress;
+  late final ProviderSubscription<
+    ({OutsideLook look, bool updates, String channel})
+  >
+  _outside;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addObserver(_backSwipe);
+    // From the container: a widget's own listeners pause under a page.
+    final container = ProviderScope.containerOf(context, listen: false);
     if (isDesktopPlatform) {
-      // From the container: a widget's own listeners pause under a page.
-      _iconProgress = ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).listen(desktopIconProgressProvider, (_, _) {});
+      _iconProgress = container.listen(desktopIconProgressProvider, (_, _) {});
     }
+    NotificationService().updateLook(ref.read(settingsProvider).outsideLook);
+    _outside = container.listen(
+      settingsProvider.select(
+        (settings) => (
+          look: settings.outsideLook,
+          updates: settings.checkForUpdates,
+          channel: settings.updateChannel,
+        ),
+      ),
+      (_, now) {
+        NotificationService().updateLook(now.look);
+        container.read(versionWatchProvider).refresh();
+      },
+    );
     usbAudioStatus.addListener(_onUsbAudioStatusChanged);
     void onNavigate() {
       ref.read(previewPlayerProvider.notifier).stop();
@@ -695,6 +715,7 @@ class _MainShellState extends ConsumerState<MainShell>
   @override
   void dispose() {
     _iconProgress?.close();
+    _outside.close();
     WidgetsBinding.instance.removeObserver(this);
     WidgetsBinding.instance.removeObserver(_backSwipe);
     usbAudioStatus.removeListener(_onUsbAudioStatusChanged);

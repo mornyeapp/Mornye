@@ -23,6 +23,7 @@ import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/download_verification_retry_guard.dart';
 import 'package:mornye/providers/download_queue_state.dart';
 import 'package:mornye/providers/download_queue_policy.dart';
+import 'package:mornye/providers/download_run_songs.dart';
 import 'package:mornye/services/app_actions.dart';
 import 'package:mornye/services/download_queue_persistence.dart';
 import 'package:mornye/providers/download_progress.dart';
@@ -54,6 +55,7 @@ import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/services/replaygain_service.dart';
 import 'package:mornye/services/album_replaygain_readiness.dart';
 import 'package:mornye/services/notification_service.dart';
+import 'package:mornye/services/outside/notice.dart';
 import 'package:mornye/services/verification_notification.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/desktop_folders.dart';
@@ -186,10 +188,15 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
   int _totalQueuedAtStart = 0;
   int _completedInSession = 0;
   int _failedInSession = 0;
+  final _runSongs = DownloadRunSongs();
 
   /// What the run has finished so far, kept until the next one starts.
   ({int completed, int failed}) runResults() =>
       (completed: _completedInSession, failed: _failedInSession);
+
+  /// At most [limit] songs of the run around the ones coming in.
+  List<RunSong> runSongs({required int limit}) =>
+      _runSongs.around(state.items, limit: limit);
   int _queueItemSequence = 0;
   bool _isLoaded = false;
   Completer<void> _queueRestored = Completer<void>();
@@ -1068,6 +1075,9 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       errorType: errorType,
     );
     _failedInSession++;
+    if (state.lookup.byItemId[id]?.track case final track?) {
+      _runSongs.end(id, track, failed: true);
+    }
   }
 
   /// Fails requests that have not started when shared queue setup cannot
@@ -1929,6 +1939,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
         .length;
     _completedInSession = 0;
     _failedInSession = 0;
+    _runSongs.reset();
 
     if (Platform.isAndroid && _totalQueuedAtStart > 0) {
       final firstItem = state.items.firstWhere(
@@ -1963,6 +1974,10 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
             .firstWhere((item) => item.status == DownloadStatus.queued)
             .track
             .name,
+        songs: _runSongs.changed(
+          state.items,
+          limit: NotificationService.iosRunSongs,
+        ),
       );
     }
 
@@ -2111,6 +2126,8 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
         await _notificationService.showQueueComplete(
           completedCount: _completedInSession,
           failedCount: _failedInSession,
+          done: _runSongs.done,
+          lost: _runSongs.lost,
         );
       } catch (error) {
         _log.w('Failed to show queue completion notification: $error');

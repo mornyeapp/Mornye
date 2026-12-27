@@ -147,6 +147,12 @@ extension _MainShellStartupPrompts on _MainShellState {
     final forced =
         updateInfo.releasesBehind >= UpdateChecker.forceUpdateThreshold;
     if (!forced && !settings.checkForUpdates) return false;
+    if (!forced && await VersionMemory.skipped(updateInfo.version)) {
+      return false;
+    }
+    // The prompt itself has told of it, so no notice needs to.
+    unawaited(VersionMemory.tell(updateInfo.version));
+    if (!mounted) return false;
 
     showUpdateDialog(
       context,

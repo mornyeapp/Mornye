@@ -1784,6 +1784,7 @@ class _DownloadRun {
         },
         publish: () {
           n._completedInSession++;
+          n._runSongs.end(item.id, item.track, failed: false);
           n.updateItemStatus(
             item.id,
             DownloadStatus.completed,
@@ -1804,8 +1805,10 @@ class _DownloadRun {
           trackName: item.track.name,
           artistName: item.track.artistName,
           completedCount: n._completedInSession,
-          totalCount: n._totalQueuedAtStart,
+          // Songs added since the start belong to the run too.
+          totalCount: n._run.total,
           alreadyInLibrary: wasExisting,
+          cover: item.track.coverUrl ?? '',
         );
       } catch (e) {
         // Audio and history are already committed. A notification failure

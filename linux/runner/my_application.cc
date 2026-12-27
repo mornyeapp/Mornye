@@ -137,7 +137,8 @@ static void tray_action_cb(GtkMenuItem* item, gpointer data) {
     gtk_window_close(self->window);
     return;
   }
-  if (strcmp(key, "show") == 0 || strcmp(key, "downloads") == 0) {
+  if (strcmp(key, "show") == 0 || strcmp(key, "downloads") == 0 ||
+      strcmp(key, "recognize") == 0) {
     restore_tray_window(self);
     if (strcmp(key, "show") == 0) return;
   }
@@ -167,7 +168,7 @@ static void set_tray_menu(MyApplication* self, FlValue* args) {
   }
   GtkWidget* menu = gtk_menu_new();
   const gchar* keys[] = {"show", "title", "previous", "playPause",
-                         "next", "stop", "downloads", "quit"};
+                         "next", "stop", "downloads", "recognize", "quit"};
   for (const auto* key : keys) {
     FlValue* value = fl_value_lookup_string(args, key);
     if (!value || fl_value_get_type(value) != FL_VALUE_TYPE_STRING) continue;

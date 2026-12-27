@@ -398,6 +398,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     _totalQueuedAtStart = contexts.length + pendingContextIds.length;
     _completedInSession = 0;
     _failedInSession = 0;
+    _runSongs.reset();
     state = state.copyWith(
       isProcessing: snapshot['is_running'] == true,
       isPaused:
@@ -639,6 +640,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     _totalQueuedAtStart = queuedItems.length;
     _completedInSession = 0;
     _failedInSession = 0;
+    _runSongs.reset();
 
     final runId = _newNativeWorkerRunId();
     await _persistNativeWorkerRunId(runId);

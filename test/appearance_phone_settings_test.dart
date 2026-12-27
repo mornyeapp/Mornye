@@ -112,8 +112,6 @@ const _layoutRows = [
   'Continue listening',
   'Recommended for you',
   'Edit Home',
-  // Android only, and tests run as Android.
-  'Customize player widget',
 ];
 const _textMotionRows = [
   'Use system font',

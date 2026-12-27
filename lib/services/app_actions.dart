@@ -98,6 +98,12 @@ class AppActionService {
     );
   }
 
+  Future<bool> Function(AppAction action)? _onAction;
+
+  /// Runs [action] for a menu the app fills itself.
+  Future<bool> run(AppAction action) async =>
+      await _onAction?.call(action) ?? false;
+
   /// Set by the download queue; answers whether there was a run to control.
   bool Function(DownloadControl control)? onDownloads;
 
@@ -106,7 +112,8 @@ class AppActionService {
   /// and answers whether it found music; [onSearch] looks for the words;
   /// [onContinue] goes on with a song another device played; [onOpen] plays
   /// or shows what a result of the system's search names by its id;
-  /// [onPage] opens the page a system notification is about.
+  /// [onPage] opens the page a system notification is about; [onNotice] takes
+  /// a tapped notice Android drew itself, with the button if it was one.
   Future<void> initialize({
     required Future<bool> Function(AppAction action) onAction,
     required Future<bool> Function(String query, Map<String, dynamic> extras)
@@ -116,8 +123,10 @@ class AppActionService {
     onContinue,
     Future<bool> Function(String id)? onOpen,
     Future<bool> Function(NotificationLink link)? onPage,
+    void Function(String? link, String? button)? onNotice,
   }) async {
     _initialized = true;
+    _onAction = onAction;
     _channel.setMethodCallHandler((call) async {
       try {
         switch (call.method) {
@@ -138,6 +147,11 @@ class AppActionService {
             final page = NotificationPage.parse(call.arguments);
             if (page == null) return false;
             return await onPage?.call(NotificationLink(page)) ?? false;
+          case 'notice':
+            final notice = call.arguments;
+            if (notice is! Map || onNotice == null) return false;
+            onNotice(notice['link']?.toString(), notice['button']?.toString());
+            return true;
           case 'continue':
             final song = call.arguments;
             if (song is! Map || onContinue == null) return false;

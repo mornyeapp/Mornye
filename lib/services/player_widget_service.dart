@@ -1,22 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/services/cover_files.dart';
+import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/playback_metadata.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
-import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/utils/playback_artwork.dart';
 import 'package:mornye/utils/string_utils.dart';
 
 class PlayerWidgetArtwork {
@@ -51,17 +52,28 @@ class PlayerWidgetService {
       'com.zarz.mornye/player_widget',
     ),
     Future<PlayerWidgetArtwork?> Function(Uri?)? loadArtwork,
+    Future<String?> Function(String source)? extractCover,
     ValueListenable<PlacedLyricLine?>? lyricLine,
     void Function(bool present)? onWidgetPresent,
   }) : _channel = channel,
-       _loadArtwork = loadArtwork ?? readArtwork,
+       _loadArtwork = loadArtwork ?? ((uri) => readArtwork(uri, side: 512)),
+       _extractCover =
+           extractCover ?? DownloadedEmbeddedCoverResolver.resolveOrExtract,
        _lyricLine = lyricLine ?? widgetLyricLine,
        _onWidgetPresent = onWidgetPresent ?? setLyricWidgetPresent;
 
   static final instance = PlayerWidgetService();
   static final _log = AppLogger('PlayerWidget');
+
+  /// As many as the largest widget lists.
+  static const _nextSongs = 4;
   final MethodChannel _channel;
   final Future<PlayerWidgetArtwork?> Function(Uri?) _loadArtwork;
+  final Future<String?> Function(String source) _extractCover;
+
+  /// Covers read from the files of the next songs, by file: a queued song
+  /// often has none before it plays. Empty while unread or without one.
+  final _nextCovers = <String, String>{};
 
   /// The line being sung, while the listener wants it in the widget.
   final ValueListenable<PlacedLyricLine?> _lyricLine;
@@ -72,6 +84,15 @@ class PlayerWidgetService {
   final _subscriptions = <StreamSubscription<dynamic>>[];
   AudioHandler? _handler;
   bool Function(MediaItem item)? _isLoved;
+
+  /// How the widget cuts covers, unless it was given a shape of its own.
+  OutsideShape get shape => _shape;
+  OutsideShape _shape = OutsideShape.platform;
+  set shape(OutsideShape value) {
+    if (_shape == value) return;
+    _shape = value;
+    unawaited(publish());
+  }
 
   /// Where the song stood when the widget last heard: [position] ms at the
   /// wall clock time [at], moving at [speed] (0 while it is not playing).
@@ -147,6 +168,7 @@ class PlayerWidgetService {
 
   Future<void> _setInstalledWidgetCount(int count) async {
     final wasAbsent = _installedWidgetCount == 0;
+    final wasUnknown = _installedWidgetCount == null;
     _installedWidgetCount = count;
     _onWidgetPresent(count != 0);
     if (count == 0) {
@@ -158,6 +180,9 @@ class PlayerWidgetService {
       final generation = ++_artworkGeneration;
       await _updateArtwork(_artUri, generation);
       await publish(force: true);
+    } else if (wasUnknown) {
+      // Reads the covers of the next songs now that a widget shows them.
+      await publish();
     }
   }
 
@@ -217,7 +242,7 @@ class PlayerWidgetService {
         unawaited(publish());
       }),
     );
-    // Only the next song's title and artist reach the widget.
+    // Only the next few songs reach the widget.
     _subscriptions.add(handler.queue.listen((_) => unawaited(publish())));
   }
 
@@ -254,6 +279,35 @@ class PlayerWidgetService {
 
   void _lyricLineChanged() => unawaited(publish());
 
+  void _readNextCovers(List<MediaItem> songs) {
+    final artworks = {
+      for (final song in songs)
+        if (song.extras?['source'] case final String source)
+          source: song.artUri?.toString(),
+    };
+    _nextCovers.removeWhere((source, _) => !artworks.containsKey(source));
+    for (final MapEntry(key: source, value: artwork) in artworks.entries) {
+      if (_nextCovers.containsKey(source)) continue;
+      _nextCovers[source] = '';
+      unawaited(() async {
+        final cover = await resolveEmbeddedArtworkUri(
+          source,
+          artwork,
+          extract: _extractCover,
+        );
+        if (cover == null || !_nextCovers.containsKey(source)) return;
+        _nextCovers[source] = cover;
+        await publish();
+      }());
+    }
+  }
+
+  String _nextCover(MediaItem song) =>
+      switch (_nextCovers[song.extras?['source']]) {
+        final cover? when cover.isNotEmpty => cover,
+        _ => song.artUri?.toString() ?? '',
+      };
+
   Future<void> publish({bool force = false}) {
     final handler = _handler;
     if (handler == null) return Future.value();
@@ -263,9 +317,11 @@ class PlayerWidgetService {
     final lyric = item == null ? null : _lyricLine.value;
     final queue = handler.queue.value;
     final index = state.queueIndex;
-    final next = item != null && index != null && index + 1 < queue.length
-        ? queue[index + 1]
-        : null;
+    final following = item == null || index == null
+        ? const <MediaItem>[]
+        : queue.skip(index + 1).take(_nextSongs).toList();
+    if ((_installedWidgetCount ?? 0) > 0) _readNextCovers(following);
+    final next = following.firstOrNull;
     final timeline = item == null ? null : _timeline;
     final song = item != null && mediaKindOf(item).isSong;
     final payload = <String, Object?>{
@@ -304,6 +360,15 @@ class PlayerWidgetService {
       'quality': item == null ? '' : playerWidgetQuality(item),
       'nextTitle': next?.title ?? '',
       'nextArtist': next?.artist ?? '',
+      'next': [
+        for (final song in following)
+          {
+            'title': song.title,
+            'artist': song.artist ?? '',
+            'cover': _nextCover(song),
+          },
+      ],
+      'shape': _shape.name,
     };
     final key = jsonEncode(payload);
     if (!force && key == _lastPayload) return _writes;
@@ -406,70 +471,26 @@ class PlayerWidgetService {
   }
 
   /// The cover at [uri], small enough for a widget or a Live Activity.
-  static Future<PlayerWidgetArtwork?> readArtwork(Uri? uri) async {
-    if (uri == null) return null;
-    final File file;
-    if (uri.scheme == 'http' || uri.scheme == 'https') {
-      final url = uri.toString();
-      file = await CoverCacheManager.instance.getSingleFile(
-        url,
-        key: coverCacheKey(url, width: coverSides.last),
-      );
-    } else if (uri.scheme == 'file' || !uri.hasScheme) {
-      file = File(uri.scheme == 'file' ? uri.toFilePath() : uri.toString());
-    } else {
-      return null;
-    }
-    if (!await file.exists() || await file.length() > 20 * 1024 * 1024) {
-      return null;
-    }
-    final codec = await ui.instantiateImageCodec(
-      await file.readAsBytes(),
-      targetWidth: 256,
-      targetHeight: 256,
-    );
+  static Future<PlayerWidgetArtwork?> readArtwork(
+    Uri? uri, {
+    int side = 256,
+  }) async {
+    final file = await coverFileOf(uri);
+    if (file == null) return null;
+    final (:image, :average) = await decodeCover(file, side);
     try {
-      final frame = await codec.getNextFrame();
-      try {
-        final rgba = await frame.image.toByteData(
-          format: ui.ImageByteFormat.rawStraightRgba,
-        );
-        final png = await frame.image.toByteData(
-          format: ui.ImageByteFormat.png,
-        );
-        if (rgba == null || png == null) return null;
-        var red = 0.0;
-        var green = 0.0;
-        var blue = 0.0;
-        var weight = 0.0;
-        for (var i = 0; i < rgba.lengthInBytes; i += 64) {
-          final alpha = rgba.getUint8(i + 3) / 255;
-          red += rgba.getUint8(i) * alpha;
-          green += rgba.getUint8(i + 1) * alpha;
-          blue += rgba.getUint8(i + 2) * alpha;
-          weight += alpha;
-        }
-        final average = weight == 0
-            ? const Color(0xff292433)
-            : Color.fromARGB(
-                255,
-                (red / weight).round(),
-                (green / weight).round(),
-                (blue / weight).round(),
-              );
-        final hsl = HSLColor.fromColor(average);
-        final background = hsl
-            .withLightness(hsl.lightness.clamp(0.12, 0.26))
-            .toColor();
-        return PlayerWidgetArtwork(
-          png.buffer.asUint8List(),
-          background.toARGB32(),
-        );
-      } finally {
-        frame.image.dispose();
-      }
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) return null;
+      final hsl = HSLColor.fromColor(average);
+      final background = hsl
+          .withLightness(hsl.lightness.clamp(0.12, 0.26))
+          .toColor();
+      return PlayerWidgetArtwork(
+        png.buffer.asUint8List(),
+        background.toARGB32(),
+      );
     } finally {
-      codec.dispose();
+      image.dispose();
     }
   }
 }

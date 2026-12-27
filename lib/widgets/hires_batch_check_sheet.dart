@@ -161,7 +161,11 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
         if (mounted) setState(() => _stopped = true);
         return;
       }
-      work.update(current: _current + 1, detail: entry.item.trackName);
+      work.update(
+        current: _current + 1,
+        detail: entry.item.trackName,
+        cover: entry.item.localCoverPath ?? entry.item.coverUrl,
+      );
       try {
         final result = await check(entry.item.filePath);
         final report = result.report;

@@ -21,6 +21,7 @@ import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
 import 'package:mornye/screens/settings/lyrics_settings_page.dart';
 import 'package:mornye/screens/settings/metadata_settings_page.dart';
+import 'package:mornye/screens/settings/outside_settings_page.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/screens/settings/podcasts_settings_page.dart';
@@ -133,6 +134,7 @@ Widget settingsPartSliver(SettingsPart part) => switch (part) {
             slivers: [AppSettingsPage(), _ShortcutsRow()],
           )
         : const AppSettingsPage(),
+  SettingsPart.outside => const OutsideSettingsPage(),
   SettingsPart.backup => const BackupRestorePage(),
   SettingsPart.accounts => const PlaybackSettingsPage(
     section: PlaybackSettingsSection.accounts,
@@ -218,6 +220,7 @@ Map<SettingsPart, List<SettingsSearchEntry>> settingsPartEntries(
   all(SettingsPart.tags, catalog.metadata);
   all(SettingsPart.storage, catalog.cache);
   all(SettingsPart.general, catalog.app);
+  all(SettingsPart.outside, catalog.outside);
   all(SettingsPart.backup, catalog.backup);
   all(SettingsPart.about, catalog.about);
   // The log is a page behind one row of About.
@@ -284,6 +287,7 @@ List<String> settingsPartKeywords(SettingsPart part) => switch (part) {
   SettingsPart.tags => const ['metadata', 'cover', 'artwork', 'isrc'],
   SettingsPart.storage => const ['cache', 'clear', 'space', 'temp'],
   SettingsPart.general => const ['update', 'channel', 'language'],
+  SettingsPart.outside => const ['notification', 'widget', 'alert', 'badge'],
   SettingsPart.backup => const ['export', 'import', 'restore', 'json'],
   SettingsPart.accounts => const ['scrobble', 'last.fm', 'discord'],
   SettingsPart.about => const [

@@ -1,9 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -24,16 +21,6 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_page_frame.dart';
-
-/// Asks for the notification permission; true once notices may show.
-/// Desktops and Android before 13 need no request.
-final notificationPermissionRequestProvider = Provider<Future<bool> Function()>(
-  (ref) => () async {
-    if (!Platform.isAndroid && !Platform.isIOS) return true;
-    final status = await Permission.notification.request();
-    return status.isGranted || status.isProvisional;
-  },
-);
 
 /// Whether this platform can save episodes to a folder the listener picks.
 bool get podcastFolderSupported =>
@@ -109,28 +96,6 @@ class PodcastsSettingsPage extends ConsumerWidget {
         .setPodcastFolder(picked.folder, label: picked.label);
   }
 
-  Future<void> _setNotice(
-    BuildContext context,
-    WidgetRef ref,
-    bool enabled,
-  ) async {
-    final notifier = ref.read(settingsProvider.notifier);
-    if (!enabled) {
-      notifier.setPodcastNewEpisodeNotice(false);
-      return;
-    }
-    final granted = await ref.read(notificationPermissionRequestProvider)();
-    if (!context.mounted) return;
-    if (granted) {
-      notifier.setPodcastNewEpisodeNotice(true);
-    } else {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.setupNotificationSkipped),
-      );
-    }
-  }
-
   /// Opens a content page. The desktop settings form leaves Settings for
   /// Radio's [page] in the main window instead, while Radio is shown.
   void _openContent(
@@ -193,13 +158,6 @@ class PodcastsSettingsPage extends ConsumerWidget {
               subtitle: l10n.settingsPodcastAutoRefreshSubtitle,
               value: settings.podcastAutoRefresh,
               onChanged: notifier.setPodcastAutoRefresh,
-            ),
-            SettingsSwitchItem(
-              icon: Icons.notifications_outlined,
-              title: l10n.settingsPodcastNotice,
-              subtitle: l10n.settingsPodcastNoticeSubtitle,
-              value: settings.podcastNewEpisodeNotice,
-              onChanged: (value) => _setNotice(context, ref, value),
             ),
             SettingsSwitchItem(
               icon: Icons.download_outlined,

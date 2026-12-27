@@ -53,6 +53,7 @@ class _WidgetService extends PlayerWidgetService {
   _WidgetService({
     required super.channel,
     required super.loadArtwork,
+    required super.extractCover,
     super.lyricLine,
     super.onWidgetPresent,
   });
@@ -78,6 +79,7 @@ void main() {
   late int installedWidgets;
   late ValueNotifier<PlacedLyricLine?> lyricLine;
   late List<bool> widgetPresent;
+  late Map<String, String> fileCovers;
 
   Future<void> settle() async {
     for (var i = 0; i < 6; i++) {
@@ -115,6 +117,7 @@ void main() {
   setUp(() {
     updates = [];
     images = {};
+    fileCovers = {};
     installedWidgets = 1;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'getInstalledWidgetCount') return installedWidgets;
@@ -132,6 +135,7 @@ void main() {
           ? null
           : (images[uri.toString()] ??= Completer<PlayerWidgetArtwork?>())
                 .future,
+      extractCover: (source) async => fileCovers[source],
       lyricLine: lyricLine,
       onWidgetPresent: widgetPresent.add,
     )..bind(player);
@@ -552,6 +556,26 @@ void main() {
     );
     await settle();
     expect(updates.last['nextTitle'], isEmpty);
+  });
+
+  test('the next songs show the covers in their files', () async {
+    MediaItem song(String id, {Uri? art}) => MediaItem(
+      id: id,
+      title: 'Track $id',
+      artUri: art,
+      extras: {'source': '/private/$id.flac'},
+    );
+    fileCovers['/private/two.flac'] = '/covers/two.jpg';
+    final online = Uri.parse('https://example.com/three.jpg');
+    player.queue.add([song('one'), song('two'), song('three', art: online)]);
+    player.mediaItem.add(song('one'));
+    player.playbackState.add(PlaybackState(queueIndex: 0));
+    await service.initialize((_) async {});
+    await settle();
+    expect(
+      [for (final next in updates.last['next'] as List) (next as Map)['cover']],
+      ['file:///covers/two.jpg', '$online'],
+    );
   });
 
   test('shuffle, repeat and the star use the handler', () async {

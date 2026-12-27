@@ -12,4 +12,7 @@
     <color name="widgetAccentContainer">#EADDFF</color>
     <color name="widgetOnAccentContainer">#21005D</color>
     <color name="widgetTrack">#E8DEF8</color>
+    <!-- The app's own colour, for the launcher's list of widgets. -->
+    <color name="widgetPreviewCard">#1A3A3D</color>
+    <color name="widgetPreviewText">#EEF6F6</color>
 </resources>

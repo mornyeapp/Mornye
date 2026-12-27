@@ -118,8 +118,11 @@ Future<bool> redownloadMissingSongs(
               includeExtensions: includeExtensions,
             ),
             shouldStop: () => work.cancelled,
-            onProgress: (index, item) =>
-                work.update(current: index + 1, detail: item.trackName),
+            onProgress: (index, item) => work.update(
+              current: index + 1,
+              detail: item.trackName,
+              cover: item.coverPath,
+            ),
           );
           if (work.cancelled) return null;
           if (matches.tracks.isEmpty) {

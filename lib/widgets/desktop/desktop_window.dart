@@ -145,6 +145,10 @@ const _windowChannel = MethodChannel('com.zarz.mornye/window');
 void Function(int)? onDesktopHotKey;
 Future<void> Function(String)? onDesktopTrayAction;
 
+/// Draws the card above the tray menu's rows at a scale, asked for when the
+/// menu opens. Without one the menu is made of text alone.
+Future<Map<String, Object>?> Function(double)? onDesktopTrayCard;
+
 Future<void> setDesktopTrayMenu(Map<String, Object> menu) =>
     _invokeWindow('setTrayMenu', menu);
 
@@ -322,6 +326,8 @@ void listenDesktopWindowFullScreen() {
       onDesktopHotKey?.call(call.arguments as int);
     } else if (call.method == 'trayAction' && call.arguments is String) {
       await onDesktopTrayAction?.call(call.arguments as String);
+    } else if (call.method == 'trayCard' && call.arguments is num) {
+      return onDesktopTrayCard?.call((call.arguments as num).toDouble());
     } else if (call.method == 'windowFrameChanged') {
       _receiveWindowFrame(call.arguments);
     } else if (call.method == 'windowButtonsChanged') {

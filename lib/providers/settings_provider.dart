@@ -12,6 +12,7 @@ import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
+import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/models/selection_action_id.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/models/automix_options.dart';
@@ -1273,6 +1274,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setHomeRecommendations(bool enabled) =>
       _commit(state.copyWith(homeRecommendations: enabled));
+
+  void setOutsideLook(OutsideLook look) =>
+      _commit(state.copyWith(outsideLook: look));
 
   void setHomeLayout(HomeLayout layout) =>
       _commit(state.copyWith(homeLayout: layout));

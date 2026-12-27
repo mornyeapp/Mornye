@@ -1083,9 +1083,9 @@
   "@settingsPodcastAutoRefreshSubtitle": {
     "description": "Explanation under the Check for new episodes switch"
   },
-  "settingsPodcastNotice": "Notify about new episodes",
+  "settingsPodcastNotice": "New episodes",
   "@settingsPodcastNotice": {
-    "description": "Podcast switch: show a notification when a followed show has a new episode"
+    "description": "Switch under Notify me about: show a notification when a followed show has a new episode"
   },
   "settingsPodcastNoticeSubtitle": "Show a notification when a show you follow has a new episode",
   "@settingsPodcastNoticeSubtitle": {
@@ -20646,5 +20646,142 @@
   "downloadFromAll": "All extensions",
   "@downloadFromAll": {
     "description": "Last row of that sheet below the extensions that can be added; opens the Extensions page"
+  },
+  "noticeVersionOut": "Mornye {version} is here",
+  "@noticeVersionOut": {
+    "description": "Title of the system notification that tells of a new version of the app",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "5.6.1"
+      }
+    }
+  },
+  "noticeVersionText": "Open it to see what has changed",
+  "@noticeVersionText": {
+    "description": "Text of that notification when the changes of the version are not known"
+  },
+  "noticeVersionSkip": "Skip this one",
+  "@noticeVersionSkip": {
+    "description": "Button of that notification: do not mention this version again"
+  },
+  "noticeNewEpisode": "New episode",
+  "@noticeNewEpisode": {
+    "description": "Small heading of the system notification about one new podcast episode, above its show and title"
+  },
+  "noticeMoreSongs": "{count, plural, =1{1 more song in your Library} other{{count} more songs in your Library}}",
+  "@noticeMoreSongs": {
+    "description": "Title of the system notification when a library scan has found new songs",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "liveActivityOf": "{done} of {total}",
+  "@liveActivityOf": {
+    "description": "How far a run of downloads is on an iPhone's Lock Screen, such as 3 of 12 songs",
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "outsideTitle": "Notifications and widgets",
+  "@outsideTitle": {
+    "description": "Settings page for the look of notifications and widgets, and for which notifications the app sends"
+  },
+  "outsideSubtitle": "How they look and which ones you get",
+  "@outsideSubtitle": {
+    "description": "Under the name of that page in the list of settings"
+  },
+  "outsideShape": "Cover shape",
+  "@outsideShape": {
+    "description": "Setting: how album covers are cut in notifications and widgets"
+  },
+  "outsideShapeShapes": "Shapes",
+  "@outsideShapeShapes": {
+    "description": "Choice of the cover shape: soft shapes such as a flower or a cookie, a different one for each song"
+  },
+  "outsideShapeRounded": "Rounded",
+  "@outsideShapeRounded": {
+    "description": "Choice of the cover shape: squares with rounded corners"
+  },
+  "outsideShapeCircle": "Circle",
+  "@outsideShapeCircle": {
+    "description": "Choice of the cover shape: circles"
+  },
+  "outsideCoverColors": "Colors of the covers",
+  "@outsideCoverColors": {
+    "description": "Switch: progress in notifications and widgets takes the colors of the covers"
+  },
+  "outsideCoverColorsSubtitle": "Progress takes its colors from the songs",
+  "@outsideCoverColorsSubtitle": {
+    "description": "Explains that switch"
+  },
+  "outsidePictures": "Covers in notifications",
+  "@outsidePictures": {
+    "description": "Switch: a notification about finished work shows a picture with the covers of the songs"
+  },
+  "outsidePicturesSubtitle": "Finished downloads show what they saved",
+  "@outsidePicturesSubtitle": {
+    "description": "Explains that switch"
+  },
+  "outsideCount": "Count while downloading",
+  "@outsideCount": {
+    "description": "Setting: what the status bar or the Dynamic Island shows during downloads: songs, percent or nothing"
+  },
+  "outsideCountStatusBar": "In the status bar, from Android 16 on",
+  "@outsideCountStatusBar": {
+    "description": "Explains that setting on Android"
+  },
+  "outsideCountIsland": "In the Dynamic Island",
+  "@outsideCountIsland": {
+    "description": "Explains that setting on an iPhone"
+  },
+  "outsideCountPercent": "Percent",
+  "@outsideCountPercent": {
+    "description": "Choice of that setting: how much is downloaded, in percent"
+  },
+  "outsideNotices": "Notify me about",
+  "@outsideNotices": {
+    "description": "Heading over switches such as Finished downloads and New versions"
+  },
+  "outsideNoticeDownloads": "Finished downloads",
+  "@outsideNoticeDownloads": {
+    "description": "Switch under Notify me about"
+  },
+  "outsideNoticeLibrary": "New songs in the Library",
+  "@outsideNoticeLibrary": {
+    "description": "Switch under Notify me about: what a library scan has found"
+  },
+  "outsideNoticeVersions": "New versions of Mornye",
+  "@outsideNoticeVersions": {
+    "description": "Switch under Notify me about"
+  },
+  "outsideNoticeVersionsOff": "Turn on “{setting}” first",
+  "@outsideNoticeVersionsOff": {
+    "description": "Under that switch while the app does not look for updates; setting is the name of the switch that does",
+    "placeholders": {
+      "setting": {
+        "type": "String",
+        "example": "Check for Updates"
+      }
+    }
+  },
+  "outsideWidgets": "Widgets",
+  "@outsideWidgets": {
+    "description": "Heading over the rows that open the editors of the home screen widgets"
+  },
+  "outsideDownloadsWidget": "Customize downloads widget",
+  "@outsideDownloadsWidget": {
+    "description": "Row that opens the editor of the home screen widget with the downloads"
+  },
+  "outsideDownloadsWidgetSubtitle": "Change the theme, colors and transparency",
+  "@outsideDownloadsWidgetSubtitle": {
+    "description": "Under that row"
   }
 }

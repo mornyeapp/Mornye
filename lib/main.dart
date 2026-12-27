@@ -387,6 +387,7 @@ void main() {
           onSearch: (query) => _openSearch(query: query),
           onOpen: _openSearchResult,
           onPage: openNotificationLink,
+          onNotice: NotificationService().receiveTap,
         ),
       );
       NotificationService().onOpen = (link) =>

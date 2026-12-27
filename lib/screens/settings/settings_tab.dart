@@ -33,6 +33,7 @@ import 'package:mornye/screens/settings/log_screen.dart';
 import 'package:mornye/screens/settings/lyrics_settings_page.dart';
 import 'package:mornye/screens/settings/podcasts_settings_page.dart';
 import 'package:mornye/screens/settings/metadata_settings_page.dart';
+import 'package:mornye/screens/settings/outside_settings_page.dart';
 import 'package:mornye/screens/settings/places/place_parts.dart'
     show settingsLinkInUseProvider;
 import 'package:mornye/screens/settings/places/settings_places_root.dart';
@@ -44,6 +45,7 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
@@ -75,6 +77,7 @@ enum _Page {
   files,
   metadata,
   app,
+  outside,
   keyboard,
   cache,
   backup,
@@ -477,6 +480,19 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       searchEntries: () => searchCatalog.app,
       pageBuilder: () => const AppSettingsPage(),
     );
+    // A TV shows no notifications or widgets.
+    final outside = isAndroidTv
+        ? null
+        : _Destination(
+            id: _Page.outside,
+            icon: Icons.notifications_outlined,
+            iconColor: Colors.red,
+            title: l10n.outsideTitle,
+            subtitle: l10n.outsideSubtitle,
+            keywords: const ['notification', 'widget', 'alert'],
+            searchEntries: () => searchCatalog.outside,
+            pageBuilder: () => const OutsideSettingsPage(),
+          );
     final keyboard = isDesktopPlatform
         ? _Destination(
             id: _Page.keyboard,
@@ -540,7 +556,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         sources,
         _Group([appearance, playback]),
       ],
-      _Group([app, ?keyboard, cache, backup]),
+      _Group([app, ?outside, ?keyboard, cache, backup]),
       // Support sits with the pages about the app, after the settings.
       _Group([logs, donate, about]),
     ];

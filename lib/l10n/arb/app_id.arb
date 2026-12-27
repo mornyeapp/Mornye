@@ -12121,9 +12121,9 @@
   "@settingsPodcastAutoRefreshSubtitle": {
     "description": "Explanation under the Check for new episodes switch"
   },
-  "settingsPodcastNotice": "Beri tahu episode baru",
+  "settingsPodcastNotice": "Episode baru",
   "@settingsPodcastNotice": {
-    "description": "Podcast switch: show a notification when a followed show has a new episode"
+    "description": "Switch under Notify me about: show a notification when a followed show has a new episode"
   },
   "settingsPodcastNoticeSubtitle": "Tampilkan notifikasi saat acara yang kamu ikuti punya episode baru",
   "@settingsPodcastNoticeSubtitle": {
@@ -13632,5 +13632,33 @@
   "downloadFromSilent": "{name} tidak menjawab",
   "downloadFromNamed": "Unduh dari {name}",
   "downloadFromAdd": "Tambahkan ekstensi",
-  "downloadFromAll": "Semua ekstensi"
+  "downloadFromAll": "Semua ekstensi",
+  "noticeVersionOut": "Mornye {version} sudah hadir",
+  "noticeVersionText": "Buka untuk melihat apa yang berubah",
+  "noticeVersionSkip": "Lewati versi ini",
+  "noticeNewEpisode": "Episode baru",
+  "noticeMoreSongs": "{count, plural, other{{count} lagu baru di Koleksi}}",
+  "liveActivityOf": "{done} dari {total}",
+  "outsideTitle": "Notifikasi dan widget",
+  "outsideSubtitle": "Tampilannya dan mana saja yang kamu terima",
+  "outsideShape": "Bentuk cover",
+  "outsideShapeShapes": "Bentuk unik",
+  "outsideShapeRounded": "Kotak",
+  "outsideShapeCircle": "Lingkaran",
+  "outsideCoverColors": "Warna dari cover",
+  "outsideCoverColorsSubtitle": "Progres memakai warna dari lagunya",
+  "outsidePictures": "Cover di notifikasi",
+  "outsidePicturesSubtitle": "Download yang selesai menampilkan lagu yang disimpan",
+  "outsideCount": "Hitungan saat mendownload",
+  "outsideCountStatusBar": "Di bilah status, mulai Android 16",
+  "outsideCountIsland": "Di Dynamic Island",
+  "outsideCountPercent": "Persen",
+  "outsideNotices": "Beri tahu saya tentang",
+  "outsideNoticeDownloads": "Download yang selesai",
+  "outsideNoticeLibrary": "Lagu baru di Koleksi",
+  "outsideNoticeVersions": "Versi baru Mornye",
+  "outsideNoticeVersionsOff": "Nyalakan \"{setting}\" dulu",
+  "outsideWidgets": "Widget",
+  "outsideDownloadsWidget": "Sesuaikan widget download",
+  "outsideDownloadsWidgetSubtitle": "Ubah tema, warna, dan transparansi"
 }

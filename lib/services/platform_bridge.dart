@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/services/backend/backend_channel.dart';
 import 'package:mornye/services/desktop_diagnostics.dart';
 import 'package:mornye/services/download_request_payload.dart';
+import 'package:mornye/services/outside/notice.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
@@ -150,10 +151,13 @@ class PlatformBridge {
     return await _channel.invokeMethod<bool>('isCharging') ?? false;
   }
 
-  /// Opens the same native editor as the Android launcher's Edit action.
-  static Future<bool> openPlayerWidgetSettings() async {
+  /// Opens the same native editor as the Android launcher's Edit action, of
+  /// the player widget or the one with [downloads].
+  static Future<bool> openPlayerWidgetSettings({bool downloads = false}) async {
     try {
-      return await _channel.invokeMethod<bool>('openPlayerWidgetSettings') ??
+      return await _channel.invokeMethod<bool>('openPlayerWidgetSettings', {
+            'downloads': downloads,
+          }) ??
           false;
     } on MissingPluginException {
       return false;
@@ -1985,14 +1989,14 @@ class PlatformBridge {
 
   /// Keeps user-started work of [kind] alive with the screen off: an Android
   /// foreground service, or an iOS background-task grace period. Returns
-  /// whether the platform accepted it. [labels] name the buttons and states
-  /// of the app's own Live Activity on iOS.
+  /// whether the platform accepted it. [activity] names the buttons and states
+  /// of the app's own Live Activity on iOS, and how it looks.
   static Future<bool> startBackgroundWork(
     String kind, {
     required String title,
     String text = '',
     VoidCallback? onCancel,
-    Map<String, String>? labels,
+    Map<String, Object?> activity = const {},
   }) async {
     if (onCancel != null) {
       _ensureBackendEventHandler();
@@ -2003,7 +2007,7 @@ class PlatformBridge {
       'title': title,
       'text': text,
       'cancellable': onCancel != null,
-      'labels': ?labels,
+      ...activity,
     });
     return started ?? false;
   }
@@ -2024,6 +2028,7 @@ class PlatformBridge {
     String text = '',
     String? detail,
     int progress = -1,
+    WorkStep? step,
   }) async =>
       await _channel.invokeMethod<bool>('updateBackgroundWork', {
         'kind': kind,
@@ -2031,6 +2036,11 @@ class PlatformBridge {
         'text': text,
         'detail': ?detail,
         'progress': progress,
+        if (step != null) ...{
+          'cover': step.cover,
+          'done': step.done,
+          'total': step.total,
+        },
       }) ??
       false;
 
@@ -2060,6 +2070,7 @@ class PlatformBridge {
     required int queueCount,
     String status = 'downloading',
     ({int done, int total, int percent}) run = (done: 0, total: 0, percent: 0),
+    List<RunSong>? songs,
   }) => _invokeVoid('updateDownloadServiceProgress', {
     'track_name': trackName,
     'artist_name': artistName,
@@ -2070,6 +2081,8 @@ class PlatformBridge {
     'run_done': run.done,
     'run_total': run.total,
     'run_percent': run.percent,
+    // Left out while they stay as they were.
+    if (songs != null) 'songs': [for (final song in songs) song.toNative()],
   });
 
   static Future<bool> isDownloadServiceRunning() =>
