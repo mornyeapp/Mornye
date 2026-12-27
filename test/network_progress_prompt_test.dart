@@ -1,18 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/network_offline_provider.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
-import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
+import 'package:mornye/widgets/picture_sheet/picture_sheet.dart';
 
 const _progress = LinkOfflineProgress(
   done: 3,
@@ -72,15 +70,18 @@ Future<void> _open(
     ),
   );
   await tester.tap(find.text('Open'));
+  await _move(tester);
+}
+
+/// Lets a sheet come or go; its picture never comes to rest.
+Future<void> _move(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
 }
 
 void main() {
-  testWidgets('saving offline shows the progress prompt with Cancel', (
-    tester,
-  ) async {
+  testWidgets('saving offline shows how far it is, with Stop', (tester) async {
     var cancels = 0;
     final offline = _Offline(() => cancels++);
     await _open(
@@ -89,18 +90,17 @@ void main() {
       overrides: [networkOfflineProvider.overrideWith(() => offline)],
       open: (context, ref) => saveNetworkOffline(context, ref, const []),
     );
-    expect(find.byType(PromptSheet), findsOneWidget);
+    expect(find.byType(PictureSheet), findsOneWidget);
     expect(find.textContaining('Another save is still running'), findsOne);
-    final bar = tester.widget<PromptProgress>(find.byType(PromptProgress));
+    final bar = tester.widget<SheetProgress>(find.byType(SheetProgress));
     expect(bar.value, closeTo(0.25, 0.001));
-    expect(bar.label, '3 / 12');
-    expect(bar.detail, 'Example song');
-    await tester.tap(find.text('Cancel'));
+    expect(bar.label, '3 of 12');
+    await tester.tap(find.text('Stop'));
     await tester.pump();
     expect(cancels, 1);
   });
 
-  testWidgets('uploading shows the same prompt with its own title', (
+  testWidgets('uploading shows the song, and goes on without the sheet', (
     tester,
   ) async {
     var cancels = 0;
@@ -111,20 +111,13 @@ void main() {
       overrides: [networkUploadProvider.overrideWith(() => upload)],
       open: (context, ref) => showNetworkUploadProgress(context),
     );
-    expect(find.byType(PromptSheet), findsOneWidget);
-    expect(find.text('3 / 12'), findsOneWidget);
-    // The task bar is the Material wave, not a straight line.
-    final bar = tester.widget<AppProgressIndicator>(
-      find.descendant(
-        of: find.byType(PromptProgress),
-        matching: find.byType(AppProgressIndicator),
-      ),
-    );
-    expect(bar.wavy, isTrue);
-    expect(find.byType(M3EProgressIndicator), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pump();
-    expect(cancels, 1);
+    expect(find.byType(PictureSheet), findsOneWidget);
+    expect(find.text('3 of 12'), findsOneWidget);
+    expect(find.text('Example song'), findsOneWidget);
+    await tester.tap(find.text('Run in Background'));
+    await _move(tester);
+    expect(find.byType(PictureSheet), findsNothing);
+    expect(cancels, 0);
   });
 
   testWidgets('Mornye keeps its plain progress sheet', (tester) async {
@@ -134,7 +127,7 @@ void main() {
       overrides: [networkOfflineProvider.overrideWith(_Offline.new)],
       open: (context, ref) => saveNetworkOffline(context, ref, const []),
     );
-    expect(find.byType(PromptSheet), findsNothing);
+    expect(find.byType(PictureSheet), findsNothing);
     expect(find.textContaining('Another save is still running'), findsOne);
     expect(find.byType(AppSheetOption), findsOneWidget);
   });

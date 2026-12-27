@@ -10,7 +10,6 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/services/network_library_upload.dart';
 import 'package:mornye/services/network_storage_service.dart';
-import 'package:mornye/widgets/app_alert_dialog.dart' show showPromptSheet;
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -18,6 +17,8 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/network_offline_actions.dart'
     show NetworkProgressPrompt;
+import 'package:mornye/widgets/picture_sheet/picture_sheet.dart'
+    show showPictureSheet;
 import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -105,7 +106,7 @@ Future<void> _upload(
 /// itself when the upload ends; closing it earlier leaves the upload running.
 Future<void> showNetworkUploadProgress(BuildContext context) =>
     materialRefreshedLayout(context)
-    ? showPromptSheet<void>(
+    ? showPictureSheet<void>(
         context: context,
         builder: (_) => const _UploadProgress(),
       )
@@ -239,7 +240,6 @@ class _UploadProgressState extends ConsumerState<_UploadProgress> {
     if (materialRefreshedLayout(context)) {
       return NetworkProgressPrompt(
         title: context.l10n.networkUploading,
-        icon: Icons.cloud_upload_outlined,
         progress: progress,
         onCancel: cancel,
       );

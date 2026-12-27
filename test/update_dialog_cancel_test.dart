@@ -8,10 +8,15 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/update_checker.dart';
+import 'package:mornye/services/update_download.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/update_dialog.dart';
+import 'package:mornye/widgets/update_sheet.dart';
+
+import 'support/reduced_motion.dart';
 
 /// A download that sends no bytes until its client is closed, which ends
 /// the transfer with an error as closing a real client does.
@@ -19,6 +24,8 @@ class _HeldClient extends http.BaseClient {
   final _body = StreamController<List<int>>();
   int requests = 0;
   bool closed = false;
+
+  void give(int bytes) => _body.add(List.filled(bytes, 0));
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -81,10 +88,13 @@ void main() {
   /// Opens the update prompt on a computer and starts its download.
   Future<_HeldClient> startDownload(
     WidgetTester tester, {
+    bool mornye = true,
     bool forced = false,
     String changelog = '- Better playback',
     VoidCallback? beforePress,
   }) async {
+    if (!mornye) reduceMotion(tester);
+    addTearDown(() => UpdateDownload.instance.debugSet(null, .offer));
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = const Size(1280, 800);
@@ -95,7 +105,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
-            theme: AppTheme.light(),
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Builder(
@@ -119,7 +131,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       beforePress?.call();
-      await tester.tap(find.text('Download & Install'));
+      await tester.tap(find.text(mornye ? 'Download & Install' : 'Download'));
       await tester.pump();
     }, () => client);
     await until(tester, () => client.requests > 0);
@@ -152,7 +164,7 @@ void main() {
     tester,
   ) async {
     double height() =>
-        tester.getRect(find.byType(AppDialogAction).last).bottom -
+        tester.getRect(find.byType(DesktopPushButton).last).bottom -
         tester.getRect(find.text('Update Available')).top;
     final heights = <double>[];
     final client = await startDownload(
@@ -187,5 +199,47 @@ void main() {
     client.close();
     await until(tester, () => !partLeft());
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a Material download goes on without its sheet', (tester) async {
+    final client = await startDownload(tester, mornye: false);
+    expect(find.text('Downloading 9.0.0'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(UpdateSheet), findsNothing);
+    expect(client.closed, isFalse);
+
+    // Asked for again, the sheet shows how far it is.
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Downloading 9.0.0'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await until(tester, () => client.closed && !partLeft());
+    await tester.pumpAndSettle();
+    expect(find.text('Download'), findsOneWidget);
+    expect(client.requests, 1);
+  });
+
+  testWidgets('a connection that falls silent promises no time', (
+    tester,
+  ) async {
+    final client = await startDownload(tester, mornye: false);
+    for (var i = 0; i < 6; i++) {
+      client.give(1 << 16);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 450)),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.textContaining(' left'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.textContaining(' left'), findsNothing);
+    expect(find.text('Downloading 9.0.0'), findsOneWidget);
+
+    client.close();
+    await until(tester, () => !partLeft());
+    await tester.pumpAndSettle();
   });
 }

@@ -20719,5 +20719,293 @@
   "outsideDownloadsWidgetSubtitle": "Change the theme, colors and transparency",
   "@outsideDownloadsWidgetSubtitle": {
     "description": "Under that row"
+  },
+  "updateYouHave": "You have {current}.",
+  "@updateYouHave": {
+    "description": "Under the title that a new version of the app is here: the version in use",
+    "placeholders": {
+      "current": {
+        "type": "String",
+        "example": "5.6.0"
+      }
+    }
+  },
+  "updateYouHaveSize": "You have {current}. The download is {size} MB.",
+  "@updateYouHaveSize": {
+    "description": "The same with the size of the download",
+    "placeholders": {
+      "current": {
+        "type": "String",
+        "example": "5.6.0"
+      },
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "updateAllChanges": "{count, plural, =1{See the change} other{See all {count} changes}}",
+  "@updateAllChanges": {
+    "description": "Last row under the first changes of a new version; opens the whole list",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "updateVersionChanges": "{count, plural, =1{{version}, 1 change} other{{version}, {count} changes}}",
+  "@updateVersionChanges": {
+    "description": "Small line under the best change of a version that was missed",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "5.6.1"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "updateSkipVersion": "Skip this version",
+  "@updateSkipVersion": {
+    "description": "Button under a new version: do not mention this version again"
+  },
+  "updateDownloadingVersion": "Downloading {version}",
+  "@updateDownloadingVersion": {
+    "description": "Title while a new version of the app is being downloaded",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "5.6.1"
+      }
+    }
+  },
+  "updateReceived": "{received} of {total} MB",
+  "@updateReceived": {
+    "description": "How much of the new version has arrived",
+    "placeholders": {
+      "received": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "updateReceivedLeft": "{received} of {total} MB, {left}",
+  "@updateReceivedLeft": {
+    "description": "The same with the time left, which is one of updateLeftMinutes, updateLeftSeconds and updateLeftMoment",
+    "placeholders": {
+      "received": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "left": {
+        "type": "String",
+        "example": "about 10 seconds left"
+      }
+    }
+  },
+  "updateLeftMinutes": "{count, plural, =1{about 1 minute left} other{about {count} minutes left}}",
+  "@updateLeftMinutes": {
+    "description": "Time left of a download, at the end of updateReceivedLeft",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "updateLeftSeconds": "{count, plural, other{about {count} seconds left}}",
+  "@updateLeftSeconds": {
+    "description": "Time left of a download in steps of five from 10 to 55, at the end of updateReceivedLeft",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "updateLeftMoment": "a few seconds left",
+  "@updateLeftMoment": {
+    "description": "Time left of a download that is nearly over, at the end of updateReceivedLeft"
+  },
+  "updateStoppedTitle": "The download stopped",
+  "@updateStoppedTitle": {
+    "description": "Title when the download of a new version has failed"
+  },
+  "updateStoppedKept": "It did not get through. {received} of {total} MB are already here, and the next try goes on from there.",
+  "@updateStoppedKept": {
+    "description": "Under that title when a part of the file was kept",
+    "placeholders": {
+      "received": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "updateStoppedAnew": "It did not get through. The next try starts from the beginning.",
+  "@updateStoppedAnew": {
+    "description": "Under that title when nothing was kept"
+  },
+  "updateReadyTitle": "Ready to install",
+  "@updateReadyTitle": {
+    "description": "Title when a new version has been downloaded"
+  },
+  "updateReadyAndroid": "Android asks you once more. Your songs, playlists and settings stay as they are.",
+  "@updateReadyAndroid": {
+    "description": "Under that title on Android, whose installer shows its own question"
+  },
+  "updateReadyComputer": "Mornye closes for a moment and opens again. Your songs, playlists and settings stay as they are.",
+  "@updateReadyComputer": {
+    "description": "Under that title on Windows and Linux"
+  },
+  "updateReadyMac": "Mornye closes and shows the new version in a window of its own. Drag it onto Applications there, then open Mornye again.",
+  "@updateReadyMac": {
+    "description": "Under that title on macOS, where the person replaces the app by hand"
+  },
+  "updateCloseAndInstall": "Close and Install",
+  "@updateCloseAndInstall": {
+    "description": "Button of that state on macOS: opens the disk image and quits the app"
+  },
+  "updateNotInstalled": "The installation did not start. Try it once more.",
+  "@updateNotInstalled": {
+    "description": "Shown on that state when the installer or the disk image could not be opened"
+  },
+  "updateCatchUpTitle": "Time to catch up",
+  "@updateCatchUpTitle": {
+    "description": "Title when the version in use is too old and has to be updated"
+  },
+  "updateCatchUpText": "{count, plural, other{Mornye {current} is no longer supported. One update takes you past {count} releases, and your songs and playlists stay as they are.}}",
+  "@updateCatchUpText": {
+    "description": "Under that title; the count is three or more",
+    "placeholders": {
+      "current": {
+        "type": "String",
+        "example": "5.5.0"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "updateNewIn": "New in {version}",
+  "@updateNewIn": {
+    "description": "Title of the page with all changes of a version",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "5.6.1"
+      }
+    }
+  },
+  "updateMissed": "What you have missed",
+  "@updateMissed": {
+    "description": "Title of the page with the changes of several versions, one tab for each"
+  },
+  "updateMore": "More",
+  "@updateMore": {
+    "description": "Small button after the first sentence of a change; shows the rest of its text"
+  },
+  "folderLostTitle": "Your folder is out of reach",
+  "@folderLostTitle": {
+    "description": "Title when Android no longer lets the app write to the download folder"
+  },
+  "folderLostText": "Mornye can no longer save to {folder}. Choose the folder again, or let Mornye use one of its own.",
+  "@folderLostText": {
+    "description": "Under that title",
+    "placeholders": {
+      "folder": {
+        "type": "String",
+        "example": "Music/Mornye"
+      }
+    }
+  },
+  "folderChoose": "Choose the Folder",
+  "@folderChoose": {
+    "description": "Button that opens the system's folder picker"
+  },
+  "folderLetChoose": "Let Mornye choose",
+  "@folderLetChoose": {
+    "description": "Button beside it: downloads go to the app's own folder"
+  },
+  "folderBackTitle": "Back in its place",
+  "@folderBackTitle": {
+    "description": "Title once a folder that was out of reach has been chosen"
+  },
+  "folderBackText": "Downloads go to {folder}.",
+  "@folderBackText": {
+    "description": "Under that title and under folderAgainDone",
+    "placeholders": {
+      "folder": {
+        "type": "String",
+        "example": "Music/Mornye"
+      }
+    }
+  },
+  "folderAgainTitle": "Choose your folder once more",
+  "@folderAgainTitle": {
+    "description": "Title when Android needs the download folder to be chosen in its own picker"
+  },
+  "folderAgainText": "Android wants to hear from you which folder Mornye may use. Pick your music folder once, and downloads keep working.",
+  "@folderAgainText": {
+    "description": "Under that title"
+  },
+  "folderAgainDone": "That was all",
+  "@folderAgainDone": {
+    "description": "Title once that folder has been chosen"
+  },
+  "announcementGotIt": "Got it",
+  "@announcementGotIt": {
+    "description": "Button that closes a piece of news from the developer"
+  },
+  "verificationTitle": "Finish in your browser",
+  "@verificationTitle": {
+    "description": "Title while the app waits for a page of an extension that is open in the browser"
+  },
+  "verificationText": "{extension} wants to know that you are not a robot. The page is open in your browser, and Mornye waits here.",
+  "@verificationText": {
+    "description": "Under that title",
+    "placeholders": {
+      "extension": {
+        "type": "String",
+        "example": "Example Source"
+      }
+    }
+  },
+  "verificationTextClosed": "{extension} wants to know that you are not a robot. The page did not open by itself, so open it here or copy its link.",
+  "@verificationTextClosed": {
+    "description": "Under that title when the browser could not be opened",
+    "placeholders": {
+      "extension": {
+        "type": "String",
+        "example": "Example Source"
+      }
+    }
+  },
+  "verificationPaste": "Paste the answer from the browser",
+  "@verificationPaste": {
+    "description": "Row that reads the address the browser ended on from the clipboard"
+  },
+  "verificationOpen": "Open the Page",
+  "@verificationOpen": {
+    "description": "Button that opens the page in the browser when it has not been opened yet"
+  },
+  "verificationAgain": "Open the Page Again",
+  "@verificationAgain": {
+    "description": "Button that opens the page in the browser once more"
+  },
+  "verificationDoneTitle": "Confirmed",
+  "@verificationDoneTitle": {
+    "description": "Title once the answer of the browser has arrived"
+  },
+  "verificationDoneText": "Mornye goes on by itself.",
+  "@verificationDoneText": {
+    "description": "Under that title"
+  },
+  "batchAllDone": "All done",
+  "@batchAllDone": {
+    "description": "Title once work on many songs is over, above its result"
   }
 }

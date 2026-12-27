@@ -7,9 +7,12 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/picture_sheet/news_picture.dart';
+import 'package:mornye/widgets/picture_sheet/picture_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 class AppAnnouncementDialog extends StatefulWidget {
   final RemoteAnnouncement announcement;
@@ -87,6 +90,32 @@ class _AppAnnouncementDialogState extends State<AppAnnouncementDialog> {
     // so the user can never get permanently trapped.
     final showCloseButton = announcement.dismissible || !announcement.hasCta;
 
+    if (materialRefreshedLayout(context)) {
+      final l10n = context.l10n;
+      final link = announcement.hasCta ? announcement.ctaLabel! : null;
+      // What an urgent one asks for comes first, else reading it is enough.
+      final linkLeads = link != null && (isUrgent || !showCloseButton);
+      return PictureSheet(
+        picture: NewsPicture(urgent: isUrgent),
+        canClose: false,
+        words: SheetWords(
+          id: announcement.id,
+          title: announcement.title,
+          text: announcement.message,
+          notice: _openFailed ? l10n.announcementUnableToOpenLink : null,
+          actions: [
+            if (linkLeads) SheetAction(link, () => _openCta(context)),
+            if (showCloseButton)
+              linkLeads
+                  ? SheetAction.quiet(l10n.dialogClose, () => _close(context))
+                  : SheetAction(l10n.announcementGotIt, () => _close(context)),
+            if (link != null && !linkLeads)
+              SheetAction.quiet(link, () => _openCta(context)),
+          ],
+        ),
+      );
+    }
+
     // A Mornye computer shows an alert panel: Close and the link as push
     // buttons at the bottom right instead of an X in the corner.
     if (isDesktopPlatform && context.isMornye) {
@@ -150,31 +179,6 @@ class _AppAnnouncementDialogState extends State<AppAnnouncementDialog> {
       ),
     );
 
-    // A Material phone shows the notice as a prompt sheet: the badge, the
-    // message in the sheet's scroll, and Close with the link at the foot.
-    if (materialPhoneLayout(context)) {
-      return PopScope(
-        canPop: false,
-        child: PromptSheet(
-          icon: isUrgent ? Icons.priority_high_rounded : Icons.campaign_rounded,
-          error: isUrgent,
-          title: announcement.title,
-          message: announcement.message,
-          showHandle: false,
-          footer: notice,
-          actions: [
-            if (showCloseButton)
-              AppDialogAction(
-                filled: !announcement.hasCta,
-                onPressed: () => _close(context),
-                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
-              ),
-            ...actions,
-          ],
-        ),
-      );
-    }
-
     return PopScope(
       canPop: false,
       child: AppAlertDialog(
@@ -213,8 +217,8 @@ Future<void> showAppAnnouncementDialog(
   required RemoteAnnouncement announcement,
   required VoidCallback onDismiss,
 }) {
-  if (materialPhoneLayout(context)) {
-    return showPromptSheet<void>(
+  if (materialRefreshedLayout(context)) {
+    return showPictureSheet<void>(
       context: context,
       dismissible: false,
       builder: (context) => AppAnnouncementDialog(

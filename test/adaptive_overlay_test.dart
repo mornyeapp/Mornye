@@ -20,7 +20,9 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/update_dialog.dart';
+import 'package:mornye/widgets/update_sheet.dart';
 
+import 'support/reduced_motion.dart';
 import 'support/tooltip_finder.dart';
 
 Widget _app(ThemeData theme, Widget home) => ProviderScope(
@@ -615,6 +617,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        if (!mornye) reduceMotion(tester);
         await tester.pumpWidget(
           _app(
             theme,
@@ -645,7 +648,10 @@ void main() {
         await tester.tapAt(const Offset(5, 5));
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expect(find.byType(UpdateDialog), findsOneWidget);
+        expect(
+          find.byType(mornye ? UpdateDialog : UpdateSheet),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       });
     }
@@ -653,6 +659,7 @@ void main() {
     testWidgets('announcement keeps explicit dismissal (Mornye: $mornye)', (
       tester,
     ) async {
+      if (!mornye) reduceMotion(tester);
       var dismissals = 0;
       await tester.pumpWidget(
         _app(
@@ -684,7 +691,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Service notice'), findsOneWidget);
       expect(dismissals, 0);
-      await tester.tap(findByTooltip('Close'));
+      await tester.tap(mornye ? findByTooltip('Close') : find.text('Got it'));
       await tester.pumpAndSettle();
       expect(find.text('Service notice'), findsNothing);
       expect(dismissals, 1);

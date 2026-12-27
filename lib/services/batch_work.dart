@@ -47,6 +47,9 @@ class BatchWork {
   String? summary;
   bool failed = false;
 
+  /// Some songs did not get through, as [summary] says.
+  bool incomplete = false;
+
   void cancel() {
     if (_cancelled || _finished) return;
     _cancelled = true;

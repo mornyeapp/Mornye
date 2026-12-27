@@ -188,8 +188,9 @@ Future<void> showDeviceTransfer(
   }
 }
 
-/// Copies the songs and returns what to say once the sheet is gone.
-Future<String> _transfer(
+/// Copies the songs and returns what to say once the sheet is gone, null when
+/// the sheet itself has said it.
+Future<String?> _transfer(
   SheetFlow flow,
   BuildContext root,
   DeviceTransfer request,
@@ -197,8 +198,9 @@ Future<String> _transfer(
   int unavailable,
 ) async {
   final l10n = root.l10n;
+  var told = false;
   try {
-    return await BatchProgressDialog.run<String>(
+    final message = await BatchProgressDialog.run<String>(
       context: root,
       flow: flow,
       title: l10n.deviceTransfer,
@@ -206,6 +208,7 @@ Future<String> _transfer(
       icon: Icons.usb_rounded,
       canMinimize: true,
       single: songs.length == 1,
+      onTold: () => told = true,
       action: (work) async {
         final result = await request.run(
           songs,
@@ -215,6 +218,10 @@ Future<String> _transfer(
         );
         work.failed =
             result.failed > 0 && result.copied == 0 && result.skipped == 0;
+        work.incomplete =
+            result.failed > 0 ||
+            result.playlistFailed ||
+            result.artworkFailed > 0;
         return work.summary = [
           if (result.cancelled) l10n.deviceTransferStopped,
           l10n.deviceTransferResult(
@@ -229,6 +236,7 @@ Future<String> _transfer(
         ].join('\n');
       },
     );
+    return told ? null : message;
   } on Object {
     return l10n.deviceTransferError;
   }

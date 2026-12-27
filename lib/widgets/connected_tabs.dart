@@ -19,6 +19,7 @@ class ConnectedTabs<T extends Object> extends StatefulWidget {
     required this.onSelected,
     this.height = 44,
     this.padding = EdgeInsets.zero,
+    this.color,
   });
 
   final List<T> tabs;
@@ -29,6 +30,9 @@ class ConnectedTabs<T extends Object> extends StatefulWidget {
 
   /// The margin the names scroll through.
   final EdgeInsets padding;
+
+  /// Behind the other tabs, where a settings group's colour would not show.
+  final Color? color;
 
   @override
   State<ConnectedTabs<T>> createState() => _ConnectedTabsState<T>();
@@ -141,6 +145,7 @@ class _ConnectedTabsState<T extends Object> extends State<ConnectedTabs<T>> {
                       last: index == widget.tabs.length - 1,
                       height: widget.height,
                       side: side,
+                      color: widget.color ?? settingsGroupColor(context),
                       onTap: () => widget.onSelected(tab),
                     ),
                 ],
@@ -181,6 +186,7 @@ class _Tab extends StatelessWidget {
     required this.last,
     required this.height,
     required this.side,
+    required this.color,
     required this.onTap,
   });
 
@@ -190,6 +196,7 @@ class _Tab extends StatelessWidget {
   final bool last;
   final double height;
   final double side;
+  final Color color;
   final VoidCallback onTap;
 
   @override
@@ -215,7 +222,7 @@ class _Tab extends StatelessWidget {
         duration: motion.duration,
         curve: motion.curve,
         builder: (context, on, child) => ExpressivePressable(
-          color: Color.lerp(settingsGroupColor(context), scheme.primary, on),
+          color: Color.lerp(color, scheme.primary, on),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.lerp(
               corners(selected: false),

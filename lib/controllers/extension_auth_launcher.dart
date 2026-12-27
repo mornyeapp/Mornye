@@ -16,6 +16,11 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/picture_sheet/picture_sheet.dart'
+    show showPictureSheet;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+import 'package:mornye/widgets/verification_sheet.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 final _log = AppLogger('ExtensionAuthLauncher');
@@ -372,6 +377,16 @@ Future<bool> showExtensionVerificationHelpDialog(
     _log.w('Cannot show verification help dialog without root context');
     return false;
   }
+  if (materialRefreshedLayout(context)) {
+    return _showVerificationSheet(
+      context,
+      extensionId.trim(),
+      authUri,
+      browserMode: browserMode,
+      opened: !immediateFailure,
+      cancellationSignal: cancellationSignal,
+    );
+  }
 
   final l10n = context.l10n;
   final title = immediateFailure
@@ -559,13 +574,106 @@ Future<bool> showExtensionVerificationHelpDialog(
   return true;
 }
 
+/// The Material form of [showExtensionVerificationHelpDialog]. It completes
+/// with the grant, while the sheet still says that all is well.
+Future<bool> _showVerificationSheet(
+  BuildContext context,
+  String extensionId,
+  Uri authUri, {
+  required String browserMode,
+  required bool opened,
+  Future<void>? cancellationSignal,
+}) async {
+  final confirmed = ValueNotifier(false);
+  final over = Completer<void>();
+  ModalRoute<Object?>? route;
+  var closes = false;
+  void close() {
+    closes = true;
+    final shown = route;
+    if (shown == null || !shown.isActive) return;
+    if (shown.isCurrent) {
+      shown.navigator?.pop();
+    } else {
+      // Something newer lies over it; only this one goes.
+      shown.navigator?.removeRoute(shown);
+    }
+  }
+
+  void confirm() {
+    if (over.isCompleted) return;
+    confirmed.value = true;
+    over.complete();
+    Timer(VerificationSheet.farewell, close);
+  }
+
+  if (cancellationSignal != null) {
+    // A grant ends the wait too, and its event may still be on its way here.
+    unawaited(
+      cancellationSignal.then(
+        (_) => Timer.run(() {
+          if (!confirmed.value) close();
+        }),
+      ),
+    );
+  }
+  final grants = PlatformBridge.extensionSessionGrantEvents()
+      .where(
+        (event) => event.success && event.extensionId.trim() == extensionId,
+      )
+      .listen((_) => confirm());
+  unawaited(
+    showPictureSheet<void>(
+      context: context,
+      dismissible: false,
+      builder: (context) {
+        route ??= ModalRoute.of(context);
+        if (closes) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => close());
+        }
+        return VerificationSheet(
+          extension: extensionVerificationName(extensionId, context),
+          link: authUri,
+          opened: opened,
+          confirmed: confirmed,
+          onOpen: () => _launchVerificationUrl(
+            authUri,
+            browserMode,
+            cancellationSignal: cancellationSignal,
+          ),
+          onPaste: (context) async {
+            final error = await _completeSessionGrantFromClipboard(
+              context,
+              extensionId,
+              authUri,
+              says: false,
+            );
+            if (error == null) confirm();
+            return error;
+          },
+        );
+      },
+    ).whenComplete(() {
+      if (!over.isCompleted) over.complete();
+    }),
+  );
+  try {
+    await over.future;
+  } finally {
+    await grants.cancel();
+  }
+  return true;
+}
+
 /// Completes the grant from a pasted callback. Returns why it did not, for
-/// the help dialog that stays open; success closes it and shows on the page.
+/// the help dialog that stays open; success closes it and shows on the page,
+/// unless the caller [says] it itself.
 Future<String?> _completeSessionGrantFromClipboard(
   BuildContext context,
   String extensionId,
-  Uri verificationUri,
-) async {
+  Uri verificationUri, {
+  bool says = true,
+}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final l10n = context.l10n;
   try {
@@ -586,7 +694,7 @@ Future<String?> _completeSessionGrantFromClipboard(
       parsed.grant,
     );
     if (!success) return l10n.extensionVerificationFailed;
-    if (context.mounted) {
+    if (says && context.mounted) {
       messenger?.showSnackBar(
         SnackBar(content: Text(l10n.extensionVerificationCompleted)),
       );

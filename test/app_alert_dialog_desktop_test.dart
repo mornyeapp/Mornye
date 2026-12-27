@@ -18,6 +18,9 @@ import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/picture_sheet/picture_sheet.dart';
+
+import 'support/reduced_motion.dart';
 
 late BuildContext _page;
 
@@ -286,7 +289,9 @@ void main() {
     testWidgets('batch progress can be minimized and reopened ($mornye)', (
       tester,
     ) async {
+      reduceMotion(tester);
       await _pump(tester, mornye: mornye, body: const MinimizedBatchList());
+      final shown = find.byType(mornye ? BatchProgressDialog : PictureSheet);
       final advance = Completer<void>();
       final release = Completer<void>();
       final done = BatchProgressDialog.run(
@@ -307,15 +312,15 @@ void main() {
       await tester.tap(find.text('Run in Background'));
       advance.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(BatchProgressDialog), findsNothing);
+      expect(shown, findsNothing);
       // The Library row: its count and current item share one line.
       expect(find.text('2 / 2 · Second'), findsOneWidget);
       await tester.tap(find.text('Converting'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
-      expect(find.byType(BatchProgressDialog), findsOneWidget);
-      expect(find.text('2 / 2'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      expect(shown, findsOneWidget);
+      expect(find.text(mornye ? '2 / 2' : '1 of 2'), findsOneWidget);
+      await tester.tap(find.text(mornye ? 'Cancel' : 'Stop'));
       release.complete();
       expect(await done, isTrue);
       await tester.pumpAndSettle();

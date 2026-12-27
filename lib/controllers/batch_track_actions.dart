@@ -296,6 +296,7 @@ Future<void> _convertAll(
   }
 
   final l10n = context.l10n;
+  var told = false;
   final message = await BatchProgressDialog.run(
     context: context,
     flow: flow,
@@ -303,6 +304,7 @@ Future<void> _convertAll(
     total: total,
     canMinimize: true,
     single: true,
+    onTold: () => told = true,
     action: (work) async {
       for (final (index, item) in items.indexed) {
         if (work.cancelled) break;
@@ -318,6 +320,7 @@ Future<void> _convertAll(
           .reloadFromStorage();
       await container.read(localLibraryProvider.notifier).reloadFromStorage();
       work.failed = successCount == 0;
+      work.incomplete = successCount < total;
       return work.summary = batchConvertResultMessage(
         l10n,
         successCount: successCount,
@@ -329,7 +332,9 @@ Future<void> _convertAll(
     },
   );
   flow.close();
-  if (context.mounted) showAppSnackBar(context, content: Text(message));
+  if (!told && context.mounted) {
+    showAppSnackBar(context, content: Text(message));
+  }
 }
 
 /// The snackbar after a batch conversion. With nothing converted it leads
@@ -790,6 +795,7 @@ Future<void> _replayGainAll(
   }
 
   final l10n = context.l10n;
+  var told = false;
   final message = await BatchProgressDialog.run(
     context: context,
     flow: flow,
@@ -798,6 +804,7 @@ Future<void> _replayGainAll(
     icon: Icons.graphic_eq,
     canMinimize: true,
     single: true,
+    onTold: () => told = true,
     action: (work) async {
       for (final (index, item) in selectedItems.indexed) {
         if (work.cancelled) break;
@@ -812,6 +819,7 @@ Future<void> _replayGainAll(
         await container.read(localLibraryProvider.notifier).reloadFromStorage();
       }
       work.failed = successCount == 0;
+      work.incomplete = successCount < total;
       return work.summary = [
         remove
             ? l10n.replayGainRemoveBatchSuccess(successCount, total)
@@ -821,5 +829,7 @@ Future<void> _replayGainAll(
     },
   );
   flow.close();
-  if (context.mounted) showAppSnackBar(context, content: Text(message));
+  if (!told && context.mounted) {
+    showAppSnackBar(context, content: Text(message));
+  }
 }

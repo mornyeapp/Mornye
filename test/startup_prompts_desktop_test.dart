@@ -14,6 +14,8 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/update_dialog.dart';
 
+import 'support/reduced_motion.dart';
+
 const _update = UpdateInfo(
   version: '9.0.0',
   changelog: '## Added\n- Faster library scans\n',
@@ -39,6 +41,7 @@ Future<void> _open(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  if (!mornye) reduceMotion(tester);
   await tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(

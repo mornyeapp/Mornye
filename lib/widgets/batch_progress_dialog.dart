@@ -1,18 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/batch_work.dart';
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
-import 'package:mornye/widgets/app_bottom_sheet.dart';
-import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/picture_sheet/picture_sheet.dart';
+import 'package:mornye/widgets/picture_sheet/songs_picture.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/sheet_pages.dart'
-    show SheetFlow, SheetPageHeader, SheetPageScope;
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow, SheetPageScope;
 
 class _BatchProgress {
   final int current;
@@ -143,6 +142,7 @@ class _BatchRowProgress extends StatelessWidget {
 
 /// Each run owns its dialog and progress. A job finishing in the background
 /// must never dismiss another screen or change another job's counter.
+/// Material shows a [PictureSheet] instead of this dialog.
 class BatchProgressDialog extends StatefulWidget {
   final String title;
   final int total;
@@ -164,6 +164,10 @@ class BatchProgressDialog extends StatefulWidget {
   /// Runs [action] behind the dialog. With a [flow] it is a page of its sheet
   /// instead, and closing that sheet leaves the work running, which [onHide]
   /// hears once.
+  ///
+  /// With [onTold] a Material sheet still open at the end says itself how it
+  /// went, from the work's summary, and this completes once it was read. The
+  /// caller then has no message to show, which is what [onTold] is told.
   static Future<T> run<T>({
     required BuildContext context,
     required String title,
@@ -175,6 +179,7 @@ class BatchProgressDialog extends StatefulWidget {
     IconData icon = Icons.transform,
     SheetFlow? flow,
     VoidCallback? onHide,
+    VoidCallback? onTold,
   }) {
     final job = _BatchJob(
       context,
@@ -185,6 +190,7 @@ class BatchProgressDialog extends StatefulWidget {
       canMinimize: canMinimize,
       onCancel: onCancel,
       onHide: onHide,
+      onTold: onTold,
     );
     if (flow == null || !materialRefreshedLayout(context)) {
       job.open();
@@ -297,25 +303,6 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
         ),
     ];
 
-    // A Material phone prompt: the badge, the title, the flat bar with the
-    // count and percent, and the actions stacked at the foot.
-    if (materialPhoneLayout(context)) {
-      return AppAlertDialog(
-        icon: AppIcon(widget.icon),
-        title: Text(widget.title),
-        content: Padding(
-          padding: EdgeInsets.only(top: context.tokens.gapSm),
-          child: PromptProgress(
-            value: progress,
-            label: '$current / ${widget.total}',
-            detail: detail,
-            semanticsLabel: widget.title,
-          ),
-        ),
-        actions: actions,
-      );
-    }
-
     if (context.isMornye) {
       // An alert, on a phone and a computer: the title, a thin bar, then the
       // count and the current item in gray.
@@ -417,6 +404,7 @@ class _BatchJob {
     bool single = false,
     VoidCallback? onCancel,
     this.onHide,
+    this.onTold,
   }) : _navigator = Navigator.of(context, rootNavigator: true) {
     work = BatchWork(
       title: title,
@@ -442,13 +430,22 @@ class _BatchJob {
 
   /// Told when the work first goes on without its sheet.
   VoidCallback? onHide;
+  final VoidCallback? onTold;
   final progress = ValueNotifier(const _BatchProgress());
+
+  /// How it went, once the sheet that is still open says so.
+  final outcome = ValueNotifier<String?>(null);
+  final _read = Completer<void>();
+
+  /// Whether a [_BatchSheet] shows it.
+  bool shown = false;
   late final BatchWork work;
 
   /// Set by the page of a sheet: the way out of it after Cancel.
   VoidCallback? leave;
   final _stopped = Completer<void>();
-  Route<void>? _dialog;
+  Route<Object?>? _dialog;
+  bool _opened = false;
   bool _finished = false;
 
   Future<void> get stopped => _stopped.future;
@@ -456,12 +453,38 @@ class _BatchJob {
 
   Future<T> start<T>(Future<T> Function(BatchWork work) action) async {
     try {
-      return await work.run(() => action(work));
+      final result = await work.run(() => action(work));
+      _finished = true;
+      _forget();
+      await _tell();
+      return result;
     } finally {
       _finished = true;
       _forget();
       close();
     }
+  }
+
+  /// Leaves the word to the sheet, if one is open and all went well.
+  Future<void> _tell() async {
+    final summary = work.summary;
+    final onTold = this.onTold;
+    if (onTold == null ||
+        summary == null ||
+        !shown ||
+        work.cancelled ||
+        work.failed ||
+        work.incomplete) {
+      return;
+    }
+    onTold();
+    outcome.value = summary;
+    await _read.future;
+  }
+
+  /// Its outcome was read, or the sheet is gone.
+  void read() {
+    if (_finished && !_read.isCompleted) _read.complete();
   }
 
   void close() {
@@ -493,8 +516,34 @@ class _BatchJob {
   }
 
   void open() {
-    if (over || !_navigator.mounted || _dialog != null) return;
+    if (over || !_navigator.mounted || _dialog != null || _opened) return;
     _forget();
+    if (materialRefreshedLayout(_navigator.context)) {
+      _opened = true;
+      unawaited(
+        showPictureSheet<void>(
+          context: _navigator.context,
+          dismissible: canMinimize,
+          builder: (context) {
+            _dialog = ModalRoute.of(context);
+            // It was over before the sheet could open.
+            if (over && outcome.value == null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => close());
+            }
+            return _BatchSheet(
+              job: this,
+              onHide: canMinimize ? minimize : null,
+            );
+          },
+        ).then((_) {
+          _dialog = null;
+          _opened = false;
+          read();
+          if (canMinimize) minimize();
+        }),
+      );
+      return;
+    }
     final route = appDialogRoute<void>(
       context: _navigator.context,
       navigator: _navigator,
@@ -516,8 +565,7 @@ class _BatchJob {
   }
 }
 
-/// A batch as a page of a [SheetFlow]: the bar with the count, the song in
-/// hand, Cancel, and the way to let it run without the sheet.
+/// A batch as a page of a [SheetFlow].
 class _BatchProgressPage extends StatefulWidget {
   const _BatchProgressPage({
     required this.job,
@@ -571,86 +619,100 @@ class _BatchProgressPageState extends State<_BatchProgressPage> {
 
   @override
   Widget build(BuildContext context) {
+    return _BatchSheet(
+      job: widget.job,
+      lookup: widget.lookup,
+      onHide: widget.flow.close,
+    );
+  }
+}
+
+/// The songs of a [_BatchJob] going by, with the count, the one in hand and
+/// the ways out: letting it go on without the sheet, or stopping it. At the
+/// end it may say how it went.
+class _BatchSheet extends StatefulWidget {
+  const _BatchSheet({
+    required this.job,
+    required this.onHide,
+    this.lookup = false,
+  });
+
+  final _BatchJob job;
+
+  /// Null keeps the sheet until the work is over.
+  final VoidCallback? onHide;
+  final bool lookup;
+
+  @override
+  State<_BatchSheet> createState() => _BatchSheetState();
+}
+
+class _BatchSheetState extends State<_BatchSheet> {
+  @override
+  void initState() {
+    super.initState();
+    widget.job.shown = true;
+  }
+
+  @override
+  void dispose() {
+    widget.job
+      ..shown = false
+      ..read();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final job = widget.job;
-    final tokens = context.tokens;
-    final scheme = Theme.of(context).colorScheme;
-    Widget button(
-      String label,
-      VoidCallback onPressed, {
-      required Color background,
-      required Color foreground,
-    }) => Expanded(
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: background,
-          foregroundColor: foreground,
-          minimumSize: const Size.fromHeight(56),
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.gapMd,
-            vertical: tokens.gapSm,
-          ),
-        ),
-        onPressed: onPressed,
-        child: Text(label, textAlign: TextAlign.center),
-      ),
-    );
-    final body = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            tokens.gapXl,
-            tokens.gapSm,
-            tokens.gapXl,
-            tokens.gapSm,
-          ),
-          child: ValueListenableBuilder(
-            valueListenable: job.progress,
-            builder: (_, now, _) => PromptProgress(
-              value: _fraction(now.current, job.total),
-              label: '${now.current} / ${job.total}',
-              // Its line keeps its room until the first item starts.
-              detail: (now.detail ?? '').isEmpty ? ' ' : now.detail,
-              semanticsLabel: job.title,
-            ),
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.all(tokens.gapLg),
-          child: Row(
-            children: [
-              button(
-                context.l10n.dialogCancel,
-                job.work.cancel,
-                background: scheme.surfaceContainerHigh,
-                foreground: scheme.onSurface,
-              ),
-              SizedBox(width: tokens.gapSm),
-              button(
-                context.l10n.batchRunInBackground,
-                widget.flow.close,
-                background: scheme.primary,
-                foreground: scheme.onPrimary,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-    if (SheetPageScope.innerOf(context) == null) {
-      return AppBottomSheet(title: job.title, child: body);
-    }
-    return SafeArea(
-      top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const AppSheetHandle(),
-          SheetPageHeader(title: job.title, goesBack: widget.lookup),
-          Flexible(child: SingleChildScrollView(child: body)),
-        ],
-      ),
+    return ListenableBuilder(
+      listenable: Listenable.merge([job.progress, job.outcome]),
+      builder: (context, _) {
+        final l10n = context.l10n;
+        final onHide = widget.onHide;
+        final outcome = job.outcome.value;
+        final now = job.progress.value;
+        final done = math.max(0, now.current - 1);
+        final detail = now.detail ?? '';
+        return PictureSheet(
+          canClose: onHide != null,
+          picture: SongsPicture(current: done, total: job.total),
+          moment: outcome == null ? SheetMoment.working : SheetMoment.done,
+          words: outcome == null
+              ? SheetWords(
+                  id: job,
+                  title: job.title,
+                  // Its line keeps its room until the first item starts.
+                  text: detail.isEmpty ? ' ' : detail,
+                  textLines: 1,
+                  body: SheetProgress(
+                    value: _fraction(now.current, job.total),
+                    label: job.total > 1
+                        ? l10n.liveActivityOf('$done', '${job.total}')
+                        : null,
+                    semanticsLabel: job.title,
+                  ),
+                  actions: [
+                    if (onHide != null)
+                      SheetAction(
+                        l10n.batchRunInBackground,
+                        onHide,
+                        tone: SheetActionTone.tonal,
+                      ),
+                    SheetAction.quiet(
+                      widget.lookup ? l10n.dialogCancel : l10n.actionStop,
+                      job.work.cancel,
+                    ),
+                  ],
+                )
+              : SheetWords(
+                  id: outcome,
+                  title: l10n.batchAllDone,
+                  text: outcome,
+                  actions: [SheetAction(l10n.dialogDone, job.read)],
+                ),
+        );
+      },
     );
   }
 }

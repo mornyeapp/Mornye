@@ -55,6 +55,9 @@ import 'package:mornye/services/version_memory.dart';
 import 'package:mornye/widgets/app_announcement_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/download_queue_feedback.dart';
+import 'package:mornye/widgets/folder_sheet.dart';
+import 'package:mornye/widgets/picture_sheet/picture_sheet.dart'
+    show showPictureSheet;
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/opening/opening_places.dart';
 import 'package:mornye/widgets/update_dialog.dart';

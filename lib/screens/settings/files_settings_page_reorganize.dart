@@ -158,6 +158,7 @@ Future<void> _moveExistingDownloads(
   final l10n = context.l10n;
   final container = ProviderScope.containerOf(context, listen: false);
   try {
+    var told = false;
     final message = await BatchProgressDialog.run(
       context: context,
       title: l10n.reorganizeLibraryMoving,
@@ -166,6 +167,7 @@ Future<void> _moveExistingDownloads(
       canMinimize: true,
       single: true,
       flow: flow,
+      onTold: () => told = true,
       action: (work) async {
         final result = await queue.applyLibraryReorganization(
           ready,
@@ -177,7 +179,8 @@ Future<void> _moveExistingDownloads(
         await library.reloadFromStorage();
         await collections.reloadFromDatabase();
         container.invalidate(playbackResumeProvider);
-        work.failed = result.moved == 0 && result.failed + result.missing > 0;
+        work.incomplete = result.failed + result.missing > 0;
+        work.failed = result.moved == 0 && work.incomplete;
         return work.summary = reorganizeLibraryResultMessage(
           l10n,
           result,
@@ -185,7 +188,7 @@ Future<void> _moveExistingDownloads(
         );
       },
     );
-    if (navigator.mounted) {
+    if (!told && navigator.mounted) {
       showAppSnackBar(navigator.context, content: Text(message));
     }
   } catch (error) {
