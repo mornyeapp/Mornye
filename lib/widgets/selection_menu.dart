@@ -77,6 +77,10 @@ MenuKind? _kindOf(SelectionActionId? id) => switch (id) {
   SelectionActionId.findLyrics => MenuKind.findLyrics,
   SelectionActionId.reEnrich => MenuKind.findDetails,
   SelectionActionId.convert => MenuKind.convert,
+  SelectionActionId.hiResCheck => MenuKind.roomyTool,
+  SelectionActionId.flacUpgrade ||
+  SelectionActionId.downloadAgain ||
+  SelectionActionId.replayGain ||
   SelectionActionId.removeReplayGain ||
   SelectionActionId.removeFromList ||
   SelectionActionId.delete ||

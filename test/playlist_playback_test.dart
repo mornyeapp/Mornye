@@ -646,6 +646,11 @@ void main() {
           expect(find.text(l10n.queueFlacConfirmMessage(2)), findsOneWidget);
           await tester.tap(find.text('Cancel'));
           await tester.pumpAndSettle();
+          if (!mornye) {
+            // Cancel goes back to the menu.
+            await tester.tapAt(const Offset(4, 4));
+            await tester.pumpAndSettle();
+          }
           expect(find.byType(SelectionBottomBar), findsOneWidget);
           expect(library.removedFiles, isEmpty);
           expect(player.queue, isEmpty);

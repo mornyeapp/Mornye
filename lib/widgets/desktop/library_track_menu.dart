@@ -26,6 +26,7 @@ import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/services/network_offline_saver.dart';
@@ -121,16 +122,13 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         icon: Icons.playlist_add,
         label: l10n.collectionAddToPlaylist,
         kind: MenuKind.addToPlaylist,
-        onSelected: () {
-          final tracks = [for (final item in items) item.toTrack()];
-          onDone?.call();
-          showAddTracksToPlaylistSheet(
-            root,
-            ref,
-            tracks,
-            playlistNamePrefill: playlistName,
-          );
-        },
+        onSelected: () => _endingWith(
+          root,
+          () => showAddTracksToPlaylistSheet(root, ref, [
+            for (final item in items) item.toTrack(),
+          ], playlistNamePrefill: playlistName),
+          onDone,
+        ),
       ),
     ],
     desktopLinkTransferActions(context, ref, items, onDone: onDone),
@@ -243,14 +241,14 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.download_outlined,
           label: l10n.trackRedownload,
-          kind: MenuKind.tool,
+          kind: MenuKind.hostedTool,
           onSelected: redownloadAction,
         ),
       if (flacEligible.isNotEmpty)
         ContextMenuAction(
           icon: Icons.download_for_offline_outlined,
           label: '${l10n.queueFlacAction} (${flacEligible.length})',
-          kind: MenuKind.tool,
+          kind: MenuKind.hostedTool,
           onSelected: () => queueLocalTracksAsFlac(
             root,
             ref,
@@ -294,11 +292,9 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ContextMenuAction(
           icon: Icons.verified_outlined,
           label: l10n.hiResBatchAction,
-          kind: MenuKind.tool,
-          onSelected: () {
-            onDone?.call();
-            showHiResBatchCheckSheet(root, items);
-          },
+          kind: MenuKind.roomyTool,
+          onSelected: () =>
+              showHiResBatchCheckSheet(root, items, onLeave: onDone),
         ),
     ],
     if (count == 1 && onDone != null)
@@ -310,10 +306,11 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
           label: l10n.offlineDeleteServer,
           destructive: true,
           kind: MenuKind.asks,
-          onSelected: () {
-            onDone?.call();
-            deleteOfflineServerCopies(root, ref, items);
-          },
+          onSelected: () => _endingWith(
+            root,
+            () => deleteOfflineServerCopies(root, ref, items),
+            onDone,
+          ),
         ),
       if (onDelete != null)
         ContextMenuAction(
@@ -327,6 +324,18 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ),
     ],
   ];
+}
+
+/// Runs [action] and then [onDone], which ends the selection. A menu the
+/// person went back to keeps it.
+Future<void> _endingWith(
+  BuildContext context,
+  Future<void> Function() action,
+  VoidCallback? onDone,
+) async {
+  final paged = materialRefreshedLayout(context);
+  if (!paged) onDone?.call();
+  if (await SheetFlow.leavesMenu(action) && paged) onDone?.call();
 }
 
 String? _named(String name) => name.trim().isEmpty ? null : name;
