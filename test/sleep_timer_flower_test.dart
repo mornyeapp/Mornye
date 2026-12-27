@@ -654,6 +654,28 @@ void main() {
     await _leave(tester, player);
   });
 
+  testWidgets('the last minute opens the room of its button', (tester) async {
+    final player = await _pump(tester);
+    player.run(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+    double width() => tester
+        .getSize(find.ancestor(of: _pill, matching: find.byType(FittedBox)))
+        .width;
+    final before = width();
+    player.run(const Duration(seconds: 30));
+    await tester.pump();
+    final widths = <double>[];
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      widths.add(width());
+    }
+    expect(widths.last, greaterThan(before + 40));
+    for (var i = 1; i < widths.length; i++) {
+      expect(widths[i] - widths[i - 1], lessThan((widths.last - before) / 2));
+    }
+    await _leave(tester, player);
+  });
+
   testWidgets('a touch lifts the dim of the last minute', (tester) async {
     final player = await _pump(tester);
     player.run(const Duration(seconds: 20));

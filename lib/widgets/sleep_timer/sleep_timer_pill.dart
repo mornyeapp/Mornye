@@ -236,6 +236,7 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
   Widget _pill(BuildContext context, {required bool flower}) {
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context).textTheme;
+    final motion = AppMotion.surface(context);
     final style = theme.titleSmall?.copyWith(
       fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -276,105 +277,121 @@ class _SleepTimerPillState extends ConsumerState<SleepTimerPill> {
             ),
             FittedBox(
               fit: BoxFit.scaleDown,
-              child: SizedBox(
-                height: 48,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Semantics(
-                      button: true,
-                      label: context.l10n.nowPlayingSleepTimer,
-                      // The time it ends, not a countdown read out each
-                      // second.
-                      value:
-                          playerSleepTimerSubtitle(
-                            context,
-                            ref.read(musicPlayerControllerProvider),
-                            kind: ref.read(playerMediaKindProvider),
-                          ) ??
-                          _text,
-                      excludeSemantics: true,
-                      onTap: _open,
-                      child: part(
-                        key: const ValueKey('sleep-timer-pill'),
+              // The last minute's button takes its room bit by bit.
+              child: AnimatedSize(
+                duration: motion.duration,
+                curve: motion.curve,
+                alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(
+                  height: 48,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: context.l10n.nowPlayingSleepTimer,
+                        // The time it ends, not a countdown read out each
+                        // second.
+                        value:
+                            playerSleepTimerSubtitle(
+                              context,
+                              ref.read(musicPlayerControllerProvider),
+                              kind: ref.read(playerMediaKindProvider),
+                            ) ??
+                            _text,
+                        excludeSemantics: true,
                         onTap: _open,
-                        child: Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            start: flower ? 7 : 16,
-                            end: _soon ? 10 : 16,
+                        child: part(
+                          key: const ValueKey('sleep-timer-pill'),
+                          onTap: _open,
+                          child: Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              start: flower ? 7 : 16,
+                              end: _soon ? 10 : 16,
+                            ),
+                            child: Row(
+                              children: [
+                                if (flower) ...[
+                                  SizedBox.square(
+                                    key: _flower,
+                                    dimension: _radius * 2,
+                                    child: OverflowBox(
+                                      maxWidth: double.infinity,
+                                      maxHeight: double.infinity,
+                                      child: Opacity(
+                                        opacity: _flying ? 0 : 1,
+                                        child: SleepFlower(
+                                          minutes: _minutes,
+                                          radius: _radius,
+                                          rim: fill,
+                                          bumps: _bumps,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                Text(
+                                  _text,
+                                  maxLines: 1,
+                                  style: style?.copyWith(
+                                    color: scheme.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              if (flower) ...[
-                                SizedBox.square(
-                                  key: _flower,
-                                  dimension: _radius * 2,
-                                  child: OverflowBox(
-                                    maxWidth: double.infinity,
-                                    maxHeight: double.infinity,
-                                    child: Opacity(
-                                      opacity: _flying ? 0 : 1,
-                                      child: SleepFlower(
-                                        minutes: _minutes,
-                                        radius: _radius,
-                                        rim: fill,
-                                        bumps: _bumps,
+                        ),
+                      ),
+                      if (_soon)
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: 1),
+                          duration: motion.duration,
+                          curve: motion.curve,
+                          builder: (_, seen, more) =>
+                              Opacity(opacity: seen.clamp(0, 1), child: more),
+                          child: Semantics(
+                            button: true,
+                            child: part(
+                              key: const ValueKey('sleep-timer-more'),
+                              onTap: _addTime,
+                              child: Padding(
+                                padding: const EdgeInsetsDirectional.fromSTEB(
+                                  0,
+                                  6,
+                                  4,
+                                  6,
+                                ),
+                                child: DecoratedBox(
+                                  decoration: ShapeDecoration(
+                                    color: scheme.primary,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                    child: Center(
+                                      widthFactor: 1,
+                                      child: Text(
+                                        context.l10n
+                                            .nowPlayingSleepTimerAddMinutes(
+                                              SleepTimerPill.more.inMinutes,
+                                            ),
+                                        maxLines: 1,
+                                        style: style?.copyWith(
+                                          color: scheme.onPrimary,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                              ],
-                              Text(
-                                _text,
-                                maxLines: 1,
-                                style: style?.copyWith(color: scheme.onSurface),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (_soon)
-                      Semantics(
-                        button: true,
-                        child: part(
-                          key: const ValueKey('sleep-timer-more'),
-                          onTap: _addTime,
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              0,
-                              6,
-                              4,
-                              6,
-                            ),
-                            child: DecoratedBox(
-                              decoration: ShapeDecoration(
-                                color: scheme.primary,
-                                shape: const StadiumBorder(),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                ),
-                                child: Center(
-                                  widthFactor: 1,
-                                  child: Text(
-                                    context.l10n.nowPlayingSleepTimerAddMinutes(
-                                      SleepTimerPill.more.inMinutes,
-                                    ),
-                                    maxLines: 1,
-                                    style: style?.copyWith(
-                                      color: scheme.onPrimary,
-                                    ),
-                                  ),
-                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
