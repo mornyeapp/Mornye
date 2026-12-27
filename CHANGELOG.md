@@ -219,6 +219,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Rename a radio station**: The menu of a saved or recently played station now has *Rename station*.
 - **Hi-Res check for Apple Lossless**: *Hi-Res Authenticity* now also reads ALAC songs in M4A files, one at a time or several at once. If you let Mornye replace fake Hi-Res downloads, that check covers ALAC too.
 - **A Wishlist that notices what you have**: *Finish your collection* on Home counts only the Wishlist songs that are not in your Library yet. When some are, the Wishlist's menu offers *Remove songs you have*, which asks first and leaves your files alone.
+- **Sheets over the keyboard**: A tall sheet with a text field, such as *Speed and pitch*, no longer slides up over the clock and the status icons while you type.
 
 ### Fixed
 

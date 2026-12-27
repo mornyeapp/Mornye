@@ -380,18 +380,24 @@ class AppBottomSheet extends StatelessWidget {
       ],
     );
 
-    if (maxHeightFactor != null) {
-      content = ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * maxHeightFactor!,
-        ),
-        child: content,
-      );
-    }
-
     // Sheets containing text fields must lift above the keyboard; doing it here
     // means no call site has to remember `viewInsets`.
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    if (maxHeightFactor != null) {
+      final height = MediaQuery.sizeOf(context).height;
+      var most = height * maxHeightFactor!;
+      if (keyboardInset > 0) {
+        // A sheet's own top padding is gone, so the page's names the status
+        // bar, which a lifted sheet stays under.
+        final page = Navigator.maybeOf(context)?.context ?? context;
+        final top = MediaQuery.viewPaddingOf(page).top;
+        most = math.max(0, math.min(most, height - keyboardInset - top));
+      }
+      content = ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: most),
+        child: content,
+      );
+    }
     return Padding(
       padding: EdgeInsets.only(bottom: keyboardInset),
       child: SafeArea(top: false, child: content),

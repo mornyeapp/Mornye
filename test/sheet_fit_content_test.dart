@@ -274,6 +274,38 @@ void main() {
     });
   }
 
+  testWidgets('a tall sheet over a keyboard stays under the status bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 50);
+    tester.view.viewPadding = const FakeViewPadding(top: 50);
+    addTearDown(tester.view.reset);
+    await _open(
+      tester,
+      (context) => showAppModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => const AppBottomSheet(
+          title: 'Tall',
+          maxHeightFactor: 0.85,
+          child: SingleChildScrollView(child: SizedBox(height: 2000)),
+        ),
+      ),
+    );
+    Rect sheet() => tester.getRect(find.byType(AppBottomSheet));
+    expect(sheet().top, moreOrLessEquals(900 * 0.15));
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(sheet().top, moreOrLessEquals(50));
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(sheet().top, moreOrLessEquals(900 * 0.15));
+  });
+
   testWidgets('a list that fills the sheet ends at its last row', (
     tester,
   ) async {
