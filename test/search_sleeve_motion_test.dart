@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/search_sleeves/field_travel.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_button.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_face.dart';
 import 'package:mornye/widgets/search_sleeves/sleeve_stack.dart';
@@ -72,6 +73,34 @@ Future<Color> _pixel(WidgetTester tester, Key key, (int, int) at) async {
 }
 
 void main() {
+  testWidgets('the field leaves from its place at another interface size', (
+    tester,
+  ) async {
+    const left = Offset(120, 300);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Transform.scale(
+          scale: 1.2,
+          alignment: Alignment.topLeft,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: FieldTravel(
+              key: key,
+              from: left & const Size(200, 40),
+              travel: const AlwaysStoppedAnimation(0),
+              child: const SizedBox(key: ValueKey('field'), height: 40),
+            ),
+          ),
+        ),
+      ),
+    );
+    final shown = tester.getTopLeft(find.byKey(const ValueKey('field')));
+    expect(shown, offsetMoreOrLessEquals(left));
+    expect(FieldTravel.shownOf(key)!.topLeft, offsetMoreOrLessEquals(left));
+  });
+
   testWidgets('the low tier skips entrance motion and still opens sleeves', (
     tester,
   ) async {

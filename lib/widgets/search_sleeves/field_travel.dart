@@ -79,14 +79,14 @@ class RenderFieldTravel extends RenderProxyBox {
     }
   }
 
-  Rect get _shown =>
-      (localToGlobal(Offset.zero) + _shift()) & (child?.size ?? size);
+  // A place on the screen with a size of the page, which may be scaled.
+  Rect get _shown => localToGlobal(_shift()) & (child?.size ?? size);
 
   Offset _shift() {
     final from = _from;
     final left = 1 - _travel.value;
     if (from == null || left <= 0) return Offset.zero;
-    return (from.topLeft - localToGlobal(Offset.zero)) * left;
+    return globalToLocal(from.topLeft) * left;
   }
 
   @override
