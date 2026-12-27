@@ -18,6 +18,7 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/duplicate_review_sheet.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -79,7 +80,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.textContaining('Deletion is permanent'), findsOneWidget);
       final preview = find.descendant(
-        of: find.byType(AppAlertDialog),
+        // In Material the question is a page of the sheet.
+        of: find.byType(mornye ? AppAlertDialog : SheetQuestionPage),
         matching: find.byType(ListView),
       );
       await tester.drag(preview, const Offset(0, -210));
@@ -299,6 +301,15 @@ void main() {
       find.widgetWithText(ExpressiveButton, 'Keep best for all'),
     );
     expect(keepAll.outlined, isTrue);
+    // Its question is the next page of the sheet and leads back to the list.
+    await tester.tap(find.text('Keep best for all'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 songs').hitTestable(), findsOneWidget);
+    expect(find.byType(AppAlertDialog), findsNothing);
+    await tester.tap(find.text('Cancel').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Keep best for all').hitTestable(), findsOneWidget);
+    expect(sheet, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

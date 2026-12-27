@@ -29,6 +29,7 @@ import 'package:mornye/utils/duplicate_cleanup_policy.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 
 final duplicateReviewGroupsLoaderProvider =
     Provider<Future<List<IsrcDuplicateGroup>> Function()>(
@@ -43,15 +44,30 @@ final _log = AppLogger('DuplicateReview');
 class DuplicateReviewSheet extends ConsumerStatefulWidget {
   const DuplicateReviewSheet({super.key});
 
+  /// Its questions are pages of the same sheet and lead back to the list.
   static Future<void> show(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return showAppBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      backgroundColor: colorScheme.surfaceContainerHigh,
-      title: context.l10n.duplicatesTitle,
-      maxHeightFactor: 0.85,
-      builder: (_) => const DuplicateReviewSheet(),
+    final title = context.l10n.duplicatesTitle;
+    const maxHeightFactor = 0.85;
+    return SheetFlow.run<void>(
+      context,
+      (flow) => flow
+          .step<void>(
+            (_) => AppBottomSheet(
+              title: title,
+              maxHeightFactor: maxHeightFactor,
+              child: const DuplicateReviewSheet(),
+            ),
+            otherwise: () => showAppBottomSheet<void>(
+              context: context,
+              useRootNavigator: true,
+              backgroundColor: colorScheme.surfaceContainerHigh,
+              title: title,
+              maxHeightFactor: maxHeightFactor,
+              builder: (_) => const DuplicateReviewSheet(),
+            ),
+          )
+          .ask(),
     );
   }
 
@@ -147,58 +163,69 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
 
   Future<bool> _confirmDelete(String message, DuplicateCleanupPlan plan) async {
     final l10n = context.l10n;
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: l10n.dialogDeleteSelectedTitle,
-      content: SizedBox(
-        width: 400,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.45,
-          ),
-          child: ListView.builder(
-            shrinkWrap: true,
-            primary: false,
-            padding: EdgeInsets.zero,
-            itemCount: plan.groupCount + 1,
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return Text('$message\n\n${l10n.duplicatesVerificationNote}');
-              }
-              final group = plan.groups[index - 1];
-              return Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      group.retainedEntries.first.trackName,
-                      style: Theme.of(context).textTheme.titleSmall,
+    final content = SizedBox(
+      width: 400,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+        ),
+        child: ListView.builder(
+          shrinkWrap: true,
+          primary: false,
+          padding: EdgeInsets.zero,
+          itemCount: plan.groupCount + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Text('$message\n\n${l10n.duplicatesVerificationNote}');
+            }
+            final group = plan.groups[index - 1];
+            return Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    group.retainedEntries.first.trackName,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  Text(l10n.duplicatesKeep),
+                  for (final entry in group.retainedEntries)
+                    Text(_displayPath(entry.filePath)),
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.dialogDelete,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
                     ),
-                    Text(l10n.duplicatesKeep),
-                    for (final entry in group.retainedEntries)
-                      Text(_displayPath(entry.filePath)),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.dialogDelete,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                    for (final entry in group.entriesToDelete)
-                      Text(_displayPath(entry.filePath)),
-                  ],
-                ),
-              );
-            },
-          ),
+                  ),
+                  for (final entry in group.entriesToDelete)
+                    Text(_displayPath(entry.filePath)),
+                ],
+              ),
+            );
+          },
         ),
       ),
-      confirmLabel: l10n.dialogDelete,
-      destructive: true,
-      errorConfirm: true,
     );
-    return confirmed && mounted;
+    final confirmed = await SheetFlow.choose<bool>(
+      context,
+      (_) => SheetQuestionPage(
+        title: l10n.dialogDeleteSelectedTitle,
+        content: content,
+        confirmLabel: l10n.dialogDelete,
+        cancelLabel: l10n.dialogCancel,
+        removes: true,
+      ),
+      otherwise: () => showAppConfirmDialog(
+        context,
+        title: l10n.dialogDeleteSelectedTitle,
+        content: content,
+        confirmLabel: l10n.dialogDelete,
+        destructive: true,
+        errorConfirm: true,
+      ),
+    );
+    return (confirmed ?? false) && mounted;
   }
 
   Future<void> _deleteEntries(DuplicateCleanupPlan plan) async {
