@@ -464,6 +464,28 @@ void main() {
     });
   }
 
+  testWidgets('Save goes under Cancel where both do not fit', (tester) async {
+    await open(tester, 'First line');
+    final cancel = find.text('Cancel');
+    final save = find.text('Save');
+    // Side by side at the end of the sheet while there is room.
+    expect(tester.getCenter(save).dy, tester.getCenter(cancel).dy);
+    expect(tester.getRect(save).right, greaterThan(340));
+    expect(
+      tester.getRect(save).left,
+      greaterThan(tester.getRect(cancel).right),
+    );
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(save).top,
+      greaterThan(tester.getRect(cancel).bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a light Mornye editor draws its seek bar in the panel\'s ink', (
     tester,
   ) async {

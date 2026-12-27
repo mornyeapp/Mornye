@@ -103,6 +103,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Several computers in Mornye Link**: With several computers paired to a phone, each of them gets the covers of the phone's songs and can play them, not only the computer the phone last played on.
 - **Mini player on tiling desktops**: On Sway and other desktops that choose the size of a window themselves, the mini player stayed half see-through and did not react to clicks. It now fills the window it gets and works at any size. With a larger *Interface size* its right side is no longer cut off, on any computer.
 - **Back buttons that fit**: In the Material style, the back button at the top of a page was larger than the buttons beside it, and touched the page's name once you scrolled. It now has their size and keeps its distance.
+- **Cancel and Save stay on the screen**: In the lyrics editors, the two buttons ran past the edge with large text or on a narrow screen. Save now goes under Cancel when both do not fit.
 - **No frame around the app**: On Android 17, pressing a key on a connected keyboard put a thin green frame around the whole app. It is gone, and the app still marks the button you are on.
 - **The player's bounce as it opens**: In the Material style on phones, Now Playing goes slightly past the top and settles back again when it opens, by a tap or a swipe up. In 5.6.0 it stopped dead instead. The rows of buttons are also no longer cut off by a straight edge on their way up.
 

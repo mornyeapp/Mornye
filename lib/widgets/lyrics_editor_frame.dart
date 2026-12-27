@@ -250,31 +250,44 @@ Widget buildLyricsEditorFrame(
         onPressed: save,
       ),
     ] else ...[
-      if (mornye)
-        AppActionButton(
-          outlined: true,
-          glass: false,
-          onPressed: close,
-          icon: const SizedBox.shrink(),
-          label: Text(l10n.dialogCancel),
-        )
-      else
-        ExpressiveButton(
-          text: true,
-          onPressed: close,
-          child: Text(l10n.dialogCancel),
-        ),
-      const SizedBox(width: 8),
-      AppActionButton(
-        key: saveKey,
-        onPressed: save,
-        icon: saving
-            ? SizedBox.square(
-                dimension: 18,
-                child: AppLoadingIndicator(size: 18, color: scheme.onPrimary),
+      // Long words or large text put Save on a line of its own.
+      Expanded(
+        child: OverflowBar(
+          alignment: MainAxisAlignment.end,
+          overflowAlignment: OverflowBarAlignment.end,
+          spacing: 8,
+          overflowSpacing: 8,
+          children: [
+            if (mornye)
+              AppActionButton(
+                outlined: true,
+                glass: false,
+                onPressed: close,
+                icon: const SizedBox.shrink(),
+                label: Text(l10n.dialogCancel),
               )
-            : const AppIcon(Icons.check),
-        label: Text(l10n.dialogSave),
+            else
+              ExpressiveButton(
+                text: true,
+                onPressed: close,
+                child: Text(l10n.dialogCancel),
+              ),
+            AppActionButton(
+              key: saveKey,
+              onPressed: save,
+              icon: saving
+                  ? SizedBox.square(
+                      dimension: 18,
+                      child: AppLoadingIndicator(
+                        size: 18,
+                        color: scheme.onPrimary,
+                      ),
+                    )
+                  : const AppIcon(Icons.check),
+              label: Text(l10n.dialogSave),
+            ),
+          ],
+        ),
       ),
     ],
   ];
