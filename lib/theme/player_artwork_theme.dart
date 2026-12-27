@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/material_motion.dart';
@@ -246,7 +247,8 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
     }
     // The offstage layout for Hero can report a completed animation while
     // the route's own clock is still at the start.
-    final TransitionRoute<dynamic>? route = ModalRoute.of(context);
+    // A player still shown by the drag preview is in no route of its own yet.
+    final TransitionRoute<dynamic>? route = NowPlayingRoute.routeOf(context);
     final entrance = route is SteadyStartRoute<dynamic>
         ? route.entranceAnimation
         : route?.animation;

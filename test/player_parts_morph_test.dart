@@ -659,6 +659,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a finger resting on the card has the player built before it '
+      'opens, and leaves nothing behind when it slides away', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final routes = _Routes();
+    await tester.pumpWidget(_app(routes, square: true));
+    await _arrive(tester);
+    final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
+    final at = Offset(mini.left + 120, mini.center.dy);
+    final page = find.byType(NowPlayingScreen);
+    final ahead = find.byType(NowPlayingScreen, skipOffstage: false);
+
+    var finger = await tester.startGesture(at);
+    await tester.pump();
+    expect(page, findsNothing);
+    expect(ahead, findsOneWidget);
+    expect(NowPlayingRoute.moving.value, isFalse);
+    await finger.moveBy(const Offset(-60, 0));
+    await tester.pump();
+    expect(ahead, findsNothing);
+    await finger.up();
+    await tester.pumpAndSettle();
+
+    finger = await tester.startGesture(at);
+    await tester.pump();
+    final built = tester.state(ahead);
+    var builds = 0;
+    debugOnRebuildDirtyWidget = (element, _) {
+      if (element.widget is MaterialPlayerLayout) builds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+    await finger.up();
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    debugOnRebuildDirtyWidget = null;
+    expect((routes.last! as NowPlayingRoute).morphFrame, isNotNull);
+    expect(tester.state(page), same(built));
+    expect(builds, 0);
+    await tester.pumpAndSettle();
+    expect(tester.state(page), same(built));
+  });
+
   for (final interrupt in ['back', 'drag down']) {
     testWidgets('a phone player let go after a drag up takes its page back '
         'when $interrupt cuts the opening short', (tester) async {

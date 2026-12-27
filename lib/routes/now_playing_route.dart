@@ -467,6 +467,16 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// then this route's opening once pushed.
   ProxyAnimation? _previewOpen;
 
+  /// Whether the preview shows; one built ahead ([dragPreview]) waits.
+  final _previewShown = ValueNotifier(true);
+
+  /// Where the preview grows from.
+  ({Rect surface, Rect artwork})? _previewFrom;
+  PlayerMorphOrigin? _previewOrigin;
+
+  /// Whether the preview draws a tapped opening, on the route's own curve.
+  bool _previewTapped = false;
+
   /// Takes the drag preview away as this route shows the page itself.
   VoidCallback? _previewDone;
 
@@ -641,6 +651,18 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           Tween<double>(begin: _openFromProgress, end: 1),
         );
         controller!.addStatusListener(_lendingEnds);
+      } else if (_openFrom case final from? when !_reduceMotion) {
+        _previewTapped = true;
+        _previewFrom = from;
+        _previewOrigin = _morphOrigin(from, _openTitle, 0);
+        _previewOpen?.parent = controller!.drive(
+          CurveTween(curve: morph!.curve),
+        );
+        controller!.addStatusListener(_lendingEnds);
+        // The Hero controller measures the route offstage for one frame.
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _previewShown.value = true,
+        );
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) => _endLending());
       }
@@ -1243,55 +1265,77 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   ) {
     return _NowPlayingRouteScope(
       route: this,
-      child: _RouteDragRegion(
-        route: this,
-        // A page still in the drag preview comes over as it ends. Until then
-        // touches stop here, not on the screen under the player.
-        child: _pageLent
-            ? const AbsorbPointer(child: SizedBox.expand())
-            : KeyedSubtree(key: _pageKey, child: child),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // A finger can catch a page let go after a drag up anywhere, and
+          // keeps hold of it here while the page comes over.
+          _RouteDragRegion(
+            route: this,
+            child: _pageLent && _openLinear
+                ? const AbsorbPointer(child: SizedBox.expand())
+                : const IgnorePointer(child: SizedBox.expand()),
+          ),
+          if (!_pageLent) _page,
+        ],
       ),
     );
   }
+
+  /// The drag region goes along, so a finger that catches the page while it
+  /// is lent keeps hold of it.
+  Widget get _page => KeyedSubtree(
+    key: _pageKey,
+    child: _RouteDragRegion(route: this, child: child),
+  );
 
   /// A phone player growing out of the mini player under a finger, [open]
   /// this far, before this route is pushed: the page and parts the opening
   /// shows. Once pushed ([continueFromDrag]) it follows the route's opening,
   /// and the route takes the same page over as that ends. Null where the
   /// player does not grow part by part.
-  Widget? dragPreview(BuildContext context, Animation<double> open) {
-    final from = miniPlayerGeometry?.call();
-    if (from == null || from.surface.isEmpty || !morphsParts(context)) {
-      return null;
-    }
+  ///
+  /// With [ahead] it is built and laid out but not shown, until [showPreview]
+  /// or a tapped opening.
+  Widget? dragPreview(
+    BuildContext context,
+    Animation<double> open, {
+    bool ahead = false,
+  }) {
+    if (!showPreview(context, shown: !ahead)) return null;
     _pageLent = true;
-    final origin = _morphOrigin(from, miniPlayerTitle?.call(), 0);
     final followed = _previewOpen = ProxyAnimation(open);
     return AnimatedBuilder(
-      animation: followed,
+      animation: Listenable.merge([followed, _previewShown]),
       // Built once: the finger only moves and repaints it.
-      child: _NowPlayingRouteScope(
-        route: this,
-        child: KeyedSubtree(key: _pageKey, child: child),
-      ),
+      child: _NowPlayingRouteScope(route: this, child: _page),
       builder: (context, page) {
-        final value = followed.value.clamp(0.0, 1.0);
+        final shown = _previewShown.value;
+        final from = _previewFrom!;
+        final value = shown ? followed.value.clamp(0.0, 1.0) : 0.0;
         final size = MediaQuery.sizeOf(context);
         final bounds = Rect.lerp(
           from.surface,
           Offset.zero & size,
-          value == 1 && _openLinear ? _openValue(_pastEnd(1)) : value,
+          _previewTapped && shown
+              ? _openingGeometry(controller!.value)
+              : value == 1 && _openLinear
+              ? _openValue(_pastEnd(1))
+              : value,
         )!;
-        _showMorphFrame(
-          PlayerMorphFrame(
-            open: value,
-            window: bounds,
-            from: origin,
-            parts: playerMorphParts(this),
-            handedOver: _handOver(value),
-          ),
-        );
-        return Stack(
+        final handedOver = _handOver(value);
+        if (shown) {
+          _showMorphFrame(
+            PlayerMorphFrame(
+              open: value,
+              window: bounds,
+              from: _previewOrigin!,
+              parts: playerMorphParts(this),
+              handedOver: handedOver,
+            ),
+          );
+        }
+        final layers = Stack(
           fit: StackFit.expand,
           children: [
             CustomPaint(
@@ -1315,8 +1359,26 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
             ?_partsHandover(bounds, from.surface, value),
           ],
         );
+        return Offstage(
+          offstage: !shown,
+          // After a tap the page takes touches, as in the route.
+          child: IgnorePointer(ignoring: !_previewTapped, child: layers),
+        );
       },
     );
+  }
+
+  /// Measures the mini player for the preview and shows it there if [shown].
+  /// False where the player does not grow part by part.
+  bool showPreview(BuildContext context, {bool shown = true}) {
+    final from = miniPlayerGeometry?.call();
+    if (from == null || from.surface.isEmpty || !morphsParts(context)) {
+      return false;
+    }
+    _previewFrom = from;
+    _previewOrigin = _morphOrigin(from, miniPlayerTitle?.call(), 0);
+    _previewShown.value = shown;
+    return true;
   }
 
   /// Opens from where the drag preview was let go: [progress] of the way,

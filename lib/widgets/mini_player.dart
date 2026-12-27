@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/physics.dart' show SpringSimulation, Tolerance;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsRole;
@@ -379,6 +380,11 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// On a phone, the player the preview shows before it is pushed.
   NowPlayingRoute? _dragRoute;
 
+  /// Whether [_dragRoute] was only built ahead, for a finger resting on the
+  /// card: out of sight, and gone again unless that finger opens the player.
+  bool _ahead = false;
+  Offset _touchedAt = Offset.zero;
+
   /// The Mornye preview's own page, where no cover rises out of the bar.
   Widget? _dragPage;
   final _draggingUp = ValueNotifier<bool>(false);
@@ -463,11 +469,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     _dragOverlay = null;
     // A pushed player takes its page over as the preview leaves.
     final route = _dragRoute;
+    final unseen = _ahead;
     _dragRoute = null;
     _dragPage = null;
+    _ahead = false;
     if (route?.navigator != null) {
       route!.takePageFromPreview();
-    } else {
+    } else if (!unseen) {
       // A preview let go short leaves the page behind it at rest.
       NowPlayingRoute.growth.value = 0;
     }
@@ -936,8 +944,52 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         },
       );
 
+  /// Builds the player while a finger rests on the card and nothing moves,
+  /// so the first frames of its opening only have to show it.
+  void _buildAhead() {
+    if (_dragOverlay != null ||
+        isDesktopPlatform ||
+        NowPlayingRoute.moving.value ||
+        _leaving != null ||
+        _rowCard != null ||
+        MaterialMotionScope.reduced(context) ||
+        ref.read(currentMediaItemProvider).value == null) {
+      return;
+    }
+    final overlay = Navigator.of(context, rootNavigator: true).overlay;
+    if (overlay == null) return;
+    final controller = _dragController ??= AnimationController.unbounded(
+      vsync: this,
+    );
+    controller
+      ..stop()
+      ..value = 0;
+    final route = _createNowPlayingRoute();
+    final preview = route.dragPreview(context, controller, ahead: true);
+    if (preview == null) return;
+    _ahead = true;
+    _insertPlayer(overlay, route, preview);
+  }
+
+  void _insertPlayer(
+    OverlayState overlay,
+    NowPlayingRoute route,
+    Widget preview,
+  ) {
+    _dragRoute = route;
+    _dragOverlay = OverlayEntry(
+      builder: (_) => ExcludeSemantics(child: preview),
+    );
+    overlay.insert(_dragOverlay!);
+  }
+
+  void _dropAhead() {
+    if (mounted && _ahead) _removeDragPreview(resetMoving: false);
+  }
+
   void _ensureDragPreview() {
-    if (_dragOverlay != null) return;
+    if (_ahead && !_dragRoute!.showPreview(context)) _dropAhead();
+    if (_dragOverlay != null && !_ahead) return;
     final overlay = Navigator.of(context, rootNavigator: true).overlay;
     final mediaItem = ref.read(currentMediaItemProvider).value;
     if (overlay == null || mediaItem == null) return;
@@ -971,17 +1023,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final floating = widget.floating;
     // On a phone the preview is the player itself, growing under the finger.
     if (floating && !mornye) {
-      final route = _createNowPlayingRoute();
-      final preview = route.dragPreview(context, controller);
-      if (preview != null) {
-        _dragRoute = route;
-        _dragOverlay = OverlayEntry(
-          builder: (_) =>
-              IgnorePointer(child: ExcludeSemantics(child: preview)),
-        );
-        overlay.insert(_dragOverlay!);
+      if (_ahead) {
+        _ahead = false;
         return;
       }
+      final route = _createNowPlayingRoute();
+      final preview = route.dragPreview(context, controller);
+      if (preview != null) return _insertPlayer(overlay, route, preview);
     }
     final colorScheme = Theme.of(context).colorScheme;
     final grows = miniBounds != null && !miniBounds.isEmpty;
@@ -1247,6 +1295,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   void _pushPlayer(double velocity) {
     if (_dragRoute?.navigator != null) return;
+    if (_ahead && !_dragRoute!.morphsParts(context)) _dropAhead();
+    _ahead = false;
     final preview = _dragOverlay != null;
     final progress = preview
         ? (_dragController?.value ?? 0).clamp(
@@ -1739,7 +1789,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               onUpdate: _onVerticalDragUpdate,
               onEnd: _onVerticalDragEnd,
               onCancel: () {
-                if (!mounted) return;
+                // A tap ends this drag too, and takes the page built ahead.
+                if (!mounted || _ahead) return;
                 _dragUp = 0;
                 _settleDragPreviewClosed();
               },
@@ -1747,10 +1798,27 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 // The two drag recognizers can delay InkWell's highlight.
                 // Let the card give on contact, leaving Play and Next alone.
                 child: floating
-                    ? PressTracker(
-                        yieldToInnerControls: true,
-                        onHighlightChanged: (down) => _pressCard?.call(down),
-                        child: surface,
+                    ? Listener(
+                        onPointerDown: (event) => _touchedAt = event.position,
+                        onPointerMove: (event) {
+                          // A sideways swipe changes the song instead.
+                          final by = event.position - _touchedAt;
+                          if (by.dx.abs() > kTouchSlop &&
+                              by.dx.abs() > by.dy.abs()) {
+                            _dropAhead();
+                          }
+                        },
+                        // Once the tap this may be has opened the player.
+                        onPointerUp: (_) => scheduleMicrotask(_dropAhead),
+                        onPointerCancel: (_) => scheduleMicrotask(_dropAhead),
+                        child: PressTracker(
+                          yieldToInnerControls: true,
+                          onHighlightChanged: (down) {
+                            _pressCard?.call(down);
+                            if (down) _buildAhead();
+                          },
+                          child: surface,
+                        ),
                       )
                     : surface,
               ),
