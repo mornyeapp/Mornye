@@ -121,8 +121,7 @@ void main() {
       final switches = tester
           .widgetList<SettingsSwitchItem>(find.byType(SettingsSwitchItem))
           .toList();
-      // Settings, history, collections, listening, learning, extensions,
-      // secrets.
+      // Settings, history, collections, listening, learning, extensions.
       expect(switches.map((item) => item.value), [
         true,
         false,
@@ -130,14 +129,9 @@ void main() {
         false,
         false,
         false,
-        false,
       ]);
-      expect(switches.last.onChanged, isNull);
-      // The greyed credentials switch names the switch it depends on.
-      expect(
-        switches.last.subtitle,
-        endsWith('\n\nUsed only while Extensions and their settings is on.'),
-      );
+      // Credentials come only with the extensions they belong to.
+      expect(find.text('Include extension credentials'), findsNothing);
       switches.first.onChanged!(false);
       await tester.pumpAndSettle();
       final export = tester
