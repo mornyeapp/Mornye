@@ -559,11 +559,14 @@ extension _HomeTabRecentUI on _HomeTabState {
             ),
           );
         } else {
+          final artist = item.subtitle ?? '';
           pushPage<void>(
             context,
             (context) => AlbumScreen(
               albumId: item.id,
               albumName: item.name,
+              // The page finds it in the songs where it is not known.
+              artistName: artist.isEmpty ? null : artist,
               coverUrl: item.imageUrl,
             ),
           );

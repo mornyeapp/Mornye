@@ -20,6 +20,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
+import 'package:mornye/screens/album_screen.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
@@ -728,6 +729,36 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
+  for (final artist in ['Example Artist', '']) {
+    testWidgets('a recent album opens with its artist ("$artist")', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        _StartupExplore(),
+        mornye: false,
+        mode: HomeTabMode.search,
+        feedDisabled: true,
+        recents: () => _RecentAlbum(artist),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      // The cover over the name takes the press.
+      await tester.tap(find.text('Example Album'), warnIfMissed: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final page = tester.widget<AlbumScreen>(find.byType(AlbumScreen));
+      // An unknown one is left for the songs to tell.
+      expect(page.artistName, artist.isEmpty ? isNull : artist);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
     });
   }
 
@@ -2474,6 +2505,7 @@ Future<void> _pumpStartupHome(
   MusicPlayerController? controller,
   ValueNotifier<bool>? showPlayer,
   Future<List<HomeRepeatTrack>>? recentlyPlayed,
+  RecentAccessNotifier Function()? recents,
 }) => tester.pumpWidget(
   ProviderScope(
     overrides: [
@@ -2483,7 +2515,7 @@ Future<void> _pumpStartupHome(
       extensionProvider.overrideWith(() => extensions),
       exploreProvider.overrideWith(() => explore),
       downloadHistoryProvider.overrideWith(_History.new),
-      recentAccessProvider.overrideWith(_Recent.new),
+      recentAccessProvider.overrideWith(recents ?? _Recent.new),
       trackProvider.overrideWith(_Search.new),
       if (resume != null) ...[
         currentMediaItemProvider.overrideWithBuild(
@@ -2696,6 +2728,26 @@ class _Recent extends RecentAccessNotifier {
         providerId: 'example',
       ),
     ),
+  );
+}
+
+class _RecentAlbum extends RecentAccessNotifier {
+  _RecentAlbum(this.artist);
+
+  final String artist;
+
+  @override
+  RecentAccessState build() => RecentAccessState(
+    isLoaded: true,
+    items: [
+      RecentAccessItem(
+        id: 'recent-album',
+        name: 'Example Album',
+        subtitle: artist,
+        type: RecentAccessType.album,
+        accessedAt: DateTime(2026),
+      ),
+    ],
   );
 }
 
