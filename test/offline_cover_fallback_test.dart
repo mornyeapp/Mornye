@@ -215,6 +215,8 @@ void main() {
           ),
         ),
       );
+      // The colours ease over to the new brightness.
+      await tester.pumpAndSettle();
       final card = find.descendant(
         of: find.byType(GenreCard),
         matching: find.byWidgetPredicate(
