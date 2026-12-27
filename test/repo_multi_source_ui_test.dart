@@ -7,6 +7,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/screens/repo/extension_details_screen.dart';
 import 'package:mornye/screens/repo/repositories_screen.dart';
+import 'package:mornye/screens/repo/shelf/shelf_repositories.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -19,6 +20,7 @@ import 'package:mornye/widgets/extension_row.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/menu_flow.dart';
 import 'support/pump_frames.dart';
 import 'support/tooltip_finder.dart';
 
@@ -233,6 +235,43 @@ void main() {
       expect(find.byKey(const ValueKey('repository-$_second')), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    if (!mornye) {
+      testWidgets('the sheet of repositories asks to remove one itself', (
+        tester,
+      ) async {
+        final repo = _Repo();
+        await tester.pumpWidget(
+          app(
+            repo,
+            Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showShelfRepositories(context),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await turnPage(tester);
+        final remove = findByTooltip('Remove repository').hitTestable();
+        await tester.tap(remove.last);
+        await turnPage(tester);
+        expect(openSurfaces(), 1);
+        await tester.tap(backButton());
+        await turnPage(tester);
+        expect(repo.removed, isEmpty);
+        await tester.tap(remove.last);
+        await turnPage(tester);
+        await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+        await turnPage(tester);
+        expect(repo.removed, [_second]);
+        expect(openSurfaces(), 1);
+        expect(remove, findsOneWidget);
+      });
+    }
 
     testWidgets('$style repositories on a computer are plain rows only in '
         'Mornye', (tester) async {

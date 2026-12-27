@@ -9,16 +9,15 @@ import 'package:mornye/screens/repo/repositories_screen.dart'
 import 'package:mornye/screens/repo/shelf/shelf_parts.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/paged_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// The places extensions come from, in a sheet, or a dialog on a computer.
 Future<void> showShelfRepositories(BuildContext context) =>
-    showAppBottomSheet<void>(
+    showPagedBottomSheet<void>(
       context: context,
-      useRootNavigator: true,
       title: context.l10n.storeRepositoriesTitle,
       builder: (context) => const _Repositories(),
     );
