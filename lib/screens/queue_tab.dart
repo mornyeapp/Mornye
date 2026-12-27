@@ -90,7 +90,6 @@ import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/screens/folder_playlist_screen.dart';
 import 'package:mornye/screens/playlist_order_page.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart' show showHeaderMenu;
-import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/library_source_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -344,10 +343,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     return mode == 'albums' && _albumsShowSingles ? 'singles' : mode;
   }
 
-  /// The page the pager rests on. It changes once a move has settled, so a
-  /// drag under way is never cut short by the page it is heading for.
-  int _restingPage = 0;
-
   bool _isPageControllerInitialized = false;
   bool _pagerReplacedBySearch = false;
   bool _wasTabVisible = false;
@@ -552,7 +547,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         ref.read(settingsProvider.notifier).setHistoryFilterMode(initialMode);
       });
     }
-    _restingPage = initialPage;
     _filterPageController = PageController(initialPage: initialPage);
   }
 
@@ -565,7 +559,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     final page = _pageIndexFor(filterMode).clamp(0, _filterModes.length - 1);
     final previous = _filterPageController;
     _filterPageController = PageController(initialPage: page);
-    _restingPage = page;
     previous?.dispose();
   }
 
@@ -1617,31 +1610,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
     final selectionItems = currentPageData.items;
 
-    // Song rows take the queue swipe. A grid of songs and the collection
-    // pages have none. Folders (null) needs its own subscription while
-    // resting there, since songs can appear beside the folders.
-    final swipeToQueue =
-        !searchingLibrary &&
-        widget.librarySection == null &&
-        queueSwipeEnabled(ref);
-    bool? rowSwipe(int index) {
-      if (!swipeToQueue) return false;
-      return switch (_modeForPage(index)) {
-        'all' || 'singles' => historyViewMode != 'grid',
-        'folders' => null,
-        _ => false,
-      };
-    }
-
-    final restingSwipe = rowSwipe(_restingPage);
-    final bool rowsTakeSwipe =
-        restingSwipe ??
-        ref.watch<bool>(
-          libraryDirectoryIndexProvider.select(
-            (index) => index.value?.root.tracks.isNotEmpty ?? false,
-          ),
-        );
-
     // The back and search lenses share one backdrop read. The group needs
     // a box around the header slivers. Keep scrolling content out of it, as
     // it can pass behind either button.
@@ -1848,37 +1816,15 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       notCompletedItemIds: notCompletedItemIds,
                       listeningStatisticsEnabled: listeningStatisticsEnabled,
                     )
-                  : NotificationListener<ScrollEndNotification>(
-                      onNotification: (notification) {
-                        final metrics = notification.metrics;
-                        if (notification.depth != 0 ||
-                            metrics is! PageMetrics) {
-                          return false;
-                        }
-                        final page = metrics.page?.round();
-                        if (page != null && page != _restingPage) {
-                          // Keep the new index for later view changes. Only
-                          // rebuild now if the swipe handling changes.
-                          if (rowSwipe(page) == restingSwipe) {
-                            _restingPage = page;
-                          } else {
-                            setState(() => _restingPage = page);
-                          }
-                        }
-                        return false;
-                      },
+                  : QueueSwipePager(
+                      controller: _filterPageController!,
                       child: CoverRestack(
                         key: _restack,
                         child: SharedAxisPageSwitch(
                           controller: _filterPageController!,
                           child: PageView.builder(
                             controller: _filterPageController!,
-                            // On a page of song rows that swipe to queue, the
-                            // tabs alone change pages, so the two sideways
-                            // swipes never compete.
-                            physics: rowsTakeSwipe
-                                ? const NeverScrollableScrollPhysics()
-                                : const ClampingScrollPhysics(),
+                            physics: const ClampingScrollPhysics(),
                             onPageChanged: _onFilterPageChanged,
                             itemCount: _filterModes.length,
                             itemBuilder: (context, index) {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show GestureSettings;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -24,7 +25,6 @@ import 'package:mornye/providers/folder_playlists_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
-import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/library_source_provider.dart';
@@ -37,7 +37,6 @@ import 'package:mornye/screens/playlist_order_page.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/folder_playlists.dart';
 import 'package:mornye/services/library_database.dart';
-import 'package:mornye/services/library_directory_index.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -2243,88 +2242,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the pager leaves sideways swipes to song rows while they '
-      'swipe to queue', (tester) async {
+  testWidgets('listed songs swipe to the queue and turn the page', (
+    tester,
+  ) async {
+    // Android's own slop, at which the pager takes a drag.
+    tester.view.gestureSettings = const GestureSettings(physicalTouchSlop: 8);
     await pumpLibrary(
       tester,
-      overrides: [
-        // Songs sit beside the folders on the Folders page.
-        libraryDirectoryIndexProvider.overrideWith(
-          (ref) async => LibraryDirectoryIndex.build([
-            for (final song in ['a', 'b'])
-              LibraryDirectoryEntry(
-                source: 'downloaded',
-                id: song,
-                path: '/storage/emulated/0/Music/$song.flac',
-              ),
-          ]),
-        ),
-        libraryDirectoryItemsLoaderProvider.overrideWithValue(
-          (tracks) async => const [],
-        ),
-      ],
+      size: const Size(390, 844),
+      dates: List.filled(3, DateTime(2026, 1, 10)),
     );
-    final l10n = l10nOf(tester);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(QueueTab)),
     );
-    ScrollPhysics? pagerPhysics() => tester
-        .widget<PageView>(
-          find.descendant(
-            of: find.byType(QueueTab),
-            matching: find.byType(PageView),
-          ),
-        )
-        .physics;
-    Future<void> settle() async {
+    expect(container.read(settingsProvider).swipeToQueue, isTrue);
+    final pager = find.descendant(
+      of: find.byType(QueueTab),
+      matching: find.byType(PageView),
+    );
+    double page() => tester.widget<PageView>(pager).controller!.page!;
+    Finder row() => find.byType(TrackCard).hitTestable().first;
+    Future<void> pull(Finder from, double by) async {
+      await tester.timedDrag(
+        from,
+        Offset(by, 0),
+        const Duration(milliseconds: 600),
+      );
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
     }
 
-    Future<void> openTab(String label) async {
-      final tab = find.descendant(
-        of: _libraryPages,
-        matching: find.textContaining(label),
-      );
-      await tester.ensureVisible(tab);
-      await tester.pump();
-      await tester.tap(tab);
-      await settle();
-    }
-
-    expect(container.read(settingsProvider).swipeToQueue, isTrue);
-    expect(pagerPhysics(), isA<NeverScrollableScrollPhysics>());
-
-    // A grid of songs has no rows to swipe, so the pager swipes.
-    container.read(settingsProvider.notifier).setHistoryViewMode('grid');
+    // Short of the queue's distance the row takes the drag and gives it back.
+    final drag = await tester.startGesture(tester.getCenter(row()));
+    await drag.moveBy(const Offset(-30, 0));
+    await drag.moveBy(const Offset(-60, 0));
     await tester.pump();
-    expect(pagerPhysics(), isA<ClampingScrollPhysics>());
-    container.read(settingsProvider.notifier).setHistoryViewMode('list');
-    await tester.pump();
-    expect(pagerPhysics(), isA<NeverScrollableScrollPhysics>());
+    expect(find.text(l10nOf(tester).trackAddToQueue), findsOneWidget);
+    expect(page(), 0);
+    await drag.moveBy(const Offset(60, 0));
+    await drag.up();
+    await tester.pump(const Duration(seconds: 1));
 
-    // So does a page of collections, and a drag from it lands on the songs.
-    await openTab(l10n.historyFilterAlbums);
-    expect(pagerPhysics(), isA<ClampingScrollPhysics>());
-    final pager = find.descendant(
-      of: find.byType(QueueTab),
-      matching: find.byType(PageView),
-    );
-    await tester.fling(pager, const Offset(600, 0), 2000);
-    await settle();
-    expect(tester.widget<PageView>(pager).controller!.page, 0);
-    expect(pagerPhysics(), isA<NeverScrollableScrollPhysics>());
-
-    // The tabs still change pages, and Folders lists song rows.
-    await openTab(l10n.libraryFolders);
-    expect(find.byType(LibraryDirectoryView), findsOneWidget);
-    expect(pagerPhysics(), isA<NeverScrollableScrollPhysics>());
-
-    // With the setting off the pager swipes as before.
-    container.read(settingsProvider.notifier).setSwipeToQueue(false);
-    await tester.pump();
-    expect(pagerPhysics(), isA<ClampingScrollPhysics>());
+    await pull(row(), -260);
+    expect(page(), 1);
+    // Back on the songs, their rows swipe as before.
+    await pull(pager, 260);
+    expect(page(), 0);
+    await pull(row(), -260);
+    expect(page(), 1);
+    expect(tester.takeException(), isNull);
   });
 
   group('a picked Library page', () {
@@ -2404,14 +2371,6 @@ void main() {
       }
       expect(page(tester), 1);
       expect(builds, 0);
-      // Switching to a list must use the new resting page. Albums has no
-      // swipeable song rows, even in a list.
-      container.read(settingsProvider.notifier).setHistoryViewMode('list');
-      await tester.pump();
-      expect(
-        tester.widget<PageView>(pagerOf()).physics,
-        isA<ClampingScrollPhysics>(),
-      );
     });
 
     /// The pages shown each frame for 640 ms after [pick].
@@ -2429,12 +2388,11 @@ void main() {
     }
 
     testWidgets('a Material phone fades to it past no other page, while '
-        'swipes drag and song rows keep their swipe', (tester) async {
+        'swipes drag', (tester) async {
       await pumpLibrary(tester, size: const Size(390, 844));
       final container = ProviderScope.containerOf(
         tester.element(find.byType(QueueTab)),
       );
-      ScrollPhysics? physics() => tester.widget<PageView>(pagerOf()).physics;
       bool restacks() =>
           tester.state<CoverRestackState>(find.byType(CoverRestack)).isRunning;
       Future<List<double>> pick(int index) => pagesAfter(tester, () async {
@@ -2447,10 +2405,6 @@ void main() {
       bool onlyOn(List<double> pages, int from, int to) => pages.every(
         (page) => (page - from).abs() < 1e-6 || (page - to).abs() < 1e-6,
       );
-
-      // Song rows swipe to queue, so on Songs the pager takes no swipe.
-      expect(container.read(settingsProvider).swipeToQueue, isTrue);
-      expect(physics(), isA<NeverScrollableScrollPhysics>());
 
       // Songs to Artists restacks the covers, never showing Albums between.
       await tester.tap(find.byKey(const ValueKey('library-page-pill-2')));
@@ -2493,8 +2447,6 @@ void main() {
       expect(restacked, isTrue);
       expect(restacks(), isFalse);
       expect(container.read(settingsProvider).historyFilterMode, 'artists');
-      // The resting page followed: Artists has no song rows, so it swipes.
-      expect(physics(), isA<ClampingScrollPhysics>());
 
       // A swipe still drags the pages under the finger.
       final drag = await tester.startGesture(tester.getCenter(pagerOf()));
@@ -2531,12 +2483,11 @@ void main() {
       }
       expect(page(tester), 2);
 
-      // Back to Songs, again past nothing, where the rows hold the pager.
+      // Back to Songs, again past nothing.
       final toSongs = await pick(0);
       expect(onlyOn(toSongs, 2, 0), isTrue, reason: '$toSongs');
       expect(toSongs.last, 0);
       expect(container.read(settingsProvider).historyFilterMode, 'all');
-      expect(physics(), isA<NeverScrollableScrollPhysics>());
       expect(tester.takeException(), isNull);
     });
 
@@ -2558,47 +2509,6 @@ void main() {
       expect(pages.last, 2);
       expect(tester.takeException(), isNull);
     });
-  });
-
-  testWidgets('the Folders page swipes while it lists folders only', (
-    tester,
-  ) async {
-    await pumpLibrary(
-      tester,
-      overrides: [
-        libraryDirectoryIndexProvider.overrideWith(
-          (ref) async => LibraryDirectoryIndex.build([
-            for (final album in ['One', 'Two'])
-              LibraryDirectoryEntry(
-                source: 'downloaded',
-                id: album,
-                path: '/storage/emulated/0/Music/$album/song.flac',
-              ),
-          ]),
-        ),
-      ],
-    );
-    final l10n = l10nOf(tester);
-    final tab = find.descendant(
-      of: _libraryPages,
-      matching: find.text(l10n.libraryFolders),
-    );
-    await tester.ensureVisible(tab);
-    await tester.pump();
-    await tester.tap(tab);
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(find.byType(LibraryDirectoryView), findsOneWidget);
-    final pager = find.descendant(
-      of: find.byType(QueueTab),
-      matching: find.byType(PageView),
-    );
-    expect(
-      tester.widget<PageView>(pager).physics,
-      isA<ClampingScrollPhysics>(),
-    );
-    expect(tester.takeException(), isNull);
   });
 
   for (final mornye in [false, true]) {
