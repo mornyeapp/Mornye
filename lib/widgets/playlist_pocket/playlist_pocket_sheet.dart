@@ -244,7 +244,7 @@ class _PlaylistPocketSheetState extends ConsumerState<PlaylistPocketSheet>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _scope = SheetPageScope.innerOf(context)?..pages.stepsBack = _stepBack;
+    _scope = SheetPageScope.innerOf(context)?..stepsBack = _stepBack;
     if (_back.isAnimating &&
         !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
       _back.value = 1;
@@ -263,8 +263,8 @@ class _PlaylistPocketSheetState extends ConsumerState<PlaylistPocketSheet>
 
   @override
   void dispose() {
-    final pages = _scope?.pages;
-    if (pages?.stepsBack == _stepBack) pages?.stepsBack = null;
+    final scope = _scope;
+    if (scope?.stepsBack == _stepBack) scope?.stepsBack = null;
     for (final timer in _timers) {
       timer.cancel();
     }

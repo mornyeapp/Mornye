@@ -56,8 +56,8 @@ enum MenuKind {
   hostedValue(MenuSpot.tile, hosted: true),
 
   convert(MenuSpot.tools, hosted: true, tiled: true),
-  editDetails(MenuSpot.tools, tiled: true),
-  findDetails(MenuSpot.tools, tiled: true),
+  editDetails(MenuSpot.tools, hosted: true, tiled: true, roomy: true),
+  findDetails(MenuSpot.tools, hosted: true, tiled: true, roomy: true),
   findLyrics(MenuSpot.tools, tiled: true),
   saveCover(MenuSpot.tools, tiled: true),
   saveLyrics(MenuSpot.tools, tiled: true),
@@ -75,6 +75,7 @@ enum MenuKind {
     this.strong = false,
     this.queues = false,
     this.hosted = false,
+    this.roomy = false,
     this.tiled = false,
   });
 
@@ -89,6 +90,14 @@ enum MenuKind {
   /// Opens a sheet or asks a question, which slides in as a page of the
   /// menu's own sheet.
   final bool hosted;
+
+  /// Its pages need more room than the panel beside a computer's menu, so
+  /// there they open in one dialog of their own.
+  final bool roomy;
+
+  /// Whether the menu shows its pages: all [hosted] ones, but for those that
+  /// are too [roomy] for a computer's menu.
+  bool hostedIn({required bool panel}) => hosted && !(panel && roomy);
 
   /// A tile on its page, and on the menu itself where there is no page.
   final bool tiled;

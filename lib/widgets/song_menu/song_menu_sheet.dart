@@ -258,9 +258,10 @@ class _Session {
       onSelected();
       return;
     }
-    if (kind != null && kind.hosted) {
+    if (kind != null && kind.hostedIn(panel: asksInPlace)) {
+      if (pages.busy) return;
       changed = true;
-      final route = ModalRoute.of(context);
+      final route = pages.route = ModalRoute.of(context);
       final shown = await pages.host(onSelected);
       // It had nothing to ask: the menu is done.
       if (!shown && context.mounted && (route?.isCurrent ?? false)) {

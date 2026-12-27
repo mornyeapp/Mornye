@@ -15,6 +15,7 @@ import 'package:mornye/widgets/metadata_candidate_tile.dart';
 import 'package:mornye/widgets/metadata_editor_fields.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart' show SheetFlow;
 
 /// Lets a person pick the online result a song is updated from. Results that
 /// fit come first; the rest stay folded under Other results, since a search
@@ -32,10 +33,31 @@ Future<Map<String, dynamic>?> showReEnrichCandidateSheet(
   title: title,
   subtitle: subtitle,
   maxHeightFactor: 0.82,
-  builder: (sheetContext) => _CandidateList(
+  builder: (_) =>
+      _candidateList(candidates: candidates, providerName: providerName),
+);
+
+/// [showReEnrichCandidateSheet] as a step of a [SheetFlow].
+Widget reEnrichCandidatePage({
+  required List<Map<String, dynamic>> candidates,
+  required String title,
+  String? subtitle,
+  required String Function(String providerId) providerName,
+}) => AppBottomSheet(
+  title: title,
+  subtitle: subtitle,
+  maxHeightFactor: 0.82,
+  child: _candidateList(candidates: candidates, providerName: providerName),
+);
+
+Widget _candidateList({
+  required List<Map<String, dynamic>> candidates,
+  required String Function(String providerId) providerName,
+}) => Builder(
+  builder: (context) => _CandidateList(
     candidates: candidates,
     providerName: providerName,
-    onPick: (candidate) => Navigator.pop(sheetContext, candidate),
+    onPick: (candidate) => SheetFlow.answer(context, candidate),
   ),
 );
 

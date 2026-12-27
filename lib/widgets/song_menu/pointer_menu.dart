@@ -921,7 +921,8 @@ class _RowText {
         MenuKind.album || MenuKind.artist => action.short,
         _ => action.value,
       },
-      opens: (action.kind?.hosted ?? false) && !_asksOnly(action),
+      opens:
+          (action.kind?.hostedIn(panel: true) ?? false) && !_asksOnly(action),
       checked: action.checked && !action.stays,
     ),
     MenuPageLine(:final page) => _RowText(
