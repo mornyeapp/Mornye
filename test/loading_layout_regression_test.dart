@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/repo_provider.dart';
+import 'package:mornye/screens/repo/shelf/shelf_list.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -436,7 +437,11 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.byType(ExtensionRow), findsWidgets);
+        // Material holds the places of its own list.
+        expect(
+          find.byType(mornye ? ExtensionRow : ShelfListSkeleton),
+          findsWidgets,
+        );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       });

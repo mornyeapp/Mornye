@@ -309,6 +309,13 @@ void main() {
   });
 
   group('a wide update prompt', () {
+    // The test font is much wider, and puts the actions on three lines.
+    setUpAll(
+      () => (FontLoader(
+        AppTheme.bundledFontFamily,
+      )..addFont(rootBundle.load('assets/fonts/GoogleSansFlex.ttf'))).load(),
+    );
+
     Future<void> update(
       WidgetTester tester, {
       String changelog = '## Improved\n- Better playback',
