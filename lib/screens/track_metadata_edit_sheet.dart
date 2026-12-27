@@ -66,6 +66,9 @@ class EditMetadataSheet extends StatefulWidget {
   /// and the online autofill, which work on the local file, are left out.
   final Future<String?> Function(Map<String, String> metadata)? saveTags;
 
+  /// The local fields written, including intentional clears, for readback.
+  final ValueChanged<Map<String, String>>? onTagsSaved;
+
   /// The file's cover as the page behind has it, shown until the editor has
   /// its own copy. It stays the page's to delete.
   final MetadataCoverPreview? cover;
@@ -79,6 +82,7 @@ class EditMetadataSheet extends StatefulWidget {
     required this.durationMs,
     required this.artistTagMode,
     this.saveTags,
+    this.onTagsSaved,
     this.cover,
   });
 
@@ -446,10 +450,12 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
 
   /// Null once the tags are saved, else why they are not.
   Future<String?> _writeTags() async {
-    final metadata = _form.saveMetadata(artistTagMode: widget.artistTagMode);
+    final metadata = _form.saveMetadata(changesOnly: true);
     if (widget.saveTags case final saveTags?) {
-      return saveTags(metadata..remove('artist_tag_mode'));
+      if (metadata.isEmpty) return null;
+      return saveTags(metadata);
     }
+    final onTagsSaved = widget.onTagsSaved;
     final l10n = context.l10n;
     final container = ProviderScope.containerOf(context, listen: false);
     final artworkUrl = _selectedMotionArtworkUrl;
@@ -463,10 +469,12 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
         selectedCoverPath: _selectedCoverPath,
         currentCoverPath: _currentCoverPath,
         coverMaxDimension: _coverMaxDimension,
+        preserveUnspecifiedTags: true,
       ),
     );
     switch (result.failure) {
       case null:
+        onTagsSaved?.call(metadata);
         await saveReEnrichedMotionArtwork(
           container,
           metadata: {'header_video': artworkUrl},

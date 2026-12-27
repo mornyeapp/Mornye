@@ -278,13 +278,14 @@ class ReEnrichMetadataChange {
   });
 }
 
-/// Re-enrich never clears a tag. A partial read can still return empty strings
-/// and zeroes, which the library and history otherwise treat as deletions.
-/// Use the pre-write row, never an unselected value from the provider preview.
-Map<String, dynamic> reEnrichReadback(
+/// An incomplete read can return empty strings and zeroes. Keep the pre-write
+/// row for those fields unless the editor explicitly saved a new value or
+/// cleared one. Re-enrich never requests deletion.
+Map<String, dynamic> partialMetadataReadback(
   Map<String, dynamic> readback, {
   required Map<String, dynamic> stored,
   Map<String, dynamic>? previousTags,
+  Map<String, String> edits = const {},
 }) {
   final tags = {...readback};
   const fields = {
@@ -293,13 +294,21 @@ Map<String, dynamic> reEnrichReadback(
     'album': 'albumName',
     ...optionalTagFields,
   };
+  const indexes = {
+    'track_number',
+    'disc_number',
+    'total_tracks',
+    'total_discs',
+  };
   for (final MapEntry(key: tag, value: field) in fields.entries) {
-    final old = stored[field];
-    if (old == null) continue;
-    final missing = old is int
-        ? readPositiveInt(tags[tag]) == null
-        : (tags[tag]?.toString().trim() ?? '').isEmpty;
-    if (missing) tags[tag] = old;
+    if (indexes.contains(tag)) {
+      final old = readPositiveInt(previousTags?[tag]) ?? stored[field];
+      if (old != null && readPositiveInt(tags[tag]) == null) tags[tag] = old;
+    } else if ((tags[tag]?.toString().trim() ?? '').isEmpty) {
+      final previous = previousTags?[tag]?.toString() ?? '';
+      final old = previous.trim().isEmpty ? stored[field] : previous;
+      if (old != null) tags[tag] = old;
+    }
   }
   for (final key in const ['upc', 'album_type', 'comment', 'lyrics']) {
     final old = previousTags?[key];
@@ -307,8 +316,33 @@ Map<String, dynamic> reEnrichReadback(
       tags[key] = old;
     }
   }
-  if (stored['explicit'] == true) tags['explicit'] = true;
+  if (stored['explicit'] == true ||
+      parseExplicitFlag(previousTags?['explicit']) == true) {
+    tags['explicit'] = true;
+  }
   if (stored['hasLyrics'] == true) tags['hasLyrics'] = true;
+  for (final MapEntry(:key, :value) in edits.entries) {
+    final tag = switch (key) {
+      'track_total' => 'total_tracks',
+      'disc_total' => 'total_discs',
+      _ => key,
+    };
+    if (tag == 'explicit') {
+      tags[tag] = parseExplicitFlag(value);
+    } else if (indexes.contains(tag)) {
+      tags[tag] = readPositiveInt(value) ?? 0;
+    } else if (value.trim().isEmpty ||
+        (readback[tag]?.toString().trim() ?? '').isEmpty) {
+      tags[tag] = value;
+    }
+    if (tag == 'lyrics') tags['hasLyrics'] = value.trim().isNotEmpty;
+  }
+  if (edits.containsKey('track_number') && tags['track_number'] == 0) {
+    tags['total_tracks'] = 0;
+  }
+  if (edits.containsKey('disc_number') && tags['disc_number'] == 0) {
+    tags['total_discs'] = 0;
+  }
   return tags;
 }
 

@@ -217,7 +217,10 @@ Future<void> reEnrichLibraryTracks(
             track.filePath,
           );
           if (readback['error'] != null) continue;
-          final metadata = reEnrichReadback(readback, stored: track.toJson());
+          final metadata = partialMetadataReadback(
+            readback,
+            stored: track.toJson(),
+          );
           await history!.updateMetadataForItem(
             id: track.id,
             trackName: metadata['title'] as String? ?? track.trackName,

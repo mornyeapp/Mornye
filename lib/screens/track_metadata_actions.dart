@@ -8,6 +8,8 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
   ) async {
     final sourcePath = cleanFilePath;
     var initialValues = const <String, String>{};
+    Map<String, String>? savedFields;
+    final before = _reEnrichItem();
     final saved = await SheetFlow.run(context, (flow) async {
       Map<String, dynamic>? fileMetadata;
       try {
@@ -61,6 +63,7 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
           ref.read(settingsProvider).artistTagMode,
         ),
         cover: _embeddedCoverForEditor,
+        onTagsSaved: (fields) => savedFields = fields,
       ).show(context, flow: flow);
     }, dialogSize: AppDialogSize.wide);
 
@@ -71,8 +74,16 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
       );
       Map<String, dynamic>? tags;
       try {
-        final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
+        final readback = await readPlaybackFileMetadataWithRetry(sourcePath);
         if (!mounted || sourcePath != cleanFilePath) return;
+        final refreshed = savedFields == null
+            ? readback
+            : partialMetadataReadback(
+                readback,
+                stored: before.toJson(),
+                previousTags: initialValues,
+                edits: savedFields!,
+              );
         if (refreshed['error'] == null) tags = refreshed;
         final refreshedLyrics = refreshed['lyrics']?.toString().trim() ?? '';
         final refreshedInstrumental = isInstrumentalLyricsMarker(

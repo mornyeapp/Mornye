@@ -731,6 +731,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     final sourcePath = cleanFilePath;
     final isSafFile = _isSafFile;
     final fallbackMetadata = _buildFallbackMetadata();
+    final artistTagMode = artistTagModeForExistingTags(
+      ref.read(settingsProvider).artistTagMode,
+    );
 
     final l10nFailedToWriteStorage = context.l10n.snackbarFailedToWriteStorage;
     final l10nFailedToEmbedLyrics = context.l10n.snackbarFailedToEmbedLyrics;
@@ -765,26 +768,28 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           workingPath,
           rawLyrics,
         );
-        if (result['success'] == true) {
-          if (isSafFile) {
-            final ok = await PlatformBridge.writeTempToSaf(
-              workingPath,
-              sourcePath,
-            );
-            success = ok;
-            if (!ok) {
-              error = l10nFailedToWriteStorage;
-            }
-          } else {
-            success = true;
-          }
-        } else {
+        success = result['success'] == true;
+        if (!success) {
           error = userFacingErrorMessage(
             result['error'],
             fallback: l10nFailedToEmbedLyrics,
           );
         }
-      } else if (isMp3 || isOpus || isM4A) {
+      } else if (isMp3 || isM4A) {
+        // The native editor replaces just the lyrics frame or atom. Rebuilding
+        // all tags from the displayed values would lose unrecognized fields.
+        final saved = await MetadataPersistenceService.saveOnce(
+          MetadataSaveRequest(
+            filePath: workingPath,
+            metadata: {'lyrics': rawLyrics},
+            artistTagMode: artistTagMode,
+            preserveUnspecifiedTags: true,
+          ),
+          stagedCopy: isSafFile,
+        );
+        success = saved.failure == null;
+        if (!success) error = l10nFailedToEmbedLyrics;
+      } else if (isOpus) {
         final metadata = fallbackMetadata;
         try {
           final result = await PlatformBridge.readFileMetadata(workingPath);
@@ -814,49 +819,26 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           }
         } catch (_) {}
 
-        // Embedding lyrics rewrites the tags read above; it must not drop
-        // existing artist credits, so the primary mode keeps them joined.
-        final artistTagMode = artistTagModeForExistingTags(
-          ref.read(settingsProvider).artistTagMode,
+        final ffmpegResult = await FFmpegMetadata.embedMetadataToOpus(
+          opusPath: workingPath,
+          coverPath: coverPath,
+          metadata: metadata,
+          artistTagMode: artistTagMode,
+          preserveMetadata: true,
         );
-        String? ffmpegResult;
-        if (isMp3) {
-          ffmpegResult = await FFmpegMetadata.embedMetadataToMp3(
-            mp3Path: workingPath,
-            coverPath: coverPath,
-            metadata: metadata,
-          );
-        } else if (isM4A) {
-          ffmpegResult = await FFmpegMetadata.embedMetadataToM4a(
-            m4aPath: workingPath,
-            coverPath: coverPath,
-            metadata: metadata,
-          );
-        } else {
-          ffmpegResult = await FFmpegMetadata.embedMetadataToOpus(
-            opusPath: workingPath,
-            coverPath: coverPath,
-            metadata: metadata,
-            artistTagMode: artistTagMode,
-          );
-        }
-
-        if (ffmpegResult == null) {
-          error = l10nFailedToEmbedLyrics;
-        } else if (isSafFile) {
-          final ok = await PlatformBridge.writeTempToSaf(
-            ffmpegResult,
-            sourcePath,
-          );
-          success = ok;
-          if (!ok) {
-            error = l10nFailedToWriteStorage;
-          }
-        } else {
-          success = true;
-        }
+        success = ffmpegResult != null;
+        if (!success) error = l10nFailedToEmbedLyrics;
       } else {
         error = l10nUnsupportedFormat;
+      }
+
+      if (success && isSafFile) {
+        success = await PlatformBridge.writeTempToSaf(workingPath, sourcePath);
+        if (success) {
+          await SourceMetadataEvents.instance.publish(sourcePath);
+        } else {
+          error = l10nFailedToWriteStorage;
+        }
       }
 
       if (mounted) {
@@ -908,26 +890,27 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     );
     _setState(() => _isEmbedding = true);
     try {
-      final current = await readPlaybackFileMetadataWithRetry(sourcePath);
-      if (!mounted || cleanFilePath != sourcePath) return;
-      final fields = _metadataEditorValues(current)..['lyrics'] = lyrics;
-      fields['track_total'] = fields.remove('total_tracks')!;
-      fields['disc_total'] = fields.remove('total_discs')!;
-      fields['compilation'] =
-          fields['album_type']?.toLowerCase() == 'compilation' ? '1' : '0';
+      final before = _reEnrichItem();
       final saved = await MetadataPersistenceService.saveOnce(
         MetadataSaveRequest(
           filePath: sourcePath,
-          metadata: fields,
+          metadata: {'lyrics': lyrics},
           artistTagMode: artistTagMode,
+          preserveUnspecifiedTags: true,
         ),
       );
       if (saved.failure != null) {
         throw saved.error ??
             StateError('Could not save lyrics to network storage');
       }
-      final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
+      final readback = await readPlaybackFileMetadataWithRetry(sourcePath);
       if (!mounted || cleanFilePath != sourcePath) return;
+      final refreshed = partialMetadataReadback(
+        readback,
+        stored: before.toJson(),
+        previousTags: _editedMetadata,
+        edits: {'lyrics': lyrics},
+      );
       _setState(() {
         _editedMetadata = refreshed;
         _tagsChanged = false;
@@ -1673,7 +1656,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         // applying changes, where an empty value never requests deletion.
         final updated = beforeApply == null
             ? refreshed
-            : reEnrichReadback(
+            : partialMetadataReadback(
                 refreshed,
                 stored: beforeApply.toJson(),
                 previousTags: _editedMetadata,

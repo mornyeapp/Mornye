@@ -175,6 +175,10 @@ void main() {
           });
           await tester.pumpAndSettle();
           expect(embedArguments, isNotNull);
+          expect(
+            embedArguments,
+            containsAllInOrder(['-map_metadata', '0:s:a:0']),
+          );
           final tags = <String, String>{};
           for (var i = 0; i < embedArguments!.length - 1; i++) {
             if (embedArguments![i] != '-metadata') continue;
@@ -296,10 +300,12 @@ void main() {
     });
   }
 
-  for (final embed in [true, false]) {
+  for (final extension in ['flac', 'mp3', 'm4a', null]) {
+    final embed = extension != null;
+    final format = extension ?? 'flac';
     testWidgets(
       embed
-          ? 'lyrics embedded before a swipe go back to their own song'
+          ? 'lyrics embedded before a swipe go back to their own song ($format)'
           : 'online lyrics of a song swiped away stay off the next song',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
@@ -333,7 +339,16 @@ void main() {
                 'source': online ? 'Example Lyrics' : '',
               });
             case 'safCopyToTemp':
-              return '${Directory.systemTemp.path}/embed-swipe-test.flac';
+              return '${Directory.systemTemp.path}/embed-swipe-test.$format';
+            case 'editFileMetadata':
+              expect(arguments!['file_path'], endsWith('.$format'));
+              expect(jsonDecode(arguments['metadata_json'] as String), {
+                'lyrics': '[00:01.00]A line of the first song',
+                'artist_tag_mode': anything,
+                'cover_path': '',
+              });
+              await waitForSwipe();
+              return jsonEncode({'success': true, 'method': 'native'});
             case 'embedLyricsToFile':
               await waitForSwipe();
               return jsonEncode({'success': true});
@@ -352,10 +367,10 @@ void main() {
               trackName: name,
               artistName: 'Artist',
               albumName: 'Album',
-              filePath: 'content://library/document/$name.flac',
+              filePath: 'content://library/document/$name.$format',
               service: 'example-provider',
               downloadedAt: DateTime(2026),
-              format: 'flac',
+              format: format,
             ),
         ];
         await tester.pumpWidget(

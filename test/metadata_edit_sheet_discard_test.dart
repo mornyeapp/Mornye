@@ -175,7 +175,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Discard Changes?'), findsNothing);
     expect(find.byType(EditMetadataSheet), findsNothing);
-    expect(saved.single['title'], 'Edited song');
+    expect(saved.single, {'title': 'Edited song'});
     expect(results, [true]);
   });
 

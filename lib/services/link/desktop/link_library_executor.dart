@@ -319,17 +319,17 @@ class LinkLibraryExecutor {
             )) {
           return {'error': 'invalid_fields'};
         }
+        final edits = metadata.cast<String, String>();
         final saved = await MetadataPersistenceService.saveOnce(
           MetadataSaveRequest(
             filePath: path,
-            metadata: metadata.map(
-              (key, value) => MapEntry(key, value as String),
-            ),
+            metadata: edits,
             artistTagMode: artistTagModeForExistingTags(settings.artistTagMode),
+            preserveUnspecifiedTags: true,
           ),
         );
         if (saved.failure != null) return {'error': 'metadata_failed'};
-        await _refreshMetadata(item);
+        await _refreshMetadata(item, edits: edits);
       case LinkLibraryAction.saveCover:
       case LinkLibraryAction.saveLyrics:
         await container
@@ -376,11 +376,20 @@ class LinkLibraryExecutor {
     },
   );
 
-  Future<void> _refreshMetadata(UnifiedLibraryItem item) async {
+  Future<void> _refreshMetadata(
+    UnifiedLibraryItem item, {
+    Map<String, String> edits = const {},
+  }) async {
     final path = item.filePath;
     await DownloadedEmbeddedCoverResolver.invalidate(path);
-    final metadata = await PlatformBridge.readDisplayAudioMetadata(path);
-    if (metadata['error'] != null) return;
+    final readback = await PlatformBridge.readDisplayAudioMetadata(path);
+    if (readback['error'] != null) return;
+    final metadata = partialMetadataReadback(
+      readback,
+      stored:
+          item.localItem?.toJson() ?? item.historyItem?.toJson() ?? const {},
+      edits: edits,
+    );
     final title = metadata['title'] as String? ?? item.trackName;
     final artist = metadata['artist'] as String? ?? item.artistName;
     final album = metadata['album'] as String? ?? item.albumName;

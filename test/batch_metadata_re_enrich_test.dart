@@ -30,13 +30,37 @@ LocalLibraryItem _item({
 }
 
 void main() {
+  test('partial editor readback respects deliberate clears and edits', () {
+    final item = _item(genre: 'Rock');
+    final tags = partialMetadataReadback(
+      const {'title': '', 'genre': 'Rock', 'track_number': 0},
+      stored: {...item.toJson(), 'explicit': true, 'hasLyrics': true},
+      previousTags: const {'composer': 'Composer', 'lyrics': 'Previous'},
+      edits: const {
+        'genre': '',
+        'explicit': '0',
+        'track_total': '14',
+        'lyrics': '',
+      },
+    );
+    final updated = item.withFileTags(tags, fileName: 'fallback.flac');
+    expect(updated.trackName, 'Song');
+    expect(updated.composer, 'Composer');
+    expect(updated.genre, isNull);
+    expect(updated.trackNumber, 1);
+    expect(updated.totalTracks, 14);
+    expect(tags['explicit'], isFalse);
+    expect(tags['hasLyrics'], isFalse);
+    expect(tags['lyrics'], isEmpty);
+  });
+
   test('partial re-enrich readback keeps existing tags in the library', () {
     final item = _item(
       isrc: 'ZZAAA0000001',
       albumArtist: 'Ensemble',
       genre: 'Rock',
     );
-    final tags = reEnrichReadback(
+    final tags = partialMetadataReadback(
       const {
         'title': '',
         'artist': ' ',
@@ -67,7 +91,7 @@ void main() {
 
   test('empty re-enrich readback cannot erase the previous row', () {
     final item = _item(genre: 'Rock');
-    final tags = reEnrichReadback(const {}, stored: item.toJson());
+    final tags = partialMetadataReadback(const {}, stored: item.toJson());
     final updated = item.withFileTags(tags, fileName: 'fallback.flac');
     expect(updated.toJson(), item.toJson());
   });
