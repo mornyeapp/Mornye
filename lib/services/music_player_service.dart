@@ -2505,6 +2505,10 @@ class MusicPlayerHandler extends BaseAudioHandler
       _index = index.clamp(0, items.length - 1);
       _shuffle = shuffle;
       _originalQueueOrder = shuffle ? _orderFromRanks(originalOrder) : null;
+      // Resuming loads the source without recording a play. Keep the current
+      // queue entry as the way back from the first skip or manual jump.
+      _playHistory.clear();
+      if (_shuffle && _currentKind.isSong) _playHistory.add(_index);
       _repeatMode = repeatMode;
       _pendingRestorePosition = position > Duration.zero ? position : null;
       _sourceReady = false;
@@ -4615,19 +4619,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       _runtime.personalization.replayed();
       return;
     }
-    if (_shuffle && _currentKind.isSong) {
-      if (_playHistory.length >= 2) {
-        _playHistory.removeLast();
-        final prev = _playHistory.last;
-        await _playIndex(prev, recordHistory: false, userSkip: true);
-      } else {
-        await seek(Duration.zero);
-      }
-      _runtime.personalization.replayed();
-      return;
-    }
-    if (_index > 0) {
-      await _playIndex(_index - 1, userSkip: true);
+    if ((_shuffle && _currentKind.isSong) || _index > 0) {
+      await _previousItem();
       _runtime.personalization.replayed();
     }
   }
@@ -4636,8 +4629,18 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// first going back to the start of this one.
   Future<void> _previousItem() async {
     if (_shuffle && _currentKind.isSong) {
-      if (_playHistory.length < 2) return;
-      _playHistory.removeLast();
+      // Prefer actual visits, including jumps and the last repeat pass.
+      // A restored or transferred queue already has its play order, but
+      // no older visit history. Walk the rows shown in Played from there.
+      while (_playHistory.length > 1 && _playHistory.last == _index) {
+        _playHistory.removeLast();
+      }
+      if (_playHistory.isEmpty || _playHistory.last == _index) {
+        if (_index <= 0) return seek(Duration.zero);
+        _playHistory
+          ..clear()
+          ..add(_index - 1);
+      }
       await _playIndex(_playHistory.last, recordHistory: false, userSkip: true);
       return;
     }

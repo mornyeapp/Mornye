@@ -430,6 +430,56 @@ void main() {
     });
   }
 
+  test('Previous reaches Played after resuming a shuffled queue', () async {
+    await handler.restoreSession(
+      items: _tracks,
+      index: 2,
+      position: const Duration(seconds: 30),
+      shuffle: true,
+      originalOrder: [1, 0, 2],
+    );
+    await handler.play();
+    // The first press restarts the song. A second one goes back in play
+    // order, even though no track change happened since the app reopened.
+    await handler.skipToPrevious();
+    expect(handler.mediaItem.value?.id, 'three');
+    expect(handler.playbackState.value.updatePosition, Duration.zero);
+    await handler.skipToPrevious();
+    expect(handler.mediaItem.value?.id, 'two');
+    expect(native.resumedSources.last, '/two.flac');
+    await handler.skipToPrevious();
+    expect(handler.mediaItem.value?.id, 'one');
+    expect(native.resumedSources.last, '/one.flac');
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 0);
+  });
+
+  test('Previous follows actual jumps before restored Played rows', () async {
+    await handler.restoreSession(
+      items: _passTracks,
+      index: 3,
+      position: Duration.zero,
+      shuffle: true,
+    );
+    await handler.play();
+    await handler.skipToQueueItem(7);
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 3);
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 2);
+    await handler.skipToNext();
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 2);
+  });
+
+  test('Previous skips repeated visits to the same shuffled entry', () async {
+    await handler.setQueueAndPlay(_tracks, initialIndex: 2, shuffle: true);
+    await handler.skipToQueueItem(2);
+    await handler.skipToPrevious();
+    expect(handler.playbackState.value.queueIndex, 1);
+    expect(native.resumedSources.last, '/two.flac');
+  });
+
   test('rapid Previous discards a later track still preparing', () async {
     final gate = Completer<void>();
     native.sourceGates['/three.flac'] = gate;
