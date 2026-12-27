@@ -122,6 +122,9 @@ class MiniPlayerHandoff extends ChangeNotifier {
       )
         (at, at.canPop()),
     ];
+    // Asked of the page that scrolls: a section still fading in has a ticker
+    // mode of its own, which goes with the fade and then never changes.
+    final page = context.findAncestorStateOfType<ScrollableState>()?.context;
     _active?._end();
     final handoff = MiniPlayerHandoff._(
       source: source,
@@ -130,7 +133,7 @@ class MiniPlayerHandoff extends ChangeNotifier {
       cover: cover,
       motion: motion,
       overlay: overlayBox,
-      shown: TickerMode.getValuesNotifier(context),
+      shown: TickerMode.getValuesNotifier(page ?? context),
       navigators: navigators,
     );
     _active = handoff;
