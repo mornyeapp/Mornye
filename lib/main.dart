@@ -980,6 +980,16 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     if (!settings.localLibraryEnabled) return;
     if (settings.localLibraryAutoScan == 'off') return;
 
+    if (isDesktopPlatform) {
+      // The desktop backend only answers a scan once this has set it up.
+      try {
+        await ref.read(extensionProvider.notifier).ensureInitialized();
+      } catch (_) {
+        // Reported by _initializeExtensions; the scan shows its own error.
+      }
+      if (!mounted) return;
+    }
+
     final libraryState = ref.read(localLibraryProvider);
     if (libraryState.isScanning) return;
 
