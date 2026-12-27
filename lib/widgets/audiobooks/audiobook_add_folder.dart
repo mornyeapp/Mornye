@@ -67,25 +67,14 @@ Future<AudiobookPickedFolder?> pickAudiobookDeviceFolder(
     final status = await Permission.storage.request();
     if (!status.isGranted) {
       if (status.isPermanentlyDenied && context.mounted) {
-        final l10n = context.l10n;
-        final open = await SheetFlow.choose<bool>(
+        final open = await showAppConfirmDialog(
           context,
-          (_) => SheetQuestionPage(
-            title: l10n.libraryStorageAccessRequired,
-            content: Text(l10n.libraryStorageAccessMessage),
-            confirmLabel: l10n.setupOpenSettings,
-            cancelLabel: l10n.dialogCancel,
-            removes: false,
-          ),
-          otherwise: () => showAppConfirmDialog(
-            context,
-            title: l10n.libraryStorageAccessRequired,
-            message: l10n.libraryStorageAccessMessage,
-            confirmLabel: l10n.setupOpenSettings,
-            confirmIsDefault: true,
-          ),
+          title: context.l10n.libraryStorageAccessRequired,
+          message: context.l10n.libraryStorageAccessMessage,
+          confirmLabel: context.l10n.setupOpenSettings,
+          confirmIsDefault: true,
         );
-        if (open == true) await openAppSettings();
+        if (open) await openAppSettings();
       }
       return null;
     }
