@@ -98,7 +98,7 @@ void main() {
               tester.element(find.byType(SelectionBottomBar)),
             );
             // A Material menu asks on a page of its own.
-            final asksInMenu = !mornye && remove;
+            final asksInMenu = !mornye;
             final question = find.byType(
               asksInMenu ? SheetQuestionPage : AppAlertDialog,
             );

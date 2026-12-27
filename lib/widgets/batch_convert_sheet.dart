@@ -26,6 +26,67 @@ import 'package:mornye/widgets/convert_size_bars.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_pages.dart';
 
+/// What a [BatchConvertSheet] was set to.
+class BatchConvertChoice {
+  const BatchConvertChoice({
+    required this.format,
+    required this.bitrate,
+    required this.quality,
+    required this.processing,
+    required this.keepOriginal,
+  });
+
+  final String format;
+  final String bitrate;
+  final LosslessConversionQuality quality;
+  final LosslessConversionProcessing processing;
+  final bool keepOriginal;
+}
+
+/// The conversion options as a step of [flow], a sheet of its own over
+/// [context] where there are no pages.
+SheetStep<BatchConvertChoice> batchConvertStep(
+  SheetFlow flow,
+  BuildContext context, {
+  required List<String> formats,
+  required String title,
+  required String confirmLabel,
+  int? sourceBitDepth,
+  int? sourceSampleRate,
+  List<ConversionSource>? sources,
+}) {
+  Widget page(BuildContext sheetContext) => BatchConvertSheet(
+    formats: formats,
+    title: title,
+    confirmLabel: confirmLabel,
+    sourceBitDepth: sourceBitDepth,
+    sourceSampleRate: sourceSampleRate,
+    sources: sources,
+    onConvert: (format, bitrate, quality, processing, keepOriginal) =>
+        SheetFlow.answer(
+          sheetContext,
+          BatchConvertChoice(
+            format: format,
+            bitrate: bitrate,
+            quality: quality,
+            processing: processing,
+            keepOriginal: keepOriginal,
+          ),
+        ),
+  );
+  return flow.step(
+    page,
+    otherwise: () => showAppModalBottomSheet<BatchConvertChoice>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      // The sheet draws its own glass.
+      mornyeGlass: false,
+      builder: page,
+    ),
+  );
+}
+
 /// Conversion options shared by the queue, album and single-track sheets.
 class BatchConvertSheet extends StatefulWidget {
   final List<String> formats;
