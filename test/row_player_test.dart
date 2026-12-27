@@ -322,6 +322,42 @@ void main() {
     }
   });
 
+  testWidgets('a row and its player dissolve into each other', (tester) async {
+    final phone = await _open(tester, playing: null);
+    await phone.bring(5);
+    await phone.rest();
+    double opacity(Finder part) => tester
+        .widgetList<Opacity>(
+          find.ancestor(of: part, matching: find.byType(Opacity)),
+        )
+        .fold(1, (all, each) => all * each.opacity);
+    final row = find.byWidgetPredicate(
+      (widget) => widget is AlbumTrackTile && widget.trackName == 'S5',
+    );
+    final player = find.byType(RowPlayerFace);
+    final number = find.descendant(of: row, matching: find.text('5'));
+    expect(number, findsOneWidget);
+
+    phone.play(5);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(number, findsOneWidget);
+    expect(opacity(number), greaterThan(.7));
+    await phone.rest();
+    expect(number, findsNothing);
+    expect(player, findsOneWidget);
+
+    phone.play(null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(player, findsOneWidget);
+    expect(opacity(player), greaterThan(.7));
+    await phone.rest();
+    expect(player, findsNothing);
+    expect(number, findsOneWidget);
+    await phone.close();
+  });
+
   testWidgets('the row of the song that plays is its player, and the floating '
       'card and its room are away', (tester) async {
     final phone = await _open(tester);

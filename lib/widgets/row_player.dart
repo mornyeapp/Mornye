@@ -820,25 +820,37 @@ class _RowPlayerSlotState extends State<RowPlayerSlot>
   /// The player stays drawn until the card has left this row.
   bool _lingers = false;
 
+  /// Playback ended here: the player goes back into its row.
+  bool _ends = false;
+
+  /// The row as it was before its song played, which the player covers.
+  Widget? _before;
+
   @override
   void didUpdateWidget(RowPlayerSlot oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.active == widget.active) return;
     if (widget.active) {
       _lingers = false;
+      _ends = false;
       if ((_open?.value ?? 0) == 0) {
         final box = context.findRenderObject();
         _rest = box is RenderBox && box.hasSize ? box.size.height : null;
       }
+      _before = oldWidget.child;
       _move();
     } else {
       _lingers = true;
+      _before = null;
     }
   }
 
   void _release() {
     if (!mounted || !_lingers) return;
-    setState(() => _lingers = false);
+    setState(() {
+      _lingers = false;
+      _ends = RowPlayer.instance._over;
+    });
     _move();
   }
 
@@ -885,10 +897,17 @@ class _RowPlayerSlotState extends State<RowPlayerSlot>
     final full =
         rowPlayerHeight(context, spoken: widget.spoken) +
         widget.margin.vertical;
+    final player = plays || _ends;
+    // The row and the player dissolve into each other in one place.
+    final row = player ? 1 - segment(open, 0, .5) : 1.0;
     return SizedBox(
       height: math.max(0, mix(_rest ?? full, full, open)),
-      child: plays
-          ? Padding(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (player)
+            Padding(
+              key: const ValueKey('player'),
               padding: widget.margin,
               child: RowPlayerRow(
                 leaving: !widget.active,
@@ -898,12 +917,28 @@ class _RowPlayerSlotState extends State<RowPlayerSlot>
                 restColor: widget.restColor,
                 restRadius: widget.restRadius,
               ),
-            )
-          : OverflowBox(
-              minHeight: 0,
-              maxHeight: double.infinity,
-              child: widget.child,
             ),
+          if (row > 0)
+            IgnorePointer(
+              key: const ValueKey('row'),
+              ignoring: plays,
+              child: ExcludeSemantics(
+                excluding: plays,
+                child: Opacity(
+                  opacity: row,
+                  child: OverflowBox(
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: HeroMode(
+                      enabled: !player,
+                      child: plays ? _before ?? widget.child : widget.child,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
