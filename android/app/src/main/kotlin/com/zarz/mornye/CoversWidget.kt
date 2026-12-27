@@ -9,13 +9,16 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
+import android.util.DisplayMetrics
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** What the app's drawn widgets have in common: one picture under real words and buttons. */
 internal object DrawnWidget {
@@ -27,13 +30,54 @@ internal object DrawnWidget {
         28f
     }
 
-    /** Places the only child of [id] in [box]; a widget cannot move a view, but can pad its parent. */
-    fun place(context: Context, views: RemoteViews, id: Int, box: Box, width: Float, height: Float) {
+    /** The corner of what fills a widget: from Android 12 the layout cuts it. */
+    fun cut(context: Context): Float = if (Build.VERSION.SDK_INT >= 31) 0f else corner(context)
+
+    /**
+     * Draws [stage] and shows it at its own size, at the bottom of the widget
+     * when [low], else in the middle. Some launchers give a widget more or less
+     * room than they say, which would stretch the picture away from the words.
+     */
+    fun stage(context: Context, views: RemoteViews, stage: Box, low: Boolean = false, draw: (Canvas) -> Unit): Bitmap {
+        val picture = OutsideArt.sheet(context, stage.width, stage.height) { canvas ->
+            canvas.translate(-stage.left, -stage.top)
+            draw(canvas)
+        }
+        // Its size in dp is what the stage wraps before Android 12.
+        picture.density = (picture.width * DisplayMetrics.DENSITY_DEFAULT / stage.width).roundToInt()
+        views.setImageViewBitmap(R.id.player_widget_art, picture)
+        val gravity = if (low) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+        views.setInt(R.id.player_widget_stage_box, "setGravity", gravity)
+        if (Build.VERSION.SDK_INT >= 31) {
+            views.setViewLayoutWidth(R.id.player_widget_stage, stage.width, TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutHeight(R.id.player_widget_stage, stage.height, TypedValue.COMPLEX_UNIT_DIP)
+        }
+        return picture
+    }
+
+    /** Places the only child of [id] in [box] on the [stage]; a widget cannot move a view, but can pad its parent. */
+    fun place(context: Context, views: RemoteViews, id: Int, box: Box, stage: Box) {
         val density = context.resources.displayMetrics.density
         fun px(dp: Float) = max(0, (dp * density).toInt())
         views.setViewVisibility(id, View.VISIBLE)
-        views.setViewPadding(id, px(box.left), px(box.top), px(width - box.right), px(height - box.bottom))
+        views.setViewPadding(
+            id, px(box.left - stage.left), px(box.top - stage.top), px(stage.right - box.right), px(stage.bottom - box.bottom),
+        )
     }
+
+    /** Shows [picture] behind the stage over all of the widget, or hides [id] without one. */
+    fun fill(views: RemoteViews, id: Int, picture: Bitmap?) {
+        views.setViewVisibility(id, if (picture == null) View.GONE else View.VISIBLE)
+        picture?.let { views.setImageViewBitmap(id, it) }
+    }
+
+    /** How far a run or a song is, as the colour that fills [width] by [height]. */
+    fun pour(context: Context, width: Float, height: Float, part: Float, wave: Float, color: Int): Bitmap =
+        OutsideArt.sheet(context, width, height, maxScale = 2f) { canvas ->
+            val area = RectF(0f, 0f, width, height)
+            canvas.clipPath(OutsideArt.card(area, cut(context)))
+            canvas.drawPath(OutsideArt.pour(area, part, wave), OutsideArt.fill(color))
+        }
 
     /** Large system fonts grow the words only as far as the drawn picture leaves room. */
     fun textSize(context: Context, views: RemoteViews, id: Int, size: Float) {
@@ -137,22 +181,33 @@ internal object CoversWidget {
             OutsideCovers.stored(context, it.cover) ?: OutsideCovers.get(context, it.cover, loaded)
         }
         // Where the cover fills the widget, there is no card to see through.
-        val filled = plan.form == CoversPlan.Form.CELL || plan.form == CoversPlan.Form.HALF ||
-            plan.form == CoversPlan.Form.SQUARE
-        DrawnWidget.background(views, tones, if (filled) 0 else style.transparency)
+        val whole = plan.filled && plan.form != CoversPlan.Form.TALL
+        DrawnWidget.background(views, tones, if (whole) 0 else style.transparency)
 
-        val picture = OutsideArt.sheet(context, plan.width, plan.height) { canvas ->
-            draw(context, canvas, plan, state, CoverArt(cover, seed), covers, shape, tones)
+        val now = CoverArt(cover, seed)
+        val behind = if (plan.filled) {
+            OutsideArt.sheet(context, plan.picture.width, plan.picture.height) { canvas ->
+                drawBehind(context, canvas, plan, now, tones)
+            }
+        } else {
+            null
+        }
+        behind?.let { owned?.add(it) }
+        DrawnWidget.fill(views, R.id.player_widget_cover, behind)
+        val all = Box(0f, 0f, plan.width, plan.height)
+        DrawnWidget.place(context, views, R.id.player_widget_fill_box, if (plan.filled) plan.picture else all, all)
+        val low = plan.form == CoversPlan.Form.SQUARE || plan.form == CoversPlan.Form.TALL
+        val picture = DrawnWidget.stage(context, views, plan.stage, low) { canvas ->
+            draw(context, canvas, plan, state, now, covers, shape, tones)
         }
         owned?.add(picture)
-        views.setImageViewBitmap(R.id.player_widget_art, picture)
 
         PlayerWidgetProvider.setText(context, views, state)
         views.setViewVisibility(
             R.id.player_widget_text, if (plan.form == CoversPlan.Form.CELL) View.GONE else View.VISIBLE,
         )
         if (plan.form != CoversPlan.Form.CELL) {
-            DrawnWidget.place(context, views, R.id.player_widget_text, plan.text, plan.width, plan.height)
+            DrawnWidget.place(context, views, R.id.player_widget_text, plan.text, plan.stage)
         }
         views.setTextColor(R.id.player_widget_title, tones.on)
         views.setTextColor(R.id.player_widget_artist, tones.soft)
@@ -168,7 +223,7 @@ internal object CoversWidget {
                 views.setViewVisibility(box, View.GONE)
                 continue
             }
-            DrawnWidget.place(context, views, box, place, plan.width, plan.height)
+            DrawnWidget.place(context, views, box, place, plan.stage)
             views.setBoolean(button, "setEnabled", enabled(state, command))
             views.setOnClickPendingIntent(button, PlayerWidgetProvider.commandIntent(context, command))
         }
@@ -186,7 +241,7 @@ internal object CoversWidget {
         views.removeAllViews(R.id.player_widget_rows)
         views.setViewVisibility(R.id.player_widget_rows, if (plan.rows > 0) View.VISIBLE else View.GONE)
         if (plan.rows > 0) {
-            DrawnWidget.place(context, views, R.id.player_widget_rows, plan.rowsArea, plan.width, plan.height)
+            DrawnWidget.place(context, views, R.id.player_widget_rows, plan.rowsArea, plan.stage)
             for (index in 0 until plan.rows) {
                 views.addView(R.id.player_widget_rows, row(context, songs[index], covers[index], index, shape, tones, owned))
             }
@@ -232,10 +287,10 @@ internal object CoversWidget {
         val fills = plan.form == CoversPlan.Form.ROW
         val timed = duration > 0 && plan.times != null && state.optBoolean("canPlay")
         views.setViewVisibility(R.id.player_widget_progress_row, if (timed) View.VISIBLE else View.GONE)
-        if (line == null || !state.optBoolean("canPlay") || (fills && duration <= 0)) {
-            views.setViewVisibility(R.id.player_widget_line_box, View.GONE)
-            return null
-        }
+        val drawn = line != null && state.optBoolean("canPlay") && (!fills || duration > 0)
+        if (!drawn || fills) views.setViewVisibility(R.id.player_widget_line_box, View.GONE)
+        if (!drawn || !fills) DrawnWidget.fill(views, R.id.player_widget_pour, null)
+        if (line == null || !drawn) return null
         val playing = playing(state)
         val position = playerWidgetPosition(
             state.optLong("position"), state.optLong("positionAt"),
@@ -243,24 +298,23 @@ internal object CoversWidget {
         )
         // A station has no length: its whole line waves.
         val part = if (duration > 0) position / duration.toFloat() else 1f
-        val picture = OutsideArt.sheet(context, line.width, line.height, maxScale = 2f) { canvas ->
-            if (fills) {
-                val area = RectF(0f, 0f, line.width, line.height)
-                canvas.clipPath(OutsideArt.card(area, DrawnWidget.corner(context)))
-                val color = ColorUtils.setAlphaComponent(tones.tonal, playerWidgetBackgroundAlpha(style.transparency))
-                canvas.drawPath(OutsideArt.pour(area, part, if (playing) 5f else 0f), OutsideArt.fill(color))
-            } else {
-                val large = plan.form == CoversPlan.Form.LARGE
-                OutsideArt.wave(
-                    canvas, 0f, line.width, line.height / 2, part, stroke = if (large) 5f else 4f,
-                    height = if (playing) 2.7f else 0f, length = 19f, color = tones.accent, track = tones.track,
-                )
-            }
+        if (fills) {
+            val color = ColorUtils.setAlphaComponent(tones.tonal, playerWidgetBackgroundAlpha(style.transparency))
+            val pour = DrawnWidget.pour(context, line.width, line.height, part, if (playing) 5f else 0f, color)
+            DrawnWidget.fill(views, R.id.player_widget_pour, pour)
+            return pour
         }
-        DrawnWidget.place(context, views, R.id.player_widget_line_box, line, plan.width, plan.height)
+        val picture = OutsideArt.sheet(context, line.width, line.height, maxScale = 2f) { canvas ->
+            val large = plan.form == CoversPlan.Form.LARGE
+            OutsideArt.wave(
+                canvas, 0f, line.width, line.height / 2, part, stroke = if (large) 5f else 4f,
+                height = if (playing) 2.7f else 0f, length = 19f, color = tones.accent, track = tones.track,
+            )
+        }
+        DrawnWidget.place(context, views, R.id.player_widget_line_box, line, plan.stage)
         views.setImageViewBitmap(R.id.player_widget_line, picture)
         if (timed) {
-            DrawnWidget.place(context, views, R.id.player_widget_progress_row, plan.times, plan.width, plan.height)
+            DrawnWidget.place(context, views, R.id.player_widget_progress_row, plan.times, plan.stage)
             views.setTextViewText(R.id.player_widget_elapsed, playerWidgetClock(position))
             views.setTextViewText(R.id.player_widget_duration, playerWidgetClock(duration))
             views.setTextColor(R.id.player_widget_elapsed, tones.soft)
@@ -287,32 +341,36 @@ internal object CoversWidget {
         return views
     }
 
+    /** The cover where it fills the widget or its width, darker under the words. */
+    private fun drawBehind(context: Context, canvas: Canvas, plan: CoversPlan, now: CoverArt, tones: Tones) {
+        val area = RectF(0f, 0f, plan.picture.width, plan.picture.height)
+        val outline = OutsideArt.card(area, DrawnWidget.cut(context))
+        val bottom = area.bottom
+        val note = plan.form == CoversPlan.Form.SQUARE || plan.form == CoversPlan.Form.TALL
+        fill(context, canvas, now, outline, area, tones, note)
+        when (plan.form) {
+            CoversPlan.Form.HALF ->
+                shade(canvas, outline, tones.card, floatArrayOf(0f, bottom), intArrayOf(0x80, 0xe6), floatArrayOf(0f, 1f))
+            CoversPlan.Form.SQUARE -> shade(
+                canvas, outline, tones.card, floatArrayOf(bottom * 0.36f, bottom),
+                intArrayOf(0, 0xd8, 0xff), floatArrayOf(0f, 0.52f, 1f),
+            )
+            else -> Unit
+        }
+    }
+
     private fun draw(
         context: Context, canvas: Canvas, plan: CoversPlan, state: JSONObject, now: CoverArt, next: List<CoverArt?>,
         shape: CoverShape, tones: Tones,
     ) {
         val playing = playing(state)
-        val area = RectF(0f, 0f, plan.width, plan.height)
-        val corner = DrawnWidget.corner(context)
-        val card = OutsideArt.card(area, corner)
         fun put(cover: CoverArt?, soft: SoftShape, x: Float, y: Float, radius: Float) =
             OutsideArt.cover(context, canvas, cover, shape.path(soft, x, y, radius), x, y, radius)
         // At rest the cover is a square, and playing makes it a cookie.
         val soft = if (playing) SoftShape.COOKIE9 else SoftShape.SQUARE
         val box = plan.picture
         when (plan.form) {
-            CoversPlan.Form.CELL -> fill(context, canvas, now, card, area, tones, note = false)
-            CoversPlan.Form.HALF -> {
-                fill(context, canvas, now, card, area, tones, note = false)
-                shade(canvas, card, tones.card, floatArrayOf(0f, plan.height), intArrayOf(0x80, 0xe6), floatArrayOf(0f, 1f))
-            }
-            CoversPlan.Form.SQUARE -> {
-                fill(context, canvas, now, card, area, tones, note = true)
-                shade(
-                    canvas, card, tones.card, floatArrayOf(plan.height * 0.36f, plan.height),
-                    intArrayOf(0, 0xd8, 0xff), floatArrayOf(0f, 0.52f, 1f),
-                )
-            }
+            CoversPlan.Form.CELL, CoversPlan.Form.HALF, CoversPlan.Form.SQUARE, CoversPlan.Form.TALL -> Unit
             CoversPlan.Form.ROW -> put(now, soft, box.x, box.y, box.width / 2)
             CoversPlan.Form.WIDE -> {
                 val side = box.width
@@ -330,12 +388,6 @@ internal object CoversWidget {
                 if (plan.pieces > 1) put(next[1], SoftShape.COOKIE4, x + large * 0.62f, y + large * 1.12f, small * 0.86f)
                 if (plan.pieces > 2) put(next[2], SoftShape.COOKIE6, x - large * 0.78f, y - large * 1.05f, small * 0.7f)
                 if (plan.pieces > 3) put(next[3], SoftShape.CLOVER, x - large * 0.68f, y + large * 1.06f, small * 0.8f)
-            }
-            CoversPlan.Form.TALL -> {
-                canvas.save()
-                canvas.clipPath(card)
-                fill(context, canvas, now, OutsideArt.card(box.rect(), corner), box.rect(), tones, note = true)
-                canvas.restore()
             }
         }
         for ((index, entry) in plan.buttons.withIndex()) {

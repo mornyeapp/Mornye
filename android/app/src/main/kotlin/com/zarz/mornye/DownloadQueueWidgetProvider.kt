@@ -207,10 +207,16 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
             DrawnWidget.background(views, tones, style.transparency)
             val w = width.toFloat()
             val h = height.toFloat()
-            val scene = Scene(context, moment, added, first, cover, shape, tones, w, h, playerWidgetBackgroundAlpha(style.transparency))
-            val picture = OutsideArt.sheet(context, w, h, draw = scene::draw)
+            val all = Box(0f, 0f, w, h)
+            val scene = Scene(context, moment, added, first, cover, shape, tones, w, h)
+            val pour = moment?.let {
+                val color = ColorUtils.setAlphaComponent(tones.tonal, playerWidgetBackgroundAlpha(style.transparency))
+                DrawnWidget.pour(context, w, h, scene.filled, if (it.moves) 6f else 0f, color)
+            }
+            pour?.let { owned?.add(it) }
+            DrawnWidget.fill(views, R.id.player_widget_pour, pour)
+            val picture = DrawnWidget.stage(context, views, all, draw = scene::draw)
             owned?.add(picture)
-            views.setImageViewBitmap(R.id.player_widget_art, picture)
 
             val slim = !scene.row && w < 250
             views.setTextViewText(R.id.player_widget_title, title(context, moment, added))
@@ -221,10 +227,10 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.player_widget_artist, tones.soft)
             DrawnWidget.textSize(context, views, R.id.player_widget_title, if (scene.row) 16f else if (slim) 17f else 20f)
             DrawnWidget.textSize(context, views, R.id.player_widget_artist, if (scene.row || slim) 13f else 14f)
-            DrawnWidget.place(context, views, R.id.player_widget_text, scene.text, w, h)
+            DrawnWidget.place(context, views, R.id.player_widget_text, scene.text, all)
 
             scene.action?.let { place ->
-                DrawnWidget.place(context, views, R.id.player_widget_play_box, place, w, h)
+                DrawnWidget.place(context, views, R.id.player_widget_play_box, place, all)
                 val (intent, label) = action(context, moment, count)
                 views.setOnClickPendingIntent(R.id.player_widget_play, intent)
                 views.setContentDescription(R.id.player_widget_play, context.getString(label))
@@ -280,7 +286,6 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
         private val tones: Tones,
         private val width: Float,
         private val height: Float,
-        private val alpha: Int,
     ) {
         val row = height < 130
         private val slim = !row && width < 250
@@ -303,17 +308,12 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
         private val end = width - radius * 2 - 24
         private val part = moment?.part?.coerceIn(0f, 1f) ?: 0f
 
+        /** How much of the width the colour behind fills; it ends under the cover of the song coming in. */
+        val filled: Float get() = if (row) part else (14 + big + (end - 14 - 2 * big) * part) / width
+
         fun draw(canvas: Canvas) {
-            val area = RectF(0f, 0f, width, height)
             canvas.save()
-            canvas.clipPath(OutsideArt.card(area, DrawnWidget.corner(context)))
-            if (moment != null) {
-                // The colour ends under the cover of the song coming in.
-                val filled = if (row) part else (14 + big + (end - 14 - 2 * big) * part) / width
-                val wave = if (moment.moves) 6f else 0f
-                val color = ColorUtils.setAlphaComponent(tones.tonal, alpha)
-                canvas.drawPath(OutsideArt.pour(area, filled, wave), OutsideArt.fill(color))
-            }
+            canvas.clipPath(OutsideArt.card(RectF(0f, 0f, width, height), DrawnWidget.corner(context)))
             when {
                 row -> {
                     val size = (height - 16) / 2

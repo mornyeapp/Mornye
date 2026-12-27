@@ -112,4 +112,23 @@ class OutsideTest {
             assertTrue("$name: rows", plan.rows <= next && plan.pieces <= next)
         }
     }
+
+    /** Only the cover may follow a room that is not the size the launcher told. */
+    @Test
+    fun `what must not be stretched lies on the stage of the covers layout`() {
+        for (width in 40..900 step 10) for (height in 40..900 step 10) for (next in 0..4) {
+            val plan = CoversPlan(width.toFloat(), height.toFloat(), next, artist = true)
+            val name = "$width x $height with $next, ${plan.form}"
+            val stage = plan.stage
+            val line = plan.line.takeIf { plan.form != CoversPlan.Form.ROW }
+            for (place in plan.buttons.map { it.second } + plan.play + listOfNotNull(line, plan.times)) {
+                assertTrue("$name: $place", place.top >= stage.top - 0.5f && place.bottom <= stage.bottom + 0.5f)
+            }
+            assertTrue("$name: words", plan.text.top >= stage.top)
+            if (plan.form == CoversPlan.Form.TALL) assertEquals(name, plan.picture.bottom, stage.top)
+            // The wave reaches half its stroke and its height beyond its middle.
+            val times = plan.times ?: continue
+            assertTrue("$name: times", times.top >= line!!.y + 5.2f)
+        }
+    }
 }

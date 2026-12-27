@@ -54,6 +54,9 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
         else -> Form.TALL
     }
 
+    /** The cover fills the widget or its width, behind everything else. */
+    val filled: Boolean = form == Form.CELL || form == Form.HALF || form == Form.SQUARE || form == Form.TALL
+
     /** Small covers of the next songs around the running one. */
     val pieces: Int = when (form) {
         Form.WIDE -> if (width >= 330) min(next, 2) else 0
@@ -71,6 +74,9 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
 
     /** The square the running cover and its pieces share, or the whole cover where it fills the width. */
     val picture: Box
+
+    /** What keeps its size whatever room the widget has: all of it, or what is below the cover. */
+    val stage: Box
     val text: Box
     val play: Box
 
@@ -185,6 +191,7 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
             }
         }
         this.picture = picture
+        stage = if (form == Form.TALL) Box(0f, picture.bottom, width, height) else all
         this.rowsArea = rowsArea
         this.buttons = buttons
         this.group = group

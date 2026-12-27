@@ -4,6 +4,10 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- A cover with round corners of its own must be shown whole. -->
+    <style name="WidgetCover">
+        <item name="android:scaleType">fitXY</item>
+    </style>
     <!-- Translucent host for the player widget's bottom sheet. -->
     <style name="WidgetConfigTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
