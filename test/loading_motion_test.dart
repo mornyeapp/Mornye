@@ -127,6 +127,106 @@ void main() {
       expect(tester.element(find.text('ready')), same(loaded));
     });
 
+    group('in a tab', () {
+      final shown = ValueNotifier(true);
+      final label = ValueNotifier('loading');
+      final fades = find.descendant(
+        of: find.byType(SkeletonCrossfade),
+        matching: find.byType(FadeTransition),
+      );
+      setUp(() {
+        shown.value = true;
+        label.value = 'loading';
+      });
+      tearDownAll(() {
+        shown.dispose();
+        label.dispose();
+      });
+
+      // As a tab does: only the ticker mode changes, not what is inside.
+      Future<void> pump(WidgetTester tester) => tester.pumpWidget(
+        _app(
+          ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (context, enabled, child) =>
+                TickerMode(enabled: enabled, child: child!),
+            child: ValueListenableBuilder(
+              valueListenable: label,
+              builder: (context, value, _) =>
+                  SkeletonCrossfade(child: Text(value, key: ValueKey(value))),
+            ),
+          ),
+        ),
+      );
+
+      testWidgets('leaving and coming back builds nothing again', (
+        tester,
+      ) async {
+        await pump(tester);
+        final built = tester.widget(fades);
+        for (final value in [false, true]) {
+          shown.value = value;
+          await tester.pump();
+          expect(tester.widget(fades), same(built));
+          expect(tester.binding.hasScheduledFrame, isFalse);
+        }
+      });
+
+      testWidgets('what arrives while hidden stands complete on return', (
+        tester,
+      ) async {
+        await pump(tester);
+        shown.value = false;
+        await tester.pump();
+        label.value = 'ready';
+        await tester.pump();
+        shown.value = true;
+        await tester.pump();
+        expect(find.text('loading'), findsNothing);
+        expect(tester.widget<FadeTransition>(fades).opacity.value, 1);
+        expect(tester.binding.transientCallbackCount, 0);
+
+        // Seen again, the next page fades in as before.
+        label.value = 'later';
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.text('ready'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.text('ready'), findsNothing);
+      });
+
+      testWidgets('leaving mid-fade completes it in the same frame', (
+        tester,
+      ) async {
+        await pump(tester);
+        label.value = 'ready';
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        double opacity(String text) => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(
+                    of: find.text(text),
+                    matching: find.byType(FadeTransition),
+                  )
+                  .first,
+            )
+            .opacity
+            .value;
+        expect(opacity('ready'), inExclusiveRange(0, 1));
+        shown.value = false;
+        await tester.pump();
+        expect(opacity('ready'), 1);
+        expect(opacity('loading'), 0);
+        await tester.pump();
+        expect(find.text('loading'), findsNothing);
+        shown.value = true;
+        await tester.pump();
+        expect(opacity('ready'), 1);
+        expect(tester.binding.transientCallbackCount, 0);
+      });
+    });
+
     testWidgets('a covered retry button cannot trigger a second request', (
       tester,
     ) async {

@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,16 +45,41 @@ class _MarkTitleLatchState extends State<MarkTitleLatch>
     value: widget.latched ? 1 : 0,
   );
 
+  // Heard rather than depended on: a change of tab must not build the
+  // header again.
+  ValueListenable<TickerModeData>? _tickers;
+
   bool get _moves =>
       MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
-      TickerMode.valuesOf(context).enabled;
+      _tickers!.value.enabled;
+
+  void _hearTickers() {
+    final tickers = TickerMode.getValuesNotifier(context);
+    if (identical(tickers, _tickers)) return;
+    _tickers?.removeListener(_onTickers);
+    _tickers = tickers..addListener(_onTickers);
+  }
+
+  void _onTickers() {
+    if (!_tickers!.value.enabled) _finish();
+  }
+
+  void _finish() {
+    if (_progress.isAnimating) _progress.value = widget.latched ? 1 : 0;
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    // Another place in the tree can have another notifier.
+    _hearTickers();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_moves && _progress.isAnimating) {
-      _progress.value = widget.latched ? 1 : 0;
-    }
+    _hearTickers();
+    if (!_moves) _finish();
   }
 
   @override
@@ -81,6 +107,7 @@ class _MarkTitleLatchState extends State<MarkTitleLatch>
 
   @override
   void dispose() {
+    _tickers?.removeListener(_onTickers);
     _progress.dispose();
     super.dispose();
   }

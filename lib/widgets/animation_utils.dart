@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart'
     show
@@ -2522,17 +2523,28 @@ class _LoadingLayer {
   _LoadingLayer(
     this.child, {
     this.clock,
-    this.opacity = kAlwaysCompleteAnimation,
-  });
+    Animation<double> opacity = kAlwaysCompleteAnimation,
+  }) : opacity = ProxyAnimation(opacity);
 
   Widget child;
   final AnimationController? clock;
-  final Animation<double> opacity;
+  final ProxyAnimation opacity;
 }
 
 class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
     with TickerProviderStateMixin {
   late final _layers = [_LoadingLayer(widget.child)];
+
+  // Heard rather than depended on: a change of tab must not build every
+  // loaded shelf again.
+  ValueListenable<TickerModeData>? _tickers;
+
+  /// As [loadedFadeEnabled].
+  bool get _fades =>
+      _tickers!.value.enabled &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      (!materialRefreshedLayout(context) ||
+          MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid));
 
   void _discard(int count) {
     for (final layer in _layers.take(count)) {
@@ -2541,10 +2553,40 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
     _layers.removeRange(0, count);
   }
 
+  void _hearTickers() {
+    final tickers = TickerMode.getValuesNotifier(context);
+    if (identical(tickers, _tickers)) return;
+    _tickers?.removeListener(_onTickers);
+    _tickers = tickers..addListener(_onTickers);
+  }
+
+  /// Hidden mid-fade: what arrived stands complete in this very frame, and
+  /// what it covered is taken out after it, since the tree may be building.
+  void _onTickers() {
+    if (_tickers!.value.enabled || _layers.length < 2) return;
+    final arrived = _layers.last;
+    for (final covered in _layers.take(_layers.length - 1)) {
+      covered.opacity.parent = kAlwaysDismissedAnimation;
+    }
+    arrived.clock?.value = 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final count = _layers.indexOf(arrived);
+      if (count > 0) setState(() => _discard(count));
+    });
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _hearTickers();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!loadedFadeEnabled(context) && _layers.length > 1) {
+    _hearTickers();
+    if (!_fades && _layers.length > 1) {
       _layers.last.clock?.value = 1;
       _discard(_layers.length - 1);
     }
@@ -2558,7 +2600,7 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
       previous.child = widget.child;
       return;
     }
-    if (!loadedFadeEnabled(context)) {
+    if (!_fades) {
       _discard(_layers.length);
       _layers.add(_LoadingLayer(widget.child));
       return;
@@ -2589,6 +2631,7 @@ class _SkeletonCrossfadeState extends State<SkeletonCrossfade>
 
   @override
   void dispose() {
+    _tickers?.removeListener(_onTickers);
     _discard(_layers.length);
     super.dispose();
   }
