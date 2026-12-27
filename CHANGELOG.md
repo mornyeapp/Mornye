@@ -106,10 +106,16 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **Extensions that could not start**: On some phones the system loses the key that protects the settings of your extensions. After that, extensions that need a browser check stopped starting for good, with "device verification storage unavailable". They start again and ask you to sign in once more.
+- **Tags you did not touch**: Saving an edit, a cover or lyrics, and *Re-enrich*, could empty other tags of a song in its file or in the Library. Only what you change or choose is written now.
 - **Freezes on some phones**: On the vivo 1920, TECNO LI7, POCO X8 Pro and Pixel 10 Pro XL, the player could freeze with its parts drawn over each other, or the app stopped responding. Mornye now draws the screen in another way on these phones.
 - **Play again over Bluetooth**: On Android, *Play* on headphones or in the car could do nothing after a pause, and other players could not start either. The music now goes on, and another app can take over while Mornye is paused. The short click before a song is gone too.
 - **Direct USB with the screen off**: With *USB DAC, direct*, the music stopped when you left the app or locked the phone. It now goes on. When you turn it off, your DAC is handed back to Android without unplugging it, and its volume only goes up again once the sound has ended.
+- **Direct USB without clicks**: With *USB DAC, direct*, a pause, going on or a change of song could cut into the sound. It now fades within a few thousandths of a second instead.
+- **USB DAC with songs on a network drive**: On Android, a song from your network storage could play without your DAC while the Library was being scanned, or when the connection dropped for a moment. Mornye now fetches the song you want to hear first, and tries once more while the player waits.
 - **Black window on Linux**: On Zorin OS, 5.6.0 opened with a black window. The app now shows there again, with the title bar of the system.
+- **Right-click on a computer**: Letting go of the right mouse button could choose the row under the pointer, such as *Play next*, as soon as the menu opened. The menu now stays open until you choose.
+- **Lyrics that fill the screen again**: On some Android phones, the lyrics in the player no longer filled the screen by themselves. They do again, also after you close the queue. In the Material style, the line you drag now stays under your finger while the buttons fold away.
+- **Previous with Shuffle on**: After you opened the app again, *Previous* only started the same song over. It now goes back to the songs under *Played*.
 - **An equalizer without jumps in volume**: On Android, a song could start distorted or too quiet with the equalizer on, and seeking with a low *Preamp* could be loud for a moment. Both are fixed.
 - **Songs Windows could not play**: When Windows cannot read a song from your computer, Mornye now tries it once more in another way before it gives up, and tells you when the file has to be copied again.
 - **Cancel in the download notification**: On Android, *Cancel* in the notification could leave the app hanging. It now answers at once, and songs that were not finished are shown correctly when you come back.
@@ -137,6 +143,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **An artist's picture from the first moment**: Opening an artist from the Library showed one of their album covers for a moment before their picture. The page now opens with the picture you tapped.
 - **Artists without a photo**: Some artists in the Library showed a gray figure, the picture a service draws for anyone without a photo. They now show one of their album covers.
 - **Genres without covers**: In the Material style, many genres in the Library showed a note although their songs have covers. Covers that are only inside the song files now show there too.
+- **Covers of downloaded albums**: The Library could show another cover for an album than the album's own page, for example after you changed the picture in its files. Both now show the one in your files, and *Force Full Scan* also notices new pictures in downloaded songs.
+- **Animated covers in the Material style**: *Find Missing Artwork* in the Library settings only offered to look for animated covers in the Mornye style. The Material style, which shows them too, now offers it as well.
 - **App icon**: On Android and iPhone, choosing another app icon in *Settings > Appearance* had no effect in 5.6.0, and the Christmas icon did not appear. Both work again.
 - **Now Playing in CarPlay**: While a song played on the iPhone, the car's Now Playing page could stay empty. It shows the title, artist, cover and controls again, also when you connect to the car in the middle of a song.
 - **The player widget on iPhone**: If Mornye was installed with a sideloading tool, the widget kept saying "Choose music in the app" while a song played. It now shows the song.
