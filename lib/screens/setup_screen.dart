@@ -99,6 +99,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   bool _isLoading = false;
   bool _restoringBackup = false;
 
+  /// Set while the page turns to another step; the buttons stay as they are.
+  bool _turning = false;
+
   /// Whether setup restored a backup, which also skips the tutorial.
   bool _backupRestored = false;
   int _androidSdkVersion = 0;
@@ -795,7 +798,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   }
 
   Future<void> _completeSetup() async {
-    if (_selectedDirectory == null) return;
+    if (_selectedDirectory == null || _turning) return;
     setState(() => _isLoading = true);
 
     try {
@@ -888,8 +891,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   }
 
   Future<void> _goToStep(int step) async {
-    if (_isLoading) return;
-    setState(() => _isLoading = true);
+    if (_isLoading || _turning) return;
+    _turning = true;
     try {
       await _saveProgress(step: step);
       if (!mounted) return;
@@ -911,7 +914,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     } catch (e, stack) {
       _log.e('Failed to save setup step', e, stack);
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      _turning = false;
     }
   }
 

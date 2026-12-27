@@ -14,6 +14,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
@@ -164,6 +165,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Choose Language'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  for (final mornye in [true, false]) {
+    testWidgets('turning to another step keeps the buttons ready '
+        '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
+      await pumpSetup(tester, mornye: mornye);
+      void ready(String label) {
+        expect(
+          mornye
+              ? tester.widget<CupertinoButton>(pushButton(label)).onPressed
+              : tester
+                    .widget<FloatingActionButton>(
+                      find.byType(FloatingActionButton),
+                    )
+                    .onPressed,
+          isNotNull,
+          reason: label,
+        );
+        expect(find.byType(AppLoadingIndicator), findsNothing);
+      }
+
+      for (final (from, to) in [('Next', 'Next'), ('Next', 'Get Started')]) {
+        await tester.tap(find.text(from));
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          ready(find.text(to).evaluate().isEmpty ? from : to);
+        }
+        // A second press on the way does not turn twice.
+        if (to == 'Next') await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            to == 'Next' ? 'Choose Language' : '/Users/listener/Music/Mornye',
+          ),
+          findsOneWidget,
+        );
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
 
   for (final mornye in [true, false]) {
     testWidgets('a computer adds a folder the person chose to the Library '
