@@ -317,6 +317,9 @@ class _FoldRow {
   /// Its box as last drawn, in the list.
   Rect rect = Rect.zero;
 
+  /// Whether its name takes more lines than its heading on the page.
+  bool wraps = false;
+
   late final springs = [y, lift, shown];
 }
 
@@ -780,12 +783,18 @@ class _FoldFlow extends FlowDelegate {
       );
     }
 
-    put(0, rect.topLeft, 1, 1);
-
     // The name leaves its heading for the row, past the handle before that
     // one shows. A section without a heading gets its name in place.
     final part = motion._page?.sections[section];
     final name = context.getChildSize(i * 4 + 1)!;
+    // One that needs another line in its row cannot stand in for the heading
+    // at once; the two dissolve.
+    row.wraps =
+        part?.title != null &&
+        name.height * headingScale > part!.title!.height * 1.5;
+
+    put(0, rect.topLeft, 1, 1);
+
     var scale = 1.0;
     var x = FoldForm.nameStart;
     var y = rect.height / 2;
@@ -809,7 +818,11 @@ class _FoldFlow extends FlowDelegate {
         rect.top + y - name.height * scale / 2,
       ),
       scale,
-      title == null ? segment(open, 0.6, 1) : 1,
+      title == null
+          ? segment(open, 0.6, 1)
+          : row.wraps
+          ? segment(open, 0.15, 0.55)
+          : 1,
     );
 
     final box = Offset(
@@ -901,7 +914,7 @@ class _FoldGround extends CustomPainter {
     final covers = part.covers.length <= thumbs
         ? part.covers
         : part.covers.sublist(0, thumbs);
-    _content(canvas, page, part, covers, box, from, open);
+    _content(canvas, page, part, covers, box, from, open, wraps: row.wraps);
     _covers(canvas, page, covers, box, from, open);
   }
 
@@ -912,8 +925,9 @@ class _FoldGround extends CustomPainter {
     List<FoldPart> covers,
     Rect box,
     Offset from,
-    double open,
-  ) {
+    double open, {
+    required bool wraps,
+  }) {
     final shows = 1 - smooth(segment(open, 0.05, 0.6));
     if (shows < 0.01) return;
     final out = _reach * (1 - segment(open, 0, 0.5));
@@ -926,7 +940,10 @@ class _FoldGround extends CustomPainter {
         ),
       );
     // Its name and the flying covers have left it.
-    for (final gone in [?part.title, for (final cover in covers) cover.whole]) {
+    for (final gone in [
+      if (!wraps) ?part.title,
+      for (final cover in covers) cover.whole,
+    ]) {
       canvas.clipRect(
         gone.shift(from).inflate(1.5),
         clipOp: ui.ClipOp.difference,

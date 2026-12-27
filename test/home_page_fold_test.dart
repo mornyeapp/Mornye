@@ -188,6 +188,29 @@ void main() {
     expect(find.byKey(_list), findsNothing);
   });
 
+  testWidgets('a name that wraps in its row does not replace its heading at '
+      'once', (tester) async {
+    await _open(tester);
+    final heading = tester.getSize(find.text('Recently added'));
+    await tester.tap(find.text('Edit Home'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final wrapped = tester.renderObject<RenderBox>(
+      find.descendant(
+        of: find.descendant(
+          of: find.byType(FoldList),
+          matching: find.text('Recently added'),
+        ),
+        matching: find.byType(RichText),
+      ),
+    );
+    expect(wrapped.size.height, greaterThan(heading.height));
+    // Not drawn yet: the heading is still there.
+    expect(wrapped.debugNeedsPaint, isTrue);
+    await _settle(tester);
+    expect(wrapped.debugNeedsPaint, isFalse);
+  });
+
   testWidgets('leaving Home settles the opening and closing fold', (
     tester,
   ) async {
