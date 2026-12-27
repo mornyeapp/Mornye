@@ -51,6 +51,11 @@
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="com.zarz.mornye.MornyeCastOptionsProvider" />
+        <!-- Outside the stable channel Flutter turns this on by itself. It moves
+             every frame to another swapchain, which misses frames at 120 Hz. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableHcpp"
+            android:value="false" />
         <!-- Lets Play services fetch its code scanner before the first use. -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
