@@ -562,12 +562,17 @@ class _MessageRoom extends StatefulWidget {
 class _MessageRoomState extends State<_MessageRoom> {
   static const _wholeWindow = (start: 0.0, end: 0.0);
 
+  /// The room that speaks now: one that leaves as the window changes its
+  /// form must not clear what its successor said.
+  static _MessageRoomState? _current;
+
   /// The pane's width as last measured.
   double? _width;
 
   @override
   void initState() {
     super.initState();
+    _current = this;
     desktopNowPlayingOpen.addListener(_report);
     _report();
   }
@@ -583,7 +588,9 @@ class _MessageRoomState extends State<_MessageRoom> {
   @override
   void dispose() {
     desktopNowPlayingOpen.removeListener(_report);
+    if (_current == this) _current = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_current != null) return;
       messageLift.value = 0;
       messagePane.value = _wholeWindow;
     });

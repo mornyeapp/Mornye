@@ -2289,6 +2289,37 @@ void main() {
       );
     });
 
+    testWidgets('messages keep off the player after a narrow window', (
+      tester,
+    ) async {
+      late BuildContext page;
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 1280,
+        item: null,
+        body: Builder(
+          builder: (context) {
+            page = context;
+            return const Center(child: Text('content'));
+          },
+        ),
+      );
+      for (final width in [420.0, 1280.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+      showAppSnackBar(page, content: const Text('a message'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        tester.getRect(find.text('a message')).bottom,
+        lessThan(tester.getRect(island).top),
+      );
+      expect(messagePane.value.start, greaterThan(0));
+    });
+
     testWidgets('a Mornye message floats above the capsule', (tester) async {
       late BuildContext page;
       await pumpShell(
