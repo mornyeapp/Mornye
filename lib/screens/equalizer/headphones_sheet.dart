@@ -11,6 +11,8 @@ import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/screens/equalizer/equalizer_line.dart';
 import 'package:mornye/screens/equalizer/sound_shape.dart';
 import 'package:mornye/services/headphones/autoeq_directory.dart';
+import 'package:mornye/services/lyrics_output.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -67,6 +69,9 @@ class _HeadphonesSheetState extends ConsumerState<_HeadphonesSheet> {
 
   /// The profile being fetched.
   String? _fetching;
+
+  /// Set once a pair was picked: the sheet leaves as it looked.
+  (HeadphoneCorrection?, LyricsOutput?)? _left;
 
   AutoEqDirectory get _directory => ref.read(autoEqDirectoryProvider);
 
@@ -128,12 +133,16 @@ class _HeadphonesSheetState extends ConsumerState<_HeadphonesSheet> {
     try {
       final correction = await _directory.correction(model, profile);
       if (!mounted) return;
+      if (closes) {
+        final state = ref.read(equalizerProvider);
+        setState(() => _left = (state.correction, state.output));
+      }
       ref.read(equalizerProvider.notifier).setHeadphones(correction);
       if (closes) return Navigator.pop(context, correction);
     } on AutoEqException catch (error) {
       if (mounted) setState(() => _failure = error.failure);
     } finally {
-      if (mounted) setState(() => _fetching = null);
+      if (mounted && _left == null) setState(() => _fetching = null);
     }
   }
 
@@ -157,9 +166,33 @@ class _HeadphonesSheetState extends ConsumerState<_HeadphonesSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final (correction, output) = ref.watch(
+    final shown = ref.watch(
       equalizerProvider.select((state) => (state.correction, state.output)),
     );
+    final fade = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+    return AnimatedSwitcher(
+      duration: fade.duration,
+      switchInCurve: fade.curve,
+      switchOutCurve: fade.leaving,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, ?current],
+      ),
+      child: KeyedSubtree(
+        key: ValueKey(_index == null),
+        child: _content(context, _left ?? shown),
+      ),
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    (HeadphoneCorrection?, LyricsOutput?) shown,
+  ) {
+    final (correction, output) = shown;
     final l10n = context.l10n;
     final index = _index;
     final failure = _failure;

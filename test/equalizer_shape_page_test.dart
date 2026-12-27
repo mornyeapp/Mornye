@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -24,6 +25,7 @@ import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,26 +47,29 @@ const _headphones = LyricsOutput('bluetooth', 'Acme HP-1');
 
 const _phone = Size(412, 915);
 
-/// A directory that answers from here, or not at all.
-AutoEqDirectory _directory({bool offline = false}) => AutoEqDirectory(
-  directory: () async => throw const FileSystemException('none'),
-  client: MockClient((request) async {
-    if (offline) throw const SocketException('offline');
-    final path = request.url.path;
-    return http.Response(
-      path.endsWith('INDEX.md')
-          ? _list
-          : _profile(path.contains('crinacle') ? 2 : 5.5),
-      200,
+/// A directory that answers from here, after [wait], or not at all.
+AutoEqDirectory _directory({bool offline = false, Future<void>? wait}) =>
+    AutoEqDirectory(
+      directory: () async => throw const FileSystemException('none'),
+      client: MockClient((request) async {
+        await wait;
+        if (offline) throw const SocketException('offline');
+        final path = request.url.path;
+        return http.Response(
+          path.endsWith('INDEX.md')
+              ? _list
+              : _profile(path.contains('crinacle') ? 2 : 5.5),
+          200,
+        );
+      }),
     );
-  }),
-);
 
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
   Size size = _phone,
   LyricsOutput? output = _headphones,
   bool offline = false,
+  Future<void>? wait,
   bool mornye = false,
   Locale locale = const Locale('en'),
   double text = 1,
@@ -72,7 +77,7 @@ Future<ProviderContainer> _pump(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final directory = _directory(offline: offline);
+  final directory = _directory(offline: offline, wait: wait);
   final container = ProviderContainer(
     overrides: [
       lyricsOutputSourceProvider.overrideWithValue(ValueNotifier(output)),
@@ -82,7 +87,7 @@ Future<ProviderContainer> _pump(
   addTearDown(container.dispose);
   await tester.runAsync(() async {
     await container.read(equalizerProvider.notifier).ensureLoaded();
-    if (!offline) await directory.index();
+    if (!offline && wait == null) await directory.index();
   });
   await tester.pumpWidget(
     UncontrolledProviderScope(
@@ -452,6 +457,37 @@ void main() {
       await _close(tester);
     });
   }
+
+  testWidgets(
+    'the headphones sheet fades its list in and leaves as it looked',
+    (tester) async {
+      final slow = Completer<void>();
+      await _pump(tester, wait: slow.future);
+      await tester.tap(find.text('AutoEq'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final loading = find.byType(AppLoadingIndicator);
+      expect(loading, findsOneWidget);
+      slow.complete();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(find.text('Connected now'), findsOneWidget);
+      expect(loading, findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(loading, findsNothing);
+
+      await _choose(tester, 'Acme HP-1');
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Connected now'), findsOneWidget);
+      expect(find.text('Remove'), findsNothing);
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pumpAndSettle();
+      await _close(tester);
+    },
+  );
 
   testWidgets('a list that cannot be fetched says so and is asked again', (
     tester,
