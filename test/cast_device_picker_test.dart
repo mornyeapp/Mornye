@@ -127,7 +127,10 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    // The first frames of a sheet count as short ones, however late they are.
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
   }
 
   Map<String, Object?>? lastCall(String method) =>

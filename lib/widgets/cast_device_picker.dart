@@ -42,18 +42,35 @@ Future<void> showCastDevicePicker(
   BuildContext context, {
   CastOutput? output,
   Set<CastKind>? kinds,
-}) {
-  final l10n = context.l10n;
-  return showAppBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    title: kinds == null || kinds.contains(CastKind.cast)
-        ? l10n.audioOutputCast
-        : l10n.audioOutputCastOther,
-    subtitle: l10n.audioOutputCastDescription(castKindNames(l10n, kinds)),
-    builder: (context) =>
-        CastDeviceList(output: output ?? CastOutput.instance, kinds: kinds),
-  );
+}) => showAppModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useRootNavigator: true,
+  builder: (_) =>
+      CastDevicePage(output: output ?? CastOutput.instance, kinds: kinds),
+);
+
+/// The sheet of [showCastDevicePicker], also a page after another.
+class CastDevicePage extends StatelessWidget {
+  const CastDevicePage({super.key, required this.output, this.kinds});
+
+  final CastOutput output;
+
+  /// See [CastDeviceList.kinds].
+  final Set<CastKind>? kinds;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final kinds = this.kinds;
+    return AppBottomSheet(
+      title: kinds == null || kinds.contains(CastKind.cast)
+          ? l10n.audioOutputCast
+          : l10n.audioOutputCastOther,
+      subtitle: l10n.audioOutputCastDescription(castKindNames(l10n, kinds)),
+      child: CastDeviceList(output: output, kinds: kinds),
+    );
+  }
 }
 
 class CastDeviceList extends StatefulWidget {
