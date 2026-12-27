@@ -12,6 +12,7 @@ import 'package:mornye/widgets/playlist_pocket/new_playlist_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
 import 'support/pocket_playlists.dart';
 import 'support/pump_frames.dart';
 
@@ -103,6 +104,40 @@ void main() {
       expect(playlists.songsOf('Vinyl'), hasLength(8));
       expect(find.text('Created Vinyl with 8 songs'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      debugDesktopPlatformOverride = null;
+    });
+  }
+
+  for (final form in MenuForm.values) {
+    testWidgets('all folders are a page over the name (${form.name})', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = form == MenuForm.computer;
+      await open(tester, size: form.size);
+      await tester.tap(part('folder'));
+      await pumpFrames(tester);
+      await tester.enterText(part('name'), 'Late radio');
+      await tester.pump();
+      await tester.tap(find.text('More folders'));
+      await pumpFrames(tester, 40);
+      expect(find.text('Choose a folder'), findsOneWidget);
+      expect(openSurfaces(), 1);
+
+      // Back, and the page is as it was.
+      await tester.tap(backButton());
+      await pumpFrames(tester, 40);
+      expect(find.text('Choose a folder'), findsNothing);
+      expect(named(tester), 'Late radio');
+
+      await tester.tap(find.text('More folders'));
+      await pumpFrames(tester, 40);
+      await tester.tap(find.text('Vinyl').hitTestable());
+      await pumpFrames(tester, 40);
+      expect(openSurfaces(), 1);
+      await tester.tap(part('create'));
+      await pumpFrames(tester, 40);
+      expect(playlists.songsOf('Late radio'), hasLength(8));
+      expect(openSurfaces(), 0);
       debugDesktopPlatformOverride = null;
     });
   }
