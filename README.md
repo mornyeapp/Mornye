@@ -533,6 +533,15 @@ or either value differs, do not install the APK.
 
 The hashes in `SHA256SUMS.txt` verify individual files and change with each build.
 
+### macOS keychain prompt
+
+After you rebuild Mornye locally or update an ad hoc signed build, macOS may
+ask again for access to `flutter_secure_storage_service` in your login keychain.
+Check that the request comes from the copy of Mornye you trust. Choose
+**Allow Once** for this request or **Always Allow** to remember your choice.
+If you did not expect the request, choose **Deny**.
+See [Apple's guide to keychain access](https://support.apple.com/guide/mac-help/kychn002/mac).
+
 ---
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/sections/section-disclaimer-dark.svg"><img src="assets/readme/sections/section-disclaimer-light.svg" height="32" align="top" alt=""></picture> Disclaimer

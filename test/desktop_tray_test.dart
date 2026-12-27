@@ -1,3 +1,4 @@
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,14 +69,49 @@ DesktopTrayState _state({
 void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));
 
-  test('the default close setting does not start the queue or player', () {
+  test('the default tray and Dock do not start the queue or player', () {
     final container = ProviderContainer.test(
       overrides: [settingsProvider.overrideWith(() => FixedSettingsNotifier())],
     );
-    expect(container.read(desktopTrayProvider), isNull);
+    final menu = desktopTrayMenu(container.read(desktopTrayProvider), l10n);
+    expect(menu['show'], l10n.desktopShowMornye);
+    expect(menu['downloads'], l10n.libraryDownloads);
+    expect(menu['quit'], l10n.updateQuitApp);
+    expect(menu['hide'], isFalse);
+    expect(menu.containsKey('playPause'), isFalse);
+    expect(container.read(desktopDockPlayingProvider), isNull);
     expect(container.read(downloadQueueProvider.exists), isFalse);
     expect(container.read(currentMediaItemProvider.exists), isFalse);
+    expect(container.read(playbackPlayingProvider.exists), isFalse);
   });
+
+  test(
+    'the tray follows a later song without changing Quit on close',
+    () async {
+      final container = ProviderContainer.test(
+        overrides: [
+          settingsProvider.overrideWith(() => FixedSettingsNotifier()),
+          currentMediaItemProvider.overrideWithBuild(
+            (ref, notifier) =>
+                Stream.value(const MediaItem(id: '1', title: 'Song')),
+          ),
+          playbackPlayingProvider.overrideWithValue(true),
+        ],
+      );
+      final tray = container.listen(desktopTrayProvider, (_, _) {});
+      final dock = container.listen(desktopDockPlayingProvider, (_, _) {});
+      expect(tray.read()?.title, isEmpty);
+      expect(dock.read(), isNull);
+      await container.read(currentMediaItemProvider.future);
+      await container.pump();
+      final menu = desktopTrayMenu(tray.read(), l10n);
+      expect(menu['title'], 'Song');
+      expect(menu['playPause'], l10n.actionPause);
+      expect(menu['hide'], isFalse);
+      expect(dock.read(), isTrue);
+      expect(container.read(downloadQueueProvider.exists), isFalse);
+    },
+  );
 
   test(
     'the close policy follows active and paused downloads without a song',
@@ -117,10 +153,11 @@ void main() {
     Map<String, Object> menu(DesktopTrayState state) =>
         desktopTrayMenu(state, l10n);
     expect(desktopTrayMenu(null, l10n), isEmpty);
-    expect(
-      menu(_state(behavior: DesktopCloseBehavior.quit, playing: true)),
-      isEmpty,
+    final quit = menu(
+      _state(behavior: DesktopCloseBehavior.quit, playing: true),
     );
+    expect(quit['hide'], isFalse);
+    expect(quit['show'], l10n.desktopShowMornye);
     expect(menu(_state(behavior: DesktopCloseBehavior.always))['hide'], isTrue);
     expect(menu(_state(playing: true))['hide'], isTrue);
     expect(menu(_state(downloading: true))['hide'], isTrue);

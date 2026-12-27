@@ -94,7 +94,8 @@ SingleActivator? desktopCommandShortcut(
   if (desktopBindings._local.containsKey(command)) {
     return desktopBindings._local[command];
   }
-  return defaultDesktopShortcut(command, platform);
+  final key = defaultDesktopShortcut(command, platform);
+  return key != null && desktopBindings._hasSavedKey(key) ? null : key;
 }
 
 SingleActivator? defaultDesktopShortcut(
@@ -114,7 +115,12 @@ SingleActivator? defaultDesktopShortcut(
     DesktopCommand.previous => _primary(LogicalKeyboardKey.arrowLeft, target),
     DesktopCommand.volumeUp => _primary(LogicalKeyboardKey.arrowUp, target),
     DesktopCommand.volumeDown => _primary(LogicalKeyboardKey.arrowDown, target),
-    DesktopCommand.shuffle || DesktopCommand.repeat => null,
+    DesktopCommand.shuffle => _primary(LogicalKeyboardKey.keyS, target),
+    DesktopCommand.repeat => _primary(
+      LogicalKeyboardKey.keyR,
+      target,
+      shift: true,
+    ),
     DesktopCommand.search => _primary(LogicalKeyboardKey.keyF, target),
     DesktopCommand.settings => _primary(LogicalKeyboardKey.comma, target),
     DesktopCommand.back => _primary(LogicalKeyboardKey.bracketLeft, target),
@@ -182,7 +188,8 @@ List<SingleActivator> desktopCommandShortcuts(
   if (desktopBindings._local.containsKey(command)) {
     return [?desktopCommandShortcut(command, target)];
   }
-  return _defaultCommandShortcuts(command, target);
+  return _defaultCommandShortcuts(command, target)
+    ..removeWhere(desktopBindings._hasSavedKey);
 }
 
 List<SingleActivator> _defaultCommandShortcuts(

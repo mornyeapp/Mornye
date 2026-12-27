@@ -74,6 +74,12 @@ class _Queue extends DownloadQueueNotifier {
   _Queue(this.items);
 
   final List<DownloadItem> items;
+  final dismissed = <String>[];
+
+  @override
+  void dismissItem(String id) => dismissed.add(id);
+
+  void replace(DownloadItem item) => state = state.copyWith(items: [item]);
 
   void reportChecks(Object? checks, {bool paused = false}) {
     state = state.copyWith(isPaused: paused).withSessionChecks(checks);
@@ -103,8 +109,10 @@ DownloadItem _download(
   DownloadStatus status, {
   double progress = 0,
   String name = 'Song',
+  String? operationSeed,
 }) => DownloadItem(
   id: 'download-${status.name}-$name',
+  operationSeed: operationSeed,
   track: Track(
     id: 'example:$name',
     name: name,
@@ -214,6 +222,119 @@ final _scrim = find.byWidgetPredicate(
 
 void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
+
+  _Queue queueOf(WidgetTester tester) =>
+      ProviderScope.containerOf(
+            tester.element(find.byType(QueueTab)),
+            listen: false,
+          ).read(downloadQueueProvider.notifier)
+          as _Queue;
+
+  for (final mornye in [false, true]) {
+    testWidgets(
+      'desktop Delete and Backspace confirm only the focused download '
+      '(Mornye: $mornye)',
+      (tester) async {
+        debugDesktopPlatformOverride = true;
+        final first = _download(DownloadStatus.downloading, progress: 0.5);
+        final second = _download(DownloadStatus.queued, name: 'Next');
+        final l10n = await _pumpQueue(
+          tester,
+          first,
+          mornye: mornye,
+          others: [second],
+          settle: false,
+        );
+        final queue = queueOf(tester);
+        Future<void> settleDialog() async {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+
+        await tester.tap(
+          find.text(first.track.name),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await settleDialog();
+        expect(find.text(l10n.cancelDownloadTitle), findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await settleDialog();
+        expect(
+          find.text(l10n.cancelDownloadContent(first.track.name)),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(l10n.cancelDownloadKeep));
+        await settleDialog();
+        expect(queue.dismissed, isEmpty);
+        await tester.tap(
+          find.text(second.track.name),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await settleDialog();
+        expect(
+          find.text(l10n.cancelDownloadContent(second.track.name)),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(l10n.dialogCancel));
+        await settleDialog();
+        expect(queue.dismissed, [second.id]);
+      },
+    );
+  }
+
+  testWidgets('desktop Delete dismisses a failed download only once', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    final item = _download(DownloadStatus.failed);
+    final l10n = await _pumpQueue(tester, item, mornye: true);
+    final queue = queueOf(tester);
+    await tester.tap(find.text(item.track.name), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.dialogCancel));
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.delete);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.delete);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.cancelDownloadTitle), findsNothing);
+    expect(queue.dismissed, [item.id]);
+  });
+
+  for (final change in ['finished', 'replaced']) {
+    testWidgets('confirming a desktop dismissal ignores a $change download', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      final item = _download(DownloadStatus.finalizing);
+      final l10n = await _pumpQueue(tester, item, mornye: false, settle: false);
+      final queue = queueOf(tester);
+      await tester.tap(
+        find.text(item.track.name),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      if (change == 'finished') {
+        queue.become(DownloadStatus.completed);
+      } else {
+        queue.replace(_download(item.status, operationSeed: 'next'));
+      }
+      await tester.pump();
+      await tester.tap(find.text(l10n.dialogCancel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(queue.dismissed, isEmpty);
+    });
+  }
 
   test('progress skips completed downloads but removals clear them', () {
     final tracker = CompletionBridgeTracker();

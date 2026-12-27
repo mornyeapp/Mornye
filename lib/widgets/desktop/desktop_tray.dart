@@ -26,25 +26,34 @@ final desktopTrayProvider = Provider.autoDispose<DesktopTrayState?>((ref) {
   final behavior = ref.watch(
     settingsProvider.select((s) => s.desktopCloseBehavior),
   );
-  if (behavior == DesktopCloseBehavior.quit) return null;
-  final song = ref.watch(
-    currentMediaItemProvider.select(
-      (item) => (item.value?.title ?? '', item.value?.artist ?? ''),
-    ),
-  );
+  // Keep the tray available before the player or download queue starts.
+  final song = ref.watch(currentMediaItemProvider.exists)
+      ? ref.watch(
+          currentMediaItemProvider.select(
+            (item) => (item.value?.title ?? '', item.value?.artist ?? ''),
+          ),
+        )
+      : ('', '');
+  final whileActive = behavior == DesktopCloseBehavior.whileActive;
   return (
     behavior: behavior,
-    playing: ref.watch(playbackPlayingProvider),
-    downloading: ref.watch(
-      downloadQueueProvider.select(
-        (queue) =>
-            !queue.isPaused &&
-            (queue.isProcessing ||
-                queue.activeDownloadsCount > 0 ||
-                queue.lookup.finalizingCount > 0),
-      ),
-    ),
-    remote: ref.watch(activeRemotePlaybackProvider.select((p) => p != null)),
+    playing:
+        (whileActive || song.$1.isNotEmpty) &&
+        ref.watch(playbackPlayingProvider),
+    downloading:
+        whileActive &&
+        ref.watch(
+          downloadQueueProvider.select(
+            (queue) =>
+                !queue.isPaused &&
+                (queue.isProcessing ||
+                    queue.activeDownloadsCount > 0 ||
+                    queue.lookup.finalizingCount > 0),
+          ),
+        ),
+    remote:
+        song.$1.isNotEmpty &&
+        ref.watch(activeRemotePlaybackProvider.select((p) => p != null)),
     title: song.$1,
     artist: song.$2,
   );
@@ -52,6 +61,7 @@ final desktopTrayProvider = Provider.autoDispose<DesktopTrayState?>((ref) {
 
 /// Whether the player plays, null while nothing is loaded.
 final desktopDockPlayingProvider = Provider.autoDispose<bool?>((ref) {
+  if (!ref.watch(currentMediaItemProvider.exists)) return null;
   final loaded = ref.watch(
     currentMediaItemProvider.select((item) => item.value != null),
   );
@@ -68,13 +78,12 @@ Map<String, String> desktopDockMenu(bool? playing, AppLocalizations l10n) =>
         'next': l10n.nowPlayingNextTrack,
       };
 
-/// The runner keeps the icon until the option is disabled, even when the
-/// last song ends while hidden. The close policy applies at the next close.
+/// The icon stays available for all three window close policies.
 Map<String, Object> desktopTrayMenu(
   DesktopTrayState? state,
   AppLocalizations l10n,
 ) {
-  if (state == null || state.behavior == DesktopCloseBehavior.quit) {
+  if (state == null) {
     return const {};
   }
   final title = [state.title, state.artist]
@@ -84,8 +93,8 @@ Map<String, Object> desktopTrayMenu(
   return {
     'hide':
         state.behavior == DesktopCloseBehavior.always ||
-        state.playing ||
-        state.downloading,
+        (state.behavior == DesktopCloseBehavior.whileActive &&
+            (state.playing || state.downloading)),
     'show': l10n.desktopShowMornye,
     if (state.title.isNotEmpty) ...{
       'title': String.fromCharCodes(title.runes.take(120)),

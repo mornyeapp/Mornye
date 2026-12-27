@@ -1,28 +1,31 @@
 part of 'queue_tab.dart';
 
-extension _QueueTabDownloadDialogs on _QueueTabState {
-  Future<bool?> _confirmCancelDownload(
-    BuildContext context,
-    DownloadItem item,
-  ) => showAppDialog<bool>(
-    context: context,
-    builder: (ctx) => AppAlertDialog(
-      title: Text(context.l10n.cancelDownloadTitle),
-      content: Text(context.l10n.cancelDownloadContent(item.track.name)),
-      actions: [
-        AppDialogAction(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(context.l10n.cancelDownloadKeep),
-        ),
-        AppDialogAction(
-          isDestructive: true,
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(context.l10n.dialogCancel),
-        ),
-      ],
-    ),
-  );
+bool _downloadNeedsConfirmation(DownloadItem item) =>
+    item.status == DownloadStatus.queued ||
+    item.status == DownloadStatus.downloading ||
+    item.status == DownloadStatus.finalizing;
 
+Future<bool?> _confirmCancelDownload(BuildContext context, DownloadItem item) =>
+    showAppDialog<bool>(
+      context: context,
+      builder: (context) => AppAlertDialog(
+        title: Text(context.l10n.cancelDownloadTitle),
+        content: Text(context.l10n.cancelDownloadContent(item.track.name)),
+        actions: [
+          AppDialogAction(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.l10n.cancelDownloadKeep),
+          ),
+          AppDialogAction(
+            isDestructive: true,
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(context.l10n.dialogCancel),
+          ),
+        ],
+      ),
+    );
+
+extension _QueueTabDownloadDialogs on _QueueTabState {
   Future<void> _showDownloadErrorDialog(
     BuildContext context,
     DownloadItem item,

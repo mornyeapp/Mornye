@@ -8,7 +8,7 @@ import 'dart:ui' show ImageByteFormat, PictureRecorder;
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart'
-    show debugDefaultTargetPlatformOverride;
+    show debugDefaultTargetPlatformOverride, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -4386,6 +4386,67 @@ void main() {
       );
     }
 
+    testWidgets('shuffle and repeat follow the desktop modifier', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      final modifier = defaultTargetPlatform == TargetPlatform.macOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(modifier);
+      await tester.pump();
+      expect(controller.calls, ['shuffle true', 'repeat all']);
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('saved search and global shortcuts take priority on upgrade', (
+      tester,
+    ) async {
+      final prefs = await SharedPreferences.getInstance();
+      addTearDown(() async {
+        await prefs.remove(DesktopBindings.prefsKey);
+        desktopBindings.restore(prefs);
+      });
+      await prefs.setString(
+        DesktopBindings.prefsKey,
+        jsonEncode({
+          'platform': 'windows',
+          'search': [LogicalKeyboardKey.keyS.keyId, 2, 0],
+          'global.next': [
+            LogicalKeyboardKey.keyR.keyId,
+            6,
+            PhysicalKeyboardKey.keyR.usbHidUsage,
+          ],
+        }),
+      );
+      desktopBindings.restore(prefs);
+      await pumpApp(tester);
+      expect(desktopCommandShortcut(DesktopCommand.shuffle), isNull);
+      expect(desktopCommandShortcuts(DesktopCommand.repeat), isEmpty);
+      expect(
+        desktopBindings.globalKey(DesktopCommand.next)?.trigger,
+        LogicalKeyboardKey.keyR,
+      );
+      await press(tester, LogicalKeyboardKey.keyS, control: true);
+      expect(requested, [ShellTab.search]);
+      expect(controller.calls, isEmpty);
+      expect(
+        await desktopBindings.assign(DesktopCommand.shuffle, null, reset: true),
+        ShortcutProblem.duplicate,
+      );
+      expect(
+        await desktopBindings.assign(DesktopCommand.search, null, reset: true),
+        isNull,
+      );
+      await tester.pump();
+      await press(tester, LogicalKeyboardKey.keyS, control: true);
+      expect(controller.calls, ['shuffle true']);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
     testWidgets('control playback and volume', (tester) async {
       await pumpApp(tester, playing: true);
 
@@ -4404,6 +4465,7 @@ void main() {
       (tester) async {
         await pumpApp(tester, playerMode: 'external');
         await press(tester, LogicalKeyboardKey.space);
+        await press(tester, LogicalKeyboardKey.keyS, control: true);
         await press(tester, LogicalKeyboardKey.arrowRight, control: true);
         await press(tester, LogicalKeyboardKey.arrowUp, control: true);
         final context = tester.element(find.text('home'));
@@ -4425,7 +4487,7 @@ void main() {
       },
     );
 
-    testWidgets('leave Space and arrows to a focused text field', (
+    testWidgets('leave player shortcuts to a focused text field', (
       tester,
     ) async {
       await pumpApp(tester);
@@ -4434,6 +4496,7 @@ void main() {
 
       await press(tester, LogicalKeyboardKey.space);
       await press(tester, LogicalKeyboardKey.arrowRight, control: true);
+      await press(tester, LogicalKeyboardKey.keyS, control: true);
       expect(controller.calls, isEmpty);
 
       // Escape first leaves the field, then Space plays again.

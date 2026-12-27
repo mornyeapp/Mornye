@@ -160,7 +160,9 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
             (_nothingFocused ||
                 desktopCommandShortcut(command)?.trigger !=
                     LogicalKeyboardKey.space),
-      // Text fields use these keys for caret movement.
+      // Leave editing shortcuts to the focused field.
+      DesktopCommand.shuffle ||
+      DesktopCommand.repeat ||
       DesktopCommand.next ||
       DesktopCommand.previous ||
       DesktopCommand.volumeUp ||

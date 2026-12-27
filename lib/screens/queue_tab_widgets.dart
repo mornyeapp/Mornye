@@ -23,6 +23,46 @@ class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
   DownloadItem? _shown;
   (_QueueItemSliverRow, Object, bool)? _transfer;
   late Widget _row;
+  bool _confirming = false;
+
+  static const _dismissKeys = [
+    SingleActivator(LogicalKeyboardKey.delete, includeRepeats: false),
+    SingleActivator(LogicalKeyboardKey.backspace, includeRepeats: false),
+  ];
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (!_dismissKeys.any(
+      (key) => key.accepts(event, HardwareKeyboard.instance),
+    )) {
+      return KeyEventResult.ignored;
+    }
+    if (!_confirming) unawaited(_dismiss());
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _dismiss() async {
+    final id = widget.itemId;
+    final item = ref.read(downloadQueueLookupProvider).byItemId[id];
+    if (item == null) return;
+    if (_downloadNeedsConfirmation(item)) {
+      _confirming = true;
+      try {
+        if (await _confirmCancelDownload(context, item) != true) return;
+      } finally {
+        _confirming = false;
+      }
+      // The download may finish or be replaced while its dialog is open.
+      if (!mounted || widget.itemId != id) return;
+      final current = ref.read(downloadQueueLookupProvider).byItemId[id];
+      if (current == null ||
+          current.createdAt != item.createdAt ||
+          current.operationSeed != item.operationSeed ||
+          !_downloadNeedsConfirmation(current)) {
+        return;
+      }
+    }
+    ref.read(downloadQueueProvider.notifier).dismissItem(id);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +100,13 @@ class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
         builder: (context) =>
             widget.itemBuilder(context, item, widget.colorScheme),
       );
+      if (isDesktopPlatform) {
+        _row = Focus(
+          key: ValueKey(itemId),
+          onKeyEvent: _handleKey,
+          child: _row,
+        );
+      }
     }
     final child = SmoothedProgressScope(
       value: item.progress,

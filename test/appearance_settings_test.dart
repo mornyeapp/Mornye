@@ -276,7 +276,7 @@ void main() {
         isFalse,
       );
       expect(tester.takeException(), isNull);
-    });
+    }, variant: TargetPlatformVariant.desktop());
 
     testWidgets(
       'Android Appearance opens the player widget editor (mornye: $mornye)',

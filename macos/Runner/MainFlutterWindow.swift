@@ -76,9 +76,11 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     if statusItem == nil {
       delegate = self
       let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-      item.button?.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: show)
+      item.button?.image = Self.makeMenuBarIcon(accessibilityDescription: show)
       item.button?.toolTip = "Mornye"
       statusItem = item
+    } else {
+      statusItem?.button?.image?.accessibilityDescription = show
     }
     let menu = NSMenu()
     for key in ["show", "title", "previous", "playPause", "next", "stop", "downloads", "quit"] {
@@ -95,6 +97,49 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       menu.addItem(item)
     }
     statusItem?.menu = menu
+  }
+
+  /// Renders `logo.svg` as a monochrome macOS template image so the menu bar
+  /// automatically adapts it to Light and Dark Mode.
+  private static func makeMenuBarIcon(accessibilityDescription: String) -> NSImage {
+    let size = NSSize(width: 18, height: 18)
+    let image = NSImage(size: size, flipped: true) { rect in
+      // logo.svg scales the paths by four, then translates by (-124, -92).
+      let srcW: CGFloat = 152
+      let srcH: CGFloat = 200
+      let scale = min(rect.width / srcW, rect.height / srcH) * 0.8
+      let offsetX = rect.midX - srcW * scale / 2
+      let offsetY = rect.midY - srcH * scale / 2
+
+      let transform = NSAffineTransform()
+      transform.translateX(by: offsetX - 124 * scale, yBy: offsetY - 92 * scale)
+      transform.scale(by: scale * 4)
+
+      let path = NSBezierPath()
+      path.move(to: NSPoint(x: 50, y: 27))
+      path.line(to: NSPoint(x: 50, y: 68))
+
+      path.move(to: NSPoint(x: 38, y: 57))
+      path.line(to: NSPoint(x: 50, y: 69))
+      path.line(to: NSPoint(x: 62, y: 57))
+
+      path.move(to: NSPoint(x: 35, y: 36))
+      path.line(to: NSPoint(x: 35, y: 46))
+
+      path.move(to: NSPoint(x: 65, y: 36))
+      path.line(to: NSPoint(x: 65, y: 46))
+
+      path.transform(using: transform as AffineTransform)
+      path.lineWidth = 8.2 * scale * 4
+      path.lineCapStyle = .round
+      path.lineJoinStyle = .round
+      NSColor.black.setStroke()
+      path.stroke()
+      return true
+    }
+    image.isTemplate = true
+    image.accessibilityDescription = accessibilityDescription
+    return image
   }
 
   private var dockProgress: DockProgressView?

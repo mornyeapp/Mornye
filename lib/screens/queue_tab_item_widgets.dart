@@ -107,12 +107,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     ColorScheme colorScheme,
   ) {
     final isCompleted = item.status == DownloadStatus.completed;
-    final isActive =
-        item.status == DownloadStatus.queued ||
-        item.status == DownloadStatus.downloading ||
-        item.status == DownloadStatus.finalizing;
-
-    final onTap = switch (item.status) {
+    final action = switch (item.status) {
       DownloadStatus.completed => songRowTap(
         ref,
         openDetails: () => _navigateToMetadataScreen(item),
@@ -122,9 +117,15 @@ extension _QueueTabItemWidgets on _QueueTabState {
       DownloadStatus.skipped => () => _showDownloadErrorDialog(context, item),
       _ => null,
     };
+    final onTap = isDesktopPlatform
+        ? () {
+            Focus.of(context, createDependency: false).requestFocus();
+            action?.call();
+          }
+        : action;
     return SwipeDeleteDismissible(
       dismissKey: ValueKey('dismiss_${item.id}'),
-      confirmDismiss: isActive
+      confirmDismiss: _downloadNeedsConfirmation(item)
           ? (_) => _confirmCancelDownload(context, item)
           : null,
       onDismissed: (_) {

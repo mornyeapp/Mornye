@@ -192,6 +192,34 @@ void main() {
     expect(pages.map((page) => page.shortcut), everyElement(isNotNull));
   }, variant: _macOS);
 
+  testWidgets('the macOS Controls menu shows shuffle and repeat keys', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final controls = menuItems(tester).whereType<PlatformMenu>().singleWhere(
+      (menu) => menu.label == en.desktopMenuControls,
+    );
+    final items = controls.menus.whereType<PlatformMenuItemGroup>().expand(
+      (group) => group.members,
+    );
+    void check(String label, SingleActivator expected) {
+      final key = items.singleWhere((item) => item.label == label).shortcut;
+      expect(
+        key?.serializeForMenu().toChannelRepresentation(),
+        expected.serializeForMenu().toChannelRepresentation(),
+      );
+    }
+
+    check(
+      en.actionShuffle,
+      const SingleActivator(LogicalKeyboardKey.keyS, meta: true),
+    );
+    check(
+      en.desktopRepeat,
+      const SingleActivator(LogicalKeyboardKey.keyR, meta: true, shift: true),
+    );
+  }, variant: _macOS);
+
   testWidgets(
     'a Material motion ceiling follows the style with the same menu and navigator',
     (tester) async {
