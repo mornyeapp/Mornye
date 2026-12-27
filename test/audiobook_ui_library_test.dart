@@ -34,6 +34,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' show Database;
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart';
 import 'support/tooltip_finder.dart';
 
 /// No database at all: every call the screens make is overridden below.
@@ -366,7 +367,9 @@ void main() {
     await tester.pumpAndSettle();
     // Files are not folders, so the song is left out.
     expect(find.text('song.mp3'), findsNothing);
-    await tester.tap(find.text('Audiobooks'));
+    await tester.tap(
+      find.byKey(const ValueKey('audiobook-network-folder:Audiobooks')),
+    );
     await tester.pumpAndSettle();
     expect(harness.network.listed, ['', 'Audiobooks']);
     expect(find.text('Novel'), findsOneWidget);
@@ -950,6 +953,78 @@ void main() {
     expect(find.text('Add a folder'), findsOneWidget);
     expect(find.text('Sort'), findsOneWidget);
   });
+
+  // One sheet from the first question to the folder, with Back in between.
+  for (final fromMenu in [true, false]) {
+    testWidgets('adding a folder stays in one sheet, started from '
+        '${fromMenu ? 'More' : 'the page'}', (tester) async {
+      final harness = await _pump(
+        tester,
+        mornye: false,
+        home: fromMenu
+            ? const Scaffold(body: AudiobooksView(showHeader: false))
+            : const AudiobooksScreen(),
+        state: AudiobooksState(
+          isLoaded: true,
+          folders: [if (fromMenu) _folder],
+          books: [if (fromMenu) _book('Novel')],
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (fromMenu) {
+        await tester.tap(findByTooltip('Show menu'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Add a folder'));
+      await tester.pumpAndSettle();
+      expect(openSurfaces(), 1);
+      expect(backButton(), fromMenu ? findsOne : findsNothing);
+
+      // The system's picker is left without a folder: the places stay.
+      await tester.tap(find.text('On this device'));
+      await tester.pumpAndSettle();
+      expect(find.text('On network storage'), findsOne);
+      expect(harness.books.added, isEmpty);
+
+      await tester.tap(find.text('On network storage'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Home server'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('audiobook-network-folder:Audiobooks')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Novel').hitTestable(), findsOne);
+      expect(openSurfaces(), 1);
+
+      // Back goes up the folders and the servers to the two places.
+      await tester.tap(backButton());
+      await tester.pumpAndSettle();
+      expect(find.text('nas.example.com/'), findsOne);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Home server'), findsOne);
+      await tester.tap(backButton());
+      await tester.pumpAndSettle();
+      expect(find.text('On this device').hitTestable(), findsOne);
+      if (fromMenu) {
+        await tester.tap(backButton());
+        await tester.pumpAndSettle();
+        expect(find.text('Rescan').hitTestable(), findsOne);
+        await tester.tap(find.text('Add a folder'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('On network storage'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Home server'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use this folder'));
+      await _step(tester);
+      expect(openSurfaces(), 0);
+      expect(harness.books.added.single.kind, AudiobookFolderKind.network);
+    });
+  }
 
   for (final (label, home, row) in [
     ('folders', const AudiobookFoldersScreen(), 'Add another folder'),

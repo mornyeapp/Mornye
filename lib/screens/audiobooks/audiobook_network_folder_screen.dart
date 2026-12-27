@@ -12,6 +12,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_add_folder.dart';
@@ -25,6 +26,13 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+
+/// A server and the folders opened inside it, outermost first.
+typedef AudiobookNetworkPlace = ({
+  NetworkConnection connection,
+  List<NetworkEntry> trail,
+});
 
 /// Picks a folder on a saved network storage server for audiobooks: first
 /// the server, then its folders one level at a time. Pops with the folder
@@ -33,7 +41,17 @@ import 'package:mornye/widgets/settings_group.dart';
 /// Unlike the upload folder picker of [NetworkStorageScreen], it asks for
 /// no write access, so read-only servers work.
 class AudiobookNetworkFolderScreen extends ConsumerStatefulWidget {
-  const AudiobookNetworkFolderScreen({super.key});
+  const AudiobookNetworkFolderScreen({super.key})
+    : inSheet = false,
+      place = null;
+
+  /// One level as a step of a [SheetFlow]: the servers, or the folders of
+  /// [place]. It also answers with the [AudiobookNetworkPlace] to open next.
+  const AudiobookNetworkFolderScreen.step({super.key, this.place})
+    : inSheet = true;
+
+  final bool inSheet;
+  final AudiobookNetworkPlace? place;
 
   @override
   ConsumerState<AudiobookNetworkFolderScreen> createState() =>
@@ -65,7 +83,13 @@ class _AudiobookNetworkFolderScreenState
   @override
   void initState() {
     super.initState();
-    _loadConnections();
+    if (widget.place case final place?) {
+      _connection = place.connection;
+      _trail.addAll(place.trail);
+      _list();
+    } else {
+      _loadConnections();
+    }
   }
 
   Future<void> _loadConnections() async {
@@ -117,7 +141,11 @@ class _AudiobookNetworkFolderScreenState
     }
   }
 
+  void _open(NetworkConnection connection, List<NetworkEntry> trail) =>
+      SheetFlow.answer(context, (connection: connection, trail: trail));
+
   void _openConnection(NetworkConnection connection) {
+    if (widget.inSheet) return _open(connection, const []);
     _connection = connection;
     _trail.clear();
     _listed.clear();
@@ -125,6 +153,7 @@ class _AudiobookNetworkFolderScreenState
   }
 
   void _enter(NetworkEntry folder) {
+    if (widget.inSheet) return _open(_connection!, [..._trail, folder]);
     _trail.add(folder);
     _list();
   }
@@ -155,7 +184,7 @@ class _AudiobookNetworkFolderScreenState
       name: _trail.isEmpty ? connection.name : _trail.last.name,
       bookmark: null,
     );
-    Navigator.of(context).pop(picked);
+    SheetFlow.answer(context, picked);
   }
 
   Future<void> _openNetworkStorage() async {
@@ -173,6 +202,7 @@ class _AudiobookNetworkFolderScreenState
     final title = _trail.isNotEmpty
         ? _trail.last.name
         : connection?.name ?? context.l10n.networkStorage;
+    if (widget.inSheet) return _sheetPage(context, title, connection);
     if (_desktop(context)) {
       // A computer lists servers and folders as plain rows on the window.
       return PopScope(
@@ -214,17 +244,7 @@ class _AudiobookNetworkFolderScreenState
             slivers: [
               AppSliverHeader.page(title: title, onBack: _up),
               WideListSliverPadding(
-                sliver: SliverMainAxisGroup(
-                  slivers: connection == null
-                      ? fadeLoadedState(
-                          context,
-                          _connectionSlivers(context),
-                          loading: _connections == null,
-                          key: const ValueKey('audiobook-connections-state'),
-                          delayLoading: true,
-                        )
-                      : _folderSlivers(context, connection),
-                ),
+                sliver: SliverMainAxisGroup(slivers: _slivers(connection)),
               ),
               const NavBarSliverSpacer(),
             ],
@@ -233,6 +253,34 @@ class _AudiobookNetworkFolderScreenState
       ),
     );
   }
+
+  List<Widget> _slivers(NetworkConnection? connection) => connection == null
+      ? fadeLoadedState(
+          context,
+          _connectionSlivers(context),
+          loading: _connections == null,
+          key: const ValueKey('audiobook-connections-state'),
+          delayLoading: true,
+        )
+      : _folderSlivers(context, connection);
+
+  Widget _sheetPage(
+    BuildContext context,
+    String title,
+    NetworkConnection? connection,
+  ) => AppScrollableSheet(
+    builder: (context, controller) => AppBottomSheet(
+      title: title,
+      child: CustomScrollView(
+        controller: controller,
+        shrinkWrap: true,
+        slivers: [
+          ..._slivers(connection),
+          SliverToBoxAdapter(child: SizedBox(height: context.tokens.gapLg)),
+        ],
+      ),
+    ),
+  );
 
   List<Widget> _connectionSlivers(BuildContext context) {
     final connections = _connections;
@@ -413,7 +461,9 @@ class _AudiobookNetworkFolderScreenState
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
+                  constraints: BoxConstraints(
+                    maxWidth: widget.inSheet ? double.infinity : 480,
+                  ),
                   child: SizedBox(
                     width: double.infinity,
                     child: ExpressiveButton(

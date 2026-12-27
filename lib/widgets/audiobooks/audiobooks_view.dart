@@ -165,7 +165,8 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
         ContextMenuAction(
           icon: Icons.add,
           label: l10n.audiobookAddFolder,
-          onSelected: _add,
+          kind: MenuKind.hostedTool,
+          onSelected: () => addAudiobookFolder(context, ref),
         ),
       ContextMenuAction(
         icon: Icons.refresh,
