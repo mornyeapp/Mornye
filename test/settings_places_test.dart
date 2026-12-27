@@ -30,6 +30,7 @@ import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1360,12 +1361,14 @@ void main() {
     final key = tester
         .widget<SettingsSearchButton>(find.byType(SettingsSearchButton))
         .key!;
-    final header = find.ancestor(
-      of: find.byKey(key),
-      matching: find.byType(SliverFadeTransition),
+    final fade = find.descendant(
+      of: find.byType(AppSliverHeader),
+      matching: find.ancestor(
+        of: find.byKey(key),
+        matching: find.byType(FadeTransition),
+      ),
     );
-    double opacity() =>
-        tester.widget<SliverFadeTransition>(header).opacity.value;
+    double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
     expect(opacity(), 1);
     await tester.tap(_tile(SettingsPlace.appearance));
     await tester.pump();
@@ -1385,6 +1388,42 @@ void main() {
     expect(opacity(), 1);
     expect(find.byKey(key).hitTestable(), findsOneWidget);
   });
+
+  for (final (name, size, what) in [
+    ('the card with the profile', _phone, find.byType(SettingsProfileCard)),
+    ('the first tile', const Size(700, 1000), _tile(SettingsPlace.appearance)),
+  ]) {
+    testWidgets('the title leaves $name whole as it moves up', (tester) async {
+      await _pump(
+        tester,
+        size: size,
+        still: false,
+        tier: MaterialMotionTier.mid,
+      );
+      final header = find.byType(AppSliverHeader);
+      double ground() => tester.widget<AppSliverHeader>(header).ground.value;
+      final edge = tester.getTopLeft(what).dy - 8;
+      expect(ground(), 1);
+      await tester.tap(_tile(SettingsPlace.playback));
+      await tester.pump();
+      await tester.pump();
+      final route = tester
+          .widget<SettingsPlacePage>(find.byType(SettingsPlacePage))
+          .route;
+      var under = 0;
+      for (var opened = .5; opened > 0; opened -= .02) {
+        route.holdAt(opened);
+        await tester.pump();
+        if (tester.getTopLeft(what).dy >= edge) continue;
+        expect(ground(), 0, reason: '$opened open');
+        under++;
+      }
+      expect(under, greaterThan(8));
+      route.letGo(close: true);
+      await _settle(tester);
+      expect(ground(), 1);
+    });
+  }
 
   testWidgets('the Appearance tabs clear the growing picture as they fade in', (
     tester,

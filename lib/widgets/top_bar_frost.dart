@@ -24,6 +24,7 @@ class TopBarFrost extends StatelessWidget {
     this.color,
     this.sigma = blurSigma,
     this.feather = featherBelow,
+    this.page = kAlwaysCompleteAnimation,
   });
 
   /// How long before the header's end of collapse the page reaches the bar:
@@ -38,6 +39,9 @@ class TopBarFrost extends StatelessWidget {
 
   /// How far below the bar the frost thins out.
   final double feather;
+
+  /// How visible the page under the bar is: at 0 there is nothing to frost.
+  final Animation<double> page;
 
   /// How far the page passes under the bar before the frost is whole.
   static const double ramp = 32;
@@ -64,6 +68,7 @@ class TopBarFrost extends StatelessWidget {
       lead: lead,
       sigma: sigma,
       feather: feather,
+      page: page,
       position: Scrollable.maybeOf(context)?.position,
     );
     // A header pumped on its own, outside the app's scope, stays clear.
@@ -89,12 +94,14 @@ class FrostedBarSpace extends StatelessWidget {
     this.lead = 0,
     this.color,
     this.behind = false,
+    this.page = kAlwaysCompleteAnimation,
   });
 
   final Widget child;
   final double lead;
   final Color? color;
   final bool behind;
+  final Animation<double> page;
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +110,7 @@ class FrostedBarSpace extends StatelessWidget {
       left: 0,
       right: 0,
       height: MediaQuery.paddingOf(context).top + kToolbarHeight,
-      child: TopBarFrost(lead: lead, color: color),
+      child: TopBarFrost(lead: lead, color: color, page: page),
     );
     return Stack(
       // Without blur the page's fade reaches a little under the bar.
@@ -140,6 +147,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
     required this.lead,
     required this.sigma,
     required this.feather,
+    required this.page,
     required this.position,
   });
 
@@ -148,17 +156,20 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
   final double lead;
   final double sigma;
   final double feather;
+  final Animation<double> page;
   final ScrollPosition? position;
 
   @override
   RenderTopBarFrost createRenderObject(BuildContext context) =>
       RenderTopBarFrost(
-        color: color,
-        blur: blur,
-        lead: lead,
-        sigma: sigma,
-        feather: feather,
-      )..position = position;
+          color: color,
+          blur: blur,
+          lead: lead,
+          sigma: sigma,
+          feather: feather,
+        )
+        ..page = page
+        ..position = position;
 
   @override
   void updateRenderObject(
@@ -170,6 +181,7 @@ class _TopBarFrostPaint extends LeafRenderObjectWidget {
     ..lead = lead
     ..sigma = sigma
     ..feather = feather
+    ..page = page
     ..position = position;
 }
 
@@ -223,6 +235,25 @@ class RenderTopBarFrost extends RenderBox {
     markNeedsPaint();
   }
 
+  Animation<double> _page = kAlwaysCompleteAnimation;
+  bool _gone = false;
+  set page(Animation<double> value) {
+    if (value == _page) return;
+    if (attached) {
+      _page.removeListener(_follow);
+      value.addListener(_follow);
+    }
+    _page = value;
+    _follow();
+  }
+
+  void _follow() {
+    final gone = _page.value == 0;
+    if (gone == _gone) return;
+    _gone = gone;
+    markNeedsPaint();
+  }
+
   // The header repaints as it scrolls; this also covers a pinned header
   // whose own layout does not change once collapsed.
   ScrollPosition? _position;
@@ -255,11 +286,14 @@ class RenderTopBarFrost extends RenderBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    _page.addListener(_follow);
+    _follow();
     _position?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
+    _page.removeListener(_follow);
     _position?.removeListener(markNeedsPaint);
     super.detach();
   }
@@ -285,7 +319,7 @@ class RenderTopBarFrost extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final t = size.isEmpty ? 0.0 : progress;
+    final t = size.isEmpty || _gone ? 0.0 : progress;
     if (t <= 0 || !_blur) {
       _clip.layer = null;
       _backdrop.layer = null;

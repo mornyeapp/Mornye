@@ -103,6 +103,15 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
   /// How far it has taken the page, for what leaves with the tiles.
   final _taken = ProxyAnimation(kAlwaysDismissedAnimation);
 
+  late final _titleOpacity = _TileOpacity(
+    kAlwaysCompleteAnimation,
+    _taken,
+    false,
+  );
+
+  /// Gone before the card or a tile that moves up gets under the title.
+  late final _titleGround = _taken.drive(const _TitleGround());
+
   /// How many tiles are built, in their order.
   final _built = ValueNotifier(0);
 
@@ -383,25 +392,26 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
         slivers: [
           // The two bars place Search a few pixels apart. Let the first
           // leave with the tiles before the new controls become visible.
-          SliverFadeTransition(
-            opacity: _TileOpacity(kAlwaysCompleteAnimation, _taken, false),
-            sliver: widget.asPage
-                ? AppSliverHeader.page(
-                    title: title,
-                    actions: overPlaces || isDesktopPlatform
-                        ? [search, if (!overPlaces) profile]
-                        : [search, profile, SizedBox(width: aside)],
-                  )
-                : AppSliverHeader.tabRoot(
-                    title: title,
-                    titleTrailing: trailing,
-                    titleTrailingWidth: isDesktopPlatform
-                        ? SettingsSearchField.widthIn(context) + 8 + 56
-                        : overPlaces
-                        ? null
-                        : 60 + SettingsProfileCard.cornerWidth + aside,
-                  ),
-          ),
+          widget.asPage
+              ? AppSliverHeader.page(
+                  title: title,
+                  opacity: _titleOpacity,
+                  ground: _titleGround,
+                  actions: overPlaces || isDesktopPlatform
+                      ? [search, if (!overPlaces) profile]
+                      : [search, profile, SizedBox(width: aside)],
+                )
+              : AppSliverHeader.tabRoot(
+                  title: title,
+                  opacity: _titleOpacity,
+                  ground: _titleGround,
+                  titleTrailing: trailing,
+                  titleTrailingWidth: isDesktopPlatform
+                      ? SettingsSearchField.widthIn(context) + 8 + 56
+                      : overPlaces
+                      ? null
+                      : 60 + SettingsProfileCard.cornerWidth + aside,
+                ),
           if (cardFade != null)
             SliverToBoxAdapter(
               child: _OverPlaces(
@@ -417,7 +427,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
               before: constraints.precedingScrollExtent,
             ),
             builder: (context, room) {
-              const top = 8.0;
+              const top = _Tiles.above;
               // A pane can grow without a scroll or a change to the phone's
               // fixed tile bounds. Let each state check its new view then.
               if (_tileViewport != room.height) {
@@ -495,6 +505,9 @@ class _Tiles extends ConsumerWidget {
   final double start;
   final bool wide;
   final Animation<double>? profile;
+
+  /// The room between the title, or the card, and the first tile.
+  static const double above = 8;
 
   /// How far the other tiles move aside.
   static const double _aside = 46;
@@ -621,6 +634,14 @@ class _Tiles extends ConsumerWidget {
       child: RepaintingSlideTransition(position: shift, child: face),
     );
   }
+}
+
+class _TitleGround extends Animatable<double> {
+  const _TitleGround();
+
+  @override
+  double transform(double t) =>
+      (1 - t * _Tiles._aside / _Tiles.above).clamp(0.0, 1.0);
 }
 
 class _ButtonScale extends Animatable<double> {
@@ -936,7 +957,7 @@ class _OverPlaces extends StatelessWidget {
       child: FadeTransition(
         opacity: opacity,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(margin, 8, margin, 0),
+          padding: EdgeInsets.fromLTRB(margin, _Tiles.above, margin, 0),
           child: child,
         ),
       ),
