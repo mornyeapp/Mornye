@@ -30,7 +30,7 @@ import 'package:mornye/widgets/selection_quick_actions.dart'
     show splitSelectionActions;
 import 'package:mornye/widgets/sheet_drag.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
+    show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/widgets/selection_menu.dart';
 
@@ -105,7 +105,7 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
   Widget? _leavingBar;
   Widget? _lastBar;
   bool _exits = false;
-  bool _routeIsCurrent = true;
+  bool _inView = true;
 
   /// The bar's own open menu.
   Future<void>? _menu;
@@ -156,7 +156,7 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
       if (_leavingOwner == owner && !animate) _left();
       return;
     }
-    final leave = animate && _exits && _routeIsCurrent && _lastBar != null;
+    final leave = animate && _exits && _inView && _lastBar != null;
     _update(() {
       _leavingOwner = leave ? owner : null;
       _leavingBar = leave ? _lastBar : null;
@@ -194,14 +194,19 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     // while that route is covered both prevents visual overlap and avoids the
     // hidden toolbar intercepting taps during the modal transition. The stored
     // builder is kept so the selection returns if the modal is dismissed.
+    // A phone's sheet rises over the bar and a question's card leaves it in
+    // view: there it stays under both, as the marked songs do.
     final routeIsCurrent =
-        (ModalRoute.of(context)?.isCurrent ?? true) || _menu != null;
-    // The refreshed Material bar stays mounted, hidden, under its own More
-    // sheet, so the action picked there still runs with a live context.
+        (ModalRoute.of(context)?.isCurrent ?? true) ||
+        _menu != null ||
+        materialPhoneLayout(context);
+    // A wide Material bar stays mounted, hidden, under its own More card, so
+    // the action picked there still runs with a live context.
     final keepCovered = materialRefreshedLayout(context);
     _exits = keepCovered && !MediaQuery.disableAnimationsOf(context);
-    _routeIsCurrent = routeIsCurrent;
-    if (!routeIsCurrent) {
+    // Under a whole page its exit could not play.
+    _inView = routeIsCurrent && TickerMode.valuesOf(context).enabled;
+    if (!_inView) {
       // A bar covered while it leaves has left; it does not come back.
       _leavingOwner = null;
       _leavingBar = null;
@@ -1148,10 +1153,14 @@ class _MaterialPhoneSelectionBarState
     final maxWidth = frame == null
         ? _wideMaxWidth
         : (frame.maxWidth ?? double.infinity) - 2 * FloatingChrome.sideMargin;
+    final hidden =
+        _sheetOpen &&
+        !(materialPhoneLayout(context) &&
+            SelectionOverlayHost._maybeOf(context) != null);
     return IgnorePointer(
-      ignoring: _sheetOpen,
+      ignoring: hidden,
       child: Opacity(
-        opacity: _sheetOpen ? 0 : 1,
+        opacity: hidden ? 0 : 1,
         child: Padding(
           padding: EdgeInsetsDirectional.only(start: frame?.start ?? 0),
           child: Listener(

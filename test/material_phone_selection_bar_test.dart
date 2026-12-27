@@ -217,8 +217,11 @@ void main() {
 
     await tester.tap(findByTooltip('More'));
     await tester.pumpAndSettle();
-    // The sheet's title carries the count; its rows do not repeat it.
-    expect(find.text('3 selected'), findsOneWidget);
+    // The sheet's title carries the count; its rows do not repeat it. The bar
+    // stays where it is under the sheet, out of reach.
+    expect(find.text('3 selected'), findsNWidgets(2));
+    expect(_inBar('3 selected'), findsOneWidget);
+    expect(_inBar('Play next').hitTestable(), findsNothing);
     final order = [
       'Re-enrich',
       'Convert Format',
