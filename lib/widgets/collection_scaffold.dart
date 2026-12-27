@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
@@ -66,6 +67,31 @@ class _CollectionScrollViewState extends State<CollectionScrollView> {
   Animation<double>? _entrance;
   bool _entered = false;
 
+  /// The scroll cache of a page that came in, until it has its usual size;
+  /// null from then on, and where nothing moved.
+  double? _cache;
+  bool _growing = false;
+
+  /// Less than a row, so no frame builds more than one of them.
+  static const _cacheStep = 50.0;
+
+  /// Gives the rows out of sight back a few at a time: the page's last parts
+  /// still move as its entrance ends.
+  void _growCache() {
+    if (_growing) return;
+    _growing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _growing = false;
+      if (!mounted) return;
+      final next = (_cache ?? 0) + _cacheStep;
+      setState(
+        () => _cache = next < RenderAbstractViewport.defaultCacheExtent
+            ? next
+            : null,
+      );
+    });
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -108,10 +134,16 @@ class _CollectionScrollViewState extends State<CollectionScrollView> {
   Widget build(BuildContext context) {
     final card = context.dependOnInheritedWidgetOfExactType<CardEntrance>();
     final opening = card?.opening ?? !_entered;
+    if (opening) {
+      _cache = 0;
+    } else if (_cache != null) {
+      _growCache();
+    }
+    final cache = _cache;
     final view = CustomScrollView(
       controller: widget.controller,
       keyboardDismissBehavior: searchedListKeyboard,
-      scrollCacheExtent: opening ? const ScrollCacheExtent.pixels(0) : null,
+      scrollCacheExtent: cache == null ? null : ScrollCacheExtent.pixels(cache),
       slivers: widget.slivers,
     );
     // Keep the same scroll view when the slide ends. The shelves use the
