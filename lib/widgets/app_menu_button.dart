@@ -36,7 +36,8 @@ class AppMenuItem<T extends Object> {
   final bool? selected;
   final bool destructive;
 
-  /// Its place on a phone's menu that has a subject.
+  /// Its place on a phone's menu that has a subject. A hosted one stays in
+  /// the sheet of any phone's menu with what it asks.
   final MenuKind? kind;
 }
 
@@ -57,6 +58,9 @@ class AppMenuButton<T extends Object> extends StatelessWidget {
 
   final Widget icon;
   final List<AppMenuItem<T>> items;
+
+  /// Runs once the menu has closed; for an item of a hosted [MenuKind], with
+  /// it open. That one returns its work, whose end closes the menu.
   final ValueChanged<T> onSelected;
   final String? tooltip;
 
@@ -120,6 +124,7 @@ class AppMenuButton<T extends Object> extends StatelessWidget {
                   final picked = await showAppMenuSheet<T>(
                     button,
                     items: items,
+                    onHosted: onSelected,
                   );
                   if (picked != null) onSelected(picked);
                 },

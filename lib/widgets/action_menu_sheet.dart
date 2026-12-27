@@ -6,6 +6,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
     show ContextMenuAction;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/song_action_sheet.dart';
+import 'package:mornye/widgets/song_menu/menu_kind.dart';
 import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 
 /// The [items] of an [AppMenuButton] as a Material phone's bottom sheet of
@@ -14,14 +15,43 @@ import 'package:mornye/widgets/song_menu/song_menu_sheet.dart';
 /// they are the menu of it, each in the place of its kind; on a tablet or a
 /// computer that one opens under [context], or with [preferAbove] over it,
 /// or at [anchor] where [context] is gone.
+///
+/// Without a subject, an item of a hosted [MenuKind] runs [onHosted] with the
+/// sheet still open, so what it asks is the next page; it is not returned.
 Future<T?> showAppMenuSheet<T extends Object>(
   BuildContext context, {
   required List<AppMenuItem<T>> items,
   MenuSubject? subject,
   bool preferAbove = false,
   Rect? anchor,
+  ValueChanged<T>? onHosted,
 }) async {
   if (subject == null) {
+    bool hosted(AppMenuItem<T> item) =>
+        onHosted != null && (item.kind?.hosted ?? false);
+    if (items.any(hosted)) {
+      T? picked;
+      await showSongMenu(
+        context,
+        lifts: false,
+        menu: (_, _) => SongMenu(
+          groups: [
+            [
+              for (final item in items)
+                _actionOf(
+                  item,
+                  // Its rows keep their order, whatever they do.
+                  kind: hosted(item) ? MenuKind.asks : null,
+                  onSelected: hosted(item)
+                      ? () => onHosted!(item.value)
+                      : () => picked = item.value,
+                ),
+            ],
+          ],
+        ),
+      );
+      return picked;
+    }
     return showAppModalBottomSheet<T>(
       context: context,
       useRootNavigator: true,
@@ -53,12 +83,9 @@ Future<T?> showAppMenuSheet<T extends Object>(
       groups: [
         [
           for (final item in items)
-            ContextMenuAction(
-              icon: _iconOf(item) ?? Icons.more_horiz,
-              label: item.label,
+            _actionOf(
+              item,
               kind: item.kind,
-              checked: item.selected ?? false,
-              destructive: item.destructive,
               onSelected: () => picked = item.value,
             ),
         ],
@@ -67,6 +94,19 @@ Future<T?> showAppMenuSheet<T extends Object>(
   );
   return picked;
 }
+
+ContextMenuAction _actionOf(
+  AppMenuItem item, {
+  required MenuKind? kind,
+  required VoidCallback onSelected,
+}) => ContextMenuAction(
+  icon: _iconOf(item) ?? Icons.more_horiz,
+  label: item.label,
+  kind: kind,
+  checked: item.selected ?? false,
+  destructive: item.destructive,
+  onSelected: onSelected,
+);
 
 IconData? _iconOf(AppMenuItem item) => switch (item.leading) {
   Icon(:final icon?) => icon,

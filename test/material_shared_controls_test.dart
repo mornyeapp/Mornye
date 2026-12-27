@@ -87,6 +87,64 @@ void main() {
     }
   });
 
+  testWidgets('a hosted row of a menu button asks in the menu itself', (
+    tester,
+  ) async {
+    _usePhoneView(tester);
+    final done = <String>[];
+    await tester.pumpWidget(
+      _host(
+        Builder(
+          builder: (context) => AppMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            tooltip: 'Options',
+            items: const [
+              AppMenuItem(value: 'clear', label: 'Clear', kind: MenuKind.asks),
+              AppMenuItem(value: 'share', label: 'Share'),
+            ],
+            onSelected: (value) async {
+              if (value == 'clear' &&
+                  !await showAppConfirmDialog(
+                    context,
+                    title: 'Clear it all?',
+                    confirmLabel: 'Clear now',
+                  )) {
+                return;
+              }
+              done.add(value);
+            },
+          ),
+        ),
+      ),
+    );
+    final sheets = find.byType(BottomSheet, skipOffstage: false);
+    await tester.tap(findByTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear it all?'), findsOneWidget);
+    expect(sheets, findsOneWidget);
+
+    // Back leads to the rows, where another one closes the menu and runs.
+    await tester.tap(findByTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear it all?'), findsNothing);
+    expect(done, isEmpty);
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+    expect(done, ['share']);
+
+    await tester.tap(findByTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear now'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+    expect(done, ['share', 'clear']);
+  });
+
   testWidgets('a scrolled Mornye settings group keeps its rows painted', (
     tester,
   ) async {
