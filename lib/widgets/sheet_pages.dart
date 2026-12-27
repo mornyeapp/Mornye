@@ -432,12 +432,17 @@ class SheetPageHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.warning,
     this.trailing,
     this.goesBack = true,
   });
 
   final String title;
   final String? subtitle;
+
+  /// What is wrong right now, in place of [subtitle]. A panel has only its
+  /// title, so it says it there.
+  final String? warning;
   final Widget? trailing;
 
   /// False on a page that cannot be taken back, such as while a file is
@@ -451,7 +456,6 @@ class SheetPageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scope = SheetPageScope.innerOf(context);
-    final subtitle = this.subtitle;
     final goesBack =
         this.goesBack && scope != null && (scope._page?.goesBack ?? true);
     final form = SheetPageFrame.of(context);
@@ -495,15 +499,7 @@ class SheetPageHeader extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (subtitle != null && subtitle.isNotEmpty)
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  ?_under(theme, theme.textTheme.bodyMedium),
                 ],
               ),
             ),
@@ -513,6 +509,37 @@ class SheetPageHeader extends StatelessWidget {
       ),
     );
   }
+
+  /// The line under the title. A warning fades in and out over it.
+  Widget? _under(ThemeData theme, TextStyle? style) {
+    final words = warning ?? subtitle ?? '';
+    if (words.isEmpty) return null;
+    return _fading(
+      Text(
+        words,
+        key: ValueKey(warning),
+        style: style?.copyWith(
+          color: warning == null
+              ? theme.colorScheme.onSurfaceVariant
+              : theme.colorScheme.error,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  /// Fades one line out and then the other in, as [child] gets a new key.
+  static Widget _fading(Widget child) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 260),
+    switchInCurve: const Interval(.4, 1),
+    switchOutCurve: const Interval(.4, 1),
+    layoutBuilder: (current, before) => Stack(
+      alignment: AlignmentDirectional.centerStart,
+      children: [...before, ?current],
+    ),
+    child: child,
+  );
 
   /// One quiet line over a computer's panel: the menu beside it still says
   /// what the page is about.
@@ -530,13 +557,17 @@ class SheetPageHeader extends StatelessWidget {
           const SizedBox(width: 6),
         ],
         Expanded(
-          child: Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
+          child: _fading(
+            Text(
+              warning ?? title,
+              key: ValueKey(warning),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: warning == null ? null : theme.colorScheme.error,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
         ),
         ?trailing,
@@ -553,7 +584,6 @@ class SheetPageHeader extends StatelessWidget {
     bool goesBack,
   ) {
     final tokens = context.tokens;
-    final subtitle = this.subtitle;
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         goesBack ? tokens.gapMd : tokens.gapXl,
@@ -580,15 +610,7 @@ class SheetPageHeader extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (subtitle != null && subtitle.isNotEmpty)
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                ?_under(theme, theme.textTheme.bodySmall),
               ],
             ),
           ),

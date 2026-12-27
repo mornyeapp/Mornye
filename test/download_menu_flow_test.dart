@@ -78,6 +78,7 @@ void main() {
   List<Override> overrides({
     bool asks = true,
     List<String> sources = const ['First', 'Second'],
+    Map<String, ExtensionHealthStatus> health = const {},
   }) => [
     settingsProvider.overrideWith(
       () => FixedSettingsNotifier(
@@ -97,6 +98,7 @@ void main() {
         ExtensionState(
           isInitialized: true,
           extensions: [for (final name in sources) _source(name)],
+          healthStatuses: health,
         ),
       ),
     ),
@@ -157,6 +159,37 @@ void main() {
       expect(openSurfaces(), 0);
       expect(queue.added, [('Low Tide', 'second', 'small')]);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a service that is down is named there too (${form.name})', (
+      tester,
+    ) async {
+      await openMenuFlow(
+        tester,
+        form: form,
+        overrides: overrides(
+          health: const {'second': ExtensionHealthStatus(status: 'offline')},
+        ),
+        rows: (context, ref) => [
+          ContextMenuAction(
+            icon: Icons.download_outlined,
+            label: 'Get it',
+            hosted: true,
+            onSelected: () =>
+                downloadSingleTrack(context, ref, _track('Low Tide')),
+          ),
+          details(),
+        ],
+        choose: 'Get it',
+      );
+      final note = find.text('Second is not answering');
+      expect(note, findsNothing);
+      await tester.tap(find.text('Second').hitTestable());
+      await tester.pumpAndSettle();
+      expect(note, findsOneWidget);
+      await tester.tap(find.text('First').hitTestable());
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
     });
 
     testWidgets('missing songs are found, then asked about, in one sheet '

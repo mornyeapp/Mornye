@@ -268,16 +268,79 @@ void main() {
     expect(next.read(lastQualityProvider), {'first': 'small'});
   });
 
-  testWidgets('an extension whose service is offline says so', (tester) async {
+  testWidgets(
+    'it opens on one that answers, and says so of one that does not',
+    (tester) async {
+      await page(
+        tester,
+        health: const {'first': ExtensionHealthStatus(status: 'offline')},
+      );
+      await open(tester);
+      expect(find.text('Download from Second'), findsOneWidget);
+      expect(_line('tape'), findsOneWidget);
+      await tester.tap(find.text('First'));
+      await tester.pumpAndSettle();
+      final note = find.text('First is not answering');
+      expect(
+        tester.widget<Text>(note).style?.color,
+        Theme.of(tester.element(note)).colorScheme.error,
+      );
+      // The check can be wrong, so it can still be tried.
+      await tester.tap(_line('full'));
+      await tester.pumpAndSettle();
+      expect(picked, [('full', 'first')]);
+    },
+  );
+
+  testWidgets('with nobody answering it opens on the usual one', (
+    tester,
+  ) async {
     await page(
       tester,
-      health: const {'first': ExtensionHealthStatus(status: 'offline')},
+      health: const {
+        'first': ExtensionHealthStatus(status: 'offline'),
+        'second': ExtensionHealthStatus(status: 'offline'),
+      },
     );
     await open(tester);
     expect(find.text('First is not answering'), findsOneWidget);
-    await tester.tap(find.text('Second'));
+  });
+
+  testWidgets('each icon says whether its service is up', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final (_, installed) = await page(
+      tester,
+      copies: [
+        ..._two,
+        _source('Third', ['Wide'], health: true),
+        _source('Fourth', ['Deep']),
+      ],
+    );
+    await open(tester);
+    String said(String name) =>
+        tester.getSemantics(find.text(name)).getSemanticsData().value;
+    expect(said('First'), 'Service status unknown');
+    expect(said('Fourth'), isEmpty);
+    installed.state = installed.state.copyWith(
+      healthStatuses: const {
+        'first': ExtensionHealthStatus(status: 'offline'),
+        'second': ExtensionHealthStatus(status: 'online'),
+        'third': ExtensionHealthStatus(status: 'degraded'),
+      },
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Download from Second'), findsOneWidget);
+    expect(said('First'), 'Service offline');
+    expect(said('Second'), 'Service online');
+    expect(said('Third'), 'Service degraded');
+    Finder sign(IconData icon) => find.byWidgetPredicate(
+      (widget) => widget is AppIcon && widget.icon == icon,
+    );
+    expect(sign(Icons.close_rounded), findsOneWidget);
+    expect(sign(Icons.priority_high_rounded), findsOneWidget);
+    // An answer that comes late moves nothing from under the thumb.
+    expect(find.text('First is not answering'), findsOneWidget);
+    expect(_line('full'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('a service that turns out silent fades its icon', (tester) async {

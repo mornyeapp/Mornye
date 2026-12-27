@@ -201,10 +201,22 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
     return id.isEmpty ? null : id;
   }
 
+  bool _silent(String? id) =>
+      ref.read(extensionProvider).healthStatuses[id]?.status == 'offline';
+
+  /// The extension the sheet opens on: [_usual], or the next one while the
+  /// service of that is known to be down. It never moves on its own later,
+  /// when a thumb may be on its way.
+  String? get _first {
+    final usual = _usual;
+    if (!_silent(usual)) return usual;
+    return _sources.where((e) => !_silent(e.id)).firstOrNull?.id ?? usual;
+  }
+
   @override
   void initState() {
     super.initState();
-    _chosen = _usual;
+    _chosen = _first;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final sources = _sources;
@@ -496,13 +508,13 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
     );
     final sources = _sources;
     // One that was added or taken away meanwhile.
-    if (!sources.any((e) => e.id == _chosen)) _chosen = _usual;
+    if (!sources.any((e) => e.id == _chosen)) _chosen = _first;
     final source = sources.where((e) => e.id == _chosen).firstOrNull;
     final index = source == null ? 0 : sources.indexOf(source);
-    bool silent(Extension e) => health[e.id]?.status == 'offline';
+    final silent = source != null && _silent(source.id);
     final note = source == null
         ? l10n.downloadFromAddFirst
-        : silent(source)
+        : silent
         ? l10n.downloadFromSilent(source.displayName)
         : l10n.downloadFromNamed(source.displayName);
     final lines = _Lines(
@@ -522,7 +534,7 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
             child: _Sources(
               sources: sources,
               chosen: index,
-              silent: silent,
+              answers: (e) => health[e.id]?.status,
               enter: _enter,
               still: _still,
               onChosen: _choose,
@@ -586,8 +598,9 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
             const AppSheetHandle(),
             SheetPageHeader(
               // The choice below names the extension where there are several.
-              title: sources.length < 2 ? note : l10n.downloadFrom,
+              title: sources.length < 2 && !silent ? note : l10n.downloadFrom,
               subtitle: widget.title,
+              warning: silent ? note : null,
               trailing: _smallCover(context),
             ),
             Flexible(
@@ -606,7 +619,9 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
           children: [
             SizedBox(
               width: 216,
-              child: SingleChildScrollView(child: _header(context, note)),
+              child: SingleChildScrollView(
+                child: _header(context, note, silent: silent),
+              ),
             ),
             const SizedBox(width: 28),
             Expanded(child: choice),
@@ -628,7 +643,7 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
                 24,
                 18,
               ),
-              child: _header(context, note),
+              child: _header(context, note, silent: silent),
             ),
             Flexible(
               child: Padding(
@@ -672,7 +687,7 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
     );
   }
 
-  Widget _header(BuildContext context, String note) {
+  Widget _header(BuildContext context, String note, {required bool silent}) {
     final theme = Theme.of(context);
     final quiet = theme.colorScheme.onSurfaceVariant;
     final wide = widget.wide;
@@ -724,7 +739,7 @@ class _SheetState extends ConsumerState<DownloadFromSheet>
               textAlign: align,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontSize: 13.5,
-                color: quiet,
+                color: silent ? theme.colorScheme.error : quiet,
               ),
             ),
           ),
