@@ -698,8 +698,8 @@ ContextMenuAction? linkTrackTransferAction(
     icon: Icons.devices,
     label: context.l10n.linkTransferPhoneWith(linkDesktopName(client)),
     kind: MenuKind.send,
-    onSelected: () =>
-        unawaited(_showTrackTransferSheet(context, ref, client, tracks)),
+    hosted: true,
+    onSelected: () => _showTrackTransferSheet(context, ref, client, tracks),
   );
 }
 

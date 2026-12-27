@@ -6,6 +6,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/error_card.dart' show StateBadge;
+import 'package:mornye/widgets/sheet_pages.dart';
 
 // The rare prompts of a Material phone (updates, notices, startup questions,
 // confirmations and progress) share these pieces so they read as one family,
@@ -55,6 +56,7 @@ class PromptSheet extends StatefulWidget {
     this.footer,
     this.actions = const [],
     this.showHandle = true,
+    this.goesBack = true,
   });
 
   final String title;
@@ -76,6 +78,10 @@ class PromptSheet extends StatefulWidget {
   /// Off for a sheet that cannot be dragged away.
   final bool showHandle;
 
+  /// As a page of a menu's sheet it has the menu's header in place of the
+  /// badge. False there while work runs, which has no way back.
+  final bool goesBack;
+
   @override
   State<PromptSheet> createState() => _PromptSheetState();
 }
@@ -83,6 +89,18 @@ class PromptSheet extends StatefulWidget {
 class _PromptSheetState extends State<PromptSheet> {
   /// Whether text waits below the pinned foot, which a hairline then marks.
   bool _more = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The work goes on, so Back closes the sheet.
+    if (!widget.goesBack) SheetPageScope.innerOf(context)?.stepsBack = _close;
+  }
+
+  bool _close() {
+    Navigator.pop(context);
+    return true;
+  }
 
   bool _track(ScrollMetrics metrics) {
     final more = metrics.extentAfter > 0;
@@ -93,6 +111,7 @@ class _PromptSheetState extends State<PromptSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final inner = SheetPageScope.innerOf(context) != null;
     final PromptSheet(
       :title,
       :message,
@@ -111,6 +130,7 @@ class _PromptSheetState extends State<PromptSheet> {
           const AppSheetHandle()
         else
           SizedBox(height: tokens.gapXl),
+        if (inner) SheetPageHeader(title: title, goesBack: widget.goesBack),
         Flexible(
           child: NotificationListener<ScrollMetricsNotification>(
             onNotification: (notification) => _track(notification.metrics),
@@ -119,26 +139,31 @@ class _PromptSheetState extends State<PromptSheet> {
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
                   tokens.gapXl,
-                  showHandle ? tokens.gapMd : 0,
+                  inner || !showHandle ? 0 : tokens.gapMd,
                   tokens.gapXl,
-                  tokens.gapLg,
+                  inner && message == null && body == null ? 0 : tokens.gapLg,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (icon != null) ...[
+                    if (icon != null && !inner) ...[
                       StateBadge(icon: icon, failure: error),
                       SizedBox(height: tokens.gapLg),
                     ],
-                    Semantics(
-                      header: true,
-                      child: Text(title, style: promptTitleStyle(context)),
-                    ),
+                    if (!inner)
+                      Semantics(
+                        header: true,
+                        child: Text(title, style: promptTitleStyle(context)),
+                      ),
                     if (message != null) ...[
-                      SizedBox(height: tokens.gapSm),
+                      if (!inner) SizedBox(height: tokens.gapSm),
                       Text(message, style: promptMessageStyle(context)),
                     ],
-                    if (body != null) ...[SizedBox(height: tokens.gapXl), body],
+                    if (body != null) ...[
+                      if (!inner || message != null)
+                        SizedBox(height: tokens.gapXl),
+                      body,
+                    ],
                   ],
                 ),
               ),

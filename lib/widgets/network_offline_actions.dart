@@ -265,6 +265,7 @@ class NetworkProgressPrompt extends StatelessWidget {
       title: title,
       message: message,
       icon: icon,
+      goesBack: false,
       footer: PromptProgress(
         value: progress?.fraction,
         label: '${progress?.done ?? 0} / ${progress?.total ?? 0}',
@@ -352,6 +353,7 @@ ContextMenuAction? networkOfflineItemsAction(
   return ContextMenuAction(
     icon: Icons.download_for_offline_outlined,
     label: context.l10n.offlineSave,
+    kind: MenuKind.asks,
     onSelected: () => saveNetworkOffline(context, ref, items),
   );
 }
@@ -363,6 +365,7 @@ ContextMenuAction networkOfflineTracksAction(
 ) => ContextMenuAction(
   icon: Icons.download_for_offline_outlined,
   label: context.l10n.offlineSave,
+  kind: MenuKind.asks,
   onSelected: () async {
     final items = await linkLibraryItemsFor(
       tracks,
