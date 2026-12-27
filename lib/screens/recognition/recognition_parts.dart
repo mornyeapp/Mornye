@@ -254,12 +254,26 @@ class RecognitionSongCell extends StatelessWidget {
   }
 }
 
+/// How a cover in a list follows the page and the pointer: [dim] is how much
+/// of it shows, and [over] brings all of it and makes it a little larger.
+typedef SongCoverLook = ({
+  Animation<double> dim,
+  Animation<double> over,
+  Color edge,
+});
+
 /// The cover of a song, cut in the shape the song drew.
 class SongShapeCover extends StatefulWidget {
-  const SongShapeCover({super.key, required this.stage, required this.song});
+  const SongShapeCover({
+    super.key,
+    required this.stage,
+    required this.song,
+    this.look,
+  });
 
   final RecognitionStage stage;
   final RecognizedSong song;
+  final SongCoverLook? look;
 
   @override
   State<SongShapeCover> createState() => _SongShapeCoverState();
@@ -307,6 +321,7 @@ class _SongShapeCoverState extends State<SongShapeCover> {
       picture: _art!.picture ?? _art!.ready,
       outline: _outline,
       scheme: Theme.of(context).colorScheme,
+      look: widget.look,
     ),
   );
 }
@@ -318,9 +333,13 @@ class _SongShapePainter extends CustomPainter {
     required this.picture,
     required this.outline,
     required this.scheme,
-  });
+    this.look,
+  }) : super(
+         repaint: look == null ? null : Listenable.merge([look.dim, look.over]),
+       );
 
   final RecognitionStage stage;
+  final SongCoverLook? look;
   final HomePlaceArt art;
 
   /// What [art] had when this was built.
@@ -329,19 +348,25 @@ class _SongShapePainter extends CustomPainter {
   final ColorScheme scheme;
 
   @override
-  void paint(Canvas canvas, Size size) => paintSongCover(
-    canvas,
-    outline: outline,
-    middle: size.center(Offset.zero),
-    radius: size.shortestSide / 2,
-    art: art,
-    glyphs: stage.glyphs,
-    tone: scheme.primaryContainer,
-    mark: scheme.onPrimaryContainer,
-  );
+  void paint(Canvas canvas, Size size) {
+    final over = look?.over.value ?? 0;
+    paintSongCover(
+      canvas,
+      outline: outline,
+      middle: size.center(Offset.zero),
+      radius: size.shortestSide / 2 * (1 + over * .1),
+      art: art,
+      glyphs: stage.glyphs,
+      tone: scheme.primaryContainer,
+      mark: scheme.onPrimaryContainer,
+      alpha: mix(look?.dim.value ?? 1, 1, over),
+      edge: look?.edge,
+    );
+  }
 
   @override
   bool shouldRepaint(_SongShapePainter oldDelegate) =>
+      oldDelegate.look != look ||
       oldDelegate.picture != picture ||
       oldDelegate.outline != outline ||
       oldDelegate.scheme != scheme;

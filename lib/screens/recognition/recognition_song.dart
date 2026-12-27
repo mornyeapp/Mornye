@@ -20,7 +20,34 @@ enum RecognitionStanding {
   const RecognitionStanding(this.icon);
 
   final IconData icon;
+
+  /// What the page says about it, null while it is looked up.
+  String? label(AppLocalizations l10n) => switch (this) {
+    unknown => null,
+    inLibrary => l10n.recognizeInLibrary,
+    notInLibrary => l10n.recognizeNotInLibrary,
+    saved => l10n.recognizeSaved,
+  };
 }
+
+/// The album, year and genre of a song in one line, empty without them.
+String recognitionAbout(RecognizedSong song) => [
+  ?song.album,
+  ?RegExp(r'\d{4}').firstMatch(song.release ?? '')?.group(0),
+  ?song.genre,
+].join(' · ');
+
+/// Everything the service told about a song, by name.
+List<(String, String)> recognitionDetails(
+  AppLocalizations l10n,
+  RecognizedSong song,
+) => [
+  if (song.album case final album?) (l10n.trackAlbum, album),
+  if (song.release case final release?) (l10n.trackReleaseDate, release),
+  if (song.genre case final genre?) (l10n.trackGenre, genre),
+  if (song.label case final label?) (l10n.trackLabel, label),
+  if (song.isrc case final isrc?) (l10n.editMetadataFieldIsrc, isrc),
+];
 
 /// The words and buttons of an identified song, in the colours of its cover.
 class RecognitionSongInfo extends StatelessWidget {
@@ -41,7 +68,7 @@ class RecognitionSongInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<SongColors>(
-    tween: _SongColorsTween(end: colors),
+    tween: SongColorsTween(end: colors),
     duration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 300),
@@ -51,18 +78,9 @@ class RecognitionSongInfo extends StatelessWidget {
   Widget _build(BuildContext context, SongColors colors) {
     final text = Theme.of(context).textTheme;
     final l10n = context.l10n;
-    final about = [
-      ?song.album,
-      ?RegExp(r'\d{4}').firstMatch(song.release ?? '')?.group(0),
-      ?song.genre,
-    ].join(' · ');
-    final hasDetails = _details(l10n).isNotEmpty;
-    final tag = switch (standing) {
-      RecognitionStanding.unknown => null,
-      RecognitionStanding.inLibrary => l10n.recognizeInLibrary,
-      RecognitionStanding.notInLibrary => l10n.recognizeNotInLibrary,
-      RecognitionStanding.saved => l10n.recognizeSaved,
-    };
+    final about = recognitionAbout(song);
+    final hasDetails = recognitionDetails(l10n, song).isNotEmpty;
+    final tag = standing.label(l10n);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,14 +200,6 @@ class RecognitionSongInfo extends StatelessWidget {
     );
   }
 
-  List<(String, String)> _details(AppLocalizations l10n) => [
-    if (song.album case final album?) (l10n.trackAlbum, album),
-    if (song.release case final release?) (l10n.trackReleaseDate, release),
-    if (song.genre case final genre?) (l10n.trackGenre, genre),
-    if (song.label case final label?) (l10n.trackLabel, label),
-    if (song.isrc case final isrc?) (l10n.editMetadataFieldIsrc, isrc),
-  ];
-
   void _showDetails(BuildContext context) => showAppBottomSheet<void>(
     context: context,
     useRootNavigator: true,
@@ -203,7 +213,7 @@ class RecognitionSongInfo extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 16,
           children: [
-            for (final (label, value) in _details(context.l10n))
+            for (final (label, value) in recognitionDetails(context.l10n, song))
               MergeSemantics(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -275,8 +285,8 @@ class _Title extends StatelessWidget {
   }
 }
 
-class _SongColorsTween extends Tween<SongColors> {
-  _SongColorsTween({required SongColors super.end});
+class SongColorsTween extends Tween<SongColors> {
+  SongColorsTween({required SongColors super.end});
 
   @override
   SongColors lerp(double t) => SongColors.lerp(begin!, end!, t);

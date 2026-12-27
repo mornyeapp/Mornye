@@ -10677,6 +10677,15 @@
   "recognizeInLibrary": "Có trong Thư viện của bạn",
   "recognizeNotInLibrary": "Chưa có trong Thư viện của bạn",
   "recognizeSaved": "Đã lưu trong Mới nhận diện",
+  "recognizeComputerIdleMessage": "Hãy phát nhạc ở nơi micrô có thể nghe thấy.",
+  "recognizeComputerServiceNote": "Dấu vân tay âm thanh được gửi đến Shazam để tìm bài hát. Bản ghi âm vẫn nằm trên máy tính của bạn.",
+  "recognizeComputerListeningMessage": "Giữ nhạc phát gần máy tính của bạn.",
+  "recognizeComputerNoMatchMessage": "Hãy thử lại khi nhạc to hơn hoặc ở một đoạn khác của bài hát.",
+  "recognizeLouderTitle": "Tăng âm lượng một chút",
+  "recognizeLouderThanks": "Tốt hơn nhiều. Cứ để nhạc phát nhé.",
+  "recognizeLouderMessage": "Hãy tăng âm lượng nhạc rồi thử lại.",
+  "recognizeMicrophonePathMac": "Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Micrô",
+  "recognizeMicrophonePathWindows": "Cài đặt › Quyền riêng tư và bảo mật › Micrô",
   "collectionSuggestionsTitle": "Bài hát được đề xuất",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

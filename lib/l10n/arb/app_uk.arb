@@ -10704,6 +10704,15 @@
   "recognizeInLibrary": "У вашій бібліотеці",
   "recognizeNotInLibrary": "Ще немає у вашій бібліотеці",
   "recognizeSaved": "Збережено в «Нещодавно розпізнані»",
+  "recognizeComputerIdleMessage": "Увімкніть музику там, де її почує мікрофон.",
+  "recognizeComputerServiceNote": "Звуковий відбиток надсилається до Shazam, щоб знайти пісню. Запис залишається на вашому комп’ютері.",
+  "recognizeComputerListeningMessage": "Нехай музика грає біля комп’ютера.",
+  "recognizeComputerNoMatchMessage": "Спробуйте ще раз, коли музика гратиме голосніше, або на іншому місці пісні.",
+  "recognizeLouderTitle": "Зробіть трохи голосніше",
+  "recognizeLouderThanks": "Набагато краще. Нехай грає далі.",
+  "recognizeLouderMessage": "Зробіть музику голоснішою та спробуйте ще раз.",
+  "recognizeMicrophonePathMac": "Системні параметри › Приватність і безпека › Мікрофон",
+  "recognizeMicrophonePathWindows": "Настройки › Конфіденційність і захист › Мікрофон",
   "collectionSuggestionsTitle": "Рекомендовані пісні",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

@@ -10433,6 +10433,15 @@
   "recognizeInLibrary": "Na sua Biblioteca",
   "recognizeNotInLibrary": "Ainda não está na sua Biblioteca",
   "recognizeSaved": "Salva em Identificadas recentemente",
+  "recognizeComputerIdleMessage": "Toque a música onde o microfone possa ouvi-la.",
+  "recognizeComputerServiceNote": "Uma impressão digital do som é enviada ao Shazam para encontrar a música. A gravação fica no seu computador.",
+  "recognizeComputerListeningMessage": "Deixe a música tocando perto do computador.",
+  "recognizeComputerNoMatchMessage": "Tente de novo com o som mais alto ou em outra parte da música.",
+  "recognizeLouderTitle": "Aumente um pouco o som",
+  "recognizeLouderThanks": "Bem melhor. Deixe tocando.",
+  "recognizeLouderMessage": "Aumente o volume da música e tente de novo.",
+  "recognizeMicrophonePathMac": "Ajustes do Sistema › Privacidade e Segurança › Microfone",
+  "recognizeMicrophonePathWindows": "Configurações › Privacidade e segurança › Microfone",
   "collectionSuggestionsTitle": "Suggested songs",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

@@ -52,6 +52,9 @@ class FakeMicrophone implements RecognitionMicrophone {
 
   MicrophoneAccess access;
   bool failStart = false;
+
+  /// Windows tells blocked access only here.
+  bool blocksStart = false;
   int asks = 0;
   StreamController<Uint8List>? audio;
   int stops = 0;
@@ -82,6 +85,7 @@ class FakeMicrophone implements RecognitionMicrophone {
   @override
   Future<Stream<Uint8List>> start() async {
     if (failStart) throw StateError('busy');
+    if (blocksStart) throw const MicrophoneBlocked();
     audio = StreamController<Uint8List>();
     return audio!.stream;
   }
@@ -93,7 +97,7 @@ class FakeMicrophone implements RecognitionMicrophone {
   }
 
   @override
-  bool get canOpenSettings => true;
+  bool canOpenSettings = true;
 
   @override
   Future<void> openSettings() async => settingsOpened = true;
@@ -544,6 +548,21 @@ void main() {
       expect(state().canSendAgain, isFalse);
     });
 
+    test(
+      'access that is only refused at the start points to settings',
+      () async {
+        mic.blocksStart = true;
+        await listen();
+        expect(state().phase, RecognitionPhase.permissionDenied);
+        expect(state().canOpenSettings, isTrue);
+        mic
+          ..blocksStart = false
+          ..failStart = true;
+        await listen();
+        expect(state().failure, RecognitionFailure.microphone);
+      },
+    );
+
     test('there is nothing to send again without a sound', () async {
       await listen();
       await feed(4);
@@ -700,7 +719,7 @@ void main() {
                 library ?? FakeLibrary(),
               ),
               playbackPlayingProvider.overrideWith((ref) => false),
-              extensionProvider.overrideWith(_SearchExtension.new),
+              extensionProvider.overrideWith(SearchExtension.new),
               if (!builtInPlayer)
                 playerUiEnabledProvider.overrideWithValue(false),
             ],
@@ -822,7 +841,7 @@ void main() {
         });
       }
 
-      if (!reduceMotion) {
+      if (style == 'mornye') {
         testWidgets('desktop levels leave the page alone ($name)', (
           tester,
         ) async {
@@ -1546,7 +1565,7 @@ class _MovingPage {
         recognitionLibraryProvider.overrideWithValue(library ?? FakeLibrary()),
         playbackPlayingProvider.overrideWith((ref) => false),
         extensionProvider.overrideWith(
-          () => _SearchExtension(searches: searches),
+          () => SearchExtension(searches: searches),
         ),
       ],
     );
@@ -1657,8 +1676,8 @@ List<RecognizedSong> _heard(int count) => [
     ),
 ];
 
-class _SearchExtension extends ExtensionNotifier {
-  _SearchExtension({this.searches = true});
+class SearchExtension extends ExtensionNotifier {
+  SearchExtension({this.searches = true});
 
   final bool searches;
 

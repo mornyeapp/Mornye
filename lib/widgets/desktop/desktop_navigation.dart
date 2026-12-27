@@ -1242,8 +1242,20 @@ class _DesktopContentArea extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         // Without a sidebar under them the traffic lights get a row of their
-        // own over the page.
+        // own over the page, in the page's colour.
+        if (navigation != null && !mornye)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: desktopTitleBarHeightFor(context) - 8,
+            child: PageGroundBuilder(
+              surface: Theme.of(context).colorScheme.surface,
+              builder: (_, ground, _) => ColoredBox(color: ground),
+            ),
+          ),
         Padding(
+          key: const ValueKey('desktop-pane'),
           padding: EdgeInsets.only(
             top: navigation == null ? 0 : desktopTitleBarHeightFor(context) - 8,
           ),

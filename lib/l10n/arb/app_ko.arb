@@ -10490,6 +10490,15 @@
   "recognizeInLibrary": "라이브러리에 있음",
   "recognizeNotInLibrary": "아직 라이브러리에 없음",
   "recognizeSaved": "‘최근 인식한 노래’에 저장됨",
+  "recognizeComputerIdleMessage": "마이크가 들을 수 있는 곳에서 음악을 재생하세요.",
+  "recognizeComputerServiceNote": "노래를 찾기 위해 소리의 특징만 Shazam으로 전송합니다. 녹음은 컴퓨터에만 남습니다.",
+  "recognizeComputerListeningMessage": "컴퓨터 가까이에서 음악을 계속 틀어 두세요.",
+  "recognizeComputerNoMatchMessage": "음악 소리가 더 클 때나 노래의 다른 부분에서 다시 시도하세요.",
+  "recognizeLouderTitle": "소리를 조금 키워 주세요",
+  "recognizeLouderThanks": "훨씬 잘 들려요. 계속 틀어 두세요.",
+  "recognizeLouderMessage": "음악 소리를 키우고 다시 시도하세요.",
+  "recognizeMicrophonePathMac": "시스템 설정 › 개인정보 보호 및 보안 › 마이크",
+  "recognizeMicrophonePathWindows": "설정 › 개인 정보 및 보안 › 마이크",
   "collectionSuggestionsTitle": "Suggested songs",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

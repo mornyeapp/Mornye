@@ -9,6 +9,7 @@ import 'package:mornye/models/recognized_song.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/music_recognition_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/screens/recognition/desk/desk_view.dart';
 import 'package:mornye/screens/recognition/recognition_route.dart';
 import 'package:mornye/screens/recognition/recognition_view.dart';
 import 'package:mornye/services/music_recognition.dart';
@@ -135,7 +136,10 @@ class _MusicRecognitionScreenState
   @override
   Widget build(BuildContext context) {
     if (recognitionMoves(context)) {
-      return RecognitionView(
+      final page = isDesktopPlatform
+          ? RecognitionDesk.new
+          : RecognitionView.new;
+      return page(
         listens: widget.listenOnOpen,
         onListen: _listen,
         onOpenSettings: _openSettings,

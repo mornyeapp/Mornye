@@ -18202,6 +18202,42 @@
   "@recognizeSaved": {
     "description": "Label on an identified song when nothing in Mornye can search for it; Recently Identified is the name of the list"
   },
+  "recognizeComputerIdleMessage": "Play the music where your microphone can hear it.",
+  "@recognizeComputerIdleMessage": {
+    "description": "Hint under the headline of the song identification page on a computer, before listening starts"
+  },
+  "recognizeComputerServiceNote": "A sound fingerprint is sent to Shazam to find the song. The recording stays on your computer.",
+  "@recognizeComputerServiceNote": {
+    "description": "Privacy note of the identification page on a computer; Shazam is the recognition service and must not be translated"
+  },
+  "recognizeComputerListeningMessage": "Keep the music playing near your computer.",
+  "@recognizeComputerListeningMessage": {
+    "description": "Hint while a computer's microphone listens"
+  },
+  "recognizeComputerNoMatchMessage": "Try again when the music is louder, or at another part of the song.",
+  "@recognizeComputerNoMatchMessage": {
+    "description": "Hint on a computer when no song was found"
+  },
+  "recognizeLouderTitle": "Turn it up a little",
+  "@recognizeLouderTitle": {
+    "description": "Status on a computer while the microphone listens but the music is too quiet: the person should turn the music up"
+  },
+  "recognizeLouderThanks": "Much better. Keep it playing.",
+  "@recognizeLouderThanks": {
+    "description": "Hint on a computer after the music was turned up and is loud enough"
+  },
+  "recognizeLouderMessage": "Turn the music up and try again.",
+  "@recognizeLouderMessage": {
+    "description": "Hint on a computer when the captured audio was too quiet or short"
+  },
+  "recognizeMicrophonePathMac": "System Settings › Privacy & Security › Microphone",
+  "@recognizeMicrophonePathMac": {
+    "description": "Where macOS turns the microphone on for an app, with the names macOS uses in this language; keep the › between the three names"
+  },
+  "recognizeMicrophonePathWindows": "Settings › Privacy & security › Microphone",
+  "@recognizeMicrophonePathWindows": {
+    "description": "Where Windows turns the microphone on for an app, with the names Windows uses in this language; keep the › between the three names"
+  },
   "collectionSuggestionsTitle": "Suggested songs",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

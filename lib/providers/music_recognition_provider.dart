@@ -307,6 +307,15 @@ class MusicRecognitionController extends Notifier<MusicRecognitionState> {
     final Stream<Uint8List> audio;
     try {
       audio = await _microphone.start();
+    } on MicrophoneBlocked {
+      if (session == _session) {
+        await _closeMicrophone();
+        state = MusicRecognitionState(
+          phase: RecognitionPhase.permissionDenied,
+          canOpenSettings: _microphone.canOpenSettings,
+        );
+      }
+      return;
     } on Object catch (error) {
       _log.w('Microphone did not start (${error.runtimeType})');
       if (session == _session) {

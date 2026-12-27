@@ -10631,6 +10631,15 @@
   "recognizeInLibrary": "В вашей медиатеке",
   "recognizeNotInLibrary": "Ещё нет в вашей медиатеке",
   "recognizeSaved": "Сохранено в «Недавно распознанные»",
+  "recognizeComputerIdleMessage": "Включите музыку там, где её услышит микрофон.",
+  "recognizeComputerServiceNote": "Звуковой отпечаток отправляется в Shazam для поиска песни. Запись остаётся на вашем компьютере.",
+  "recognizeComputerListeningMessage": "Пусть музыка играет рядом с компьютером.",
+  "recognizeComputerNoMatchMessage": "Повторите, когда музыка зазвучит громче, или на другом месте песни.",
+  "recognizeLouderTitle": "Сделайте чуть громче",
+  "recognizeLouderThanks": "Так намного лучше. Пусть играет дальше.",
+  "recognizeLouderMessage": "Сделайте музыку громче и повторите.",
+  "recognizeMicrophonePathMac": "Системные настройки › Конфиденциальность и безопасность › Микрофон",
+  "recognizeMicrophonePathWindows": "Параметры › Конфиденциальность и защита › Микрофон",
   "collectionSuggestionsTitle": "Рекомендованные песни",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

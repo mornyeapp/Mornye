@@ -99,8 +99,10 @@ void paintSongCover(
   required Color mark,
   double turn = 0,
   double full = 1,
+  double alpha = 1,
+  Color? edge,
 }) {
-  if (radius < .6 || full <= 0) return;
+  if (radius < .6 || full <= 0 || alpha <= 0) return;
   final shape = placePath(
     outline,
     middle.dx,
@@ -109,9 +111,12 @@ void paintSongCover(
     turn,
   );
   final picture = art.picture;
+  Color seen(Color color) => color.withValues(alpha: color.a * alpha);
   if (picture == null) {
-    canvas.drawPath(shape, Paint()..color = tone);
-    if (art.ready) glyphs.paint(canvas, art.icon, mark, middle, radius * .7);
+    canvas.drawPath(shape, Paint()..color = seen(tone));
+    if (art.ready) {
+      glyphs.paint(canvas, art.icon, seen(mark), middle, radius * .7);
+    }
     return;
   }
   final crop = math.min(picture.width, picture.height).toDouble();
@@ -130,9 +135,21 @@ void paintSongCover(
         // The cover comes to rest as it fills the shape.
         radius: radius * 1.02 * mix(1.7, 1, math.min(1, full)),
       ),
-      Paint()..filterQuality = FilterQuality.medium,
+      Paint()
+        ..color = Color.fromRGBO(0, 0, 0, alpha)
+        ..filterQuality = FilterQuality.medium,
     )
     ..restore();
+  if (edge != null && full > .99) {
+    // Keeps the outline of a cover as dark or as light as the page.
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = seen(edge),
+    );
+  }
 }
 
 /// A song on its way between two places, or the one the page is about.
@@ -161,6 +178,9 @@ class SongPiece {
   double _wait = 0;
   StageSpring _way = StageSpring(1);
   final StageSpring _full;
+
+  /// How much of it shows where it lands.
+  double _lands = 1;
   double _dance = 0;
   double turn;
 
@@ -363,6 +383,12 @@ class RecognitionStage {
 
   double get shapeTurn => _angle;
 
+  /// How large the glyph in the shape is for its radius.
+  double Function(double radius) glyphSize = (radius) => radius * .42;
+
+  /// The line around a cover, null for none.
+  Color? coverEdge;
+
   /// Sends the shape to another place; null closes it where it is.
   void sit(Object? seat, {RecognitionPlace? from}) {
     if (from != null) _at = from;
@@ -413,13 +439,15 @@ class RecognitionStage {
     );
   }
 
-  void show(RecognitionLook look, IconData glyph) {
+  /// [draws] is false for a failure before anything was heard, which leaves
+  /// the shape as it was.
+  void show(RecognitionLook look, IconData glyph, {bool draws = true}) {
     _look = look;
     final hears =
         look == RecognitionLook.listening || look == RecognitionLook.searching;
     _drawn.target = switch (look) {
       RecognitionLook.ready || RecognitionLook.parked => 0,
-      _ => 1,
+      _ => draws ? 1 : 0,
     };
     _on.target = hears || look == RecognitionLook.parked ? 1 : 0;
     _off.target =
@@ -469,6 +497,9 @@ class RecognitionStage {
   }
 
   void press() => _press.velocity -= still ? 0 : 4;
+
+  /// The shape swells a little under a pointer.
+  void hover(bool over) => _press.target = over ? .25 : 0;
 
   /// The drawing closes into the shape of the song that was found.
   void fold(SongShape shape) {
@@ -521,15 +552,17 @@ class RecognitionStage {
   }
 
   /// The song of the page goes back to [seat], or closes where it is.
-  void letGo(Object? seat) {
+  void letGo(Object? seat, {double lands = 1}) {
     final piece = song;
     if (piece == null) return;
     song = null;
     songPlays = false;
-    fly(piece, seat);
+    fly(piece, seat, lands: lands);
   }
 
-  void fly(SongPiece piece, Object? seat, {double wait = 0}) {
+  /// [lands] is how much of it shows in a list that is dimmed.
+  void fly(SongPiece piece, Object? seat, {double wait = 0, double lands = 1}) {
+    piece._lands = lands;
     flights.add(piece);
     _send(piece, seat, still ? 0 : wait, .84);
     _tellFlying();
@@ -845,6 +878,8 @@ class RecognitionStage {
       glyphs: glyphs,
       tone: scheme.primaryContainer,
       mark: scheme.onPrimaryContainer,
+      alpha: mix(1, piece._lands, way.clamp(0.0, 1.0)),
+      edge: coverEdge,
     );
   }
 
@@ -881,14 +916,14 @@ class RecognitionStage {
       scheme.onSurfaceVariant,
     );
     final shown = _glyphIn.value;
-    final glyphSize = radius * .42;
+    final glyphRoom = glyphSize(radius);
     if (_glyphBefore case final before? when shown < .5) {
       glyphs.paint(
         canvas,
         before,
         ink.withValues(alpha: (1 - shown * 2.4).clamp(0.0, 1.0)),
         middle,
-        glyphSize * (1 - shown * 1.6),
+        glyphRoom * (1 - shown * 1.6),
       );
     }
     if (_glyph case final glyph?) {
@@ -897,7 +932,7 @@ class RecognitionStage {
         glyph,
         ink.withValues(alpha: (shown * 2).clamp(0.0, 1.0)),
         middle,
-        glyphSize * mix(.3, 1, shown),
+        glyphRoom * mix(.3, 1, shown),
       );
     }
   }

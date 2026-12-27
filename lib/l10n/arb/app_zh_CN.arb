@@ -10971,6 +10971,15 @@
   "recognizeInLibrary": "已在乐库中",
   "recognizeNotInLibrary": "尚未加入乐库",
   "recognizeSaved": "已保存到“最近识别的歌曲”",
+  "recognizeComputerIdleMessage": "请在麦克风能听到的地方播放音乐。",
+  "recognizeComputerServiceNote": "声音指纹将发送至 Shazam 以查找歌曲，录音将保留在你的电脑上。",
+  "recognizeComputerListeningMessage": "请让音乐在电脑附近持续播放。",
+  "recognizeComputerNoMatchMessage": "请在音乐更响时重试，或换到歌曲的其他部分。",
+  "recognizeLouderTitle": "请调高一点音量",
+  "recognizeLouderThanks": "好多了，请继续播放。",
+  "recognizeLouderMessage": "请调高音乐音量后重试。",
+  "recognizeMicrophonePathMac": "系统设置 › 隐私与安全性 › 麦克风",
+  "recognizeMicrophonePathWindows": "设置 › 隐私和安全性 › 麦克风",
   "collectionSuggestionsTitle": "推荐歌曲",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

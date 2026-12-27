@@ -10366,6 +10366,15 @@
   "recognizeInLibrary": "ライブラリにあります",
   "recognizeNotInLibrary": "まだライブラリにありません",
   "recognizeSaved": "「最近認識した曲」に保存済み",
+  "recognizeComputerIdleMessage": "マイクで聴き取れる場所で音楽を流してください。",
+  "recognizeComputerServiceNote": "曲を探すため、音の特徴データをShazamに送信します。録音はコンピュータの外に出ません。",
+  "recognizeComputerListeningMessage": "コンピュータの近くで音楽を流し続けてください。",
+  "recognizeComputerNoMatchMessage": "音をもっと大きくするか、曲の別の部分でもう一度お試しください。",
+  "recognizeLouderTitle": "音量を少し上げてください",
+  "recognizeLouderThanks": "よく聴こえます。そのまま流してください。",
+  "recognizeLouderMessage": "音楽の音量を上げて、もう一度お試しください。",
+  "recognizeMicrophonePathMac": "システム設定 › プライバシーとセキュリティ › マイク",
+  "recognizeMicrophonePathWindows": "設定 › プライバシーとセキュリティ › マイク",
   "collectionSuggestionsTitle": "Suggested songs",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

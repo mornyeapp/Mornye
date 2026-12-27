@@ -10659,6 +10659,15 @@
   "recognizeInLibrary": "Nella tua Libreria",
   "recognizeNotInLibrary": "Non ancora nella tua Libreria",
   "recognizeSaved": "Salvato in Identificati di recente",
+  "recognizeComputerIdleMessage": "Riproduci la musica dove il microfono può sentirla.",
+  "recognizeComputerServiceNote": "Un'impronta sonora viene inviata a Shazam per trovare la canzone. La registrazione rimane sul tuo computer.",
+  "recognizeComputerListeningMessage": "Lascia suonare la musica vicino al computer.",
+  "recognizeComputerNoMatchMessage": "Riprova quando la musica è più alta o in un altro punto della canzone.",
+  "recognizeLouderTitle": "Alza un po' il volume",
+  "recognizeLouderThanks": "Molto meglio. Lasciala suonare.",
+  "recognizeLouderMessage": "Alza il volume della musica e riprova.",
+  "recognizeMicrophonePathMac": "Impostazioni di Sistema › Privacy e sicurezza › Microfono",
+  "recognizeMicrophonePathWindows": "Impostazioni › Privacy e sicurezza › Microfono",
   "collectionSuggestionsTitle": "Brani suggeriti",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

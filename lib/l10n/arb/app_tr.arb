@@ -10672,6 +10672,15 @@
   "recognizeInLibrary": "Kitaplığınızda",
   "recognizeNotInLibrary": "Henüz kitaplığınızda değil",
   "recognizeSaved": "Son Tanımlananlar'a kaydedildi",
+  "recognizeComputerIdleMessage": "Müziği mikrofonunuzun duyabileceği bir yerde çalın.",
+  "recognizeComputerServiceNote": "Şarkıyı bulmak için Shazam'a bir ses parmak izi gönderilir. Kayıt bilgisayarınızda kalır.",
+  "recognizeComputerListeningMessage": "Müziği bilgisayarınızın yakınında çalmaya devam ettirin.",
+  "recognizeComputerNoMatchMessage": "Müzik daha yüksekken veya şarkının başka bir yerinde tekrar deneyin.",
+  "recognizeLouderTitle": "Sesi biraz açın",
+  "recognizeLouderThanks": "Çok daha iyi. Çalmaya devam etsin.",
+  "recognizeLouderMessage": "Müziğin sesini açıp tekrar deneyin.",
+  "recognizeMicrophonePathMac": "Sistem Ayarları › Gizlilik ve Güvenlik › Mikrofon",
+  "recognizeMicrophonePathWindows": "Ayarlar › Gizlilik ve güvenlik › Mikrofon",
   "collectionSuggestionsTitle": "Önerilen şarkılar",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"

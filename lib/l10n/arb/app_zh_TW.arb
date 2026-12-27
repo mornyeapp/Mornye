@@ -10656,6 +10656,15 @@
   "recognizeInLibrary": "已在音樂庫中",
   "recognizeNotInLibrary": "尚未加入音樂庫",
   "recognizeSaved": "已儲存到「最近辨識的歌曲」",
+  "recognizeComputerIdleMessage": "請在麥克風聽得到的地方播放音樂。",
+  "recognizeComputerServiceNote": "系統會將聲音指紋傳送至 Shazam 以辨識歌曲，錄音本身會留在你的電腦上。",
+  "recognizeComputerListeningMessage": "請讓音樂持續在電腦附近播放。",
+  "recognizeComputerNoMatchMessage": "請在音樂較大聲時再試一次，或換到歌曲的其他段落。",
+  "recognizeLouderTitle": "請把音量調高一點",
+  "recognizeLouderThanks": "好多了，請繼續播放。",
+  "recognizeLouderMessage": "請調高音樂音量，然後再試一次。",
+  "recognizeMicrophonePathMac": "系統設定 › 隱私權與安全性 › 麥克風",
+  "recognizeMicrophonePathWindows": "設定 › 隱私權與安全性 › 麥克風",
   "collectionSuggestionsTitle": "推薦歌曲",
   "@collectionSuggestionsTitle": {
     "description": "Heading of the songs suggested below an album, single or playlist"
