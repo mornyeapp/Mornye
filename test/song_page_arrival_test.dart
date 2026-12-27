@@ -16,6 +16,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/collection_header_actions.dart';
+import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -149,6 +150,30 @@ void main() {
         expect(headerBones, findsNWidgets(album ? 2 : 1));
         expect(line, findsNothing);
         final place = tester.getRect(actions);
+        // The buttons of the large Material cover, by fill and glyph.
+        final buttons = find.byType(HeroRowButton);
+        List<Color?> tones() => [
+          for (var i = 0; i < buttons.evaluate().length; i++) ...[
+            tester
+                .widgetList<Material>(
+                  find.descendant(
+                    of: buttons.at(i),
+                    matching: find.byType(Material),
+                  ),
+                )
+                .last
+                .color,
+            IconTheme.of(
+              tester.element(
+                find
+                    .descendant(of: buttons.at(i), matching: find.byType(Icon))
+                    .last,
+              ),
+            ).color,
+          ],
+        ];
+        final off = tones();
+        expect(off, mornye ? isEmpty : isNotEmpty);
 
         final info = {'name': 'Example Album', 'release_date': '2025-01-02'};
         answer.complete(
@@ -181,9 +206,15 @@ void main() {
               .first,
         );
         expect(song.opacity.value, lessThan(0.9));
+        await tester.pump(const Duration(milliseconds: 48));
+        final waking = tones();
         for (var frame = 0; frame < 60; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
           expect(tester.getRect(actions), place);
+        }
+        for (final (i, tone) in tones().indexed) {
+          expect(tone, isNot(off[i]));
+          expect(waking[i], isNot(anyOf(off[i], tone)));
         }
         expect(song.opacity.value, 1);
         expect(find.byType(SkeletonBox), findsNothing);

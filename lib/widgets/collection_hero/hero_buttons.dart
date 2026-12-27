@@ -363,32 +363,51 @@ class HeroRowButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final ink = iconColor ?? scheme.onSurface;
-    final glyph = AppIcon(
-      icon,
-      size: 24,
-      // A toggle's outgoing glyph keeps its own colour while it fades.
-      color: selected == null
-          ? null
-          : onPressed == null
-          ? scheme.onSurface.withValues(alpha: 0.38)
-          : ink,
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
     );
-    return ExpressiveIconButton(
-      icon: selected == null
-          ? glyph
-          : GlyphSwap(
-              value: selected,
-              kind: selected! ? GlyphSwapKind.love : GlyphSwapKind.settle,
-              child: glyph,
-            ),
-      tooltip: label,
-      onPressed: onPressed,
-      selected: selected,
-      width: width,
-      size: height,
-      foregroundColor: ink,
-      backgroundColor: scheme.surfaceContainerHigh,
+    // The songs can arrive once the button is there.
+    return TweenAnimationBuilder(
+      tween: Tween<double>(end: onPressed == null ? 0 : 1),
+      duration: fade.duration,
+      curve: fade.curve,
+      builder: (context, on, _) {
+        final ink = Color.lerp(
+          scheme.onSurface.withValues(alpha: 0.38),
+          iconColor ?? scheme.onSurface,
+          on,
+        )!;
+        final fill = Color.lerp(
+          scheme.onSurface.withValues(alpha: 0.12),
+          scheme.surfaceContainerHigh,
+          on,
+        )!;
+        final glyph = AppIcon(
+          icon,
+          size: 24,
+          // A toggle's outgoing glyph keeps its own colour while it fades.
+          color: selected == null ? null : ink,
+        );
+        return ExpressiveIconButton(
+          icon: selected == null
+              ? glyph
+              : GlyphSwap(
+                  value: selected,
+                  kind: selected! ? GlyphSwapKind.love : GlyphSwapKind.settle,
+                  child: glyph,
+                ),
+          tooltip: label,
+          onPressed: onPressed,
+          selected: selected,
+          width: width,
+          size: height,
+          foregroundColor: ink,
+          backgroundColor: fill,
+          disabledForegroundColor: ink,
+          disabledBackgroundColor: fill,
+        );
+      },
     );
   }
 }
