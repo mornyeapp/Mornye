@@ -74,7 +74,7 @@ class _MenuRoute extends PopupRoute<Object?> {
     if (!dims) {
       return ModalBarrier(
         semanticsLabel: barrierLabel,
-        onDismiss: () => navigator?.pop(),
+        onDismiss: () => navigator?.maybePop(),
       );
     }
     return AnimatedModalBarrier(
@@ -86,7 +86,7 @@ class _MenuRoute extends PopupRoute<Object?> {
         ),
       ),
       semanticsLabel: barrierLabel,
-      onDismiss: () => navigator?.pop(),
+      onDismiss: () => navigator?.maybePop(),
     );
   }
 

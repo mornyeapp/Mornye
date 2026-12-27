@@ -158,6 +158,8 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
         open.leaving ||
         open.part != page ||
         _pages.beside != 1) {
+      // What is typed beside the menu is asked about before it goes.
+      if (_pages.guarded) return _pages.back();
       _pages.backToFirst();
       _ran = item;
       _opening = page;
@@ -172,6 +174,7 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
   void _run(_PanelItems items, _PanelItemState item, ContextMenuAction action) {
     _hover?.cancel();
     if (identical(items, _main)) {
+      if (_pages.guarded) return _pages.back();
       _pages.backToFirst();
     } else if (_pages.question != null) {
       _pages.back();
@@ -270,57 +273,63 @@ class _PointerMenuState extends ConsumerState<_PointerMenu>
     return _MenuScope(
       subject: subject,
       layout: layout,
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onKeyEvent: _key,
-        child: CustomMultiChildLayout(
-          delegate: _PanelsLayout(
-            point: widget.point,
-            aboveEnd: widget.aboveEnd,
-            top: menuWindowButtonRow(context),
-            rtl: Directionality.of(context) == TextDirection.rtl,
-            sideTop: side?.top ?? 0,
-            place: _place,
-          ),
-          children: [
-            LayoutId(
-              id: _Panel.menu,
-              child: _panel(
-                context,
-                color: color,
-                items: _main,
-                child: Builder(
-                  builder: (context) => _menu(context, layout, subject),
+      child: PopScope(
+        canPop: !_pages.guarded,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) _pages.dismiss();
+        },
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _key,
+          child: CustomMultiChildLayout(
+            delegate: _PanelsLayout(
+              point: widget.point,
+              aboveEnd: widget.aboveEnd,
+              top: menuWindowButtonRow(context),
+              rtl: Directionality.of(context) == TextDirection.rtl,
+              sideTop: side?.top ?? 0,
+              place: _place,
+            ),
+            children: [
+              LayoutId(
+                id: _Panel.menu,
+                child: _panel(
+                  context,
+                  color: color,
+                  items: _main,
+                  child: Builder(
+                    builder: (context) => _menu(context, layout, subject),
+                  ),
                 ),
               ),
-            ),
-            if (side != null)
-              LayoutId(
-                id: _Panel.side,
-                child: _SideEntrance(
-                  key: side.key,
-                  leaving: side.leaving,
-                  onGone: () {
-                    if (!mounted || !identical(_side, side)) return;
-                    setState(() => _side = null);
-                    _letGo(side);
-                  },
-                  child: MouseRegion(
-                    onEnter: (_) => _hover?.cancel(),
-                    child: _panel(
-                      context,
-                      color: color,
-                      items: side.items,
-                      child: SizedBox(
-                        width: _sideWidth,
-                        child: SheetPages(controller: _pages, first: 1),
+              if (side != null)
+                LayoutId(
+                  id: _Panel.side,
+                  child: _SideEntrance(
+                    key: side.key,
+                    leaving: side.leaving,
+                    onGone: () {
+                      if (!mounted || !identical(_side, side)) return;
+                      setState(() => _side = null);
+                      _letGo(side);
+                    },
+                    child: MouseRegion(
+                      onEnter: (_) => _hover?.cancel(),
+                      child: _panel(
+                        context,
+                        color: color,
+                        items: side.items,
+                        child: SizedBox(
+                          width: _sideWidth,
+                          child: SheetPages(controller: _pages, first: 1),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

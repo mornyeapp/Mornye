@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, precisionErrorTolerance;
 import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -155,6 +156,9 @@ class SheetPagesController extends ChangeNotifier {
   /// How many pages lie under the one on show.
   int get depth => _pages.length - 1;
 
+  /// Whether a page asks before it is left.
+  bool get guarded => _pages.any((page) => page.leaves != null);
+
   /// The question the menu has to show itself now.
   SheetQuestionPage? get question => asksInPlace ? _pages.last.question : null;
 
@@ -271,10 +275,18 @@ class SheetPagesController extends ChangeNotifier {
     }
   }
 
-  /// Told by a page that now asks before it is left.
-  void _guarded() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!_closed) notifyListeners();
-  });
+  /// Told by a page that now asks before it is left: at once when something
+  /// is typed, since back may come right after it.
+  void _guarded() {
+    void tell([Duration? _]) {
+      if (!_closed) notifyListeners();
+    }
+
+    final binding = WidgetsBinding.instance;
+    binding.schedulerPhase == SchedulerPhase.persistentCallbacks
+        ? binding.addPostFrameCallback(tell)
+        : tell();
+  }
 
   /// Runs [action], whose next sheet or question becomes a page here. True
   /// once it has, or once its steps go on here ([SheetFlow]); false when it

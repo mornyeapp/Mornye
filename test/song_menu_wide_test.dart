@@ -18,6 +18,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/convert_size_bars.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/soft_cover.dart';
 import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:mornye/widgets/song_menu/menu_buttons.dart';
@@ -199,6 +200,65 @@ void main() {
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: const Offset(1200, 700));
     return mouse;
+  }
+
+  for (final computer in [true, false]) {
+    testWidgets('a page with changes is asked about before a tap beside the '
+        'menu closes it (computer: $computer)', (tester) async {
+      await open(
+        tester,
+        computer: computer,
+        size: const Size(1280, 834),
+        extra: [
+          ContextMenuAction(
+            icon: Icons.playlist_add,
+            label: 'New playlist',
+            kind: MenuKind.asks,
+            onSelected: () => showAppModalBottomSheet<void>(
+              context: tester.element(find.text('More')),
+              builder: (_) => Builder(
+                builder: (context) {
+                  SheetPageScope.of(context)!.leaves = () =>
+                      showAppConfirmDialog(
+                        context,
+                        title: 'Drop the name?',
+                        confirmLabel: 'Drop',
+                      );
+                  return const Text('Half a name');
+                },
+              ),
+            ),
+          ),
+        ],
+      );
+      await tester.ensureVisible(find.text('New playlist'));
+      await tester.tap(find.text('New playlist'));
+      await tester.pumpAndSettle();
+      expect(find.text('Half a name'), findsOneWidget);
+
+      await tester.tapAt(const Offset(1200, 800));
+      await tester.pumpAndSettle();
+      expect(find.text('Drop the name?').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Cancel').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Half a name').hitTestable(), findsOneWidget);
+
+      if (computer) {
+        await tester.tap(find.text('Song details'));
+      } else {
+        await tester.tapAt(const Offset(1200, 800));
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Drop').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Half a name'), findsNothing);
+      expect(ran, isEmpty);
+      expect(
+        find.text('Harbor Lights'),
+        computer ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
   }
 
   group('on a computer', () {
