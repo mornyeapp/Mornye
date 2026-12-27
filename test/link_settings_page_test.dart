@@ -1525,6 +1525,7 @@ void main() {
             ),
             findsOneWidget,
           );
+          final height = tester.getSize(row).height;
 
           final store = ProviderScope.containerOf(
             tester.element(row),
@@ -1573,11 +1574,18 @@ void main() {
           await _settle(tester);
           expect(find.text('2 transfers finished'), findsOneWidget);
           expect(
-            find.descendant(
-              of: row,
-              matching: find.byType(LinkTransferProgressBar),
-            ),
+            find
+                .descendant(
+                  of: row,
+                  matching: find.byType(LinkTransferProgressBar),
+                )
+                .hitTestable(),
             findsNothing,
+          );
+          expect(
+            tester.getSize(row).height,
+            height,
+            reason: 'the bar left no room behind',
           );
 
           await tester.ensureVisible(row);

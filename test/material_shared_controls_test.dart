@@ -56,6 +56,37 @@ AppMenuButton<String> _menu({
 );
 
 void main() {
+  testWidgets('a row opens and closes the room of its footer', (tester) async {
+    _usePhoneView(tester);
+    double height() => tester.getSize(find.byType(SettingsItem)).height;
+    Future<void> show({required bool footer, ThemeData? theme}) =>
+        tester.pumpWidget(
+          _host(
+            SettingsItem(
+              title: 'Scan',
+              showChevron: false,
+              footer: footer ? const SizedBox(height: 4) : null,
+            ),
+            theme: theme,
+          ),
+        );
+    await show(footer: false);
+    final plain = height();
+    for (final footer in [true, false, true]) {
+      await show(footer: footer);
+      final from = height();
+      expect(from, footer ? plain : plain + 12);
+      final seen = <double>[];
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        seen.add(height());
+      }
+      expect(seen.any((at) => at > plain && at < plain + 12), isTrue);
+      await tester.pumpAndSettle();
+      expect(height(), footer ? plain + 12 : plain);
+    }
+  });
+
   testWidgets('a scrolled Mornye settings group keeps its rows painted', (
     tester,
   ) async {

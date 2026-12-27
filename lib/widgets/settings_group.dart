@@ -17,6 +17,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/fold_away.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
@@ -111,10 +112,60 @@ Widget _rowLabels(
             ),
           ),
         ],
-        if (footer != null) ...[const SizedBox(height: 8), footer],
+        if (materialRefreshedLayout(context))
+          _RowFooter(footer)
+        else if (footer != null) ...[
+          const SizedBox(height: 8),
+          footer,
+        ],
       ],
     ),
   );
+}
+
+/// What stands under a row's labels, which opens and closes its room when it
+/// comes and goes. A row that never had one carries no animation.
+class _RowFooter extends StatefulWidget {
+  const _RowFooter(this.footer);
+
+  final Widget? footer;
+
+  @override
+  State<_RowFooter> createState() => _RowFooterState();
+}
+
+class _RowFooterState extends State<_RowFooter> {
+  bool _used = false;
+  bool _open = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _used = _open = widget.footer != null;
+  }
+
+  @override
+  void didUpdateWidget(_RowFooter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_used || widget.footer == null) return;
+    // The fold is there closed for a frame, so it has a room to open.
+    _used = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _open = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_used) return const SizedBox.shrink();
+    final footer = widget.footer;
+    return FoldAway(
+      shown: _open && footer != null,
+      child: footer == null
+          ? const SizedBox.shrink()
+          : Padding(padding: const EdgeInsets.only(top: 8), child: footer),
+    );
+  }
 }
 
 /// Marks content drawn on a sheet's raised surface, where a group needs a
