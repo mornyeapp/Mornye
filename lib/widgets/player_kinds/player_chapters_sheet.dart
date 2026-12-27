@@ -29,7 +29,8 @@ Future<void> showPlayerChaptersSheet(BuildContext context) =>
       title: context.l10n.playerChapters,
       builder: (sheetContext, controller) => PlayerChaptersList(
         controller: controller,
-        onJumped: () => Navigator.of(sheetContext).maybePop(),
+        // As a page of a menu too it closes the whole sheet.
+        onJumped: () => Navigator.of(sheetContext).pop(),
         // A computer's rows line up with the panel's title.
         padding: sheetContext.isMornye && isDesktopPlatform
             ? const EdgeInsets.fromLTRB(24, 0, 24, 16)

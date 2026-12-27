@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,10 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/transcript_provider.dart';
+import 'package:mornye/services/lyrics_ai_client.dart';
+import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/spoken_transcript.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -33,7 +38,34 @@ import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/menu_flow.dart' show backButton, openSurfaces;
 import 'support/tooltip_finder.dart';
+
+/// No translation is saved yet.
+class _NoTranslations extends LyricsTranslationCache {
+  @override
+  Future<LyricsTranslationResult?> read(String key) async => null;
+}
+
+class _Jobs extends TranscriptJobs {
+  final translated = <String>[];
+
+  /// A translation goes on for as long as this is open.
+  final writing = Completer<void>();
+
+  @override
+  TranscriptProgress? build() => null;
+
+  @override
+  Future<void> translate(
+    TranscriptTranslation request,
+    String title,
+    LyricsAiConfig config,
+  ) {
+    translated.add(request.language.code);
+    return writing.future;
+  }
+}
 
 class _Player extends MusicPlayerController {
   _Player({this.itemEnd = true, this.mode = SleepTimerMode.off, this.endsAt});
@@ -185,6 +217,9 @@ Future<ProviderContainer> _pump(
             transcript == null ? null : parseTranscript(transcript),
       ),
       translatedTranscriptProvider.overrideWith((ref, request) async => null),
+      transcriptJobsProvider.overrideWith(_Jobs.new),
+      lyricsTranslationCacheProvider.overrideWithValue(_NoTranslations()),
+      lyricsAiKeyProvider.overrideWith((ref, provider) async => 'test-key'),
       currentMediaItemProvider.overrideWithBuild(
         (ref, notifier) => Stream.value(item),
       ),
@@ -331,6 +366,20 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(fill(), moreOrLessEquals(0.85, epsilon: 0.01));
+        if (!mornye) {
+          // Each action is a page of the menu, with the way back to it.
+          for (final (row, page) in [
+            ('Text Size and Timing', 'Subtitle timing'),
+            ('Chapters', 'Opening'),
+          ]) {
+            await tester.tap(find.text(row).last);
+            await tester.pumpAndSettle();
+            expect(find.text(page), findsOneWidget);
+            expect(openSurfaces(), 1);
+            await tester.tap(backButton());
+            await tester.pumpAndSettle();
+          }
+        }
         await tester.tap(find.text('Chapters').last);
         await tester.pumpAndSettle();
         expect(find.text('Opening'), findsOneWidget);
@@ -340,6 +389,50 @@ void main() {
         expect(find.byType(SyncedLyricsView), findsOneWidget);
       },
     );
+
+    testWidgets('$style: a transcript is translated after a language and a '
+        'question', (tester) async {
+      final preview = PlaybackSeekPreview();
+      addTearDown(preview.dispose);
+      final container = await _pump(
+        tester,
+        mornye: mornye,
+        item: _episode,
+        player: _Player(),
+        settle: true,
+        transcript: '[00:01.00]A sentence\n[00:05.00]Next sentence',
+        child: _transcript(preview),
+      );
+      final jobs = container.read(transcriptJobsProvider.notifier) as _Jobs;
+      Future<void> tap(Finder target) async {
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byKey(const ValueKey('transcript-options')));
+      await tap(find.text('Translate Into…'));
+      expect(openSurfaces(), 1);
+      await tap(find.byKey(const ValueKey('lyrics-language-ar')));
+      expect(find.textContaining('Provider charges may apply'), findsOneWidget);
+      expect(openSurfaces(), 1);
+      if (!mornye) {
+        // Back from the question is the list, and from there the menu.
+        await tap(backButton());
+        await tap(find.byKey(const ValueKey('lyrics-language-ar')));
+        await tap(find.text('Cancel').hitTestable());
+        await tap(backButton());
+        expect(jobs.translated, isEmpty);
+        await tap(find.text('Translate Into…'));
+        await tap(find.byKey(const ValueKey('lyrics-language-ar')));
+      }
+      await tap(find.text('AI Translation').hitTestable());
+      // The sheet does not wait for the translation.
+      expect(openSurfaces(), 0);
+      expect(jobs.translated, ['ar']);
+      jobs.writing.complete();
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).playerShowTranslation, isTrue);
+    });
 
     testWidgets(
       '$style: podcast transcript offers optional model before download',
