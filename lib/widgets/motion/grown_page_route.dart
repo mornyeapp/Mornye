@@ -95,11 +95,19 @@ abstract class GrownPageRoute extends MaterialMotionRoute<void>
       : 1 - .42 * Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
 
   /// Where [box] is in the page's own room, or null while it has no place.
-  Rect? placeOf(RenderObject? box) =>
-      boundsOf(box, within: navigator?.context.findRenderObject());
+  /// One that is [folded] away still has a place without any height.
+  Rect? placeOf(RenderObject? box, {bool folded = false}) => boundsOf(
+    box,
+    within: navigator?.context.findRenderObject(),
+    folded: folded,
+  );
 
   /// A press can scale the source as well as moving its top left corner.
-  static Rect? boundsOf(RenderObject? box, {required RenderObject? within}) {
+  static Rect? boundsOf(
+    RenderObject? box, {
+    required RenderObject? within,
+    bool folded = false,
+  }) {
     if (within == null || box is! RenderBox || !box.attached || !box.hasSize) {
       return null;
     }
@@ -107,7 +115,8 @@ abstract class GrownPageRoute extends MaterialMotionRoute<void>
       box.getTransformTo(within),
       Offset.zero & box.size,
     );
-    return rect.isFinite && !rect.isEmpty ? rect : null;
+    final has = folded ? rect.width > 0 : !rect.isEmpty;
+    return rect.isFinite && has ? rect : null;
   }
 }
 

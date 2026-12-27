@@ -27,11 +27,18 @@ const double shelfPictureGap = 28;
 double shelfPictureFoot(BuildContext context) =>
     math.max(24, context.navBarBottomInset + 14);
 
+/// How much is seen of the living picture and of the line under it on the
+/// page of extensions, where the list or the search takes their room.
+typedef ShelfPictureLook = ({double picture, double line});
+
 /// The page that extensions open from, which the page of one grows out of
 /// and goes back to.
 abstract interface class ShelfPlaces {
   /// The living picture as it stands on that page.
   RenderObject? get picture;
+
+  /// How that picture looks there now.
+  ShelfPictureLook get pictureLook;
 
   /// The icon of the extension called [id] in its row, while it has one.
   RenderObject? iconOf(String id);
@@ -70,10 +77,11 @@ class ShelfRoute extends GrownPageRoute {
   bool get _resting => animation?.isCompleted ?? false;
 
   /// Where the picture is on the page below, in this page's own room. While
-  /// that page is not laid out, the last place it was in.
+  /// that page is not laid out, the last place it was in. A list that has
+  /// gone up leaves it a place without height, to fold away to.
   Rect? get pictureRect => _resting && _picture != null
       ? _picture
-      : _picture = placeOf(places.picture) ?? _picture;
+      : _picture = placeOf(places.picture, folded: true) ?? _picture;
 
   /// Where the icon is in its row.
   Rect? get iconRect => _icon = placeOf(places.iconOf(id)) ?? _icon;

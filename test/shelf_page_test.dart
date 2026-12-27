@@ -279,6 +279,131 @@ void main() {
     });
   }
 
+  group('an extension closes without a jump', () {
+    Future<void> pumpList(WidgetTester tester) async {
+      await pumpShelf(tester, const RepoTab(), still: false);
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> scroll(WidgetTester tester, double by) async {
+      await tester.drag(find.text('North Songs'), Offset(0, -by));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    // What is seen of the picture on the page that is open.
+    (Rect, double) head(WidgetTester tester) {
+      final canvas = _within(
+        find.byType(ShelfExtensionPage),
+        find.byType(ShelfCanvas),
+      );
+      var opacity = 1.0;
+      canvas.evaluate().single.visitAncestorElements((element) {
+        if (element.widget case final Opacity faded) opacity *= faded.opacity;
+        return element.widget is! ShelfExtensionPage;
+      });
+      return (tester.getRect(canvas), opacity);
+    }
+
+    ShelfList list(WidgetTester tester) =>
+        tester.widget(find.byType(ShelfList, skipOffstage: false));
+
+    Future<List<(Rect, double)>> frames(WidgetTester tester) async {
+      final seen = <(Rect, double)>[];
+      for (var i = 0; i < 90; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull);
+        final open = find.byType(ShelfExtensionPage).evaluate().isNotEmpty;
+        // The row has its icon in every frame that does not show the page.
+        expect(list(tester).away, open ? isNotNull : isNull);
+        if (open) seen.add(head(tester));
+      }
+      return seen;
+    }
+
+    testWidgets('its picture folds away where the list has gone up', (
+      tester,
+    ) async {
+      await pumpList(tester);
+      await scroll(tester, 420);
+      await tester.tap(find.text('Harbour'));
+      final opening = await frames(tester);
+      expect(opening.first.$1.height, lessThan(60));
+      expect(opening.first.$2, lessThan(.3));
+      expect(opening.last.$1.topLeft, Offset.zero);
+      expect(opening.last.$2, 1);
+
+      await tester.binding.handlePopRoute();
+      final closing = await frames(tester);
+      expect(closing.length, greaterThan(10));
+      for (final (index, (rect, opacity)) in closing.indexed.skip(1)) {
+        expect(rect.height, lessThanOrEqualTo(closing[index - 1].$1.height));
+        expect(opacity, lessThanOrEqualTo(closing[index - 1].$2));
+      }
+      expect(closing.last.$1.height, lessThan(12));
+      expect(closing.last.$2, lessThan(.05));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('its picture goes back to what the list left of it', (
+      tester,
+    ) async {
+      await pumpList(tester);
+      await scroll(tester, 250);
+      final card = tester.getRect(find.byType(ShelfCanvas));
+      expect(card.height, inInclusiveRange(20, 200));
+      final before = tester.widget<ShelfCanvas>(find.byType(ShelfCanvas));
+      await tester.tap(find.text('North Songs'));
+      await frames(tester);
+      await tester.binding.handlePopRoute();
+      final closing = await frames(tester);
+      expect(closing.last.$1.height, moreOrLessEquals(card.height, epsilon: 4));
+      expect(closing.last.$1.top, moreOrLessEquals(card.top, epsilon: 4));
+      expect(
+        closing.last.$2,
+        moreOrLessEquals((card.height / 70).clamp(0, 1), epsilon: .05),
+      );
+      final after = tester.widget<ShelfCanvas>(find.byType(ShelfCanvas));
+      expect(after.foot, before.foot);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('its picture leaves the search in its place', (tester) async {
+      await pumpList(tester);
+      await tester.tap(findByTooltip('Search extensions...'));
+      for (var i = 0; i < 90; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.tap(find.text('North Songs'));
+      await frames(tester);
+      await tester.binding.handlePopRoute();
+      final closing = await frames(tester);
+      expect(closing.last.$2, lessThan(.05));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('its bar turns into the picture again', (tester) async {
+      await pumpList(tester);
+      await tester.tap(find.text('North Songs'));
+      await frames(tester);
+      await tester.drag(find.text('What it brings'), const Offset(0, -700));
+      await tester.pump(const Duration(seconds: 1));
+      expect(head(tester).$1.height, lessThan(120));
+      await tester.binding.handlePopRoute();
+      Iterable<double> covers() => _within(
+        find.byType(ShelfExtensionPage),
+        find.ancestor(
+          of: find.byType(ColoredBox),
+          matching: find.byType(Opacity),
+        ),
+      ).evaluate().map((element) => (element.widget as Opacity).opacity);
+      expect(covers(), contains(1));
+      final closing = await frames(tester);
+      expect(closing.last.$1.height, greaterThan(200));
+      expect(closing.last.$2, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
   testWidgets('the picture rests once nobody touches the page', (tester) async {
     await pumpShelf(tester, const RepoTab(), still: false);
     await tester.pump(const Duration(seconds: 1));

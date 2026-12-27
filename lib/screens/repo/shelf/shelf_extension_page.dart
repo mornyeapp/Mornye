@@ -433,22 +433,29 @@ class _ExtensionUpright extends StatelessWidget {
             final card = page.widget.route?.pictureRect;
             final rect = card == null ? head : Rect.lerp(card, head, open)!;
             final even = open.clamp(0.0, 1.0);
+            final look = page.widget.route?.places.pictureLook;
             // The picture becomes a plain bar once it is a strip.
             final shows = ((height - low - 64) / 96).clamp(0.0, 1.0);
             return Stack(
               children: [
                 Positioned.fromRect(
                   rect: rect,
-                  child: _Head(
-                    item: item,
-                    corners: BorderRadius.vertical(
-                      top: Radius.circular(36 * (1 - even)),
-                      bottom: Radius.circular(mix(36, 36 * shows, even)),
+                  child: Opacity(
+                    // Into the page below only at the end of its way there.
+                    opacity: mix(look?.picture ?? 1, 1, math.min(1, even * 3)),
+                    child: _Head(
+                      item: item,
+                      corners: BorderRadius.vertical(
+                        top: Radius.circular(36 * (1 - even)),
+                        bottom: Radius.circular(mix(36, 36 * shows, even)),
+                      ),
+                      head: (padding.top + 12) * even,
+                      aside: 44 * even,
+                      // A bar turns into the picture again on its way back.
+                      shows: mix(1, shows, even),
+                      line: mix(look?.line ?? 1, 1, even),
+                      named: even,
                     ),
-                    head: (padding.top + 12) * even,
-                    aside: 44 * even,
-                    shows: shows,
-                    named: even,
                   ),
                 ),
                 if (shows < 1)
@@ -457,7 +464,10 @@ class _ExtensionUpright extends StatelessWidget {
                     left: 0,
                     right: 0,
                     height: 14,
-                    child: Opacity(opacity: 1 - shows, child: const _Veil()),
+                    child: Opacity(
+                      opacity: (1 - shows) * rows.value,
+                      child: const _Veil(),
+                    ),
                   ),
                 Positioned(
                   top: padding.top,
@@ -607,6 +617,7 @@ class _Head extends ConsumerWidget {
     this.head = 0,
     this.aside = 0,
     this.shows = 1,
+    this.line = 1,
   });
 
   final ShelfItem item;
@@ -621,6 +632,9 @@ class _Head extends ConsumerWidget {
   /// How much of the picture is left on the way to a plain bar.
   final double shows;
 
+  /// How much of the room of its line is kept free.
+  final double line;
+
   /// How much of its line is there while the page opens.
   final double named;
 
@@ -634,7 +648,12 @@ class _Head extends ConsumerWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ShelfCanvas(corners: corners, head: head, foot: foot, aside: aside),
+          ShelfCanvas(
+            corners: corners,
+            head: head,
+            foot: foot * line,
+            aside: aside,
+          ),
           Positioned(
             left: 0,
             right: 0,

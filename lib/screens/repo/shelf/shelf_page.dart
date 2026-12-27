@@ -62,9 +62,13 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
   Timer? _pointing;
   ShelfRoute? _route;
 
+  /// Whether [_route] has been drawn, and not only laid out unseen.
+  bool _handed = false;
+
   /// The page that has the picture and an icon of this one. One that slides
   /// in leaves them here.
-  ShelfRoute? get _taker => (_route?.slides ?? true) ? null : _route;
+  ShelfRoute? get _taker =>
+      _handed && !(_route?.slides ?? true) ? _route : null;
 
   ShelfMotion get _motion => ref.read(shelfMotionProvider);
 
@@ -155,19 +159,51 @@ class _ShelfPageState extends ConsumerState<ShelfPage>
       _icons[id.toLowerCase()]?.currentContext?.findRenderObject();
 
   @override
+  ShelfPictureLook get pictureLook {
+    final card = _picture.currentWidget;
+    final box = picture;
+    if (card is! _PictureCard || box is! RenderBox || !box.hasSize) {
+      return (picture: 1, line: 1);
+    }
+    final look = card.lookAt(box.size.height);
+    // Beside a list the picture stays where it is while somebody searches.
+    if (card.tall == null) return look;
+    return (
+      picture: look.picture * _pictureUnderSearch(_search.value),
+      line: look.line,
+    );
+  }
+
+  @override
   void opened(ShelfRoute route) {
     setState(() => _route = route);
+    // The first layout of a page is not shown. Its row would be without an
+    // icon for a frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _route == route) setState(() => _handed = true);
+    });
     unawaited(
       route.popped.whenComplete(() {
-        if (!mounted) return;
+        // One that only folds away keeps what it showed.
+        if (!mounted || pictureLook.picture == 0) return;
         _show();
       }),
     );
-    unawaited(
-      route.completed.whenComplete(() {
-        if (mounted && _route == route) setState(() => _route = null);
-      }),
-    );
+    void restore() {
+      if (!mounted || _route != route) return;
+      setState(() {
+        _route = null;
+        _handed = false;
+      });
+    }
+
+    // The picture and the icon must be back in the very frame that removes
+    // the page. Waiting for completed alone leaves their places empty.
+    route.entranceAnimation!.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed && !route.isActive) restore();
+    });
+    // Removing a route outright can skip the closing animation.
+    unawaited(route.completed.whenComplete(restore));
   }
 
   /// Has the picture show this page's tab, in the colours of the app.
@@ -550,6 +586,10 @@ class _View {
   );
 }
 
+/// How much of the picture is left while the search takes its place.
+double _pictureUnderSearch(double search) =>
+    (1 - search.clamp(0.0, 1.0) * 1.8).clamp(0.0, 1.0);
+
 /// The picture and the tabs of a phone or an upright tablet. The picture
 /// gives way as the list goes up, and the search takes its place.
 class _UprightHead extends StatelessWidget {
@@ -625,7 +665,7 @@ class _UprightHead extends StatelessWidget {
                       top: 0,
                       height: room,
                       child: Opacity(
-                        opacity: (1 - asks * 1.8).clamp(0.0, 1.0),
+                        opacity: _pictureUnderSearch(asks),
                         child: card,
                       ),
                     ),
@@ -836,6 +876,15 @@ class _PictureCard extends StatelessWidget {
   final ValueChanged<String> onTap;
   final ValueChanged<List<ShelfItem>> onUpdate;
 
+  /// How much is seen of it and of its line at [height].
+  ShelfPictureLook lookAt(double height) => (
+    picture: height < 6 ? 0 : (height / 70).clamp(0.0, 1.0),
+    line: switch (tall) {
+      null => 1.0,
+      final tall => ((height / tall - .42) / .42).clamp(0.0, 1.0),
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     if (away) return const SizedBox.expand();
@@ -858,13 +907,10 @@ class _PictureCard extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.maxHeight;
-        if (height < 6) return const SizedBox.shrink();
-        final shown = switch (tall) {
-          null => 1.0,
-          final tall => ((height / tall - .42) / .42).clamp(0.0, 1.0),
-        };
+        final (:picture, line: shown) = lookAt(height);
+        if (picture == 0) return const SizedBox.shrink();
         return Opacity(
-          opacity: (height / 70).clamp(0.0, 1.0),
+          opacity: picture,
           child: Stack(
             fit: StackFit.expand,
             children: [
