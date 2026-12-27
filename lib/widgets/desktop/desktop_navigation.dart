@@ -1102,6 +1102,16 @@ class _DesktopContentArea extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           pages,
+          // The page ends under the player and the bar, not between them.
+          if (navigation != null)
+            Positioned(
+              key: const ValueKey('desktop-narrow-fade'),
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: playerInset,
+              child: const FloatingChromeFade(),
+            ),
           Positioned(
             left: 0,
             right: 0,

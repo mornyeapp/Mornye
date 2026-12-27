@@ -128,6 +128,26 @@ class FloatingChrome extends StatelessWidget {
   }
 }
 
+/// Fades the page into its colour under the shapes of a small computer
+/// window, which stand apart instead of sharing a [FloatingChrome].
+class FloatingChromeFade extends StatelessWidget {
+  const FloatingChromeFade({super.key});
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: PageGroundBuilder(
+      surface: Theme.of(context).colorScheme.surface,
+      builder: (context, ground, _) => CustomPaint(
+        size: Size.infinite,
+        painter: _ChromeScrimPainter(
+          color: ground,
+          fadeHeight: FloatingChrome.gap + FloatingNavigationBar.height / 2,
+        ),
+      ),
+    ),
+  );
+}
+
 /// Lets taps through to the page above the shapes still showing.
 class _ClearedHitTest extends SingleChildRenderObjectWidget {
   const _ClearedHitTest({required this.cleared, super.child});

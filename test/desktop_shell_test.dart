@@ -4159,6 +4159,13 @@ void main() {
         final bar = find.byKey(const ValueKey('desktop-narrow-navigation'));
         expect(bar, findsOneWidget);
         expect(find.byType(DesktopNavigationRail), findsNothing);
+        // The page fades out from the player's top to the window's edge.
+        final fade = tester.getRect(
+          find.byKey(const ValueKey('desktop-narrow-fade')),
+        );
+        final player = tester.getRect(find.byType(DesktopPlayerBar));
+        expect((fade.left, fade.right, fade.bottom), (0, 420, 800));
+        expect(fade.top, lessThanOrEqualTo(player.top));
         await tester.tap(
           mornye
               ? find.descendant(of: bar, matching: find.text('library'))
