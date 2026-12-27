@@ -335,6 +335,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   int _layoutMeasurementRevision = 0;
   bool _measurementFramePending = false;
   double? _viewportHeight;
+  double? _materialTopPadding;
   Offset? _layoutVisibility;
 
   /// The [LyricsRoomAbove] of the last build.
@@ -1537,6 +1538,17 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             estimatedLineExtent: _estimatedLyricExtent,
           );
           final topPadding = mornye ? _focusInset : _roomAbove + centerPadding;
+          // Material folds the controls out of the lyric viewport. Keep the
+          // line under the finger as the centering space grows or shrinks.
+          final previousPadding = _materialTopPadding;
+          _materialTopPadding = mornye ? null : topPadding;
+          if (!mornye &&
+              _userScrolling &&
+              previousPadding != null &&
+              previousPadding != topPadding &&
+              _scroll.hasClients) {
+            _scroll.position.correctBy(topPadding - previousPadding);
+          }
           // Leave enough trailing space for the final line to reach the same
           // upper focus position as every other line.
           final bottomPadding = !mornye

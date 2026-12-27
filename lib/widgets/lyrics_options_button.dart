@@ -28,6 +28,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/lyrics_editor_sheet.dart';
 import 'package:mornye/widgets/lyrics_provider_picker.dart';
 import 'package:mornye/widgets/lyrics_translation_editor_sheet.dart';
+import 'package:mornye/widgets/lyrics_accessibility.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/lyrics_size_setting.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart'
@@ -323,7 +324,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     // hiding was chosen there.
     final autoHide =
         !isAndroidTv &&
-        (!MediaQuery.accessibleNavigationOf(context) ||
+        (!LyricsAccessibility.accessibleNavigationOf(context) ||
             selectedSettings.autoHideA11y);
     return ListenableBuilder(
       listenable: widget.metadata,

@@ -75,6 +75,7 @@ import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
+import 'package:mornye/widgets/lyrics_accessibility.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -217,6 +218,7 @@ void main() {
     Size size = const Size(1080, 1920),
     PlaybackState? playback,
     Stream<PlaybackState>? playbackEvents,
+    Stream<bool>? accessibilityService,
     Widget Function(Widget)? wrapPlayer,
     MotionArtwork? motionArtwork,
     MotionArtwork? Function(PlayerArtworkAlbum album)? motionArtworkOf,
@@ -236,6 +238,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          if (accessibilityService != null)
+            lyricsAccessibilityServiceProvider.overrideWith(
+              (ref) => accessibilityService,
+            ),
           transcriptProvider.overrideWith(
             (ref, item) async => LyricsParser.parse(
               '[00:00.00]On the platform\n[00:12.50]The train arrives',
@@ -2102,7 +2108,15 @@ void main() {
     await settlePlayer(tester);
     final text = find.textContaining('Plain line 0');
     expect(tester.getRect(text).top, closeTo(40 + kToolbarHeight + 16, 0.5));
-    expect(tester.getRect(find.byType(CustomScrollView)).top, 0);
+    final list = find.byType(CustomScrollView);
+    expect(tester.getRect(list).top, 0);
+    final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+    await tester.drag(list, const Offset(0, -100));
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsNothing);
+    await tester.drag(list, const Offset(0, 70));
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -3168,11 +3182,11 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
         expect(toggle.hitTestable(), findsOneWidget);
 
-        // The setting controls the timer. Mornye's portrait gesture remains
-        // available when automatic hiding is disabled.
+        // The setting controls the timer. Only Mornye's landscape player
+        // uses an artwork tap instead of the lyrics scroll gesture here.
         await tester.drag(find.bySubtype<ListView>(), const Offset(0, -100));
         await settlePlayer(tester);
-        if (mornye && !landscape) {
+        if (!mornye || !landscape) {
           expect(toggle.hitTestable(), findsNothing);
           final bounds = tester.getRect(find.bySubtype<ListView>());
           await tester.tapAt(Offset(bounds.right - 6, bounds.top + 10));
@@ -3200,17 +3214,24 @@ void main() {
     }
   }
 
-  for (final accessible in [false, true]) {
-    for (final playing in [false, true]) {
+  for (final mornye in [false, true]) {
+    for (final (accessible, playing) in [
+      (false, false),
+      (false, true),
+      (true, false),
+      (true, true),
+    ]) {
       testWidgets('manual fullscreen lyrics works without an idle timer '
-          '(accessible: $accessible, playing: $playing)', (tester) async {
+          '(Mornye: $mornye, accessible: $accessible, playing: $playing)', (
+        tester,
+      ) async {
         metadataOverrides['lyrics'] = List.generate(
           20,
           (index) => '[00:${index.toString().padLeft(2, '0')}.00]Line $index',
         ).join('\n');
         await pumpNowPlaying(
           tester,
-          theme: MornyeTheme.build(Brightness.dark),
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
           size: const Size(393, 852),
           playback: PlaybackState(playing: playing),
           wrapPlayer: (player) => Builder(
@@ -3230,7 +3251,9 @@ void main() {
           ).read(settingsProvider.notifier).setAutoHideLyricsControls(false);
           await settlePlayer(tester);
         }
-        final toggle = findAppIcon(CupertinoIcons.quote_bubble);
+        final toggle = mornye
+            ? findAppIcon(CupertinoIcons.quote_bubble)
+            : find.byKey(const ValueKey('material-lyrics-toggle'));
         await tester.tap(toggle);
         await settlePlayer(tester);
         await tester.pump(const Duration(seconds: 6));
@@ -3575,6 +3598,134 @@ void main() {
     expect(minimize.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Material lyrics stay under the finger as controls fold away', (
+    tester,
+  ) async {
+    final line = await openLyricsAtTenthLine(tester, mornye: false);
+    final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+    final list = find.byType(ListView);
+    final bounds = tester.getRect(list);
+    final touch = await tester.startGesture(bounds.center);
+    await touch.moveBy(const Offset(0, -24));
+    await tester.pump();
+    await touch.moveBy(const Offset(0, -68));
+    await tester.pump();
+    final y = tester.getTopLeft(line).dy;
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.getTopLeft(line).dy, closeTo(y, 1));
+    }
+    expect(toggle.hitTestable(), findsNothing);
+    expect(tester.getSize(list).height, greaterThan(bounds.height + 200));
+    expect(find.byType(UpNextPage), findsNothing);
+    await touch.moveBy(const Offset(0, 44));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(toggle.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(line).dy, closeTo(y + 44, 1));
+    await touch.up();
+    await settlePlayer(tester);
+    await tester.pump(const Duration(seconds: 5));
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Material lyrics resume the idle timer after closing Up Next', (
+    tester,
+  ) async {
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.dark(),
+      size: const Size(400, 869),
+      playback: PlaybackState(playing: true),
+      queue: [item('many'), item('second')],
+    );
+    mediaItems.add(item('many'));
+    await settlePlayer(tester);
+    final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+    await tester.tap(toggle);
+    await settlePlayer(tester);
+    final host = tester.state<UpNextHostState>(find.byType(UpNextHost));
+    expect(host.open(), isTrue);
+    await settlePlayer(tester);
+    await tester.pump(const Duration(seconds: 6));
+    host.stage.close();
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await settlePlayer(tester);
+    expect(toggle.hitTestable(), findsNothing);
+  });
+
+  testWidgets(
+    'Material lyrics check Android when accessible navigation sticks',
+    (tester) async {
+      final service = StreamController<bool>(sync: true);
+      addTearDown(service.close);
+      await pumpNowPlaying(
+        tester,
+        theme: AppTheme.dark(),
+        size: const Size(400, 869),
+        playback: PlaybackState(playing: true),
+        accessibilityService: service.stream,
+        wrapPlayer: (player) => Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(accessibleNavigation: true),
+            child: LyricsAccessibility(child: player),
+          ),
+        ),
+      );
+      mediaItems.add(item('many'));
+      await settlePlayer(tester);
+      final toggle = find.byKey(const ValueKey('material-lyrics-toggle'));
+      await tester.tap(toggle);
+      await settlePlayer(tester);
+      // Until Android confirms the service is off, trust Flutter.
+      await tester.pump(const Duration(seconds: 6));
+      expect(toggle.hitTestable(), findsOneWidget);
+      service.add(false);
+      await tester.pump();
+      expect(
+        LyricsAccessibility.accessibleNavigationOf(
+          tester.element(find.byType(NowPlayingScreen)),
+        ),
+        isFalse,
+      );
+      await tester.pump(const Duration(milliseconds: 4900));
+      expect(toggle.hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      await settlePlayer(tester);
+      expect(toggle.hitTestable(), findsNothing);
+      expect(
+        find.byType(ExpressivePlaybackTransport).hitTestable(),
+        findsNothing,
+      );
+      expect(
+        MediaQuery.accessibleNavigationOf(
+          tester.element(find.byType(NowPlayingScreen)),
+        ),
+        isTrue,
+      );
+
+      // A service can start or stop without changing Flutter's flag.
+      service.add(true);
+      await settlePlayer(tester);
+      expect(toggle.hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      expect(toggle.hitTestable(), findsOneWidget);
+      service.add(false);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      await settlePlayer(tester);
+      expect(toggle.hitTestable(), findsNothing);
+      service.addError(StateError('Service status unavailable'));
+      await settlePlayer(tester);
+      expect(toggle.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'accessible navigation keeps lyric controls available while idle',

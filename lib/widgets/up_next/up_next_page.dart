@@ -42,6 +42,7 @@ class UpNextHost extends StatefulWidget {
     super.key,
     required this.enabled,
     this.hints = false,
+    this.onActivityChanged,
     required this.child,
   });
 
@@ -50,6 +51,9 @@ class UpNextHost extends StatefulWidget {
 
   /// Whether the player may show how its queue opens.
   final bool hints;
+
+  /// Called when a pull starts or the queue finishes closing.
+  final VoidCallback? onActivityChanged;
   final Widget child;
 
   @override
@@ -69,8 +73,11 @@ class UpNextHostState extends State<UpNextHost> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    stage.awake.addListener(_activityChanged);
     WidgetsBinding.instance.addObserver(_back);
   }
+
+  void _activityChanged() => widget.onActivityChanged?.call();
 
   @override
   void didChangeDependencies() {
@@ -99,6 +106,7 @@ class UpNextHostState extends State<UpNextHost> with TickerProviderStateMixin {
   @override
   void dispose() {
     _back.detach();
+    stage.awake.removeListener(_activityChanged);
     stage.dispose();
     super.dispose();
   }

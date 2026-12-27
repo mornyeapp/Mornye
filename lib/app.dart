@@ -50,6 +50,7 @@ import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_pair_request_dialog.dart';
 import 'package:mornye/widgets/link/link_refusal_notices.dart';
+import 'package:mornye/widgets/lyrics_accessibility.dart';
 import 'package:mornye/widgets/mornye_glass_preparation.dart';
 import 'package:mornye/widgets/opening/app_opening.dart';
 import 'package:mornye/widgets/playback_feedback.dart';
@@ -372,7 +373,7 @@ class _AppMediaQuery extends ConsumerWidget {
                 lowEnd:
                     ref.watch(lowEndDeviceProvider) ||
                     MaterialMotionScope.of(context) == MaterialMotionTier.low,
-                child: HolidaySnow(child: child),
+                child: LyricsAccessibility(child: HolidaySnow(child: child)),
               ),
             ),
           ),

@@ -56,6 +56,7 @@ import 'package:mornye/widgets/playback_route_label.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/playback_gain_sheet.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
+import 'package:mornye/widgets/lyrics_accessibility.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/lyrics_screen_awake.dart';
@@ -580,6 +581,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       materialPhonePlayer(context) &&
                       !materialPlayerShort(context),
                   hints: _currentPage == 0,
+                  onActivityChanged: _onQueueActivityChanged,
                   child: Builder(
                     builder: (context) => _buildPlayer(
                       context,
@@ -1096,17 +1098,23 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           ),
                         ),
                         barHeight: materialBarHeight,
-                        lyricsBuilder: (_) => kind.isSpoken
-                            ? PlayerTranscript(
-                                seekPreview: _seekPreview,
-                                colorScheme: colorScheme,
-                                options: _landscape
-                                    ? null
-                                    : _autoHidingLyricsControls(
-                                        _transcriptOptionsButton(colorScheme),
-                                      ),
-                              )
-                            : _lyricsSection(colorScheme, isActive: true),
+                        lyricsBuilder: (_) {
+                          final lyrics = kind.isSpoken
+                              ? PlayerTranscript(
+                                  seekPreview: _seekPreview,
+                                  colorScheme: colorScheme,
+                                  options: _landscape
+                                      ? null
+                                      : _autoHidingLyricsControls(
+                                          _transcriptOptionsButton(colorScheme),
+                                        ),
+                                )
+                              : _lyricsSection(colorScheme, isActive: true);
+                          return NotificationListener<ScrollUpdateNotification>(
+                            onNotification: _onLyricsScroll,
+                            child: lyrics,
+                          );
+                        },
                         onOpenLyrics: _toggleMaterialLyrics,
                         onOpenQueue: () =>
                             _showQueueSheet(context, colorScheme),
@@ -1622,7 +1630,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         // A finger on the player keeps its controls over the cover.
         _coverControls.touchDown(event.pointer);
         if (_currentPage != 1 || !_lyricsAutoHideLayout) return;
-        if (_lyricsPointers.isEmpty) _lyricsPointerMoved = false;
+        if (_lyricsPointers.isEmpty) {
+          _lyricsPointerMoved = false;
+          _lyricsScrollDistance = 0;
+        }
         _lyricsPointers[event.pointer] = event.position;
         _lyricsIdleTimer?.cancel();
         if (!_lyricsControlsHidden) _logLyricsAutoHideBlockers();
@@ -1704,8 +1715,14 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   bool get _lyricsAutoHideEnabled => ref
       .read(settingsProvider)
       .shouldAutoHideLyricsControls(
-        accessibleNavigation: MediaQuery.accessibleNavigationOf(context),
+        accessibleNavigation: LyricsAccessibility.accessibleNavigationOf(
+          context,
+        ),
       );
+
+  void _onQueueActivityChanged() {
+    if (_currentPage == 1) _scheduleLyricsControlsHide(restart: false);
+  }
 
   bool get _canAutoHideLyricsControls =>
       _lyricsAutoHideLayout &&
@@ -1725,10 +1742,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         'layout ${size.width.round()}x${size.height.round()}',
       if (!ref.read(settingsProvider).autoHideLyricsControls) 'setting off',
       if (!ref.read(playbackPlayingProvider)) 'not playing',
-      if (MediaQuery.accessibleNavigationOf(context) &&
+      if (LyricsAccessibility.accessibleNavigationOf(context) &&
           !ref.read(settingsProvider).autoHideLyricsControlsWithAccessibility)
         'accessible navigation',
       if (_lyricsPointers.isNotEmpty) 'touch held',
+      if (_upNext.currentState?.stage.awake.value ?? false) 'up next open',
       if (_lyricsOptionsOpen) 'lyrics menu open',
       if (_audioOutputOpen) 'audio output menu open',
     ];

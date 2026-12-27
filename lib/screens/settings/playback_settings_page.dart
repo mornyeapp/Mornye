@@ -67,6 +67,7 @@ import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/discord_presence_settings.dart';
 import 'package:mornye/widgets/dither_type_choice.dart';
 import 'package:mornye/widgets/lastfm_settings.dart';
+import 'package:mornye/widgets/lyrics_accessibility.dart';
 import 'package:mornye/widgets/scrobble_settings.dart';
 import 'package:mornye/widgets/automix_settings.dart';
 import 'package:mornye/widgets/autoplay_randomness_slider.dart';
@@ -447,7 +448,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   /// callbacks, which run outside build.
   late AppSettings _settings;
   AppSettings get settings => _settings;
-  bool get accessibleNavigation => MediaQuery.accessibleNavigationOf(context);
+  bool get accessibleNavigation =>
+      LyricsAccessibility.accessibleNavigationOf(context);
   bool get autoMixActive =>
       settings.autoMix && !(isDesktopPlatform && settings.exclusiveOutput);
   // With AutoMix on, gapless joins only an album's songs played straight.
