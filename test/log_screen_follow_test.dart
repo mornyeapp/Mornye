@@ -9,6 +9,7 @@ import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/menu_flow.dart';
 import 'support/tooltip_finder.dart';
 
 LogEntry _entry(int index) => LogEntry(
@@ -130,6 +131,32 @@ void main() {
       final reading = position(tester).pixels;
       await log(tester, 200);
       expect(position(tester).pixels, closeTo(reading, 1));
+    });
+
+    testWidgets('clearing the logs is asked first ($style)', (tester) async {
+      await open(tester);
+      Future<void> clear() async {
+        await tester.tap(findByTooltip('Show menu'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Clear logs'));
+        await tester.pumpAndSettle();
+        expect(find.text('Clear Logs'), findsOneWidget);
+        expect(openSurfaces(), 1);
+      }
+
+      await clear();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(LogBuffer().entries, isNotEmpty);
+      // The Material question was a page of the menu, which is there again.
+      expect(openSurfaces(), mornye ? 0 : 1);
+      if (!mornye) await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await clear();
+      await tester.tap(find.text('Clear').last);
+      await tester.pumpAndSettle();
+      expect(LogBuffer().entries, isEmpty);
+      expect(openSurfaces(), 0);
     });
   }
 

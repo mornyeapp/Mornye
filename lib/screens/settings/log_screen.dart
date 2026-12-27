@@ -27,6 +27,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/song_menu/menu_kind.dart' show MenuKind;
 import 'package:mornye/utils/ordered_range_selection.dart';
 
 part 'log_screen_widgets.dart';
@@ -403,13 +404,13 @@ class _LogScreenState extends State<LogScreen> {
                           tooltip: MaterialLocalizations.of(
                             context,
                           ).showMenuTooltip,
-                          onSelected: (value) {
+                          onSelected: (value) async {
                             switch (value) {
                               case 'share':
                                 _shareLogs();
                                 break;
                               case 'clear':
-                                _clearLogs();
+                                await _clearLogs();
                                 break;
                             }
                           },
@@ -425,6 +426,7 @@ class _LogScreenState extends State<LogScreen> {
                               leading: const AppIcon.adaptive(
                                 Icons.delete_outline,
                               ),
+                              kind: MenuKind.asks,
                             ),
                           ],
                         ),
