@@ -21,6 +21,8 @@ import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/player_artwork.dart';
@@ -282,6 +284,66 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('new releases stay on the page through a refresh ($mornye)', (
+      tester,
+    ) async {
+      var fail = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            weeklyReleasesProvider.overrideWith((ref, refresh) async {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              if (refresh && fail) throw StateError('offline');
+              return WeeklyReleaseFeed([
+                WeeklyRelease(
+                  id: 'one',
+                  name: 'Example Release',
+                  artist: 'Example Artist',
+                  providerId: 'provider-a',
+                  date: DateTime.now(),
+                ),
+              ]);
+            }),
+          ],
+          child: app(const WeeklyReleasesScreen()),
+        ),
+      );
+      await tester.pump();
+      // A load this short shows no mark in the Material style.
+      if (!mornye) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(
+          tester
+              .widget<SliverFadeTransition>(
+                find
+                    .ancestor(
+                      of: find.byType(AppLoadingIndicator),
+                      matching: find.byType(SliverFadeTransition),
+                    )
+                    .first,
+              )
+              .opacity
+              .value,
+          0,
+        );
+      }
+      await tester.pumpAndSettle();
+      final release = find.text('Example Release');
+      expect(release, findsOneWidget);
+      for (fail in [false, true]) {
+        final done = tester
+            .widget<AppRefreshIndicator>(find.byType(AppRefreshIndicator))
+            .onRefresh();
+        for (var frame = 0; frame < 30; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(release, findsOneWidget);
+          expect(find.byType(AppLoadingIndicator), findsNothing);
+        }
+        await done;
+      }
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('a failed check on desktop asks for Retry, not a pull', (
