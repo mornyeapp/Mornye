@@ -429,6 +429,51 @@ void main() {
     expect(find.byType(SettingsPlacePage), findsOneWidget);
   });
 
+  testWidgets('the tiles are built one a frame, each before it shows', (
+    tester,
+  ) async {
+    await _pump(tester, still: false, settle: false);
+    final cells = find.byWidgetPredicate(
+      (widget) =>
+          widget is PositionedDirectional &&
+          widget.key is ValueKey<SettingsPlace>,
+    );
+    expect(cells, findsNWidgets(SettingsPlace.values.length));
+    var built = 0;
+    for (var frame = 0; frame < 24; frame++) {
+      final now = find.byType(PlaceTileBox).evaluate().length;
+      expect(now - built, inInclusiveRange(0, 1));
+      built = now;
+      for (final cell in cells.evaluate()) {
+        final inside = find.byElementPredicate((e) => e == cell);
+        final fade = tester.widget<FadeTransition>(
+          find
+              .descendant(of: inside, matching: find.byType(FadeTransition))
+              .first,
+        );
+        if (fade.opacity.value == 0) continue;
+        expect(
+          find.descendant(of: inside, matching: find.byType(PlaceTileBox)),
+          findsOneWidget,
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    expect(built, SettingsPlace.values.length);
+  });
+
+  testWidgets('a late frame builds every tile that is due', (tester) async {
+    await _pump(tester, still: false, settle: false);
+    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(
+      find.byType(PlaceTileBox),
+      findsNWidgets(SettingsPlace.values.length),
+    );
+  });
+
   testWidgets('an opening place moves without building its head or the page '
       'below again', (tester) async {
     await _pump(tester, still: false);
@@ -474,8 +519,9 @@ void main() {
     tester,
   ) async {
     await _pump(tester, still: false, settle: false);
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
     final boxes = find.byType(PlaceTileBox);
     expect(boxes, findsNWidgets(SettingsPlace.values.length));
     final entrance = await _changedTiles(tester, boxes);

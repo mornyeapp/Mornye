@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -102,6 +103,23 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
   /// How far it has taken the page, for what leaves with the tiles.
   final _taken = ProxyAnimation(kAlwaysDismissedAnimation);
 
+  /// How many tiles are built, in their order.
+  final _built = ValueNotifier(0);
+
+  // Each tile is unseen until its rise begins. One a frame, and always
+  // before its turn, keeps them all out of the first frame of the page.
+  void _buildNext() {
+    final now = _entrance.value;
+    var due = _built.value + 1;
+    while (due < SettingsPlace.values.length && _riseStart(due) <= now) {
+      due++;
+    }
+    _built.value = due;
+    if (due >= SettingsPlace.values.length) {
+      _entrance.removeListener(_buildNext);
+    }
+  }
+
   /// The button or field that the search grows out of.
   final _searchFrom = GlobalKey();
 
@@ -109,6 +127,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    _entrance.addListener(_buildNext);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (!_entrance.isCompleted) unawaited(_entrance.forward());
@@ -144,6 +163,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     _entrance.dispose();
     _taken.parent = null;
     _opened.dispose();
+    _built.dispose();
     super.dispose();
   }
 
@@ -449,8 +469,10 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
 }
 
 // Those further down are past the edge of the page as it opens.
+double _riseStart(int index) => math.min(index, 10) * .045;
+
 Interval _rise(int index) {
-  final start = math.min(index, 10) * .045;
+  final start = _riseStart(index);
   return Interval(start, start + .5, curve: Curves.easeOutCubic);
 }
 
@@ -550,7 +572,15 @@ class _Tiles extends ConsumerWidget {
         opening.drive(Tween(begin: Offset.zero, end: end)),
       );
     }
-    Widget face = FadeTransition(opacity: opacity, child: tile);
+    Widget face = FadeTransition(
+      opacity: opacity,
+      child: _InTurn(
+        index: index,
+        built: root._built,
+        anchor: root._keys[place]!,
+        child: tile,
+      ),
+    );
     if (place == SettingsPlace.appearance) {
       // The button stays in the grid while the page takes the picture.
       // Let it shrink into its corner as the cutout closes.
@@ -641,6 +671,52 @@ class _BelowProfile extends Animatable<double> {
     final step = (index % bands + 1) / bands;
     return t < 1 - (1 - covered) * step ? 1 : 0;
   }
+}
+
+/// Leaves the room of a tile empty until its turn to be [built].
+class _InTurn extends StatefulWidget {
+  const _InTurn({
+    required this.index,
+    required this.built,
+    required this.anchor,
+    required this.child,
+  });
+
+  final int index;
+  final ValueListenable<int> built;
+
+  /// Marks the room for a place that opens before its tile is built.
+  final GlobalKey anchor;
+  final Widget child;
+
+  @override
+  State<_InTurn> createState() => _InTurnState();
+}
+
+class _InTurnState extends State<_InTurn> {
+  late bool _due = widget.built.value > widget.index;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_due) widget.built.addListener(_check);
+  }
+
+  void _check() {
+    if (widget.built.value <= widget.index) return;
+    widget.built.removeListener(_check);
+    setState(() => _due = true);
+  }
+
+  @override
+  void dispose() {
+    widget.built.removeListener(_check);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _due ? widget.child : SizedBox.expand(key: widget.anchor);
 }
 
 class _Tile extends ConsumerStatefulWidget {
