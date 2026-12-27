@@ -93,8 +93,14 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     duration: MotionPace.duration(const Duration(milliseconds: 1000)),
   );
   Timer? _measuring;
-  SettingsPlaceRoute? _route;
   PlaceGrid? _grid;
+
+  /// The place that is open. Only the tiles are built again for it.
+  final _opened = ValueNotifier<SettingsPlaceRoute?>(null);
+  SettingsPlaceRoute? get _route => _opened.value;
+
+  /// How far it has taken the page, for what leaves with the tiles.
+  final _taken = ProxyAnimation(kAlwaysDismissedAnimation);
 
   /// The button or field that the search grows out of.
   final _searchFrom = GlobalKey();
@@ -136,17 +142,26 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     HardwareKeyboard.instance.removeHandler(_onKey);
     _measuring?.cancel();
     _entrance.dispose();
+    _taken.parent = null;
+    _opened.dispose();
     super.dispose();
+  }
+
+  /// Asks about the route from below the root. Asked with its own context,
+  /// every push and pop would build the whole page again.
+  final _inside = GlobalKey();
+
+  bool get _ticking {
+    final inside = _inside.currentContext;
+    return inside != null && TickerMode.valuesOf(inside).enabled;
   }
 
   /// Whether this page is the one in front.
   bool get _inFront =>
-      mounted &&
-      TickerMode.valuesOf(context).enabled &&
-      (ModalRoute.of(context)?.isCurrent ?? false);
+      _ticking && (ModalRoute.of(_inside.currentContext!)?.isCurrent ?? false);
 
   bool _pageSearch() {
-    if (!mounted || !TickerMode.valuesOf(context).enabled) return false;
+    if (!_ticking) return false;
     if (_inFront) {
       unawaited(_search());
       return true;
@@ -184,13 +199,16 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
 
   @override
   void opened(SettingsPlaceRoute route) {
-    setState(() => _route = route);
+    _taken.parent = route.taken;
+    _opened.value = route;
     _bringIntoView(route.place.value);
     void moved() => _bringIntoView(route.place.value);
     route.place.addListener(moved);
     unawaited(
       route.completed.whenComplete(() {
-        if (mounted && _route == route) setState(() => _route = null);
+        if (!mounted || _route != route) return;
+        _taken.parent = kAlwaysDismissedAnimation;
+        _opened.value = null;
       }),
     );
   }
@@ -282,11 +300,10 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     // names it in its sidebar.
     final roomy = MediaQuery.widthOf(context) >= 600;
     final overPlaces = !isDesktopPlatform && !roomy;
-    final taken = _route?.taken ?? kAlwaysDismissedAnimation;
     final cardFade = overPlaces
         ? _TileOpacity(
             _entrance.drive(CurveTween(curve: _rise(0))),
-            taken,
+            _taken,
             false,
           )
         : null;
@@ -335,6 +352,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
           );
     final places = settingsPlaces(ref, watch: true);
     return PlaceViewer(
+      key: _inside,
       // The photo moves on the profile route. Let the grid rest through
       // both transitions, including the frames before TickerMode changes.
       enabled: !_profileOpen,
@@ -344,7 +362,7 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
           // The two bars place Search a few pixels apart. Let the first
           // leave with the tiles before the new controls become visible.
           SliverFadeTransition(
-            opacity: _TileOpacity(kAlwaysCompleteAnimation, taken, false),
+            opacity: _TileOpacity(kAlwaysCompleteAnimation, _taken, false),
             sliver: widget.asPage
                 ? AppSliverHeader.page(
                     title: title,
@@ -460,8 +478,6 @@ class _Tiles extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final facts = watchPlaceFacts(context, ref);
-    final route = root._route;
-    final opening = route?.taken ?? kAlwaysDismissedAnimation;
     // Only the transforms and opacity move during an entrance or a push.
     final tiles = [
       for (final place in places)
@@ -475,25 +491,28 @@ class _Tiles extends ConsumerWidget {
     ];
     // Only a different destination changes the layout of the group. The
     // entrance and the push both run on the render boxes, even if they overlap.
-    return ListenableBuilder(
-      listenable: route?.place ?? kAlwaysDismissedAnimation,
-      builder: (context, _) {
-        final opened = route?.place.value;
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            for (final (index, place) in places.indexed)
-              _placed(
-                context,
-                place,
-                tiles[index],
-                index: index,
-                opened: opened,
-                opening: opening,
-              ),
-          ],
-        );
-      },
+    return ValueListenableBuilder(
+      valueListenable: root._opened,
+      builder: (context, route, _) => ListenableBuilder(
+        listenable: route?.place ?? kAlwaysDismissedAnimation,
+        builder: (context, _) {
+          final opened = route?.place.value;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final (index, place) in places.indexed)
+                _placed(
+                  context,
+                  place,
+                  tiles[index],
+                  index: index,
+                  opened: opened,
+                  opening: route?.taken ?? kAlwaysDismissedAnimation,
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 

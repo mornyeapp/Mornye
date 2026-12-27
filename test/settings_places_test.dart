@@ -21,6 +21,7 @@ import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_page.dart';
 import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/screens/settings/places/settings_place_search.dart';
+import 'package:mornye/screens/settings/places/settings_profile_card.dart';
 import 'package:mornye/screens/settings/profile_settings_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
@@ -426,6 +427,23 @@ void main() {
     await _settle(tester);
     await _open(tester, SettingsPlace.general);
     expect(find.byType(SettingsPlacePage), findsOneWidget);
+  });
+
+  testWidgets('an opening place moves without building its head or the page '
+      'below again', (tester) async {
+    await _pump(tester, still: false);
+    final card = find.byType(SettingsProfileCard, skipOffstage: false);
+    final below = tester.widget(card);
+    await tester.tap(_tile(SettingsPlace.appearance));
+    await tester.pump();
+    await tester.pump();
+    final tabs = find.byType(PlaceTabs);
+    final first = tester.widget(tabs);
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(tester.widget(tabs), same(first));
+      expect(tester.widget(card), same(below));
+    }
   });
 
   testWidgets('the entrance and scrolling keep the same tile contents', (
