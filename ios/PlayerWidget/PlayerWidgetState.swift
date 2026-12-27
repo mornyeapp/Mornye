@@ -1,5 +1,53 @@
 import Foundation
 
+/// Runner and the widget must find the same container after signing.
+struct PlayerWidgetGroup {
+    private let identifiers: [String]
+
+    init(info: [String: Any]) {
+        let configured = info["PlayerWidgetAppGroup"] as? String ?? "group.com.zarz.mornye"
+        guard configured.hasPrefix("group."), configured != "group." else {
+            identifiers = []
+            return
+        }
+        // AltStore and SideStore can append the signing team's ID. Never
+        // select an unrelated group just because it appears in the list.
+        let prefix = configured + "."
+        func matches(_ name: String) -> Bool {
+            guard name.hasPrefix(prefix) else { return false }
+            let team = name.dropFirst(prefix.count)
+            return team.count == 10 && team.allSatisfy { $0.isASCII && ($0.isNumber || $0.isUppercase) }
+        }
+
+        if let groups = info["ALTAppGroups"] as? [String] {
+            let aliases = Set(groups.filter(matches))
+            if aliases.count == 1, let alias = aliases.first {
+                identifiers = groups.contains(configured) ? [configured, alias] : [alias, configured]
+                return
+            }
+        } else if info["ALTAppGroups"] == nil, var bundle = info["CFBundleIdentifier"] as? String {
+            // Some versions only expose the renamed parent bundle identifier.
+            let suffix = ".PlayerWidget"
+            if bundle.hasSuffix(suffix) { bundle.removeLast(suffix.count) }
+            let alias = "group." + bundle
+            if matches(alias) {
+                identifiers = [configured, alias]
+                return
+            }
+        }
+        identifiers = [configured]
+    }
+
+    /// The bundle only supplies names. Ask iOS for access on every attempt
+    /// so that a temporarily unavailable container can recover.
+    func container(using lookup: (String) -> URL?) -> URL? {
+        for identifier in identifiers {
+            if let url = lookup(identifier) { return url }
+        }
+        return nil
+    }
+}
+
 struct PlayerWidgetState: Codable, Equatable {
     /// A song that comes next, with its cover's file once the app has it.
     struct Song: Codable, Equatable {
@@ -34,14 +82,13 @@ struct PlayerWidgetState: Codable, Equatable {
 
     static let kind = "MornyePlayer"
     static let playbackControlKind = "MornyePlayback"
+    private static let group = PlayerWidgetGroup(info: Bundle.main.infoDictionary ?? [:])
     static var container: URL? {
-        let group = Bundle.main.object(forInfoDictionaryKey: "PlayerWidgetAppGroup") as? String
-            ?? "group.com.zarz.mornye"
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+        group.container { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
     }
 
-    static func read() -> PlayerWidgetState {
-        guard let url = container?.appendingPathComponent("player.json"),
+    static func read(in directory: URL? = container) -> PlayerWidgetState {
+        guard let url = directory?.appendingPathComponent("player.json"),
               let data = try? Data(contentsOf: url),
               let state = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
         return state
@@ -49,9 +96,9 @@ struct PlayerWidgetState: Codable, Equatable {
 
     var artworkURL: URL? { Self.file(artworkName) }
 
-    static func file(_ name: String) -> URL? {
+    static func file(_ name: String, in directory: URL? = nil) -> URL? {
         guard !name.isEmpty, !name.contains("/") else { return nil }
-        return container?.appendingPathComponent(name)
+        return (directory ?? container)?.appendingPathComponent(name)
     }
 
     /// When the song began and will end by the clock, while it plays.

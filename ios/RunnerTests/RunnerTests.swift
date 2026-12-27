@@ -120,6 +120,73 @@ class RunnerTests: XCTestCase {
         XCTAssertNil(center.nowPlayingInfo)
     }
 
+    func testPlayerWidgetUsesTheAuthorizedGroupAfterSigning() throws {
+        let original = "group.example.player"
+        let renamed = original + ".ABC123DEF4"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func directory(_ identifier: String) -> URL? { identifier == renamed ? folder : nil }
+        let app = PlayerWidgetGroup(info: [
+            "PlayerWidgetAppGroup": original, "ALTAppGroups": ["group.example.unrelated", renamed, renamed],
+        ])
+        let widget = PlayerWidgetGroup(info: [
+            "PlayerWidgetAppGroup": original, "ALTAppGroups": [renamed, "group.example.other"],
+        ])
+        let writer = try XCTUnwrap(app.container(using: directory))
+        let reader = try XCTUnwrap(widget.container(using: directory))
+        var song = PlayerWidgetState()
+        song.canPlay = true
+        song.playing = true
+        song.title = "Widget test"
+        song.artist = "Test artist"
+        song.artworkName = "cover-test.png"
+        let cover = Data([1, 2, 3])
+        try cover.write(to: writer.appendingPathComponent(song.artworkName), options: .atomic)
+        try JSONEncoder().encode(song).write(to: writer.appendingPathComponent("player.json"), options: .atomic)
+        let snapshot = PlayerWidgetState.read(in: reader)
+        XCTAssertEqual(snapshot, song)
+        let artwork = try XCTUnwrap(PlayerWidgetState.file(snapshot.artworkName, in: reader))
+        XCTAssertEqual(try Data(contentsOf: artwork), cover)
+        XCTAssertNil(PlayerWidgetState.file("../cover.png", in: reader))
+        XCTAssertFalse(PlayerWidgetState.read(in: nil).canPlay)
+    }
+
+    func testPlayerWidgetKeepsTheConfiguredGroupAndRetriesDeniedAccess() {
+        let original = "group.example.player"
+        let renamed = original + ".ABC123DEF4"
+        let group = PlayerWidgetGroup(info: ["PlayerWidgetAppGroup": original, "ALTAppGroups": [renamed, original]])
+        let folder = FileManager.default.temporaryDirectory
+        XCTAssertNil(group.container { _ in nil })
+        XCTAssertEqual(group.container { folder.appendingPathComponent($0) }, folder.appendingPathComponent(original))
+        XCTAssertEqual(group.container { $0 == renamed ? folder : nil }, folder)
+    }
+
+    func testPlayerWidgetOnlyUsesTheExactParentBundleWhenTheGroupListIsMissing() {
+        let original = "group.example.player"
+        let parent = "example.player.ABC123DEF4"
+        let folder = FileManager.default.temporaryDirectory
+        for bundle in [parent, parent + ".PlayerWidget"] {
+            let group = PlayerWidgetGroup(info: ["PlayerWidgetAppGroup": original, "CFBundleIdentifier": bundle])
+            XCTAssertEqual(group.container { $0 == "group." + parent ? folder : nil }, folder)
+        }
+        for bundle in ["example.other.ABC123DEF4", parent + ".OtherWidget", "example.player.ABC123DEF"] {
+            let group = PlayerWidgetGroup(info: ["PlayerWidgetAppGroup": original, "CFBundleIdentifier": bundle])
+            XCTAssertNil(group.container { $0 == original ? nil : folder })
+        }
+        for groups in [
+            ["group.example.unrelated", original + "2.ABC123DEF4"],
+            [original + ".other", original + ".ABC123DEF4.extra", original + ".abc123def4"],
+            [original + ".ABC123DEF4", original + ".XYZ987ABC1"],
+            [],
+        ] {
+            let group = PlayerWidgetGroup(info: [
+                "PlayerWidgetAppGroup": original, "CFBundleIdentifier": parent, "ALTAppGroups": groups,
+            ])
+            XCTAssertNil(group.container { $0 == original ? nil : folder })
+        }
+    }
+
     @MainActor
     func testPlayerWidgetSharesSceneEngineAndCompletesCommands() async throws {
         let delegate = try XCTUnwrap(UIApplication.shared.delegate as? AppDelegate)

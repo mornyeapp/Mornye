@@ -110,7 +110,7 @@ final class PlayerWidgetBridge {
     }
 
     nonisolated private static func write(_ values: [String: Any], in directory: URL) throws -> (changed: Bool, playingChanged: Bool) {
-        let previous = cachedState ?? PlayerWidgetState.read()
+        let previous = cachedState ?? PlayerWidgetState.read(in: directory)
         var state = PlayerWidgetState()
         state.id = values["id"] as? String ?? ""
         state.title = values["title"] as? String ?? ""
@@ -141,7 +141,8 @@ final class PlayerWidgetBridge {
         }
         var wroteArtwork = false
         if !state.artworkKey.isEmpty {
-            if state.artworkKey == previous.artworkKey, let previousURL = previous.artworkURL,
+            if state.artworkKey == previous.artworkKey,
+               let previousURL = PlayerWidgetState.file(previous.artworkName, in: directory),
                FileManager.default.fileExists(atPath: previousURL.path) {
                 state.artworkName = previous.artworkName
                 state.tone = previous.tone ?? (try? Data(contentsOf: previousURL)).flatMap { CoverTone($0) }

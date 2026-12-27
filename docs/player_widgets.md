@@ -47,20 +47,30 @@ iOS uses WidgetKit with `AudioPlaybackIntent`, shared between Runner and the
 widget extension. Runner starts one headless-capable Flutter engine at process
 launch; UIScene attaches the player interface to that same engine. This keeps
 widget commands available before a foreground scene exists.
-`player.json` and thumbnail images live in the App Group
-`group.com.zarz.mornye`; the widget does not receive audio files.
+`player.json` and thumbnail images live in the shared App Group.
+The widget does not receive audio files.
 The extension target is embedded by Runner and inherits the app's build version.
 
-For physical iOS builds, both Runner and PlayerWidget signing profiles must
-include `group.com.zarz.mornye`. If using another bundle identifier, update
-`PLAYER_WIDGET_APP_GROUP` in all Runner configurations and
-`ios/PlayerWidget/PlayerWidget.xcconfig`, together with the extension bundle ID.
+For physical iOS builds, both Runner and PlayerWidget signing profiles need
+the same App Group. The default is `group.com.zarz.mornye`. If using a different
+bundle identifier, update `PLAYER_WIDGET_APP_GROUP` in all Runner configurations
+and `ios/PlayerWidget/PlayerWidget.xcconfig`, together with the extension bundle ID.
+
+Some sideloading tools append the signing team's ID to the App Group. Runner
+and PlayerWidget recognize a single matching name in `ALTAppGroups`. When that
+key is absent they also recognize the same suffix on the parent bundle ID.
+iOS must grant both targets access to the shared directory. If signing removes
+the permission, `widget_group_unavailable` can persist until the app and widget
+are signed with a shared group again.
 
 ## Verification
 
 - `flutter test test/player_widget_service_test.dart`
 - `flutter analyze lib/services/player_widget_service.dart lib/main.dart`
 - Build Runner for an iOS simulator and verify `PlayerWidget.appex` is embedded.
+- For a sideloaded build, keep the widget extension installed. Play a track,
+  return to the home screen and check that both title and artwork change
+  when skipping to the next track from the widget.
 - Build Android and run `PlayerWidgetTest` on an emulator to apply real
   `RemoteViews` for all layout sizes and themes.
 - On devices, add widgets and check play/pause, skip, opening the player,
