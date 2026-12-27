@@ -8,6 +8,7 @@ import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/selection_buttons_page.dart';
+import 'package:mornye/services/frame_boost.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -26,6 +27,7 @@ Future<ProviderContainer> _open(
   SettingsPart part = SettingsPart.theme,
   Map<String, Object> prefs = const {},
   String? search,
+  bool boost = false,
   Size size = const Size(390, 1000),
   double textScale = 1,
 }) async {
@@ -42,6 +44,7 @@ Future<ProviderContainer> _open(
         initialThemeSettingsProvider.overrideWithValue(
           loadBootstrapThemeSettings(stored),
         ),
+        frameBoostSupportedProvider.overrideWithValue(boost),
       ],
       child: DynamicColorWrapper(
         builder: (light, dark, mode) => MaterialApp(
@@ -327,6 +330,49 @@ void main() {
     final blur = container.read(settingsProvider).forceBackdropBlur;
     await _tap(tester, find.text('Always use blur effects'));
     expect(container.read(settingsProvider).forceBackdropBlur, !blur);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final style in ['material', 'mornye']) {
+    testWidgets('performance mode is on until it is turned off, in $style', (
+      tester,
+    ) async {
+      final container = await _open(
+        tester,
+        part: SettingsPart.text,
+        prefs: {kThemeStyleKey: style},
+        boost: true,
+      );
+      final row = find.text(_l10n.appearancePerformanceMode);
+      expect(container.read(settingsProvider).performanceMode, isTrue);
+      await _tap(tester, row);
+      expect(container.read(settingsProvider).performanceMode, isFalse);
+      await _tap(tester, row);
+      expect(container.read(settingsProvider).performanceMode, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('performance mode is only offered where it works', (
+    tester,
+  ) async {
+    await _open(tester, part: SettingsPart.text);
+    expect(_row(_l10n.appearancePerformanceMode), findsNothing);
+    bool listed(SettingsSearchCatalog catalog) => catalog.appearance.any(
+      (entry) => entry.title == _l10n.appearancePerformanceMode,
+    );
+    expect(listed(SettingsSearchCatalog(_l10n)), isFalse);
+    expect(listed(SettingsSearchCatalog(_l10n, performanceMode: true)), isTrue);
+  });
+
+  testWidgets('search lands on performance mode', (tester) async {
+    final label = _l10n.appearancePerformanceMode;
+    expect(
+      appearanceSectionFor(_l10n, label),
+      AppearanceSettingsSection.textAndMotion,
+    );
+    await _open(tester, part: SettingsPart.text, search: label, boost: true);
+    expect(find.byKey(ValueKey('settings-highlight:$label')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

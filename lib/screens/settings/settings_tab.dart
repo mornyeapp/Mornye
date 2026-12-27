@@ -41,6 +41,7 @@ import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/services/cache_overview.dart';
+import 'package:mornye/services/frame_boost.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -285,6 +286,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       builtInPlayer: builtInPlayer,
       showsRadioTab: settings.showsRadioTab,
       holidaySeason: holidaySeason,
+      performanceMode: ref.read(frameBoostSupportedProvider),
       mornye: mornye,
     );
     final donate = _Destination(

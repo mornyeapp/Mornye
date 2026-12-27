@@ -112,6 +112,7 @@ open class MainActivity: DiscordRpcActivity() {
     private val LARGE_JSON_RESULT_FILE_THRESHOLD_BYTES = 256 * 1024
     private var keyboardDismissalPending = false
     private val displayRefresh = FlutterDisplayRefresh(this)
+    private val frameBoost = FrameBoostSignal(this)
     private val displayModeListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
@@ -582,6 +583,7 @@ open class MainActivity: DiscordRpcActivity() {
         super.onStart()
         if (!isTelevisionDevice()) {
             flutterEngine?.let(displayRefresh::start)
+            flutterEngine?.let(frameBoost::start)
             // Before the window shows, and again after a change made while the
             // app was hidden, such as another resolution in the settings.
             requestHighestRefreshRate()
@@ -593,6 +595,7 @@ open class MainActivity: DiscordRpcActivity() {
     override fun onStop() {
         getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayModeListener)
         displayRefresh.stop()
+        frameBoost.stop()
         keyboardDismissalPending = !isTelevisionDevice()
         super.onStop()
         applyAppIconAfterLeaving()

@@ -3032,6 +3032,8 @@
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
+  "appearancePerformanceMode": "Chế độ hiệu năng",
+  "appearancePerformanceModeSubtitle": "Yêu cầu thiết bị chạy nhanh hơn khi có chuyển động. Tạm dừng khi bật Trình tiết kiệm pin.",
   "appearanceForceBlur": "Luôn bật hiệu ứng làm mờ",
   "@appearanceForceBlur": {
     "description": "Toggle that forces backdrop blur on even when the device profile disabled it"

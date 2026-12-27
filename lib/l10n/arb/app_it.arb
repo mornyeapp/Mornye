@@ -3019,6 +3019,8 @@
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
+  "appearancePerformanceMode": "Modalità prestazioni",
+  "appearancePerformanceModeSubtitle": "Chiede più velocità al dispositivo mentre qualcosa si muove. In pausa con il risparmio energetico.",
   "appearanceForceBlur": "Usa sempre gli effetti sfocatura",
   "@appearanceForceBlur": {
     "description": "Toggle that forces backdrop blur on even when the device profile disabled it"

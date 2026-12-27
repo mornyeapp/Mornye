@@ -50,6 +50,7 @@ import 'package:mornye/services/background_favorites.dart';
 import 'package:mornye/services/desktop_deep_links.dart';
 import 'package:mornye/services/desktop_diagnostics.dart';
 import 'package:mornye/services/desktop_library_watcher.dart';
+import 'package:mornye/services/frame_boost.dart';
 import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/desktop/link_phone_playback.dart';
@@ -141,6 +142,7 @@ void main() {
         }
         await waitForActivityAttachment(binding);
         unawaited(RasterSnapshots.start());
+        startFrameBoost();
         // Overlap the install marker IPC with preferences and orientation.
         installMarker = PlatformBridge.ensureInstallMarker()
             .then<(InstallationState?, Object?)>(
@@ -348,8 +350,11 @@ void main() {
             ),
           ],
           child: EagerInitialization(
-            child: MornyeApp(
-              disableOverscrollEffects: runtimeProfile.disableOverscrollEffects,
+            child: FrameBoostScrolls(
+              child: MornyeApp(
+                disableOverscrollEffects:
+                    runtimeProfile.disableOverscrollEffects,
+              ),
             ),
           ),
         ),

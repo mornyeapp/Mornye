@@ -2845,6 +2845,8 @@
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
+  "appearancePerformanceMode": "성능 모드",
+  "appearancePerformanceModeSubtitle": "화면이 움직이는 동안 기기에 더 빠른 속도를 요청합니다. 절전 모드에서는 멈춥니다.",
   "appearanceForceBlur": "항상 블러 효과 사용",
   "@appearanceForceBlur": {
     "description": "Toggle that forces backdrop blur on even when the device profile disabled it"

@@ -269,6 +269,19 @@ class _AnimationSpeedRow extends ConsumerWidget {
   }
 }
 
+class _PerformanceModeSetting extends ConsumerWidget {
+  const _PerformanceModeSetting();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SettingsSwitchItem(
+    icon: Icons.bolt_outlined,
+    title: context.l10n.appearancePerformanceMode,
+    subtitle: context.l10n.appearancePerformanceModeSubtitle,
+    value: ref.watch(settingsProvider.select((s) => s.performanceMode)),
+    onChanged: ref.read(settingsProvider.notifier).setPerformanceMode,
+  );
+}
+
 /// The theme card and the glass sample draw their own backgrounds. Move
 /// each as a picture so the card's shadows and the sample's backdrop are
 /// rendered once per slide. The controls around them stay live.

@@ -15,6 +15,7 @@ import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/services/frame_boost.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
@@ -282,6 +283,7 @@ class _SearchPageState extends ConsumerState<_SearchPage> {
         builtInPlayer: builtInPlayer,
         showsRadioTab: radio,
         holidaySeason: season,
+        performanceMode: ref.read(frameBoostSupportedProvider),
         mornye: false,
       ),
     );

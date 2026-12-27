@@ -22,6 +22,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/services/desktop_holiday_icon.dart';
+import 'package:mornye/services/frame_boost.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/seasonal_decoration.dart';
@@ -72,6 +73,7 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.appearanceCustomFont: textAndMotion,
     l10n.appearanceHeroAnimations: textAndMotion,
     l10n.appearanceAnimationSpeed: textAndMotion,
+    l10n.appearancePerformanceMode: textAndMotion,
     l10n.appearanceForceBlur: textAndMotion,
   }[label];
 }
@@ -138,6 +140,8 @@ class AppearanceSettingsPage extends ConsumerWidget {
             ref.read(settingsProvider.notifier).setHeroAnimationsEnabled(value),
       ),
       const _AnimationSpeedSlider(),
+      if (ref.watch(frameBoostSupportedProvider))
+        const _PerformanceModeSetting(),
       const CustomFontSetting(),
       SettingsSwitchItem(
         icon: Icons.blur_on,
@@ -767,6 +771,11 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
               label: l10n.appearanceAnimationSpeed,
               child: const _AnimationSpeedRow(),
             ),
+            if (ref.watch(frameBoostSupportedProvider))
+              SettingsRowLabel(
+                label: l10n.appearancePerformanceMode,
+                child: const _PerformanceModeSetting(),
+              ),
           ],
         ),
       ),

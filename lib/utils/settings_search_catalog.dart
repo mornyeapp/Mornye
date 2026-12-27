@@ -66,13 +66,15 @@ class SettingsSearchCatalog {
   /// only shape the built-in player are left out, as their pages hide them.
   /// [mornye] false leaves out the rows only the Mornye style shows, true
   /// those only Material shows; null keeps both. [holidaySeason] lists the
-  /// holiday snow's switch.
+  /// holiday snow's switch, [performanceMode] the one for phones that take
+  /// hints about their processor.
   SettingsSearchCatalog(
     AppLocalizations l10n, {
     bool androidAudio = false,
     bool builtInPlayer = true,
     bool showsRadioTab = false,
     bool holidaySeason = false,
+    bool performanceMode = false,
     bool? mornye,
   }) : extensions = [
          SettingsSearchEntry(
@@ -206,6 +208,20 @@ class SettingsSearchCatalog {
                'slower',
              ],
            ),
+           if (performanceMode)
+             SettingsSearchEntry(
+               icon: Icons.bolt_outlined,
+               title: l10n.appearancePerformanceMode,
+               subtitle: l10n.appearancePerformanceModeSubtitle,
+               keywords: const [
+                 'smooth',
+                 'lag',
+                 'fps',
+                 '120 hz',
+                 'boost',
+                 'battery saver',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.blur_on,
              title: l10n.appearanceForceBlur,

@@ -574,6 +574,10 @@ class AppSettings {
   /// into the full player. Off skips the flights entirely.
   final bool heroAnimationsEnabled;
 
+  /// Asks Android for processor speed while something moves. The phone's
+  /// battery saver pauses it.
+  final bool performanceMode;
+
   /// Forces the shell's backdrop blur on even when the startup runtime
   /// profile disabled it for this device tier. Off means "follow the
   /// device default".
@@ -923,6 +927,7 @@ class AppSettings {
     this.showExtensionStore = true,
     this.autoUpdateExtensions = true,
     this.heroAnimationsEnabled = true,
+    this.performanceMode = true,
     this.forceBackdropBlur = false,
     this.hideStatusBar = false,
     this.seasonalDecoration = true,
@@ -1181,6 +1186,7 @@ class AppSettings {
     bool? showExtensionStore,
     bool? autoUpdateExtensions,
     bool? heroAnimationsEnabled,
+    bool? performanceMode,
     bool? forceBackdropBlur,
     bool? hideStatusBar,
     bool? seasonalDecoration,
@@ -1438,6 +1444,7 @@ class AppSettings {
       autoUpdateExtensions: autoUpdateExtensions ?? this.autoUpdateExtensions,
       heroAnimationsEnabled:
           heroAnimationsEnabled ?? this.heroAnimationsEnabled,
+      performanceMode: performanceMode ?? this.performanceMode,
       forceBackdropBlur: forceBackdropBlur ?? this.forceBackdropBlur,
       hideStatusBar: hideStatusBar ?? this.hideStatusBar,
       seasonalDecoration: seasonalDecoration ?? this.seasonalDecoration,

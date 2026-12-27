@@ -4397,6 +4397,14 @@
   "@appearanceHeroAnimationsSubtitle": {
     "description": "Subtitle for the Hero animations toggle"
   },
+  "appearancePerformanceMode": "Performance mode",
+  "@appearancePerformanceMode": {
+    "description": "Switch in Appearance that asks Android for processor speed during animations and scrolling"
+  },
+  "appearancePerformanceModeSubtitle": "Asks the device for more speed while something moves. Pauses in Battery Saver.",
+  "@appearancePerformanceModeSubtitle": {
+    "description": "Subtitle of the performance mode switch. Battery Saver is Android's own mode"
+  },
   "appearanceForceBlur": "Always use blur effects",
   "@appearanceForceBlur": {
     "description": "Toggle that forces backdrop blur on even when the device profile disabled it"

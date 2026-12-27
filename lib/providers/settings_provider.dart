@@ -1383,6 +1383,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setHeroAnimationsEnabled(bool enabled) =>
       _commit(state.copyWith(heroAnimationsEnabled: enabled));
 
+  void setPerformanceMode(bool enabled) =>
+      _commit(state.copyWith(performanceMode: enabled));
+
   void setForceBackdropBlur(bool enabled) =>
       _commit(state.copyWith(forceBackdropBlur: enabled));
 
