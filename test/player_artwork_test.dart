@@ -137,6 +137,67 @@ void main() {
     }
   });
 
+  testWidgets('a cover that decodes late fades in, one at hand is there', (
+    tester,
+  ) async {
+    final file = await tester.runAsync(() async {
+      final folder = await Directory.systemTemp.createTemp('late-cover-');
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
+      final image = await recorder.endRecording().toImage(40, 40);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return File(
+        '${folder.path}/cover.png',
+      ).writeAsBytes(bytes!.buffer.asUint8List());
+    });
+    addTearDown(() => file!.parent.delete(recursive: true));
+    final cache = PaintingBinding.instance.imageCache;
+    addTearDown(cache.clear);
+    double opacity() => tester
+        .widgetList<FadeTransition>(
+          find.ancestor(
+            of: find.byType(RawImage),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .fold(1, (all, fade) => all * fade.opacity.value);
+    const crossfade = AppMotionSpec(Duration(milliseconds: 200), Curves.linear);
+    for (final motion in [null, crossfade]) {
+      cache
+        ..clear()
+        ..clearLiveImages();
+      final cover = MaterialApp(
+        home: PlayerArtwork(
+          artUri: file!.path,
+          colorScheme: const ColorScheme.light(),
+          cacheWidth: PlayerArtwork.miniCacheWidth,
+          crossfade: motion,
+        ),
+      );
+      await tester.pumpWidget(cover);
+      final drawn = find.byWidgetPredicate(
+        (widget) => widget is RawImage && widget.image != null,
+      );
+      for (var i = 0; i < 20 && drawn.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(drawn, findsOneWidget);
+      expect(opacity(), lessThan(0.1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(opacity(), 1);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(cover);
+      expect(drawn, findsOneWidget);
+      expect(opacity(), 1);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   Future<List<int>> transitionWidths(
     WidgetTester tester,
     List<Size> sizes,

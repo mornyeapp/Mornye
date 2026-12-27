@@ -183,7 +183,8 @@ Widget _bandMask(MediaItem item, bool showArtwork) => MaterialPlayerBackdrop(
 Widget _wholeBoxMask(MediaItem item, bool showArtwork) =>
     _WholeBoxMask(mediaItem: item, showArtwork: showArtwork);
 
-/// Waits until the blur is cached and every image on screen has decoded.
+/// Waits until the blur is cached and every image on screen has decoded and
+/// faded in.
 Future<void> _waitForImages(WidgetTester tester) async {
   bool ready() =>
       _cached.evaluate().isNotEmpty &&
@@ -197,6 +198,7 @@ Future<void> _waitForImages(WidgetTester tester) async {
     await tester.pump();
   }
   expect(ready(), isTrue);
+  await tester.pump(const Duration(milliseconds: 200));
 }
 
 /// The largest channel difference between two captures, and how many

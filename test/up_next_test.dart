@@ -186,11 +186,25 @@ void main() {
           settings: const AppSettings(playerCoverStyle: 'fullscreen'),
         );
         Future<void> settle() async {
-          for (var i = 0; i < 30; i++) {
+          Future<void> step() async {
             await tester.runAsync(
               () => Future<void>.delayed(const Duration(milliseconds: 5)),
             );
             await tester.pump(const Duration(milliseconds: 40));
+          }
+
+          for (var i = 0; i < 30; i++) {
+            await step();
+          }
+          // A busy machine takes longer to decode the covers.
+          bool waits() => tester
+              .widgetList<RawImage>(find.byType(RawImage))
+              .any((picture) => picture.image == null);
+          for (var i = 0; i < 200 && waits(); i++) {
+            await step();
+          }
+          for (var i = 0; i < 6; i++) {
+            await step();
           }
         }
 
