@@ -57,11 +57,15 @@ import 'package:mornye/widgets/lyrics_size_setting.dart'
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
+import 'package:mornye/widgets/paged_sheet.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
 import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
+import 'package:mornye/widgets/song_menu/menu_kind.dart' show MenuKind;
+import 'package:mornye/widgets/text_prompt_page.dart';
 import 'package:mornye/widgets/track_card.dart' show CurrentTrackArtworkTheme;
 import 'package:mornye/widgets/up_next/song_face.dart' show songShapeOf;
 
@@ -125,21 +129,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
       showAppSnackBar(context, content: Text(message));
 
   Future<void> _savePreset() async {
-    final name = await showAppDialog<String>(
-      context: context,
-      builder: (context) => const _PresetNameDialog(),
-    );
+    final name = await SheetFlow.run<String?>(context, _askPresetName);
     if (!mounted || name == null) return;
-    // A taken name replaces that preset, so it asks first.
-    if (ref.read(equalizerProvider).presets.any((p) => p.name == name)) {
-      final replace = await showAppConfirmDialog(
-        context,
-        title: context.l10n.equalizerReplacePresetTitle(name),
-        message: context.l10n.equalizerReplacePresetMessage,
-        confirmLabel: context.l10n.equalizerReplacePreset,
-      );
-      if (!mounted || !replace) return;
-    }
     try {
       ref.read(equalizerProvider.notifier).savePreset(name);
       _message(context.l10n.equalizerSaved);
@@ -149,6 +140,40 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
       );
     } on FormatException catch (error) {
       _message(error.message);
+    }
+  }
+
+  Future<String?> _askPresetName(SheetFlow flow) async {
+    final l10n = context.l10n;
+    final ask = flow.step<String>(
+      (_) => TextPromptPage(
+        title: l10n.equalizerSavePreset,
+        hint: l10n.equalizerPresetName,
+        maxLength: 80,
+        confirmLabel: l10n.dialogSave,
+      ),
+      otherwise: () => showAppDialog<String>(
+        context: context,
+        builder: (_) => const _PresetNameDialog(),
+      ),
+    );
+    while (true) {
+      final name = await ask.ask();
+      if (name == null || !mounted) return null;
+      if (name.isEmpty) continue;
+      if (!ref.read(equalizerProvider).presets.any((p) => p.name == name)) {
+        return name;
+      }
+      // A taken name replaces that preset, so it asks first. Back from the
+      // question leads to the name.
+      final replace = await flow
+          .question(
+            title: l10n.equalizerReplacePresetTitle(name),
+            message: l10n.equalizerReplacePresetMessage,
+            confirmLabel: l10n.equalizerReplacePreset,
+          )
+          .ask();
+      if (replace != null) return replace ? name : null;
     }
   }
 
@@ -234,24 +259,14 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   );
 
   Future<void> _reset() async {
-    final accepted = await showAppDialog<bool>(
-      context: context,
-      builder: (context) => AppAlertDialog(
-        title: Text(context.l10n.equalizerResetTitle),
-        content: Text(context.l10n.equalizerResetDescription),
-        actions: [
-          AppDialogAction(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.dialogCancel),
-          ),
-          AppDialogAction(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.libraryFilterReset),
-          ),
-        ],
-      ),
+    final accepted = await showAppConfirmDialog(
+      context,
+      title: context.l10n.equalizerResetTitle,
+      message: context.l10n.equalizerResetDescription,
+      confirmLabel: context.l10n.libraryFilterReset,
+      filled: false,
     );
-    if (mounted && accepted == true) {
+    if (mounted && accepted) {
       final current = ref.read(equalizerProvider).settings;
       ref
           .read(equalizerProvider.notifier)

@@ -288,9 +288,18 @@ void main() {
       await tester.tap(findByTooltip('Remove'));
       await tester.pumpAndSettle();
       expect(find.text('Remove the setting for Car Audio?'), findsOneWidget);
-      await tester.tap(find.text('Remove'));
+      // It is asked in the sheet of the outputs, where Back leads to them.
+      final sheets = find.byType(BottomSheet, skipOffstage: false);
+      expect(sheets, findsOneWidget);
+      await tester.tap(findByTooltip('Back').hitTestable());
+      await tester.pumpAndSettle();
+      expect(container.read(equalizerProvider).outputs.keys, [_car.key]);
+      await tester.tap(findByTooltip('Remove'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
       await tester.pumpAndSettle();
       expect(container.read(equalizerProvider).outputs, isEmpty);
+      expect(sheets, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

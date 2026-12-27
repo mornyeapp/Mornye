@@ -47,8 +47,8 @@ class _ShapePage extends ConsumerStatefulWidget {
   });
 
   final bool busy;
-  final Future<void> Function() onSave;
-  final VoidCallback onImport, onExport, onExportFilters, onReset;
+  final Future<void> Function() onSave, onReset;
+  final VoidCallback onImport, onExport, onExportFilters;
 
   @override
   ConsumerState<_ShapePage> createState() => _ShapePageState();
@@ -144,9 +144,14 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
 
   /// A tap on the listener's own sound brings it back, or saves it while it
   /// is the one that plays.
-  void _tapHand(bool plays) {
+  void _tapHand(BuildContext context, bool plays) {
     if (plays) {
-      unawaited(widget.onSave());
+      // From the presets' sheet its name is asked there.
+      unawaited(
+        SheetPageScope.isIn(context)
+            ? continueInSheet(context, widget.onSave)
+            : widget.onSave(),
+      );
       return;
     }
     if (_hand case final hand?) {
@@ -180,9 +185,8 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
   }
 
   void _openOutputs() => unawaited(
-    showAppBottomSheet<void>(
+    showPagedBottomSheet<void>(
       context: context,
-      useRootNavigator: true,
       title: context.l10n.equalizerOutputs,
       maxHeightFactor: .85,
       builder: (_) => const _OutputsSheet(),
@@ -190,9 +194,8 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
   );
 
   void _openPresets() => unawaited(
-    showAppBottomSheet<void>(
+    showPagedBottomSheet<void>(
       context: context,
-      useRootNavigator: true,
       title: context.l10n.equalizerPresets,
       maxHeightFactor: .85,
       builder: (_) => SingleChildScrollView(
@@ -202,7 +205,7 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
     ),
   );
 
-  Future<void> _delete(EqualizerPreset preset) async {
+  Future<void> _delete(BuildContext context, EqualizerPreset preset) async {
     final delete = await showAppConfirmDialog(
       context,
       title: context.l10n.equalizerDeletePresetTitle(preset.name),
@@ -212,13 +215,20 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
     if (delete) _notifier.deletePreset(preset.name);
   }
 
-  void _act(_SoundAction action) => switch (action) {
-    _SoundAction.save => unawaited(widget.onSave()),
-    _SoundAction.import => widget.onImport(),
-    _SoundAction.export => widget.onExport(),
-    _SoundAction.exportFilters => widget.onExportFilters(),
-    _SoundAction.reset => widget.onReset(),
-  };
+  Future<void> _act(_SoundAction action) async {
+    switch (action) {
+      case _SoundAction.save:
+        await widget.onSave();
+      case _SoundAction.import:
+        widget.onImport();
+      case _SoundAction.export:
+        widget.onExport();
+      case _SoundAction.exportFilters:
+        widget.onExportFilters();
+      case _SoundAction.reset:
+        await widget.onReset();
+    }
+  }
 
   /// The listener's own sound, their presets, then the app's.
   Widget _presetsIn(
@@ -235,8 +245,10 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
             name: context.l10n.equalizerCustom,
             settings: worn == null ? null : hand,
             selected: worn == null,
-            onTap: () =>
-                _tapHand(ref.read(_selectedEqualizerPresetProvider) == null),
+            onTap: () => _tapHand(
+              context,
+              ref.read(_selectedEqualizerPresetProvider) == null,
+            ),
           ),
         for (final preset in [...saved, ...EqualizerPreset.builtIn])
           _PresetTile(
@@ -246,7 +258,7 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
             selected: identical(preset, worn),
             onTap: () => _wear(preset),
             onDelete: deletable && saved.contains(preset)
-                ? () => _delete(preset)
+                ? () => _delete(context, preset)
                 : null,
           ),
       ]);
@@ -355,6 +367,7 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
               value: _SoundAction.save,
               label: l10n.equalizerSavePreset,
               leading: const AppIcon(Icons.save_outlined),
+              kind: MenuKind.asks,
             ),
             if (!widget.busy)
               AppMenuItem(
@@ -377,6 +390,7 @@ class _ShapePageState extends ConsumerState<_ShapePage> {
               value: _SoundAction.reset,
               label: l10n.libraryFilterReset,
               leading: const AppIcon(Icons.restart_alt),
+              kind: MenuKind.asks,
             ),
           ],
         ),

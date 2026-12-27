@@ -404,6 +404,137 @@ void main() {
     await _close(tester);
   });
 
+  final sheets = find.byType(BottomSheet, skipOffstage: false);
+
+  testWidgets('saving a preset asks its name and to replace one in the menu', (
+    tester,
+  ) async {
+    final container = await _pump(tester);
+    final saved = container.read(equalizerProvider.notifier)
+      ..update(_now(container).copyWith(enabled: true))
+      ..savePreset('Desk');
+    saved.update(EqualizerPreset.builtIn.last.settings);
+    await tester.pumpAndSettle();
+    EqualizerPreset desk() => container.read(equalizerProvider).presets.single;
+    final before = desk().settings;
+
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save preset'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.enterText(find.byType(EditableText), 'Desk');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Replace "Desk"?'), findsOneWidget);
+    expect(sheets, findsOneWidget);
+
+    // Back to the name as it was typed, and to the menu.
+    await tester.tap(find.byTooltip('Back').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Desk').hitTestable(), findsOneWidget);
+    expect(desk().settings, before);
+    await tester.tap(find.byTooltip('Back').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Share preset').hitTestable(), findsOneWidget);
+    expect(sheets, findsOneWidget);
+
+    await tester.tap(find.text('Save preset').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Desk');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Replace'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+    expect(desk().settings, isNot(before));
+    await _close(tester);
+  });
+
+  testWidgets('a reset is asked in the menu, and Back leads to its rows', (
+    tester,
+  ) async {
+    final container = await _pump(tester);
+    container
+        .read(equalizerProvider.notifier)
+        .update(EqualizerPreset.builtIn.last.settings);
+    await tester.pumpAndSettle();
+    final before = _now(container);
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(_now(container), before);
+    expect(sheets, findsOneWidget);
+    await tester.tap(find.text('Reset').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Reset'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+    expect(_now(container), isNot(before));
+    await _close(tester);
+  });
+
+  testWidgets('all presets ask to delete one and name the own sound in their '
+      'sheet', (tester) async {
+    final container = await _pump(tester);
+    container.read(equalizerProvider.notifier)
+      ..update(EqualizerPreset.builtIn.last.settings)
+      ..savePreset('Desk');
+    await tester.pumpAndSettle();
+    // A sound no preset has.
+    final finger = await tester.startGesture(_at(tester, 1000));
+    await finger.moveTo(_at(tester, 1000, 3));
+    await finger.moveTo(_at(tester, 1000, 5));
+    await finger.up();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('All'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Delete preset'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(container.read(equalizerProvider).presets, isEmpty);
+    expect(find.byTooltip('Delete preset'), findsNothing);
+
+    // The own sound plays, so a tap saves it.
+    final own = find
+        .descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byKey(const ValueKey('equalizer-hand')),
+        )
+        .first;
+    await tester.tap(own);
+    await tester.pumpAndSettle();
+    expect(sheets, findsOneWidget);
+    await tester.tap(find.byTooltip('Back').hitTestable());
+    await tester.pumpAndSettle();
+    expect(sheets, findsOneWidget);
+    await tester.tap(own);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Porch');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(sheets, findsNothing);
+    expect(container.read(equalizerProvider).presets.single.name, 'Porch');
+    await _close(tester);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('headphones are matched, compared by source and removed '
         '(Mornye: $mornye)', (tester) async {

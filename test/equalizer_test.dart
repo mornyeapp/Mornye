@@ -544,22 +544,23 @@ void main() {
     await tester.pumpAndSettle();
     double savedPreamp() =>
         container.read(equalizerProvider).presets.single.settings.preamp;
-    Future<void> saveAs(String name) async {
-      await tester.tap(findByTooltip('Show menu'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save preset'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(EditableText), name);
-      await tester.tap(find.text('Save').last);
+    Future<void> save() async {
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();
     }
 
-    await saveAs('Desk');
+    await tester.tap(findByTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save preset'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Desk');
+    await save();
     expect(find.text('Replace "Desk"?'), findsOneWidget);
+    // Cancel leads back to the name.
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(savedPreamp(), 0);
-    await saveAs('Desk');
+    await save();
     await tester.tap(find.text('Replace'));
     await tester.pumpAndSettle();
     expect(savedPreamp(), -3);
