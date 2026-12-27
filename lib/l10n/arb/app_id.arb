@@ -12953,7 +12953,7 @@
   "libraryFindArtworkProgress": "{done} dari {total} album",
   "libraryFindArtworkStopping": "Menghentikan...",
   "libraryFindArtworkNoProvider": "Aktifkan ekstensi metadata untuk mencari cover.",
-  "libraryFindArtworkNothing": "Setiap album sudah punya covernya.",
+  "libraryFindArtworkNothing": "Tidak ada cover yang perlu dicari untuk pilihan ini.",
   "libraryFindArtworkResult": "{covers, plural, =0{Tidak ada cover baru} other{{covers} cover ditemukan}}{motion, plural, =0{} other{ · {motion} cover bergerak}}{failed, plural, =0{} other{ · {failed} album tidak diperiksa}}",
   "albumFindArtwork": "Cari Cover",
   "albumFindArtworkNotFound": "Album yang cocok tidak ditemukan",

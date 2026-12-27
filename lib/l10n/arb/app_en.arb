@@ -5400,9 +5400,9 @@
   "@libraryFindArtworkNoProvider": {
     "description": "Snackbar when no enabled extension can look up albums"
   },
-  "libraryFindArtworkNothing": "Every album already has its artwork.",
+  "libraryFindArtworkNothing": "No missing covers for this search.",
   "@libraryFindArtworkNothing": {
-    "description": "Snackbar when no album needs a cover or animated cover"
+    "description": "No eligible local album needs the selected types of cover"
   },
   "libraryFindArtworkResult": "{covers, plural, =0{No new covers} =1{Found 1 cover} other{Found {covers} covers}}{motion, plural, =0{} =1{ · 1 animated cover} other{ · {motion} animated covers}}{failed, plural, =0{} =1{ · 1 album not checked} other{ · {failed} albums not checked}}",
   "@libraryFindArtworkResult": {

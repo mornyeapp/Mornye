@@ -12605,7 +12605,7 @@
   "@libraryFindArtworkNoProvider": {
     "description": "Snackbar when no enabled extension can look up albums"
   },
-  "libraryFindArtworkNothing": "每张专辑都已有封面。",
+  "libraryFindArtworkNothing": "本次搜索范围内没有缺失的封面。",
   "@libraryFindArtworkNothing": {
     "description": "Snackbar when no album needs a cover or animated cover"
   },

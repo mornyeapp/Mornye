@@ -208,9 +208,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       return;
     }
     var motion = false;
-    // Animated covers mean a lookup for every album, so they are a choice,
-    // offered only where the players and album pages show them.
-    if (context.isMornye && ref.read(settingsProvider).motionArtworkEnabled) {
+    // Both players can show animated covers. Keep the wider search opt-in
+    // since it also checks albums that already have a still cover.
+    if (ref.read(settingsProvider).motionArtworkEnabled) {
       final choice = await showAppBottomSheet<bool>(
         context: context,
         useRootNavigator: true,

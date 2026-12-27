@@ -7,10 +7,12 @@ import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/services/library_album_artwork.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -48,9 +50,26 @@ class _Extensions extends ExtensionNotifier {
   ExtensionState build() => const ExtensionState();
 }
 
+class _Artwork extends LibraryAlbumArtworkNotifier {
+  final requests = <({bool covers, bool motion})>[];
+
+  @override
+  bool canLookUp() => true;
+
+  @override
+  Future<AlbumArtworkSummary?> findMissing({
+    required bool covers,
+    required bool motion,
+  }) async {
+    requests.add((covers: covers, motion: motion));
+    return const AlbumArtworkSummary();
+  }
+}
+
 /// The folders part of Settings, or the Mornye page.
 Future<ProviderContainer> _pump(
   WidgetTester tester, {
+  _Artwork? artwork,
   bool mornye = false,
   String? target,
   AppSettings settings = const AppSettings(localLibraryEnabled: true),
@@ -66,6 +85,8 @@ Future<ProviderContainer> _pump(
       localLibraryProvider.overrideWith(_Library.new),
       downloadHistoryProvider.overrideWith(_History.new),
       extensionProvider.overrideWith(_Extensions.new),
+      if (artwork != null)
+        libraryAlbumArtworkProvider.overrideWith(() => artwork),
     ],
   );
   addTearDown(container.dispose);
@@ -120,6 +141,63 @@ void main() {
     l10n.libraryCleanupMissingFiles,
     l10n.libraryClear,
   ];
+
+  for (final mornye in [false, true]) {
+    testWidgets('Find Missing Artwork offers animated covers before searching '
+        '(Mornye: $mornye)', (tester) async {
+      final artwork = _Artwork();
+      await _pump(tester, mornye: mornye, artwork: artwork);
+      final row = find.text(l10n.libraryFindArtwork);
+      await _reveal(tester, row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(artwork.requests, isEmpty);
+      expect(find.text(l10n.libraryFindArtworkCovers), findsOneWidget);
+      await tester.tap(find.text(l10n.libraryFindArtworkMotion));
+      await tester.pumpAndSettle();
+      expect(artwork.requests, [(covers: true, motion: true)]);
+    });
+  }
+
+  testWidgets('Find Missing Artwork keeps the static-only option and '
+      'does nothing when dismissed', (tester) async {
+    final artwork = _Artwork();
+    await _pump(tester, artwork: artwork);
+    final row = find.text(l10n.libraryFindArtwork);
+    await _reveal(tester, row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(artwork.requests, isEmpty);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.libraryFindArtworkCovers));
+    await tester.pumpAndSettle();
+    expect(artwork.requests, [(covers: true, motion: false)]);
+    expect(find.text(l10n.libraryFindArtworkNothing), findsOneWidget);
+  });
+
+  testWidgets('Find Missing Artwork respects disabled motion covers', (
+    tester,
+  ) async {
+    final artwork = _Artwork();
+    await _pump(
+      tester,
+      artwork: artwork,
+      settings: const AppSettings(
+        localLibraryEnabled: true,
+        motionArtworkEnabled: false,
+      ),
+    );
+    final row = find.text(l10n.libraryFindArtwork);
+    await _reveal(tester, row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.libraryFindArtworkMotion), findsNothing);
+    expect(artwork.requests, [(covers: true, motion: false)]);
+  });
 
   for (final label in labels) {
     for (final on in [false, true]) {
