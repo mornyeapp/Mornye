@@ -386,15 +386,13 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
     super.dispose();
   }
 
-  /// The skeleton, failure or discography, which a Material artist page
-  /// fades between as an album page does; elsewhere [sliver] as it is.
-  Widget _fadeDiscography(Widget sliver) => materialRefreshedLayout(context)
-      ? LoadedSliverFadeIn(
-          key: const ValueKey('artist-discography'),
-          loading: _isLoadingDiscography,
-          sliver: sliver,
-        )
-      : sliver;
+  /// The skeleton, failure or discography, which an artist page fades
+  /// between as an album page does.
+  Widget _fadeDiscography(Widget sliver) => LoadedSliverFadeIn(
+    key: const ValueKey('artist-discography'),
+    loading: _isLoadingDiscography,
+    sliver: sliver,
+  );
 
   Future<void> _fetchDiscography() async {
     setState(() {

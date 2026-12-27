@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/artist_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart';
 import 'package:mornye/screens/playlist_screen.dart';
@@ -18,6 +21,7 @@ import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
+import 'package:mornye/widgets/artist_featured_album_card.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_stand_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -85,6 +89,109 @@ void main() {
     expect(shownCoverWidth(_card), 264);
     PaintingBinding.instance.imageCache.clear();
     expect(shownCoverWidth(_card), isNull);
+  });
+
+  testWidgets('the latest release shows its cover or a plain square, and its '
+      'glyph only without a cover', (tester) async {
+    Future<void> pump(String? cover) => tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ArtistFeaturedAlbumCard(
+            key: ValueKey(cover),
+            album: ArtistAlbum(
+              id: 'one',
+              name: 'An Album',
+              releaseDate: '2025-01-02',
+              totalTracks: 8,
+              coverUrl: cover,
+              albumType: 'album',
+              artists: 'Example Artist',
+            ),
+            onTap: () {},
+            onDownload: () {},
+          ),
+        ),
+      ),
+    );
+    final glyph = find.byIcon(CupertinoIcons.square_stack);
+    await pump(_large);
+    expect(glyph, findsNothing);
+    await _seed(coverImageProvider(_card, cacheWidth: 132)!, shown);
+    await pump(_card);
+    expect(glyph, findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is RawImage && (w.image?.isCloneOf(shown) ?? false),
+      ),
+      findsOneWidget,
+    );
+    await pump(null);
+    expect(glyph, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the grid of an artist has the covers of its shelf from the '
+      'first frame', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.reset);
+    const cover = 'https://images.example.test/stand-in/shelf.jpg';
+    await _seed(coverImageProvider(cover, cacheWidth: 132)!, shown);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ArtistScreen(
+            extensionId: 'example-metadata',
+            artistId: 'example-artist',
+            artistName: 'Example Artist',
+            topTracks: [
+              Track.fromBackendMap(const {
+                'id': 'one',
+                'name': 'A Song',
+                'artists': 'Example Artist',
+              }),
+            ],
+            albums: [
+              for (var i = 0; i < 6; i++)
+                ArtistAlbum(
+                  id: '$i',
+                  name: 'Album $i',
+                  releaseDate: '20${10 + i}-01-02',
+                  totalTracks: 8,
+                  coverUrl: cover,
+                  albumType: 'album',
+                  artists: 'Example Artist',
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Albums'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      find.descendant(
+        of: find.byType(SliverGrid),
+        matching: find.byWidgetPredicate(
+          (w) => w is RawImage && (w.image?.isCloneOf(shown) ?? false),
+        ),
+      ),
+      findsWidgets,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
   });
 
   for (final mornye in [false, true]) {
