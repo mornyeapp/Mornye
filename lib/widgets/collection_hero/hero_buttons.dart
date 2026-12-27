@@ -175,54 +175,58 @@ class _HeroMainButtonState extends State<HeroMainButton>
         child: ExpressivePressable.tracking(
           enabled: widget.onPressed != null,
           pressedScale: 0.92,
-          // A cover's colours can arrive once the button is there.
+          // A cover's colours can arrive once the button is there. The disc
+          // and the glyph take them in step, without building what is between.
           child: TweenAnimationBuilder(
             tween: _TonesTween(tones),
             duration: fade.duration,
             curve: fade.curve,
-            builder: (context, tones, _) {
-              final (color, ink) = tones;
-              return CustomPaint(
-                painter: _DiscPainter(
-                  shape: _shape,
-                  round: _round,
-                  done: _done,
-                  turn: _turn,
-                  scroll: HeroScope.maybeOf(context)?.scroll,
-                  rollWith: widget.rollWith,
-                  roll: widget.roll,
-                  color: color,
-                  ink: ink,
+            builder: (context, tones, child) => CustomPaint(
+              painter: _DiscPainter(
+                shape: _shape,
+                round: _round,
+                done: _done,
+                turn: _turn,
+                scroll: HeroScope.maybeOf(context)?.scroll,
+                rollWith: widget.rollWith,
+                roll: widget.roll,
+                color: tones.$1,
+                ink: tones.$2,
+              ),
+              child: child,
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: widget.onPressed,
+                customBorder: const CircleBorder(),
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.focused)
+                      ? scheme.onPrimary.withValues(alpha: 0.12)
+                      : Colors.transparent,
                 ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    onTap: widget.onPressed,
-                    customBorder: const CircleBorder(),
-                    splashFactory: NoSplash.splashFactory,
-                    overlayColor: WidgetStateProperty.resolveWith(
-                      (states) => states.contains(WidgetState.focused)
-                          ? scheme.onPrimary.withValues(alpha: 0.12)
-                          : Colors.transparent,
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => Center(
-                        child: GlyphSwap(
-                          value: busy ? null : widget.icon,
-                          child: busy
-                              ? const SizedBox.shrink()
-                              : AppIcon(
-                                  widget.icon,
-                                  size: constraints.biggest.shortestSide * 0.38,
-                                  color: ink,
-                                ),
-                        ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Center(
+                    child: TweenAnimationBuilder(
+                      tween: _TonesTween(tones),
+                      duration: fade.duration,
+                      curve: fade.curve,
+                      builder: (context, tones, _) => GlyphSwap(
+                        value: busy ? null : widget.icon,
+                        child: busy
+                            ? const SizedBox.shrink()
+                            : AppIcon(
+                                widget.icon,
+                                size: constraints.biggest.shortestSide * 0.38,
+                                color: tones.$2,
+                              ),
                       ),
                     ),
                   ),
                 ),
-              );
-            },
+              ),
+            ),
           ),
         ),
       ),
