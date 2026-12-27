@@ -1400,17 +1400,33 @@ class _HomeSectionsState extends ConsumerState<_HomeSections> {
         _HomeTabState._resizeSection(
           motion,
           key: const ValueKey('home-sections-footer'),
-          notice ??
-              Padding(
-                padding: const EdgeInsets.only(bottom: 24),
-                child: entering(
-                  null,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: footer,
+          // The message of an empty Home fades as the first shelves open.
+          AnimatedSwitcher(
+            duration: AppMotion.effects(
+              context,
+              const AppMotionSpec(Duration(milliseconds: 180), Curves.easeOut),
+            ).duration,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              fit: StackFit.passthrough,
+              children: [...previous, ?current],
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(notice == null && nothingYet == null),
+              child:
+                  notice ??
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    child: entering(
+                      null,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: footer,
+                      ),
+                    ),
                   ),
-                ),
-              ),
+            ),
+          ),
         ),
       ];
       // A computer's scrollbar needs the page's real height, which a lazy

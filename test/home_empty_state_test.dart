@@ -217,6 +217,40 @@ void main() {
     expect(find.text(_title), findsNothing);
   });
 
+  testWidgets('the message of an empty Mornye Home fades as songs come', (
+    tester,
+  ) async {
+    final added = <UnifiedLibraryItem>[];
+    await _open(tester, _home(mornye: true, added: added));
+    expect(find.text(_title), findsOneWidget);
+
+    added.add(
+      UnifiedLibraryItem.fromLocalLibrary(
+        LocalLibraryItem(
+          id: 'song',
+          trackName: 'Example song',
+          artistName: 'Artist',
+          albumName: 'Album',
+          filePath: '/music/example.flac',
+          scannedAt: DateTime.utc(2026, 10, 1),
+        ),
+      ),
+    );
+    ProviderScope.containerOf(
+      tester.element(find.byType(HomeTab)),
+    ).invalidate(homeRecentlyAddedProvider);
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text('Recently added'), findsOneWidget);
+    expect(find.text(_title), findsOneWidget);
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text(_title), findsNothing);
+    expect(find.text('Edit Home'), findsOneWidget);
+  });
+
   testWidgets('the Material Home shows its first page instead', (tester) async {
     await _open(tester, _home(mornye: false));
     expect(tester.takeException(), isNull);
