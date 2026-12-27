@@ -699,10 +699,14 @@ class _HomeFirstViewState extends State<HomeFirstView>
     );
   }
 
+  // The interface may be scaled, so the size has to follow too.
   Rect _toLocal(Rect rect) {
     final box = _screen.currentContext?.findRenderObject();
     return box is RenderBox && box.attached
-        ? rect.shift(-box.localToGlobal(Offset.zero))
+        ? Rect.fromPoints(
+            box.globalToLocal(rect.topLeft),
+            box.globalToLocal(rect.bottomRight),
+          )
         : rect;
   }
 

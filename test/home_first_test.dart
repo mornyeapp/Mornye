@@ -34,6 +34,7 @@ import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -92,6 +93,7 @@ class _Home {
     bool playerOn = true,
     List<RadioStation> favorites = const [],
     HomeFirstRun run = HomeFirstRun.none,
+    double scale = 1,
   }) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(412, 915);
@@ -164,7 +166,7 @@ class _Home {
           supportedLocales: AppLocalizations.supportedLocales,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(disableAnimations: still),
-            child: child!,
+            child: AdaptiveUiScaler(userScale: scale, child: child!),
           ),
           home: MaterialMotionScope(
             tier: tier,
@@ -421,6 +423,26 @@ void main() {
     await home.run(6);
     home.expectShelves();
     expect(find.textContaining('songs added'), findsNothing);
+  });
+
+  testWidgets('a place flies to its cover at another interface size', (
+    tester,
+  ) async {
+    final home = _Home(tester);
+    await home.open(scale: 1.2);
+    await home.run(1.6);
+    final paint = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is HomePlacesPainter,
+    );
+    final painter = tester.widget<CustomPaint>(paint).painter;
+    const cover = Rect.fromLTWH(120, 480, 60, 60);
+    final target = (painter! as HomePlacesPainter).toLocal(cover);
+    final box = tester.renderObject<RenderBox>(paint);
+    expect(
+      box.localToGlobal(target.center),
+      offsetMoreOrLessEquals(cover.center),
+    );
+    expect(target.width, moreOrLessEquals(50));
   });
 
   testWidgets('a cover that landed never fades with its shelf', (tester) async {

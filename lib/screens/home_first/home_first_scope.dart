@@ -425,6 +425,5 @@ Rect homeFirstRect(GlobalKey area, GlobalKey of) {
   if (box is! RenderBox || parent is! RenderBox || !box.hasSize) {
     return Rect.zero;
   }
-  return box.localToGlobal(Offset.zero) - parent.localToGlobal(Offset.zero) &
-      box.size;
+  return parent.globalToLocal(box.localToGlobal(Offset.zero)) & box.size;
 }
