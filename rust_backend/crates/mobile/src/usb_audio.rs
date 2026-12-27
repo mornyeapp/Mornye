@@ -8,6 +8,8 @@ mod descriptors;
 mod framing;
 #[cfg(any(test, target_os = "android"))]
 mod losses;
+#[cfg(any(test, target_os = "android"))]
+mod pcm_boundary;
 mod resample;
 #[cfg(any(test, target_os = "android"))]
 mod settle;
@@ -144,8 +146,9 @@ impl UsbDirectOutput {
         unreachable!("Android-only constructor")
     }
 
-    /// Cancels in-flight transfers, clears buffered audio and resets position.
-    pub fn flush(&self) -> Result<(), UsbAudioError> {
+    /// Returns the final song frame count before resetting the queue. PCM
+    /// already on the bus plays out, followed by a short transition to silence.
+    pub fn flush(&self) -> Result<u64, UsbAudioError> {
         #[cfg(target_os = "android")]
         return self.output.flush().map_err(Into::into);
         #[cfg(not(target_os = "android"))]

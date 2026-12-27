@@ -5,6 +5,7 @@ use super::{
     descriptors::{self, Alternate, Endpoint, PacketClock},
     framing::{BASE_TRANSFERS, MAX_PACKETS, TRANSFER_MS, TransferWindow},
     losses::{self, Losses, Outcome},
+    pcm_boundary::{Boundary, Stop},
     settle,
     volume::{self, Volume},
 };
@@ -26,6 +27,7 @@ struct State {
     frames: u64,
     flush: u64,
     flushed: u64,
+    flushed_frames: u64,
     lost: u64,
     queue_drains: u64,
     error: Option<String>,
@@ -177,7 +179,7 @@ impl Output {
         self.shared.1.notify_all();
         Ok(())
     }
-    pub fn flush(&self) -> Result<(), String> {
+    pub fn flush(&self) -> Result<u64, String> {
         let mut s = self.shared.0.lock().unwrap();
         s.playing = false;
         s.flush += 1;
@@ -195,7 +197,7 @@ impl Output {
         if timeout.timed_out() {
             return Err("USB cancellation timed out".into());
         }
-        Ok(())
+        Ok(s.flushed_frames)
     }
     pub fn frames(&self) -> Result<u64, String> {
         let s = self.shared.0.lock().unwrap();
@@ -671,6 +673,9 @@ impl Session {
         let mut window = self.window();
         let mut clock = PacketClock::new(self.format.sample_rate, self.interval);
         let mut marker = 0x05;
+        let pcm = self.format.encoding == "pcm";
+        let mut boundary = Boundary::default();
+        let mut stop = None;
         let mut last_feedback = Instant::now();
         let mut started = false;
         let mut losses = Losses::default();
@@ -702,13 +707,36 @@ impl Session {
                 }
                 s = shared.0.lock().unwrap();
             }
-            if s.flush != s.flushed {
+            let flushing = s.flush != s.flushed;
+            if flushing && started && pcm && stop.is_none() {
+                // Drop only the unscheduled backlog. Packets already on the
+                // bus must precede the transition from their last sample.
+                s.bytes.clear();
+                stop = Some(Stop::new(Instant::now()));
+            }
+            if flushing
+                && stop.as_ref().is_none_or(|tail| {
+                    tail.finished(
+                        Instant::now(),
+                        self.slots.iter().filter(|slot| slot.pending).count(),
+                    )
+                })
+            {
+                // The last callbacks may have run during this iteration's
+                // event poll. Do not count transfers we are about to cancel.
+                let completed = self
+                    .slots
+                    .iter()
+                    .filter(|slot| slot.submitted && !slot.pending)
+                    .map(|slot| slot.music_frames)
+                    .sum::<u64>();
                 drop(s);
                 if !self.drain() {
                     return Err("USB cancellation timed out".into());
                 }
                 s = shared.0.lock().unwrap();
                 s.bytes.clear();
+                s.flushed_frames = s.frames + completed;
                 s.frames = 0;
                 s.flushed = s.flush;
                 for slot in &mut self.slots {
@@ -721,11 +749,13 @@ impl Session {
                 window = self.window();
                 clock = PacketClock::new(self.format.sample_rate, self.interval);
                 marker = 0x05;
+                boundary = Boundary::default();
+                stop = None;
                 started = false;
                 losses.sent();
                 shared.1.notify_all();
             }
-            if !s.playing {
+            if !s.playing && stop.is_none() {
                 drop(shared.1.wait_timeout(s, Duration::from_millis(20)).unwrap());
                 continue;
             }
@@ -790,6 +820,9 @@ impl Session {
             let mut packet_lengths = [0usize; MAX_PACKETS];
             let lengths = &mut packet_lengths[..window.packets];
             for slot in self.slots.iter_mut().filter(|slot| !slot.pending) {
+                if stop.as_ref().is_some_and(|tail| !tail.needs_transfer()) {
+                    break;
+                }
                 let Some((total, next_clock)) =
                     window.plan(in_flight, s.bytes.len(), frame, &clock, lengths)
                 else {
@@ -813,6 +846,12 @@ impl Session {
                     &self.format,
                     &mut next_marker,
                 );
+                let mut next_boundary = boundary;
+                let consumed = if pcm {
+                    next_boundary.render(&mut slot.bytes[..total], available, &self.format)
+                } else {
+                    available
+                };
                 if let Err(code) = slot.submit(self.handle, self.endpoint.address, lengths) {
                     // Some controllers cannot queue another transfer. Retry
                     // its exact samples at the old depth, never on detach.
@@ -827,10 +866,14 @@ impl Session {
                     }
                     return Err(usb_error(code));
                 }
-                s.bytes.drain(..available);
+                if let Some(tail) = &mut stop {
+                    tail.submitted();
+                }
+                s.bytes.drain(..consumed);
+                boundary = next_boundary;
                 marker = next_marker;
                 clock = next_clock;
-                slot.music_frames = (available / frame) as u64;
+                slot.music_frames = (consumed / frame) as u64;
                 in_flight += 1;
             }
         };

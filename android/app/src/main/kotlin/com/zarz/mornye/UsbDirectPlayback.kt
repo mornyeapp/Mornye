@@ -536,19 +536,29 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
 
     private fun positionUs(): Long {
         if (needsSeek) return pausedPositionUs
+        return recordPosition(output?.frames()?.toLong() ?: 0L)
+    }
+
+    private fun recordPosition(frames: Long): Long {
         val f = format ?: return 0
-        val position = baseUs + (output?.frames()?.toLong() ?: 0) * 1000000 / f.sampleRate.toLong()
+        val position = baseUs + frames * 1000000 / f.sampleRate.toLong()
         pausedPositionUs = if (durationUs > 0) position.coerceAtMost(durationUs) else position
         return pausedPositionUs
     }
 
     private fun pause() {
-        if (output != null && !needsSeek) pausedPositionUs = runCatching { positionUs() }.getOrDefault(pausedPositionUs.coerceAtLeast(baseUs))
-        playing = false
         worker.removeCallbacks(pump)
-        if (wakeLock.isHeld) wakeLock.release()
-        needsSeek = true
-        output?.flush()
+        try {
+            // The worker finishes PCM already on the bus. Resume after those
+            // frames, excluding the transition to silence. A second pause
+            // must not replace the saved position with an empty queue's zero.
+            val frames = output?.flush()
+            if (!needsSeek && frames != null) recordPosition(frames.toLong())
+        } finally {
+            playing = false
+            needsSeek = true
+            if (wakeLock.isHeld) wakeLock.release()
+        }
     }
 
     private fun resetSource(positionUs: Long) {
