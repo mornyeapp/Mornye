@@ -39,6 +39,7 @@ import 'package:mornye/widgets/song_menu/lifted_cover.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/menu_flow.dart' show backButton, openSurfaces;
 import 'support/painted_objects.dart';
 import 'support/tooltip_finder.dart';
 
@@ -657,6 +658,15 @@ void main() {
           ),
         );
         await _openAdd(tester, mornye: mornye);
+        if (!mornye) {
+          // The form is the next page of More.
+          expect(openSurfaces(), 1);
+          await tester.tap(backButton());
+          await tester.pumpAndSettle();
+          expect(find.text('Import stations').hitTestable(), findsOne);
+          await tester.tap(find.text('Add a station'));
+          await tester.pumpAndSettle();
+        }
         await tester.enterText(_linkField(mornye: mornye), link);
         await tester.pump();
         await tester.tap(find.text('Check link'));
@@ -865,6 +875,16 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Rename station'));
         await tester.pumpAndSettle();
+        if (!mornye) {
+          // The name is asked on a page of the menu, with Back to it.
+          expect(openSurfaces(), 1);
+          await tester.tap(backButton());
+          await tester.pumpAndSettle();
+          expect(radio.renames, isEmpty);
+          await tester.tap(find.text('Rename station').hitTestable());
+          await tester.pumpAndSettle();
+          expect(openSurfaces(), 1);
+        }
         final field = find.byType(EditableText).last;
         expect(tester.widget<EditableText>(field).controller.text, _a.name);
         await tester.enterText(field, 'Morning station');

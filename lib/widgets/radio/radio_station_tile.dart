@@ -22,6 +22,8 @@ import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/radio/radio_station_logo.dart';
+import 'package:mornye/widgets/sheet_pages.dart';
+import 'package:mornye/widgets/text_prompt_page.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -331,6 +333,7 @@ Future<void> showRadioStationMenu(
             icon: Icons.edit_outlined,
             label: l10n.radioRenameStation,
             kind: MenuKind.rename,
+            hosted: true,
             onSelected: () => _renameStation(context, ref, station),
           ),
       ],
@@ -395,13 +398,25 @@ Future<void> _renameStation(
   if (!context.mounted) return;
   final l10n = context.l10n;
   final notifier = ref.read(radioProvider.notifier);
-  final name = await showLinkTextInputDialog(
-    context,
-    title: l10n.radioRenameStation,
-    label: l10n.networkConnectionName,
-    confirmLabel: l10n.dialogSave,
-    initialValue: ref.read(radioProvider).stationById(station.id)?.name ?? '',
-  );
+  final old = ref.read(radioProvider).stationById(station.id)?.name ?? '';
+  final name =
+      await (SheetPagesController.takeOver<String>(
+            (_) => TextPromptPage(
+              title: l10n.radioRenameStation,
+              confirmLabel: l10n.dialogSave,
+              initialText: old,
+              validator: (value) => (value ?? '').trim().isEmpty
+                  ? l10n.extensionAccountRequiredValue
+                  : null,
+            ),
+          ) ??
+          showLinkTextInputDialog(
+            context,
+            title: l10n.radioRenameStation,
+            label: l10n.networkConnectionName,
+            confirmLabel: l10n.dialogSave,
+            initialValue: old,
+          ));
   if (name != null) await notifier.rename(station.id, name);
 }
 

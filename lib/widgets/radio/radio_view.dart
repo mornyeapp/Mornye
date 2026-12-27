@@ -148,6 +148,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
         ContextMenuAction(
           icon: Icons.add,
           label: l10n.radioAddStation,
+          kind: MenuKind.hostedTool,
           onSelected: () => showAddRadioStationSheet(context),
         ),
       ContextMenuAction(
