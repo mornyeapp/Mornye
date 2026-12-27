@@ -1,6 +1,8 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/services/library_artist_counts.dart';
 import 'package:mornye/services/library_shadow_sql.dart';
+import 'package:mornye/services/sqlite_helpers.dart'
+    show downloadedAlbumSampleSql;
 import 'package:mornye/utils/library_artist_name.dart';
 
 part 'library_search_typos.dart';
@@ -257,9 +259,11 @@ class LibrarySearchStore {
         : '''
         SELECT source, album_key AS id, MIN(album) AS title,
           MIN(album_artist) AS artist, MAX(NULLIF(cover, '')) AS cover,
-          MAX(sample_path) AS sample_path, COUNT(*) AS track_count,
+          CASE WHEN source = 'downloaded'
+            THEN ${downloadedAlbumSampleSql('matches.album_key')}
+            ELSE MAX(sample_path) END AS sample_path, COUNT(*) AS track_count,
           MIN(album_sort) AS title_key
-        FROM $rows WHERE album_sort != '' GROUP BY source, album_key''';
+        FROM $rows matches WHERE album_sort != '' GROUP BY source, album_key''';
     if (typos != null) {
       return typos.page(
         db,

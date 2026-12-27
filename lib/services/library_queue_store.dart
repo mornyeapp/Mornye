@@ -1408,6 +1408,10 @@ class LibraryQueueStore {
       final cover = local ? 'l.cover_path' : 'h.cover_url';
       final image =
           "MAX(CASE WHEN $cover IS NOT NULL AND $cover != '' THEN $cover END)";
+      // The saved order needs only keys. Choose the cover song on page reads.
+      final sample = local || wholeList
+          ? 'MAX($alias.file_path)'
+          : sqlite.downloadedAlbumSampleSql(albumKey);
       final selectSql =
           '''
         SELECT
@@ -1417,7 +1421,7 @@ class LibraryQueueStore {
           MIN(${sqlite.libraryArtistLabelSql(alias)}) AS artist_name,
           ${local ? 'NULL' : image} AS cover_url,
           ${local ? image : 'NULL'} AS cover_path,
-          MAX($alias.file_path) AS sample_file_path,
+          $sample AS sample_file_path,
           COUNT(*) AS track_count,
           $completenessColumns
           ${unfiltered ? 'MAX(COALESCE($alias.sort_added, 0))' : 'c.latest_added'} AS sort_added,

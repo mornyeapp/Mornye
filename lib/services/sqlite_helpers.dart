@@ -156,6 +156,17 @@ String albumLookupKey(String key, String? albumName) {
   return album.isEmpty ? key : '$key\u0000$album';
 }
 
+/// Match the album page's default AlbumTrackOrder, even when only a later
+/// song matched a filter. The history album_key index limits this to one album.
+String downloadedAlbumSampleSql(String albumKey) =>
+    '''
+    (SELECT song.file_path FROM history_db.history song
+     WHERE song.album_key = $albumKey AND song.file_path != ''
+     ORDER BY COALESCE(song.disc_number, 1), COALESCE(song.track_number, 999),
+              song.track_name, song.file_path
+     LIMIT 1)
+    ''';
+
 /// An empty or whitespace-only album artist uses the track credit. SQLite's
 /// one-argument TRIM only handles the ASCII space.
 String libraryArtistLabelSql(String alias) =>

@@ -396,6 +396,9 @@ extension _LocalLibraryScan on LocalLibraryNotifier {
           _log.i('Skipped $skippedDownloads files already in download history');
         }
         if (forceFullScan) {
+          if (skippedDownloads > 0) {
+            DownloadedEmbeddedCoverResolver.recheckAfterFullScan();
+          }
           // A forced scan rewrites thumbnails under their existing paths.
           PaintingBinding.instance.imageCache
             ..clear()

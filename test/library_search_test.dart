@@ -31,7 +31,8 @@ columns = """id TEXT PRIMARY KEY, track_name TEXT, artist_name TEXT,
 album_name TEXT, album_artist TEXT, album_key TEXT, sort_track TEXT,
 sort_album TEXT, sort_album_artist TEXT, track_name_norm TEXT,
 album_name_norm TEXT, album_artist_norm TEXT, search_text TEXT,
-cover_url TEXT, cover_path TEXT, file_path TEXT, enabled INTEGER"""
+cover_url TEXT, cover_path TEXT, file_path TEXT, enabled INTEGER,
+disc_number INTEGER, track_number INTEGER"""
 db.execute('CREATE TABLE history_db.history (' + columns + ', origin_file_path TEXT)')
 db.execute('CREATE TABLE library (' + columns + ')')
 db.execute('CREATE VIEW library_visible AS SELECT * FROM library WHERE enabled = 1')
@@ -57,6 +58,7 @@ def track(local, id, title, artist, album, path=None, enabled=1, owner=None):
     db.execute('INSERT INTO '+paths+' VALUES (?, ?)', (id, path))
 track(False, '1', 'Lilac', 'Mrs. GREEN APPLE', 'Spring')
 track(False, '2', 'Blue', 'Mrs. GREEN APPLE', 'Spring')
+db.execute("UPDATE history_db.history SET track_number = CAST(id AS INTEGER) WHERE album_name = 'Spring'")
 track(False, '3', 'Live Lilac', 'Someone Else', 'Concert')
 track(True, 'local', 'Lilac acoustic', 'Mrs. GREEN APPLE', 'Acoustic')
 track(True, 'duplicate', 'Lilac', 'Mrs. GREEN APPLE', 'Spring', path='/1.flac')
@@ -327,6 +329,7 @@ void main() {
           );
           expect(hits.single.title, 'Spring');
           expect(hits.single.trackCount, 2);
+          expect(hits.single.samplePath, '/1.flac');
           expect(
             await search('lilac', kind: LibrarySearchKind.albums),
             isEmpty,

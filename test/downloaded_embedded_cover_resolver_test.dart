@@ -485,6 +485,71 @@ void main() {
   );
 
   test(
+    'full scan rechecks changed and previously missing artwork on demand',
+    () async {
+      final first = await createAudioFixture('first');
+      final missing = await createAudioFixture('missing');
+      final unchanged = await createAudioFixture('unchanged');
+      await File(missing).writeAsBytes([]);
+      var extractions = 0;
+      DownloadedEmbeddedCoverResolver.setValidationClockForTesting(
+        () => DateTime.utc(2026),
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(backendChannel, (call) async {
+            expect(call.method, 'extractCoverToFile');
+            extractions++;
+            final args = call.arguments as Map<Object?, Object?>;
+            final bytes = await File(
+              args['audio_path'] as String,
+            ).readAsBytes();
+            if (bytes.isEmpty) return jsonEncode({'error': 'No art'});
+            await File(args['output_path'] as String).writeAsBytes(bytes);
+            return jsonEncode({'success': true});
+          });
+      final original = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
+        first,
+      );
+      expect(original, isNotNull);
+      expect(
+        await DownloadedEmbeddedCoverResolver.resolveOrExtract(missing),
+        isNull,
+      );
+      final kept = await DownloadedEmbeddedCoverResolver.resolveOrExtract(
+        unchanged,
+      );
+      expect(kept, isNotNull);
+      DownloadedEmbeddedCoverResolver.resolve(first);
+      await DownloadedEmbeddedCoverResolver.waitForPreviewValidationForTesting();
+
+      await File(missing).writeAsBytes([7, 8]);
+      final file = File(first);
+      final before = await file.lastModified();
+      await file.writeAsBytes([4, 5, 6]);
+      await file.setLastModified(before.add(const Duration(seconds: 2)));
+      DownloadedEmbeddedCoverResolver.recheckAfterFullScan();
+      expect(extractions, 3);
+      var refreshed = false;
+      DownloadedEmbeddedCoverResolver.resolve(
+        first,
+        onChanged: () => refreshed = true,
+      );
+      expect(DownloadedEmbeddedCoverResolver.resolve(unchanged), kept);
+      await DownloadedEmbeddedCoverResolver.waitForPreviewValidationForTesting();
+      expect(refreshed, isTrue);
+      final updated = DownloadedEmbeddedCoverResolver.peekOriginal(first);
+      expect(updated, isNot(original));
+      expect(await File(updated!).readAsBytes(), [4, 5, 6]);
+      expect(extractions, 4);
+      expect(
+        await DownloadedEmbeddedCoverResolver.resolveOrExtract(missing),
+        isNotNull,
+      );
+      expect(extractions, 5);
+    },
+  );
+
+  test(
     'validation shares callbacks and detects external changes after interval',
     () async {
       var now = DateTime.utc(2026);

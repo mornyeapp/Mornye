@@ -548,7 +548,7 @@ void main() {
           expect(
             plan.where(
               (detail) => RegExp(
-                r'^SCAN (l|h|candidate|library|history|history_db\.history)\b',
+                r'^SCAN (l|h|song|candidate|library|history|history_db\.history)\b',
               ).hasMatch(detail),
             ),
             isEmpty,
@@ -559,6 +559,7 @@ void main() {
             containsAll([
               contains('USING INDEX idx_library_album_artist_norm'),
               contains('USING INDEX idx_history_sort_album_artist'),
+              contains('SEARCH song USING INDEX idx_history_album_key'),
             ]),
             reason: plan.join('\n'),
           );

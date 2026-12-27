@@ -29,7 +29,6 @@ import 'package:mornye/screens/library_directory_screen.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/services/album_completeness.dart';
-import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -2244,9 +2243,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   }
 }
 
-/// A Library album's cover: a scanned album's stored or embedded picture,
-/// or a download's stored cover with its embedded one as fallback.
-class LibraryBrowseArtwork extends StatefulWidget {
+/// A scanned album keeps its thumbnail. Downloads prefer the file's artwork.
+class LibraryBrowseArtwork extends StatelessWidget {
   const LibraryBrowseArtwork({
     super.key,
     required this.entry,
@@ -2262,32 +2260,8 @@ class LibraryBrowseArtwork extends StatefulWidget {
   final int? localCacheExtent;
 
   @override
-  State<LibraryBrowseArtwork> createState() => _LibraryBrowseArtworkState();
-}
-
-class _LibraryBrowseArtworkState extends State<LibraryBrowseArtwork> {
-  @override
-  void initState() {
-    super.initState();
-    DownloadedEmbeddedCoverResolver.previewsCleared.addListener(_resolveAgain);
-  }
-
-  @override
-  void dispose() {
-    DownloadedEmbeddedCoverResolver.previewsCleared.removeListener(
-      _resolveAgain,
-    );
-    super.dispose();
-  }
-
-  void _resolveAgain() {
-    if (mounted) setState(() {});
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final entry = widget.entry;
-    final localCacheWidth = widget.localCacheExtent ?? widget.cacheWidth;
+    final localCacheWidth = localCacheExtent ?? cacheWidth;
     Widget fallback(BuildContext context) => ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Center(
@@ -2298,6 +2272,15 @@ class _LibraryBrowseArtworkState extends State<LibraryBrowseArtwork> {
         ),
       ),
     );
+    if (entry.source == 'downloaded') {
+      return DownloadedAlbumCover(
+        songFile: entry.samplePath,
+        storedCover: entry.cover,
+        placeholder: fallback,
+        cacheWidth: cacheWidth,
+        localCacheExtent: localCacheExtent,
+      );
+    }
     if (entry.source == 'local') {
       return LocalLibraryArtworkBuilder(
         coverPath: entry.cover,
@@ -2308,29 +2291,18 @@ class _LibraryBrowseArtworkState extends State<LibraryBrowseArtwork> {
                 url: cover,
                 placeholder: fallback,
                 localCacheWidth: localCacheWidth,
-                localCacheHeight: widget.localCacheExtent,
-                networkCacheWidth: widget.cacheWidth,
+                localCacheHeight: localCacheExtent,
+                networkCacheWidth: cacheWidth,
               ),
       );
     }
-    final stored = entry.cover?.isNotEmpty == true;
-    final embedded = stored
-        ? null
-        : DownloadedEmbeddedCoverResolver.resolve(
-            entry.samplePath,
-            onChanged: _resolveAgain,
-            width: listCoverSize,
-          );
-    final cover = stored ? entry.cover! : embedded;
-    return cover == null
-        ? fallback(context)
-        : LocalOrNetworkCoverImage(
-            url: cover,
-            placeholder: fallback,
-            songFile: stored ? entry.samplePath : null,
-            localCacheWidth: localCacheWidth,
-            localCacheHeight: widget.localCacheExtent,
-            networkCacheWidth: widget.cacheWidth,
-          );
+    return LocalOrNetworkCoverImage(
+      url: entry.cover ?? '',
+      placeholder: fallback,
+      songFile: entry.samplePath,
+      localCacheWidth: localCacheWidth,
+      localCacheHeight: localCacheExtent,
+      networkCacheWidth: cacheWidth,
+    );
   }
 }

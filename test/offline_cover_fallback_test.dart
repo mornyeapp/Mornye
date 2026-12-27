@@ -104,14 +104,14 @@ void main() {
     expect(preview, isNotNull);
   }
 
-  // Network work completes outside the fake clock.
+  // Network work and the thumbnail copy started by a rebuild need real I/O.
   Future<void> pumpUntilPreview(WidgetTester tester) async {
-    for (var i = 0; i < 300 && !showsPreview(tester); i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump();
-    }
+    await tester.runAsync(() async {
+      for (var i = 0; i < 300 && !showsPreview(tester); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        await tester.pump();
+      }
+    });
     expect(showsPreview(tester), isTrue);
   }
 
@@ -389,6 +389,49 @@ void main() {
     await pumpUntilPreview(tester);
     expect(extractions, 1);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('album grid prefers file art even when the stored cover loads', (
+    tester,
+  ) async {
+    final stored = File('${directory.path}/old.png');
+    Widget tile(String path) => MaterialApp(
+      home: LibraryBrowseArtwork(
+        entry: LibraryBrowseEntry(
+          source: 'downloaded',
+          key: 'album',
+          name: 'Album',
+          artist: 'Artist',
+          cover: stored.path,
+          samplePath: path,
+          trackCount: 24,
+        ),
+      ),
+    );
+
+    await tester.runAsync(() async {
+      await stored.writeAsBytes(png);
+      await tester.pumpWidget(tile(audio.path));
+    });
+    expect(showsPreview(tester), isFalse);
+    await pumpUntilPreview(tester);
+    expect(extractions, 1);
+
+    // Reusing the tile for a remote file must not show the previous song.
+    await tester.pumpWidget(tile('network://example/song.flac'));
+    expect(showsPreview(tester), isFalse);
+    expect(
+      tester
+          .widget<LocalOrNetworkCoverImage>(
+            find.byType(LocalOrNetworkCoverImage),
+          )
+          .url,
+      stored.path,
+    );
+    await tester.pumpWidget(tile(audio.path));
+    expect(showsPreview(tester), isTrue);
+    expect(extractions, 1);
     await tester.pumpWidget(const SizedBox());
   });
 

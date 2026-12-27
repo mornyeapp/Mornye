@@ -179,6 +179,50 @@ class CachedCoverImage extends StatelessWidget {
   }
 }
 
+/// Like the album page, prefer the song's own picture over the one saved
+/// at download time. Keep the latter available while reading the file.
+class DownloadedAlbumCover extends StatelessWidget {
+  const DownloadedAlbumCover({
+    super.key,
+    required this.songFile,
+    required this.storedCover,
+    required this.placeholder,
+    this.cacheWidth,
+    this.localCacheExtent,
+  });
+
+  final String? songFile;
+  final String? storedCover;
+  final WidgetBuilder placeholder;
+  final int? cacheWidth;
+  final int? localCacheExtent;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget image(String url, {WidgetBuilder? unavailable}) =>
+        LocalOrNetworkCoverImage(
+          url: url,
+          placeholder: placeholder,
+          unavailable: unavailable,
+          localCacheWidth: localCacheExtent ?? cacheWidth,
+          localCacheHeight: localCacheExtent,
+          networkCacheWidth: cacheWidth,
+        );
+
+    final stored = storedCover?.trim() ?? '';
+    final fallback = stored.isEmpty ? placeholder(context) : image(stored);
+    if (!DownloadedEmbeddedCoverResolver.isLocalSource(songFile)) {
+      return fallback;
+    }
+    return EmbeddedCoverFallback(
+      songFile: songFile,
+      cacheWidth: listCoverSize,
+      placeholder: fallback,
+      builder: (_, preview) => image(preview, unavailable: (_) => fallback),
+    );
+  }
+}
+
 /// Renders a stored cover string in any form: an http(s) URL as a cached
 /// network image, an absolute path or `file://` URI from disk, and other
 /// forms as the shared [placeholder], which also serves the local error

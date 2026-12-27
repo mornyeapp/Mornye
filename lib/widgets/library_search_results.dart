@@ -368,6 +368,13 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
   /// The picture of [hit]. A playlist shows the cover its Library tile has,
   /// also when its first song stores none.
   Widget _cover(LibrarySearchHit hit, WidgetBuilder placeholder) {
+    if (hit.kind == LibrarySearchKind.albums && hit.source == 'downloaded') {
+      return DownloadedAlbumCover(
+        songFile: hit.samplePath,
+        storedCover: hit.cover,
+        placeholder: placeholder,
+      );
+    }
     Widget image(String? cover) => LocalOrNetworkCoverImage(
       url: cover ?? '',
       placeholder: placeholder,

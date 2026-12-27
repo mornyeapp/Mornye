@@ -322,6 +322,18 @@ class DownloadedEmbeddedCoverResolver {
     onChanged?.call();
   }
 
+  /// A full scan skips files in download history. Let the next visible row
+  /// check them immediately, without reading every download during the scan.
+  static void recheckAfterFullScan() {
+    _failedExtract.clear();
+    _cache.removeWhere((_, entry) {
+      // Without a timestamp, only a new extraction can detect an edit.
+      if (entry.sourceModTimeMillis == null) return true;
+      entry.lastValidatedAt = null;
+      return false;
+    });
+  }
+
   static Future<void> invalidate(String? filePath) async {
     final cleanPath = cleanFilePath(filePath);
     if (cleanPath.isEmpty) return;
