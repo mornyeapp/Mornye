@@ -1138,6 +1138,10 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
                     // See: https://issuetracker.google.com/issues/65344811
                     if (silenceAudioTrack == null) {
                         byte[] silence = new byte[2048];
+                        // 8-bit PCM is unsigned, so silence is 0x80. A buffer of
+                        // zeros is the waveform's lowest value and plays as a
+                        // thump the first time playback starts.
+                        java.util.Arrays.fill(silence, (byte) 0x80);
                         // TODO: Uncomment this after moving to a minSdkVersion of 21.
                         /* AudioAttributes audioAttributes = new AudioAttributes.Builder() */
                         /*     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC) */
