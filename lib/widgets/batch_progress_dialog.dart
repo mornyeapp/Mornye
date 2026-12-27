@@ -7,9 +7,12 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_pages.dart'
+    show SheetFlow, SheetPageHeader, SheetPageScope;
 
 class _BatchProgress {
   final int current;
@@ -158,6 +161,9 @@ class BatchProgressDialog extends StatefulWidget {
     required ValueNotifier<_BatchProgress> progressNotifier,
   }) : _progressNotifier = progressNotifier;
 
+  /// Runs [action] behind the dialog. With a [flow] it is a page of its sheet
+  /// instead, and closing that sheet leaves the work running, which [onHide]
+  /// hears once.
   static Future<T> run<T>({
     required BuildContext context,
     required String title,
@@ -167,84 +173,82 @@ class BatchProgressDialog extends StatefulWidget {
     bool canMinimize = false,
     bool single = false,
     IconData icon = Icons.transform,
-  }) async {
-    final navigator = Navigator.of(context, rootNavigator: true);
-    final l10n = context.l10n;
-    final notifier = ValueNotifier(const _BatchProgress());
-    Route<void>? dialog;
-    var finished = false;
-    void close() {
-      final route = dialog;
-      dialog = null;
-      if (route == null || !navigator.mounted || !route.isActive) return;
-      if (route.isCurrent) {
-        navigator.pop();
-      } else {
-        navigator.removeRoute(route);
-      }
-    }
-
-    final work = BatchWork(
+    SheetFlow? flow,
+    VoidCallback? onHide,
+  }) {
+    final job = _BatchJob(
+      context,
       title: title,
       total: total,
+      icon: icon,
       single: single,
-      l10n: l10n,
-      onProgress: (current, detail) =>
-          notifier.value = _BatchProgress(current: current, detail: detail),
-      onCancel: () {
-        close();
-        onCancel?.call();
-      },
+      canMinimize: canMinimize,
+      onCancel: onCancel,
+      onHide: onHide,
     );
-
-    void forget() {
-      if (_minimized.value.containsKey(work)) {
-        _minimized.value = {..._minimized.value}..remove(work);
-      }
+    if (flow == null || !materialRefreshedLayout(context)) {
+      job.open();
+      return job.start(action);
     }
+    final result = job.start(action);
+    if (!flow.isOpen) job.minimize();
+    return flow.work(
+      result,
+      title: title,
+      label: title,
+      page: (_) => _BatchProgressPage(job: job, flow: flow, lookup: false),
+    );
+  }
 
-    void open() {
-      if (work.cancelled || finished || !navigator.mounted || dialog != null) {
-        return;
-      }
-      forget();
-      void minimize() {
-        if (finished || work.cancelled) return;
-        close();
-        _minimized.value = {
-          ..._minimized.value,
-          work: (progress: notifier, open: open, icon: icon),
-        };
-      }
-
-      final route = appDialogRoute<void>(
-        context: navigator.context,
-        navigator: navigator,
-        barrierDismissible: false,
-        builder: (_) => PopScope(
-          canPop: false,
-          child: BatchProgressDialog._(
-            title: title,
-            total: total,
-            icon: icon,
-            onCancel: work.cancel,
-            onMinimize: canMinimize ? minimize : null,
-            progressNotifier: notifier,
-          ),
-        ),
+  /// As [run], for a search the next page of [flow] shows. Null once it was
+  /// given up: Cancel and Back both lead to the page before. With the sheet
+  /// closed the search goes on, and [flow] is no longer open with its result.
+  static Future<T?> find<T extends Object>({
+    required BuildContext context,
+    required SheetFlow flow,
+    required String title,
+    required int total,
+    required Future<T?> Function(BatchWork work) action,
+    VoidCallback? onCancel,
+    VoidCallback? onHide,
+    IconData icon = Icons.manage_search,
+  }) async {
+    if (!materialRefreshedLayout(context)) {
+      return run<T?>(
+        context: context,
+        title: title,
+        total: total,
+        action: action,
+        onCancel: onCancel,
+        icon: icon,
       );
-      dialog = route;
-      unawaited(navigator.push(route));
     }
-
-    open();
-    try {
-      return await work.run(() => action(work));
-    } finally {
-      finished = true;
-      forget();
-      close();
+    final job = _BatchJob(
+      context,
+      title: title,
+      total: total,
+      icon: icon,
+      canMinimize: true,
+      onCancel: onCancel,
+      onHide: onHide,
+    );
+    final result = job.start(action);
+    final found = await flow.wait<T?>(
+      Future.any([result, job.stopped.then((_) => null)]),
+      title: title,
+      label: title,
+      page: (_) => _BatchProgressPage(job: job, flow: flow, lookup: true),
+    );
+    if (found != null || job.over) return found;
+    if (flow.isOpen) {
+      job
+        ..leave = null
+        ..work.cancel();
+      result.ignore();
+      return null;
     }
+    job.minimize();
+    return result;
   }
 
   @override
@@ -397,6 +401,256 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
         ],
       ),
       actions: actions,
+    );
+  }
+}
+
+/// One run: its work, what shows it now, and its row in the Library while
+/// nothing else does.
+class _BatchJob {
+  _BatchJob(
+    BuildContext context, {
+    required this.title,
+    required this.total,
+    required this.icon,
+    this.canMinimize = false,
+    bool single = false,
+    VoidCallback? onCancel,
+    this.onHide,
+  }) : _navigator = Navigator.of(context, rootNavigator: true) {
+    work = BatchWork(
+      title: title,
+      total: total,
+      single: single,
+      l10n: context.l10n,
+      onProgress: (current, detail) =>
+          progress.value = _BatchProgress(current: current, detail: detail),
+      onCancel: () {
+        close();
+        leave?.call();
+        _stopped.complete();
+        onCancel?.call();
+      },
+    );
+  }
+
+  final NavigatorState _navigator;
+  final String title;
+  final int total;
+  final IconData icon;
+  final bool canMinimize;
+
+  /// Told when the work first goes on without its sheet.
+  VoidCallback? onHide;
+  final progress = ValueNotifier(const _BatchProgress());
+  late final BatchWork work;
+
+  /// Set by the page of a sheet: the way out of it after Cancel.
+  VoidCallback? leave;
+  final _stopped = Completer<void>();
+  Route<void>? _dialog;
+  bool _finished = false;
+
+  Future<void> get stopped => _stopped.future;
+  bool get over => _finished || work.cancelled;
+
+  Future<T> start<T>(Future<T> Function(BatchWork work) action) async {
+    try {
+      return await work.run(() => action(work));
+    } finally {
+      _finished = true;
+      _forget();
+      close();
+    }
+  }
+
+  void close() {
+    final route = _dialog;
+    _dialog = null;
+    if (route == null || !_navigator.mounted || !route.isActive) return;
+    if (route.isCurrent) {
+      _navigator.pop();
+    } else {
+      _navigator.removeRoute(route);
+    }
+  }
+
+  void _forget() {
+    if (_minimized.value.containsKey(work)) {
+      _minimized.value = {..._minimized.value}..remove(work);
+    }
+  }
+
+  void minimize() {
+    if (over || _minimized.value.containsKey(work)) return;
+    close();
+    onHide?.call();
+    onHide = null;
+    _minimized.value = {
+      ..._minimized.value,
+      work: (progress: progress, open: open, icon: icon),
+    };
+  }
+
+  void open() {
+    if (over || !_navigator.mounted || _dialog != null) return;
+    _forget();
+    final route = appDialogRoute<void>(
+      context: _navigator.context,
+      navigator: _navigator,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: BatchProgressDialog._(
+          title: title,
+          total: total,
+          icon: icon,
+          onCancel: work.cancel,
+          onMinimize: canMinimize ? minimize : null,
+          progressNotifier: progress,
+        ),
+      ),
+    );
+    _dialog = route;
+    unawaited(_navigator.push(route));
+  }
+}
+
+/// A batch as a page of a [SheetFlow]: the bar with the count, the song in
+/// hand, Cancel, and the way to let it run without the sheet.
+class _BatchProgressPage extends StatefulWidget {
+  const _BatchProgressPage({
+    required this.job,
+    required this.flow,
+    required this.lookup,
+  });
+
+  final _BatchJob job;
+  final SheetFlow flow;
+
+  /// Whether Back gives it up. What is written has no way back.
+  final bool lookup;
+
+  @override
+  State<_BatchProgressPage> createState() => _BatchProgressPageState();
+}
+
+class _BatchProgressPageState extends State<_BatchProgressPage> {
+  SheetPageScope? _scope;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.job.leave = _leave;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = SheetPageScope.of(context);
+  }
+
+  @override
+  void dispose() {
+    final job = widget.job;
+    if (job.leave == _leave) job.leave = null;
+    // The sheet was closed over it: the Library keeps the way back.
+    WidgetsBinding.instance.addPostFrameCallback((_) => job.minimize());
+    super.dispose();
+  }
+
+  void _leave() {
+    if (!mounted || !widget.flow.isOpen) return;
+    final scope = _scope;
+    if (widget.lookup && scope != null && scope.depth > 0) {
+      scope.pages.back();
+    } else {
+      widget.flow.close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final job = widget.job;
+    final tokens = context.tokens;
+    final scheme = Theme.of(context).colorScheme;
+    Widget button(
+      String label,
+      VoidCallback onPressed, {
+      required Color background,
+      required Color foreground,
+    }) => Expanded(
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          minimumSize: const Size.fromHeight(56),
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.gapMd,
+            vertical: tokens.gapSm,
+          ),
+        ),
+        onPressed: onPressed,
+        child: Text(label, textAlign: TextAlign.center),
+      ),
+    );
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            tokens.gapXl,
+            tokens.gapSm,
+            tokens.gapXl,
+            tokens.gapSm,
+          ),
+          child: ValueListenableBuilder(
+            valueListenable: job.progress,
+            builder: (_, now, _) => PromptProgress(
+              value: _fraction(now.current, job.total),
+              label: '${now.current} / ${job.total}',
+              // Its line keeps its room until the first item starts.
+              detail: (now.detail ?? '').isEmpty ? ' ' : now.detail,
+              semanticsLabel: job.title,
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.all(tokens.gapLg),
+          child: Row(
+            children: [
+              button(
+                context.l10n.dialogCancel,
+                job.work.cancel,
+                background: scheme.surfaceContainerHigh,
+                foreground: scheme.onSurface,
+              ),
+              SizedBox(width: tokens.gapSm),
+              button(
+                context.l10n.batchRunInBackground,
+                widget.flow.close,
+                background: scheme.primary,
+                foreground: scheme.onPrimary,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (SheetPageScope.innerOf(context) == null) {
+      return AppBottomSheet(title: job.title, child: body);
+    }
+    return SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const AppSheetHandle(),
+          SheetPageHeader(title: job.title, goesBack: widget.lookup),
+          Flexible(child: SingleChildScrollView(child: body)),
+        ],
+      ),
     );
   }
 }
