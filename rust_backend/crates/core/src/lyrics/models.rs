@@ -50,12 +50,18 @@ pub struct AppleSearch {
 lenient_deserialize!(AppleSearch { "results" => results, "resources" => resources, });
 
 #[derive(Clone, Debug, Default)]
+pub struct QqSinger {
+    pub mid: String,
+    pub name: String,
+}
+lenient_deserialize!(QqSinger { "mid" => mid, "name" => name, });
+#[derive(Clone, Debug, Default)]
 pub struct QqSong {
     pub mid: String,
     pub id: i64,
     pub name: String,
     pub interval: isize,
-    pub singer: Option<Vec<Artist>>,
+    pub singer: Option<Vec<QqSinger>>,
 }
 lenient_deserialize!(QqSong { "mid" => mid, "id" => id, "name" => name, "interval" => interval, "singer" => singer, });
 #[derive(Clone, Debug, Default)]
@@ -79,10 +85,16 @@ pub struct QqSuggestedSongs {
 }
 lenient_deserialize!(QqSuggestedSongs { "itemlist" => itemlist, });
 #[derive(Clone, Debug, Default)]
+pub struct QqSuggestedSingers {
+    pub itemlist: Option<Vec<QqSinger>>,
+}
+lenient_deserialize!(QqSuggestedSingers { "itemlist" => itemlist, });
+#[derive(Clone, Debug, Default)]
 pub struct QqSuggestionData {
     pub song: QqSuggestedSongs,
+    pub singer: QqSuggestedSingers,
 }
-lenient_deserialize!(QqSuggestionData { "song" => song, });
+lenient_deserialize!(QqSuggestionData { "song" => song, "singer" => singer, });
 #[derive(Clone, Debug, Default)]
 pub struct QqSearch {
     pub code: isize,

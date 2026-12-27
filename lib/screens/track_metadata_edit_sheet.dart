@@ -345,10 +345,10 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   /// the chosen lyrics in the field (saved with the other edits).
   Future<void> _findLyricsOnline() async {
     final title = _form['title']!.text.trim();
-    final artist = primaryArtistName(
-      _form['artist']!.text.trim(),
-      albumArtist: _form['album_artist']!.text.trim(),
-    );
+    final credits = _form['artist']!.text.trim();
+    final artist = credits.isNotEmpty
+        ? credits
+        : primaryArtistName('', albumArtist: _form['album_artist']!.text);
     if (title.isEmpty || artist.isEmpty) {
       _showSheetSnackBar(context.l10n.lyricsPickerNeedsTitle);
       return;

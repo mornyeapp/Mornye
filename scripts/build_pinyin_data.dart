@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:mornye/services/romanization/pinyin.dart';
+
 /// Builds `assets/romanization/pinyin.bin`, the gzipped data of offline Hanyu
 /// Pinyin for lyrics. The name must not end in `.gz`: the Android build
 /// unpacks such assets and drops the extension, so the app cannot find them.
@@ -21,6 +23,7 @@ import 'dart:typed_data';
 /// ```sh
 /// dart scripts/build_pinyin_data.dart <Unihan dir> <phrase pinyin.txt>
 /// dart scripts/build_pinyin_data.dart --repack
+/// dart scripts/build_pinyin_data.dart --lyrics-variants
 /// ```
 ///
 /// Sources:
@@ -28,6 +31,11 @@ import 'dart:typed_data';
 /// https://github.com/mozillazg/phrase-pinyin-data/blob/master/pinyin.txt
 Future<void> main(List<String> args) async {
   const outputPath = 'assets/romanization/pinyin.bin';
+  if (args.length == 1 && args[0] == '--lyrics-variants') {
+    final data = PinyinData.decode(File(outputPath).readAsBytesSync());
+    _writeLyricsVariants(data.simplifiedVariants);
+    return;
+  }
   if (args.length == 1 && args[0] == '--repack') {
     final existing = File(outputPath);
     final raw = gzip.decode(existing.readAsBytesSync());
@@ -44,7 +52,8 @@ Future<void> main(List<String> args) async {
   if (args.length != 2) {
     stderr.writeln(
       'Usage: dart scripts/build_pinyin_data.dart <Unihan dir> <pinyin.txt>\n'
-      '   or: dart scripts/build_pinyin_data.dart --repack',
+      '   or: dart scripts/build_pinyin_data.dart --repack\n'
+      '   or: dart scripts/build_pinyin_data.dart --lyrics-variants',
     );
     exitCode = 64;
     return;
@@ -259,11 +268,27 @@ void _writeV2(
   final file = File(outputPath)
     ..createSync(recursive: true)
     ..writeAsBytesSync(gz);
+  _writeLyricsVariants(simplified.entries);
   stdout.writeln(
     '${defaults.length} characters, ${phrases.length} phrases, '
     '${simplified.length} traditional pairs; '
     '${bytes.length} bytes, ${gz.length} gzipped to ${file.path}',
   );
+}
+
+/// Sorted code point pairs for binary search without loading the readings
+/// or allocating a dictionary in the native backend.
+void _writeLyricsVariants(Iterable<MapEntry<int, int>> variants) {
+  final entries = variants.toList()..sort((a, b) => a.key.compareTo(b.key));
+  final bytes = ByteData(entries.length * 8);
+  for (var i = 0; i < entries.length; i++) {
+    bytes.setUint32(i * 8, entries[i].key, Endian.little);
+    bytes.setUint32(i * 8 + 4, entries[i].value, Endian.little);
+  }
+  final file = File(
+    'rust_backend/crates/providers/src/lyrics/builtin/han_variants.bin',
+  )..writeAsBytesSync(bytes.buffer.asUint8List());
+  stdout.writeln('${entries.length} Unihan pairs written to ${file.path}');
 }
 
 /// Unihan [field] values by code point.

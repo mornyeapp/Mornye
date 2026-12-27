@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -247,6 +248,20 @@ void main() {
   });
 
   group('Chinese', () {
+    test('lyrics search uses the same sorted variants as pinyin', () {
+      final bytes = File(
+        'rust_backend/crates/providers/src/lyrics/builtin/han_variants.bin',
+      ).readAsBytesSync();
+      final data = ByteData.sublistView(bytes);
+      final pairs = _pinyin.simplifiedVariants.toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+      expect(bytes.length, pairs.length * 8);
+      for (var i = 0; i < pairs.length; i++) {
+        expect(data.getUint32(i * 8, Endian.little), pairs[i].key);
+        expect(data.getUint32(i * 8 + 4, Endian.little), pairs[i].value);
+      }
+    });
+
     test('reads polyphones by their phrase', () {
       expect(
         _romanize([

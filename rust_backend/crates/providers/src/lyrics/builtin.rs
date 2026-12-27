@@ -61,44 +61,11 @@ impl BuiltinLyricsClient {
             "apple_music" => self.paxsenix(request, check),
             "mornye_lyrics" | "spotiflac_lyrics" => self.zarz_lrc_lyrics(request, check),
             "lyricsplus" => self.lyrics_plus(request, "", check),
-            "qqmusic" => self.qqmusic(request, check),
-            "kugou" => self.kugou(request, check),
-            "genius" => self.genius(request, check),
+            "qqmusic" | "kugou" | "genius" => self.direct(provider, request, check, false),
             "lrcred" => self.lrc_red(request, check),
             "betterlyrics" => self.better_lyrics(request, check),
             _ => Err(LyricsError::Other(format!("unknown provider: {provider}"))),
         }
-    }
-
-    fn proxy_body(
-        &self,
-        endpoint: &str,
-        params: Params,
-        check: &Check<'_>,
-    ) -> Result<String, LyricsError> {
-        let mut request = Request::new(endpoint);
-        request.params = params;
-        request.allowed = &[];
-        let response = self.http.get(request, check)?;
-        let text = text_from_bytes(&response.body);
-        let text = text.trim();
-        if let Some(message) = errors::detect_payload(text) {
-            return Err(if errors::payload_not_found(&message) {
-                LyricsError::NotFound(message)
-            } else {
-                LyricsError::Unavailable(message)
-            });
-        }
-        if response.status != 200 {
-            return Err(LyricsError::Unavailable(format!(
-                "HTTP {}",
-                response.status
-            )));
-        }
-        if text.is_empty() {
-            return Err(LyricsError::Unavailable("empty response".into()));
-        }
-        Ok(text.into())
     }
 }
 
@@ -114,6 +81,9 @@ impl LyricsFetcher for BuiltinLyricsClient {
             // A primary-artist or simplified-title retry can select a solo take.
             return self.fetch_once(provider, request, check);
         }
+        if matches!(provider, "qqmusic" | "kugou" | "genius") {
+            return self.direct(provider, request, check, true);
+        }
         let primary = matching::primary_artist(&request.artist);
         let primary_differs = primary != request.artist;
         let simplified = matching::simplify_track(&request.track);
@@ -123,10 +93,7 @@ impl LyricsFetcher for BuiltinLyricsClient {
         if retryable(&result) && primary_differs {
             result = self.fetch_once(provider, request, check);
         }
-        if retryable(&result)
-            && simplified != request.track
-            && matches!(provider, "kugou" | "genius" | "lyricsplus")
-        {
+        if retryable(&result) && simplified != request.track && provider == "lyricsplus" {
             attempt.track = simplified;
             result = self.fetch_once(provider, &attempt, check);
         }

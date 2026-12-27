@@ -79,6 +79,9 @@ void main() {
       LyricsResultKind.instrumental,
     );
     expect(kind({'lyrics': '[ar:Only tags]'}), LyricsResultKind.none);
+    final outage = LyricsProviderResult.fromBridge({'unavailable': true});
+    expect(outage.kind, LyricsResultKind.unavailable);
+    expect(outage.usable, isFalse);
   });
 
   for (final mornye in [false, true]) {
@@ -104,6 +107,7 @@ void main() {
                       loadProviders: () async => [
                         'lrclib',
                         'genius',
+                        'extension:example.offline',
                         'extension:example.lyrics',
                       ],
                       fetch: (provider) => switch (provider) {
@@ -112,6 +116,9 @@ void main() {
                           'sync_type': 'LINE_SYNCED',
                         }),
                         'genius' => Future.error(Exception('lyrics not found')),
+                        'extension:example.offline' => Future.value({
+                          'unavailable': true,
+                        }),
                         _ => slow.future,
                       },
                     );
@@ -133,6 +140,10 @@ void main() {
       expect(find.text('From LRCLIB'), findsOneWidget);
       expect(find.textContaining('Synced'), findsOneWidget);
       expect(find.text('No lyrics found'), findsOneWidget);
+      expect(find.text('Unavailable'), findsOneWidget);
+      await tester.tap(find.text('Unavailable'));
+      await tester.pump();
+      expect(chosen, isNull);
 
       // A provider that has not answered yet cannot be chosen.
       await tester.tap(find.text('example.lyrics'));
@@ -170,7 +181,7 @@ void main() {
       MediaItem(
         id: source,
         title: 'Song',
-        artist: 'Artist',
+        artist: 'Artist, Guest',
         extras: {
           'source': source,
           if (source.startsWith('http')) 'lyrics': '[00:01.00]Wrong words',
@@ -224,6 +235,7 @@ void main() {
       final (metadata, saved) = await player(tester, mornye: mornye);
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      expect(find.text('Song · Artist, Guest'), findsOneWidget);
       await tester.tap(find.text('From lrclib'));
       await tester.pumpAndSettle();
       expect(find.text('Replace the lyrics?'), findsOneWidget);

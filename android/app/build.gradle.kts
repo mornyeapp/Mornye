@@ -241,7 +241,7 @@ val buildRustBackend = tasks.register<Exec>("buildRustBackend") {
             ?: android.sdkDirectory.resolve("ndk/30.0.16248370").absolutePath,
     )
     inputs.files(fileTree(rustBackendDir) {
-        include("**/*.rs", "**/*.toml", "**/*.lock", "**/*.js", "**/*.tsv", "**/*.pem")
+        include("**/*.rs", "**/*.toml", "**/*.lock", "**/*.js", "**/*.tsv", "**/*.pem", "crates/**/src/**/*.bin")
         exclude("target/**", "smoke/**")
     })
     inputs.property("MORNYE_RUST_ANDROID_ABIS", rustAndroidAbis.joinToString(","))

@@ -1559,7 +1559,8 @@ class PlatformBridge {
   }
 
   /// Lyrics from one enabled provider only, in the shape of
-  /// [getLyricsLRCWithSource]. Throws when that provider has none.
+  /// [getLyricsLRCWithSource]. An outage returns `{"unavailable": true}`.
+  /// Throws when that provider has no matching lyrics.
   static Future<Map<String, dynamic>> getLyricsFromProvider(
     String provider, {
     required String trackName,

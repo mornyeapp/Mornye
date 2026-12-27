@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,8 +12,9 @@ import 'package:mornye/widgets/metadata_text_field.dart';
 Future<void> _openSheet(
   WidgetTester tester,
   List<Map<String, String>> saved,
-  List<bool?> results,
-) async {
+  List<bool?> results, {
+  Map<String, String> initialValues = const {'title': 'Song'},
+}) async {
   tester.view.physicalSize = const Size(430, 932);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -29,7 +31,7 @@ Future<void> _openSheet(
                 results.add(
                   await EditMetadataSheet(
                     colorScheme: Theme.of(context).colorScheme,
-                    initialValues: const {'title': 'Song'},
+                    initialValues: initialValues,
                     filePath: '/music/song.flac',
                     durationMs: 0,
                     artistTagMode: 'all',
@@ -62,6 +64,51 @@ Future<void> _pressBack(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'lyrics lookup sends the song credits instead of the album artist',
+    (tester) async {
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final requests = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'getEnabledLyricsProviders') return '["example"]';
+        if (call.method == 'getLyricsFromProvider') {
+          requests.add(call.arguments);
+          return '{"unavailable":true}';
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _openSheet(
+        tester,
+        [],
+        [],
+        initialValues: const {
+          'title': 'Song',
+          'artist': 'Main, Guest',
+          'album_artist': 'Collection',
+        },
+      );
+      final button = find.byKey(const ValueKey('find-lyrics-online'));
+      await tester.dragUntilVisible(
+        button,
+        find
+            .descendant(
+              of: find.byType(EditMetadataSheet),
+              matching: find.byType(ListView),
+            )
+            .first,
+        const Offset(0, -400),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(requests, [containsPair('artist_name', 'Main, Guest')]);
+      expect(find.text('Unavailable'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('opening the keyboard, editing and undoing keep the other '
       'metadata fields intact', (tester) async {
     await _openSheet(tester, [], []);

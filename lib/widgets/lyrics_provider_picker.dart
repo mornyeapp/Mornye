@@ -11,7 +11,6 @@ import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_provider_names.dart';
@@ -36,7 +35,14 @@ typedef LyricsProviderFetcher =
     Future<Map<String, dynamic>> Function(String provider);
 
 /// What a lyrics result is, for its label in the picker.
-enum LyricsResultKind { wordSynced, synced, plain, instrumental, none }
+enum LyricsResultKind {
+  wordSynced,
+  synced,
+  plain,
+  instrumental,
+  none,
+  unavailable,
+}
 
 /// One provider's answer in the picker.
 class LyricsProviderResult {
@@ -50,6 +56,9 @@ class LyricsProviderResult {
   static final _wordTiming = RegExp(r'<\d+:\d+(?:[.:]\d+)?>');
 
   factory LyricsProviderResult.fromBridge(Map<String, dynamic> result) {
+    if (result['unavailable'] == true) {
+      return const LyricsProviderResult('', LyricsResultKind.unavailable);
+    }
     final lyrics = result['lyrics']?.toString() ?? '';
     if (result['instrumental'] == true) {
       return LyricsProviderResult(lyrics, LyricsResultKind.instrumental);
@@ -66,7 +75,8 @@ class LyricsProviderResult {
     );
   }
 
-  bool get usable => kind != LyricsResultKind.none;
+  bool get usable =>
+      kind != LyricsResultKind.none && kind != LyricsResultKind.unavailable;
 }
 
 final _tags = RegExp(r'\[[^\]]*\]|<[^>]*>');
@@ -125,7 +135,8 @@ Future<void> choosePlayerLyrics(
   final chosen = await showLyricsProviderPicker(
     context,
     title: edit.item.title,
-    artist: primaryArtistName(edit.item.artist ?? ''),
+    // Keep all credits so providers can look up collaborations.
+    artist: edit.item.artist?.trim() ?? '',
     durationMs: edit.item.duration?.inMilliseconds ?? 0,
     loadProviders: loadProviders,
     fetch: fetch,
@@ -301,18 +312,19 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
 
   String _status(BuildContext context, LyricsProviderResult result) {
     final l10n = context.l10n;
-    final lines = lyricsPreviewLines(result.lyrics, limit: -1).length;
     final kind = switch (result.kind) {
       LyricsResultKind.wordSynced => l10n.lyricsPickerWordSynced,
       LyricsResultKind.synced => l10n.lyricsPickerSynced,
       LyricsResultKind.plain => l10n.lyricsPickerPlain,
       LyricsResultKind.instrumental => l10n.lyricsPickerInstrumental,
       LyricsResultKind.none => l10n.lyricsPickerNotFound,
+      LyricsResultKind.unavailable => l10n.audioInfoUnavailable,
     };
-    return switch (result.kind) {
-      LyricsResultKind.instrumental || LyricsResultKind.none => kind,
-      _ => '$kind · ${l10n.lyricsPickerLineCount(lines)}',
-    };
+    if (!result.usable || result.kind == LyricsResultKind.instrumental) {
+      return kind;
+    }
+    final lines = lyricsPreviewLines(result.lyrics, limit: -1).length;
+    return '$kind · ${l10n.lyricsPickerLineCount(lines)}';
   }
 
   @override
@@ -449,7 +461,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
     required bool last,
   }) {
     final colors = Theme.of(context).colorScheme;
-    final preview = result == null || result.kind == LyricsResultKind.none
+    final preview = result == null || !result.usable
         ? const <String>[]
         : lyricsPreviewLines(result.lyrics);
     final usable = result != null && result.usable;
@@ -496,7 +508,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
     required TextStyle? previewStyle,
     required bool last,
   }) {
-    final preview = result == null || result.kind == LyricsResultKind.none
+    final preview = result == null || !result.usable
         ? const <String>[]
         : lyricsPreviewLines(result.lyrics);
     // A Material row applies on tap, so it has no page arrow: the spinner

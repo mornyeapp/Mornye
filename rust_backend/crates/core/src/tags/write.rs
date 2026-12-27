@@ -12,9 +12,8 @@ pub(super) use id3::cover as embedded_cover;
 
 use super::{CheckedReader, MAX_TAG_BYTES, bytes, exact, pair, seek};
 use crate::matching::uppercase;
-use artists::{
-    artist_mode_fields, primary_artist, primary_artist_mode, split_artists, tag_separator,
-};
+pub use artists::split_artists;
+use artists::{artist_mode_fields, primary_artist, primary_artist_mode, tag_separator};
 use regex::Regex;
 use std::collections::BTreeMap;
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom, Write};
