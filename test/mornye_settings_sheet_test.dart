@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart'
@@ -375,6 +376,132 @@ void main() {
     await tester.pumpAndSettle();
     expect(_sheetHeader, findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  group('on a tablet', () {
+    const tablet = Size(1194, 834);
+    final list = find.byKey(const ValueKey('settings-category-list'));
+    Finder row(String title) =>
+        find.byKey(ValueKey('settings-category:$title'));
+    Finder named(String title) =>
+        find.descendant(of: _sheetHeader.last, matching: find.text(title));
+    bool selected(WidgetTester tester, String title) =>
+        tester.getSemantics(row(title)).flagsCollection.isSelected ==
+        Tristate.isTrue;
+
+    testWidgets('the list stays beside the open page, under one Close button', (
+      tester,
+    ) async {
+      await _openSheet(tester, size: tablet);
+      expect(list, findsOneWidget);
+      expect(_sheetHeader, findsNWidgets(2));
+      expect(named('Appearance'), findsOneWidget);
+      expect(selected(tester, 'Appearance'), isTrue);
+      expect(findByTooltip('Close'), findsOneWidget);
+      expect(findByTooltip('Back'), findsNothing);
+      final close = tester.getRect(findByTooltip('Close'));
+      expect(close.right, greaterThan(tablet.width - 24));
+
+      await tester.tap(row('Playback'));
+      await tester.pumpAndSettle();
+      expect(named('Playback'), findsOneWidget);
+      expect(selected(tester, 'Playback'), isTrue);
+      expect(selected(tester, 'Appearance'), isFalse);
+      expect(tester.getRect(findByTooltip('Close')), close);
+      expect(tester.getSize(row('Lyrics')).height, greaterThanOrEqualTo(44));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Back closes what the page opened, then the sheet', (
+      tester,
+    ) async {
+      await _openSheet(tester, size: tablet);
+      await tester.tap(row('Playback'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Equalizer'));
+      await tester.pumpAndSettle();
+      expect(named('Equalizer'), findsOneWidget);
+      expect(list, findsOneWidget);
+      expect(
+        tester.getRect(findByTooltip('Back')).left,
+        greaterThan(tester.getRect(list).right),
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(named('Playback'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_sheetHeader, findsNothing);
+      expect(find.text('Open'), findsOneWidget);
+    });
+
+    testWidgets('another category leaves the pages of the last one', (
+      tester,
+    ) async {
+      await _openSheet(tester, size: tablet);
+      await tester.tap(row('Playback'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Equalizer'));
+      await tester.pumpAndSettle();
+      await tester.tap(row('Lyrics'));
+      await tester.pumpAndSettle();
+      expect(named('Lyrics'), findsOneWidget);
+      expect(findByTooltip('Back'), findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_sheetHeader, findsNothing);
+    });
+
+    testWidgets('a found setting opens beside the results', (tester) async {
+      await _openSheet(tester, size: tablet);
+      await tester.enterText(find.byType(EditableText), 'equalizer');
+      // The keyboard leaves the sheet its two panes.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 400);
+      await tester.pumpAndSettle();
+      final result = find.byKey(
+        const ValueKey('settings-search:Playback:Equalizer'),
+      );
+      expect(result, findsOneWidget);
+      await tester.tap(result);
+      await tester.pumpAndSettle();
+      expect(named('Playback'), findsOneWidget);
+      expect(result, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final pane in ['list', 'page']) {
+      testWidgets('a drag down at the top of the $pane dismisses the sheet', (
+        tester,
+      ) async {
+        await _openSheet(tester, size: tablet);
+        final views = find.byType(CustomScrollView);
+        await tester.fling(
+          pane == 'list' ? views.first : views.last,
+          const Offset(0, 300),
+          1500,
+        );
+        await tester.pumpAndSettle();
+        expect(_sheetHeader, findsNothing);
+      });
+    }
+
+    testWidgets('large text and a narrow sheet fit', (tester) async {
+      await _openSheet(tester, size: tablet.flipped, textScale: 2);
+      expect(list, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final size in [const Size(852, 393), const Size(600, 960)]) {
+      testWidgets('$size keeps one column', (tester) async {
+        await _openSheet(tester, size: size);
+        expect(list, findsNothing);
+        expect(_sheetHeader, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('with real glyph widths', () {

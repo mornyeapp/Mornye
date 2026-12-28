@@ -19,8 +19,10 @@ void main() {
     TextDirection direction = TextDirection.ltr,
     double? playerWidth,
     bool accessibleNavigation = false,
+    Size size = const Size(852, 393),
+    bool tablet = false,
   }) async {
-    tester.view.physicalSize = const Size(852, 393);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -49,6 +51,7 @@ void main() {
                 key: capture,
                 child: StatefulBuilder(
                   builder: (context, setState) => MornyeLandscapePlayer(
+                    tablet: tablet,
                     page: page,
                     isPlaying: playing,
                     onPageChanged: (value) => setState(() => page = value),
@@ -60,8 +63,11 @@ void main() {
                     ),
                     header: const SizedBox(height: 48),
                     lyrics: const CustomPaint(painter: _Stripes()),
-                    queue: const SizedBox.expand(),
-                    controls: const SizedBox(height: 68),
+                    queue: const SizedBox.expand(key: ValueKey('queue')),
+                    controls: const SizedBox(
+                      key: ValueKey('controls'),
+                      height: 68,
+                    ),
                     volume: const SizedBox(height: 48),
                   ),
                 ),
@@ -72,6 +78,57 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  test('only a tablet on its side has the one column', () {
+    for (final (size, column) in [
+      (const Size(995, 695), true),
+      (const Size(944, 620), true),
+      (const Size(852, 393), false),
+      (const Size(695, 995), false),
+      (const Size(853, 500), false),
+    ]) {
+      expect(mornyeTabletPlayer(size), column, reason: '$size');
+    }
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('a tablet\'s column steps aside for the panes and keeps its '
+        'controls (${direction.name})', (tester) async {
+      const size = Size(995, 695);
+      await pumpPlayer(tester, size: size, tablet: true, direction: direction);
+      final ltr = direction == TextDirection.ltr;
+      final artwork = find.byKey(const ValueKey('artwork'));
+      final controls = find.byKey(const ValueKey('controls'));
+      final lyrics = find.byIcon(CupertinoIcons.quote_bubble);
+      final queue = find.byIcon(CupertinoIcons.list_bullet);
+      void expectAside(Finder pane) {
+        final column = tester.getRect(controls);
+        final beside = tester.getRect(pane);
+        expect(
+          ltr ? column.right <= beside.left : column.left >= beside.right,
+          isTrue,
+        );
+        expect(tester.getSize(artwork).aspectRatio, moreOrLessEquals(1));
+        expect(lyrics.hitTestable(), findsOneWidget);
+        expect(queue.hitTestable(), findsOneWidget);
+      }
+
+      expectAside(find.byKey(const ValueKey('landscape-lyrics-viewport')));
+      // The actions of a tablet do not hide while the lyrics are read.
+      await tester.pump(const Duration(seconds: 6));
+      expect(lyrics.hitTestable(), findsOneWidget);
+
+      await tester.tap(queue);
+      await tester.pumpAndSettle();
+      expectAside(find.byKey(const ValueKey('queue')));
+
+      await tester.tap(queue);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('queue')), findsNothing);
+      expect(tester.getCenter(artwork).dx, moreOrLessEquals(size.width / 2));
+      expect(tester.takeException(), isNull);
+    });
   }
 
   for (final direction in TextDirection.values) {

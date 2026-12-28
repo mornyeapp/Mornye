@@ -125,14 +125,16 @@ class MornyePlayerLayout extends ConsumerWidget {
     final showQueue = page == 2;
     final compactStage = showLyrics || showQueue;
     final landscape = playerLandscape(MediaQuery.sizeOf(context));
+    final tablet = landscape && mornyeTabletPlayer(MediaQuery.sizeOf(context));
     // A short window keeps the small cover on every page.
     final short = playerShort(MediaQuery.sizeOf(context));
     final coverSize = ref.watch(
       settingsProvider.select((s) => s.playerCoverSize),
     );
     // White labels over the full cover, which dims behind them when it is
-    // too light; the secondary text lets the cover show through.
-    final foreground = compactStage || short
+    // too light; the secondary text lets the cover show through. A tablet's
+    // controls keep it on every page.
+    final foreground = compactStage && !tablet || short
         ? colorScheme
         : colorScheme.copyWith(
             onSurfaceVariant: colorScheme.onSurface.withValues(alpha: 0.72),
@@ -219,16 +221,18 @@ class MornyePlayerLayout extends ConsumerWidget {
             final compact = (compactStage || short) && !artworkOnly;
             final expandedArtwork =
                 artworkOnly || (!compactStage && !short && insetArtwork);
+            // A tablet's column is already as wide as the cover.
             final artSize =
-                (stage.maxWidth - (artworkOnly ? 56 : 48)).clamp(
+                (stage.maxWidth - (tablet ? 0 : (artworkOnly ? 56 : 48))).clamp(
                   0.0,
-                  (stage.maxHeight - (artworkOnly ? 24 : 8)).clamp(
-                    0.0,
-                    playerCoverMaxSize(
-                      screenSize,
-                      userScale: AdaptiveUiScale.userOf(context),
-                    ),
-                  ),
+                  (stage.maxHeight - (tablet ? 0 : (artworkOnly ? 24 : 8)))
+                      .clamp(
+                        0.0,
+                        playerCoverMaxSize(
+                          screenSize,
+                          userScale: AdaptiveUiScale.userOf(context),
+                        ),
+                      ),
                 ) *
                 coverSize;
             final ratio = artworkOnly ? 1.0 : artworkAspectRatio ?? 1.0;
@@ -432,7 +436,7 @@ class MornyePlayerLayout extends ConsumerWidget {
           seekPreview: seekPreview,
           colorScheme: foreground,
           metadata: metadata,
-          compact: landscape || short,
+          compact: landscape && !tablet || short,
           // The times' 44 pt band already leaves the air above the transport.
           transportTopPadding: 0,
           kind: mediaKindOf(mediaItem),
@@ -444,7 +448,7 @@ class MornyePlayerLayout extends ConsumerWidget {
         );
         if (landscape) {
           final landscapeArtwork = stage(artworkOnly: true);
-          final landscapeHeader = headerAt(1);
+          final landscapeHeader = headerAt(tablet ? 0 : 1);
           final landscapeLyrics = lyricsBuilder(true);
           final landscapeLyricsOptions = showLyrics ? lyricsOptions : null;
           final landscapeQueue = MornyePlayerQueue(colorScheme: colorScheme);
@@ -455,6 +459,7 @@ class MornyePlayerLayout extends ConsumerWidget {
           return RepaintBoundary(
             child: Consumer(
               builder: (context, ref, _) => MornyeLandscapePlayer(
+                tablet: tablet,
                 page: page,
                 isPlaying: ref.watch(playbackPlayingProvider),
                 autoHideLyricsControls: ref.watch(
@@ -877,6 +882,8 @@ class _PlayingMarquee extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => OverflowMarquee(
     resetKey: resetKey,
     playing: ref.watch(playbackPlayingProvider),
+    // Each fade is a mask layer of its own, which a phone does without.
+    softEnds: MediaQuery.sizeOf(context).shortestSide >= 600,
     child: child,
   );
 }
