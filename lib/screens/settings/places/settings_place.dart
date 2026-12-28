@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 /// The places of Settings, a tile each. Every option lives in one part of one
 /// place; only what needs a whole page, such as the equalizer, opens one.
@@ -9,7 +10,10 @@ enum SettingsPlace {
     SettingsPart.text,
   ], leads: true),
   layout(Icons.grid_view_outlined, [SettingsPart.layout]),
-  player(Icons.smart_display_outlined, [SettingsPart.player]),
+  player(Icons.smart_display_outlined, [
+    SettingsPart.player,
+    SettingsPart.lock,
+  ]),
   playback(Icons.play_circle_outline, [
     SettingsPart.upNext,
     SettingsPart.controls,
@@ -62,6 +66,7 @@ enum SettingsPart {
   layout,
   text,
   player,
+  lock,
   sound,
   upNext,
   controls,
@@ -92,6 +97,7 @@ enum SettingsPart {
     layout => l10n.sectionLayout,
     text => l10n.appearancePartTextMotion,
     player => l10n.sectionPlayer,
+    lock => isDesktopPlatform ? l10n.lockPlayerIdleTitle : l10n.lockPlayerTitle,
     sound => l10n.playbackSound,
     upNext => l10n.nowPlayingUpNext,
     controls => l10n.playbackControlsComputer,

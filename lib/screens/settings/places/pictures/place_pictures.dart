@@ -3,6 +3,7 @@ import 'package:mornye/screens/settings/places/pictures/app_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/appearance_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/download_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/library_pictures.dart';
+import 'package:mornye/screens/settings/places/pictures/lock_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/lyrics_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/outside_pictures.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
@@ -26,6 +27,7 @@ class PlacePictures {
   late final DownloadPictures _downloads = DownloadPictures(_kit);
   late final AppPictures _app = AppPictures(_kit);
   late final OutsidePictures _outside = OutsidePictures(_kit);
+  late final LockPictures _lock = LockPictures(_kit);
 
   // Springs are aimed while painting, so a change needs a few more frames
   // before it is known whether anything moves.
@@ -103,6 +105,7 @@ class PlacePictures {
     SettingsPart.layout => _appearance.layout(room, t),
     SettingsPart.text => _appearance.text(room, t),
     SettingsPart.player => _appearance.player(room, t),
+    SettingsPart.lock => _lock.lock(room, t),
     SettingsPart.sound => _playback.sound(room, t, tile: tile, head: head),
     SettingsPart.upNext => _playback.upNext(room, t, tile: tile, head: head),
     SettingsPart.controls => _playback.controls(room, t),
@@ -128,7 +131,13 @@ class PlacePictures {
 
   // A hidden Settings tab can retain its paragraphs and the image of
   // moving words. Let the next paint recreate just what is visible.
-  void clearTextCache() => _kit.type.clear();
+  void clearTextCache() {
+    _kit.type.clear();
+    _lock.clear();
+  }
 
-  void dispose() => _kit.dispose();
+  void dispose() {
+    _kit.dispose();
+    _lock.clear();
+  }
 }

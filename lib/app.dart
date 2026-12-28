@@ -38,6 +38,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/android_keyboard_lifecycle.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/computer_scrollbar.dart';
+import 'package:mornye/widgets/desktop/desktop_idle_page.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart'
     show DesktopScrollbarRoom;
 import 'package:mornye/widgets/desktop/desktop_window.dart'
@@ -293,8 +294,10 @@ Widget buildAppContent(
   // wrapper: remounting it would mount a second macOS menu bar before the
   // first is gone.
   if (isDesktopPlatform) {
-    appContent = DesktopTray(
-      child: KeyboardFocusRing(child: DesktopShortcuts(child: appContent)),
+    appContent = DesktopIdlePage(
+      child: DesktopTray(
+        child: KeyboardFocusRing(child: DesktopShortcuts(child: appContent)),
+      ),
     );
   }
   if (isAndroidTv) {

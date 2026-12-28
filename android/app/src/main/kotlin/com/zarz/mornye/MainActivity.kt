@@ -45,6 +45,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicReference
 
@@ -699,6 +700,7 @@ open class MainActivity: DiscordRpcActivity() {
         registerSystemBarsChannel(messenger)
         registerAppIconChannel(messenger)
         registerSurfaceChannel(flutterEngine)
+        LockPlayer.window = WeakReference(this)
 
         attachProgressStreams(messenger)
 

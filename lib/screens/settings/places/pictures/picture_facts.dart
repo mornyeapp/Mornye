@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Color, ThemeMode;
+import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/models/playback_output.dart';
 import 'package:mornye/models/settings.dart' show StartupTab;
@@ -204,6 +205,7 @@ class PictureFacts {
     this.radioTab = false,
     this.extensionTab = true,
     this.outside = const OutsideLook(),
+    this.lockPlayer = const LockPlayerLook(),
     this.backupOn = false,
     this.backupRunning = false,
     this.backupFailed = false,
@@ -352,6 +354,7 @@ class PictureFacts {
 
   /// The notifications and widgets.
   final OutsideLook outside;
+  final LockPlayerLook lockPlayer;
   final bool backupOn;
   final bool backupRunning;
   final bool backupFailed;
@@ -432,6 +435,7 @@ class PictureFacts {
         radioTab: radioTab,
         extensionTab: extensionTab,
         outside: outside,
+        lockPlayer: lockPlayer,
         backupOn: backupOn,
         backupRunning: backupRunning,
         backupFailed: backupFailed,
@@ -506,6 +510,7 @@ class PictureFacts {
     radioTab,
     extensionTab,
     outside,
+    lockPlayer,
     backupOn,
     backupRunning,
     backupFailed,

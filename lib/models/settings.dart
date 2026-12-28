@@ -5,6 +5,7 @@ import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
+import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/models/outside_look.dart';
@@ -29,6 +30,11 @@ HomeLayout homeLayoutFromJson(Object? value) => value is Map
 OutsideLook outsideLookFromJson(Object? value) => value is Map
     ? OutsideLook.fromJson(Map<String, dynamic>.from(value))
     : const OutsideLook();
+
+/// The saved lock screen player, or the shipped one, which is off.
+LockPlayerLook lockPlayerFromJson(Object? value) => value is Map
+    ? LockPlayerLook.fromJson(Map<String, dynamic>.from(value))
+    : const LockPlayerLook();
 
 /// A saved Library overview layout, or the shipped one.
 LibraryLayout libraryLayoutFromJson(Object? value) => value is Map
@@ -563,6 +569,11 @@ class AppSettings {
   @JsonKey(fromJson: outsideLookFromJson)
   final OutsideLook outsideLook;
 
+  /// The player over the lock screen, and the same page on a computer left
+  /// alone.
+  @JsonKey(fromJson: lockPlayerFromJson)
+  final LockPlayerLook lockPlayer;
+
   /// The order of the Mornye Library overview's rows and the ones unchecked.
   @JsonKey(fromJson: libraryLayoutFromJson)
   final LibraryLayout libraryLayout;
@@ -931,6 +942,7 @@ class AppSettings {
     this.homeRecommendations = true,
     this.homeLayout = const HomeLayout(),
     this.outsideLook = const OutsideLook(),
+    this.lockPlayer = const LockPlayerLook(),
     this.libraryLayout = const LibraryLayout(),
     this.selectionBarOrder = const [],
     this.separateSingles = false,
@@ -1191,6 +1203,7 @@ class AppSettings {
     bool? homeRecommendations,
     HomeLayout? homeLayout,
     OutsideLook? outsideLook,
+    LockPlayerLook? lockPlayer,
     LibraryLayout? libraryLayout,
     List<String>? selectionBarOrder,
     bool? separateSingles,
@@ -1449,6 +1462,7 @@ class AppSettings {
       homeRecommendations: homeRecommendations ?? this.homeRecommendations,
       homeLayout: homeLayout ?? this.homeLayout,
       outsideLook: outsideLook ?? this.outsideLook,
+      lockPlayer: lockPlayer ?? this.lockPlayer,
       libraryLayout: libraryLayout ?? this.libraryLayout,
       selectionBarOrder: selectionBarOrder ?? this.selectionBarOrder,
       separateSingles: separateSingles ?? this.separateSingles,

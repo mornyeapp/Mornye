@@ -375,8 +375,8 @@ Stream<bool> _inBackground() {
 }
 
 /// The stored offset of the playing output (or the app-wide one) plus
-/// [item]'s own, as the player times it.
-Future<Duration> _storedLyricsOffset(MediaItemMessage item) async {
+/// the song's own, as the player times it.
+Future<Duration> storedLyricsOffset(String title, String? artist) async {
   final prefs = await SharedPreferences.getInstance();
   return Duration(
     milliseconds:
@@ -384,10 +384,7 @@ Future<Duration> _storedLyricsOffset(MediaItemMessage item) async {
           prefs,
           LyricsOutputWatcher.instance.current.value,
         ) +
-        storedSongLyricsOffsetMs(
-          prefs,
-          songLyricsOffsetKey(item.title, item.artist),
-        ),
+        storedSongLyricsOffsetMs(prefs, songLyricsOffsetKey(title, artist)),
   );
 }
 
@@ -432,7 +429,9 @@ class LockScreenLyrics extends MediaSessionProxy {
   }) : _lockScreen = lockScreen ?? lockScreenShowing,
        _screenOnStream = screenOn ?? screenInteractive,
        _createMetadata = metadata ?? PlayerMetadataController.new,
-       _lyricsOffset = lyricsOffset ?? _storedLyricsOffset,
+       _lyricsOffset =
+           lyricsOffset ??
+           ((item) => storedLyricsOffset(item.title, item.artist)),
        widgetLine = widgetLine ?? widgetLyricLine,
        _now = now ?? DateTime.now {
     // Each output may keep its own timing, and a timing may be edited.
@@ -933,10 +932,12 @@ Future<ParsedLyrics> Function(ParsedLyrics lyrics)? _madeTranslations;
 /// Whether a player widget is on a home screen; unknown counts as one.
 bool _widgetPresent = true;
 
+/// Counts the times [fillLyricVersions] may give more than before.
+final lyricVersionChanges = ValueNotifier<int>(0);
+
 /// [lyrics] with the versions the player shows beside the ones saved in the
 /// song: AI translations already made, and romanization worked out on this
 /// device. A car can start music with the app closed, and has the latter.
-@visibleForTesting
 Future<ParsedLyrics> fillLyricVersions(
   ParsedLyrics lyrics,
   LockScreenLyricsPreference preference,
@@ -1005,9 +1006,8 @@ void configureLockScreenLyrics({
   final readersChanged = !setEquals(readerScripts, _readerScripts);
   _readerScripts = readerScripts;
   final installed = _installed;
-  if (installed == null) return;
-  _apply(installed);
-  if (readersChanged) installed.versionsChanged();
+  if (installed != null) _apply(installed);
+  if (readersChanged) refreshLockScreenLyrics();
 }
 
 /// Sets where AI translations already made are looked up, or null once
@@ -1020,7 +1020,10 @@ void setLockScreenLyricsTranslations(
 }
 
 /// Looks the current song's lyric versions up again.
-void refreshLockScreenLyrics() => _installed?.versionsChanged();
+void refreshLockScreenLyrics() {
+  lyricVersionChanges.value++;
+  _installed?.versionsChanged();
+}
 
 /// Tells whether any player widget is on a home screen.
 void setLyricWidgetPresent(bool present) {

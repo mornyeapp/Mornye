@@ -19,10 +19,12 @@ import 'package:mornye/models/app_icon_variant.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
+import 'package:mornye/lock_screen_main.dart';
 import 'package:mornye/providers/app_icon_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/providers/lock_player_wiring.dart';
 import 'package:mornye/providers/media_kinds_wiring.dart';
 import 'package:mornye/providers/moving_cover_wiring.dart';
 import 'package:mornye/providers/system_search_wiring.dart';
@@ -60,6 +62,7 @@ import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_source_presence.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
 import 'package:mornye/services/library_search.dart';
+import 'package:mornye/services/lock_player_service.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/playback_notification.dart';
@@ -67,6 +70,7 @@ import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/screens/library_hit_page.dart';
 import 'package:mornye/screens/outside_page.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
+import 'package:mornye/theme/material_motion.dart' show MaterialMotionTier;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/image_cache_utils.dart' show growDesktopImageCache;
@@ -112,6 +116,10 @@ class _DesktopBinding extends WidgetsFlutterBinding {
     super.handlePointerEvent(event);
   }
 }
+
+/// Named by `LockPlayerActivity`, whose engine finds functions in this file only.
+@pragma('vm:entry-point')
+void lockScreenMain() => runLockScreen();
 
 void main() {
   if (const bool.fromEnvironment('CORE_BACKEND_STARTUP_BENCHMARK')) {
@@ -738,6 +746,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   ProviderSubscription<Object?>? _stationMovesSub;
   void Function()? _browserStartsUndo;
   ProviderSubscription<Object?>? _movingCoverSub;
+  List<ProviderSubscription<Object?>> _lockPlayerSubs = const [];
   SystemSearchSync? _systemSearch;
 
   @override
@@ -773,6 +782,11 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
       installAppPodcastChapters(ref);
       _stationMovesSub = watchStationMoves(ref);
       _browserStartsUndo = noteBrowserStarts(ref);
+      if (Platform.isAndroid) {
+        LockPlayerService.instance.calm =
+            ref.read(materialMotionTierProvider) == MaterialMotionTier.low;
+        _lockPlayerSubs = watchLockPlayer(ref);
+      }
       if (Platform.isIOS) {
         _movingCoverSub = watchMovingCover(ref);
         _systemSearch = SystemSearchSync(
@@ -797,6 +811,9 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     _stationMovesSub?.close();
     _browserStartsUndo?.call();
     _movingCoverSub?.close();
+    for (final subscription in _lockPlayerSubs) {
+      subscription.close();
+    }
     _systemSearch?.dispose();
     _stopDesktopLibraryWatcher();
     NotificationService().verificationNotifications.setHandler(null);

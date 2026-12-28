@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/lock_player_look.dart' show hasLockPlayer;
 import 'package:mornye/providers/lyrics_translation_provider.dart'
     show lyricsAiKeyProvider;
 import 'package:mornye/providers/profile_overview_provider.dart'
@@ -29,6 +30,7 @@ import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
+import 'package:mornye/screens/settings/lock_player_settings_page.dart';
 import 'package:mornye/screens/settings/log_screen.dart';
 import 'package:mornye/screens/settings/lyrics_settings_page.dart';
 import 'package:mornye/screens/settings/podcasts_settings_page.dart';
@@ -79,6 +81,7 @@ enum _Page {
   metadata,
   app,
   outside,
+  lockPlayer,
   keyboard,
   cache,
   backup,
@@ -495,6 +498,24 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             searchEntries: () => searchCatalog.outside,
             pageBuilder: () => const OutsideSettingsPage(),
           );
+    final lockPlayer = builtInPlayer && hasLockPlayer
+        ? _Destination(
+            id: _Page.lockPlayer,
+            icon: isDesktopPlatform
+                ? Icons.computer
+                : Icons.screen_lock_portrait_outlined,
+            iconColor: Colors.indigo,
+            title: isDesktopPlatform
+                ? l10n.lockPlayerIdleTitle
+                : l10n.lockPlayerTitle,
+            subtitle: isDesktopPlatform
+                ? l10n.lockPlayerIdleSubtitle
+                : l10n.lockPlayerSubtitle,
+            keywords: const ['lock screen', 'always on', 'screensaver'],
+            searchEntries: () => searchCatalog.lockPlayer,
+            pageBuilder: () => const LockPlayerSettingsPage(),
+          )
+        : null;
     final keyboard = isDesktopPlatform
         ? _Destination(
             id: _Page.keyboard,
@@ -558,7 +579,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         sources,
         _Group([appearance, playback]),
       ],
-      _Group([app, ?outside, ?keyboard, cache, backup]),
+      _Group([app, ?outside, ?lockPlayer, ?keyboard, cache, backup]),
       // Support sits with the pages about the app, after the settings.
       _Group([logs, donate, about]),
     ];

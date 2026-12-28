@@ -28,6 +28,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/lastfm/lastfm_service.dart';
 import 'package:mornye/services/listenbrainz/listenbrainz_service.dart';
+import 'package:mornye/services/lock_player_service.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/services/lyrics_romanization.dart';
@@ -675,6 +676,7 @@ class MusicPlayerRuntime {
           settings.lockScreenLyricsInNotification && dependencies.isAndroid,
       inWidget: settings.lockScreenLyricsInWidget,
     );
+    LockPlayerService.instance.configure(settings);
     _songAnalysis?.configure(settings);
     _suggestionOutcomes?.enabled = _learns(settings);
     _handler?.applySettings(previous);
@@ -891,6 +893,10 @@ class MusicPlayerRuntime {
           isLoved: (item) => _notification.isLoved(item),
         );
       }
+      LockPlayerService.instance.feed.bind(
+        handler,
+        isLoved: (item) => _notification.isLoved(item),
+      );
       // Desktop presence goes through the Rust IPC client instead of the SDK.
       if (dependencies.isAndroid || dependencies.isIOS || isDesktopPlatform) {
         DiscordPresenceService.instance.bind(handler);

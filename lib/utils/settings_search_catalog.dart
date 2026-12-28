@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/desktop_holiday_icon.dart';
 import 'package:mornye/services/spatial_audio.dart';
@@ -1291,6 +1292,51 @@ class SettingsSearchCatalog {
            ],
          ],
        ),
+       lockPlayer = [
+         if (builtInPlayer && hasLockPlayer) ...[
+           SettingsSearchEntry(
+             icon: isDesktopPlatform
+                 ? Icons.computer
+                 : Icons.screen_lock_portrait_outlined,
+             title: isDesktopPlatform
+                 ? l10n.lockPlayerIdleShow
+                 : l10n.lockPlayerShow,
+             subtitle: isDesktopPlatform
+                 ? l10n.lockPlayerIdleShowSubtitle
+                 : l10n.lockPlayerShowSubtitle,
+             keywords: const ['lock screen', 'always on', 'screensaver'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.palette_outlined,
+             title: l10n.lockPlayerLook,
+             keywords: const ['lock screen', 'theme', 'clock', 'lyrics'],
+           ),
+           if (isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.timer_outlined,
+               title: l10n.lockPlayerIdleAfter,
+               keywords: const ['idle', 'minutes', 'screensaver'],
+             ),
+           SettingsSearchEntry(
+             icon: Icons.motion_photos_on_outlined,
+             title: l10n.lockPlayerMovingCovers,
+             subtitle: l10n.lockPlayerMovingCoversSubtitle,
+             keywords: const ['lock screen', 'animated cover', 'motion'],
+           ),
+           if (!isDesktopPlatform) ...[
+             SettingsSearchEntry(
+               icon: Icons.pause_circle_outline,
+               title: l10n.lockPlayerWhilePaused,
+               keywords: const ['lock screen', 'pause'],
+             ),
+             SettingsSearchEntry(
+               icon: Icons.swap_horiz,
+               title: l10n.lockPlayerSwipe,
+               keywords: const ['lock screen', 'gesture', 'next'],
+             ),
+           ],
+         ],
+       ],
        // The page is listed only with the built-in player.
        spoken = [
          SettingsSearchEntry(
@@ -2051,6 +2097,9 @@ class SettingsSearchCatalog {
 
   /// The notifications and widgets.
   final List<SettingsSearchEntry> outside;
+
+  /// The player over the lock screen, or a computer's idle page.
+  final List<SettingsSearchEntry> lockPlayer;
 
   /// The Podcasts and audiobooks page.
   final List<SettingsSearchEntry> spoken;

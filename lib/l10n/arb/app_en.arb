@@ -21593,5 +21593,101 @@
   "outputComputerFormatHint": "Automatic keeps each song's own format.",
   "@outputComputerFormatHint": {
     "description": "Under Sample format on a computer"
+  },
+  "lockPlayerTitle": "Lock screen",
+  "@lockPlayerTitle": {
+    "description": "Settings, Android: name of the page about the player that shows over the phone's lock screen; also its tab beside Player, so keep it short"
+  },
+  "lockPlayerSubtitle": "The playing song over your lock screen",
+  "@lockPlayerSubtitle": {
+    "description": "Settings, Android: line under Lock screen"
+  },
+  "lockPlayerShow": "Show on the lock screen",
+  "@lockPlayerShow": {
+    "description": "Lock screen settings: the switch that turns the player on"
+  },
+  "lockPlayerShowSubtitle": "Swipe up to unlock, down for the phone's own lock screen",
+  "@lockPlayerShowSubtitle": {
+    "description": "Lock screen settings: line under the switch, the two ways to leave the player"
+  },
+  "lockPlayerLook": "Look",
+  "@lockPlayerLook": {
+    "description": "Lock screen settings: which of the three looks the player has"
+  },
+  "lockPlayerLookClock": "Clock",
+  "@lockPlayerLookClock": {
+    "description": "Lock screen settings: a look with a very large time"
+  },
+  "lockPlayerLookCover": "Cover",
+  "@lockPlayerLookCover": {
+    "description": "Lock screen settings: a look with the large album cover"
+  },
+  "lockPlayerMovingCovers": "Moving covers",
+  "@lockPlayerMovingCovers": {
+    "description": "Lock screen settings: switch that plays the cover's video"
+  },
+  "lockPlayerMovingCoversSubtitle": "The Cover look plays the cover's video, if it has one",
+  "@lockPlayerMovingCoversSubtitle": {
+    "description": "Lock screen settings: line under Moving covers; Cover is the name of the look"
+  },
+  "lockPlayerWhilePaused": "Show while paused",
+  "@lockPlayerWhilePaused": {
+    "description": "Lock screen settings: switch, the player also shows while the song is paused"
+  },
+  "lockPlayerSwipe": "Skip by swiping",
+  "@lockPlayerSwipe": {
+    "description": "Lock screen settings: switch, a swipe to the side goes to another song"
+  },
+  "lockPlayerUnlock": "Unlock",
+  "@lockPlayerUnlock": {
+    "description": "Lock screen player, screen reader: the button that unlocks the phone"
+  },
+  "lockPlayerAllowTitle": "Let Mornye show on the lock screen?",
+  "@lockPlayerAllowTitle": {
+    "description": "Lock screen settings: title of the question before Android's permission page opens"
+  },
+  "lockPlayerAllowMessage": "Android asks for one permission: “Display over other apps”. On the next page, find Mornye and turn it on. Mornye uses it only for this player.",
+  "@lockPlayerAllowMessage": {
+    "description": "Lock screen settings: text of that question. Use the name Android itself gives to 'Display over other apps' in your language"
+  },
+  "lockPlayerNotAllowed": "Permission needed",
+  "@lockPlayerNotAllowed": {
+    "description": "Lock screen settings: title of the note while the permission is missing"
+  },
+  "lockPlayerNotAllowedMessage": "Turn on “Display over other apps” for Mornye. Until then the player stays off the lock screen.",
+  "@lockPlayerNotAllowedMessage": {
+    "description": "Lock screen settings: text of that note. Use Android's own name for 'Display over other apps'"
+  },
+  "lockPlayerMaker": "Does it not show up?",
+  "@lockPlayerMaker": {
+    "description": "Lock screen settings: heading over what to try when the player does not come up, on phones such as Xiaomi"
+  },
+  "lockPlayerMakerAllow": "Allow “Show on lock screen”",
+  "@lockPlayerMakerAllow": {
+    "description": "Lock screen settings: row that opens the phone's page about the app. Use the phone's own name for the permission 'Show on lock screen'"
+  },
+  "lockPlayerMakerAllowSubtitle": "This phone has one more permission for it, under the app's permissions",
+  "@lockPlayerMakerAllowSubtitle": {
+    "description": "Lock screen settings: line under that row"
+  },
+  "lockPlayerIdleTitle": "Idle screen",
+  "@lockPlayerIdleTitle": {
+    "description": "Settings, computer: name of the page about what shows while nobody uses the computer; also its tab beside Player, so keep it short"
+  },
+  "lockPlayerIdleSubtitle": "The playing song while nobody uses the computer",
+  "@lockPlayerIdleSubtitle": {
+    "description": "Settings, computer: line under Idle screen"
+  },
+  "lockPlayerIdleShow": "Show when the computer is idle",
+  "@lockPlayerIdleShow": {
+    "description": "Idle screen settings: the switch that turns it on"
+  },
+  "lockPlayerIdleShowSubtitle": "While a song plays in the Mornye window. Any movement closes it.",
+  "@lockPlayerIdleShowSubtitle": {
+    "description": "Idle screen settings: line under the switch"
+  },
+  "lockPlayerIdleAfter": "Show after",
+  "@lockPlayerIdleAfter": {
+    "description": "Idle screen settings: how many minutes without mouse or keyboard before it shows"
   }
 }

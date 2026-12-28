@@ -11,7 +11,7 @@ final lockScreenLyricsTranslationsProvider = Provider<void>((ref) {
   final wanted = ref.watch(
     settingsProvider.select(
       (settings) =>
-          settings.lockScreenLyrics &&
+          (settings.lockScreenLyrics || settings.lockPlayer.enabled) &&
           settings.lockScreenLyricsPreference !=
               LockScreenLyricsPreference.original,
     ),

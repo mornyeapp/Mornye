@@ -12,6 +12,7 @@ import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
+import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/output_tuning.dart';
 import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/models/playback_output.dart';
@@ -1277,6 +1278,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setOutsideLook(OutsideLook look) =>
       _commit(state.copyWith(outsideLook: look));
+
+  void setLockPlayer(LockPlayerLook look) =>
+      _commit(state.copyWith(lockPlayer: look));
 
   void setHomeLayout(HomeLayout layout) =>
       _commit(state.copyWith(homeLayout: layout));

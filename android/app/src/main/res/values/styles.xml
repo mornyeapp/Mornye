@@ -4,6 +4,12 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- The player over the lock screen comes and goes in the dark. -->
+    <style name="LockPlayerTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
     <!-- A cover with round corners of its own must be shown whole. -->
     <style name="WidgetCover">
         <item name="android:scaleType">fitXY</item>

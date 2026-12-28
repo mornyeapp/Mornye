@@ -517,6 +517,7 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     radioTab: settings.showsRadioTab,
     extensionTab: settings.showExtensionStore,
     outside: settings.outsideLook,
+    lockPlayer: settings.lockPlayer,
     backupOn: settings.autoBackupEnabled,
     backupRunning: backup.running,
     backupFailed: backup.failed,

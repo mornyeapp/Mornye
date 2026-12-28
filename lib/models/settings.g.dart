@@ -235,6 +235,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   outsideLook: json['outsideLook'] == null
       ? const OutsideLook()
       : outsideLookFromJson(json['outsideLook']),
+  lockPlayer: json['lockPlayer'] == null
+      ? const LockPlayerLook()
+      : lockPlayerFromJson(json['lockPlayer']),
   libraryLayout: json['libraryLayout'] == null
       ? const LibraryLayout()
       : libraryLayoutFromJson(json['libraryLayout']),
@@ -517,6 +520,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'homeRecommendations': instance.homeRecommendations,
   'homeLayout': instance.homeLayout.toJson(),
   'outsideLook': instance.outsideLook.toJson(),
+  'lockPlayer': instance.lockPlayer.toJson(),
   'libraryLayout': instance.libraryLayout.toJson(),
   'selectionBarOrder': instance.selectionBarOrder,
   'separateSingles': instance.separateSingles,

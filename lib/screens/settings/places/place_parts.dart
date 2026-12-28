@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/lock_player_look.dart' show hasLockPlayer;
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/screens/settings/about_page.dart';
@@ -19,6 +20,7 @@ import 'package:mornye/screens/settings/keyboard_shortcuts_page.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
+import 'package:mornye/screens/settings/lock_player_settings_page.dart';
 import 'package:mornye/screens/settings/lyrics_settings_page.dart';
 import 'package:mornye/screens/settings/metadata_settings_page.dart';
 import 'package:mornye/screens/settings/outside_settings_page.dart';
@@ -65,6 +67,7 @@ List<SettingsPart> settingsPlaceParts(
       if (switch (part) {
         SettingsPart.output => builtInPlayer && playbackHasOutput,
         SettingsPart.devices => linked(),
+        SettingsPart.lock => builtInPlayer && hasLockPlayer,
         SettingsPart.player ||
         SettingsPart.sound ||
         SettingsPart.upNext ||
@@ -95,6 +98,7 @@ Widget settingsPartSliver(SettingsPart part) => switch (part) {
   SettingsPart.player => const PlaybackSettingsPage(
     section: PlaybackSettingsSection.playerScreen,
   ),
+  SettingsPart.lock => const LockPlayerSettingsPage(),
   SettingsPart.sound => const PlaybackSettingsPage(
     section: PlaybackSettingsSection.sound,
   ),
@@ -220,6 +224,7 @@ Map<SettingsPart, List<SettingsSearchEntry>> settingsPartEntries(
   all(SettingsPart.tags, catalog.metadata);
   all(SettingsPart.storage, catalog.cache);
   all(SettingsPart.general, catalog.app);
+  all(SettingsPart.lock, catalog.lockPlayer);
   all(SettingsPart.outside, catalog.outside);
   all(SettingsPart.backup, catalog.backup);
   all(SettingsPart.about, catalog.about);
@@ -245,6 +250,7 @@ List<String> settingsPartKeywords(SettingsPart part) => switch (part) {
   SettingsPart.layout => const ['grid', 'home'],
   SettingsPart.text => const ['font', 'animation'],
   SettingsPart.player => const ['now playing', 'cover'],
+  SettingsPart.lock => const ['lock screen', 'always on', 'screensaver'],
   SettingsPart.sound => const ['audio', 'playback'],
   SettingsPart.upNext => const ['queue', 'gapless'],
   SettingsPart.controls => const ['skip', 'headphones'],
