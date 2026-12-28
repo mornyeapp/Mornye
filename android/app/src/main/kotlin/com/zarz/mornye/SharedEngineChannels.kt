@@ -57,6 +57,9 @@ internal object SharedEngineChannels {
                         "safOpenPlaybackLease" -> context.handleSafOpenPlaybackLease(call, result)
                         "safClosePlaybackLease" -> handleSafClosePlaybackLease(call, result)
                         "readFileMetadata" -> context.handleReadFileMetadata(call, result, createCoreBackend(context))
+                        // The lyrics files beside a song.
+                        "findSafSiblings" -> context.handleFindSafSiblings(call, result)
+                        "readSafText" -> context.handleReadSafText(call, result)
                         else -> result.notImplemented()
                     }
                 } catch (e: Exception) {

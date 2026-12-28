@@ -437,7 +437,7 @@ internal suspend fun MainActivity.handleFindSafSibling(call: MethodCall, result:
     result.success(sibling)
 }
 
-internal suspend fun MainActivity.handleFindSafSiblings(call: MethodCall, result: MethodChannel.Result) {
+internal suspend fun Context.handleFindSafSiblings(call: MethodCall, result: MethodChannel.Result) {
     val safUri = call.argument<String>("saf_uri") ?: ""
     val extensions = call.argument<List<String>>("extensions").orEmpty()
     val names = call.argument<List<String>>("names").orEmpty()
@@ -447,7 +447,7 @@ internal suspend fun MainActivity.handleFindSafSiblings(call: MethodCall, result
     result.success(siblings)
 }
 
-internal suspend fun MainActivity.handleReadSafText(call: MethodCall, result: MethodChannel.Result) {
+internal suspend fun Context.handleReadSafText(call: MethodCall, result: MethodChannel.Result) {
     val uri = Uri.parse(call.argument<String>("uri") ?: "")
     val maxBytes = call.argument<Int>("max_bytes") ?: 0
     val content = withContext(Dispatchers.IO) {

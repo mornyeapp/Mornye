@@ -16,6 +16,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **A line on the lock screen player**: No dark line shows across the clock or the cover any more while you open and close the lyrics.
+- **Lyrics after a start from headphones**: On Android, a song you start from your headphones or the car while Mornye is closed now shows the lyrics from the *.lrc* file beside it.
 
 ## [5.6.1] - 2026-12-28
 
