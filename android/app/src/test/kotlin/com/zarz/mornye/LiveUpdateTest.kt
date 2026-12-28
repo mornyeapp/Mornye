@@ -8,6 +8,14 @@ import org.junit.Test
 
 class LiveUpdateTest {
     @Test
+    fun oppoUsesSystemProgressForEitherDeviceIdentifier() {
+        assertFalse(supportsRunViews("OPPO", "other"))
+        assertFalse(supportsRunViews("other", "Oppo"))
+        assertTrue(supportsRunViews("Google", "google"))
+        assertTrue(supportsRunViews("other", "other"))
+    }
+
+    @Test
     fun `only a download that moves on is live`() {
         for (status in listOf("preparing", "downloading", "finalizing")) {
             assertTrue(status, isLiveDownloadStatus(status))

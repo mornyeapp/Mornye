@@ -1,6 +1,7 @@
 package com.zarz.mornye
 
 import android.app.ActivityManager
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,39 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadServiceStartupTest {
+    @Test
+    fun progressReplacesThePreparingNoticeAndKeepsBothControls() {
+        // A disposable install with notifications enabled. Only report progress,
+        // without asking a provider for a song or writing to the music folder.
+        assumeTrue(InstrumentationRegistry.getArguments().getString("download_service_startup") == "true")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val activity = context.getSystemService(ActivityManager::class.java)
+        assertFalse("No existing download may be interrupted", isPresent(activity))
+        val pause = context.getString(R.string.download_notification_pause)
+        val cancel = context.getString(R.string.download_notification_cancel)
+        fun hasNotice(title: String) = manager.activeNotifications.any { entry ->
+            val notice = entry.notification
+            entry.id == 1001 && notice.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == title &&
+                notice.contentIntent != null && notice.actions?.map { it.title.toString() } == listOf(pause, cancel)
+        }
+        instrumentation.uiAutomation.adoptShellPermissionIdentity(
+            "android.permission.START_FOREGROUND_SERVICES_FROM_BACKGROUND",
+        )
+        try {
+            DownloadService.start(context, "Preparing", "Artist", 1)
+            awaitState("Missing preparing notice") { isForeground(activity) && hasNotice("Preparing") }
+            DownloadService.updateProgress(
+                context, "Song", "Artist", 50, 100, 1, "downloading", RunProgress(0, 1, 50), null,
+            )
+            awaitState("Missing progress notice") { isForeground(activity) && hasNotice("Song") }
+        } finally {
+            context.stopService(Intent(context, DownloadService::class.java))
+            instrumentation.uiAutomation.dropShellPermissionIdentity()
+        }
+    }
+
     @Test
     fun nativeCancelStopsTheQueueWhileFlutterCannotAnswer() {
         // Use a disposable install with notifications enabled. No actual

@@ -59,13 +59,19 @@ internal class RunBar(
 private const val ROW_HEIGHT = 84f
 private const val LINE_HEIGHT = 32f
 
+// SystemUI on OPPO can fail to inflate notification_run after an update
+// (#1283). The failure is reported after notify returns and kills the app.
+internal fun supportsRunViews(manufacturer: String, brand: String): Boolean =
+    !manufacturer.equals("oppo", ignoreCase = true) && !brand.equals("oppo", ignoreCase = true)
+
 /**
  * Shows [title], [text] and [bar]. Android 16 and later draws the line itself
- * and, if [live], a chip in the status bar; Android 12 to 15 gets the app's
- * own drawing of it, earlier ones the plain bar.
+ * and, if [live], a chip in the status bar. Android 12 to 15 gets the app's
+ * own drawing where supported. Other devices use the system progress bar.
  */
 internal fun NotificationCompat.Builder.showRun(
     context: Context, title: String, text: String, picture: Bitmap?, bar: RunBar, live: Boolean, chip: String?,
+    allowCustomViews: Boolean = supportsRunViews(Build.MANUFACTURER, Build.BRAND),
 ): NotificationCompat.Builder {
     setContentTitle(title).setContentText(text).setLargeIcon(picture)
     if (live) {
@@ -76,7 +82,7 @@ internal fun NotificationCompat.Builder.showRun(
     when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA -> setStyle(progressStyle(context, bar, dark))
         // A bar that knows no end moves by itself only in the system's look.
-        Build.VERSION.SDK_INT >= 31 && bar.part >= 0 -> {
+        Build.VERSION.SDK_INT >= 31 && bar.part >= 0 && allowCustomViews -> {
             val tones = OutsideArt.tones(bar.color, dark)
             setLargeIcon(null as Bitmap?)
             setStyle(NotificationCompat.DecoratedCustomViewStyle())
