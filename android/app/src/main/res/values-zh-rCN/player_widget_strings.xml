@@ -21,6 +21,14 @@
     <string name="player_widget_customize">选择此小组件在主屏幕上的外观。</string>
     <string name="player_widget_style">样式</string>
     <string name="player_widget_layout">布局</string>
+    <string name="player_widget_layout_covers">封面</string>
+    <string name="player_widget_layout_covers_description">你的封面被裁成各种形状，空间足够时还会显示后续歌曲。</string>
+    <string name="player_widget_shape">封面形状</string>
+    <string name="player_widget_shape_app">与应用中一致</string>
+    <string name="player_widget_shape_shapes">柔和形状</string>
+    <string name="player_widget_shape_rounded">圆角</string>
+    <string name="player_widget_shape_circle">圆形</string>
+    <string name="player_widget_show_next">显示后续歌曲</string>
     <string name="player_widget_layout_detailed">详细</string>
     <string name="player_widget_layout_classic">经典</string>
     <string name="player_widget_layout_detailed_description">在小组件空间足够时显示进度线、时间和更多按钮。</string>
@@ -31,7 +39,7 @@
     <string name="player_widget_repeat_off">循环关</string>
     <string name="player_widget_repeat_all">全部循环</string>
     <string name="player_widget_repeat_one">单曲循环</string>
-    <string name="player_widget_favorite">添加到喜爱</string>
-    <string name="player_widget_unfavorite">从喜爱中移除</string>
+    <string name="player_widget_favorite">添加到收藏</string>
+    <string name="player_widget_unfavorite">从收藏中移除</string>
     <string name="player_widget_up_next">接下来播放：%1$s</string>
 </resources>
