@@ -1179,10 +1179,17 @@ class MornyeMenuPreview extends StatelessWidget {
 
 /// The material and rows stay mounted while the route moves the menu.
 class _MenuSurface extends StatelessWidget {
-  const _MenuSurface({required this.clear, required this.child});
+  const _MenuSurface({
+    required this.clear,
+    required this.child,
+    this.dense = false,
+  });
 
   /// See [MornyeContextMenu.clearGlass].
   final bool clear;
+
+  /// Without the lens, which lets the page through whatever its tint.
+  final bool dense;
   final Widget child;
 
   @override
@@ -1204,12 +1211,16 @@ class _MenuSurface extends StatelessWidget {
             smoothCorners: true,
             highlightBorder: true,
             highlightIntensity: 0.4,
-            tintColor: theme.extension<MornyeTheme>()?.chromeSurface != null
+            refracts: !dense,
+            tintColor:
+                dense || theme.extension<MornyeTheme>()?.chromeSurface != null
                 ? null
                 : dark
                 ? const Color(0xff414141)
                 : Colors.white,
-            tintOpacity: dark
+            tintOpacity: dense
+                ? MornyeGlassPanel.desktopPanelTint
+                : dark
                 ? 0.80 -
                       0.20 * (theme.extension<MornyeTheme>()?.glassClarity ?? 0)
                 : 0.80,
@@ -1222,7 +1233,8 @@ class _MenuSurface extends StatelessWidget {
   }
 }
 
-/// A menu's glass around something other than rows.
+/// A menu's glass around something other than rows, dense enough for small
+/// gray text over a colorful page.
 class MornyeMenuPanel extends StatelessWidget {
   const MornyeMenuPanel({super.key, required this.child});
 
@@ -1231,7 +1243,7 @@ class MornyeMenuPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Theme(
     data: MornyeTheme.fromContext(context),
-    child: _MenuSurface(clear: false, child: child),
+    child: _MenuSurface(clear: false, dense: true, child: child),
   );
 }
 
