@@ -14,14 +14,17 @@ import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/animation_choice.dart';
+import 'package:mornye/models/player_look.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart'
     show calmAnimationsProvider;
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/screens/lyrics_share_screen.dart';
+import 'package:mornye/screens/player_look/player_looks_page.dart';
 import 'package:mornye/services/playback_deck.dart' show playbackTempoSupport;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart' show CoverSourceColorBuilder;
@@ -29,6 +32,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -56,6 +60,10 @@ import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
+import 'package:mornye/widgets/player_look/look_controls.dart';
+import 'package:mornye/widgets/player_look/look_page.dart';
+import 'package:mornye/widgets/player_look/look_playback.dart';
+import 'package:mornye/widgets/player_look/look_player.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
@@ -132,7 +140,10 @@ void _bindRestingPanel() {
   if (_restingPanelBound) return;
   _restingPanelBound = true;
   _previousPanel = desktopInspectorPanel.value;
-  if (_previousPanel case final panel?) _restingPanel.value = panel;
+  if (_previousPanel case final panel?
+      when panel != DesktopInspectorPanel.player) {
+    _restingPanel.value = panel;
+  }
   desktopInspectorPanel.addListener(_followInspectorPanel);
 }
 
@@ -189,6 +200,7 @@ void _followInspectorPanel() {
       panel == null && _previousPanel == DesktopInspectorPanel.lyrics;
   _previousPanel = panel;
   if (panel == DesktopInspectorPanel.upNext) _upNextHidden.value = false;
+  if (panel == DesktopInspectorPanel.player) return;
   if (panel != null) {
     _restingPanel.value = panel;
   } else if (hidLyrics &&
@@ -383,18 +395,255 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     // Material takes the track's artwork scheme. Providers are read above,
     // so the scoped builder reads none. The scheme swaps in one step and
     // only the page background moves, as on the phone player.
+    final look = mediaItem == null ? null : watchShownLook(context, ref);
+    final app = Theme.of(context).colorScheme;
     return PlayerArtworkTheme(
       artUri: mediaItem?.artUri?.toString(),
       fadesSurfaceOnly: true,
       child: Builder(
-        builder: (context) => DesktopTitleBarColor(
-          layer: 2,
-          color: Theme.of(context).colorScheme.surface,
-          child: _buildPlayer(context, mediaItem),
-        ),
+        builder: (context) => look != null
+            ? _ownPlayer(context, mediaItem!, look, app)
+            : DesktopTitleBarColor(
+                layer: 2,
+                color: Theme.of(context).colorScheme.surface,
+                child: _buildPlayer(context, mediaItem),
+              ),
       ),
     );
   }
+
+  /// The player people put together. It fills the window, and moves aside
+  /// for the lyrics and Up Next once they are asked for.
+  Widget _ownPlayer(
+    BuildContext context,
+    MediaItem mediaItem,
+    PlayerLook look,
+    ColorScheme app,
+  ) {
+    _pageRests = false;
+    return LookThemed(
+      look: look,
+      app: app,
+      builder: (context, cover) {
+        final colorScheme = Theme.of(context).colorScheme;
+        return DesktopTitleBarColor(
+          layer: 2,
+          color: colorScheme.surface,
+          child: Material(
+            color: colorScheme.surface,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const PlayerNextArtworkPrewarmer(),
+                ListenableBuilder(
+                  listenable: Listenable.merge([
+                    desktopInspectorPanel,
+                    desktopWindowFullScreen,
+                  ]),
+                  builder: (context, _) => _ownLayout(
+                    context,
+                    mediaItem,
+                    look,
+                    cover,
+                    switch (desktopInspectorPanel.value) {
+                      DesktopInspectorPanel.player => null,
+                      final panel => panel,
+                    },
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: desktopTitleBarHeightFor(context),
+                  child: const DesktopWindowDragArea(),
+                ),
+                PositionedDirectional(
+                  bottom: 20,
+                  end: 20,
+                  child: PageSleepTimer(
+                    pillUp: _sleepPillUp,
+                    above: false,
+                    artUri: mediaItem.artUri?.toString(),
+                    controls: const SizedBox(height: 40),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// The least width a put-together player keeps beside a panel.
+  static const _ownPlayerWidth = 560.0;
+
+  Widget _ownLayout(
+    BuildContext context,
+    MediaItem mediaItem,
+    PlayerLook look,
+    ColorScheme cover,
+    DesktopInspectorPanel? panel,
+  ) {
+    if (panel != null) _lastPanel = panel;
+    _publishShown(panel);
+    final colorScheme = Theme.of(context).colorScheme;
+    final motion = panel != null
+        ? desktopInspectorMotion(context)
+        : AppMotionSpec(
+            MotionPace.duration(const Duration(milliseconds: 220)),
+            Easing.standardAccelerate,
+          );
+    final panels = _panels(
+      context,
+      colorScheme,
+      _panelProgress ?? (panel != null ? 1 : 0),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final panelWidth = math.min(520.0, width * .42);
+        // A narrow window shows one at a time.
+        final single = width - panelWidth < _ownPlayerWidth;
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        final lights =
+            desktopTitleBarInContentFor(context) &&
+                !desktopWindowFullScreen.value
+            ? desktopWindowControlsWidthFor(context) + 8
+            : 0.0;
+        final start = math.max(
+          lights,
+          DesktopWindowButtonRoom.leadingOf(context),
+        );
+        final end = DesktopWindowButtonRoom.trailingOf(context);
+        final header = LookHeader(
+          height: 48,
+          leading: single && panel != null
+              ? _RoundButton(
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: Icons.arrow_back,
+                  onPressed: () => desktopInspectorPanel.value = null,
+                )
+              : _closeButton(context, false),
+          trailing: [_OwnPlayerMenu(onDesign: _openLooks)],
+        );
+        return TweenAnimationBuilder<double>(
+          tween: Tween(end: panel != null ? 1 : 0),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : motion.duration,
+          curve: motion.curve,
+          onEnd: () {
+            if (panel == null && mounted) setState(() => _lastPanel = null);
+          },
+          child: panels,
+          builder: (context, progress, panels) {
+            _panelProgress = progress;
+            final size = progress.clamp(0.0, 1.0);
+            final aside = single ? 0.0 : panelWidth * size;
+            // The window's buttons stand over the panel, not the player.
+            final edge = math.max(0.0, end - aside);
+            return Stack(
+              children: [
+                PositionedDirectional(
+                  start: 0,
+                  end: aside,
+                  top: 0,
+                  bottom: 0,
+                  child: _ownHost(
+                    context,
+                    mediaItem,
+                    panel,
+                    child: OwnPlayerPage(
+                      look: look,
+                      cover: cover,
+                      computer: true,
+                      header: header,
+                      insets: EdgeInsets.only(
+                        left: rtl ? edge : start,
+                        right: rtl ? start : edge,
+                        top: math.max(
+                          0,
+                          (desktopTitleBarHeightFor(context) - 48) / 2,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                PositionedDirectional(
+                  end: single ? 0 : aside - panelWidth,
+                  width: single ? width : panelWidth,
+                  top: single ? 56 : 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    ignoring: size < .5,
+                    child: ExcludeFocus(
+                      excluding: size == 0,
+                      child: Opacity(
+                        opacity: size,
+                        child: ColoredBox(
+                          color: single
+                              ? colorScheme.surface
+                              : Colors.transparent,
+                          child: panels,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _ownHost(
+    BuildContext context,
+    MediaItem mediaItem,
+    DesktopInspectorPanel? panel, {
+    required Widget child,
+  }) => LookPlaybackScope(
+    metadata: _metadata,
+    seekPreview: _seekPreview,
+    child: LookHost(
+      onLyrics: () => toggleDesktopInspector(DesktopInspectorPanel.lyrics),
+      lyricsOpen: panel == DesktopInspectorPanel.lyrics,
+      onQueue: () => toggleDesktopInspector(DesktopInspectorPanel.upNext),
+      queueOpen: panel == DesktopInspectorPanel.upNext,
+      onSleepTimer: () => desktopSleepCard.value = SleepCardOrigin.page,
+      onSpeed: () => showPlaybackTempoSheet(context),
+      onGain: () => showPlaybackGainSheet(context),
+      onArtist: () => unawaited(openPlayingArtist(context, ref, mediaItem)),
+      onQuality: () => unawaited(
+        showPlayerDetailsSheet(
+          context,
+          Theme.of(context).colorScheme,
+          metadata: _metadata,
+          mediaItem: mediaItem,
+        ),
+      ),
+      onCustomize: _openLooks,
+      child: child,
+    ),
+  );
+
+  /// The page where the player is chosen and changed. The shell sleeps under
+  /// this page, so a player that now docks is told to it from here.
+  void _openLooks() => unawaited(
+    openPlayerLooks(
+      context,
+      fromPlayer: true,
+      onGone: () {
+        if (!mounted) return;
+        reportDesktopPlayerDocks(
+          ref.read(dockedPlayerLookProvider) != null && lookFits(context),
+        );
+      },
+    ),
+  );
 
   Widget _buildPlayer(BuildContext context, MediaItem? mediaItem) {
     final mornye = context.isMornye;
@@ -606,6 +855,20 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                                     ),
                                   ),
                               onPressed: () => showPlaybackGainSheet(context),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          // The narrowest window has no room for one more;
+                          // the player bar has it too.
+                          if (mediaItem != null &&
+                              kind.isSong &&
+                              lookFits(context) &&
+                              MediaQuery.sizeOf(context).width >= 400) ...[
+                            _RoundButton(
+                              key: const ValueKey('desktop-now-playing-design'),
+                              tooltip: context.l10n.playerLookDesign,
+                              icon: Icons.palette_outlined,
+                              onPressed: _openLooks,
                             ),
                             const SizedBox(width: 4),
                           ],
@@ -1014,6 +1277,84 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
         ],
       ),
     );
+  }
+}
+
+enum _OwnPlayerAction { lyrics, upNext, sleep, tempo, gain, design }
+
+/// More on a put-together player: all a player may have left out.
+class _OwnPlayerMenu extends ConsumerWidget {
+  const _OwnPlayerMenu({required this.onDesign});
+
+  final VoidCallback onDesign;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _RoundButton(
+    key: const ValueKey('desktop-now-playing-more'),
+    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+    icon: Icons.more_vert,
+    onPressed: () => unawaited(_open(context, ref)),
+  );
+
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final panel = desktopInspectorPanel.value;
+    AppMenuItem<_OwnPlayerAction> item(
+      _OwnPlayerAction action,
+      String label,
+      IconData icon, {
+      bool on = false,
+    }) => AppMenuItem(
+      value: action,
+      label: label,
+      leading: AppIcon(icon),
+      selected: on ? true : null,
+    );
+    final picked = await showAppMenuPopup<_OwnPlayerAction>(
+      context: context,
+      items: [
+        item(
+          _OwnPlayerAction.lyrics,
+          l10n.nowPlayingTabLyrics,
+          Icons.lyrics_outlined,
+          on: panel == DesktopInspectorPanel.lyrics,
+        ),
+        item(
+          _OwnPlayerAction.upNext,
+          l10n.nowPlayingUpNext,
+          Icons.queue_music,
+          on: panel == DesktopInspectorPanel.upNext,
+        ),
+        if (ref.read(sleepTimerAvailableProvider))
+          item(
+            _OwnPlayerAction.sleep,
+            l10n.nowPlayingSleepTimer,
+            Icons.bedtime_outlined,
+          ),
+        item(_OwnPlayerAction.tempo, l10n.playbackTempoTitle, Icons.speed),
+        item(_OwnPlayerAction.gain, l10n.playbackGainTitle, Icons.trending_up),
+        item(
+          _OwnPlayerAction.design,
+          l10n.playerLookDesign,
+          Icons.palette_outlined,
+        ),
+      ],
+    );
+    if (picked == null || !context.mounted) return;
+    switch (picked) {
+      case _OwnPlayerAction.lyrics:
+        toggleDesktopInspector(DesktopInspectorPanel.lyrics);
+      case _OwnPlayerAction.upNext:
+        toggleDesktopInspector(DesktopInspectorPanel.upNext);
+      case _OwnPlayerAction.sleep:
+        desktopSleepCard.value = SleepCardOrigin.page;
+      case _OwnPlayerAction.tempo:
+        showPlaybackTempoSheet(context);
+      case _OwnPlayerAction.gain:
+        showPlaybackGainSheet(context);
+      case _OwnPlayerAction.design:
+        onDesign();
+    }
   }
 }
 

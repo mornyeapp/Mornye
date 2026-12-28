@@ -13,10 +13,12 @@ import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/animation_choice.dart';
+import 'package:mornye/models/player_look.dart';
 import 'package:mornye/models/settings.dart' show playerCoverFadeStart;
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
@@ -28,11 +30,14 @@ import 'package:mornye/services/link/features/link_save_offline.dart'
     show LinkOfflineSong;
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/screens/lyrics_share_screen.dart';
+import 'package:mornye/screens/player_look/player_looks_page.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
@@ -64,6 +69,13 @@ import 'package:mornye/widgets/lyrics_screen_awake.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_collection_actions.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
+import 'package:mornye/widgets/player_look/look_controls.dart';
+import 'package:mornye/widgets/player_look/look_dock.dart';
+import 'package:mornye/widgets/player_look/look_names.dart';
+import 'package:mornye/widgets/player_look/look_page.dart';
+import 'package:mornye/widgets/player_look/look_panel.dart';
+import 'package:mornye/widgets/player_look/look_playback.dart';
+import 'package:mornye/widgets/player_look/look_player.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -218,6 +230,7 @@ class NowPlayingScreen extends ConsumerStatefulWidget {
     this.metadataControllerFactory,
     this.initialPage = 0,
     this.embedded = false,
+    this.docked,
   });
 
   final PlayerMetadataController Function()? metadataControllerFactory;
@@ -230,6 +243,10 @@ class NowPlayingScreen extends ConsumerStatefulWidget {
   /// returns to the content, and lyrics and Up Next open in the desktop
   /// inspector beside the player instead of replacing it.
   final bool embedded;
+
+  /// The docked player beside the app's pages, or along their bottom for
+  /// [LookForm.phone], instead of a page of its own.
+  final LookForm? docked;
 
   @override
   ConsumerState<NowPlayingScreen> createState() => _NowPlayingScreenState();
@@ -246,9 +263,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
   /// Whether to read the song file itself, even an SAF document playback
   /// plays directly (it publishes no resolved copy then): only while lyrics
-  /// show, on the lyrics page or in the lyric line under the title.
+  /// show, on the lyrics page or in the lyric line under the title. A player
+  /// of one's own may show them anywhere.
   bool get _readsSongFile =>
-      _currentPage == 1 || ref.read(settingsProvider).playerShowLyricSnippet;
+      _currentPage == 1 ||
+      ref.read(settingsProvider).playerShowLyricSnippet ||
+      ref.read(shownPlayerLookProvider) != null;
   late final _trackMetadata =
       widget.metadataControllerFactory?.call() ?? PlayerMetadataController();
   late final LyricsTranslationController _lyricsTranslation;
@@ -349,6 +369,18 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       settingsProvider.select((settings) => settings.playerShowLyricSnippet),
       (_, enabled) {
         if (!enabled) return;
+        unawaited(
+          _loadMetadata(
+            ref.read(currentMediaItemProvider).value,
+            inspectUnresolvedContentUri: true,
+          ),
+        );
+      },
+    );
+    ref.listenManual<bool>(
+      shownPlayerLookProvider.select((look) => look != null),
+      (_, own) {
+        if (!own) return;
         unawaited(
           _loadMetadata(
             ref.read(currentMediaItemProvider).value,
@@ -530,6 +562,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.docked case final form?) return _dockedPlayer(context, form);
     if (!ref.watch(playerUiEnabledProvider)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ModalRoute.of(context)?.isCurrent == true) {
@@ -555,17 +588,22 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final movingBackground =
         !widget.embedded &&
         ref.watch(settingsProvider.select((s) => s.playerMovingBackground));
+    final look = widget.embedded || mediaItem == null
+        ? null
+        : watchShownLook(context, ref);
+    final app = Theme.of(context).colorScheme;
+    Widget player(BuildContext context) => _buildPlayer(
+      context,
+      mediaItem,
+      fullScreenCover: fullScreenCover,
+      coverFade: coverFade,
+      wholeCover: wholeCover,
+      movingBackground: movingBackground,
+    );
     return LyricsScreenAwake(
       visible: _currentPage == 1 && mediaItem != null,
       child: mornye
-          ? _buildPlayer(
-              context,
-              mediaItem,
-              fullScreenCover: fullScreenCover,
-              coverFade: coverFade,
-              wholeCover: wholeCover,
-              movingBackground: movingBackground,
-            )
+          ? player(context)
           // Material takes the track's artwork scheme. The providers it needs
           // are read above, so the scoped builder reads none. A skip moves
           // only the page background, so the whole player is not rebuilt
@@ -574,30 +612,281 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               artUri: mediaItem?.artUri?.toString(),
               fadesSurfaceOnly: true,
               child: Builder(
-                builder: (context) => UpNextHost(
-                  key: _upNext,
-                  // A very short window keeps the sheet.
-                  enabled:
-                      mediaItem != null &&
-                      !widget.embedded &&
-                      materialPhonePlayer(context) &&
-                      !materialPlayerShort(context),
-                  hints: _currentPage == 0,
-                  onActivityChanged: _onQueueActivityChanged,
-                  child: Builder(
-                    builder: (context) => _buildPlayer(
-                      context,
-                      mediaItem,
-                      fullScreenCover: fullScreenCover,
-                      coverFade: coverFade,
-                      wholeCover: wholeCover,
-                      movingBackground: movingBackground,
+                builder: (context) => look != null
+                    ? _lookPlayer(
+                        context,
+                        mediaItem!,
+                        look,
+                        app: app,
+                        lyrics: player,
+                      )
+                    : UpNextHost(
+                        key: _upNext,
+                        // A very short window keeps the sheet.
+                        enabled:
+                            mediaItem != null &&
+                            !widget.embedded &&
+                            materialPhonePlayer(context) &&
+                            !materialPlayerShort(context),
+                        hints: _currentPage == 0,
+                        onActivityChanged: _onQueueActivityChanged,
+                        child: Builder(builder: player),
+                      ),
+              ),
+            ),
+    );
+  }
+
+  /// The player people put together, with the app's own lyrics page over it
+  /// in the same colors.
+  Widget _lookPlayer(
+    BuildContext context,
+    MediaItem mediaItem,
+    PlayerLook look, {
+    required ColorScheme app,
+    required WidgetBuilder lyrics,
+  }) => LookThemed(
+    look: look,
+    app: app,
+    builder: (context, cover) {
+      final scheme = Theme.of(context).colorScheme;
+      final route = NowPlayingRoute.routeOf(context);
+      final page = OwnPlayerPage(
+        look: look,
+        cover: cover,
+        computer: isDesktopPlatform,
+        insets: MediaQuery.viewPaddingOf(context),
+        header: LookHeader(
+          leading: AppIconButton(
+            key: const ValueKey('now-playing-minimize'),
+            tooltip: _minimizeTooltip(context),
+            icon: const AppIcon(Icons.keyboard_arrow_down),
+            onPressed: _minimize,
+          ),
+          trailing: [
+            SleepTimerPill(colorScheme: scheme),
+            _lookMoreButton(context, mediaItem, scheme),
+          ],
+        ),
+      );
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: lookBars(Theme.of(context)),
+        child: ColoredBox(
+          color: scheme.surface,
+          child: FadeTransition(
+            opacity: _materialContentOpacity(context, route),
+            child: PlayerMorphPart(
+              role: PlayerMorphRole.page,
+              child: PlayerMovesWhole(
+                child: LookCovered(
+                  covered: _currentPage == 1,
+                  over: lyrics,
+                  page: PageRecede(
+                    child: SleepTimerDim(
+                      child: _lookHost(
+                        context,
+                        mediaItem,
+                        scheme,
+                        onLyrics: _toggleMaterialLyrics,
+                        onQueue: () => _showQueueSheet(context, scheme),
+                        onCustomize: _openLooks,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [const PlayerNextArtworkPrewarmer(), page],
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
+          ),
+        ),
+      );
+    },
+  );
+
+  /// The page where the player is chosen and changed. One that docks beside
+  /// the pages then takes this page's place.
+  Future<void> _openLooks() async {
+    final docked = widget.docked != null;
+    final before = ref.read(dockedPlayerLookProvider);
+    await openPlayerLooks(
+      context,
+      fromPlayer: !docked,
+      // On a phone the page first shows the new player, then makes way.
+      onGone: () {
+        if (mounted && !docked && before == null && LookDock.openBelow()) {
+          _minimize();
+        }
+      },
     );
+    if (mounted && !docked && LookDock.openBeside()) _minimize();
+  }
+
+  Widget _lookMoreButton(
+    BuildContext context,
+    MediaItem mediaItem,
+    ColorScheme scheme,
+  ) => Builder(
+    builder: (button) => AppIconButton(
+      tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+      icon: const AppIcon(Icons.more_vert),
+      onPressed: () => _openLookMenu(button, mediaItem, scheme),
+    ),
+  );
+
+  void _openLookMenu(
+    BuildContext button,
+    MediaItem mediaItem,
+    ColorScheme scheme,
+  ) => unawaited(
+    _showMoreActions(
+      context: button,
+      mediaItem: mediaItem,
+      source: mediaItem.extras?['source']?.toString() ?? '',
+      colorScheme: scheme,
+      at: contextMenuPositionBelow(button),
+    ),
+  );
+
+  /// What the parts of a put-together player play and open.
+  Widget _lookHost(
+    BuildContext context,
+    MediaItem mediaItem,
+    ColorScheme scheme, {
+    required VoidCallback onLyrics,
+    required VoidCallback onQueue,
+    required VoidCallback onCustomize,
+    bool lyricsOpen = false,
+    bool queueOpen = false,
+    required Widget child,
+  }) => LookPlaybackScope(
+    metadata: _trackMetadata,
+    seekPreview: _seekPreview,
+    child: LookHost(
+      onLyrics: onLyrics,
+      lyricsOpen: lyricsOpen,
+      onQueue: onQueue,
+      queueOpen: queueOpen,
+      onSleepTimer: () => unawaited(
+        _showSleepTimerSheet(
+          context,
+          ref.read(musicPlayerControllerProvider),
+          scheme,
+        ),
+      ),
+      onSpeed: () => unawaited(showPlaybackTempoSheet(context)),
+      onGain: () => unawaited(showPlaybackGainSheet(context)),
+      onArtist: () => unawaited(_goToCurrentArtist(mediaItem)),
+      onQuality: () => unawaited(
+        showPlayerDetailsSheet(
+          context,
+          scheme,
+          metadata: _trackMetadata,
+          mediaItem: mediaItem,
+        ),
+      ),
+      onCustomize: onCustomize,
+      child: child,
+    ),
+  );
+
+  /// The docked player. Beside the pages it shows the lyrics and Up Next in
+  /// itself ([desktopInspectorPanel]); along the bottom it opens them as the
+  /// large player does.
+  Widget _dockedPlayer(BuildContext context, LookForm form) {
+    final mediaItem = ref.watch(currentMediaItemProvider).value;
+    final look = ref.watch(dockedPlayerLookProvider);
+    if (mediaItem == null ||
+        look == null ||
+        !ref.watch(playerUiEnabledProvider)) {
+      return const SizedBox.shrink();
+    }
+    final app = Theme.of(context).colorScheme;
+    final phone = form == LookForm.phone;
+    void show(DesktopInspectorPanel panel) =>
+        desktopInspectorPanel.value = desktopInspectorPanel.value == panel
+        ? DesktopInspectorPanel.player
+        : panel;
+    return PlayerArtworkTheme(
+      artUri: mediaItem.artUri?.toString(),
+      child: LookThemed(
+        look: look,
+        app: app,
+        builder: (context, cover) {
+          final scheme = Theme.of(context).colorScheme;
+          return ValueListenableBuilder(
+            valueListenable: desktopInspectorPanel,
+            builder: (context, panel, _) {
+              final lyrics = !phone && panel == DesktopInspectorPanel.lyrics;
+              final queue = !phone && panel == DesktopInspectorPanel.upNext;
+              return LyricsScreenAwake(
+                visible: lyrics,
+                child: _lookHost(
+                  context,
+                  mediaItem,
+                  scheme,
+                  onLyrics: phone
+                      ? () => LookDock.openPage(context, page: 1)
+                      : () => show(DesktopInspectorPanel.lyrics),
+                  lyricsOpen: lyrics,
+                  onQueue: phone
+                      ? () => _showQueueSheet(context, scheme)
+                      : () => show(DesktopInspectorPanel.upNext),
+                  queueOpen: queue,
+                  onCustomize: _openLooks,
+                  child: LookPanel(
+                    look: look,
+                    form: form,
+                    cover: cover,
+                    bottom: phone
+                        ? MediaQuery.viewPaddingOf(context).bottom
+                        : 0,
+                    onMore: (button) =>
+                        _openLookMenu(button, mediaItem, scheme),
+                    onClose: phone
+                        ? null
+                        : () => desktopInspectorPanel.value = null,
+                    inside: lyrics
+                        ? KeyedSubtree(
+                            key: const ValueKey('look-panel-lyrics'),
+                            child: _lyricsSection(scheme, isActive: true),
+                          )
+                        : queue
+                        ? DesktopMaterialQueue(
+                            key: const ValueKey('look-panel-queue'),
+                            colorScheme: scheme,
+                          )
+                        : null,
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  static final _contentFade = CurveTween(
+    curve: const Interval(0.4, 1.0, curve: Curves.easeOut),
+  );
+
+  /// How much of a Material page's content shows while its route moves.
+  Animation<double> _materialContentOpacity(
+    BuildContext context,
+    ModalRoute<Object?>? route,
+  ) {
+    if (route is! NowPlayingRoute) {
+      return (route?.animation ?? kAlwaysCompleteAnimation).drive(_contentFade);
+    }
+    // A phone's parts come and go on their own ([PlayerMorphPart]).
+    if (!widget.embedded && route.morphsParts(context)) {
+      return kAlwaysCompleteAnimation;
+    }
+    // Follows the surface of a player that grows out of the mini player.
+    return route.contentOpacity(_contentFade);
   }
 
   Widget _buildPlayer(
@@ -774,7 +1063,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     // The Mornye route moves the entire player together. A second,
     // delayed content fade would make dismissal appear to pause partway down.
     final route = NowPlayingRoute.routeOf(context);
-    final routeAnimation = route?.animation ?? kAlwaysCompleteAnimation;
     if (_artworkRoute != route) {
       _artworkRoute?.readArtwork = null;
       _artworkRoute = null;
@@ -832,24 +1120,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         );
       };
     }
-    final contentFade = CurveTween(
-      curve: const Interval(0.4, 1.0, curve: Curves.easeOut),
-    );
-    // A phone's parts come and go on their own ([PlayerMorphPart]).
-    final morphsParts =
-        !widget.embedded &&
-        route is NowPlayingRoute &&
-        route.morphsParts(context);
     final contentOpacity = mornye
         ? route is NowPlayingRoute
               ? route.handoffContentOpacity
               : kAlwaysCompleteAnimation
-        : morphsParts
-        ? kAlwaysCompleteAnimation
-        : route is NowPlayingRoute
-        // Follows the surface of a player that grows out of the mini player.
-        ? route.contentOpacity(contentFade)
-        : routeAnimation.drive(contentFade);
+        : _materialContentOpacity(context, route);
 
     // The embedded desktop player keeps a toolbar for its minimize button,
     // which a route reaches by swiping down instead. Landscape and short
@@ -2360,6 +2635,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       case 'gain':
         await showPlaybackGainSheet(context);
         break;
+      case 'design':
+        await _openLooks();
+        break;
       case 'volume':
         ref
             .read(settingsProvider.notifier)
@@ -2445,6 +2723,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         sleepTimerSubtitle: sleepTimerSubtitle,
         tempo: (l10n.playbackTempoTitle, tempoSubtitle),
         volumeShown: volumeShown,
+        design: !widget.embedded && !context.isMornye && !isAndroidTv,
       ),
       [
         _MoreRow(
@@ -2524,12 +2803,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   }
 
   /// Sleep timer, equalizer, the [tempo] row's title and value when it
-  /// applies, the gain, and the volume row's switch.
+  /// applies, the gain, the volume row's switch, and the player's [design].
   List<_MoreRow> _playbackMoreRows(
     AppLocalizations l10n, {
     required String? sleepTimerSubtitle,
     required (String, String?)? tempo,
     required bool volumeShown,
+    bool design = false,
   }) => [
     // A phone's header has no button for it.
     if (!widget.embedded && materialPhonePlayer(context))
@@ -2554,12 +2834,16 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         own: ref.read(playerOwnGainProvider),
       ),
     ),
-    _MoreRow(
-      'volume',
-      volumeShown ? Icons.volume_off_outlined : Icons.volume_up_outlined,
-      volumeShown ? l10n.nowPlayingHideVolume : l10n.nowPlayingShowVolume,
-      arrow: false,
-    ),
+    // A player of one's own has its volume bar among its parts.
+    if (!design || ref.read(shownPlayerLookProvider) == null)
+      _MoreRow(
+        'volume',
+        volumeShown ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+        volumeShown ? l10n.nowPlayingHideVolume : l10n.nowPlayingShowVolume,
+        arrow: false,
+      ),
+    if (design)
+      _MoreRow('design', Icons.palette_outlined, l10n.playerLookDesign),
   ];
 
   /// [row] in its place on a song menu, with what it is set to.
@@ -2611,6 +2895,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             playbackGainLabel(l10n, 0),
       ),
       'details' => (MenuKind.asks, null),
+      'design' => (
+        MenuKind.value,
+        l10n.lookName(ref.watch(playerLooksProvider).look),
+      ),
       _ => (null, null),
     };
     return ContextMenuAction(

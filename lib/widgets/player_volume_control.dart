@@ -34,7 +34,11 @@ class PlayerVolumeControl extends ConsumerStatefulWidget {
     this.compact = false,
     this.trackOnly = false,
     this.levelBelow = false,
+    this.upright = false,
   });
+
+  /// Material only: stands and fills from the bottom, in a tall box.
+  final bool upright;
 
   /// Mornye only: the tint of the slider and glyphs over the player artwork.
   final Color foreground;
@@ -390,7 +394,11 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
               ),
       ),
     );
-    return DesktopVolumeScroll(child: control);
+    return DesktopVolumeScroll(
+      child: widget.upright && !context.isMornye
+          ? RotatedBox(quarterTurns: 3, child: control)
+          : control,
+    );
   }
 
   /// The expressive slider has no drag-start callback, so the pointer marks
@@ -406,12 +414,17 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
     return Row(
       children: [
         // The speaker pops to muted and back as the level reaches zero.
-        GlyphSwap(
-          value: value <= 0,
-          child: AppIcon(
-            value <= 0 ? Icons.volume_mute_rounded : Icons.volume_down_rounded,
-            size: 20,
-            color: colors.onSurfaceVariant,
+        RotatedBox(
+          quarterTurns: widget.upright ? 1 : 0,
+          child: GlyphSwap(
+            value: value <= 0,
+            child: AppIcon(
+              value <= 0
+                  ? Icons.volume_mute_rounded
+                  : Icons.volume_down_rounded,
+              size: 20,
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ),
         const SizedBox(width: 8),
@@ -430,7 +443,8 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                   trackThickness: 4,
                   thumbLength: 20,
                   value: value,
-                  label: level,
+                  // A bubble would lie on its side beside a standing one.
+                  label: widget.upright ? null : level,
                   valueIndicatorBelow: widget.levelBelow,
                   onChanged: enabled ? _request : null,
                   onChangeEnd: _end,

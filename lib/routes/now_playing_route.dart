@@ -1725,6 +1725,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
                 : PlayerMorphCopy(
                     held: copy.held,
                     fading: copy.fading,
+                    whole: playerMovesWhole(this),
                     child: _header,
                   ),
           ),

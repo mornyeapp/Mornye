@@ -38,7 +38,14 @@ import 'package:mornye/widgets/player_queue_sheet.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
 
-enum DesktopInspectorPanel { lyrics, upNext }
+enum DesktopInspectorPanel {
+  lyrics,
+  upNext,
+
+  /// The player itself, where people chose one that docks beside the pages.
+  /// It shows the other two inside.
+  player,
+}
 
 /// Width of the trailing inspector.
 const double desktopInspectorWidth = 340;
@@ -68,6 +75,41 @@ void toggleDesktopInspector(DesktopInspectorPanel panel) {
       : panel;
 }
 
+bool _playerDocks = false;
+
+/// Records whether the computer's player docks beside the pages, as the
+/// shell last built. An open Now Playing then moves there, and the panel
+/// closes with a player that no longer docks.
+void reportDesktopPlayerDocks(bool docks) {
+  if (docks == _playerDocks) return;
+  _playerDocks = docks;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_playerDocks) {
+      if (!desktopNowPlayingOpen.value) return;
+      desktopNowPlayingOpen.value = false;
+      desktopInspectorPanel.value ??= DesktopInspectorPanel.player;
+    } else if (desktopInspectorPanel.value == DesktopInspectorPanel.player) {
+      desktopInspectorPanel.value = null;
+    }
+  });
+}
+
+/// Opens the computer's player: over the window, or beside the pages.
+void openDesktopPlayer() => _playerDocks
+    ? desktopInspectorPanel.value ??= DesktopInspectorPanel.player
+    : desktopNowPlayingOpen.value = true;
+
+/// [openDesktopPlayer], or back to the pages from there.
+void toggleDesktopPlayer() {
+  if (_playerDocks) {
+    toggleDesktopInspector(
+      desktopInspectorPanel.value ?? DesktopInspectorPanel.player,
+    );
+  } else {
+    desktopNowPlayingOpen.value = !desktopNowPlayingOpen.value;
+  }
+}
+
 bool _wasFullScreen = false;
 DesktopInspectorPanel? _lastPanel;
 bool _fullScreenLyricsBound = false;
@@ -90,7 +132,9 @@ void _syncFullScreenLyrics() {
       (!_wasFullScreen || _lastPanel != DesktopInspectorPanel.lyrics);
   _wasFullScreen = fullScreen;
   _lastPanel = panel;
-  if (fullScreen && lyricsOpened) desktopNowPlayingOpen.value = true;
+  if (fullScreen && lyricsOpened && !_playerDocks) {
+    desktopNowPlayingOpen.value = true;
+  }
 }
 
 /// Closes Now Playing back to the shell. In full screen the lyrics panel
@@ -105,11 +149,13 @@ void closeDesktopNowPlaying() {
 /// the inspector floats over the page as a side sheet.
 const double desktopInspectorMinPaneWidth = 560;
 
-/// Whether Material's inspector floats over a content area [areaWidth]
-/// wide, so the page beside it is never narrower than
+/// Whether Material's inspector, [width] wide, floats over a content area
+/// [areaWidth] wide, so the page beside it is never narrower than
 /// [desktopInspectorMinPaneWidth].
-bool materialInspectorFloats(double areaWidth) =>
-    areaWidth - desktopInspectorWidth < desktopInspectorMinPaneWidth;
+bool materialInspectorFloats(
+  double areaWidth, {
+  double width = desktopInspectorWidth,
+}) => areaWidth - width < desktopInspectorMinPaneWidth;
 
 /// Where the shell last laid the inspector: true over the content, null
 /// until a shell lays it out.
@@ -189,6 +235,8 @@ class DesktopInspector extends ConsumerWidget {
             ? l10n.nowPlayingTranscript
             : l10n.nowPlayingTabLyrics,
       DesktopInspectorPanel.upNext => l10n.nowPlayingUpNext,
+      // A docked player has its own surface (LookSideDock).
+      DesktopInspectorPanel.player => '',
     };
 
     // At the window's right edge the window buttons sit over the panel's top.
@@ -275,6 +323,7 @@ class DesktopInspector extends ConsumerWidget {
                     panel: !glass,
                   )
                 : DesktopMaterialQueue(colorScheme: colorScheme),
+          DesktopInspectorPanel.player => const SizedBox.shrink(),
         };
       }
       // The player capsule's toggles close Mornye's panel, which has no

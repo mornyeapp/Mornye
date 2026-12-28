@@ -22,6 +22,7 @@ import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/network_offline_provider.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
+import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
@@ -419,6 +420,7 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
   final usb = android ? ref.watch(usbStatusProvider) : const UsbAudioStatus();
   // A computer's exclusive output plays songs one by one.
   final mixes = settings.autoMix && !(desktop && settings.exclusiveOutput);
+  final look = ref.watch(playerLooksProvider.select((looks) => looks.look));
 
   return PictureFacts(
     songs: ref.watch(pictureSongsProvider).value ?? const [],
@@ -441,6 +443,7 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     coverSize: settings.playerCoverSize,
     coverFade: 1 - playerCoverFadeStart(.5, settings.playerCoverFade),
     movingBackground: settings.playerMovingBackground,
+    player: look.isClassic ? null : look,
     playerStaysOpen: settings.desktopPlayerExpanded,
     equalizer: _equalizerCurve(ref.watch(equalizerProvider)),
     speed: settings.playbackSpeed,

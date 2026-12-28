@@ -46,6 +46,9 @@ import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/opening/opening_places.dart';
 import 'package:mornye/widgets/page_ground.dart';
+import 'package:mornye/widgets/player_look/look_dock.dart';
+import 'package:mornye/widgets/player_look/look_page.dart';
+import 'package:mornye/widgets/player_look/look_panel.dart';
 import 'package:mornye/widgets/playlist_cover.dart';
 import 'package:mornye/widgets/playlist_pocket/library_pocket.dart';
 import 'package:mornye/widgets/playlist_pocket/navigation_pocket.dart';
@@ -1032,7 +1035,7 @@ const double _capsuleBesideInspectorWidth = mornyeGlassInspectorWidth + 520;
 /// of the pane is the window's title bar row, where a drag moves the window.
 /// Pages bring their own search fields (Home, Library), so there is no shell
 /// search bar above them.
-class _DesktopContentArea extends StatelessWidget {
+class _DesktopContentArea extends ConsumerWidget {
   const _DesktopContentArea({
     required this.inspectorFitsBeside,
     required this.body,
@@ -1060,15 +1063,15 @@ class _DesktopContentArea extends StatelessWidget {
   double _navigationInset(BuildContext context) =>
       navigation == null ? 0 : _NarrowNavigation.insetOf(context);
 
-  double _bottomInset(BuildContext context) =>
-      _navigationInset(context) +
-      (showPlayer ? DesktopPlayerBar.insetOf(context) : 0);
+  double _bottomInset(BuildContext context, {required bool bar}) =>
+      _navigationInset(context) + (bar ? DesktopPlayerBar.insetOf(context) : 0);
 
   @override
-  Widget build(BuildContext context) {
-    final playerInset = _bottomInset(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final docks = watchDockedLook(context, ref) != null;
+    reportDesktopPlayerDocks(docks);
     final mornye = context.isMornye;
-    final pages = Column(
+    Widget pagesOver(double playerInset) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // A semantics container keeps the tab navigators'
@@ -1088,27 +1091,62 @@ class _DesktopContentArea extends StatelessWidget {
         ),
       ],
     );
+    // One for each bottom inset, so a panel's own changes leave them be.
+    final pages = <bool, Widget>{};
     return ListenableBuilder(
       listenable: _chromeListenable,
       builder: (context, _) {
-        final panel = showPlayer ? desktopInspectorPanel.value : null;
+        final chosen = showPlayer ? desktopInspectorPanel.value : null;
+        // A docked player shows the lyrics and Up Next in itself.
+        final panel = chosen == null
+            ? null
+            : docks
+            ? DesktopInspectorPanel.player
+            : chosen == DesktopInspectorPanel.player
+            ? null
+            : chosen;
+        // It stands in for the bar at the bottom of the page.
+        final bar = showPlayer && panel != DesktopInspectorPanel.player;
+        final page = pages[bar] ??= pagesOver(_bottomInset(context, bar: bar));
         // Material keeps the inspector beside a page with room left for it,
         // and floats it over the page as a side sheet otherwise.
         if (!mornye) {
           final panes = <bool, Widget>{};
           return LayoutBuilder(
             builder: (context, area) {
-              final floats = materialInspectorFloats(area.maxWidth);
+              final floats = materialInspectorFloats(
+                area.maxWidth,
+                width: docks ? lookDockWidth : desktopInspectorWidth,
+              );
               reportDesktopInspectorFloats(floats);
-              return panes[floats] ??= _pane(context, panel, pages, floats);
+              return panes[floats] ??= _pane(
+                context,
+                panel,
+                page,
+                floats,
+                bar: bar,
+              );
             },
           );
         }
         reportDesktopInspectorFloats(!inspectorFitsBeside);
-        return _pane(context, panel, pages, !inspectorFitsBeside);
+        return _pane(context, panel, page, !inspectorFitsBeside, bar: bar);
       },
     );
   }
+
+  static Widget _inspector(
+    BuildContext context,
+    DesktopInspectorPanel panel, {
+    bool overlay = false,
+  }) => panel == DesktopInspectorPanel.player
+      ? LookSideDock(
+          top:
+              desktopTitleBarInContentFor(context) || desktopOwnTitleBarPlatform
+              ? desktopTitleBarHeightFor(context) - LookPanel.room
+              : 0,
+        )
+      : DesktopInspector(panel: panel, overlay: overlay);
 
   /// The pane with the inspector beside it or, when [overlayInspector],
   /// over it.
@@ -1116,9 +1154,10 @@ class _DesktopContentArea extends StatelessWidget {
     BuildContext context,
     DesktopInspectorPanel? panel,
     Widget pages,
-    bool overlayInspector,
-  ) {
-    final playerInset = _bottomInset(context);
+    bool overlayInspector, {
+    required bool bar,
+  }) {
+    final playerInset = _bottomInset(context, bar: bar);
     final navigationInset = _navigationInset(context);
     final mornye = context.isMornye;
     Widget buildContent(bool beside) {
@@ -1194,7 +1233,7 @@ class _DesktopContentArea extends StatelessWidget {
                   DesktopPlayerBar.islandHeight +
                   DesktopPlayerBar.sleepPillRoom,
               child: _IslandPresence(
-                shown: showPlayer,
+                shown: bar,
                 bottom: navigationInset,
                 child: player,
               ),
@@ -1214,7 +1253,11 @@ class _DesktopContentArea extends StatelessWidget {
             top: 0,
             bottom: beside ? 0 : playerInset,
             end: 0,
-            width: mornye ? mornyeGlassInspectorWidth : desktopInspectorWidth,
+            width: mornye
+                ? mornyeGlassInspectorWidth
+                : panel == DesktopInspectorPanel.player
+                ? lookDockWidth
+                : desktopInspectorWidth,
             child: _WithSleepPill(
               builder: (context, room, inspector) {
                 final motion = AppMotion.surface(context);
@@ -1231,7 +1274,7 @@ class _DesktopContentArea extends StatelessWidget {
                 elsewhere: overlayInspector ? null : panel,
                 overlay: true,
                 builder: (context, panel) =>
-                    DesktopInspector(panel: panel, overlay: true),
+                    _inspector(context, panel, overlay: true),
               ),
             ),
           ),
@@ -1270,7 +1313,7 @@ class _DesktopContentArea extends StatelessWidget {
           key: const ValueKey('desktop-inspector-beside'),
           panel: overlayInspector ? null : panel,
           elsewhere: overlayInspector ? panel : null,
-          builder: (context, panel) => DesktopInspector(panel: panel),
+          builder: _inspector,
         ),
       ],
     );

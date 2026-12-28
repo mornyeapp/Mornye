@@ -338,66 +338,9 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
       _scheme = scheme;
       _theme = identical(scheme, base.colorScheme)
           ? base
-          : _scopedTheme(base, scheme);
+          : scopedTheme(base, scheme);
     }
     return _theme!;
-  }
-
-  /// [base] with [scheme], including the component colours the app theme
-  /// bakes from its own scheme.
-  static ThemeData _scopedTheme(ThemeData base, ColorScheme scheme) {
-    final appBar = base.appBarTheme;
-    final progress = base.progressIndicatorTheme;
-    final navBar = base.navigationBarTheme;
-    final slider = base.sliderTheme;
-    // Mornye's sheets and dialogs keep their own ground.
-    final mornye = base.extension<MornyeTheme>() != null;
-    return base.copyWith(
-      colorScheme: scheme,
-      bottomSheetTheme: base.bottomSheetTheme.copyWith(
-        backgroundColor: mornye ? null : scheme.surfaceContainerLow,
-      ),
-      dialogTheme: base.dialogTheme.copyWith(
-        backgroundColor: mornye ? null : scheme.surfaceContainerHigh,
-      ),
-      canvasColor: scheme.surface,
-      scaffoldBackgroundColor: scheme.surface,
-      appBarTheme: appBar.copyWith(
-        backgroundColor: appBar.backgroundColor == null ? null : scheme.surface,
-        foregroundColor: appBar.foregroundColor == null
-            ? null
-            : scheme.onSurface,
-        titleTextStyle: appBar.titleTextStyle?.copyWith(
-          color: scheme.onSurface,
-        ),
-      ),
-      navigationBarTheme: navBar.copyWith(
-        backgroundColor: navBar.backgroundColor == null
-            ? null
-            : scheme.surfaceContainer,
-        indicatorColor: navBar.indicatorColor == null
-            ? null
-            : scheme.secondaryContainer,
-      ),
-      sliderTheme: slider.copyWith(
-        activeTrackColor: slider.activeTrackColor == null
-            ? null
-            : scheme.primary,
-        inactiveTrackColor: slider.inactiveTrackColor == null
-            ? null
-            : scheme.secondaryContainer,
-        thumbColor: slider.thumbColor == null ? null : scheme.primary,
-      ),
-      progressIndicatorTheme: progress.copyWith(
-        color: progress.color == null ? null : scheme.primary,
-        linearTrackColor: progress.linearTrackColor == null
-            ? null
-            : scheme.surfaceContainerHighest,
-        circularTrackColor: progress.circularTrackColor == null
-            ? null
-            : scheme.surfaceContainerHighest,
-      ),
-    );
   }
 
   @override
@@ -464,6 +407,57 @@ class _ArtworkSurface extends InheritedWidget {
   @override
   bool updateShouldNotify(_ArtworkSurface oldWidget) =>
       target != oldWidget.target || surface != oldWidget.surface;
+}
+
+/// [base] with [scheme], including the component colours the app theme
+/// bakes from its own scheme.
+ThemeData scopedTheme(ThemeData base, ColorScheme scheme) {
+  final appBar = base.appBarTheme;
+  final progress = base.progressIndicatorTheme;
+  final navBar = base.navigationBarTheme;
+  final slider = base.sliderTheme;
+  // Mornye's sheets and dialogs keep their own ground.
+  final mornye = base.extension<MornyeTheme>() != null;
+  return base.copyWith(
+    colorScheme: scheme,
+    bottomSheetTheme: base.bottomSheetTheme.copyWith(
+      backgroundColor: mornye ? null : scheme.surfaceContainerLow,
+    ),
+    dialogTheme: base.dialogTheme.copyWith(
+      backgroundColor: mornye ? null : scheme.surfaceContainerHigh,
+    ),
+    canvasColor: scheme.surface,
+    scaffoldBackgroundColor: scheme.surface,
+    appBarTheme: appBar.copyWith(
+      backgroundColor: appBar.backgroundColor == null ? null : scheme.surface,
+      foregroundColor: appBar.foregroundColor == null ? null : scheme.onSurface,
+      titleTextStyle: appBar.titleTextStyle?.copyWith(color: scheme.onSurface),
+    ),
+    navigationBarTheme: navBar.copyWith(
+      backgroundColor: navBar.backgroundColor == null
+          ? null
+          : scheme.surfaceContainer,
+      indicatorColor: navBar.indicatorColor == null
+          ? null
+          : scheme.secondaryContainer,
+    ),
+    sliderTheme: slider.copyWith(
+      activeTrackColor: slider.activeTrackColor == null ? null : scheme.primary,
+      inactiveTrackColor: slider.inactiveTrackColor == null
+          ? null
+          : scheme.secondaryContainer,
+      thumbColor: slider.thumbColor == null ? null : scheme.primary,
+    ),
+    progressIndicatorTheme: progress.copyWith(
+      color: progress.color == null ? null : scheme.primary,
+      linearTrackColor: progress.linearTrackColor == null
+          ? null
+          : scheme.surfaceContainerHighest,
+      circularTrackColor: progress.circularTrackColor == null
+          ? null
+          : scheme.surfaceContainerHighest,
+    ),
+  );
 }
 
 /// Paints a Material player's background: [surface], or the moving

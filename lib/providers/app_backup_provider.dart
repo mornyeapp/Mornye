@@ -14,6 +14,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/lyrics_output_offset_provider.dart';
+import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/providers/podcast_episode_sort_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
@@ -112,6 +113,7 @@ Future<Map<String, dynamic>> exportChoicesBackup({
         EqualizerController.headphonesStorageKey,
         kSongLyricsOffsetsKey,
         kLyricsOutputOffsetsKey,
+        PlayerLooksNotifier.prefsKey,
       ],
       if (collections) ...[
         AlbumTrackChoices.prefsKey,
@@ -203,6 +205,8 @@ Future<void> restoreChoicesBackup(
     SongBpmStore.backupKey: SongBpmStore.instance.restoreFromBackup,
     PodcastEpisodeSorts.prefsKey: (saved) =>
         read(podcastEpisodeSortsProvider.notifier).restoreFromBackup(saved),
+    PlayerLooksNotifier.prefsKey: (saved) =>
+        read(playerLooksProvider.notifier).restoreFromBackup(saved),
   };
   for (final MapEntry(:key, value: apply) in ownFormats.entries) {
     if (bundle.choices[key] case final String saved) await apply(saved);

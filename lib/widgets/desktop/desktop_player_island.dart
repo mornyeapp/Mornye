@@ -1307,6 +1307,7 @@ class _IslandControls extends StatelessWidget {
       if (!fit.upNext) _BarExtra.upNext,
       if (enabled) _BarExtra.sleep,
       if (desktopMiniPlayerSupported) _BarExtra.miniPlayer,
+      if (enabled && kind.isSong) _BarExtra.design,
       if (link) _BarExtra.link,
       if (!downloading) _BarExtra.downloads,
       if (airPlayInMore) _BarExtra.airPlay,

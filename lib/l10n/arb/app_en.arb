@@ -21900,5 +21900,503 @@
   "librarySortDescending": "Descending",
   "@librarySortDescending": {
     "description": "How the Library's songs run, beside Duration, Quality or Favorite: highest first"
+  },
+  "playerLookDesign": "Player design",
+  "@playerLookDesign": {
+    "description": "Row in Settings and in the player's menu that opens the choice of players"
+  },
+  "playerLookPlayers": "Players",
+  "@playerLookPlayers": {
+    "description": "Title of the page with the players to choose from"
+  },
+  "playerLookCustomize": "Customize",
+  "@playerLookCustomize": {
+    "description": "Button that opens a player to change its parts"
+  },
+  "playerLookUse": "Use",
+  "@playerLookUse": {
+    "description": "Button that makes the shown player the one the app uses"
+  },
+  "playerLookMine": "My {name}",
+  "@playerLookMine": {
+    "description": "Name of a player made from a ready one, for example My Turntable",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playerLookMineNumber": "My {name} {number}",
+  "@playerLookMineNumber": {
+    "description": "Name of the second and later players made from one ready player, for example My Turntable 2",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "playerLookMadeByYou": "Made by you",
+  "@playerLookMadeByYou": {
+    "description": "Line under the name of a player people put together themselves"
+  },
+  "playerLookGone": "{name} is gone",
+  "@playerLookGone": {
+    "description": "Message after a player people made was deleted",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playerLookSurprise": "Surprise me",
+  "@playerLookSurprise": {
+    "description": "Button with a die that mixes a player by chance"
+  },
+  "playerLookSampleTitle": "Song title",
+  "@playerLookSampleTitle": {
+    "description": "Stands for a song's title in a player while nothing plays"
+  },
+  "playerLookSampleArtist": "Artist",
+  "@playerLookSampleArtist": {
+    "description": "Stands for a song's artist in a player while nothing plays"
+  },
+  "playerLookNameClassic": "Classic",
+  "@playerLookNameClassic": {
+    "description": "Name of the player the app always had, and of its layout"
+  },
+  "playerLookNameTurntable": "Turntable",
+  "@playerLookNameTurntable": {
+    "description": "Name of a player, and of a cover drawn as a turntable"
+  },
+  "playerLookNameGiant": "Giant",
+  "@playerLookNameGiant": {
+    "description": "Name of a player with a very large disc"
+  },
+  "playerLookNameRecord": "Record",
+  "@playerLookNameRecord": {
+    "description": "Name of a player, and of a cover drawn as a vinyl record in its sleeve"
+  },
+  "playerLookNameWindow": "Window",
+  "@playerLookNameWindow": {
+    "description": "Name of a player with a picture of a rainy window"
+  },
+  "playerLookNameMixtape": "Mixtape",
+  "@playerLookNameMixtape": {
+    "description": "Name of a player with a cassette"
+  },
+  "playerLookNameDesk": "Desk",
+  "@playerLookNameDesk": {
+    "description": "Name of a player with pictures laid out as on a desk"
+  },
+  "playerLookNamePanel": "Panel",
+  "@playerLookNamePanel": {
+    "description": "Name of a player that takes half the page, and of its layout"
+  },
+  "playerLookNameQueue": "Queue",
+  "@playerLookNameQueue": {
+    "description": "Name of a player that shows the list of songs, and of its layout"
+  },
+  "playerLookNameSide": "Side",
+  "@playerLookNameSide": {
+    "description": "Name of a player with every control at one side, and of its layout"
+  },
+  "playerLookAboutClassic": "The cover first",
+  "@playerLookAboutClassic": {
+    "description": "Describes the Classic player"
+  },
+  "playerLookAboutTurntable": "Move the arm to seek",
+  "@playerLookAboutTurntable": {
+    "description": "Describes the Turntable player: its arm moves through the song"
+  },
+  "playerLookAboutGiant": "A disc larger than the screen",
+  "@playerLookAboutGiant": {
+    "description": "Describes the Giant player"
+  },
+  "playerLookAboutRecord": "Slides out of its sleeve as it plays",
+  "@playerLookAboutRecord": {
+    "description": "Describes the Record player"
+  },
+  "playerLookAboutWindow": "Your own picture, a clear record",
+  "@playerLookAboutWindow": {
+    "description": "Describes the Window player: a background picture and a transparent record"
+  },
+  "playerLookAboutMixtape": "A cassette and big buttons",
+  "@playerLookAboutMixtape": {
+    "description": "Describes the Mixtape player"
+  },
+  "playerLookAboutDesk": "Pictures, tape and a few words",
+  "@playerLookAboutDesk": {
+    "description": "Describes the Desk player"
+  },
+  "playerLookAboutPanel": "Half the page. The app stays in use",
+  "@playerLookAboutPanel": {
+    "description": "Describes the Panel player"
+  },
+  "playerLookAboutQueue": "The song opens in its place in the list",
+  "@playerLookAboutQueue": {
+    "description": "Describes the Queue player"
+  },
+  "playerLookAboutSide": "Every control under one thumb",
+  "@playerLookAboutSide": {
+    "description": "Describes the Side player"
+  },
+  "playerLookAboutLyrics": "The words, as large as they fit",
+  "@playerLookAboutLyrics": {
+    "description": "Describes the Lyrics player"
+  },
+  "playerLookTabLayout": "Layout",
+  "@playerLookTabLayout": {
+    "description": "Section of the player editor: how the player is arranged"
+  },
+  "playerLookTabCover": "Cover",
+  "@playerLookTabCover": {
+    "description": "Section of the player editor, and the part itself: the song's cover"
+  },
+  "playerLookTabPictures": "Pictures",
+  "@playerLookTabPictures": {
+    "description": "Section of the player editor: people's own pictures"
+  },
+  "playerLookTabTitle": "Title",
+  "@playerLookTabTitle": {
+    "description": "Section of the player editor, and the part itself: the song's title"
+  },
+  "playerLookTabTimeline": "Timeline",
+  "@playerLookTabTimeline": {
+    "description": "Section of the player editor, and the part itself: the line that shows and changes the position in the song"
+  },
+  "playerLookTabButtons": "Buttons",
+  "@playerLookTabButtons": {
+    "description": "Section of the player editor, and the part itself: previous, play and next"
+  },
+  "playerLookTabParts": "Parts",
+  "@playerLookTabParts": {
+    "description": "Section of the player editor: what else the player shows"
+  },
+  "playerLookTabColor": "Color",
+  "@playerLookTabColor": {
+    "description": "Section of the player editor: where the player's colors come from"
+  },
+  "playerLookLayoutFree": "Free",
+  "@playerLookLayoutFree": {
+    "description": "Layout in which people move every part themselves"
+  },
+  "playerLookArtVinyl": "Vinyl",
+  "@playerLookArtVinyl": {
+    "description": "Cover drawn as a large vinyl disc"
+  },
+  "playerLookArtCd": "CD",
+  "@playerLookArtCd": {
+    "description": "Cover drawn as a compact disc"
+  },
+  "playerLookArtCassette": "Cassette",
+  "@playerLookArtCassette": {
+    "description": "Cover drawn as a music cassette"
+  },
+  "playerLookArtOwn": "Your own",
+  "@playerLookArtOwn": {
+    "description": "Choice of a picture of one's own in place of every cover"
+  },
+  "playerLookSoft": "Soft",
+  "@playerLookSoft": {
+    "description": "Style of a cover or of buttons: soft, rounded corners"
+  },
+  "playerLookSharp": "Sharp",
+  "@playerLookSharp": {
+    "description": "Style of a cover: sharp corners"
+  },
+  "playerLookPrint": "Print",
+  "@playerLookPrint": {
+    "description": "Style of a cover or a picture: a photo print with a white border"
+  },
+  "playerLookBlack": "Black",
+  "@playerLookBlack": {
+    "description": "Material of a vinyl disc: black"
+  },
+  "playerLookColored": "Color",
+  "@playerLookColored": {
+    "description": "Material of a vinyl disc or a cassette: in the cover's color"
+  },
+  "playerLookClear": "Clear",
+  "@playerLookClear": {
+    "description": "Material of a vinyl disc or a cassette: transparent"
+  },
+  "playerLookPicture": "Picture",
+  "@playerLookPicture": {
+    "description": "A vinyl disc printed with the cover, and a picture people add to a player"
+  },
+  "playerLookPrinted": "Printed",
+  "@playerLookPrinted": {
+    "description": "Material of a CD: printed with the cover"
+  },
+  "playerLookSilver": "Silver",
+  "@playerLookSilver": {
+    "description": "Material of a CD: silver"
+  },
+  "playerLookDark": "Dark",
+  "@playerLookDark": {
+    "description": "Material of a cassette: dark"
+  },
+  "playerLookCream": "Cream",
+  "@playerLookCream": {
+    "description": "Material of a cassette: cream"
+  },
+  "playerLookLeft": "Left",
+  "@playerLookLeft": {
+    "description": "Text aligned left"
+  },
+  "playerLookCenter": "Center",
+  "@playerLookCenter": {
+    "description": "Text in the middle"
+  },
+  "playerLookRight": "Right",
+  "@playerLookRight": {
+    "description": "Text aligned right"
+  },
+  "playerLookPlain": "Plain",
+  "@playerLookPlain": {
+    "description": "Style of a title, of buttons or of a picture: without anything special"
+  },
+  "playerLookLight": "Light",
+  "@playerLookLight": {
+    "description": "Style of a title: thin letters"
+  },
+  "playerLookHeavy": "Heavy",
+  "@playerLookHeavy": {
+    "description": "Style of a title: very bold letters"
+  },
+  "playerLookRound": "Round",
+  "@playerLookRound": {
+    "description": "Style of a title or of buttons: round"
+  },
+  "playerLookWave": "Wave",
+  "@playerLookWave": {
+    "description": "Style of the timeline: a wave"
+  },
+  "playerLookStraight": "Straight",
+  "@playerLookStraight": {
+    "description": "Style of the timeline: a straight line"
+  },
+  "playerLookBar": "Bar",
+  "@playerLookBar": {
+    "description": "Style of the timeline: a thick bar"
+  },
+  "playerLookSound": "Sound",
+  "@playerLookSound": {
+    "description": "Style of the timeline: small bars like a sound recording"
+  },
+  "playerLookPathLine": "Line",
+  "@playerLookPathLine": {
+    "description": "Shape of the timeline: it runs straight across or down the player"
+  },
+  "playerLookPathCircle": "Circle",
+  "@playerLookPathCircle": {
+    "description": "Shape of the timeline: a circle around the record or cover"
+  },
+  "playerLookPathArc": "Half circle",
+  "@playerLookPathArc": {
+    "description": "Shape of the timeline: a half circle under the record or cover"
+  },
+  "playerLookPathEdge": "Edge",
+  "@playerLookPathEdge": {
+    "description": "Shape of the timeline: it follows the edge of the cover"
+  },
+  "playerLookNameRing": "Ring",
+  "@playerLookNameRing": {
+    "description": "Name of a player whose timeline is a circle around a record"
+  },
+  "playerLookAboutRing": "The song runs around the record",
+  "@playerLookAboutRing": {
+    "description": "Describes the Ring player"
+  },
+  "playerLookLying": "Lying",
+  "@playerLookLying": {
+    "description": "The timeline runs from side to side"
+  },
+  "playerLookRow": "Row",
+  "@playerLookRow": {
+    "description": "The buttons stand side by side"
+  },
+  "playerLookStanding": "Standing",
+  "@playerLookStanding": {
+    "description": "The timeline or the buttons run from top to bottom"
+  },
+  "playerLookLarge": "Large",
+  "@playerLookLarge": {
+    "description": "A layout with large parts, and a large timeline or large buttons"
+  },
+  "playerLookJoined": "Joined",
+  "@playerLookJoined": {
+    "description": "Style of buttons: joined into one shape"
+  },
+  "playerLookColorCover": "From cover",
+  "@playerLookColorCover": {
+    "description": "The player takes its colors from the song's cover"
+  },
+  "playerLookColorStrong": "Strong",
+  "@playerLookColorStrong": {
+    "description": "The whole player in a strong color of the cover"
+  },
+  "playerLookColorApp": "App",
+  "@playerLookColorApp": {
+    "description": "The player has the app's own colors"
+  },
+  "playerLookColorNeutral": "Neutral",
+  "@playerLookColorNeutral": {
+    "description": "The player in greys"
+  },
+  "playerLookColorPicture": "From picture",
+  "@playerLookColorPicture": {
+    "description": "The player takes its colors from one's own picture"
+  },
+  "playerLookPartShuffle": "Shuffle",
+  "@playerLookPartShuffle": {
+    "description": "A part of the player: the shuffle button"
+  },
+  "playerLookPartRepeat": "Repeat",
+  "@playerLookPartRepeat": {
+    "description": "A part of the player: the repeat button"
+  },
+  "playerLookPartVolume": "Volume bar",
+  "@playerLookPartVolume": {
+    "description": "A part of the player: the bar that sets the volume"
+  },
+  "playerLookPartLyricLine": "Lyric line",
+  "@playerLookPartLyricLine": {
+    "description": "A part of the player: the line that is being sung"
+  },
+  "playerLookPartNextSong": "Next song",
+  "@playerLookPartNextSong": {
+    "description": "A part of the player: the song that plays next"
+  },
+  "playerLookPartQuality": "Quality",
+  "@playerLookPartQuality": {
+    "description": "A part of the player: the song's sound format"
+  },
+  "playerLookPartSmallButtons": "Small buttons",
+  "@playerLookPartSmallButtons": {
+    "description": "A part of the player: the row with lyrics, shuffle, repeat and others"
+  },
+  "playerLookLeftHand": "Left hand",
+  "@playerLookLeftHand": {
+    "description": "Puts the controls of the Side layout on the left"
+  },
+  "playerLookRightHand": "Right hand",
+  "@playerLookRightHand": {
+    "description": "Puts the controls of the Side layout on the right"
+  },
+  "playerLookMoveParts": "Move parts",
+  "@playerLookMoveParts": {
+    "description": "Opens the larger view in which parts are dragged, and its title"
+  },
+  "playerLookBackground": "Background",
+  "@playerLookBackground": {
+    "description": "Uses a picture behind the whole player"
+  },
+  "playerLookSticker": "Sticker",
+  "@playerLookSticker": {
+    "description": "Lays a picture on the player; also a style with a white rim"
+  },
+  "playerLookOnCover": "On the cover",
+  "@playerLookOnCover": {
+    "description": "Uses a picture in place of every song's cover"
+  },
+  "playerLookFade": "Fade",
+  "@playerLookFade": {
+    "description": "Slider: how far the background picture fades into the page"
+  },
+  "playerLookBlur": "Blur",
+  "@playerLookBlur": {
+    "description": "Slider: how blurred the background picture is"
+  },
+  "playerLookSize": "Size",
+  "@playerLookSize": {
+    "description": "Slider: how large the background picture is"
+  },
+  "playerLookTinted": "Tinted",
+  "@playerLookTinted": {
+    "description": "Draws the background picture in the player's color"
+  },
+  "playerLookBackgroundHint": "Fills the page behind the player",
+  "@playerLookBackgroundHint": {
+    "description": "Explains the Background choice before a picture is chosen"
+  },
+  "playerLookStickerHint": "Tap a picture to put it on the player",
+  "@playerLookStickerHint": {
+    "description": "Explains the Sticker choice before a picture is chosen"
+  },
+  "playerLookOnCoverHint": "Takes the place of the song's cover, on a record too",
+  "@playerLookOnCoverHint": {
+    "description": "Explains the On the cover choice"
+  },
+  "playerLookSongCover": "The song's own cover",
+  "@playerLookSongCover": {
+    "description": "Goes back from one's own picture to the covers of the songs"
+  },
+  "playerLookTaped": "Taped",
+  "@playerLookTaped": {
+    "description": "Style of a picture on the player: held by a strip of tape"
+  },
+  "playerLookLabel": "Label",
+  "@playerLookLabel": {
+    "description": "Style of words on the player: an embossed label"
+  },
+  "playerLookPaper": "Paper",
+  "@playerLookPaper": {
+    "description": "Style of words on the player: a torn piece of paper"
+  },
+  "playerLookWords": "Words",
+  "@playerLookWords": {
+    "description": "A few words of one's own on the player"
+  },
+  "playerLookAddWords": "Add words",
+  "@playerLookAddWords": {
+    "description": "Button that puts a few words on the player"
+  },
+  "playerLookEditWords": "Edit words",
+  "@playerLookEditWords": {
+    "description": "Button that changes words on the player"
+  },
+  "playerLookYourWords": "Your words",
+  "@playerLookYourWords": {
+    "description": "Title of the dialog in which words for the player are written"
+  },
+  "playerLookToFront": "To front",
+  "@playerLookToFront": {
+    "description": "Puts a part over all others"
+  },
+  "playerLookToBack": "To back",
+  "@playerLookToBack": {
+    "description": "Puts a part under all others"
+  },
+  "playerLookTurn": "Turn",
+  "@playerLookTurn": {
+    "description": "Turns a part of the player"
+  },
+  "playerLookAlign": "Align",
+  "@playerLookAlign": {
+    "description": "Changes the title between left, middle and right"
+  },
+  "playerLookStyle": "Style",
+  "@playerLookStyle": {
+    "description": "Goes from moving a part back to its styles"
+  },
+  "playerLookFreeHint": "Choose Free to move the parts",
+  "@playerLookFreeHint": {
+    "description": "Message when a part is dragged in a layout with fixed places"
+  },
+  "playerLookDragHint": "Drag any part. Pull its corner to make it larger",
+  "@playerLookDragHint": {
+    "description": "Line under the player while it is changed on a tablet"
+  },
+  "playerLookDragHintWheel": "Drag any part. Pull its corner to make it larger, or turn the wheel",
+  "@playerLookDragHintWheel": {
+    "description": "Line under the player while it is changed on a computer with a mouse"
+  },
+  "playerLookPictureFailed": "This picture could not be opened",
+  "@playerLookPictureFailed": {
+    "description": "Message when a chosen picture cannot be read"
   }
 }

@@ -10,6 +10,7 @@ class WordTimedLyricLine extends StatelessWidget {
     required this.seekPreview,
     required this.style,
     this.maxLines,
+    this.textAlign = TextAlign.start,
   });
 
   final LyricLine line;
@@ -17,6 +18,7 @@ class WordTimedLyricLine extends StatelessWidget {
   final ValueListenable<Duration?> seekPreview;
   final TextStyle style;
   final int? maxLines;
+  final TextAlign textAlign;
 
   /// The line reads and sweeps in its own direction.
   @override
@@ -30,7 +32,7 @@ class WordTimedLyricLine extends StatelessWidget {
       seekPreview: seekPreview,
       supplementVisibility: Offset.zero,
       pronunciationLayout: null,
-      textAlign: TextAlign.start,
+      textAlign: textAlign,
       textStyle: style,
       maxLines: maxLines,
     ),

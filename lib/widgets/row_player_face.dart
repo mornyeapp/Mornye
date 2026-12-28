@@ -201,7 +201,7 @@ class _RowPlayerFaceState extends ConsumerState<RowPlayerFace> {
     final textTheme = Theme.of(context).textTheme;
     final ink = scheme.onPrimaryContainer;
     final copy = PlayerMorphCopy.maybeOf(context);
-    final held = copy == null || copy.held ? 1.0 : 0.0;
+    final held = copy?.lines ?? 1.0;
     final own = (copy?.fading ?? 1) * (1 - segment(look, 0, .45));
     final dockTitle = textTheme.bodyLarge!.copyWith(
       fontWeight: FontWeight.w600,

@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,6 +81,8 @@ Future<void> pumpTabletShell(
   bool rtl = false,
   double textScale = 1,
   bool reducedMotion = false,
+  PlaybackState? playback,
+  List<Override> overrides = const [],
   AppSettings settings = const AppSettings(
     searchProvider: 'example',
     hasSearchedBefore: true,
@@ -111,8 +114,9 @@ Future<void> pumpTabletShell(
           (ref, notifier) => items ?? Stream.value(null),
         ),
         playbackStateProvider.overrideWith(
-          (ref) => Stream.value(PlaybackState(playing: true)),
+          (ref) => Stream.value(playback ?? PlaybackState(playing: true)),
         ),
+        ...overrides,
       ],
       child: MaterialApp.router(
         debugShowCheckedModeBanner: false,

@@ -7,6 +7,7 @@ abstract final class DesktopFirstRun {
   static void Function(DesktopCommand command)? onCommand;
 
   /// Setup asks for a folder itself, so a dropped one is not added as well.
+  /// The page that changes players holds it too: it takes dropped pictures.
   static bool takesFolders = false;
 
   static bool keepsForWindow(DesktopCommand command) => switch (command) {

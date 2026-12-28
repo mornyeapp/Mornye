@@ -12,6 +12,7 @@ import 'package:mornye/services/cache_overview.dart';
 import 'package:mornye/services/lyrics_translation_languages.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/string_utils.dart' show formatBytes;
+import 'package:mornye/widgets/player_look/look_names.dart';
 
 /// How the app is set now, with the room it takes once that is measured.
 final placedFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
@@ -86,7 +87,9 @@ String _factOf(
     if (facts.interfaceScale != 1) '${(facts.interfaceScale * 100).round()}%',
   ].join(', '),
   SettingsPlace.player =>
-    facts.movingBackground
+    facts.player != null
+        ? l10n.lookName(facts.player!)
+        : facts.movingBackground
         ? l10n.playerMovingBackground
         // A computer's player has one look, so what moves in it says more.
         : isDesktopPlatform

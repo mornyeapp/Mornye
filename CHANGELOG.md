@@ -15,6 +15,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
+- **Put your own player together**: In the Material style, *Player design* in the player's menu offers twelve ready players for phones, tablets and computers, such as a turntable, a cassette, a clear record on a rainy window or half a page that leaves the app in use.
+- **Change every part of it**: Choose the cover, the timeline, the buttons, the title and the colors, then drag any part anywhere, make it larger or turn it.
+- **A timeline of any shape**: The timeline can go around the record, run half around it, follow the edge of the cover or stand upright, and you can still drag it to seek.
+- **Your own pictures on the player**: Add a picture as the background, on the record or as a sticker, and write a few words of your own.
 - **Widgets and lock screen in the Cupertino style**: The widgets, the lock screen player on Android and the idle screen on computers now have a look of their own in the Cupertino style; the widgets have one *Play* or *Pause* button, and larger ones a list you can play from.
 - **Choose your animations**: Mornye leaves out some animations on slower devices. In *Settings > Appearance*, *Animations* can now turn on all of them anyway, or only the parts you pick, such as the player or the lyrics.
 - **Stereo Dolby on a USB DAC**: With *USB DAC* as the output on Android 14 or later, stereo AC-4 and E-AC-3 songs now reach the DAC without the system's resampling, if your phone can decode them.

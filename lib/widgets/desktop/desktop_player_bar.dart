@@ -18,6 +18,8 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/screens/player_look/player_looks_page.dart'
+    show openPlayerLooks;
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -270,8 +272,7 @@ Color _barFill(ColorScheme scheme) => scheme.surfaceContainer;
 
 /// Shows Now Playing in the content pane, or returns to the content when it
 /// is already showing.
-void _toggleNowPlaying() =>
-    desktopNowPlayingOpen.value = !desktopNowPlayingOpen.value;
+void _toggleNowPlaying() => toggleDesktopPlayer();
 
 /// The Mornye capsule: shuffle, transport and repeat, the center display,
 /// then downloads, lyrics, Up Next and a volume button whose slider opens in
@@ -1504,6 +1505,7 @@ enum _BarExtra {
   upNext,
   sleep,
   miniPlayer,
+  design,
   link,
   downloads,
   airPlay,
@@ -1633,6 +1635,11 @@ class _BarMoreButton extends ConsumerWidget {
             l10n.desktopMenuMiniPlayer,
             Icons.picture_in_picture_alt_outlined,
           ),
+          _BarExtra.design => item(
+            extra,
+            l10n.playerLookDesign,
+            Icons.palette_outlined,
+          ),
           _BarExtra.link => item(extra, l10n.linkDevicesTitle, Icons.phonelink),
           _BarExtra.downloads => item(
             extra,
@@ -1684,6 +1691,8 @@ class _BarMoreButton extends ConsumerWidget {
         desktopSleepCard.value = SleepCardOrigin.more;
       case _BarExtra.miniPlayer:
         toggleDesktopMiniPlayer();
+      case _BarExtra.design:
+        openPlayerLooks(context);
       case _BarExtra.link:
         showDesktopLinkDevicesSheet(context);
       case _BarExtra.downloads:

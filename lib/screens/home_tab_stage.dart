@@ -439,7 +439,7 @@ class _HomeStageSectionState extends ConsumerState<_HomeStageSection>
 void _openHomePlayer(BuildContext context) {
   if (isDesktopPlatform) {
     openDesktopNowPlaying();
-  } else {
+  } else if (!LookDock.openBeside()) {
     Navigator.of(
       context,
       rootNavigator: true,

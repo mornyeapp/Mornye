@@ -1,0 +1,884 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/player_look.dart';
+import 'package:mornye/services/look_pictures.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/look_colors.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/look_curve.dart';
+import 'package:mornye/utils/look_layout.dart';
+import 'package:mornye/widgets/player_look/look_art.dart';
+import 'package:mornye/widgets/player_look/look_controls.dart';
+import 'package:mornye/widgets/player_look/look_ground.dart';
+import 'package:mornye/widgets/player_look/look_playback.dart';
+import 'package:mornye/widgets/player_look/look_sticker.dart';
+import 'package:mornye/widgets/player_look/look_timeline.dart';
+import 'package:mornye/widgets/player_look/look_title.dart';
+import 'package:mornye/widgets/player_look/look_words.dart';
+import 'package:mornye/widgets/player_volume_control.dart';
+
+/// Whether [picture] makes the page of [look] dark.
+bool lookPageDark(PlayerLook look, LookPicture? picture) {
+  final background = look.background;
+  return background != null &&
+      picture != null &&
+      picture.darkUnder(background.fade);
+}
+
+/// The system's bars over a page in [theme].
+SystemUiOverlayStyle lookBars(ThemeData theme) {
+  final icons = theme.brightness == Brightness.dark
+      ? Brightness.light
+      : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarBrightness: theme.brightness,
+    statusBarIconBrightness: icons,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
+    systemNavigationBarContrastEnforced: false,
+  );
+}
+
+/// Gives [builder] the colors of [look], made from the cover's scheme of the
+/// theme around it.
+class LookThemed extends StatefulWidget {
+  const LookThemed({
+    super.key,
+    required this.look,
+    required this.app,
+    required this.builder,
+  });
+
+  final PlayerLook look;
+
+  /// The app's own scheme.
+  final ColorScheme app;
+  final Widget Function(BuildContext context, ColorScheme cover) builder;
+
+  @override
+  State<LookThemed> createState() => _LookThemedState();
+}
+
+class _LookThemedState extends State<LookThemed> {
+  ThemeData? _base;
+  ColorScheme? _scheme;
+  ThemeData? _theme;
+
+  ThemeData _themeOf(ThemeData base, LookPicture? picture) {
+    final scheme = lookScheme(
+      widget.look.color,
+      cover: base.colorScheme,
+      app: widget.app,
+      picture: picture?.color,
+      dark: lookPageDark(widget.look, picture),
+    );
+    if (!identical(base, _base) || scheme != _scheme) {
+      _base = base;
+      _scheme = scheme;
+      _theme = scheme == base.colorScheme
+          ? base
+          : scheme.brightness == base.brightness
+          ? scopedTheme(base, scheme)
+          : _darkTheme(base, scheme);
+    }
+    return _theme!;
+  }
+
+  /// A dark page in the light mode: its icons, sheets and menus are dark too.
+  static ThemeData _darkTheme(ThemeData base, ColorScheme scheme) {
+    final family = base.textTheme.bodyMedium?.fontFamily;
+    return AppTheme.dark(
+      dynamicScheme: scheme,
+      fontFamily: family,
+      useSystemFont: family == null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context);
+    final look = widget.look;
+    // The same widgets with and without a picture, or a drag over the page
+    // would end where the player under it changes.
+    return LookPictureBuilder(
+      id: look.color == LookColor.picture
+          ? look.background?.picture ?? look.picture
+          : null,
+      builder: (context, picture) => Theme(
+        data: _themeOf(base, picture),
+        child: Builder(
+          builder: (context) => widget.builder(context, base.colorScheme),
+        ),
+      ),
+    );
+  }
+}
+
+/// The page's own buttons over a player: what leads back, and what stands at
+/// the other end.
+@immutable
+class LookHeader {
+  const LookHeader({
+    required this.leading,
+    this.trailing = const [],
+    this.height = 56,
+  });
+
+  final Widget leading;
+  final List<Widget> trailing;
+  final double height;
+}
+
+/// Where everything stands, for what is drawn over a player.
+@immutable
+class LookFrame {
+  const LookFrame({
+    required this.stage,
+    required this.items,
+    required this.order,
+    required this.shift,
+    this.curve,
+    this.times = true,
+  });
+
+  final LookStage stage;
+
+  /// Slots and sticker ids, with their full heights, on the stage's page.
+  final Map<String, LookItem> items;
+  final List<String> order;
+
+  /// From the stage's page to the coordinates of the drawing.
+  final Offset shift;
+
+  /// The way of a timeline around the cover.
+  final LookCurve? curve;
+
+  /// Whether the times stand under a straight timeline.
+  final bool times;
+}
+
+/// One player, laid out to fill its box.
+class LookPlayer extends StatefulWidget {
+  const LookPlayer({
+    super.key,
+    required this.look,
+    required this.form,
+    required this.cover,
+    this.insets = EdgeInsets.zero,
+    this.header,
+    this.touches = true,
+    this.editing = false,
+    this.held,
+    this.overlay,
+  });
+
+  final PlayerLook look;
+  final LookForm form;
+
+  /// The scheme of the song's cover. The theme around the player holds the
+  /// player's own colors.
+  final ColorScheme cover;
+  final EdgeInsets insets;
+  final LookHeader? header;
+
+  /// Whether fingers turn discs and swipe covers.
+  final bool touches;
+
+  /// While it is put together, what a song lacks shows a sample.
+  final bool editing;
+
+  /// The part a finger moves: it follows at once.
+  final String? held;
+  final Widget Function(BuildContext context, LookFrame frame)? overlay;
+
+  @override
+  State<LookPlayer> createState() => _LookPlayerState();
+}
+
+class _LookPlayerState extends State<LookPlayer> {
+  LookStage? _stage;
+
+  LookLayoutResult _layOut(LookStage stage) {
+    final playback = LookPlayback.of(context);
+    return layOutLook(
+      widget.look,
+      stage,
+      titleHeight: (width, size, lines) => lookTitleHeight(
+        context,
+        playback.title,
+        widget.look.title,
+        width,
+        size,
+        lines,
+      ),
+      lyrics: widget.editing || playback.hasLyrics,
+      upcoming: widget.editing
+          ? math.max(1, playback.next.length)
+          : playback.next.length,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final playback = LookPlayback.of(context);
+    return ListenableBuilder(
+      // The words of a song and the pictures of a player come in later.
+      listenable: Listenable.merge([playback.metadata, LookPictures.instance]),
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, constraints) => _page(context, constraints.biggest),
+      ),
+    );
+  }
+
+  Widget _page(BuildContext context, Size window) {
+    final look = widget.look;
+    final playback = LookPlayback.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final header = widget.header;
+    final top = widget.insets.top + (header?.height ?? 0);
+    final stage = LookStage.fit(
+      widget.form,
+      window,
+      top: top,
+      bottom: widget.insets.bottom,
+    );
+    final layout = _layOut(stage);
+    final page = look.page(widget.form);
+    final art = lookArtShown(
+      look,
+      lyrics: widget.editing || playback.hasLyrics,
+    );
+    final stickers = {for (final sticker in page.stickers) sticker.id: sticker};
+    final shift = stage.origin / stage.scale;
+    final items = {
+      for (final MapEntry(:key, :value) in layout.items.entries)
+        key: value.h != 0
+            ? value
+            : value.copyWith(
+                h:
+                    value.w *
+                    (key == LookSlot.cover
+                        ? art.tall
+                        : lookStickerTall(context, stickers[key]!, look.title)),
+              ),
+    };
+    final view = window / stage.scale;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    LookCurve? curveOn(LookItem item) => !layout.curved
+        ? null
+        : lookCurve(
+            look,
+            art,
+            item,
+            rtl: rtl,
+            // What shows of the page, without its header.
+            room: Rect.fromLTRB(
+              16 - shift.dx,
+              LookStage.headerOf(widget.form) - 6,
+              view.width - shift.dx - 16,
+              view.height - shift.dy - 12,
+            ),
+          );
+    final line = items[LookSlot.line];
+    final curve = line == null ? null : curveOn(line);
+    final frame = LookFrame(
+      stage: stage,
+      items: items,
+      order: layout.order,
+      shift: shift,
+      curve: curve,
+      times: !layout.timeInTitle,
+    );
+    final jumps = _stage != null && _stage != stage;
+    _stage = stage;
+    final headerEnd = LookStage.headerOf(widget.form);
+    final under = _underHeader(items, layout.order, stickers, headerEnd);
+    final dye = LookDye.of(widget.cover.primary);
+
+    Widget placed(String name) {
+      final sticker = stickers[name];
+      final around = name == LookSlot.line && layout.curved;
+      return LookPlaced(
+        key: ValueKey(name),
+        item: items[name],
+        shift: shift,
+        jumps:
+            jumps ||
+            widget.held == name ||
+            around && widget.held == LookSlot.cover,
+        outset: around ? LookTimeline.outset : 0,
+        builder: (context, item) => sticker != null
+            ? IgnorePointer(
+                child: LookStickerView(
+                  sticker: sticker,
+                  title: look.title,
+                  dye: dye,
+                  lifted: widget.held == name ? 1 : 0,
+                ),
+              )
+            : LookPartView(
+                slot: name,
+                item: item,
+                look: look,
+                parts: page.parts,
+                art: art,
+                cover: widget.cover,
+                touches: widget.touches,
+                editing: widget.editing,
+                titleLines: layout.titleLines,
+                timeInTitle: layout.timeInTitle,
+                lyricInTitle: layout.lyricInTitle,
+                bareParts: layout.bareParts,
+                timeSide: item.cx > stage.page.width / 2 ? -1 : 1,
+                curve: around ? curveOn(item) : null,
+              ),
+        shade: _shade(name, items, layout, art, stickers),
+      );
+    }
+
+    final order = [...layout.order];
+    // A turntable's arm reaches over the line around its record.
+    if (layout.curved && art == LookArt.deck) {
+      order
+        ..remove(LookSlot.line)
+        ..insert(order.indexOf(LookSlot.cover), LookSlot.line);
+    }
+    final parts = <Widget>[
+      for (final name in order) ...[
+        if (name == LookSlot.title)
+          LookPlaced(
+            key: const ValueKey('rail'),
+            item: switch (layout.rail) {
+              final rail? => LookItem.box(
+                rail.left,
+                rail.top,
+                rail.width,
+                rail.height,
+              ),
+              null => null,
+            },
+            shift: shift,
+            jumps: jumps,
+            builder: (context, item) => DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(item.w / 2),
+              ),
+            ),
+          ),
+        placed(name),
+        if (name == under)
+          Positioned(
+            key: const ValueKey('top'),
+            left: 0,
+            right: 0,
+            top: 0,
+            height: headerEnd + shift.dy + 48,
+            child: IgnorePointer(
+              child: CustomPaint(painter: _TopFade(scheme.surface)),
+            ),
+          ),
+      ],
+    ];
+
+    return _Ground(
+      color: scheme.surface,
+      child: MediaQuery.withNoTextScaling(
+        child: Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              LookGround(
+                background: look.background,
+                header: header == null ? 0 : top,
+                texts: look.background == null
+                    ? const []
+                    : [
+                        for (final name in LookSlot.flat)
+                          if (_isText(name, layout) && items[name] != null)
+                            _windowRect(items[name]!, stage),
+                        if (curve != null)
+                          for (final time in curve.times(
+                            Offset(line!.cx, line.cy),
+                          ))
+                            _windowRect(
+                              LookItem.box(
+                                time.left,
+                                time.top,
+                                time.width,
+                                time.height,
+                              ),
+                              stage,
+                            ),
+                      ],
+              ),
+              // Parts keep the sizes of their form's page, and the whole
+              // page is scaled.
+              ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topLeft,
+                  minWidth: 0,
+                  minHeight: 0,
+                  maxWidth: double.infinity,
+                  maxHeight: double.infinity,
+                  child: Transform.scale(
+                    scale: stage.scale,
+                    alignment: Alignment.topLeft,
+                    child: SizedBox.fromSize(
+                      size: view,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          ...parts,
+                          if (widget.overlay case final overlay?)
+                            Positioned.fill(child: overlay(context, frame)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (header != null)
+                Positioned(
+                  left: widget.insets.left,
+                  right: widget.insets.right,
+                  top: widget.insets.top,
+                  height: header.height,
+                  child: _header(context, header, layout, page),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(
+    BuildContext context,
+    LookHeader header,
+    LookLayoutResult layout,
+    LookPage page,
+  ) {
+    final count = page.parts.where((part) => part.isButton).length;
+    return Row(
+      children: [
+        const SizedBox(width: 4),
+        header.leading,
+        Expanded(
+          child: layout.partsInHeader && count > 0
+              ? LayoutBuilder(
+                  builder: (context, constraints) => Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: LookTools(
+                      parts: page.parts,
+                      style: widget.look.buttons,
+                      bare: true,
+                      size: Size(
+                        math.min(constraints.maxWidth, count * 50),
+                        48,
+                      ),
+                    ),
+                  ),
+                )
+              : const SizedBox(),
+        ),
+        ...header.trailing,
+        const SizedBox(width: 4),
+      ],
+    );
+  }
+
+  /// Whether a part is text without a ground of its own.
+  bool _isText(String slot, LookLayoutResult layout) => switch (slot) {
+    LookSlot.title || LookSlot.lyric || LookSlot.volume => true,
+    // One around the cover has only its times to read.
+    LookSlot.line => !layout.curved,
+    LookSlot.buttons => widget.look.buttons == LookButtons.plain,
+    LookSlot.parts =>
+      widget.look.buttons == LookButtons.plain && !layout.bareParts,
+    _ => false,
+  };
+
+  Rect _windowRect(LookItem item, LookStage stage) {
+    final Offset(:dx, :dy) = stage.origin;
+    return Rect.fromLTWH(
+      item.left * stage.scale + dx,
+      item.top * stage.scale + dy,
+      item.w * stage.scale,
+      item.h * stage.scale,
+    );
+  }
+
+  static bool _meets(LookItem item, Rect at, {required bool round}) {
+    if (round) {
+      final near = Offset(
+        item.cx.clamp(at.left, at.right),
+        item.cy.clamp(at.top, at.bottom),
+      );
+      return (near - Offset(item.cx, item.cy)).distance < item.w * .49;
+    }
+    return Rect.fromLTWH(
+      item.left,
+      item.top,
+      item.w,
+      item.h,
+    ).deflate(math.min(item.w, item.h) * .04).overlaps(at);
+  }
+
+  /// How much of the page's color a text needs behind it because it lies
+  /// over the cover or a picture.
+  double _shade(
+    String slot,
+    Map<String, LookItem> items,
+    LookLayoutResult layout,
+    LookArt art,
+    Map<String, LookSticker> stickers,
+  ) {
+    final item = items[slot];
+    if (item == null || !_isText(slot, layout)) return 0;
+    final at = Rect.fromLTWH(item.left, item.top, item.w, item.h).deflate(4);
+    for (final name in layout.order) {
+      if (name == slot) return 0;
+      final below = items[name];
+      if (below == null) continue;
+      final cover = name == LookSlot.cover && art != LookArt.words;
+      if (!cover && stickers[name]?.picture == null) continue;
+      if (_meets(below, at, round: cover && art.round)) return .86;
+    }
+    return 0;
+  }
+
+  /// The last cover or picture that reaches under the page's own buttons.
+  String? _underHeader(
+    Map<String, LookItem> items,
+    List<String> order,
+    Map<String, LookSticker> stickers,
+    double end,
+  ) {
+    if (widget.header == null) return null;
+    String? last;
+    for (final name in order) {
+      if (name != LookSlot.cover && !stickers.containsKey(name)) continue;
+      final item = items[name];
+      if (item != null && item.top < end - 12) last = name;
+    }
+    return last;
+  }
+}
+
+/// One part of a player, in the size of [item].
+class LookPartView extends StatelessWidget {
+  const LookPartView({
+    super.key,
+    required this.slot,
+    required this.item,
+    required this.look,
+    required this.parts,
+    required this.art,
+    required this.cover,
+    this.touches = true,
+    this.editing = false,
+    this.titleLines = 3,
+    this.timeInTitle = false,
+    this.lyricInTitle = false,
+    this.bareParts = false,
+    this.timeSide = 1,
+    this.curve,
+  });
+
+  final String slot;
+  final LookItem item;
+  final PlayerLook look;
+  final Set<LookPart> parts;
+  final LookArt art;
+  final ColorScheme cover;
+  final bool touches;
+  final bool editing;
+  final int titleLines;
+  final bool timeInTitle;
+  final bool lyricInTitle;
+  final bool bareParts;
+  final double timeSide;
+  final LookCurve? curve;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = Size(item.w, item.h);
+    switch (slot) {
+      case LookSlot.cover:
+        return _Cover(
+          enabled: touches,
+          swipes: !art.round && art != LookArt.deck && art != LookArt.words,
+          child: LookArtView(
+            look: look,
+            art: art,
+            cover: cover,
+            touches: touches,
+            radius: math.min(28, item.w * .14),
+          ),
+        );
+      case LookSlot.title:
+        return LookTitleView(
+          title: look.title,
+          width: item.w,
+          size: item.size,
+          align: item.align,
+          lines: titleLines,
+          time: timeInTitle,
+          lyric: lyricInTitle,
+        );
+      case LookSlot.line:
+        return LookTimeline(
+          line: look.line,
+          size: size,
+          curve: curve,
+          times: !timeInTitle,
+          quality: parts.contains(LookPart.quality)
+              ? const LookQuality()
+              : null,
+          timeSide: timeSide,
+        );
+      case LookSlot.buttons:
+        return LookTransport(style: look.buttons, size: size);
+      case LookSlot.parts:
+        return LookTools(
+          parts: parts,
+          style: look.buttons,
+          size: size,
+          bare: bareParts,
+        );
+      case LookSlot.volume:
+        return PlayerVolumeControl(upright: item.standing);
+      case LookSlot.lyric:
+        return LookLyricBox(
+          size: size,
+          sample: editing ? context.l10n.playerLookPartLyricLine : null,
+        );
+      default:
+        return LookNextSongs(size: size);
+    }
+  }
+}
+
+class _TopFade extends CustomPainter {
+  const _TopFade(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      lookTopFade(canvas, Offset.zero & size, color, .8);
+
+  @override
+  bool shouldRepaint(_TopFade old) => old.color != color;
+}
+
+/// The page's color, which follows the song's.
+class _Ground extends StatelessWidget {
+  const _Ground({required this.color, required this.child});
+
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 320), Curves.easeOut),
+    );
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: color),
+      duration: motion.duration,
+      curve: motion.curve,
+      builder: (context, color, child) =>
+          ColoredBox(color: color!, child: child),
+      child: child,
+    );
+  }
+}
+
+/// A cover answers a long press and, where no disc turns under the finger, a
+/// swipe to the next or the previous song.
+class _Cover extends StatelessWidget {
+  const _Cover({
+    required this.enabled,
+    required this.swipes,
+    required this.child,
+  });
+
+  final bool enabled;
+  final bool swipes;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    final playback = LookPlayback.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      onLongPress: LookHost.of(context)?.onCustomize,
+      onHorizontalDragEnd: !swipes
+          ? null
+          : (details) {
+              final speed = details.primaryVelocity ?? 0;
+              if (speed.abs() < 280) return;
+              speed < 0 ? playback.skipNext() : playback.skipPrevious();
+            },
+      child: child,
+    );
+  }
+}
+
+/// Moves a part to its new place and fades it in and out.
+class LookPlaced extends StatefulWidget {
+  const LookPlaced({
+    super.key,
+    required this.item,
+    required this.shift,
+    required this.jumps,
+    required this.builder,
+    this.shade = 0,
+    this.outset = 0,
+  });
+
+  /// Null while the part does not show.
+  final LookItem? item;
+  final Offset shift;
+  final bool jumps;
+  final double shade;
+
+  /// How far the part reaches past its item on every side.
+  final double outset;
+  final Widget Function(BuildContext context, LookItem item) builder;
+
+  @override
+  State<LookPlaced> createState() => _LookPlacedState();
+}
+
+class _LookPlacedState extends State<LookPlaced> with TickerProviderStateMixin {
+  late final _move = AnimationController(vsync: this, value: 1);
+  late final _show = AnimationController(
+    vsync: this,
+    value: widget.item == null ? 0 : 1,
+  );
+  Curve _curve = Curves.linear;
+  LookItem? _from;
+  LookItem? _to;
+
+  @override
+  void initState() {
+    super.initState();
+    _to = widget.item;
+  }
+
+  LookItem get _now {
+    final to = _to!;
+    final from = _from;
+    final t = _move.isAnimating ? _curve.transform(_move.value) : 1.0;
+    if (from == null || t == 1) return to;
+    double mix(double a, double b) => lerpDouble(a, b, t)!;
+    return LookItem(
+      cx: mix(from.cx, to.cx),
+      cy: mix(from.cy, to.cy),
+      // A spring may pass its end, a size may not pass zero.
+      w: math.max(1, mix(from.w, to.w)),
+      h: math.max(1, mix(from.h, to.h)),
+      turn: mix(from.turn, to.turn),
+      size: to.size,
+      align: to.align,
+    );
+  }
+
+  @override
+  void didUpdateWidget(LookPlaced old) {
+    super.didUpdateWidget(old);
+    final item = widget.item;
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 180), Curves.easeOut),
+    );
+    if ((item == null) != (old.item == null)) {
+      if (fade.duration == Duration.zero) {
+        _show.value = item == null ? 0 : 1;
+      } else {
+        _show.animateTo(
+          item == null ? 0 : 1,
+          duration: fade.duration,
+          curve: fade.curve,
+        );
+      }
+    }
+    if (item == null || item == _to) return;
+    final motion = AppMotion.spatial(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 420), Curves.easeOutCubic),
+    );
+    if (widget.jumps ||
+        old.item == null ||
+        motion.duration == Duration.zero ||
+        MaterialMotionScope.reduced(context)) {
+      _move.stop();
+      _from = null;
+      _to = item;
+      return;
+    }
+    _from = _now;
+    _to = item;
+    _curve = motion.curve;
+    _move
+      ..duration = motion.duration
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    _show.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([_move, _show]),
+    builder: (context, _) {
+      if (_to == null || _show.isDismissed) {
+        return const Positioned(child: SizedBox());
+      }
+      final item = _now;
+      Widget child = widget.builder(context, item);
+      if (widget.shade > 0) {
+        child = CustomPaint(
+          painter: LookShadePainter(
+            color: Theme.of(context).colorScheme.surface,
+            strength: widget.shade,
+          ),
+          child: child,
+        );
+      }
+      final outset = widget.outset;
+      return Positioned(
+        left: item.left + widget.shift.dx - outset,
+        top: item.top + widget.shift.dy - outset,
+        width: item.w + outset * 2,
+        height: item.h + outset * 2,
+        child: Transform.rotate(
+          angle: item.turn,
+          child: IgnorePointer(
+            ignoring: widget.item == null,
+            child: FadeTransition(opacity: _show, child: child),
+          ),
+        ),
+      );
+    },
+  );
+}

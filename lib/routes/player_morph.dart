@@ -19,13 +19,25 @@ bool playerMorphsParts(BuildContext context) {
 /// Whether the player route holding [context] grows out of the mini player
 /// part by part, so its cover must not fly as a Hero.
 bool playerGrowsByParts(BuildContext context) =>
+    _growsFromCard(context) &&
+    context.getInheritedWidgetOfExactType<PlayerMovesWhole>() == null;
+
+bool _growsFromCard(BuildContext context) =>
     playerMorphsParts(context) &&
     (NowPlayingRoute.maybeOf(context)?.morphsParts(context) ?? false);
+
+/// Under a [PlayerMorphRole.page] part no other part moves on its own.
+class PlayerMovesWhole extends InheritedWidget {
+  const PlayerMovesWhole({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(PlayerMovesWhole oldWidget) => false;
+}
 
 /// The Hero tag of the player's cover. Growing part by part, it matches no
 /// mini player cover, so none flies over the page.
 Object playerCoverHeroTag(BuildContext context) =>
-    playerGrowsByParts(context) ? _coverInPlace : kNowPlayingArtworkHeroTag;
+    _growsFromCard(context) ? _coverInPlace : kNowPlayingArtworkHeroTag;
 
 const _coverInPlace = 'now-playing-artwork-in-place';
 
@@ -55,6 +67,10 @@ enum PlayerMorphRole {
   /// The top bar: on the surface's top edge, fading in over the second
   /// half.
   topBar,
+
+  /// A page whose parts may stand anywhere, as one people put together: all
+  /// of it on the surface's top edge, in as the mini player's copy goes.
+  page,
 }
 
 /// The mini player's artist line: its font size, as drawn, and how far its
@@ -110,19 +126,37 @@ class PlayerMorphCopy extends InheritedWidget {
     super.key,
     required this.held,
     required this.fading,
+    this.whole = false,
     required super.child,
   });
 
   final bool held;
   final double fading;
 
+  /// Over a page without places for them the cover and lines fade as well.
+  final bool whole;
+
+  /// How much of the cover and lines shows.
+  double get lines => whole
+      ? fading
+      : held
+      ? 1
+      : 0;
+
   static PlayerMorphCopy? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PlayerMorphCopy>();
 
   @override
   bool updateShouldNotify(PlayerMorphCopy oldWidget) =>
-      held != oldWidget.held || fading != oldWidget.fading;
+      held != oldWidget.held ||
+      fading != oldWidget.fading ||
+      whole != oldWidget.whole;
 }
+
+/// Whether [route]'s page comes and goes in one piece
+/// ([PlayerMorphRole.page]).
+bool playerMovesWhole(NowPlayingRoute route) =>
+    playerMorphParts(route).any((part) => part.role == PlayerMorphRole.page);
 
 /// The mini player as a growing player starts from: its card, its cover's
 /// slot and corner, and its title line.
@@ -646,6 +680,10 @@ class RenderPlayerMorphPart extends RenderProxyBox {
       PlayerMorphRole.topBar => _Look(
         Matrix4.translationValues(0, math.max(0, frame.window.top), 0),
         opacity: ((frame.open - 0.5) / 0.4).clamp(0.0, 1.0),
+      ),
+      PlayerMorphRole.page => _Look(
+        Matrix4.translationValues(0, math.max(0, frame.window.top), 0),
+        opacity: ((frame.open - 0.06) / playerMorphHandOver).clamp(0.0, 1.0),
       ),
       PlayerMorphRole.titleLines ||
       PlayerMorphRole.artist => _Look(Matrix4.identity()),

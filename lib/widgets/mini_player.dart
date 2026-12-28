@@ -53,6 +53,7 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_drag_region.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
+import 'package:mornye/widgets/player_look/look_dock.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:mornye/widgets/player_underlay.dart';
@@ -346,8 +347,17 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   @override
   bool get besideBar => widget.beside != null;
 
+  // A docked player in the card's place has the song.
   @override
-  bool get hasSong => _lastShown != null;
+  bool get hasSong =>
+      _lastShown != null && !(LookDock.maybeOf(context)?.isOpen ?? false);
+
+  /// The docked player that comes up here instead of the page.
+  LookDockState? get _lookDock {
+    if (!widget.floating || !mounted) return null;
+    final dock = LookDock.maybeOf(context);
+    return dock != null && dock.docks ? dock : null;
+  }
 
   @override
   void openPlayer() => _openNowPlaying();
@@ -555,6 +565,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       dragPage: dragPage,
       miniPlayerGeometry: () {
         if (!mounted || _leaving != null) return null;
+        // The page slides off a docked player that took this place.
+        if (_lookDock?.isOpen ?? false) return null;
         if (_rowCard case final row?) {
           return (surface: row.surface, artwork: row.artwork);
         }
@@ -722,7 +734,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         builder: (context) {
           final copy = PlayerMorphCopy.maybeOf(context);
           if (copy == null) return child;
-          final opacity = fades ? copy.fading : (copy.held ? 1.0 : 0.0);
+          final opacity = fades ? copy.fading : copy.lines;
           return Opacity(opacity: opacity, child: child);
         },
       );
@@ -1015,6 +1027,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         NowPlayingRoute.moving.value ||
         _leaving != null ||
         _rowCard != null ||
+        _lookDock != null ||
         MaterialMotionScope.reduced(context) ||
         ref.read(currentMediaItemProvider).value == null) {
       return;
@@ -1303,6 +1316,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     _dragUp -= details.primaryDelta ?? 0;
     _openHaptic.update(_dragUp > 48);
+    if (_lookDock case final dock?) {
+      return dock.pull(-(details.primaryDelta ?? 0));
+    }
     if (isDesktopPlatform || MaterialMotionScope.reduced(context)) return;
     if (_dragUp > 0) {
       _dragSettleGen++;
@@ -1321,6 +1337,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   }
 
   void _openNowPlaying() {
+    if (_lookDock case final dock?) return dock.open();
     // A tap can catch a returning preview. Keep the Material surface in
     // place, including the full player already mounted on a phone.
     if (_dragOverlay != null &&
@@ -1358,6 +1375,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final travel = _dragUp;
     _dragUp = 0;
     final velocity = -(details.primaryVelocity ?? 0);
+    if (_lookDock case final dock?) return dock.release(velocity);
     if (velocity > NowPlayingRoute.flickSpeed ||
         (velocity >= 0 && travel > 48)) {
       _pushPlayer(velocity);
@@ -1913,6 +1931,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 // A tap ends this drag too, and takes the page built ahead.
                 if (!mounted || _ahead) return;
                 _dragUp = 0;
+                if (_lookDock case final dock?) return dock.release(-1);
                 _settleDragPreviewClosed();
               },
               child: PlayerTrackSwipeRegion(

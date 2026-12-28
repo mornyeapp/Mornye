@@ -380,4 +380,4 @@ void saveDesktopSidebarWidth() {
 
 /// Opens Now Playing in the content pane. Lyrics and Up Next live in the
 /// trailing inspector, toggled with [toggleDesktopInspector].
-void openDesktopNowPlaying() => desktopNowPlayingOpen.value = true;
+void openDesktopNowPlaying() => openDesktopPlayer();

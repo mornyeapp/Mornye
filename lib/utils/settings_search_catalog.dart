@@ -832,6 +832,23 @@ class SettingsSearchCatalog {
                  'percent',
                ],
              ),
+           if (mornye != true && !isAndroidTv)
+             SettingsSearchEntry(
+               icon: Icons.palette_outlined,
+               title: l10n.playerLookDesign,
+               keywords: const [
+                 'now playing',
+                 'layout',
+                 'theme',
+                 'customize',
+                 'vinyl',
+                 'turntable',
+                 'record',
+                 'cassette',
+                 'cd',
+                 'sticker',
+               ],
+             ),
            // A computer's Now Playing keeps one cover and lyrics layout.
            if (!isDesktopPlatform) ...[
              SettingsSearchEntry(

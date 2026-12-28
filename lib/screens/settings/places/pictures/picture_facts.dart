@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' show Color, ThemeMode;
 import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/outside_look.dart';
 import 'package:mornye/models/playback_output.dart';
+import 'package:mornye/models/player_look.dart' show PlayerLook;
 import 'package:mornye/models/settings.dart' show StartupTab;
 import 'package:mornye/providers/theme_provider.dart' show DynamicColorSchemes;
 import 'package:mornye/screens/settings/places/pictures/picture_words.dart';
@@ -153,6 +154,7 @@ class PictureFacts {
     this.coverSize = 1,
     this.coverFade = .45,
     this.movingBackground = false,
+    this.player,
     this.playerStaysOpen = false,
     this.equalizer = const [],
     this.speed = 1,
@@ -248,6 +250,9 @@ class PictureFacts {
   /// The share of a full screen cover that fades.
   final double coverFade;
   final bool movingBackground;
+
+  /// The player in use where it is not the classic one.
+  final PlayerLook? player;
 
   /// A computer's player that stays open at the bottom.
   final bool playerStaysOpen;
@@ -385,6 +390,7 @@ class PictureFacts {
         coverSize: coverSize,
         coverFade: coverFade,
         movingBackground: movingBackground,
+        player: player,
         playerStaysOpen: playerStaysOpen,
         equalizer: equalizer,
         speed: speed,
@@ -465,6 +471,7 @@ class PictureFacts {
     coverSize,
     coverFade,
     movingBackground,
+    player,
     playerStaysOpen,
     speed,
     pitch,

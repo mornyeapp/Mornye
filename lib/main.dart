@@ -95,6 +95,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
 import 'package:mornye/widgets/mornye_tablet_shell.dart'
     show restoreMornyeTabletSidebar;
 import 'package:mornye/widgets/opening/app_opening.dart';
+import 'package:mornye/widgets/player_look/look_dock.dart' show LookDock;
 
 final _log = AppLogger('Main');
 _StartupBenchmark? _startupBenchmark;
@@ -421,7 +422,9 @@ void main() {
               await WidgetsBinding.instance.endOfFrame;
               final navigator =
                   AppNavigationService.rootNavigatorKey.currentState;
-              if (navigator != null && handler.mediaItem.value != null) {
+              if (navigator != null &&
+                  handler.mediaItem.value != null &&
+                  !LookDock.openBeside()) {
                 unawaited(
                   navigator.push<void>(
                     NowPlayingRoute(child: const NowPlayingScreen()),

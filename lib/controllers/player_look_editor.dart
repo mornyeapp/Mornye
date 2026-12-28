@@ -1,0 +1,1127 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show Offset, Rect, Size;
+
+import 'package:flutter/foundation.dart';
+import 'package:mornye/models/player_look.dart';
+import 'package:mornye/models/player_look_ready.dart';
+import 'package:mornye/utils/look_curve.dart';
+import 'package:mornye/utils/look_layout.dart';
+
+/// What a finger holds of a part.
+enum LookGrip { move, size, wide }
+
+/// How a timeline, the buttons or the volume bar stand.
+enum LookShape { row, standing, large }
+
+/// Changes one player: every change can be undone, and a drag on a part moves
+/// it, makes it larger or turns it. All places are on the page of [form].
+class PlayerLookEditor extends ChangeNotifier {
+  PlayerLookEditor({
+    required PlayerLook look,
+    required this.form,
+    required this.keep,
+    math.Random? random,
+  }) : _look = look,
+       _random = random ?? math.Random();
+
+  final LookForm form;
+
+  /// Saves a changed player and hands it back: a ready one comes back as a
+  /// copy of it.
+  final PlayerLook Function(PlayerLook look) keep;
+  final math.Random _random;
+
+  PlayerLook _look;
+  PlayerLook get look => _look;
+
+  /// A slot, a sticker's id or [background]; null for the whole player.
+  String? get selected => _selected;
+  String? _selected;
+  static const background = 'bg';
+
+  final _before = <PlayerLook>[];
+  bool get canUndo => _before.isNotEmpty;
+  static const _steps = 60;
+
+  /// Where everything stands now, with full heights, and what lies over what.
+  Map<String, LookItem> items = const {};
+
+  /// The way of a timeline around the cover, as it is drawn.
+  LookCurve? curve;
+
+  /// The lines a dragged part has snapped to, as (vertical, place).
+  List<(bool, double)> guides = const [];
+
+  double get _w => form.width;
+  double get _h => form.height;
+  bool get _phone => form == LookForm.phone;
+  LookPage get page => _look.page(form);
+
+  // Changes
+
+  void _commit(PlayerLook before) {
+    if (before == _look) return;
+    _look = keep(_look);
+    _before.add(before.ready ? before.copyWith(id: _look.id) : before);
+    if (_before.length > _steps) _before.removeAt(0);
+  }
+
+  void change(PlayerLook Function(PlayerLook look) to) {
+    final before = _look;
+    _look = to(_look);
+    _commit(before);
+    notifyListeners();
+  }
+
+  void changePage(LookPage Function(LookPage page) to) =>
+      change((look) => look.withPage(form, to(look.page(form))));
+
+  PlayerLook? _runFrom;
+  Timer? _runEnd;
+
+  /// One of many small changes that are undone as one: a slider's or a
+  /// wheel's. The run ends a moment after the last of them.
+  void run(PlayerLook Function(PlayerLook look) to) {
+    _runFrom ??= _look;
+    _look = to(_look);
+    _runEnd?.cancel();
+    _runEnd = Timer(const Duration(milliseconds: 350), endRun);
+    notifyListeners();
+  }
+
+  /// Whether no finger, slider or wheel is changing the player right now.
+  bool get resting => _held == null && _runFrom == null;
+
+  void endRun() {
+    _runEnd?.cancel();
+    final before = _runFrom;
+    _runFrom = null;
+    if (before == null) return;
+    _commit(before);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _runEnd?.cancel();
+    super.dispose();
+  }
+
+  void undo() {
+    endRun();
+    if (_before.isEmpty) return;
+    final last = _before.removeLast();
+    // What a ready player was is kept in the copy made from it.
+    _look = keep(
+      last.copyWith(id: _look.id, base: _look.base, number: _look.number),
+    );
+    if (isSticker(_selected) && _sticker(_selected!) == null) _selected = null;
+    if (_selected == background && _look.background == null) _selected = null;
+    notifyListeners();
+  }
+
+  void select(String? name) {
+    if (name == _selected) return;
+    _selected = name;
+    notifyListeners();
+  }
+
+  // Parts
+
+  bool isSticker(String? name) =>
+      name != null && name != background && !LookSlot.all.contains(name);
+
+  LookSticker? _sticker(String id) {
+    for (final sticker in page.stickers) {
+      if (sticker.id == id) return sticker;
+    }
+    return null;
+  }
+
+  LookSticker? get sticker =>
+      isSticker(_selected) ? _sticker(_selected!) : null;
+
+  /// Whether the timeline runs around the cover.
+  bool get curved => lookCurves(_look, page);
+
+  /// Whether a part has a middle and a turn instead of a box.
+  bool turns(String name) =>
+      name == LookSlot.cover ||
+      isSticker(name) ||
+      name == LookSlot.line && curved;
+
+  /// Whether the layout decides where [name] stands.
+  bool isFixed(String? name) =>
+      name != null &&
+      name != background &&
+      !isSticker(name) &&
+      (_look.layout == LookLayout.panel || _look.layout == LookLayout.queue);
+
+  LookItem? itemOf(String name) => isSticker(name)
+      ? _sticker(name)?.at
+      : _look.layout == LookLayout.free
+      ? _itemIn(_look, name)
+      : items[name];
+
+  /// The player with its parts free to move, each where it stood.
+  PlayerLook _apart(PlayerLook look) {
+    final page = look.page(form);
+    if (look.layout == LookLayout.free && page.items.isNotEmpty) return look;
+    final fixed = look.layout != LookLayout.free;
+    // A line around the cover follows it, wherever that stands.
+    final around = lookCurves(look, page);
+    return look
+        .copyWith(layout: LookLayout.free)
+        .withPage(
+          form,
+          page.copyWith(
+            ring: fixed ? () => null : null,
+            items: {
+              ...lookStart[form]!,
+              if (fixed)
+                for (final slot in LookSlot.all)
+                  if (!around || slot != LookSlot.line)
+                    if (items[slot] case final item?)
+                      slot: slot == LookSlot.cover ? item.copyWith(h: 0) : item,
+            },
+            order: lookOrder(page),
+          ),
+        );
+  }
+
+  PlayerLook _placed(PlayerLook look, String name, LookItem item) {
+    final page = look.page(form);
+    if (isSticker(name)) {
+      return look.withPage(
+        form,
+        page.copyWith(
+          stickers: [
+            for (final sticker in page.stickers)
+              sticker.id == name ? sticker.copyWith(at: item) : sticker,
+          ],
+        ),
+      );
+    }
+    if (name == LookSlot.line && lookCurves(look, page)) {
+      final ring = lookRingOwn(look, look.art, _coverIn(page), item);
+      return look.withPage(form, page.copyWith(ring: () => ring));
+    }
+    return look.withPage(
+      form,
+      page.copyWith(items: {...page.items, name: item}),
+    );
+  }
+
+  LookItem _coverIn(LookPage page) =>
+      page.items[LookSlot.cover] ?? lookStart[form]![LookSlot.cover]!;
+
+  LookItem _ringIn(PlayerLook look) {
+    final page = look.page(form);
+    return lookRing(
+      look,
+      look.art,
+      _coverIn(page),
+      own: page.ring,
+      page: Size(_w, _h),
+    );
+  }
+
+  /// Changes the place of the chosen part, once its layout lets it move.
+  bool place(LookItem Function(LookItem item) to) {
+    final name = _selected;
+    if (name == null || name == background || isFixed(name)) return false;
+    change((look) {
+      final apart = isSticker(name) ? look : _apart(look);
+      final item = _itemIn(apart, name);
+      return item == null ? apart : _placed(apart, name, to(item));
+    });
+    return true;
+  }
+
+  LookItem? _itemIn(PlayerLook look, String name) {
+    final page = look.page(form);
+    if (name == LookSlot.line && lookCurves(look, page)) return _ringIn(look);
+    if (!isSticker(name)) return page.items[name] ?? lookStart[form]![name];
+    for (final sticker in page.stickers) {
+      if (sticker.id == name) return sticker.at;
+    }
+    return null;
+  }
+
+  void nudge(double dx, double dy) =>
+      place((item) => item.copyWith(cx: item.cx + dx, cy: item.cy + dy));
+
+  // What lies where
+
+  /// The uppermost part at [at], or null.
+  String? partAt(Offset at) {
+    final order = lookOrder(page);
+    final names = _look.layout == LookLayout.free
+        ? order.reversed
+        : [
+            for (final sticker in page.stickers.reversed)
+              if (sticker.front) sticker.id,
+            ...LookSlot.flat,
+            LookSlot.cover,
+            for (final sticker in page.stickers.reversed)
+              if (!sticker.front) sticker.id,
+          ];
+    for (final name in names) {
+      if (isOver(name, at)) return name;
+    }
+    return null;
+  }
+
+  bool isOver(String name, Offset at, [double room = 0]) {
+    final item = items[name];
+    if (item == null) return false;
+    final away = at - Offset(item.cx, item.cy);
+    if (name == LookSlot.cover && _look.art.round) {
+      return away.distance < item.w / 2 + room;
+    }
+    final cos = math.cos(-item.turn);
+    final sin = math.sin(-item.turn);
+    final x = away.dx * cos - away.dy * sin;
+    final y = away.dx * sin + away.dy * cos;
+    if (name == LookSlot.line) {
+      if (curve case final curve?) {
+        return curve.nearest(Offset(x, y)).$1 < 22 + room;
+      }
+    }
+    return x.abs() < math.max(item.w / 2, 12) + room &&
+        y.abs() < math.max(item.h / 2, 12) + room;
+  }
+
+  // Dragging
+
+  String? get held => _held;
+  String? _held;
+  LookGrip _grip = LookGrip.move;
+  LookGrip get grip => _grip;
+  Offset _from = Offset.zero;
+  LookItem _start = const LookItem(cx: 0, cy: 0, w: 1);
+  LookBackground? _startBackground;
+  PlayerLook? _startLook;
+
+  /// Takes hold of [name] at [at]. False where its layout keeps it in place.
+  bool begin(String name, LookGrip grip, Offset at) {
+    if (isFixed(name)) {
+      select(name);
+      return false;
+    }
+    endRun();
+    _startLook = _look;
+    if (name == background) {
+      _startBackground = _look.background;
+      if (_startBackground == null) return false;
+    } else {
+      if (!isSticker(name)) _look = _apart(_look);
+      final item = _itemIn(_look, name);
+      if (item == null) return false;
+      _start = item;
+    }
+    _held = name;
+    _grip = grip;
+    _from = at;
+    _selected = name;
+    notifyListeners();
+    return true;
+  }
+
+  static const _least = {
+    LookSlot.title: Size(120, 30),
+    LookSlot.buttons: Size(60, 56),
+    LookSlot.parts: Size(48, 48),
+    LookSlot.volume: Size(44, 44),
+    LookSlot.lyric: Size(140, 36),
+    LookSlot.next: Size(200, 60),
+    LookSlot.line: Size(44, 44),
+  };
+
+  /// Follows the finger to [at]. [near] is how close a part snaps; [spare]
+  /// is how far the picture behind the player can move, in both ways.
+  void pull(Offset at, {double near = 7, Size spare = Size.zero}) {
+    final name = _held;
+    if (name == null) return;
+    guides = [];
+    final d = at - _from;
+    if (name == background) {
+      final start = _startBackground!;
+      _look = _look.copyWith(
+        background: () => _look.background!.copyWith(
+          dx: spare.width > 2
+              ? (start.dx + d.dx * 2 / spare.width).clamp(-1, 1)
+              : 0,
+          dy: spare.height > 2
+              ? (start.dy + d.dy * 2 / spare.height).clamp(-1, 1)
+              : 0,
+        ),
+      );
+    } else {
+      final item = switch (_grip) {
+        LookGrip.move when turns(name) => _moveSpot(name, d, near),
+        LookGrip.move => _moveBox(name, d, near),
+        _ when turns(name) => _turnSpot(at),
+        _ when name == LookSlot.title => _sizeTitle(d, near),
+        _ => _sizeBox(name, d, near),
+      };
+      _look = _placed(_look, name, item);
+    }
+    notifyListeners();
+  }
+
+  void letGo() {
+    final before = _startLook;
+    _held = null;
+    _startLook = null;
+    guides = const [];
+    if (before != null) _commit(before);
+    notifyListeners();
+  }
+
+  /// Two fingers: [scale] and [turn] since they came down.
+  void pinch(double scale, double turn) {
+    final name = _held;
+    if (name == background) {
+      _look = _look.copyWith(
+        background: () => _look.background!.copyWith(
+          zoom: (_startBackground!.zoom * scale).clamp(
+            1,
+            LookBackground.maxZoom,
+          ),
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    if (name == null || !turns(name)) return;
+    _look = _placed(
+      _look,
+      name,
+      _start.copyWith(
+        w: _wide(_start.w * scale),
+        turn: _straight(_start.turn + turn),
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// One notch of a wheel over [name]: its size, or the picture's.
+  void zoom(String name, double factor) {
+    _selected = name;
+    if (name == background) {
+      if (_look.background == null) return;
+      run(
+        (look) => look.copyWith(
+          background: () => look.background!.copyWith(
+            zoom: (look.background!.zoom * factor).clamp(
+              1,
+              LookBackground.maxZoom,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (isFixed(name) || name != LookSlot.title && !turns(name)) {
+      notifyListeners();
+      return;
+    }
+    run((look) {
+      final apart = isSticker(name) ? look : _apart(look);
+      final item = _itemIn(apart, name)!;
+      return _placed(
+        apart,
+        name,
+        name == LookSlot.title
+            ? item.copyWith(size: _letters(item.size * factor))
+            : item.copyWith(w: _wide(item.w * factor)),
+      );
+    });
+  }
+
+  double _wide(double w) =>
+      w.clamp(_selected == LookSlot.line ? 120 : 44, _w * 2.6);
+  double _letters(double size) => size.clamp(16, _phone ? 110 : 220);
+
+  /// A turn close to a straight one becomes it.
+  static double _straight(double turn) {
+    const quarter = math.pi / 2;
+    final whole = (turn / quarter).round() * quarter;
+    final near = (turn - whole).abs() < 4 * math.pi / 180 ? whole : turn;
+    return near.abs() > math.pi
+        ? near - (near / (math.pi * 2)).round() * math.pi * 2
+        : near;
+  }
+
+  double _guide(bool vertical, List<double> own, String name, double near) {
+    final size = vertical ? _w : _h;
+    final edge = _phone ? 24.0 : 48.0;
+    final lines = [
+      size / 2,
+      if (vertical) ...[edge, size - edge],
+    ];
+    for (final MapEntry(:key, :value) in items.entries) {
+      if (key == name || isSticker(key)) continue;
+      final middle = vertical ? value.cx : value.cy;
+      final half = key == LookSlot.cover || key == LookSlot.line && curved
+          ? 0
+          : (vertical ? value.w : value.h) / 2;
+      lines.addAll(
+        half == 0 ? [middle] : [middle - half, middle, middle + half],
+      );
+    }
+    (double, double)? best;
+    for (final at in own) {
+      for (final line in lines) {
+        final away = line - at;
+        if (away.abs() < near && (best == null || away.abs() < best.$1.abs())) {
+          best = (away, line);
+        }
+      }
+    }
+    if (best == null) return 0;
+    guides = [...guides, (vertical, best.$2)];
+    return best.$1;
+  }
+
+  LookItem _moveSpot(String name, Offset d, double near) {
+    var cx = (_start.cx + d.dx).clamp(-_w * .15, _w * 1.15);
+    var cy = (_start.cy + d.dy).clamp(-_h * .15, _h * 1.15);
+    final level = _start.turn.abs() < .01;
+    final halfW = _start.w / 2;
+    final halfH = (items[name]?.h ?? _start.w) / 2;
+    cx += _guide(
+      true,
+      [
+        cx,
+        if (level) ...[cx - halfW, cx + halfW],
+      ],
+      name,
+      near,
+    );
+    cy += _guide(
+      false,
+      [
+        cy,
+        if (level) ...[cy - halfH, cy + halfH],
+      ],
+      name,
+      near,
+    );
+    return _start.copyWith(cx: cx, cy: cy);
+  }
+
+  LookItem _turnSpot(Offset at) {
+    final middle = Offset(_start.cx, _start.cy);
+    final before = _from - middle;
+    final now = at - middle;
+    return _start.copyWith(
+      w: _wide(_start.w * now.distance / math.max(12, before.distance)),
+      turn: _straight(_start.turn + now.direction - before.direction),
+    );
+  }
+
+  double get _top => 40;
+  double get _bottom => _h - 22;
+
+  LookItem _at(LookItem item, double x, double y) =>
+      item.copyWith(cx: x + item.w / 2, cy: y + item.h / 2);
+
+  LookItem _moveBox(String name, Offset d, double near) {
+    final Size(:width, :height) = Size(_start.w, _start.h);
+    double inX(double x) => x.clamp(8, math.max(8, _w - 8 - width));
+    double inY(double y) => y.clamp(_top, math.max(_top, _bottom - height));
+    var x = inX(_start.left + d.dx);
+    var y = inY(_start.top + d.dy);
+    x += _guide(true, [x, x + width / 2, x + width], name, near);
+    y += _guide(false, [y, y + height / 2, y + height], name, near);
+    return _at(_start, inX(x), inY(y));
+  }
+
+  LookItem _sizeTitle(Offset d, double near) {
+    final x = _start.left;
+    final most = _w - 8 - x;
+    final least = _least[LookSlot.title]!.width;
+    final top = _start.top;
+    LookItem sized(double width, double size) => _start.copyWith(
+      cx: x + width / 2,
+      cy: top + _start.h / 2,
+      w: width,
+      size: size,
+    );
+    if (_grip == LookGrip.wide) {
+      var width = (_start.w + d.dx).clamp(least, most);
+      width += _guide(true, [x + width], LookSlot.title, near);
+      return sized(width, _start.size);
+    }
+    final factor = math.max(
+      .3,
+      1 + (d.dx / _start.w + d.dy / math.max(60, _start.h)) / 2,
+    );
+    return sized(
+      (_start.w * factor).clamp(least, most),
+      _letters(_start.size * factor),
+    );
+  }
+
+  LookItem _sizeBox(String name, Offset d, double near) {
+    final least = _least[name]!;
+    final x = _start.left;
+    final y = _start.top;
+    var w = (_start.w + d.dx).clamp(least.width, _w - 8 - x);
+    var h = (_start.h + d.dy).clamp(least.height, _bottom - y);
+    w += _guide(true, [x + w], name, near);
+    h += _guide(false, [y + h], name, near);
+    final up = h > w;
+    switch (name) {
+      case LookSlot.line when up:
+        w = w < 62 ? 44 : w.clamp(76, 140);
+        h = math.max(180, h);
+      case LookSlot.line:
+        w = math.max(140, w);
+        h = h < 66 ? 44 : h.clamp(76, 160);
+      case LookSlot.volume when up:
+        w = 44;
+        h = math.max(140, h);
+      case LookSlot.volume:
+        w = math.max(140, w);
+        h = 44;
+      case LookSlot.parts when up:
+        w = w.clamp(48, 76);
+        h = math.max(120, h);
+      case LookSlot.parts:
+        w = math.max(120, w);
+        h = h.clamp(48, 76);
+      case LookSlot.buttons when up:
+        h = math.max(200, h);
+      case LookSlot.buttons:
+        w = math.max(180, w);
+      case LookSlot.next:
+        h = math.max(1, ((h + 3) / 63).round()) * 63 - 3;
+    }
+    return _start.copyWith(cx: x + w / 2, cy: y + h / 2, w: w, h: h);
+  }
+
+  // Shapes and places
+
+  static LookShape shapeOf(LookItem item) => item.standing
+      ? LookShape.standing
+      : item.h > 110 || item.h > 62 && item.h < 80
+      ? LookShape.large
+      : LookShape.row;
+
+  Size _sizeOf(String slot, LookShape shape) {
+    final wide = _phone ? 364.0 : 568.0;
+    return switch ((slot, shape)) {
+      (LookSlot.buttons, LookShape.row) => Size(wide, _phone ? 88 : 92),
+      (LookSlot.buttons, LookShape.standing) =>
+        _phone ? const Size(84, 372) : const Size(112, 420),
+      (LookSlot.buttons, LookShape.large) => Size(wide, _phone ? 300 : 380),
+      (LookSlot.line, LookShape.standing) => Size(44, _phone ? 420 : 460),
+      (LookSlot.line, LookShape.large) =>
+        _phone ? const Size(388, 76) : const Size(616, 104),
+      (LookSlot.volume, LookShape.standing) => Size(44, _phone ? 260 : 300),
+      _ => Size(wide, 44),
+    };
+  }
+
+  /// Sends the timeline another way: straight or around the cover, which
+  /// makes room for it.
+  void setPath(LookPath path) {
+    if (path == _look.path) return;
+    change((look) {
+      final to = look.copyWith(path: path);
+      if (look.layout != LookLayout.free) return to;
+      final page = look.page(form);
+      // Placed anew: what was moved belongs to the other way.
+      final fresh = to.withPage(form, page.copyWith(ring: () => null));
+      return lookCurves(to, page)
+          ? _fitted(fresh)
+          : _settled(fresh, LookSlot.line);
+    });
+  }
+
+  /// A cover that is all on the page stays so with a line around it.
+  PlayerLook _fitted(PlayerLook look) {
+    final cover = _coverIn(look.page(form));
+    final area = Rect.fromLTRB(6, LookStage.headerOf(form) - 6, _w - 6, _h - 6);
+    final tall = cover.w * look.art.tall;
+    final own = Rect.fromCenter(
+      center: Offset(cover.cx, cover.cy),
+      width: cover.w,
+      height: tall,
+    );
+    if (area.expandToInclude(own) != area) return look;
+    final ring = _ringIn(look);
+    final around = lookCurve(
+      look,
+      look.art,
+      ring,
+    ).room.shift(Offset(ring.cx, ring.cy));
+    if (area.expandToInclude(around) == area) return look;
+    // It keeps its middle where that leaves enough of it.
+    final room = Rect.fromLTRB(
+      math.max(area.left, own.left - 26),
+      math.max(area.top, own.top - 26),
+      math.min(area.right, own.right + 26),
+      math.min(area.bottom, own.bottom + 26),
+    );
+    final fit = lookFitRing(look, look.art, room);
+    return _placed(look, LookSlot.cover, fit.cover.copyWith(turn: cover.turn));
+  }
+
+  /// Stands a timeline, the buttons or the volume bar up, or lays it down.
+  void shape(String slot, LookShape shape) {
+    if (isFixed(slot)) return;
+    change((look) {
+      final apart = _apart(look);
+      final item = _itemIn(apart, slot)!;
+      final margin = _phone ? 14.0 : 40.0;
+      final size = _sizeOf(slot, shape);
+      final x = (item.cx - size.width / 2).clamp(
+        margin,
+        _w - margin - size.width,
+      );
+      final y = (item.cy - size.height / 2).clamp(96.0, _h - 30 - size.height);
+      return _settled(
+        _placed(
+          apart,
+          slot,
+          item.copyWith(
+            cx: x + size.width / 2,
+            cy: y + size.height / 2,
+            w: size.width,
+            h: size.height,
+          ),
+        ),
+        slot,
+      );
+    });
+    select(slot);
+  }
+
+  /// The toolbar's Turn: a cover or a picture by 15 degrees, a part on its
+  /// side.
+  void turn() {
+    final name = _selected;
+    if (name == null || name == background || isFixed(name)) return;
+    if (turns(name)) {
+      const step = math.pi / 12;
+      place(
+        (item) => item.copyWith(
+          turn: _straight(((item.turn / step).round() + 1) * step),
+        ),
+      );
+      return;
+    }
+    final item = itemOf(name);
+    if (item == null) return;
+    if (name != LookSlot.parts) {
+      shape(name, item.standing ? LookShape.row : LookShape.standing);
+      return;
+    }
+    change((look) {
+      final apart = _apart(look);
+      final item = _itemIn(apart, name)!;
+      final room = math.min(
+        1.0,
+        math.min((_h - 130) / item.w, (_w - 28) / item.h),
+      );
+      final w = math.max(44.0, item.standing ? item.h * room : item.h);
+      final h = math.max(44.0, item.standing ? item.w : item.w * room);
+      final x = (item.cx - w / 2).clamp(14.0, math.max(14.0, _w - 14 - w));
+      final y = (item.cy - h / 2).clamp(96.0, math.max(96.0, _h - 30 - h));
+      return _settled(
+        _grown(
+          _placed(
+            apart,
+            name,
+            item.copyWith(cx: x + w / 2, cy: y + h / 2, w: w, h: h),
+          ),
+        ),
+        name,
+      );
+    });
+  }
+
+  /// Standing small buttons take the length they need.
+  PlayerLook _grown(PlayerLook look) {
+    final page = look.page(form);
+    final item = page.items[LookSlot.parts];
+    if (item == null || !item.standing) return look;
+    final count = page.parts.where((part) => part.isButton).length;
+    final h = (count * (item.w * 1.05 + 3) - 3).clamp(60.0, _h - 130);
+    return _placed(
+      look,
+      LookSlot.parts,
+      item.copyWith(cy: item.top + h / 2, h: h),
+    );
+  }
+
+  /// A part that is added, stood up or laid down goes where it covers no
+  /// other one, as near as there is room; a standing one goes to a side.
+  PlayerLook _settled(PlayerLook look, String slot) {
+    if (look.layout != LookLayout.free) return look;
+    final page = look.page(form);
+    final item = page.items[slot] ?? lookStart[form]![slot]!;
+    final margin = _phone ? 14.0 : 40.0;
+    final up = item.standing;
+    final around = lookCurves(look, page);
+    final others = <(Rect, double)>[
+      for (final other in LookSlot.flat)
+        if (other != slot &&
+            lookShows(page, other) &&
+            (other != LookSlot.line || !around))
+          if (page.items[other] ?? lookStart[form]![other] case final at?)
+            (
+              Rect.fromLTWH(
+                at.left,
+                at.top - 12,
+                at.w,
+                at.h + (other == LookSlot.line ? 48 : 24),
+              ),
+              1,
+            ),
+    ];
+    if (lookShows(page, LookSlot.cover)) {
+      final cover = around ? _ringIn(look) : _coverIn(page);
+      final share = around && look.path != LookPath.edge || look.art.round
+          ? .76
+          : .94;
+      others.add((
+        Rect.fromCenter(
+          center: Offset(cover.cx, cover.cy),
+          width: cover.w * share,
+          height: (around ? cover.h : cover.w * look.art.tall) * share,
+        ),
+        .16,
+      ));
+    }
+    final h = item.h + (slot == LookSlot.line ? 24 : 0);
+    final across = up ? 6.0 : math.max(8.0, _w - 2 * margin - item.w);
+    var least = double.infinity;
+    var best = Offset(item.left, item.top);
+    for (var y = 98.0; y <= _h - 4 - h; y += 4) {
+      for (var x = margin; x <= _w - margin - item.w + .1; x += across) {
+        var cost = (Offset(x, y) - Offset(item.left, item.top)).distance * 5;
+        if (up) {
+          cost += math.min(x - margin, _w - margin - item.w - x) * 14;
+          if (x < _w / 2) cost += 240;
+        }
+        for (final (rect, weight) in others) {
+          final w =
+              math.min(x + item.w, rect.right) - math.max(x, rect.left) + 8;
+          final tall = math.min(y + h, rect.bottom) - math.max(y, rect.top) + 8;
+          if (w > 0 && tall > 0) cost += w * tall * weight;
+        }
+        if (cost < least) {
+          least = cost;
+          best = Offset(x, y);
+        }
+      }
+    }
+    return _placed(look, slot, _at(item, best.dx, best.dy));
+  }
+
+  // Adding and taking away
+
+  /// The parts a layout has no room for.
+  Set<LookPart> get missing => switch ((_look.layout, form)) {
+    (LookLayout.panel || LookLayout.queue, LookForm.phone) => const {
+      LookPart.upNext,
+      LookPart.nextSong,
+    },
+    (LookLayout.panel, LookForm.tablet) ||
+    (LookLayout.queue, _) => const {LookPart.nextSong},
+    (LookLayout.large, LookForm.phone) => const {
+      LookPart.upNext,
+      LookPart.volume,
+      LookPart.nextSong,
+    },
+    (LookLayout.large, LookForm.tablet) => const {
+      LookPart.volume,
+      LookPart.nextSong,
+    },
+    (LookLayout.side, LookForm.phone) => const {
+      LookPart.volume,
+      LookPart.quality,
+    },
+    (LookLayout.side, LookForm.tablet) => const {LookPart.volume},
+    _ => const {},
+  };
+
+  static const _slots = {
+    LookPart.volume: LookSlot.volume,
+    LookPart.lyricLine: LookSlot.lyric,
+    LookPart.nextSong: LookSlot.next,
+  };
+
+  void toggle(LookPart part) {
+    final adds = !page.parts.contains(part);
+    change((look) {
+      final page = look.page(form);
+      var to = look.withPage(
+        form,
+        page.copyWith(
+          parts: adds ? {...page.parts, part} : ({...page.parts}..remove(part)),
+        ),
+      );
+      if (!adds) return to;
+      if (part.isButton) to = _grown(to);
+      final slot = _slots[part];
+      return slot == null ? to : _settled(to, slot);
+    });
+    final slot = _slots[part];
+    if (slot == null) return;
+    select(adds && !isFixed(slot) ? slot : null);
+  }
+
+  /// The player as [layout] would show it.
+  PlayerLook inLayout(LookLayout layout) => layout == LookLayout.free
+      ? _apart(_look)
+      : _look.copyWith(layout: layout);
+
+  void setLayout(LookLayout layout) {
+    if (layout == _look.layout) return;
+    change((look) => inLayout(layout));
+  }
+
+  void align(double align) {
+    if (isFixed(LookSlot.title)) return;
+    change((look) {
+      final apart = _apart(look);
+      return _placed(
+        apart,
+        LookSlot.title,
+        _itemIn(apart, LookSlot.title)!.copyWith(align: align),
+      );
+    });
+  }
+
+  String _newId() {
+    final taken = {for (final sticker in page.stickers) sticker.id};
+    var i = 1;
+    while (taken.contains('s$i')) {
+      i++;
+    }
+    return 's$i';
+  }
+
+  void _add(LookSticker Function(String id, LookItem at) make) {
+    final id = _newId();
+    final n = page.stickers.length;
+    changePage((page) {
+      final at = LookItem(
+        cx: _w / 2 + (n * 53) % 90 - 45,
+        cy: _h * (_phone ? .36 : .42) + (n * 37) % 80 - 40,
+        w: 100,
+        turn: (n.isEven ? 5 : -5) * math.pi / 180,
+      );
+      return page.copyWith(
+        stickers: [...page.stickers, make(id, at)],
+        order: page.order.isEmpty ? null : [...page.order, id],
+      );
+    });
+    select(id);
+  }
+
+  void addPicture(String picture, {required bool cutOut}) => _add(
+    (id, at) => LookSticker(
+      id: id,
+      at: at.copyWith(w: _phone ? 156 : 250),
+      style: cutOut ? StickerStyle.sticker : StickerStyle.print,
+      picture: picture,
+    ),
+  );
+
+  void addWords(String words) => _add(
+    (id, at) => LookSticker(
+      id: id,
+      at: at.copyWith(
+        w: math.min(_w * .8, (_phone ? 30 : 46) * (.62 * words.length + 1.5)),
+      ),
+      style: StickerStyle.label,
+      words: words,
+    ),
+  );
+
+  void _changeSticker(
+    String id,
+    LookSticker Function(LookSticker sticker) to,
+  ) => changePage(
+    (page) => page.copyWith(
+      stickers: [
+        for (final sticker in page.stickers)
+          sticker.id == id ? to(sticker) : sticker,
+      ],
+    ),
+  );
+
+  /// Letters keep their height when the words or their style change.
+  /// [tall] is a sticker's height for a width of 1.
+  void changeWords(
+    String id, {
+    String? words,
+    StickerStyle? style,
+    required double Function(LookSticker sticker) tall,
+  }) => _changeSticker(id, (sticker) {
+    final to = sticker.copyWith(words: words, style: style);
+    if (sticker.words == null) return to;
+    final height = sticker.at.w * tall(sticker);
+    return to.copyWith(at: to.at.copyWith(w: height / tall(to)));
+  });
+
+  void copySticker() {
+    final from = sticker;
+    if (from == null) return;
+    final id = _newId();
+    changePage(
+      (page) => page.copyWith(
+        stickers: [
+          ...page.stickers,
+          from.copyWith(
+            id: id,
+            at: from.at.copyWith(cx: from.at.cx + 22, cy: from.at.cy + 22),
+          ),
+        ],
+        order: page.order.isEmpty ? null : [...page.order, id],
+      ),
+    );
+    select(id);
+  }
+
+  void setBackground(String picture) {
+    change(
+      (look) => look.copyWith(
+        color: look.background == null ? LookColor.picture : null,
+        background: () =>
+            look.background?.copyWith(picture: picture) ??
+            LookBackground(picture: picture),
+      ),
+    );
+    select(background);
+  }
+
+  /// Puts [picture] in place of every cover, or takes it away again.
+  void setCover(String? picture) => change(
+    (look) => look.copyWith(
+      picture: () => look.picture == picture ? null : picture,
+      art: look.art == LookArt.words ? LookArt.cover : null,
+    ),
+  );
+
+  /// Whether the chosen part lies over all others.
+  bool get isTop => _look.layout == LookLayout.free
+      ? lookOrder(page).lastOrNull == _selected
+      : sticker?.front ?? false;
+
+  void toggleFront() {
+    final name = _selected;
+    if (name == null || name == background) return;
+    final top = isTop;
+    if (_look.layout != LookLayout.free) {
+      if (isSticker(name)) {
+        _changeSticker(name, (sticker) => sticker.copyWith(front: !top));
+        return;
+      }
+      if (isFixed(name)) return;
+    }
+    change((look) {
+      final apart = _apart(look);
+      final page = apart.page(form);
+      final order = lookOrder(page)..remove(name);
+      top ? order.insert(0, name) : order.add(name);
+      return apart.withPage(form, page.copyWith(order: order));
+    });
+  }
+
+  /// Takes the chosen part off the player.
+  void removeSelected() {
+    final name = _selected;
+    if (name == null || name == LookSlot.buttons) return;
+    if (name == background) {
+      change(
+        (look) => look.copyWith(
+          background: () => null,
+          color: look.color == LookColor.picture ? LookColor.cover : null,
+        ),
+      );
+      select(null);
+      return;
+    }
+    changePage(
+      (page) => page.copyWith(
+        stickers: [
+          for (final sticker in page.stickers)
+            if (sticker.id != name) sticker,
+        ],
+        order: [
+          for (final other in page.order)
+            if (other != name) other,
+        ],
+        parts: switch (name) {
+          LookSlot.cover => {...page.parts}..remove(LookPart.cover),
+          LookSlot.title => {...page.parts}..remove(LookPart.title),
+          LookSlot.line => {...page.parts}..remove(LookPart.timeline),
+          LookSlot.parts => {
+            for (final part in page.parts)
+              if (!part.isButton) part,
+          },
+          LookSlot.volume => {...page.parts}..remove(LookPart.volume),
+          LookSlot.lyric => {...page.parts}..remove(LookPart.lyricLine),
+          LookSlot.next => {...page.parts}..remove(LookPart.nextSong),
+          _ => null,
+        },
+      ),
+    );
+    select(null);
+  }
+
+  /// Another player by chance, with nothing left as it was.
+  void surprise() {
+    T other<T>(List<T> values, T now) {
+      final value = values[_random.nextInt(values.length)];
+      return value == now
+          ? values[(values.indexOf(value) + 1) % values.length]
+          : value;
+    }
+
+    select(null);
+    change(
+      (look) => look.copyWith(
+        layout: other(const [
+          LookLayout.classic,
+          LookLayout.panel,
+          LookLayout.queue,
+          LookLayout.large,
+          LookLayout.side,
+        ], look.layout),
+        art: other(LookArt.values, look.art),
+        title: other(LookTitle.values, look.title),
+        line: other(LookLine.values, look.line),
+        path: other(LookPath.values, look.path),
+        buttons: other(LookButtons.values, look.buttons),
+        color: other(const [
+          LookColor.cover,
+          LookColor.strong,
+          LookColor.app,
+          LookColor.neutral,
+        ], look.color),
+        finishes: {
+          for (final art in const [
+            LookArt.cover,
+            LookArt.disc,
+            LookArt.cd,
+            LookArt.tape,
+            LookArt.words,
+          ])
+            art: LookFinish.of(
+              art,
+            ).elementAt(_random.nextInt(LookFinish.of(art).length)),
+        },
+      ),
+    );
+  }
+}

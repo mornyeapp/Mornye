@@ -18,6 +18,7 @@ import 'package:mornye/models/settings.dart'
         skipIntervalChoices;
 import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/player_look_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/usb_output_provider.dart';
 import 'package:mornye/services/alsa_output_devices.dart';
@@ -40,6 +41,8 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/services/suggestion_outcomes.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
+import 'package:mornye/screens/player_look/player_looks_page.dart'
+    show openPlayerLooks;
 import 'package:mornye/screens/settings/windows_dolby_setting_item.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -56,6 +59,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/player_look/look_names.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
@@ -124,6 +128,7 @@ PlaybackSettingsSection playbackSectionFor(
         l10n.sectionPlaybackQueue: upNext,
         l10n.queueNoDuplicates: upNext,
         l10n.queueLock: upNext,
+        l10n.playerLookDesign: playerScreen,
         l10n.playerCoverStyle: playerScreen,
         l10n.playerCoverSize: playerScreen,
         l10n.playerCoverFade: playerScreen,
@@ -841,8 +846,15 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   List<Widget> _playerScreenSlivers() {
     final card = coverStyle == 'default';
     return [
-      // A computer's Now Playing keeps one cover and lyrics layout.
-      if (!isDesktopPlatform) ...[
+      ...settingsSectionSlivers(
+        title: context.l10n.playerLookPlayers,
+        connected: true,
+        children: [_playerDesignRow()],
+      ),
+      // A computer's Now Playing keeps one cover and lyrics layout, and a
+      // player people put together has a cover of its own.
+      if (!isDesktopPlatform &&
+          ref.watch(playerLooksProvider).look.isClassic) ...[
         _heading(context.l10n.playerCoverStyle),
         SliverToBoxAdapter(
           child: SettingsRevealGroup(
@@ -862,6 +874,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             ],
           ),
         ),
+      ],
+      if (!isDesktopPlatform)
         ...settingsSectionSlivers(
           title: context.l10n.sectionLyrics,
           connected: true,
@@ -871,7 +885,6 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             _compactPlayerRow(),
           ],
         ),
-      ],
       _heading(context.l10n.motionArtwork),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
@@ -1824,6 +1837,14 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   void _openListeningStats() => Navigator.of(
     context,
   ).push(slidePageRoute<void>(page: const ListeningStatisticsScreen()));
+
+  Widget _playerDesignRow() => SettingsItem(
+    icon: Icons.palette_outlined,
+    title: context.l10n.playerLookDesign,
+    subtitle: context.l10n.lookName(ref.watch(playerLooksProvider).look),
+    onTap: () => openPlayerLooks(context),
+    showDivider: false,
+  );
 
   Widget _listeningStatsRow() => SettingsItem(
     icon: Icons.insights_outlined,

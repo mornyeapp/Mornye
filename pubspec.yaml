@@ -220,6 +220,7 @@ flutter:
     - LICENSE
     - COPYING
     - assets/images/
+    - assets/player/
     - assets/brand/logo/png/mornye-lockup-horizontal-white@1x.png
     - assets/fonts/Inter-LICENSE.txt
     - assets/fonts/GoogleSansFlex-LICENSE.txt

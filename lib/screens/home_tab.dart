@@ -53,6 +53,7 @@ import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/on_screen_listener.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/player_look/look_dock.dart' show LookDock;
 import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';

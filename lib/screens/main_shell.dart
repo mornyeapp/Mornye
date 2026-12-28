@@ -73,6 +73,7 @@ import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/page_ground.dart';
+import 'package:mornye/widgets/player_look/look_dock.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/tablet_navigation_bar.dart';
@@ -1089,6 +1090,13 @@ class _MainShellState extends ConsumerState<MainShell>
 
     if (!mounted) return;
 
+    // A docked player closes once the pages have nothing left to go back to.
+    if (!isDesktopPlatform && desktopInspectorPanel.value != null) {
+      desktopInspectorPanel.value = null;
+      _lastBackPress = null;
+      return;
+    }
+
     final trackState = ref.read(trackProvider);
     final isSearchTab = _tabAt(_currentIndex) == ShellTab.search;
 
@@ -2043,16 +2051,18 @@ class _MainShellState extends ConsumerState<MainShell>
             );
           }
           final blurEnabled = ref.watch(backdropBlurEnabledProvider);
-          return _floatingChrome(
-            context,
-            destinations: destinations,
-            maxIndex: maxIndex,
-            showBar: !useNavigationRail,
-            blur: blurEnabled,
-            maxWidth: chromeMaxWidth,
-            leading: chromeStart,
-            oneRow: wide && !useNavigationRail,
-            opens: turned,
+          return LookDock(
+            chrome: _floatingChrome(
+              context,
+              destinations: destinations,
+              maxIndex: maxIndex,
+              showBar: !useNavigationRail,
+              blur: blurEnabled,
+              maxWidth: chromeMaxWidth,
+              leading: chromeStart,
+              oneRow: wide && !useNavigationRail,
+              opens: turned,
+            ),
           );
         },
       ),
@@ -2061,9 +2071,13 @@ class _MainShellState extends ConsumerState<MainShell>
       return _mornyeTablet(context, ref, order: order, page: scaffold);
     }
     // Messages read where the chrome sits from this frame.
-    return FloatingChromeFrame(
-      start: chromeStart,
-      maxWidth: chromeMaxWidth,
+    return LookBeside(
+      builder: (context, end, pages) => FloatingChromeFrame(
+        start: chromeStart,
+        end: end,
+        maxWidth: chromeMaxWidth,
+        child: pages,
+      ),
       child: scaffold,
     );
   }

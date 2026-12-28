@@ -1,0 +1,757 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/models/player_look.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/services/look_pictures.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/look_colors.dart';
+import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_look/look_art_painters.dart';
+import 'package:mornye/widgets/player_look/look_near_hit.dart';
+import 'package:mornye/widgets/player_look/look_playback.dart';
+import 'package:mornye/widgets/player_look/look_words.dart';
+
+/// The turn every disc and reel shares, so a player that opens goes on where
+/// the small one was.
+abstract final class LookSpin {
+  static final _phase = DecorativePhase(const Duration(milliseconds: 5200));
+  static final _byHand = ValueNotifier<double>(0);
+  static final turn = _SpinAngle();
+  static int _views = 0;
+
+  static void _retain() {
+    if (_views++ == 0) _phase.start();
+  }
+
+  static void _release() {
+    if (--_views == 0) _phase.stop();
+  }
+
+  /// A finger turns the disc by [angle].
+  static void turnBy(double angle) => _byHand.value += angle;
+}
+
+class _SpinAngle extends ChangeNotifier implements ValueListenable<double> {
+  late final _source = Listenable.merge([LookSpin._phase, LookSpin._byHand]);
+
+  @override
+  double get value =>
+      LookSpin._phase.value * math.pi * 2 + LookSpin._byHand.value;
+
+  @override
+  void addListener(VoidCallback listener) => _source.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _source.removeListener(listener);
+}
+
+/// A song's cover with what its disc or cassette needs to know.
+@immutable
+class _Face {
+  const _Face({
+    required this.uri,
+    required this.dye,
+    required this.title,
+    required this.artist,
+    required this.length,
+  });
+
+  final String? uri;
+  final LookDye dye;
+  final String title;
+  final String artist;
+  final String length;
+}
+
+/// What stands for the song's cover: the cover itself, a record, a
+/// turntable, a CD, a cassette or the words being sung.
+class LookArtView extends ConsumerStatefulWidget {
+  const LookArtView({
+    super.key,
+    required this.look,
+    required this.art,
+    required this.cover,
+    this.radius = 20,
+    this.touches = true,
+  });
+
+  final PlayerLook look;
+
+  /// [PlayerLook.art], or the cover for a song without timed words.
+  final LookArt art;
+
+  /// The scheme of the song's cover, whatever colors the player has.
+  final ColorScheme cover;
+  final double radius;
+
+  /// Whether a finger can turn the disc and move the arm.
+  final bool touches;
+
+  @override
+  ConsumerState<LookArtView> createState() => _LookArtViewState();
+}
+
+class _LookArtViewState extends ConsumerState<LookArtView>
+    with TickerProviderStateMixin {
+  late final _change = AnimationController(vsync: this, value: 1)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed && _old != null && mounted) {
+        setState(() => _old = null);
+      }
+    });
+
+  /// 1 while the arm is on the record and the record out of its sleeve.
+  late final _on = AnimationController(vsync: this);
+  _Face? _now;
+  _Face? _old;
+  String? _song;
+  int _index = 0;
+
+  /// 1 for a song further on, -1 for one further back.
+  int _way = 1;
+  bool _spinning = false;
+  Object? _seek;
+  double _grip = 0;
+  double _seekFrom = 0;
+  bool _onArm = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(LookArtView old) {
+    super.didUpdateWidget(old);
+    _follow();
+  }
+
+  bool get _still => MaterialMotionScope.reduced(context);
+
+  void _follow() {
+    final playback = LookPlayback.of(context);
+    final picture = widget.look.picture;
+    final own = picture == null ? null : LookPictures.instance.peek(picture);
+    final face = _Face(
+      uri: playback.artUri,
+      dye: LookDye.of(own?.color ?? widget.cover.primary),
+      title: playback.title,
+      artist: playback.artist,
+      length: formatClock(playback.duration.inSeconds),
+    );
+    final song = playback.item?.id ?? '';
+    final moves = LookStill.moves(context) && !_still;
+    if (_song != null && song != _song) {
+      _way = playback.index >= _index ? 1 : -1;
+      if (moves) {
+        _old = _now;
+        final motion = AppMotion.spatialSlow(
+          context,
+          const AppMotionSpec(Duration(milliseconds: 650), Curves.easeInOut),
+        );
+        _change
+          ..duration = motion.duration
+          ..forward(from: 0);
+      }
+    }
+    _song = song;
+    _index = playback.index;
+    _now = face;
+    final on = playback.playing ? 1.0 : 0.0;
+    if (_still) {
+      _on.value = on;
+    } else if (moves) {
+      // One beside the middle starts to play when it gets there.
+      final motion = AppMotion.spatialSlow(
+        context,
+        const AppMotionSpec(Duration(milliseconds: 600), Curves.easeInOut),
+      );
+      _on.animateTo(on, duration: motion.duration * 1.4, curve: motion.curve);
+    }
+    final turns =
+        widget.art.round ||
+        widget.art == LookArt.record ||
+        widget.art == LookArt.deck ||
+        widget.art == LookArt.tape;
+    _spin(
+      turns &&
+          playback.playing &&
+          moves &&
+          MaterialMotionScope.allows(
+            context,
+            MaterialMotionTier.mid,
+            MotionArea.player,
+          ) &&
+          !ref.read(calmAnimationsProvider(MotionArea.player)),
+    );
+  }
+
+  void _spin(bool on) {
+    if (on == _spinning) return;
+    _spinning = on;
+    on ? LookSpin._retain() : LookSpin._release();
+  }
+
+  @override
+  void dispose() {
+    _spin(false);
+    _change.dispose();
+    _on.dispose();
+    super.dispose();
+  }
+
+  // The cover, or the picture people put in its place.
+  Widget _picture(_Face face, double side) {
+    final id = widget.look.picture;
+    if (id != null) return LookOwnCover(id: id);
+    final width = side * MediaQuery.devicePixelRatioOf(context);
+    return PlayerArtwork(
+      artUri: face.uri,
+      colorScheme: Theme.of(context).colorScheme,
+      // One decode serves every size a player is shown in.
+      cacheWidth: width > PlayerArtwork.miniCacheWidth
+          ? PlayerArtwork.transitionCacheWidth(context)
+          : PlayerArtwork.miniCacheWidth,
+      iconSize: side * .28,
+    );
+  }
+
+  Widget _turning(Widget child) => AnimatedBuilder(
+    animation: LookSpin.turn,
+    builder: (context, child) =>
+        Transform.rotate(angle: LookSpin.turn.value, child: child),
+    child: RepaintBoundary(child: child),
+  );
+
+  Widget _vinyl(_Face face, double side, double label) {
+    final finish = widget.look.finish(LookArt.disc);
+    final page = Theme.of(context).colorScheme.surface;
+    final printed = finish == LookFinish.picture;
+    final inner = printed ? side * .994 : side * label;
+    CustomPaint paint({required bool over}) => CustomPaint(
+      size: Size.square(side),
+      painter: LookVinylPainter(
+        finish: finish,
+        dye: face.dye,
+        page: page,
+        label: label,
+        over: over,
+      ),
+    );
+    return SizedBox.square(
+      dimension: side,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          RepaintBoundary(child: paint(over: false)),
+          SizedBox.square(
+            dimension: inner,
+            child: ClipOval(child: _turning(_picture(face, inner))),
+          ),
+          RepaintBoundary(child: paint(over: true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _cd(_Face face, double side) {
+    final silver = widget.look.finish(LookArt.cd) == LookFinish.silver;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    CustomPaint paint({required bool over}) => CustomPaint(
+      size: Size.square(side),
+      painter: LookCdPainter(silver: silver, dark: dark, over: over),
+    );
+    return SizedBox.square(
+      dimension: side,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          RepaintBoundary(child: paint(over: false)),
+          if (!silver)
+            ClipPath(
+              clipper: const LookCdClipper(),
+              child: _turning(
+                SizedBox.square(dimension: side, child: _picture(face, side)),
+              ),
+            ),
+          RepaintBoundary(child: paint(over: true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _tape(_Face face, double side) {
+    final playback = LookPlayback.of(context);
+    final u = side / 100;
+    CustomPaint paint({required bool over}) => CustomPaint(
+      size: Size(side, side * LookArt.tape.tall),
+      painter: LookTapePainter(
+        finish: widget.look.finish(LookArt.tape),
+        dye: face.dye,
+        place: playback.place,
+        turn: LookSpin.turn,
+        title: face.title,
+        artist: face.artist,
+        length: face.length,
+        fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+        over: over,
+      ),
+    );
+    const strip = LookTapePainter.strip;
+    return SizedBox(
+      width: side,
+      height: side * LookArt.tape.tall,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          RepaintBoundary(child: paint(over: false)),
+          Positioned(
+            left: strip.left * u,
+            top: strip.top * u,
+            width: strip.width * u,
+            height: strip.height * u,
+            child: ClipRRect(
+              borderRadius: BorderRadius.vertical(
+                bottom: Radius.circular(1.6 * u),
+              ),
+              child: _picture(face, strip.width * u),
+            ),
+          ),
+          RepaintBoundary(child: paint(over: true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _cover(double side) {
+    final finish = widget.look.finish(LookArt.cover);
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 280), Curves.easeOut),
+    );
+    final id = widget.look.picture;
+    final width = side * MediaQuery.devicePixelRatioOf(context);
+    final cover = id != null
+        ? LookOwnCover(id: id)
+        : PlayerArtwork(
+            artUri: _now!.uri,
+            colorScheme: Theme.of(context).colorScheme,
+            cacheWidth: width > PlayerArtwork.miniCacheWidth
+                ? PlayerArtwork.transitionCacheWidth(context)
+                : PlayerArtwork.miniCacheWidth,
+            iconSize: side * .28,
+            crossfade: fade,
+          );
+    if (finish == LookFinish.print) {
+      return CustomPaint(
+        painter: LookPaperPainter(),
+        child: Padding(padding: EdgeInsets.all(side * .052), child: cover),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(
+        finish == LookFinish.sharp ? math.min(3, widget.radius) : widget.radius,
+      ),
+      child: SizedBox.square(dimension: side, child: cover),
+    );
+  }
+
+  /// How far the change to the new song is, from 0 to 1.
+  double get _moved => Curves.easeInOut.transform(_change.value.clamp(0, 1));
+
+  Widget _record(double side) {
+    final sleeve = side * .8;
+    final disc = sleeve * .955;
+    final radius = math.min(widget.radius, side * .02);
+    return AnimatedBuilder(
+      animation: Listenable.merge([_on, _change]),
+      builder: (context, _) {
+        final t = _old == null ? 1.0 : _moved;
+        final away = 1 - (2 * t - 1).abs();
+        final out =
+            (.14 + .86 * _on.value) *
+            (1 - Curves.easeInOut.transform((away * 1.5).clamp(0, 1)));
+        final face = t > .5 ? _now! : _old!;
+        final middle = sleeve / 2 + (side - disc / 2 - sleeve / 2) * out;
+        return SizedBox(
+          width: side,
+          height: sleeve,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: middle - disc / 2,
+                top: (sleeve - disc) / 2,
+                child: _vinyl(face, disc, .345),
+              ),
+              // The sleeve darkens the record right beside it, not the page.
+              Positioned(
+                left: middle - disc / 2,
+                top: (sleeve - disc) / 2,
+                width: disc,
+                height: disc,
+                child: ClipOval(
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: sleeve - middle + disc / 2,
+                        top: 0,
+                        bottom: 0,
+                        width: side * .05,
+                        child: const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Color(0x99000000),
+                                Color(0x44000000),
+                                Color(0x00000000),
+                              ],
+                              stops: [0, .35, 1],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0x42000000),
+                        blurRadius: side * .035,
+                        offset: Offset(0, side * .01),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(radius),
+                    child: SizedBox.square(
+                      dimension: sleeve,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (_old != null) _picture(_old!, sleeve),
+                          Opacity(opacity: t, child: _picture(_now!, sleeve)),
+                          const CustomPaint(painter: LookSleevePainter()),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// Both songs while one gives way to the other, [reach] apart.
+  Widget _passing(double reach, Widget Function(_Face face) build) =>
+      AnimatedBuilder(
+        animation: _change,
+        builder: (context, _) {
+          final t = _old == null ? 1.0 : _moved;
+          Widget at(_Face face, double shift) => Opacity(
+            opacity: (1 - shift.abs() * 1.25).clamp(0, 1),
+            child: Transform.translate(
+              offset: Offset(shift * reach * _way, 0),
+              child: build(face),
+            ),
+          );
+          return Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              if (_old != null && t < .8) at(_old!, -t),
+              at(_now!, 1 - t),
+            ],
+          );
+        },
+      );
+
+  Widget _deck(double side) {
+    final playback = LookPlayback.of(context);
+    final disc = side * LookArm.radius * 2;
+    return SizedBox.square(
+      dimension: side,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            bottom: 0,
+            width: disc,
+            height: disc,
+            child: _passing(side * 1.2, (face) => _vinyl(face, disc, .36)),
+          ),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: LookArmPainter(
+                place: playback.place,
+                on: _on,
+                accent: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _flipping(double side) => AnimatedBuilder(
+    animation: _change,
+    builder: (context, _) {
+      final t = _old == null ? 1.0 : _moved;
+      final open = math.cos(math.pi * t).abs().clamp(.02, 1.0);
+      return Transform.scale(
+        scaleX: open,
+        child: _tape(t > .5 ? _now! : _old!, side),
+      );
+    },
+  );
+
+  // ---- a finger on the disc or the arm
+
+  Offset _middle(Size size) => widget.art == LookArt.deck
+      ? LookArm.middle * size.width
+      : size.center(Offset.zero);
+
+  bool _nearArm(Offset at, Size size) {
+    final place = LookPlayback.of(context).place.value;
+    final needle = LookArm.needle(place, _on.value) * size.width;
+    return (at - needle).distance < math.max(44, size.width * .13);
+  }
+
+  void _start(DragStartDetails details, Size size) {
+    final playback = LookPlayback.of(context);
+    final at = details.localPosition;
+    _onArm = widget.art == LookArt.deck && _nearArm(at, size);
+    _grip = (at - _middle(size)).direction;
+    _seekFrom = playback.at.value.inMilliseconds / 1000;
+    _seek = playback.beginSeek();
+    if (_onArm) _on.animateTo(1, duration: const Duration(milliseconds: 160));
+  }
+
+  void _drag(DragUpdateDetails details, Size size) {
+    final playback = LookPlayback.of(context);
+    final seconds = playback.duration.inMilliseconds / 1000;
+    if (_seek == null || seconds <= 0) return;
+    if (_onArm) {
+      playback.seekTo(
+        _seek,
+        LookArm.placeOf(details.localPosition / size.width),
+      );
+      return;
+    }
+    final angle = (details.localPosition - _middle(size)).direction;
+    final turned = math.atan2(math.sin(angle - _grip), math.cos(angle - _grip));
+    _grip = angle;
+    LookSpin.turnBy(turned);
+    // One turn is 18 seconds of the song.
+    _seekFrom = (_seekFrom + turned / (math.pi * 2) * 18).clamp(0, seconds);
+    playback.seekTo(_seek, _seekFrom / seconds);
+  }
+
+  void _end({required bool keep}) {
+    final playback = LookPlayback.of(context);
+    playback.endSeek(_seek, keep: keep);
+    _seek = null;
+    if (_onArm && !playback.playing) {
+      _on.animateTo(0, duration: const Duration(milliseconds: 500));
+    }
+    _onArm = false;
+  }
+
+  Widget _held(Size size, Widget child) {
+    final turns = widget.art.round || widget.art == LookArt.deck;
+    if (!widget.touches || !turns) return child;
+    final playback = LookPlayback.of(context);
+    final turned = RawGestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      gestures: {
+        TapGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+              TapGestureRecognizer.new,
+              (tap) => tap.onTap = playback.toggle,
+            ),
+        PanGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
+              PanGestureRecognizer.new,
+              (pan) => pan
+                // Ahead of the page's own drags, which close the player.
+                ..gestureSettings = const DeviceGestureSettings(touchSlop: 7)
+                ..onStart = ((details) => _start(details, size))
+                ..onUpdate = ((details) => _drag(details, size))
+                ..onEnd = ((_) => _end(keep: true))
+                ..onCancel = (() => _end(keep: false)),
+            ),
+      },
+      child: child,
+    );
+    if (widget.art != LookArt.deck) return turned;
+    // Around a turntable's record there may be a timeline under its arm.
+    return LookNearHit(
+      near: (at) =>
+          (at - _middle(size)).distance < LookArm.radius * size.width ||
+          _nearArm(at, size),
+      child: turned,
+    );
+  }
+
+  Widget _drawn(LookArt art, Size size) {
+    final side = size.width;
+    return switch (art) {
+      LookArt.cover => _cover(side),
+      LookArt.record => _record(side),
+      LookArt.deck => _deck(side),
+      LookArt.disc => Center(
+        child: _passing(side * .7, (face) => _vinyl(face, side * .98, .36)),
+      ),
+      LookArt.cd => Center(
+        child: _passing(side * 1.2, (face) => _cd(face, side * .98)),
+      ),
+      LookArt.tape => _flipping(side),
+      LookArt.words => LookWords(
+        middle: widget.look.finish(LookArt.words) == LookFinish.wordsMiddle,
+        title: widget.look.title,
+      ),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.spatial(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 420), Curves.easeOutCubic),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        return _held(
+          size,
+          ExcludeSemantics(
+            excluding: widget.art != LookArt.words,
+            child: AnimatedSwitcher(
+              duration: motion.duration,
+              switchInCurve: motion.curve,
+              switchOutCurve: motion.leaving,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation.drive(
+                  Animatable.fromCallback((v) => v.clamp(0.0, 1.0)),
+                ),
+                child: ScaleTransition(
+                  scale: animation.drive(Tween(begin: .84, end: 1)),
+                  child: child,
+                ),
+              ),
+              child: SizedBox.fromSize(
+                key: ValueKey(widget.art),
+                size: size,
+                child: _drawn(widget.art, size),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A picture people put in place of every cover, cut square. One that is cut
+/// out stands on a ground of its own color.
+class LookOwnCover extends StatelessWidget {
+  const LookOwnCover({super.key, required this.id});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => LookPictureBuilder(
+    id: id,
+    builder: (context, picture) {
+      final scheme = Theme.of(context).colorScheme;
+      if (picture == null) {
+        return ColoredBox(color: scheme.surfaceContainerHighest);
+      }
+      final image = RawImage(
+        image: picture.image,
+        fit: picture.cutOut ? BoxFit.contain : BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+      );
+      if (!picture.cutOut) return SizedBox.expand(child: image);
+      final dye = LookDye.of(picture.color);
+      return ColoredBox(
+        color: oklch(.86, .05, dye.hue),
+        child: FractionallySizedBox(
+          widthFactor: .84,
+          heightFactor: .84,
+          child: image,
+        ),
+      );
+    },
+  );
+}
+
+/// Reads the picture [id], if there is one, and builds with it once it is
+/// there.
+class LookPictureBuilder extends StatefulWidget {
+  const LookPictureBuilder({
+    super.key,
+    required this.id,
+    required this.builder,
+  });
+
+  final String? id;
+  final Widget Function(BuildContext context, LookPicture? picture) builder;
+
+  @override
+  State<LookPictureBuilder> createState() => _LookPictureBuilderState();
+}
+
+class _LookPictureBuilderState extends State<LookPictureBuilder> {
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(LookPictureBuilder old) {
+    super.didUpdateWidget(old);
+    if (old.id != widget.id) _load();
+  }
+
+  void _load() {
+    if (widget.id case final id?) LookPictures.instance.load(id);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: LookPictures.instance,
+    builder: (context, _) {
+      final id = widget.id;
+      return widget.builder(
+        context,
+        id == null ? null : LookPictures.instance.peek(id),
+      );
+    },
+  );
+}
