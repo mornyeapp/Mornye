@@ -131,7 +131,10 @@ class LockPlayerViewState extends State<LockPlayerView>
   Size? _page;
   EdgeInsets _padding = EdgeInsets.zero;
   double _text = 1;
-  LockPlayerStyle? _shown;
+
+  /// The look on the page, which moves what a screen reader finds.
+  final _look = ValueNotifier<LockPlayerStyle?>(null);
+  LockPlayerStyle? get _shown => _look.value;
 
   final _covers = <String, ({LockCover cover, int side, bool light})>{};
   final _unreadable = <String>{};
@@ -224,6 +227,7 @@ class LockPlayerViewState extends State<LockPlayerView>
       cover.dispose();
     }
     _over.dispose();
+    _look.dispose();
     super.dispose();
   }
 
@@ -345,7 +349,7 @@ class LockPlayerViewState extends State<LockPlayerView>
         : widget.style;
     if (style == _shown && !jump) return;
     final first = _shown == null;
-    _shown = style;
+    _look.value = style;
     _scene
       ..setLayout(
         LockPlayerLayout.of(
@@ -718,7 +722,18 @@ class LockPlayerViewState extends State<LockPlayerView>
               _endTouch();
               _drive();
             },
-            child: Stack(children: [page, ..._spoken(layout)]),
+            child: Stack(
+              children: [
+                page,
+                Positioned.fill(
+                  child: ValueListenableBuilder(
+                    valueListenable: _look,
+                    builder: (_, _, _) =>
+                        Stack(children: [..._spoken(_scene.layout!)]),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );

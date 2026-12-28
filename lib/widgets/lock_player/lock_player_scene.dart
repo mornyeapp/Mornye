@@ -1339,11 +1339,19 @@ class LockPlayerScene {
     if (alpha <= .004 || _lines.isEmpty) return;
     final zone = now.lines;
     final size = now.lineSize;
+    // On their way the time and the cover lie behind the lines, so there the
+    // lines themselves fade. At rest the page over them costs less.
+    final travels = !identical(now, _to) || alpha < 1;
+    final area = Rect.fromLTRB(
+      zone.left - 6,
+      zone.top,
+      zone.right + 6,
+      zone.bottom,
+    );
     canvas
       ..save()
-      ..clipRect(
-        Rect.fromLTRB(zone.left - 6, zone.top, zone.right + 6, zone.bottom),
-      );
+      ..clipRect(area);
+    if (travels) canvas.saveLayer(area, Paint());
     for (var i = 0; i < _lines.length; i++) {
       final line = _lines[i];
       final y = zone.top + line.top - _scroll.value + size * 1.05;
@@ -1390,7 +1398,7 @@ class LockPlayerScene {
       }
       line.painter!.paint(canvas, Offset(zone.left, y));
     }
-    // The page fades over both ends.
+    // Both ends fade.
     final page = colours.page;
     void fade(double from, double to) => canvas.drawRect(
       Rect.fromLTRB(
@@ -1400,6 +1408,7 @@ class LockPlayerScene {
         from < to ? to : from + 6,
       ),
       Paint()
+        ..blendMode = travels ? BlendMode.dstOut : BlendMode.srcOver
         ..shader = ui.Gradient.linear(Offset(0, from), Offset(0, to), [
           page,
           page.withValues(alpha: 0),
@@ -1407,6 +1416,7 @@ class LockPlayerScene {
     );
     fade(zone.top, zone.top + 34);
     fade(zone.bottom, zone.bottom - 90);
+    if (travels) canvas.restore();
     canvas.restore();
   });
 

@@ -146,6 +146,46 @@ void main() {
     }
   });
 
+  test('the cover reaches every digit on its way to the lyrics and back', () {
+    for (final page in const [
+      Size(412, 915),
+      Size(673, 841),
+      Size(1280, 800),
+    ]) {
+      final clock = LockPlayerLayout.of(
+        page: page,
+        style: LockPlayerStyle.clock,
+      );
+      final lyrics = LockPlayerLayout.of(
+        page: page,
+        style: LockPlayerStyle.lyrics,
+      );
+      for (final (from, to) in [(clock, lyrics), (lyrics, clock)]) {
+        for (var t = .1; t < 1; t += .1) {
+          // The later digits stay behind.
+          final now = LockPlayerLayout.lerp(from, to, t, [
+            t,
+            t,
+            t * .8,
+            t * .7,
+          ]);
+          for (final (:x, :y, :size) in now.digits) {
+            final top = Offset(x, y);
+            final bottom = Offset(x, y + size * lockDigitHeight - .01);
+            expect(now.window.contains(top), isTrue, reason: '$page $t');
+            expect(now.window.contains(bottom), isTrue, reason: '$page $t');
+          }
+        }
+      }
+      // It arrives where the clock has it.
+      final last = LockPlayerLayout.lerp(lyrics, clock, 1, [1, 1, 1, 1]).window;
+      expect(last.top, closeTo(clock.window.top, .01));
+      expect(last.right, closeTo(clock.window.right, .01));
+      expect(last.width, closeTo(clock.window.width, .01));
+      expect(last.height, closeTo(clock.window.height, .01));
+    }
+  });
+
   testWidgets('the buttons ask the player', (tester) async {
     final page = _Page();
     await page.pump(tester);
@@ -254,6 +294,66 @@ void main() {
     await _wait(tester);
     final value = int.parse(page.asked.single.split(' ').last);
     expect(value / 1000, closeTo(100, 4));
+  });
+
+  testWidgets('lyrics on their way leave the cover behind them whole', (
+    tester,
+  ) async {
+    const size = Size(400, 860);
+    final page = _Page()..style = LockPlayerStyle.cover;
+    await page.pump(tester, size: size);
+    await _wait(tester);
+    final layout = LockPlayerLayout.of(
+      page: size,
+      style: LockPlayerStyle.lyrics,
+    );
+    final top = (layout.lines.top * layout.scale).round();
+    // The cover is one colour there, and no line of the song reaches it.
+    Future<void> expectWhole() async {
+      final root = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+      final pixels = await tester.runAsync(() async {
+        final image = await root.toImage(Offset.zero & size);
+        final data = await image.toByteData();
+        image.dispose();
+        return data!;
+      });
+      int at(int y) => pixels!.getUint32((y * size.width.toInt() + 60) * 4);
+      expect(at(top + 2), at(top - 3));
+    }
+
+    await tester.tap(find.bySemanticsLabel('Lyrics'));
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 34));
+    await expectWhole();
+    await _wait(tester);
+    await tester.tap(find.bySemanticsLabel('Lyrics'));
+    await _wait(tester, 250);
+    await expectWhole();
+  });
+
+  testWidgets('a screen reader finds the buttons where the look has them', (
+    tester,
+  ) async {
+    const size = Size(1280, 800);
+    final page = _Page()..style = LockPlayerStyle.cover;
+    await page.pump(tester, size: size);
+    await _wait(tester);
+    final button = find.bySemanticsLabel('Lyrics');
+    void expectAt(LockPlayerStyle style) => expect(
+      tester.getCenter(button),
+      LockPlayerLayout.of(page: size, style: style).lyrics.center,
+    );
+    expectAt(LockPlayerStyle.cover);
+    await tester.tap(button);
+    await _wait(tester);
+    expectAt(LockPlayerStyle.lyrics);
+    expect(
+      tester.getSemantics(button).flagsCollection.isToggled,
+      Tristate.isTrue,
+    );
+    await tester.tap(button);
+    await _wait(tester);
+    expectAt(LockPlayerStyle.cover);
   });
 
   testWidgets('a song without lyrics keeps the time in the lyrics look', (

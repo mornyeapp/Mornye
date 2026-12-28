@@ -15,6 +15,9 @@ typedef LockWords = ({double x, double y, double width, double size});
 /// The height of a digit over its type size, in Google Sans Flex.
 const lockDigitHeight = .735;
 
+/// The width a digit of the clock has over its height.
+const _digitWidth = .856;
+
 /// Where every part of the lock screen player stands, in units of [scale]
 /// logical pixels. The looks share their parts, so one can turn into the
 /// other ([lerp]).
@@ -174,10 +177,10 @@ class LockPlayerLayout {
     // The clock's own block, as high as the room between date and song.
     final room = bottom - 340 - (top + 38);
     var high = (room - 14) / 2;
-    var broad = high * .856;
+    var broad = high * _digitWidth;
     if (broad * 2 + 8 > wide) {
       broad = (wide - 8) / 2;
-      high = broad / .856;
+      high = broad / _digitWidth;
     }
     final spare = wide - broad * 2 - 8;
     // On a page about as wide as it is high one row is the larger clock.
@@ -580,16 +583,26 @@ class LockPlayerLayout {
     final shown = t.clamp(0.0, 1.0);
     Rect rect(Rect a, Rect b) => Rect.lerp(a, b, t)!;
     double share(double a, double b) => _mix(a, b, shown);
+    final digits = [
+      for (var i = 0; i < 4; i++)
+        _digit(a.digits[i], b.digits[i], digitTurns[i]),
+    ];
+    // The cover behind the time reaches as far as its digits have gone.
+    var window = rect(a.window, b.window);
+    for (final (:x, :y, :size) in digits) {
+      final height = size * lockDigitHeight;
+      final width = height * _digitWidth;
+      window = window.expandToInclude(
+        Rect.fromLTWH(x - width / 2, y, width, height),
+      );
+    }
     return LockPlayerLayout._(
       scale: b.scale,
       size: b.size,
-      digits: [
-        for (var i = 0; i < 4; i++)
-          _digit(a.digits[i], b.digits[i], digitTurns[i]),
-      ],
+      digits: digits,
       colon: _digit(a.colon, b.colon, t),
       colonShown: share(a.colonShown, b.colonShown),
-      window: b.window,
+      window: window,
       windowShown: share(a.windowShown, b.windowShown),
       date: _words(a.date, b.date, t),
       cover: rect(a.cover, b.cover),

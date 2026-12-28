@@ -11,6 +11,12 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
+## [5.6.2] - Unreleased
+
+### Fixed
+
+- **A line on the lock screen player**: No dark line shows across the clock or the cover any more while you open and close the lyrics.
+
 ## [5.6.1] - 2026-12-28
 
 ### Added
