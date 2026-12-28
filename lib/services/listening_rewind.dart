@@ -1,7 +1,6 @@
-import 'package:mornye/services/cover_store.dart';
+import 'package:mornye/services/listening_rewind_artwork.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/utils/artist_utils.dart';
-import 'package:mornye/utils/string_utils.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// Windows a Rewind can look back over. Rolling windows end today; [year]
@@ -430,20 +429,25 @@ Future<List<String>> readListeningRewindCovers(
   DatabaseExecutor db,
   ListeningRewindRange range, {
   int limit = 16,
+  RewindArtwork? artwork,
 }) async {
+  final pictures = artwork ?? RewindArtwork(includeLocal: false);
   final rows = await db.rawQuery(
     '''
-    SELECT artwork FROM listening
-    WHERE day >= ? AND day < ? AND milliseconds > 0 AND artwork IS NOT NULL
-    GROUP BY artwork ORDER BY SUM(milliseconds) DESC LIMIT ?
+    SELECT artwork, MAX(t.name) AS thumbnail FROM listening AS l
+    LEFT JOIN listening_thumbnails AS t ON t.track_key = l.track_key
+    WHERE day >= ? AND day < ? AND milliseconds > 0
+      AND (artwork IS NOT NULL OR t.name IS NOT NULL)
+    GROUP BY COALESCE(artwork, t.name) ORDER BY SUM(milliseconds) DESC LIMIT ?
   ''',
     // Older rows can name covers that no longer load; they are left out.
     [listeningDay(range.start), listeningDay(range.end), limit * 4],
   );
   final covers = <String>{};
   for (final row in rows) {
-    final cover = durableCoverReference(
-      normalizeStoredCoverReference(row['artwork'] as String?),
+    final cover = await pictures.picture(
+      row['artwork'] as String?,
+      row['thumbnail'] as String?,
     );
     if (cover != null) covers.add(cover);
     if (covers.length == limit) break;
@@ -457,8 +461,9 @@ Future<ListeningRewind> readListeningRewind(
   DatabaseExecutor db,
   ListeningRewindRange range, {
   bool yearly = false,
+  RewindArtwork? artwork,
 }) async {
-  final summary = await readListeningSummary(db, range.start, range.end);
+  var summary = await readListeningSummary(db, range.start, range.end);
   // The first song and the replay read one day's row, which an older build
   // may have recorded without a usable cover; the window's cover is shown.
   final covers = {
@@ -511,22 +516,82 @@ Future<ListeningRewind> readListeningRewind(
     [start, end],
   );
   final replay = replays.isEmpty ? null : replays.first;
-  final year = yearly
+  var year = yearly
       ? await readListeningYearDetails(db, range, covers: covers)
       : null;
+  var replayTrack = replay == null
+      ? null
+      : ListeningTrack.fromRow(
+          replay,
+          fallbackArtwork: covers[replay['track_key']],
+        );
+  if (artwork != null && summary.tracks.isNotEmpty) {
+    final artists = summary.artists.keys.toList()
+      ..sort((a, b) => summary.artists[b]!.compareTo(summary.artists[a]!));
+    final resolved = await artwork.resolve(
+      db,
+      summary,
+      featured: {?year?.firstPlay?.track.key, ?replayTrack?.key},
+      artists: {
+        ...artists.take(5),
+        if (newArtistNames != null)
+          ...artists.where(newArtistNames.contains).take(3),
+        ...?year?.monthlyTopArtists.values,
+        ?year?.loyalArtist,
+      },
+    );
+    ListeningTrack withPicture(ListeningTrack track) {
+      if (!resolved.containsKey(track.key) ||
+          resolved[track.key] == track.artwork) {
+        return track;
+      }
+      return ListeningTrack(
+        key: track.key,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        artwork: resolved[track.key],
+      );
+    }
+
+    summary = ListeningSummary(
+      milliseconds: summary.milliseconds,
+      plays: summary.plays,
+      days: summary.days,
+      artists: summary.artists,
+      tracks: [
+        for (final total in summary.tracks)
+          if (resolved.containsKey(total.track.key))
+            ListeningTotal(
+              withPicture(total.track),
+              total.milliseconds,
+              total.plays,
+            )
+          else
+            total,
+      ],
+    );
+    if (replayTrack != null) replayTrack = withPicture(replayTrack);
+    final first = year?.firstPlay;
+    if (year != null && first != null) {
+      year = ListeningYearDetails(
+        monthlyTopArtists: year.monthlyTopArtists,
+        loyalArtist: year.loyalArtist,
+        loyalArtistDates: year.loyalArtistDates,
+        firstPlay: ListeningFirstPlay(withPicture(first.track), first.day),
+      );
+    }
+  }
   return ListeningRewind.compute(
     year: year,
     range: range,
     summary: summary,
     previousMilliseconds: previous.first['milliseconds'] as int? ?? 0,
     newArtistNames: newArtistNames,
-    replay: replay == null
+    replay: replay == null || replayTrack == null
         ? null
         : ListeningReplay(
-            ListeningTrack.fromRow(
-              replay,
-              fallbackArtwork: covers[replay['track_key']],
-            ),
+            replayTrack,
             DateTime.parse(replay['day'] as String),
             replay['plays'] as int,
           ),

@@ -734,6 +734,7 @@ class MusicPlayerHandler extends BaseAudioHandler
                 // A reference that outlasts this run, never a loopback URL
                 // or a temporary file.
                 artwork: _covers.reference(item),
+                displayedArtwork: _covers.original(item).artUri,
               ),
         playing:
             state.playing &&

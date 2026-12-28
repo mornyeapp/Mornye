@@ -575,6 +575,10 @@ void main() {
       final name = '${_fileId(1)}.flac';
       File(receivedPath(name)).writeAsBytesSync([1, 2, 3]);
       final phone = sources();
+      expect(phone.ownsCopy(receivedPath(name)), isTrue);
+      expect(phone.ownsCopy(receivedPath('${_fileId(2)}.flac')), isTrue);
+      expect(phone.ownsCopy('${root.path}/$name'), isFalse);
+      expect(phone.ownsCopy(receivedPath('cover.jpg')), isFalse);
       expect(await phone.recover(receivedPath(name)), isNull);
       expect(await phone.recover('${root.path}/$name'), isNull);
       expect(await phone.recover(receivedPath('cover.jpg')), isNull);

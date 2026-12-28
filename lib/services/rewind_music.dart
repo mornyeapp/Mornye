@@ -14,7 +14,7 @@ import 'package:mornye/services/playback_clip.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart'
-    show isContentUri, isCueVirtualPath;
+    show fileExists, isContentUri, isCueVirtualPath;
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 
@@ -131,7 +131,7 @@ class RewindMusic extends ChangeNotifier {
     _subscriptions.add(
       _runtime.playbackStateEvents().listen((state) {
         // Play, here or on the headphones, is for the listener's own queue.
-        if (state.playing && _holding && !_taking) _step(aside: true);
+        if (state.playing && _holding && _taking == null) _step(aside: true);
       }),
     );
     // Not onShow: a new Android activity comes back without it.
@@ -158,6 +158,7 @@ class RewindMusic extends ChangeNotifier {
 
   RewindSongs? _songs;
   PlayableMedia? _song;
+  PlayableMedia? _audible;
   _Voice? _voice;
   Timer? _settle;
   int _page = 0;
@@ -171,7 +172,7 @@ class RewindMusic extends ChangeNotifier {
 
   /// The music player is paused, and maybe the phone's audio focus held.
   bool _holding = false;
-  bool _taking = false;
+  Future<bool>? _taking;
   bool _givesBack = false;
 
   /// Whether there is anything to turn on or off here.
@@ -181,7 +182,7 @@ class RewindMusic extends ChangeNotifier {
   bool get on => _on && !_aside;
 
   /// The song that plays, or null while the page is quiet.
-  PlayableMedia? get song => _song;
+  PlayableMedia? get song => _audible;
 
   /// A speaker, a paired device or a DAC the player holds for itself cannot
   /// take a second sound, and the phone's own speaker would surprise.
@@ -195,6 +196,7 @@ class RewindMusic extends ChangeNotifier {
     if (_left) return;
     notifyListeners();
     _sync();
+    if (value.isEmpty) unawaited(_giveBack());
   }
 
   set page(int value) {
@@ -234,14 +236,15 @@ class RewindMusic extends ChangeNotifier {
     if (song?.source != _song?.source) _play(song);
   }
 
-  void _play(PlayableMedia? song) {
+  void _play(PlayableMedia? song, {bool retry = false}) {
     _song = song;
+    _audible = null;
     _settle?.cancel();
     _turn++;
     if (!_left) notifyListeners();
     if (song == null) {
       _voice?.fadeTo(0);
-    } else if (_voices.any((voice) => voice.holds(song))) {
+    } else if (retry || _voices.any((voice) => voice.holds(song))) {
       unawaited(_start(song));
     } else {
       // Pages tapped through quickly make one change.
@@ -268,13 +271,24 @@ class RewindMusic extends ChangeNotifier {
     if (!current()) return;
     if (!taken) return _step(aside: true);
     if (last != voice) last?.fadeTo(0);
-    _voice = voice..fadeTo(1);
+    _voice = voice;
+    voice.fadeTo(1);
     _prepare(voice);
+  }
+
+  // Selecting a page does not mean its file opened or its decoder started.
+  void _sounding(_Voice voice, PlayableMedia song, {required bool playing}) {
+    if (_left || voice != _voice || song.source != _song?.source) return;
+    final heard = playing ? song : null;
+    if (_audible == heard) return;
+    _audible = heard;
+    notifyListeners();
   }
 
   void _failed(PlayableMedia song) {
     _songs?.remove(song);
-    if (_song?.source == song.source) _play(_songs?[_page]);
+    if (_song?.source == song.source) _play(_songs?[_page], retry: true);
+    if (_songs?.isEmpty ?? true) unawaited(_giveBack());
   }
 
   void _again(PlayableMedia song) {
@@ -294,7 +308,10 @@ class RewindMusic extends ChangeNotifier {
 
   Future<bool> _takeOver() async {
     if (_holding) return true;
-    _taking = true;
+    return _taking ??= _claimSound().whenComplete(() => _taking = null);
+  }
+
+  Future<bool> _claimSound() async {
     try {
       final handler = _runtime.handler;
       if (handler != null && handler.playbackState.value.playing) {
@@ -312,8 +329,6 @@ class RewindMusic extends ChangeNotifier {
     } catch (error) {
       _log.w('Could not take over the sound: $error');
       return false;
-    } finally {
-      _taking = false;
     }
   }
 
@@ -342,8 +357,9 @@ class RewindMusic extends ChangeNotifier {
 
   /// Lets the paused music go on once the story is quiet.
   Future<void> _giveBack() async {
+    if (_taking case final taking?) await taking;
     await _silence;
-    if (!_holding || on && !_left) return;
+    if (!_holding || on && !_left && available) return;
     _holding = false;
     final handler = _runtime.handler;
     final givesBack = _givesBack;
@@ -406,9 +422,11 @@ class _Voice {
   bool _created = false;
   bool _disposed = false;
   StreamSubscription<void>? _ends;
+  StreamSubscription<PlaybackDeckState>? _states;
 
   PlayableMedia? _song;
   Future<bool> _loaded = Future.value(false);
+  Completer<String?>? _resolving;
   double _gain = 1;
   double _level = 0;
   double _target = 0;
@@ -430,20 +448,45 @@ class _Voice {
           wanted: () => false,
         );
     _ends = deck.onPlayerComplete.listen((_) => _ended());
+    _states = deck.onPlayerStateChanged.listen(
+      (_) => _reportPlaying(),
+      onError: (Object error) => _failed(),
+    );
     return deck;
+  }
+
+  void _reportPlaying() {
+    final song = _song;
+    if (_disposed || song == null || _target == 0) return;
+    _music._sounding(
+      this,
+      song,
+      playing: _deck.state == PlaybackDeckState.playing,
+    );
+  }
+
+  void _failed() {
+    final song = _song;
+    if (_disposed || song == null || _target == 0) return;
+    _reset();
+    _music._failed(song);
   }
 
   /// The last page can outlast its song, which then starts again.
   void _ended() {
     final song = _song;
     if (song == null || _target == 0) return;
+    _reset();
+    _music._again(song);
+  }
+
+  void _reset() {
     _song = null;
     _level = _target = 0;
     _ramp?.cancel();
     _ramp = null;
     _silence?.complete();
     _silence = null;
-    _music._again(song);
   }
 
   bool holds(PlayableMedia song) => _song?.source == song.source;
@@ -454,11 +497,13 @@ class _Voice {
   /// Has [song] wait at its best part. False when it cannot play.
   Future<bool> load(PlayableMedia song) {
     if (holds(song)) return _loaded;
-    if (_song != null) unawaited(_deck.cancelPreparation());
+    _cancelLookup();
+    if (_created && _song != null) unawaited(_deck.cancelPreparation());
     _song = song;
     return _loaded = _loaded.then((_) async {
       if (_disposed || !identical(_song, song)) return false;
       await silence;
+      if (_disposed || !identical(_song, song)) return false;
       try {
         await _open(song);
         return !_disposed && identical(_song, song);
@@ -470,7 +515,52 @@ class _Voice {
     });
   }
 
+  // Stop waiting for a slow peer when a different page needs this voice.
+  // The shared transfer may continue, but it cannot touch the player.
+  void _cancelLookup() {
+    _resolving?.complete(null);
+    _resolving = null;
+  }
+
+  Future<String> _source(String path, String? origin) async {
+    if (path.startsWith('network://')) return _network(path);
+    if (_music._runtime.arrivingFile(path) case final arriving?) {
+      return arriving.url;
+    }
+    if (origin != null &&
+        origin.startsWith('network://') &&
+        !await fileExists(path)) {
+      return _network(origin);
+    }
+    if (isContentUri(path)) return path;
+    return await _tools.recoverMissingFile(path) ?? path;
+  }
+
+  Future<String> _network(String source) async {
+    // A saved song and a fully prefetched one both work without the peer.
+    try {
+      if (await _tools.offlineCopy(source) case final copy?) return copy;
+    } catch (_) {
+      // An unavailable storage volume need not prevent streaming.
+    }
+    try {
+      final cached = await _tools.networkCache()?.lookup(
+        source,
+        forPlayback: true,
+      );
+      if (cached != null) return cached;
+    } catch (_) {
+      // The cache can be cleared while the story is open.
+    }
+    // The normal resolver checks access and can return a file already
+    // received from a phone even while that phone is unreachable.
+    return _tools.resolveNetworkSource(source);
+  }
+
   Future<void> _open(PlayableMedia song) async {
+    if (_tools.sourceDeletionEvents.isDeleting(song.source)) {
+      throw StateError('The song is being removed');
+    }
     if ((_tools.isIOS || _tools.isMacOS) &&
         (avPlayerFormat(name: song.source, codec: song.format)?.never ??
             false)) {
@@ -484,17 +574,23 @@ class _Voice {
       source = cue.audioSource;
       clip = cue.clip;
     }
-    if (source.startsWith('network://')) {
-      source =
-          await _tools.offlineCopy(source) ??
-          (await _tools.networkSourceReachable(source)
-              ? await _tools.resolveNetworkSource(source)
-              : throw StateError('The source is out of reach'));
+    if (_disposed || !identical(_song, song)) return;
+    final cancelled = _resolving = Completer<String?>();
+    try {
+      final found = await Future.any<String?>([
+        _source(source, song.originSource),
+        cancelled.future,
+      ]);
+      if (found == null || _disposed || !identical(_song, song)) return;
+      source = found;
+    } finally {
+      _resolving = null;
     }
     final streams = const {
       'http',
       'https',
     }.contains(Uri.tryParse(source)?.scheme);
+    final arriving = streams && _music._runtime.arrivingStream(source) != null;
     final tags = streams ? const <String, dynamic>{} : await _read(source);
     _gain = math.min(
       1,
@@ -506,14 +602,16 @@ class _Voice {
           )
           .toDouble(),
     );
-    if (_disposed) throw StateError('The story is over');
+    if (_disposed || !identical(_song, song)) return;
     final deck = _deck;
     deck.clip = clip == const PlaybackClip() ? null : clip;
     await _music._runtime.restoreOutputVolume();
     await deck.configureOutput();
     await deck.setVolume(0);
     if (streams) {
-      await deck.setNetworkSource(source).timeout(const Duration(seconds: 10));
+      await deck
+          .setNetworkSource(source, arriving: arriving)
+          .timeout(const Duration(seconds: 10));
     } else if (isContentUri(source)) {
       final lease = await _tools.openPlaybackLease(source);
       if (lease == null) throw StateError('The document cannot be opened');
@@ -525,9 +623,20 @@ class _Voice {
     } else {
       await deck.setFileSource(source);
     }
+    // A partial Link stream might not contain the chorus yet. It is safe
+    // to start at the beginning (or the CUE start set by the clip deck).
+    if (arriving || _disposed || !identical(_song, song)) return;
     final length = song.duration ?? await deck.getDuration() ?? Duration.zero;
     final from = await _bestPart(source, tags, length);
-    if (from > Duration.zero) await deck.seek(from);
+    if (from > Duration.zero) {
+      try {
+        await deck.seek(from);
+      } catch (_) {
+        // A phone can stream a song before it can serve a byte range.
+        // The beginning is fine for a whole song, never for a CUE clip.
+        if (!streams || deck.clip != null) rethrow;
+      }
+    }
   }
 
   Future<Map<String, dynamic>> _read(String source) async {
@@ -567,12 +676,15 @@ class _Voice {
   }
 
   void fadeTo(double level) {
-    if (_target == level || _disposed) return;
+    if (_disposed) return;
+    if (_target == level) return _reportPlaying();
     final sounds = _target > 0 || _level > 0;
     _target = level;
     if (level > 0 && !sounds) {
       _silence = Completer();
       unawaited(_resume());
+    } else if (level > 0) {
+      _reportPlaying();
     }
     _ramp ??= Timer.periodic(_tick, (_) => _step());
   }
@@ -581,12 +693,17 @@ class _Voice {
     final song = _song;
     try {
       await _deck.resume();
+      if (_disposed || !identical(song, _song)) return;
+      if (_target == 0 && _level == 0) {
+        await _deck.pause();
+        return;
+      }
+      _reportPlaying();
     } catch (error) {
       _log.w('A Rewind song did not start: $error');
       // One that was turned off again meanwhile is not broken.
       if (song == null || !identical(song, _song) || _target == 0) return;
-      _song = null;
-      _music._failed(song);
+      _failed();
     }
   }
 
@@ -615,9 +732,11 @@ class _Voice {
   Future<void> dispose() async {
     _disposed = true;
     _song = null;
+    _cancelLookup();
     _ramp?.cancel();
     if (!_created) return;
     unawaited(_ends?.cancel());
+    unawaited(_states?.cancel());
     try {
       await _deck.dispose();
     } catch (error) {

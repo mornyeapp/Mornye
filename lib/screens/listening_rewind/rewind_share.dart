@@ -46,6 +46,7 @@ class _RewindShareCardState extends State<RewindShareCard> {
     {
       for (final total in widget.rewind.summary.tracks) ?total.track.artwork,
     }.take(16).toList(),
+    staticCard: true,
   );
 
   /// Everything starts on this line, in the panels and outside them.
@@ -428,6 +429,7 @@ class RewindShareSheet extends StatefulWidget {
 
 class _RewindShareSheetState extends State<RewindShareSheet> {
   final _cardKey = GlobalKey();
+  final _previewKey = GlobalKey<_RewindShareCardState>();
   final _shareButtonKey = GlobalKey();
   var _sharing = false;
 
@@ -447,6 +449,8 @@ class _RewindShareSheetState extends State<RewindShareSheet> {
     });
     try {
       // A cover can still be waiting for paint when Share is tapped.
+      await _previewKey.currentState?._stage.covers.waitForPictures();
+      if (!mounted) return;
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       final file = await captureBoundaryToPngFile(
@@ -490,6 +494,7 @@ class _RewindShareSheetState extends State<RewindShareSheet> {
                   child: RepaintBoundary(
                     key: _cardKey,
                     child: RewindShareCard(
+                      key: _previewKey,
                       rewind: widget.rewind,
                       period: widget.period,
                     ),

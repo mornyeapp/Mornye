@@ -4,6 +4,7 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/listening_library.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
@@ -70,6 +71,15 @@ Future<List<PlayedSong>> matchPlayedSongs(
         hidden: id != null && !includeLocal,
       );
     }
+    if (libraryOnly) {
+      final copies = await findListeningCopies(
+        totals.map((t) => t.track).where((t) => matches[t.key]?.item == null),
+        includeLocal: includeLocal,
+      );
+      for (final entry in copies.entries) {
+        matches[entry.key] = (item: entry.value, hidden: false);
+      }
+    }
   }
   // Only the Library matches are cached. A file opened directly may have
   // gone since the last refresh, and several CUE tracks may share it.
@@ -117,10 +127,14 @@ Future<Map<String, bool?>> _presentFiles(Set<String> files) async {
 /// name the same songs, whatever their figures.
 @immutable
 class ShownSongs {
-  ShownSongs(this.totals) : _keys = [for (final t in totals) t.track.key];
+  ShownSongs(this.totals)
+    : _keys = [
+        for (final t in totals)
+          (t.track.key, t.track.title, t.track.artist, t.track.album),
+      ];
 
   final List<ListeningTotal> totals;
-  final List<String> _keys;
+  final List<(String, String, String, String)> _keys;
 
   @override
   bool operator ==(Object other) =>

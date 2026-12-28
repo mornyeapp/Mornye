@@ -8158,6 +8158,10 @@ void main() {
         await shown(handler, (item) => item.artUri != null);
         await _settle();
         expect(recorder.latestTrack?.artwork, cover);
+        expect(
+          recorder.latestTrack?.displayedArtwork?.toFilePath(),
+          covers.indexedFile(cover),
+        );
 
         for (final artwork in [
           Uri.parse('http://127.0.0.1:41234/2f6d1c'),

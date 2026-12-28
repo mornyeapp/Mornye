@@ -266,20 +266,21 @@ class LinkPhoneSources
     return _play(name, () => [?_connectedDevice(id)]);
   }
 
+  @override
+  bool ownsCopy(String path) {
+    final dir = _receivedDir();
+    return dir.isNotEmpty &&
+        p.equals(p.dirname(path), dir) &&
+        _songName(p.basename(path)) != null;
+  }
+
   /// The received song file [path] once it is gone, as the received folder
   /// keeps 4 GiB and removes the oldest files first: asked again of the
   /// connected phones in turn and streamed as it arrives.
   @override
   Future<String?> recover(String path) async {
-    final dir = _receivedDir();
-    final name = p.basename(path);
-    if (dir.isEmpty ||
-        !p.equals(p.dirname(path), dir) ||
-        _songName(name) == null ||
-        await File(path).exists()) {
-      return null;
-    }
-    return _play(name, _connectedDevices);
+    if (!ownsCopy(path) || await File(path).exists()) return null;
+    return _play(p.basename(path), _connectedDevices);
   }
 
   /// What the player opens for the phone song [name]: its received file,

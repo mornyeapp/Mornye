@@ -853,7 +853,12 @@ class RewindPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     // Do not dispose of a painter while this frame still holds it.
     if (stage._texts.length > 500) stage.clearTexts();
-    draw(canvas, size);
+    stage.covers.beginPaint();
+    try {
+      draw(canvas, size);
+    } finally {
+      stage.covers.endPaint();
+    }
   }
 
   /// What it draws can be new whenever the widget is built again.

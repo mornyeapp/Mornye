@@ -12,6 +12,7 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/library_mixes_provider.dart';
+import 'package:mornye/providers/listening_rewind_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/played_songs_provider.dart';
@@ -21,6 +22,9 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_mixes.dart';
 import 'package:mornye/services/library_row_mapper.dart';
+import 'package:mornye/services/link/link_source_names.dart';
+import 'package:mornye/services/listening_rewind.dart';
+import 'package:mornye/services/listening_rewind_artwork.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
@@ -443,7 +447,203 @@ void main() {
     }
   });
 
+  test(
+    'Rewind repairs old artwork without changing rankings or mixing releases',
+    () async {
+      final db = await ListeningStatisticsStore.instance.database;
+      const current = 'https://example.test/current.jpg';
+      const previous = 'https://example.test/previous.jpg';
+      await HistoryDatabase.instance.upsertBatch([
+        {..._download('new', _path('new.flac')), 'coverUrl': current},
+      ]);
+      ListeningDelta heard(
+        String key,
+        String title,
+        String album,
+        int minutes, {
+        String? artwork,
+        String day = '2026-12-02',
+      }) => ListeningDelta(
+        day,
+        ListeningTrack(
+          key: key,
+          title: title,
+          artist: 'Artist',
+          album: album,
+          artwork: artwork,
+        ),
+        minutes * 60000,
+        minutes,
+      );
+      await writeListeningDeltas(db, [
+        heard(
+          'old',
+          'Download new',
+          'Album new',
+          10,
+          artwork: '/missing/old.jpg',
+        ),
+        heard(
+          'same',
+          'Other title',
+          'Album new',
+          8,
+          artwork: 'network://phone/old.jpg',
+        ),
+        heard('different', 'Download new', 'Different album', 7),
+        heard(
+          'earlier',
+          'Long ago',
+          'First release',
+          6,
+          artwork: '/missing/current.jpg',
+        ),
+        heard(
+          'earlier',
+          'Long ago',
+          'First release',
+          1,
+          artwork: previous,
+          day: '2025-12-30',
+        ),
+        heard(
+          'live',
+          'Link only',
+          'No other source',
+          1,
+          artwork: 'network://phone/live.jpg',
+        ),
+      ]);
+      final range = ListeningRewindRange.of(
+        ListeningRewindPeriod.year,
+        DateTime(2026, 12, 18),
+      );
+      final story = await readListeningRewind(
+        db,
+        range,
+        yearly: true,
+        artwork: RewindArtwork(includeLocal: false),
+      );
+      expect(story.summary.plays, 32);
+      expect(story.summary.tracks.map((s) => (s.track.key, s.track.artwork)), [
+        ('old', current),
+        ('same', current),
+        ('different', null),
+        ('earlier', previous),
+        ('live', 'network://phone/live.jpg'),
+      ]);
+      expect(story.summary.artistArtwork['Artist'], current);
+      expect(story.replay?.track.artwork, current);
+      expect(story.year?.firstPlay?.track.artwork, current);
+      expect(story.topAlbums.first.artwork, current);
+    },
+  );
+
   for (final includeLocal in [true, false]) {
+    // These tests populate the real indexes directly. Keep startup scans
+    // and persisted settings from changing the fixture during a lookup.
+    ProviderContainer forRecord() => _container(
+      includeLocal: includeLocal,
+      overrides: [
+        localLibraryProvider.overrideWithBuild(
+          (ref, notifier) => LocalLibraryState(),
+        ),
+        linkSourceNamesProvider.overrideWithValue(const {
+          'desktop': 'Computer',
+          'peer': 'Phone',
+        }),
+      ],
+    );
+
+    test('Rewind reopens only locally played unindexed Link tracks '
+        '(Local Library ${includeLocal ? 'on' : 'off'})', () async {
+      const own = 'network://desktop/music/song.raw';
+      const other = 'network://peer/other.raw';
+      const removed = 'network://unpaired/music/song.raw';
+      await _played(own, 60000);
+      await _played(removed, 60000);
+      final db = await ListeningStatisticsStore.instance.database;
+      await db.insert('listening_sync', {
+        'origin': 'peer-$includeLocal',
+        'day': '2026-03-03',
+        'track_key': other,
+        'local_key': other,
+        'title': 'Another',
+        'artist': 'Artist',
+        'album': 'Album',
+        'milliseconds': 60000,
+        'plays': 1,
+        'seq': 1,
+      });
+      final shown = ShownSongs([
+        for (final key in [
+          own,
+          other,
+          removed,
+          'https://example.org/song',
+          '/missing',
+        ])
+          ListeningTotal(
+            ListeningTrack(
+              key: key,
+              title: 'Title of $key',
+              artist: 'Artist',
+              album: 'Album',
+            ),
+            60000,
+            1,
+          ),
+      ]);
+      final container = forRecord();
+      final songs = await container.read(
+        listeningRewindSongsProvider(shown).future,
+      );
+      expect(songs.keys, [if (includeLocal) own]);
+      if (includeLocal) expect(songs[own]?.source, own);
+      expect(
+        await container.read(shownSongsInLibraryProvider(shown).future),
+        isEmpty,
+      );
+    });
+
+    test('Rewind finds relocated and synced songs by the same release '
+        '(Local Library ${includeLocal ? 'on' : 'off'})', () async {
+      await HistoryDatabase.instance.upsertBatch([
+        _download('new', _path('new.flac')),
+      ]);
+      await _addScanned('scan', _path('scan.flac'));
+      final shown = ShownSongs([
+        for (final (key, title, artist, album) in [
+          ('network://phone/1.flac', 'download NEW', 'Artist', 'Album new'),
+          ('/old/song.flac', 'Scanned scan', 'Artist', 'Album scan'),
+          ('/other/1', 'Download new', 'Artist', 'Live'),
+          ('/other/2', 'Download new', 'Someone else', 'Album new'),
+          ('/other/3', 'Download new', '', 'Album new'),
+          ('/other/4', 'Download new', 'Artist', ''),
+        ])
+          ListeningTotal(
+            ListeningTrack(
+              key: key,
+              title: title,
+              artist: artist,
+              album: album,
+            ),
+            60000,
+            1,
+          ),
+      ]);
+      final songs = await forRecord().read(
+        shownSongsInLibraryProvider(shown).future,
+      );
+      expect(
+        [for (final song in songs) (song.track.key, song.item?.filePath)],
+        [
+          ('network://phone/1.flac', _path('new.flac')),
+          if (includeLocal) ('/old/song.flac', _path('scan.flac')),
+        ],
+      );
+    });
+
     test('a list of the record keeps its songs in the Library, in order '
         '(Local Library ${includeLocal ? 'on' : 'off'})', () async {
       final probes = <String>[];
@@ -473,9 +673,9 @@ void main() {
             1,
           ),
       ]);
-      final songs = await _container(
-        includeLocal: includeLocal,
-      ).read(shownSongsInLibraryProvider(shown).future);
+      final songs = await forRecord().read(
+        shownSongsInLibraryProvider(shown).future,
+      );
       expect(
         [for (final song in songs) song.track.title],
         [if (includeLocal) 's0', 'd0'],

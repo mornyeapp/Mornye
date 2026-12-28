@@ -39,6 +39,8 @@ class CoverHue {
 /// The covers of a Rewind as pictures a painter can draw, and their hues.
 class RewindCovers extends ChangeNotifier {
   final _covers = <(String, int), _Cover>{};
+  final _waiting = <_Cover>{};
+  bool _painting = false;
   final _hues = <String, CoverHue?>{};
   final _alike = <(String, Color), bool>{};
   bool _disposed = false;
@@ -53,7 +55,30 @@ class RewindCovers extends ChangeNotifier {
   /// [uri]'s cover at [width] pixels; null while it loads or without one.
   ui.Image? of(String? uri, [int width = small]) {
     if (uri == null) return null;
-    return (_covers[(uri, width)] ??= _Cover(uri, width, _changed)).picture;
+    final cover = _covers[(uri, width)] ??= _Cover(uri, width, _changed);
+    if (_painting && !cover.settled.isCompleted) _waiting.add(cover);
+    return cover.picture;
+  }
+
+  /// Loading ahead for other pages must not delay sharing this one.
+  void beginPaint() {
+    _waiting.clear();
+    _painting = true;
+  }
+
+  void endPaint() => _painting = false;
+
+  /// Let already requested posters paint before capturing a static image.
+  /// A disconnected device must never keep the share sheet waiting forever.
+  Future<void> waitForPictures() async {
+    final pending = [
+      for (final cover in _waiting)
+        if (!cover.settled.isCompleted) cover.settled.future,
+    ];
+    if (pending.isEmpty) return;
+    await Future.wait(
+      pending,
+    ).timeout(const Duration(milliseconds: 1600), onTimeout: () => []);
   }
 
   /// Look around one digit without starting a load for every unseen cover.
@@ -159,6 +184,7 @@ class RewindCovers extends ChangeNotifier {
       cover.dispose();
     }
     _covers.clear();
+    _waiting.clear();
     super.dispose();
   }
 }
@@ -169,12 +195,20 @@ class _Cover {
       _show(provider);
     } else if (CoverStore.fetches(uri)) {
       unawaited(_fetch());
+    } else {
+      _settle();
     }
   }
 
   final String uri;
   final int width;
   final VoidCallback changed;
+  final settled = Completer<void>();
+
+  void _settle() {
+    if (!settled.isCompleted) settled.complete();
+  }
+
   CoverPoster? _poster;
   ImageInfo? _info;
   ui.Image? _blurred;
@@ -208,10 +242,16 @@ class _Cover {
   }
 
   Future<void> _fetch() async {
-    final path = await CoverStore.instance.file(uri);
-    if (path == null || _disposed) return;
-    if (coverImageProvider(path, cacheWidth: width) case final provider?) {
-      _show(provider, fetched: true);
+    try {
+      final path = await CoverStore.instance.file(uri);
+      if (path == null || _disposed) return _settle();
+      if (coverImageProvider(path, cacheWidth: width) case final provider?) {
+        _show(provider, fetched: true);
+      } else {
+        _settle();
+      }
+    } on Object {
+      _settle();
     }
   }
 
@@ -225,17 +265,19 @@ class _Cover {
         _blurred?.dispose();
         _blurred = null;
         _info = info;
+        _settle();
         // A memory hit during paint is drawn by the caller. After a fetch
         // even a cached image arrives too late for that paint.
         if (!atOnce || fetched) changed();
       },
-      onError: () {},
+      onError: _settle,
     );
     poster.listen();
   }
 
   void dispose() {
     _disposed = true;
+    _settle();
     _poster?.dispose();
     _info?.dispose();
     _info = null;

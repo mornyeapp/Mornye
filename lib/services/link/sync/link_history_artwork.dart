@@ -5,16 +5,14 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_cover_shrink.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_history_sync_store.dart';
 import 'package:mornye/services/link/sync/link_sync_protocol.dart';
-import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/services/listening_cover_store.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 /// Repairs missing statistics covers independently of listening counters and
 /// their cursors. Only requested covers travel, and each receiver keeps its
@@ -24,18 +22,18 @@ class LinkHistoryArtwork {
     this._store, {
     Future<Directory> Function()? directory,
     Future<String?> Function(String)? localFile,
-  }) : _directory = directory ?? _defaultDirectory,
-       _localFile = localFile ?? _cachedFile;
+  }) : _pictures = directory == null
+           ? ListeningCoverStore.instance
+           : ListeningCoverStore(directory: directory),
+       _localFile = localFile ?? ListeningCoverStore.cachedFile;
 
   static const pageSize = 100;
   static const batchSize = 4;
-  static const maxCoverBytes = 512 * 1024;
-  static const maxSourceBytes = 24 * 1024 * 1024;
-  static const maxStoreBytes = 128 * 1024 * 1024;
+  static const maxCoverBytes = ListeningCoverStore.maxCoverBytes;
   static const _maxEncodedBytes = ((maxCoverBytes + 2) ~/ 3) * 4;
 
   final LinkHistorySyncStore _store;
-  final Future<Directory> Function() _directory;
+  final ListeningCoverStore _pictures;
   final Future<String?> Function(String) _localFile;
   List<_ArtworkTrack>? _tracks;
   List<_ArtworkTrack>? _indexedRows;
@@ -44,32 +42,6 @@ class LinkHistoryArtwork {
   final _files = <String, Future<String?>>{};
   final _exports = <String, Future<Map<String, String>?>>{};
   Future<void> _writes = Future.value();
-  int? _storedBytes;
-
-  static Future<Directory> _defaultDirectory() async => Directory(
-    p.join((await getApplicationSupportDirectory()).path, 'listening_covers'),
-  );
-
-  static Future<String?> _cachedFile(String reference) async {
-    final value = normalizeStoredCoverReference(reference);
-    if (value == null) return null;
-    String? path;
-    if (CoverStore.fetches(value)) {
-      await CoverStore.instance.warmUp();
-      path = CoverStore.instance.indexedFile(value);
-    } else if (File(value).isAbsolute) {
-      path = value;
-    } else {
-      final uri = Uri.tryParse(value);
-      if (uri == null || !uri.isScheme('file')) return null;
-      try {
-        path = uri.toFilePath();
-      } on UnsupportedError {
-        return null;
-      }
-    }
-    return path != null && await File(path).exists() ? path : null;
-  }
 
   Future<List<_ArtworkTrack>> _snapshot({bool refresh = false}) async {
     if (!refresh &&
@@ -79,7 +51,7 @@ class LinkHistoryArtwork {
     }
     final rows = await (await _store.database).rawQuery('''
       SELECT details.track_key, details.title, details.artist, details.album,
-        covered.artwork
+        covered.artwork, thumbnails.name AS thumbnail
       FROM (
         SELECT track_key, MAX(day) AS last_day,
           MAX(CASE WHEN LENGTH(TRIM(artwork)) > 0 THEN day END) AS cover_day
@@ -90,10 +62,11 @@ class LinkHistoryArtwork {
         AND details.day = totals.last_day
       LEFT JOIN listening AS covered ON covered.track_key = totals.track_key
         AND covered.day = totals.cover_day
+      LEFT JOIN listening_thumbnails AS thumbnails
+        ON thumbnails.track_key = totals.track_key
     ''');
     _files.clear();
     _exports.clear();
-    _storedBytes = null;
     _readAt = DateTime.now();
     // Keep the hashes of songs whose names did not change since last time.
     final known = {
@@ -119,25 +92,36 @@ class LinkHistoryArtwork {
             row['album']! as String,
           ),
           row['artwork'] as String?,
+          row['thumbnail'] as String?,
         ),
     ]..sort((a, b) => a.key.compareTo(b.key));
   }
 
-  Future<String?> _file(String reference) =>
-      _files.putIfAbsent(reference, () async {
+  Future<String?> _file(_ArtworkTrack track) async {
+    if (track.artwork case final reference?) {
+      final path = await _files.putIfAbsent(reference, () async {
         try {
           return await _localFile(reference);
         } on FileSystemException {
           return null;
         }
       });
-
-  Future<bool> _available(_ArtworkTrack track) async {
-    final artwork = track.artwork;
-    return artwork != null &&
-        (linkSyncRemoteArtwork(artwork) != null ||
-            await _file(artwork) != null);
+      if (path != null) return path;
+    }
+    // Only the local snapshot has a thumbnail name. A peer never supplies
+    // a file path or a hash to read from the store.
+    if (track.thumbnail case final name?) {
+      return _files.putIfAbsent(
+        'thumbnail:$name',
+        () => _pictures.lookup(name),
+      );
+    }
+    return null;
   }
+
+  Future<bool> _available(_ArtworkTrack track) async =>
+      linkSyncRemoteArtwork(track.artwork) != null ||
+      await _file(track) != null;
 
   List<_ArtworkTrack> _songs(_ArtworkTrack wanted, List<_ArtworkTrack> rows) {
     if (!identical(_indexedRows, rows)) {
@@ -168,11 +152,9 @@ class LinkHistoryArtwork {
     List<_ArtworkTrack> rows,
   ) async {
     for (final track in _matches(wanted, rows)) {
-      final reference = track.artwork;
-      if (reference == null) continue;
-      final url = linkSyncRemoteArtwork(reference);
+      final url = linkSyncRemoteArtwork(track.artwork);
       if (url != null) return {'track': wanted.toJson(), 'url': url};
-      final path = await _file(reference);
+      final path = await _file(track);
       if (path == null) continue;
       // A first sync may repair thousands of songs. Retain only a few
       // encoded thumbnails, rather than their combined payload in memory.
@@ -180,52 +162,12 @@ class LinkHistoryArtwork {
         _exports.remove(_exports.keys.first);
       }
       final exported = await _exports.putIfAbsent(path, () async {
-        try {
-          final source = File(path);
-          if (await source.length() > maxSourceBytes) return null;
-          final builder = BytesBuilder(copy: false);
-          await for (final chunk in source.openRead(0, maxSourceBytes + 1)) {
-            builder.add(chunk);
-          }
-          if (builder.length > maxSourceBytes) return null;
-          final bytes = await shrinkLinkCover(
-            builder.takeBytes(),
-            maxSize: 256,
-          );
-          if (bytes == null || bytes.length > maxCoverBytes) return null;
-          return {'data': base64Encode(bytes)};
-        } on FileSystemException {
-          return null;
-        }
+        final bytes = await ListeningCoverStore.thumbnail(path);
+        return bytes == null ? null : {'data': base64Encode(bytes)};
       });
       if (exported != null) return {'track': wanted.toJson(), ...exported};
     }
     return null;
-  }
-
-  Future<String?> _save(Uint8List bytes) async {
-    final root = await _directory();
-    await root.create(recursive: true);
-    final name = sha256.convert(bytes).toString();
-    final target = File(p.join(root.path, '$name.png'));
-    if (await target.exists()) return target.path;
-    if (_storedBytes == null) {
-      var total = 0;
-      await for (final entry in root.list()) {
-        if (entry is File) total += await entry.length();
-      }
-      _storedBytes = total;
-    }
-    if (_storedBytes! + bytes.length > maxStoreBytes) return null;
-    final staged = File('${target.path}.part');
-    try {
-      await staged.writeAsBytes(bytes, flush: true);
-      await staged.rename(target.path);
-      _storedBytes = _storedBytes! + bytes.length;
-      return target.path;
-    } finally {
-      if (await staged.exists()) await staged.delete();
-    }
   }
 
   Future<int> _apply(List<dynamic> covers) {
@@ -242,6 +184,7 @@ class LinkHistoryArtwork {
         }
         if (missing.isEmpty) continue;
         String? artwork = linkSyncRemoteArtwork(cover['url']);
+        String? thumbnail;
         if (artwork == null) {
           final data = cover['data'];
           if (data is! String || data.length > _maxEncodedBytes) continue;
@@ -256,7 +199,8 @@ class LinkHistoryArtwork {
           final bytes = await shrinkLinkCover(input, maxSize: 256);
           if (bytes == null || bytes.length > maxCoverBytes) continue;
           try {
-            artwork = await _save(bytes);
+            artwork = await _pictures.save(bytes);
+            if (artwork != null) thumbnail = p.basename(artwork);
           } on FileSystemException {
             // A full or unavailable cache must not interrupt history sync.
             continue;
@@ -265,12 +209,24 @@ class LinkHistoryArtwork {
         if (artwork == null) continue;
         final db = await _store.database;
         for (final track in missing) {
-          changed += await db.rawUpdate(
-            'UPDATE listening SET artwork = ? WHERE track_key = ? '
-            "AND (artwork IS NULL OR TRIM(artwork) = '' OR artwork = ?)",
-            [artwork, track.key, track.artwork],
-          );
+          final updated = await db.transaction((txn) async {
+            final count = await txn.rawUpdate(
+              'UPDATE listening SET artwork = ? WHERE track_key = ? '
+              "AND (artwork IS NULL OR TRIM(artwork) = '' OR artwork = ?)",
+              [artwork, track.key, track.artwork],
+            );
+            if (count > 0 && thumbnail != null) {
+              await txn.rawInsert(
+                'INSERT OR REPLACE INTO listening_thumbnails (track_key, name) VALUES (?, ?)',
+                [track.key, thumbnail],
+              );
+            }
+            return count;
+          });
+          if (updated == 0) continue;
+          changed += updated;
           track.artwork = artwork;
+          track.thumbnail = thumbnail;
         }
       }
       return changed;
@@ -301,7 +257,7 @@ class LinkHistoryArtwork {
       final available = <String>{};
       for (var i = start; i < end; i++) {
         final track = rows[i];
-        if (track.artwork == null || !await _available(track)) {
+        if (!await _available(track)) {
           missing.add(track.toJson());
         } else {
           available.add(track.identity);
@@ -448,11 +404,12 @@ class _ArtworkSong {
 }
 
 class _ArtworkTrack {
-  _ArtworkTrack(this.key, this.song, [this.artwork]);
+  _ArtworkTrack(this.key, this.song, [this.artwork, this.thumbnail]);
 
   final String key;
   final _ArtworkSong song;
   String? artwork;
+  String? thumbnail;
 
   String get titleKey => song.titleKey;
   String get artistKey => song.artistKey;

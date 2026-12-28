@@ -213,6 +213,10 @@ void main() {
         listeningSyncStateTable,
       )).single['device_id'];
       await db.insert('listening', _listening('before'));
+      await db.insert('listening_thumbnails', {
+        'track_key': 'before',
+        'name': 'old.png',
+      });
 
       await restoreListeningBackup(db, {
         'listening': [_listening('restored', plays: 3)],
@@ -229,6 +233,7 @@ void main() {
       expect((await readListeningBackup(db))['listening'], [
         _listening('restored', plays: 3),
       ]);
+      expect(await db.query('listening_thumbnails'), isEmpty);
       final synced = await db.query(listeningSyncTable);
       expect(synced.map((row) => row['origin']), ['other-phone']);
       final state = (await db.query(listeningSyncStateTable)).single;

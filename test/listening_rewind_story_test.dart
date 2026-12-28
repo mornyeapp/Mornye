@@ -276,6 +276,13 @@ Future<void> _choose(
   await tester.pumpAndSettle();
   expect(find.byType(RewindShareCard), findsOneWidget);
   await tester.runAsync(() => tester.tap(find.text(choice)));
+  await _waitForShare(tester, shared);
+}
+
+Future<void> _waitForShare(
+  WidgetTester tester,
+  Completer<String> shared,
+) async {
   await tester.pump();
   for (var i = 0; i < 200 && !shared.isCompleted; i++) {
     await tester.runAsync(
@@ -842,6 +849,107 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'a missing cover cannot block sharing or delay a different page',
+    (tester) async {
+      const cover = 'file:///rewind-unresponsive.png';
+      final cache = PaintingBinding.instance.imageCache;
+      final provider = coverImageProvider(
+        cover,
+        cacheWidth: RewindCovers.small,
+      )!;
+      final key = await provider.obtainKey(ImageConfiguration.empty);
+      final picture = Completer<ImageInfo>();
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(picture.future),
+      );
+      addTearDown(() => cache.evict(key));
+      final pictures = RewindCovers();
+      addTearDown(pictures.dispose);
+      pictures.beginPaint();
+      pictures.of(cover);
+      pictures.endPaint();
+      var done = false;
+      unawaited(pictures.waitForPictures().then((_) => done = true));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(done, isFalse);
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(done, isTrue);
+      pictures.beginPaint();
+      pictures.endPaint();
+      pictures.of(cover);
+      await pictures.waitForPictures();
+    },
+  );
+
+  testWidgets('a summary PNG waits for the actual song and artist cover', (
+    tester,
+  ) async {
+    const cover = 'file:///rewind-late-share.png';
+    final cache = PaintingBinding.instance.imageCache;
+    final picture = Completer<ImageInfo>();
+    final provider = coverImageProvider(cover, cacheWidth: RewindCovers.small)!;
+    final key = await provider.obtainKey(ImageConfiguration.empty);
+    cache.putIfAbsent(key, () => OneFrameImageStreamCompleter(picture.future));
+    addTearDown(() => cache.evict(key));
+    await _open(
+      tester,
+      rewind: rewindOf([
+        ...listeningYear(covers: [cover]),
+        for (var i = 20; i < 23; i++)
+          listeningRow(
+            listeningToday,
+            i,
+            1,
+            artwork: 'file:///rewind-gone-$i.png',
+          ),
+      ], ListeningRewindPeriod.year),
+    );
+    final shared = _shareTarget(tester);
+    await _toEnd(tester);
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.tap(find.text('Share summary card')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(shared.isCompleted, isFalse);
+
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawColor(const Color(0xFF12B85F), BlendMode.src);
+    final drawn = recorder.endRecording();
+    final image = (await tester.runAsync(() => drawn.toImage(4, 4)))!;
+    drawn.dispose();
+    picture.complete(ImageInfo(image: image));
+    await _waitForShare(tester, shared);
+    final path = await shared.future;
+    final data = await tester.runAsync(() async {
+      final codec = await ui.instantiateImageCodec(
+        await File(path).readAsBytes(),
+      );
+      final png = (await codec.getNextFrame()).image;
+      final pixels = await png.toByteData();
+      png.dispose();
+      codec.dispose();
+      return pixels;
+    });
+    // Centers of the first artist shape and the first song's square.
+    for (final (x, y) in [(79, 277), (67, 404)]) {
+      expect(data!.getUint32((y * 3 * 1080 + x * 3) * 4), 0x12B85FFF);
+    }
+    // All four digits can use the remaining cover even when each was
+    // assigned exactly one file and the other three could not load.
+    for (var i = 0; i < 4; i++) {
+      final start = 29 + i * 77;
+      final colored = [
+        for (var y = 60; y < 140; y += 4)
+          for (var x = start; x < start + 68; x += 4)
+            if (data!.getUint32((y * 3 * 1080 + x * 3) * 4) == 0x12B85FFF) x,
+      ];
+      expect(colored, isNotEmpty, reason: 'Digit $i lost its cover');
+    }
+  });
 
   testWidgets('a failed card share says so inside the sheet', (tester) async {
     await _open(tester);

@@ -366,6 +366,10 @@ abstract interface class NetworkVirtualSources {
 /// such as the songs paired phones sent the Mornye Link desktop, and fetch
 /// one again once it is gone.
 abstract interface class NetworkLocalCopies implements NetworkVirtualSources {
+  /// An upload in this source's own received folder, whether or not its
+  /// copy is still there. Does not read a file or ask the sending device.
+  bool ownsCopy(String path);
+
   /// What plays in place of the local file [path] when it is one of these
   /// copies and gone: a path, or a URL streaming it as it arrives again.
   /// Null for another path or a copy still there; throws when it cannot be

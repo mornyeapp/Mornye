@@ -1,12 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/providers/played_songs_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/link/link_source_names.dart';
 import 'package:mornye/services/listening_rewind.dart';
+import 'package:mornye/services/listening_rewind_artwork.dart';
 import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/services/network_storage_service.dart';
+import 'package:mornye/services/playable_media.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final listeningRewindProvider = FutureProvider.autoDispose
     .family<ListeningRewind, ListeningRewindPeriod>((ref, period) async {
+      final includeLocal = ref.watch(
+        settingsProvider.select((s) => s.localLibraryEnabled),
+      );
       await listeningRecorder.flush();
       final range = ListeningRewindRange.of(period, DateTime.now());
       return ListeningStatisticsStore.instance.read(
@@ -14,6 +23,7 @@ final listeningRewindProvider = FutureProvider.autoDispose
           db,
           range,
           yearly: period == ListeningRewindPeriod.year,
+          artwork: RewindArtwork(includeLocal: includeLocal),
         ),
       );
     });
@@ -65,6 +75,51 @@ class ListeningRewindWatched extends AsyncNotifier<int?> {
   }
 }
 
+/// The soundtrack can also use a Link stream this device played directly.
+/// Keep these out of playlist actions, which need an actual Library row.
+final listeningRewindSongsProvider = FutureProvider.autoDispose
+    .family<Map<String, PlayableMedia>, ShownSongs>((ref, shown) async {
+      final includeLocal = ref.watch(
+        settingsProvider.select((s) => s.localLibraryEnabled),
+      );
+      final paired =
+          includeLocal &&
+              shown.totals.any((t) => t.track.key.startsWith('network://'))
+          ? ref.watch(linkSourceNamesProvider)
+          : const <String, String>{};
+      final found = await ref.watch(shownSongsInLibraryProvider(shown).future);
+      final owned = {
+        for (final song in found)
+          if (song.item case final item?)
+            song.track.key: playableFromLibrary(item),
+      };
+      if (!includeLocal) return owned;
+      final virtual = NetworkStorageService.instance.virtualSources;
+      final missing = {
+        for (final total in shown.totals)
+          if (!owned.containsKey(total.track.key) &&
+              (linkSourceName(paired, total.track.key) != null ||
+                  virtual is NetworkLocalCopies &&
+                      virtual.ownsCopy(total.track.key)))
+            total.track.key: total.track,
+      };
+      if (missing.isEmpty) return owned;
+      final sources = await ListeningStatisticsStore.instance.locallyPlayedKeys(
+        missing.keys,
+      );
+      for (final key in sources) {
+        final track = missing[key]!;
+        owned[key] = PlayableMedia(
+          id: key,
+          source: key,
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+        );
+      }
+      return owned;
+    });
+
 /// Whether a Rewind plays the listener's songs behind its pages. The sound
 /// button in the story remembers the last choice.
 final listeningRewindMusicProvider =
@@ -105,6 +160,7 @@ final listeningRewindSpotlightProvider =
 /// What to read again once the listening history itself changed.
 final listeningRewindProviders = [
   listeningRewindProvider,
+  listeningRewindSongsProvider,
   listeningRewindCoversProvider,
   listeningRewindPeriodsProvider,
   listeningRewindSpotlightProvider,

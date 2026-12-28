@@ -10,6 +10,7 @@ import 'package:mornye/services/autoplay_ranker.dart';
 import 'package:mornye/services/autoplay_taste.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/music_player_service.dart';
+import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/services/source_metadata_events.dart';
@@ -24,6 +25,15 @@ class RewindSounds {
 
   /// Files no player can open.
   final broken = <String>{};
+  final offline = <String, String>{};
+  final recovered = <String, String>{};
+  final remote = <String, String>{};
+  final held = <String, String>{};
+  final requests = <String>[];
+  Future<void>? resolving;
+  NetworkPlaybackCache? cache;
+  Future<void> Function(String)? beforePlay;
+  bool seekable = true;
 
   /// The files of the Rewind that are heard now.
   List<String> get playing => [
@@ -47,7 +57,9 @@ class RewindSounds {
         },
         createCastDeck: (_, _) => RewindDeck('cast'),
         createPreviewDeck: (id) {
-          final deck = RewindDeck(id, broken: broken);
+          final deck = RewindDeck(id, broken: broken)
+            ..beforePlay = beforePlay
+            ..seekable = seekable;
           voices.add(deck);
           return deck;
         },
@@ -55,11 +67,19 @@ class RewindSounds {
         initializeHandler: (builder) async => builder(),
         synchronizePlaybackState: () async {},
         readMetadata: (path, {displayName}) async => tags[path] ?? {},
-        recoverMissingFile: (_) async => null,
+        recoverMissingFile: (path) async => recovered[path],
         recoverMovedDownload: (_, _, _) async => null,
         openPlaybackLease: (_) async => null,
-        offlineCopy: (_) async => null,
-        networkCache: () => null,
+        offlineCopy: (source) async => offline[source],
+        networkCache: () => cache,
+        networkSourceReachable: (source) async => remote.containsKey(source),
+        resolveNetworkSource: (source) async {
+          requests.add(source);
+          await resolving;
+          return held[source] ??
+              remote[source] ??
+              (throw StateError('Disconnected'));
+        },
         callActive: () async => false,
         sessionDatabase: _Sessions(),
         recorder: ListeningRecorder(
@@ -86,6 +106,8 @@ class RewindDeck implements PlaybackDeck {
   final files = <String>[];
   final seeks = <Duration>[];
   final volumes = <double>[];
+  Future<void> Function(String)? beforePlay;
+  bool seekable = true;
   bool disposed = false;
   final _states = StreamController<PlaybackDeckState>.broadcast();
   final _durations = StreamController<Duration>.broadcast();
@@ -98,6 +120,11 @@ class RewindDeck implements PlaybackDeck {
   void finish() {
     state = PlaybackDeckState.completed;
     _completions.add(null);
+  }
+
+  void failStream() {
+    state = PlaybackDeckState.stopped;
+    _states.addError(StateError('Stream stopped'));
   }
 
   @override
@@ -151,11 +178,19 @@ class RewindDeck implements PlaybackDeck {
   @override
   Future<void> cancelPreparation() async {}
   @override
-  Future<void> resume() async => _set(PlaybackDeckState.playing);
+  Future<void> resume() async {
+    if (beforePlay != null) await beforePlay!(files.last);
+    _set(PlaybackDeckState.playing);
+  }
+
   @override
   Future<void> pause() async => _set(PlaybackDeckState.paused);
   @override
-  Future<void> seek(Duration position) async => seeks.add(position);
+  Future<void> seek(Duration position) async {
+    if (!seekable) throw StateError('Stream cannot seek');
+    seeks.add(position);
+  }
+
   @override
   Future<void> stop() async => _set(PlaybackDeckState.stopped);
   @override

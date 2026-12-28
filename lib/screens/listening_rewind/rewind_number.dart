@@ -41,7 +41,7 @@ enum RewindLook {
 /// The number of a Rewind. Each digit is a window onto covers that roll by
 /// behind it. The card hands its number to the story it opens.
 class RewindNumber {
-  RewindNumber(String digits, List<String> covers)
+  RewindNumber(String digits, List<String> covers, {bool staticCard = false})
     : digits = [
         for (var i = 0; i < digits.length; i++)
           RewindDigit(digits[i], [
@@ -50,6 +50,9 @@ class RewindNumber {
             else
               for (var j = 0; j < math.max(1, 6 ~/ digits.length + 1); j++)
                 covers[(i + j * digits.length) % covers.length],
+            // A shared number can borrow any ready picture of the period,
+            // even if every picture assigned to its digit has disappeared.
+            if (staticCard) ...covers,
           ]),
       ];
 
@@ -162,11 +165,18 @@ class RewindDigit {
     final first = _roll.value.floor();
     for (var i = first - 1; i <= first + 1; i++) {
       final top = (i - _roll.value) * side - side / 2;
-      final cover = _faces[i % _faces.length];
+      final slot = i % _faces.length;
+      var cover = _faces[slot];
       if (top >= side / 2 || top <= -side * 1.5) {
         // The next one is ready before it rolls in.
         brush.stage.covers.of(cover, i > first ? width : RewindCovers.small);
         continue;
+      }
+      // A static card cannot roll past a broken first picture.
+      final pictures = brush.stage.covers;
+      if (brush.stage.still && pictures.of(cover, width) == null) {
+        final ready = pictures.nextReady(_faces, slot, width, prepare: true);
+        if (ready != null) cover = _faces[ready];
       }
       final box = Rect.fromLTWH(-side / 2, top, side, side + .6);
       brush.cover(
