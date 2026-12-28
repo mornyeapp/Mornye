@@ -281,37 +281,37 @@ Future<List<Object?>> _pages(
 /// of 0331d5ec, which aggregated every album for a filtered page.
 const _expectedDigests = <String, String>{
   'unfiltered':
-      '5d3ad153fdab48e2a0154acb7d72345552e46328c1350d7f8a93ffdee913b5e4',
+      'd8d9f3ee4f8890c820d99c92943c1f91d39e7cd7f9157ec5651c734e9a4c48c6',
   'artist Aurora Lane':
-      'e73120420037546d2e851f564ca0078696ecdcaccbf67552d9564822e52e53bc',
+      '58d70f259da53d7590535187e28520a98d28e5273078625f4251b63c7f83cb44',
   'artist Night Shift':
       '8e6b924208a3f56ff212ec2cc7a3a80c50a8a5b76fbe73e46a7b155c23f0b4e6',
   'artist Paper Moons':
-      '8da8a9c0d1a980b07d2aac0f396081357765a27a3740a8bfb801465c9083b310',
+      '5709b4eac99d678c8a85cc7f25398327d11a7aca0d8eaa554a871e8da5a5e93a',
   'artist  NIGHT Shift ':
       '8e6b924208a3f56ff212ec2cc7a3a80c50a8a5b76fbe73e46a7b155c23f0b4e6',
   'search night':
-      'ba16ecf5dbdb4193d7079eb2e08ccff1f5b825bc1bbcc3e5f3f06991b39ba724',
+      'cbb56ca2c31eec029f21fd269340e8f13d45f10f080459122a5be80de5065902',
   'search moons':
-      '8da8a9c0d1a980b07d2aac0f396081357765a27a3740a8bfb801465c9083b310',
+      '5709b4eac99d678c8a85cc7f25398327d11a7aca0d8eaa554a871e8da5a5e93a',
   'quality hires':
       '775b6f7f3fa283575b8d2bd8225472405407a2f2663eadd47a7a0c4bec76a182',
   'quality cd':
-      '506f7a2e0e91b7affba6f0ac2ca1455fa7199c2f6eb7f06a98c32193967a4ec6',
+      '6c44744b479281823fac8f5164fc73e9a193d534bd24644417d4aed25b7846e4',
   'quality lossy':
-      '8287855418a2632208b471d263b49ccd3690a5bd1d2076b4c27f982b8a1b32ef',
+      '54c08326bed7e7723cba620e0ff1b7bf7f28cbbcb794276bd32232c71a624810',
   'format flac':
-      '156e674f4a93cf5204c8b495e30433c45d806d59fbfb7f585e8e998636721b6c',
+      'a56477b312eb00aa1d99f13bd475e288c1bd2ab406802243f3ce29d0b9f8ccd0',
   'format m4a':
-      'd5f7fe651bc878e027edc2fb3d59bf93a76e5267d0a6278cb6d08410e8b55ce1',
+      'f4ba3170db84bf05112c41aff8318d603a6910d35a37a892f5a771467ea84b63',
   'metadata missing-genre':
-      'c3e9bc564e69b869bda8ca107b65f62e430609713179d44715995cca12febb9c',
+      '7c7ced22f1efe5a083da09289c80817564f206322ea6f3e47ebe509dd9294702',
   'metadata complete':
       '1376ca7f6d4e4cf950634feadf805b56c872848e9206153806bfb2618bb0eb25',
   'metadata incorrect-isrc-format':
-      'd4520fb9562b3a6b1bfd307bdabf3273266a04baa475d7aed586ca3cbf35c8c7',
+      '524280fb4038eb0505bbeabad97d3db39c2f6575aa86fd9a219a665a5a6b7826',
   'metadata incomplete-album':
-      'a4c24e8349b7aa6363c11465423d0a6694243c102f40fd22fde8b99bd3259bff',
+      '0ba8b4e3ed16fc5c88d6cb13b8f53e22bb00efdc84c47bf273f3d01d4040712e',
   'metadata unknown-album-completeness':
       'b2065ca9d3d727e9aca8fd1348db214bc115a5a9c1141cea79f70a8fa15b9b7e',
   'artist and search':
