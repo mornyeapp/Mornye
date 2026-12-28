@@ -14,6 +14,8 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart' show PageScalePolicy;
 
+import 'support/app_icon_finder.dart';
+
 const _sheet = Key('player-sheet');
 const _surface = ValueKey('player-surface');
 
@@ -307,7 +309,7 @@ void main() {
         await expectColorAt(196, 840, playerBackground);
         expect(tester.getTopLeft(find.byType(AppBar).last).dy, 0);
         expect(
-          tester.getTopLeft(find.byIcon(Icons.keyboard_arrow_down)).dy,
+          tester.getTopLeft(findAppIcon(Icons.keyboard_arrow_down)).dy,
           greaterThanOrEqualTo(59),
         );
         route.startDrag();

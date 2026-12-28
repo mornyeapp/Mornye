@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -12,7 +10,6 @@ import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,17 +66,15 @@ void main() {
     unawaited(navigator.currentState!.push(_settingsRoute()));
     await tester.pumpAndSettle();
 
-    final card = tester.getRect(find.byType(RowChevron));
+    // The profile leads the list.
+    final card = tester.getRect(find.byType(RowChevron).first);
     final row = tester.getRect(
       find.descendant(
         of: find.ancestor(
           of: find.text(_l10n.settingsAppearance),
           matching: find.byType(InkWell),
         ),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is AppIcon && widget.icon == CupertinoIcons.forward,
-        ),
+        matching: find.byType(RowChevron),
       ),
     );
     expect(card.width, row.width);
