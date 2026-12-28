@@ -31,9 +31,10 @@ bool mornyeTabletPlayer(Size size) =>
 /// Landscape opens on the player. Lyrics can hide their bottom actions until
 /// the user touches the player, while the cover and header stay in place.
 ///
-/// A [tablet] has the cover, the title and every control in one column in the
-/// middle. It steps aside for the lyrics or the queue and stays in use beside
-/// them.
+/// A [tablet] has the cover, the title and the transport in one column in
+/// the middle. It steps aside for the lyrics or the queue and stays in use
+/// beside them, while the output, the lyrics and the queue have their
+/// buttons in the corners of the screen.
 class MornyeLandscapePlayer extends StatefulWidget {
   const MornyeLandscapePlayer({
     super.key,
@@ -170,62 +171,76 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
       ? _still
       : MornyeMotion.effectsFast;
 
-  Widget _actionsRow() => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-      if (widget.leadingAction case final action?)
-        action
-      else
-        IconButton(
-          tooltip: widget.page == 1
-              ? context.l10n.nowPlayingTabPlayer
-              : context.l10n.nowPlayingTabLyrics,
-          isSelected: widget.page == 1,
-          color: Colors.white,
-          style: IconButton.styleFrom(
-            backgroundColor: widget.page == 1
-                ? Colors.white.withValues(alpha: 0.16)
-                : Colors.transparent,
-          ),
-          icon: const Icon(CupertinoIcons.quote_bubble),
-          onPressed: () => widget.onPageChanged(widget.page == 1 ? 0 : 1),
-        ),
-      AudioOutputButton(
-        color: Colors.white,
-        onPickerChanged: (open) {
-          if (!mounted) return;
-          setState(() => _audioOutputOpen = open);
-          _scheduleHide();
-        },
+  /// A page's button, lit while its page is open: a tablet's as a white disc,
+  /// a phone's under a veil.
+  Widget _pageButton(int page, IconData icon, String tooltip) {
+    final open = widget.page == page;
+    final disc = open && widget.tablet;
+    return IconButton(
+      tooltip: tooltip,
+      isSelected: open,
+      color: disc ? const Color(0xB3000000) : Colors.white,
+      style: IconButton.styleFrom(
+        backgroundColor: open
+            ? Colors.white.withValues(alpha: disc ? 0.7 : 0.16)
+            : Colors.transparent,
+        // The disc is smaller than the 48 dp the button keeps for a finger.
+        fixedSize: widget.tablet ? const Size.square(38) : null,
+        minimumSize: widget.tablet ? const Size.square(38) : null,
+        padding: widget.tablet ? EdgeInsets.zero : null,
       ),
-      IconButton(
-        tooltip: context.l10n.nowPlayingUpNext,
-        icon: const Icon(CupertinoIcons.list_bullet),
-        isSelected: widget.page == 2,
-        color: Colors.white,
-        style: IconButton.styleFrom(
-          backgroundColor: widget.page == 2
-              ? Colors.white.withValues(alpha: 0.16)
-              : Colors.transparent,
-        ),
-        onPressed: () => widget.onPageChanged(widget.page == 2 ? 0 : 2),
-      ),
-    ],
+      icon: Icon(icon, size: widget.tablet ? 23 : null),
+      onPressed: () => widget.onPageChanged(open ? 0 : page),
+    );
+  }
+
+  Widget get _lyricsButton =>
+      widget.leadingAction ??
+      _pageButton(
+        1,
+        CupertinoIcons.quote_bubble,
+        widget.page == 1
+            ? context.l10n.nowPlayingTabPlayer
+            : context.l10n.nowPlayingTabLyrics,
+      );
+
+  Widget get _queueButton =>
+      _pageButton(2, CupertinoIcons.list_bullet, context.l10n.nowPlayingUpNext);
+
+  Widget get _outputButton => AudioOutputButton(
+    color: Colors.white,
+    onPickerChanged: (open) {
+      if (!mounted) return;
+      setState(() => _audioOutputOpen = open);
+      _scheduleHide();
+    },
   );
 
-  Widget _lyricsPane({required double optionsBottom}) => Stack(
+  Widget _actionsRow() => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [_lyricsButton, _outputButton, _queueButton],
+  );
+
+  Widget _lyricsPane({double? optionsTop, double? optionsBottom}) => Stack(
     fit: StackFit.expand,
     children: [
-      _LandscapeLyricsViewport(
-        // Beside a tablet's column only the lyrics menu lies over the lines.
-        controlsVisible:
-            _actionsVisible && (!widget.tablet || widget.lyricsOptions != null),
-        roomBelow: widget.roomBelow,
-        child: widget.lyrics,
+      Padding(
+        padding: EdgeInsetsDirectional.only(
+          end: widget.tablet ? _lyricsEnd(MediaQuery.widthOf(context)) : 0,
+        ),
+        child: _LandscapeLyricsViewport(
+          // A tablet's corner buttons never hide.
+          controlsVisible: _actionsVisible || widget.tablet,
+          margin: widget.tablet ? 0 : _landscapeMargin.bottom,
+          actions: widget.tablet ? _cornerRow : 48,
+          roomBelow: widget.roomBelow,
+          child: widget.lyrics,
+        ),
       ),
       if (widget.lyricsOptions != null)
         PositionedDirectional(
-          end: 20,
+          end: widget.tablet ? _cornerEnd : 20,
+          top: optionsTop,
           bottom: optionsBottom,
           child: IgnorePointer(
             ignoring: !_actionsVisible,
@@ -257,14 +272,35 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
   Widget build(BuildContext context) =>
       widget.tablet ? _buildTablet(context) : _buildPhone(context);
 
+  // The tablet's measures are those of the system's own player on an 11 inch
+  // screen of 1210x834.
+
   /// What the controls keep free at both sides of the column: the cover, the
   /// title and the timeline share these edges.
   static const double _columnInset = mornyeLyricsContentInset;
 
-  /// The height of everything under the cover at the usual text size, with
-  /// the title's two lines counted apart as they grow with it.
-  static const double _underCover = 268;
-  static const double _titleLines = 56;
+  /// The height under the cover down to the corner buttons at the usual text
+  /// size, with the title's two lines counted apart as they grow with it.
+  static const double _underCover = 142;
+  static const double _titleLines = 50;
+  static const double _volumeRow = 44;
+
+  /// The room the corner buttons take at the bottom.
+  static const double _cornerRow = 56;
+
+  /// Where the corner buttons stand from the sides: their glyphs share the
+  /// column's edge at the start.
+  static const double _cornerStart = 43;
+  static const double _cornerEnd = 47;
+
+  /// The least a column leaves free beside the lyrics or the queue.
+  static const double _columnMargin = 55;
+
+  /// Where the lyrics start, as a share of the width.
+  static const double _paneAt = 0.475;
+
+  /// What the lines leave free for the lyrics menu at their end.
+  static double _lyricsEnd(double width) => width * 0.1;
 
   Widget _buildTablet(BuildContext context) {
     final open = widget.page != 0;
@@ -274,64 +310,74 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
       onPointerDown: (_) => _hideTimer?.cancel(),
       onPointerUp: (_) => _scheduleHide(),
       onPointerCancel: (_) => _scheduleHide(),
-      child: Padding(
-        padding: _landscapeMargin,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final size = constraints.biggest;
-            final cover = (size.height - _underCover - titleLines).clamp(
-              120.0,
-              math.min(size.width * 0.42, 520) - 2 * _columnInset,
-            );
-            // A small cover leaves the title and the transport their room.
-            final column = math.max(cover + 2 * _columnInset, 340.0);
-            final paneStart = math.max(size.width * 0.46, column + 24);
-            final asideAt =
-                2 * ((paneStart - column) / 2) / (size.width - column) - 1;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                PositionedDirectional(
-                  start: paneStart,
-                  end: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: (_) {
-                      if (!_actionsVisible) {
-                        setState(() => _actionsVisible = true);
-                      }
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          // The lines and the rows bring the same inset themselves.
+          final paneStart = size.width * _paneAt;
+          final cover =
+              (size.height -
+                      _underCover -
+                      titleLines -
+                      (widget.volume == null ? 0 : _volumeRow) -
+                      _cornerRow)
+                  .clamp(120.0, paneStart - 2 * _columnMargin);
+          // A small cover leaves the title and the transport their room.
+          final column = math.max(cover, 300.0) + 2 * _columnInset;
+          final asideAt =
+              2 * ((paneStart - column) / 2) / (size.width - column) - 1;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              PositionedDirectional(
+                start: paneStart - _columnInset,
+                end: 0,
+                top: 0,
+                bottom: 0,
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (_) {
+                    if (!_actionsVisible) {
+                      setState(() => _actionsVisible = true);
+                    }
+                  },
+                  child: AnimatedSwitcher(
+                    duration: motion.duration,
+                    // The column leaves the pane's room before it fills.
+                    switchInCurve: const Interval(0.3, 1),
+                    switchOutCurve: const Interval(0.5, 1),
+                    layoutBuilder: _stackPages,
+                    child: switch (widget.page) {
+                      1 => KeyedSubtree(
+                        key: const ValueKey(1),
+                        child: _lyricsPane(optionsTop: 34),
+                      ),
+                      2 => Padding(
+                        key: const ValueKey(2),
+                        padding: const EdgeInsetsDirectional.only(
+                          end: _columnMargin - _columnInset,
+                          bottom: _cornerRow,
+                        ),
+                        child: widget.queue,
+                      ),
+                      _ => null,
                     },
-                    child: AnimatedSwitcher(
-                      duration: motion.duration,
-                      // The column leaves the pane's room before it fills.
-                      switchInCurve: const Interval(0.3, 1),
-                      switchOutCurve: const Interval(0.5, 1),
-                      layoutBuilder: _stackPages,
-                      child: switch (widget.page) {
-                        1 => KeyedSubtree(
-                          key: const ValueKey(1),
-                          child: _lyricsPane(optionsBottom: 0),
-                        ),
-                        2 => KeyedSubtree(
-                          key: const ValueKey(2),
-                          child: widget.queue,
-                        ),
-                        _ => null,
-                      },
-                    ),
                   ),
                 ),
-                AnimatedAlign(
-                  key: const ValueKey('tablet-player-column'),
-                  duration: motion.duration,
-                  curve: motion.curve,
-                  alignment: AlignmentDirectional(open ? asideAt : 0, 0),
-                  child: SizedBox(
-                    width: column,
+              ),
+              AnimatedAlign(
+                key: const ValueKey('tablet-player-column'),
+                duration: motion.duration,
+                curve: motion.curve,
+                alignment: AlignmentDirectional(open ? asideAt : 0, -1),
+                child: SizedBox(
+                  width: column,
+                  height: size.height - _cornerRow,
+                  // Room left over stays mostly under the column.
+                  child: Align(
+                    alignment: const Alignment(0, -0.4),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Flexible(
                           child: SizedBox(
@@ -340,7 +386,7 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                             child: widget.artwork,
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 20),
                         Padding(
                           // The dots end over the timeline's end.
                           padding: const EdgeInsetsDirectional.only(
@@ -349,10 +395,8 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                           ),
                           child: widget.header,
                         ),
-                        const SizedBox(height: 4),
                         widget.controls,
-                        if (widget.volume case final volume?) ...[
-                          const SizedBox(height: 8),
+                        if (widget.volume case final volume?)
                           Padding(
                             // Its own 28 pt leave it wider than the timeline.
                             padding: const EdgeInsets.symmetric(
@@ -360,22 +404,28 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                             ),
                             child: volume,
                           ),
-                        ],
-                        const SizedBox(height: 4),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: _columnInset,
-                          ),
-                          child: _actionsRow(),
-                        ),
                       ],
                     ),
                   ),
                 ),
-              ],
-            );
-          },
-        ),
+              ),
+              PositionedDirectional(
+                start: _cornerStart,
+                bottom: _cornerRow - 48,
+                child: _outputButton,
+              ),
+              PositionedDirectional(
+                end: _cornerEnd,
+                bottom: _cornerRow - 48,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 7,
+                  children: [_lyricsButton, _queueButton],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -522,10 +572,18 @@ class _LandscapeLyricsViewport extends ConsumerWidget {
   const _LandscapeLyricsViewport({
     required this.controlsVisible,
     required this.roomBelow,
+    required this.margin,
+    required this.actions,
     required this.child,
   });
 
   final bool controlsVisible;
+
+  /// What the player keeps free under itself.
+  final double margin;
+
+  /// The height of the actions at its bottom.
+  final double actions;
   final ValueListenable<double> roomBelow;
   final Widget child;
 
@@ -535,8 +593,7 @@ class _LandscapeLyricsViewport extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) =>
       ValueListenableBuilder<double>(
         valueListenable: roomBelow,
-        builder: (context, room, _) =>
-            _viewport(context, _landscapeMargin.bottom + room),
+        builder: (context, room, _) => _viewport(context, margin + room),
       );
 
   Widget _viewport(BuildContext context, double below) {
@@ -560,11 +617,13 @@ class _LandscapeLyricsViewport extends ConsumerWidget {
               opaque: progress == 0,
               maskKey: (progress, below),
               // Nothing shows under the actions' row while it is up.
-              clipBottom: progress == 1 ? constraints.maxHeight - 48 : null,
+              clipBottom: progress == 1
+                  ? constraints.maxHeight - actions
+                  : null,
               shaderCallback: (bounds) {
                 final height = bounds.height.clamp(1.0, double.infinity);
                 // The actions' row, which ends where the margin starts.
-                final end = (height - below - 48).clamp(0.0, height);
+                final end = (height - below - actions).clamp(0.0, height);
                 final start = (end - 64).clamp(0.0, end);
                 final under = Colors.white.withValues(alpha: 1 - progress);
                 return LinearGradient(

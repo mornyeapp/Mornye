@@ -25,7 +25,8 @@ const _arabicDoor = 'الباب الأزرق';
 const _arabicMixed = 'قطتي hello باب';
 const _latin = 'Lanterns';
 const _latinPath = 'Garden path';
-const _viewWidth = 600.0;
+// Just under a tablet's, whose lines are larger.
+const _viewWidth = 590.0;
 
 LyricWord _word(String text, int from, int to) => LyricWord(
   time: Duration(seconds: from),

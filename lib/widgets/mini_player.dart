@@ -1434,7 +1434,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final textTheme = Theme.of(context).textTheme;
     final mornye = context.isMornye;
     final floating = widget.floating;
-    final subtitleStyle = floating ? textTheme.bodyMedium : textTheme.bodySmall;
+    // Both lines of a tablet's capsule have one size.
+    final subtitleStyle = floating
+        ? textTheme.bodyMedium
+        : widget.wide
+        ? textTheme.bodySmall?.copyWith(fontSize: 15)
+        : textTheme.bodySmall;
     final titles = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1449,7 +1454,10 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             builder: (context) {
               final style = floating
                   ? _floatingTitleStyle(textTheme)
-                  : textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600);
+                  : textTheme.titleSmall?.copyWith(
+                      fontSize: widget.wide ? 15 : null,
+                      fontWeight: FontWeight.w600,
+                    );
               // Over a growing player its letters turn into the page's.
               final copy = floating ? PlayerMorphCopy.maybeOf(context) : null;
               return ExplicitTrackTitle(
@@ -1729,6 +1737,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               ? MornyeTabletPlayer(
                   cover: nudged,
                   titles: titles,
+                  onMore: (button) => showMiniPlayerHoldMenu(
+                    context,
+                    ref,
+                    mediaItem: mediaItem,
+                    bounds: mornyeMenuAnchor(button),
+                    onOpenPlayer: _openNowPlaying,
+                    preview: false,
+                  ),
                   onOpenPage: _openPlayerPage,
                 )
               : Column(

@@ -109,18 +109,50 @@ Widget _homePinPress(HomePin pin, Widget child) => switch (pin.kind) {
   HomePinKind.album || HomePinKind.folder => child,
 };
 
-/// Opens the pinned album, playlist, artist, genre or folder as the Library
-/// does. A target that is gone says so and offers to unpin.
-Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
-  // A lookup may outlive the tile when its shelf scrolls off screen.
-  // Keep the navigation and feedback tied to the Home page.
-  final context = Scaffold.of(tile).context;
+/// [pin] as a row outside Home shows it: its name now and its cover, [size]
+/// wide and round for an artist.
+({String title, Widget cover}) homePinRow(
+  BuildContext context,
+  WidgetRef ref,
+  HomePin pin,
+  double size,
+) {
+  final colorScheme = Theme.of(context).colorScheme;
+  final shown = _homePinShown(context, ref, pin);
+  final fallback = ColoredBox(
+    color: colorScheme.surfaceContainerHighest,
+    child: Center(
+      child: AppIcon.adaptive(
+        _homePinIcon(pin.kind),
+        size: size * 0.55,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+  return (
+    title: shown.title,
+    cover: ClipRRect(
+      borderRadius: BorderRadius.circular(
+        pin.kind == HomePinKind.artist ? size / 2 : 5,
+      ),
+      child: SizedBox.square(
+        dimension: size,
+        child: shown.cover == null && shown.coverFile == null
+            ? fallback
+            : _homePinArtwork(context, shown, size, fallback: fallback),
+      ),
+    ),
+  );
+}
+
+/// The page of the pinned album, playlist, artist, genre or folder. A target
+/// that is gone gives none, says so and offers to unpin.
+Future<Widget?> homePinPage(BuildContext context, HomePin pin) async {
   final providers = ProviderScope.containerOf(context, listen: false);
   final l10n = context.l10n;
   final pins = providers.read(homePinsProvider.notifier);
-  final card = takeTappedCard();
   final exists = await providers.read(homePinTargetExistsProvider)(pin);
-  if (!context.mounted) return;
+  if (!context.mounted) return null;
   if (!exists) {
     showAppSnackBar(
       context,
@@ -130,7 +162,7 @@ Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
         onPressed: () => pins.remove(pin.key),
       ),
     );
-    return;
+    return null;
   }
   final Widget screen;
   switch (pin.kind) {
@@ -182,7 +214,7 @@ Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
       final genres = await providers
           .read(libraryGenresProvider.future)
           .catchError((Object _) => const <LibraryBrowseEntry>[]);
-      if (!context.mounted) return;
+      if (!context.mounted) return null;
       screen = LibraryMixScreen.genre(
         genre:
             genres.where((genre) => genre.key == pin.id).firstOrNull ??
@@ -199,6 +231,17 @@ Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
     case HomePinKind.folder:
       screen = LibraryDirectoryScreen(folderKey: pin.id);
   }
+  return screen;
+}
+
+/// Opens [pin] as the Library does.
+Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
+  // A lookup may outlive the tile when its shelf scrolls off screen.
+  // Keep the navigation and feedback tied to the Home page.
+  final context = Scaffold.of(tile).context;
+  final card = takeTappedCard();
+  final screen = await homePinPage(context, pin);
+  if (screen == null || !context.mounted) return;
   // Albums and playlists open out of their card.
   if (pin.kind == HomePinKind.album || pin.kind == HomePinKind.playlist) {
     await pushCardPage<void>(context, (_) => screen, card: card);
@@ -207,9 +250,9 @@ Future<void> _openHomePin(BuildContext tile, HomePin pin) async {
   }
 }
 
-/// A pin's menu on Home: Move to front and Unpin, then [more] in a group
-/// of its own. Done once the menu closes.
-Future<void> _showHomePinMenu(
+/// A pin's menu on Home and in a tablet's sidebar: Move to front and Unpin,
+/// then [more] in a group of its own. Done once the menu closes.
+Future<void> showHomePinMenu(
   BuildContext context,
   WidgetRef ref,
   HomePin pin,
@@ -299,7 +342,7 @@ class _HomePinShortcutTile extends ConsumerWidget {
       badge: colorScheme.secondaryContainer,
       onBadge: colorScheme.onSecondaryContainer,
       onTap: () => _openHomePin(context, pin),
-      onMenu: (position) => _showHomePinMenu(
+      onMenu: (position) => showHomePinMenu(
         context,
         ref,
         pin,
@@ -348,7 +391,7 @@ class _HomePinShortcutTile extends ConsumerWidget {
       icon: icon,
       leading: leading,
       onTap: () => _openHomePin(context, pin),
-      onMenu: (position) => _showHomePinMenu(
+      onMenu: (position) => showHomePinMenu(
         context,
         ref,
         pin,
@@ -387,7 +430,7 @@ class _HomePinShelfTile extends ConsumerWidget {
       ),
     );
     void showMenu(Offset position) =>
-        _showHomePinMenu(context, ref, pin, position);
+        showHomePinMenu(context, ref, pin, position);
     return DesktopContextMenuRegion(
       onContextMenu: showMenu,
       child: _HomeShelfTile(

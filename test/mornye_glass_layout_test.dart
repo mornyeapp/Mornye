@@ -23,7 +23,11 @@ void main() {
         ProviderScope(
           child: MaterialApp(
             theme: MornyeTheme.build(Brightness.dark),
-            builder: (context, child) => AdaptiveUiScaler(child: child!),
+            // This style has no scale of its own on a tablet.
+            builder: (context, child) => AdaptiveUiScaler(
+              userScale: adaptiveUiScaleForSize(size),
+              child: child!,
+            ),
             home: Scaffold(
               body: Column(
                 children: [

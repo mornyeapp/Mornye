@@ -15,7 +15,8 @@ Iterable<(String, TextStyle, List<LyricWord>, bool)> _lyricSupplements(
       base.copyWith(
         fontSize:
             (context.isMornye
-                ? (translation ? 18.0 : 22.0)
+                ? (translation ? 18.0 : 22.0) *
+                      (_mornyeLyricSize(context) / _mornyeLyricFontSize)
                 : isDesktopPlatform
                 ? (translation ? 18.0 : 20.0)
                 : (translation ? 14.0 : 16.0)) *
@@ -35,11 +36,20 @@ Iterable<(String, TextStyle, List<LyricWord>, bool)> _lyricSupplements(
 /// letter by letter. Set on every row, so a line keeps its width at its turn.
 const lyricFontFeatures = [FontFeature.disable('liga')];
 
+/// The lines of a Mornye tablet are larger, as its screen is read from
+/// farther away.
+double _mornyeLyricSize(BuildContext context) {
+  if (isDesktopPlatform || isAndroidTv) return _mornyeLyricFontSize;
+  final side = MediaQuery.sizeOf(context).shortestSide;
+  if (side < 600) return _mornyeLyricFontSize;
+  return side < 800 ? 40 : 47;
+}
+
 TextStyle _primaryLyricStyle(BuildContext context, {bool background = false}) =>
     DefaultTextStyle.of(context).style.merge(
       (Theme.of(context).textTheme.headlineSmall ?? const TextStyle()).copyWith(
         fontSize: context.isMornye
-            ? _mornyeLyricFontSize * (background ? 0.68 : 1)
+            ? _mornyeLyricSize(context) * (background ? 0.68 : 1)
             : background
             ? _materialBackgroundLyricFontSize
             : _materialLyricFontSize,

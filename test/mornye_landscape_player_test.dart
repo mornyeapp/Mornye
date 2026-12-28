@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/audio_output_button.dart';
 import 'package:mornye/widgets/mornye_landscape_player.dart';
 
 void main() {
@@ -102,6 +103,7 @@ void main() {
       final controls = find.byKey(const ValueKey('controls'));
       final lyrics = find.byIcon(CupertinoIcons.quote_bubble);
       final queue = find.byIcon(CupertinoIcons.list_bullet);
+      final output = find.byType(AudioOutputButton);
       void expectAside(Finder pane) {
         final column = tester.getRect(controls);
         final beside = tester.getRect(pane);
@@ -110,8 +112,17 @@ void main() {
           isTrue,
         );
         expect(tester.getSize(artwork).aspectRatio, moreOrLessEquals(1));
-        expect(lyrics.hitTestable(), findsOneWidget);
-        expect(queue.hitTestable(), findsOneWidget);
+        // The buttons hold the corners of the screen, whatever is open.
+        double fromStart(Finder button) {
+          expect(button.hitTestable(), findsOneWidget);
+          final center = tester.getCenter(button);
+          expect(center.dy, greaterThan(column.bottom));
+          return ltr ? center.dx : size.width - center.dx;
+        }
+
+        expect(fromStart(output), lessThan(80));
+        expect(fromStart(lyrics), lessThan(fromStart(queue)));
+        expect(fromStart(queue), greaterThan(size.width - 80));
       }
 
       expectAside(find.byKey(const ValueKey('landscape-lyrics-viewport')));

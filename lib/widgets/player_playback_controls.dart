@@ -235,8 +235,13 @@ class PlayerPlaybackControls extends ConsumerWidget {
     this.edgeAligned = false,
     this.showPlaybackModes = true,
     this.phoneLayout = false,
+    this.mornyeModes = false,
     this.kind = MediaKind.song,
   });
+
+  /// A Mornye tablet on its side has shuffle and repeat at the transport's
+  /// ends, which a phone has in the queue.
+  final bool mornyeModes;
 
   /// The Material phone player: the transport across the content column and
   /// pills under the timeline without a solid fill.
@@ -306,7 +311,10 @@ class PlayerPlaybackControls extends ConsumerWidget {
     );
     final qualityBadges = pausedBySleep ?? formatBadges;
     final showModes =
-        kind.isSong && showPlaybackModes && (!mornye || edgeAligned);
+        kind.isSong &&
+        showPlaybackModes &&
+        (!mornye || edgeAligned || mornyeModes);
+    final tabletSong = showModes && mornyeModes;
     final skipSize = desktopMornye ? 30.0 : 40.0;
     final playPauseSize = desktopMornye
         ? (isPlaying ? 34.0 : 32.0)
@@ -341,108 +349,114 @@ class PlayerPlaybackControls extends ConsumerWidget {
           else
             // Position ticks repaint only the timeline.
             RepaintBoundary(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: edgeAligned
-                      ? 0
-                      : mornye
-                      ? _mornyeTimelinePadding
-                      : 16,
-                ),
-                child: Column(
-                  children: [
-                    SliderTheme(
-                      data: SliderThemeData(
-                        trackHeight: 4,
-                        // At rest it is as soft as the volume track; a held
-                        // one brightens. A pointer's stays full.
-                        activeTrackColor: mornye
-                            ? colorScheme.onSurface.withValues(
-                                alpha: isDesktopPlatform ? 1 : 0.7,
-                              )
-                            : colorScheme.primary,
-                        // Material matches the volume slider's M3 inactive
-                        // track below it.
-                        inactiveTrackColor: mornye
-                            ? colorScheme.onSurface.withValues(alpha: 0.18)
-                            : colorScheme.secondaryContainer,
-                        thumbColor: mornye
-                            ? colorScheme.onSurface
-                            : colorScheme.primary,
-                        // A 7dp thumb was hard to grab; 10dp with a 24dp overlay
-                        // gives the drag gesture a full-size target.
-                        thumbShape: const RoundSliderThumbShape(
-                          enabledThumbRadius: 10,
-                        ),
-                        overlayShape: const RoundSliderOverlayShape(
-                          overlayRadius: 24,
-                        ),
-                      ),
-                      child: UpNextPart(
-                        role: UpNextPartRole.seek,
-                        child: playerSeekSlider(
-                          mediaId: mediaId,
-                          duration: duration,
-                          preview: seekPreview,
-                          edgeAligned: edgeAligned,
-                        ),
-                      ),
-                    ),
-                    if (!mornye) const SizedBox(height: 8),
-                    // Mornye sets the times and the pill between them
-                    // close under the track, inside its touch band.
-                    Transform.translate(
-                      offset: Offset(0, mornye ? -mornyeTimelineLineLift : 0),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: edgeAligned
-                              ? 0
-                              : mornye
-                              ? MornyePlayerSlider.horizontalInset
-                              : 12,
-                        ),
-                        child: playerTimelineClocks(
-                          mediaId: mediaId,
-                          duration: duration,
-                          seekPreview: seekPreview,
-                          style: timeStyle,
-                          mornye: mornye,
-                          plain: desktopMornye,
-                          heldColor: isDesktopPlatform
-                              ? null
-                              : colorScheme.onSurface,
-                          spoken: spoken,
-                          // Talk has no audio format to show here and no AutoMix; its
-                          // speed takes the place, always in reach.
-                          center: spoken
-                              ? Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    PlayerSpeedChip(colorScheme: colorScheme),
-                                    ?pausedBySleep,
-                                  ],
+              // The clocks' touch band reaches under a tablet's transport,
+              // which stands closer to them.
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: tabletSong ? 0.54 : 1,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: edgeAligned
+                        ? 0
+                        : mornye
+                        ? _mornyeTimelinePadding
+                        : 16,
+                  ),
+                  child: Column(
+                    children: [
+                      SliderTheme(
+                        data: SliderThemeData(
+                          trackHeight: 4,
+                          // At rest it is as soft as the volume track; a held
+                          // one brightens. A pointer's stays full.
+                          activeTrackColor: mornye
+                              ? colorScheme.onSurface.withValues(
+                                  alpha: isDesktopPlatform ? 1 : 0.7,
                                 )
-                              : isDesktopPlatform
-                              ? AutoMixStatusBadge(idle: qualityBadges)
-                              : Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    qualityBadges,
-                                    Transform.translate(
-                                      offset: Offset(
-                                        0,
-                                        mornye
-                                            ? mornyeTimelineLineHeight - 44
-                                            : 0,
-                                      ),
-                                      child: const AutoMixStatusBadge(),
-                                    ),
-                                  ],
-                                ),
+                              : colorScheme.primary,
+                          // Material matches the volume slider's M3 inactive
+                          // track below it.
+                          inactiveTrackColor: mornye
+                              ? colorScheme.onSurface.withValues(alpha: 0.18)
+                              : colorScheme.secondaryContainer,
+                          thumbColor: mornye
+                              ? colorScheme.onSurface
+                              : colorScheme.primary,
+                          // A 7dp thumb was hard to grab; 10dp with a 24dp overlay
+                          // gives the drag gesture a full-size target.
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 10,
+                          ),
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 24,
+                          ),
+                        ),
+                        child: UpNextPart(
+                          role: UpNextPartRole.seek,
+                          child: playerSeekSlider(
+                            mediaId: mediaId,
+                            duration: duration,
+                            preview: seekPreview,
+                            edgeAligned: edgeAligned,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      if (!mornye) const SizedBox(height: 8),
+                      // Mornye sets the times and the pill between them
+                      // close under the track, inside its touch band.
+                      Transform.translate(
+                        offset: Offset(0, mornye ? -mornyeTimelineLineLift : 0),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: edgeAligned
+                                ? 0
+                                : mornye
+                                ? MornyePlayerSlider.horizontalInset
+                                : 12,
+                          ),
+                          child: playerTimelineClocks(
+                            mediaId: mediaId,
+                            duration: duration,
+                            seekPreview: seekPreview,
+                            style: timeStyle,
+                            mornye: mornye,
+                            plain: desktopMornye,
+                            heldColor: isDesktopPlatform
+                                ? null
+                                : colorScheme.onSurface,
+                            spoken: spoken,
+                            // Talk has no audio format to show here and no AutoMix; its
+                            // speed takes the place, always in reach.
+                            center: spoken
+                                ? Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      PlayerSpeedChip(colorScheme: colorScheme),
+                                      ?pausedBySleep,
+                                    ],
+                                  )
+                                : isDesktopPlatform || tabletSong
+                                ? AutoMixStatusBadge(idle: qualityBadges)
+                                : Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      qualityBadges,
+                                      Transform.translate(
+                                        offset: Offset(
+                                          0,
+                                          mornye
+                                              ? mornyeTimelineLineHeight - 44
+                                              : 0,
+                                        ),
+                                        child: const AutoMixStatusBadge(),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -607,7 +621,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
           else
             Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: mornye && !edgeAligned ? (compact ? 16 : 32) : 0,
+                horizontal: mornye && !edgeAligned
+                    ? (compact || mornyeModes ? 16 : 32)
+                    : 0,
               ),
               child: Row(
                 // Edge to edge, the shuffle and repeat buttons line up with
@@ -620,6 +636,8 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     PlayerPlaybackModeButton(
                       mode: PlayerPlaybackMode.shuffle,
                       colorScheme: colorScheme,
+                      mornyeIconSize: 19,
+                      dimWhenOff: mornyeModes,
                     ),
                   // Previous and next stay at the row's ends, smaller, and
                   // move by chapter when the item has chapters. The keys keep
@@ -773,6 +791,8 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     PlayerPlaybackModeButton(
                       mode: PlayerPlaybackMode.repeat,
                       colorScheme: colorScheme,
+                      mornyeIconSize: 19,
+                      dimWhenOff: mornyeModes,
                     ),
                 ],
               ),

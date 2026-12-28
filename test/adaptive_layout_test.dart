@@ -170,6 +170,12 @@ void main() {
       expect(adaptiveUiScaleForSize(const Size(1366, 1024)), 1.2);
     });
 
+    test('keeps the sizes of the Mornye style on every tablet', () {
+      for (final size in const [Size(700, 1000), Size(1210, 834)]) {
+        expect(adaptiveUiScaleForSize(size, mornye: true), 1);
+      }
+    });
+
     test('keeps desktop-width windows at native density', () {
       expect(adaptiveUiScaleForSize(const Size(1440, 900)), 1);
     });

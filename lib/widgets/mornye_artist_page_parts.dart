@@ -117,7 +117,8 @@ class ArtistMeasures {
       );
     }
     return ArtistMeasures._(
-      margin: 24,
+      // Alone, it shares the edges of every other page of a tablet.
+      margin: full ? 34 : 24,
       hero: viewport * (full ? 0.59 : 0.54),
       picture: width * (full ? 0.59 : 0.62),
       name: full ? 54 : 44,

@@ -1,17 +1,29 @@
+import 'dart:convert';
+
+import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/providers/home_pins_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_sliver_header.dart' show SidebarRootPage;
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/mornye_tablet_player.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/mornye_tablet_shell.dart';
+import 'package:mornye/widgets/player_playback_controls.dart';
+import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/app_icon_finder.dart';
 
 const _landscape = Size(1194, 834);
 const _upright = Size(834, 1194);
@@ -49,6 +61,12 @@ final _bar = find.byType(MornyeTabletTabBar);
 final _sidebar = find.byType(MornyeTabletSidebar);
 final _toggle = find.byKey(const ValueKey('mornye-tablet-sidebar'));
 const _page = ValueKey('page');
+const _page2 = ValueKey('bar action');
+
+class _Controller implements MusicPlayerController {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// A tablet's frame around [page], with what it opened in the result.
 Future<List<String>> _pump(
@@ -56,8 +74,10 @@ Future<List<String>> _pump(
   Size size = _landscape,
   TextDirection direction = TextDirection.ltr,
   Widget page = const SizedBox.expand(),
+  Map<String, Object> saved = const {},
+  Brightness brightness = Brightness.dark,
 }) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(saved);
   mornyeTabletSidebar.value = false;
   addTearDown(() => mornyeTabletSidebar.value = false);
   tester.view.physicalSize = size;
@@ -67,7 +87,7 @@ Future<List<String>> _pump(
   await tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(
-        theme: MornyeTheme.build(Brightness.dark),
+        theme: MornyeTheme.build(brightness),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Directionality(
@@ -79,6 +99,7 @@ Future<List<String>> _pump(
             onSearch: () => opened.add('search field'),
             libraryLinks: _links,
             onOpenLibraryLink: opened.add,
+            onOpenPin: (pin) => opened.add(pin.key),
             blurEnabled: false,
             child: KeyedSubtree(key: _page, child: page),
           ),
@@ -277,9 +298,197 @@ void main() {
     }
   });
 
-  test('the player is a capsule under a wide page and fills a narrow one', () {
-    expect(MornyeTabletPlayer.widthFor(995), closeTo(835.8, 0.1));
-    expect(MornyeTabletPlayer.widthFor(1400), 1000);
-    expect(MornyeTabletPlayer.widthFor(695), 695);
+  testWidgets('the sidebar lists the pins, which fold, over the profile', (
+    tester,
+  ) async {
+    final tabs = <ShellTab>[];
+    final shell = Object();
+    ShellNavigationService.registerTabSelectionHandler(
+      owner: shell,
+      handler: tabs.add,
+    );
+    addTearDown(
+      () => ShellNavigationService.unregisterTabSelectionHandler(shell),
+    );
+    addTearDown(() => mornyeTabletFolded.value = const {});
+    final opened = await _pump(
+      tester,
+      page: const Align(
+        alignment: Alignment.topRight,
+        child: HomeProfileButton(),
+      ),
+      saved: {
+        HomePinsNotifier.prefsKey: jsonEncode([
+          HomePin.artist(name: 'Mira Solen').toJson(),
+          HomePin.loved.toJson(),
+        ]),
+      },
+    );
+    final avatar = find.byType(HomeProfileButton);
+    expect(avatar.hitTestable(), findsOneWidget);
+    await tester.tap(_toggle);
+    await tester.pumpAndSettle();
+
+    // The sidebar's own row takes the avatar's place.
+    expect(avatar.hitTestable(), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('mornye-tablet-account')));
+    expect(tabs, [ShellTab.settings]);
+
+    final pin = find.text('Mira Solen');
+    final open = tester.getRect(
+      find.byKey(const ValueKey('mornye-tablet-pins')),
+    );
+    expect(tester.getRect(pin).top, greaterThan(open.bottom));
+    expect(
+      tester.getRect(pin).bottom,
+      lessThan(tester.getRect(find.text('Artists')).top),
+    );
+    await tester.tap(pin);
+    expect(opened, ['artist:mira solen']);
+
+    await tester.tap(find.text('Pinned'));
+    await tester.pumpAndSettle();
+    expect(pin, findsNothing);
+    expect(find.text('Artists'), findsOneWidget);
+  });
+
+  testWidgets('every icon of the sidebar has the accent and no name does', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(_toggle);
+    await tester.pumpAndSettle();
+    final scheme = Theme.of(tester.element(_sidebar)).colorScheme;
+    for (final (icon, name) in [
+      (CupertinoIcons.house, 'Home'),
+      (CupertinoIcons.music_mic, 'Artists'),
+    ]) {
+      expect(tester.widget<AppIcon>(findAppIcon(icon)).color, scheme.primary);
+      expect(
+        tester.widget<Text>(find.text(name)).style!.color,
+        scheme.onSurface,
+      );
+    }
+  });
+
+  testWidgets('a collection the sidebar opened has no way back', (
+    tester,
+  ) async {
+    Widget album({required bool active}) => SidebarRootPage(
+      active: active,
+      child: Scaffold(
+        body: Builder(
+          builder: (context) => CustomScrollView(
+            slivers: [
+              ...AlbumDetailHeader(
+                title: 'Album',
+                expandedHeight: 534,
+                showTitleInAppBar: false,
+                background: const SizedBox.expand(),
+                coverBuilder: (_, _) => const SizedBox.expand(),
+                subtitle: const Text('Artist'),
+                appBarActions: const [SizedBox(key: _page2, width: 40)],
+              ).buildSlivers(context),
+            ],
+          ),
+        ),
+      ),
+    );
+    for (final active in [false, true]) {
+      await _pump(tester, page: album(active: active));
+      expect(find.byTooltip('Back'), active ? findsNothing : findsOneWidget);
+      // Its buttons then end with the songs instead of near the edge.
+      expect(
+        _landscape.width - tester.getRect(find.byKey(_page2)).right,
+        active ? 34 : 16,
+      );
+    }
+  });
+
+  testWidgets('a dark page leaves a light sidebar as it is', (tester) async {
+    addTearDown(() => ShellNavigationService.chromeSurface.value = null);
+    await _pump(tester, brightness: Brightness.light);
+    await tester.tap(_toggle);
+    await tester.pumpAndSettle();
+    Color panel() =>
+        (tester
+                    .widget<DecoratedBox>(
+                      find
+                          .descendant(
+                            of: _sidebar,
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration)
+            .color!;
+    final plain = panel();
+    ShellNavigationService.chromeSurface.value = const Color(0xff10201a);
+    await tester.pumpAndSettle();
+    expect(panel(), plain);
+    ShellNavigationService.chromeSurface.value = const Color(0xfff6d8dc);
+    await tester.pumpAndSettle();
+    expect(panel(), isNot(plain));
+  });
+
+  testWidgets('the player ends in the menu, the lyrics and Up next', (
+    tester,
+  ) async {
+    final opened = <Object>[];
+    Future<void> pump(double width) => tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentMediaItemProvider.overrideWithBuild(
+            (ref, notifier) => Stream.value(
+              const MediaItem(id: 'song', title: 'Song', artist: 'Artist'),
+            ),
+          ),
+          playbackStateProvider.overrideWith((ref) => const Stream.empty()),
+          playbackPlayingProvider.overrideWithValue(false),
+          playbackLoadingProvider.overrideWithValue(false),
+          musicPlayerControllerProvider.overrideWithValue(_Controller()),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: MornyeTabletPlayer(
+                  cover: const SizedBox.square(
+                    dimension: MornyeTabletPlayer.coverSide,
+                  ),
+                  titles: const Text('Song'),
+                  onMore: (_) => opened.add('more'),
+                  onOpenPage: opened.add,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await pump(700);
+    await tester.pump();
+    for (final name in ['more', 'lyrics', 'up-next']) {
+      await tester.tap(find.byKey(ValueKey('mornye-tablet-player-$name')));
+    }
+    expect(opened, ['more', 1, 2]);
+    expect(find.byType(PlayerPlaybackModeButton), findsNWidgets(2));
+
+    await pump(500);
+    await tester.pump();
+    expect(find.byType(PlayerPlaybackModeButton), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('the player is a capsule under a page and fills a narrow one', () {
+    expect(MornyeTabletPlayer.widthFor(930), closeTo(688.2, 0.1));
+    expect(MornyeTabletPlayer.widthFor(1376), 780);
+    expect(MornyeTabletPlayer.widthFor(834), 640);
+    expect(MornyeTabletPlayer.widthFor(600), 600);
   });
 }

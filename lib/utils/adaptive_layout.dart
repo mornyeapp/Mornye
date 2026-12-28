@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_form.dart';
 
@@ -95,9 +96,11 @@ const double mornyeBarDiscInset = mornyeBarEdge - 2;
 /// Visual scale for touch-first tablet surfaces. Large iPads have enough
 /// pixels to make an unscaled phone density feel miniature, especially when
 /// Simulator shrinks the whole device to fit a desktop display. Desktop
-/// windows keep native density at every size.
-double adaptiveUiScaleForSize(Size size) {
+/// windows keep native density at every size, and so does [mornye], whose
+/// sizes are the system's own.
+double adaptiveUiScaleForSize(Size size, {bool mornye = false}) {
   if (isDesktopPlatform ||
+      mornye ||
       size.shortestSide < 600 ||
       size.width >= navigationRailBreakpoint) {
     return 1;
@@ -189,7 +192,10 @@ class _AdaptiveUiScalerState extends State<AdaptiveUiScaler> {
     // default unscaled root does not rebuild on every keyboard inset frame.
     final size = MediaQuery.sizeOf(context);
     final scale =
-        (isAndroidTv ? 1.15 : adaptiveUiScaleForSize(size)) * widget.userScale;
+        (isAndroidTv
+            ? 1.15
+            : adaptiveUiScaleForSize(size, mornye: context.isMornye)) *
+        widget.userScale;
     final content = AdaptiveUiScale(
       key: _contentKey,
       scale: scale,
@@ -281,7 +287,8 @@ class PageColumn extends InheritedWidget {
 /// [desktopMaterialContentMaxWidth], so long lists keep a reading width
 /// instead of stretching across a wide window; a computer's
 /// [WideContentPage] runs to [desktopContentMaxWidth]. In the Mornye desktop
-/// Settings form, content starts at the form column's edge.
+/// Settings form, content starts at the form column's edge. The pages of a
+/// Mornye tablet keep [_mornyeTabletInset] at least.
 double wideListInset(BuildContext context, {double? contentMaxWidth}) {
   if (PageColumn.placed(context)) return 0;
   // Width only, so a height change does not rebuild the caller.
@@ -290,7 +297,7 @@ double wideListInset(BuildContext context, {double? contentMaxWidth}) {
     final inset = settingsFormColumn(width).left + SettingsFormMetrics.edge;
     return inset > 16 ? inset - 16 : 0;
   }
-  return wideInsetForWidth(
+  final inset = wideInsetForWidth(
     width,
     contentMaxWidth:
         contentMaxWidth ??
@@ -298,7 +305,13 @@ double wideListInset(BuildContext context, {double? contentMaxWidth}) {
             ? desktopContentMaxWidth
             : desktopMaterialContentMaxWidth),
   );
+  return MornyeTabletScope.maybeOf(context) == null
+      ? inset
+      : math.max(inset, _mornyeTabletInset);
 }
+
+/// Brings a phone's 20 pt page margin to a tablet's 34.
+const _mornyeTabletInset = 14.0;
 
 /// A page whose content sits in columns, grids or tables. On a computer its
 /// Material content runs to [desktopContentMaxWidth] before centering, as

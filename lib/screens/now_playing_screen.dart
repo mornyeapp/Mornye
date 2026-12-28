@@ -77,6 +77,7 @@ import 'package:mornye/widgets/player_details_sheet.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/material_player_layout.dart';
 import 'package:mornye/widgets/motion/arriving_row.dart' show rowRoomMotion;
+import 'package:mornye/widgets/mornye_landscape_player.dart';
 import 'package:mornye/widgets/mornye_player_layout.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
@@ -852,11 +853,15 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
     // The embedded desktop player keeps a toolbar for its minimize button,
     // which a route reaches by swiping down instead. Landscape and short
-    // windows have no height for the handle.
+    // windows have no height for the handle, except on a tablet.
+    final tabletPlayer =
+        mornye && mornyeTabletPlayer(MediaQuery.sizeOf(context));
     final double? mornyeToolbarHeight = !mornye
         ? null
         : widget.embedded
         ? 48
+        : tabletPlayer
+        ? 40
         : _twoPane || _short
         ? 0
         : 36;
@@ -898,7 +903,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           toolbarHeight: mornyeToolbarHeight ?? kToolbarHeight,
           automaticallyImplyLeading: false,
           title: mornye
-              ? _twoPane || _short || widget.embedded
+              ? _twoPane && !tabletPlayer || _short || widget.embedded
                     ? null
                     : PlayerLyricsControlsVisibility(
                         hidden: coverFills,

@@ -8,7 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/providers/home_pins_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/screens/home_tab.dart' show homePinRow, showHomePinMenu;
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -22,6 +25,7 @@ import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/mornye_pick_motion.dart';
 import 'package:mornye/widgets/mornye_selection_bar.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
+import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Whether a tablet in the Mornye style has its tabs at the top or in a
@@ -81,12 +85,13 @@ class MornyeTabletFrame extends ConsumerStatefulWidget {
     required this.onSearch,
     required this.libraryLinks,
     required this.onOpenLibraryLink,
+    required this.onOpenPin,
     required this.blurEnabled,
     this.chromeTheme,
     required this.child,
   });
 
-  static const double sidebarWidth = 260;
+  static const double sidebarWidth = 280;
 
   /// The narrowest page the sidebar stands beside.
   static const double _narrowestPage = 640;
@@ -105,6 +110,7 @@ class MornyeTabletFrame extends ConsumerStatefulWidget {
   final VoidCallback onSearch;
   final List<DesktopSidebarLink> libraryLinks;
   final ValueChanged<String> onOpenLibraryLink;
+  final ValueChanged<HomePin> onOpenPin;
   final bool blurEnabled;
 
   /// The theme of the tabs over a page whose picture asks for its own.
@@ -277,6 +283,7 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
         onSearch: () => _picked(widget.onSearch),
         links: widget.libraryLinks,
         onOpenLink: (id) => _picked(() => widget.onOpenLibraryLink(id)),
+        onOpenPin: (pin) => _picked(() => widget.onOpenPin(pin)),
         onClose: _toggle,
       ),
     );
@@ -672,8 +679,9 @@ class _Counted extends ConsumerWidget {
 }
 
 /// The sidebar of a Mornye tablet: Search and the tabs, then the Library's
-/// pages and the playlists under headings that fold. Rows are a finger high
-/// and only the open one takes the accent.
+/// pins and pages and the playlists under headings that fold, over the
+/// listener's own row. Every icon has the accent, and the open row a pill
+/// rather than a color, as in the system's own music app.
 class MornyeTabletSidebar extends ConsumerWidget {
   const MornyeTabletSidebar({
     super.key,
@@ -683,6 +691,7 @@ class MornyeTabletSidebar extends ConsumerWidget {
     required this.onSearch,
     required this.links,
     required this.onOpenLink,
+    required this.onOpenPin,
     required this.onClose,
   });
 
@@ -692,6 +701,7 @@ class MornyeTabletSidebar extends ConsumerWidget {
   final VoidCallback onSearch;
   final List<DesktopSidebarLink> links;
   final ValueChanged<String> onOpenLink;
+  final ValueChanged<HomePin> onOpenPin;
   final VoidCallback onClose;
 
   @override
@@ -699,8 +709,8 @@ class MornyeTabletSidebar extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final playlists = ref.watch(desktopSidebarPlaylistsProvider);
+    final pins = ref.watch(homePinsProvider);
     final insets = MediaQuery.paddingOf(context);
-    final fade = DesktopSidebar.tintCrossFade(context);
     final list = ListenableBuilder(
       listenable: Listenable.merge([desktopSidebarLink, mornyeTabletFolded]),
       builder: (context, _) {
@@ -710,12 +720,34 @@ class MornyeTabletSidebar extends ConsumerWidget {
         final folded = mornyeTabletFolded.value;
         Widget linkRow(DesktopSidebarLink link) => _TabletRow(
           key: ValueKey('mornye-tablet-link-${link.id}'),
-          icon: link.icon,
+          leading: _TabletRow.glyph(link.icon),
           label: link.label,
           watchCount: link.watchCount,
           selected: link.id == open,
           onTap: () => onOpenLink(link.id),
         );
+        Widget pinRow(HomePin pin) => Consumer(
+          key: ValueKey('mornye-tablet-pin-${pin.key}'),
+          builder: (context, ref, _) {
+            final row = homePinRow(context, ref, pin, _TabletRow.coverSide);
+            return GestureDetector(
+              onLongPressStart: (details) {
+                HapticFeedback.mediumImpact();
+                unawaited(
+                  showHomePinMenu(context, ref, pin, details.globalPosition),
+                );
+              },
+              child: _TabletRow(
+                leading: row.cover,
+                label: row.title,
+                indent: _TabletRow.pinIndent,
+                selected: DesktopSidebarLink.pinId(pin.key) == open,
+                onTap: () => onOpenPin(pin),
+              ),
+            );
+          },
+        );
+        final pinsFolded = folded.contains('pins');
         final rows = <Widget>[
           for (final tab in [
             ShellTab.search,
@@ -726,7 +758,7 @@ class MornyeTabletSidebar extends ConsumerWidget {
             for (final place in destinations.where((place) => place.tab == tab))
               _TabletRow(
                 key: ValueKey('mornye-tablet-row-${tab.name}'),
-                icon: tab == selected ? place.selectedIcon : place.icon,
+                leading: _TabletRow.glyph(place.icon),
                 label: place.label,
                 watchCount: place.watchCount,
                 selected: tab == selected,
@@ -735,8 +767,23 @@ class MornyeTabletSidebar extends ConsumerWidget {
                     : () => onSelected(tab),
               ),
           _TabletHeading(id: 'library', label: l10n.navLibrary),
-          if (!folded.contains('library'))
+          if (!folded.contains('library')) ...[
+            if (pins.isNotEmpty) ...[
+              _TabletRow(
+                key: const ValueKey('mornye-tablet-pins'),
+                leading: _TabletRow.glyph(CupertinoIcons.pin),
+                label: l10n.homePinned,
+                folded: pinsFolded,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  _toggleGroup('pins');
+                },
+              ),
+              if (!pinsFolded)
+                for (final pin in pins) pinRow(pin),
+            ],
             for (final link in links) linkRow(link),
+          ],
           _TabletHeading(id: 'playlists', label: l10n.searchPlaylists),
           if (!folded.contains('playlists'))
             linkRow(
@@ -752,7 +799,9 @@ class MornyeTabletSidebar extends ConsumerWidget {
             : playlists;
         return ListView.builder(
           key: const PageStorageKey('mornye-tablet-sidebar'),
-          padding: EdgeInsets.only(bottom: 16 + insets.bottom),
+          padding: EdgeInsets.only(
+            bottom: _TabletAccountRow.height + 24 + insets.bottom,
+          ),
           itemCount: rows.length + shown.length,
           itemBuilder: (context, index) {
             if (index < rows.length) return rows[index];
@@ -786,25 +835,18 @@ class MornyeTabletSidebar extends ConsumerWidget {
         );
       },
     );
-    return ValueListenableBuilder<Color?>(
-      valueListenable: ShellNavigationService.chromeSurface,
-      builder: (context, tint, child) => TweenAnimationBuilder<Color?>(
-        tween: ColorTween(end: DesktopSidebar.panelColor(context, tint)),
-        duration: fade.duration,
-        curve: fade.curve,
-        child: child,
-        builder: (context, color, child) => DecoratedBox(
-          decoration: BoxDecoration(
-            color: color,
-            border: BorderDirectional(
-              end: BorderSide(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
-                width: 0.5,
-              ),
+    return _PanelColor(
+      builder: (context, color, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          border: BorderDirectional(
+            end: BorderSide(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+              width: 0.5,
             ),
           ),
-          child: child,
         ),
+        child: child,
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -849,8 +891,135 @@ class MornyeTabletSidebar extends ConsumerWidget {
                   ),
                 ),
               ),
-              Expanded(child: list),
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: list),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: _TabletAccountRow(bottom: insets.bottom),
+                    ),
+                  ],
+                ),
+              ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Builds with the sidebar's color, which follows the page's cover.
+class _PanelColor extends StatelessWidget {
+  const _PanelColor({required this.builder, required this.child});
+
+  final Widget Function(BuildContext context, Color color, Widget? child)
+  builder;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = DesktopSidebar.tintCrossFade(context);
+    final brightness = Theme.of(context).brightness;
+    return ValueListenableBuilder<Color?>(
+      valueListenable: ShellNavigationService.chromeSurface,
+      child: child,
+      builder: (context, tint, child) {
+        // A dark page would only turn a light panel gray.
+        final suits =
+            tint != null &&
+            ThemeData.estimateBrightnessForColor(tint) == brightness;
+        return TweenAnimationBuilder<Color?>(
+          tween: ColorTween(
+            end: DesktopSidebar.panelColor(context, suits ? tint : null),
+          ),
+          duration: fade.duration,
+          curve: fade.curve,
+          child: child,
+          builder: (context, color, child) => builder(context, color!, child),
+        );
+      },
+    );
+  }
+}
+
+/// The listener's picture and name under the sidebar's rows, which pass away
+/// behind it. It opens Settings, as the avatar on a page without the sidebar.
+class _TabletAccountRow extends ConsumerWidget {
+  const _TabletAccountRow({required this.bottom});
+
+  static const double height = 48;
+
+  /// The screen's own inset under the row.
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final profile = ref.watch(desktopSidebarProfileProvider);
+    final name = profile?.name.trim() ?? '';
+    return _PanelColor(
+      builder: (context, color, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [color.withValues(alpha: 0), color],
+            stops: const [0, 0.4],
+          ),
+        ),
+        child: child,
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(top: 24, bottom: math.max(bottom, 10)),
+        child: Semantics(
+          button: true,
+          label: name.isEmpty
+              ? l10n.settingsTitle
+              : '$name, ${l10n.settingsTitle}',
+          excludeSemantics: true,
+          child: InkWell(
+            key: const ValueKey('mornye-tablet-account'),
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            hoverColor: Colors.transparent,
+            onTap: () => ShellNavigationService.requestTab(ShellTab.settings),
+            child: SizedBox(
+              height: height,
+              child: Row(
+                children: [
+                  const SizedBox(width: 32),
+                  // The disc behind an initial would vanish on the sidebar.
+                  Theme(
+                    data: theme.copyWith(
+                      colorScheme: theme.colorScheme.copyWith(
+                        primaryContainer: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.12),
+                      ),
+                    ),
+                    child: ProfileAvatar(
+                      name: name,
+                      photoPath: profile?.photoPath,
+                      size: _TabletRow.coverSide,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      name.isEmpty ? l10n.settingsTitle : name,
+                      style: theme.textTheme.bodyLarge?.copyWith(fontSize: 17),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -911,10 +1080,6 @@ class _TabletHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final folded = mornyeTabletFolded.value.contains(id);
-    final turn = AppMotion.spatialFast(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
     return Semantics(
       header: true,
       button: true,
@@ -929,36 +1094,23 @@ class _TabletHeading extends StatelessWidget {
           _toggleGroup(id);
         },
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(36, 13, 26, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(34, 9, 31, 0),
           child: SizedBox(
-            height: 40,
+            height: 44,
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     label,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontSize: 16,
+                      fontSize: 17,
                       color: scheme.onSurface.withValues(alpha: 0.55),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                AnimatedRotation(
-                  turns: folded
-                      ? (Directionality.of(context) == TextDirection.rtl
-                            ? 0.25
-                            : -0.25)
-                      : 0,
-                  duration: turn.duration,
-                  curve: turn.curve,
-                  child: AppIcon(
-                    CupertinoIcons.chevron_down,
-                    size: 15,
-                    color: scheme.onSurface,
-                  ),
-                ),
+                _FoldChevron(folded: folded),
               ],
             ),
           ),
@@ -968,37 +1120,88 @@ class _TabletHeading extends StatelessWidget {
   }
 }
 
+/// The arrow of a group, which points at its rows while they are out.
+class _FoldChevron extends StatelessWidget {
+  const _FoldChevron({required this.folded});
+
+  final bool folded;
+
+  @override
+  Widget build(BuildContext context) {
+    final turn = AppMotion.spatialFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return AnimatedRotation(
+      turns: folded ? (rtl ? 0.25 : -0.25) : 0,
+      duration: turn.duration,
+      curve: turn.curve,
+      child: AppIcon(
+        CupertinoIcons.chevron_down,
+        size: 14,
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45),
+      ),
+    );
+  }
+}
+
 class _TabletRow extends ConsumerWidget {
   const _TabletRow({
     super.key,
-    required this.icon,
+    required this.leading,
     required this.label,
-    required this.selected,
+    this.selected = false,
     required this.onTap,
     this.watchCount,
+    this.indent = 0,
+    this.folded,
   });
 
-  final IconData icon;
+  static const double coverSide = 28;
+
+  /// How far a pin stands in from the row it folds under.
+  static const double pinIndent = 14;
+
+  static Widget glyph(IconData icon) => Builder(
+    builder: (context) => Center(
+      child: AppIcon(
+        icon,
+        size: 22,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    ),
+  );
+
+  /// The row's glyph or cover, [coverSide] wide.
+  final Widget leading;
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final int Function(WidgetRef)? watchCount;
+  final double indent;
+
+  /// Whether the rows this one leads are away; null for a page's row.
+  final bool? folded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final count = watchCount?.call(ref) ?? 0;
-    final color = selected ? scheme.primary : scheme.onSurface;
     final fill = scheme.onSurface.withValues(
       alpha: scheme.brightness == Brightness.dark ? 0.12 : 0.08,
     );
     return Semantics(
       button: true,
       selected: selected,
+      expanded: switch (folded) {
+        null => null,
+        final folded => !folded,
+      },
       label: count == 0 ? label : '$label, $count',
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(22, 1, 14, 1),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         child: InkWell(
           customBorder: const StadiumBorder(),
           splashFactory: NoSplash.splashFactory,
@@ -1011,22 +1214,19 @@ class _TabletRow extends ConsumerWidget {
               color: selected ? fill : null,
             ),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: const BoxConstraints(minHeight: 44),
               child: Row(
                 children: [
-                  const SizedBox(width: 14),
-                  SizedBox(
-                    width: 28,
-                    child: Center(child: AppIcon(icon, size: 22, color: color)),
-                  ),
-                  const SizedBox(width: 7),
+                  SizedBox(width: 16 + indent),
+                  SizedBox.square(dimension: coverSide, child: leading),
+                  const SizedBox(width: 9),
                   Expanded(
                     child: Text(
                       label,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontSize: 16,
+                        fontSize: 17,
                         height: 1.2,
-                        color: color,
+                        color: scheme.onSurface,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1040,7 +1240,8 @@ class _TabletRow extends ConsumerWidget {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                  const SizedBox(width: 16),
+                  if (folded case final folded?) _FoldChevron(folded: folded),
+                  const SizedBox(width: 15),
                 ],
               ),
             ),

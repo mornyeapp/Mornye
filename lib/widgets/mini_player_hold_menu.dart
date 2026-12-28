@@ -15,7 +15,8 @@ import 'package:mornye/widgets/song_share_sheet.dart';
 /// The menu a held Mornye mini player opens: what is playing, over the
 /// actions that need no player screen. [bounds] is the bar on screen,
 /// [onLift] hides the bar while its card is up, and [onOpenPlayer] opens
-/// the full player, as a tap on the preview does.
+/// the full player, as a tap on the preview does. A tablet's menu button
+/// leaves the [preview] out.
 Future<void> showMiniPlayerHoldMenu(
   BuildContext context,
   WidgetRef ref, {
@@ -23,6 +24,7 @@ Future<void> showMiniPlayerHoldMenu(
   required Rect? bounds,
   required VoidCallback onOpenPlayer,
   ValueChanged<bool>? onLift,
+  bool preview = true,
 }) async {
   final kind = mediaKindOf(mediaItem);
   final colorScheme = Theme.of(context).colorScheme;
@@ -30,30 +32,32 @@ Future<void> showMiniPlayerHoldMenu(
   final action = await showMornyeContextMenu<String>(
     context: context,
     anchor: bounds,
-    onLift: bounds == null ? null : onLift,
-    preview: Builder(
-      builder: (previewContext) => MornyeMenuPreview(
-        // The bar's own picture is there from the first frame; the sharper
-        // one draws over it once decoded.
-        cover: Stack(
-          fit: StackFit.expand,
-          children: [
-            for (final scale in const [1, 2])
-              PlayerArtwork(
-                artUri: mediaItem.artUri?.toString(),
-                colorScheme: colorScheme,
-                cacheWidth: PlayerArtwork.miniCacheWidth * scale,
-                iconSize: 32,
-                crossfade: null,
+    onLift: bounds == null || !preview ? null : onLift,
+    preview: !preview
+        ? null
+        : Builder(
+            builder: (previewContext) => MornyeMenuPreview(
+              // The bar's own picture is there from the first frame; the sharper
+              // one draws over it once decoded.
+              cover: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final scale in const [1, 2])
+                    PlayerArtwork(
+                      artUri: mediaItem.artUri?.toString(),
+                      colorScheme: colorScheme,
+                      cacheWidth: PlayerArtwork.miniCacheWidth * scale,
+                      iconSize: 32,
+                      crossfade: null,
+                    ),
+                ],
               ),
-          ],
-        ),
-        title: mediaItem.title,
-        subtitle: subtitle,
-        caption: kind.isSong ? mediaItem.album : null,
-        onTap: () => Navigator.of(previewContext).pop('open'),
-      ),
-    ),
+              title: mediaItem.title,
+              subtitle: subtitle,
+              caption: kind.isSong ? mediaItem.album : null,
+              onTap: () => Navigator.of(previewContext).pop('open'),
+            ),
+          ),
     builder: (_) => _MiniPlayerHoldMenu(mediaItem: mediaItem),
   );
   if (action == null || !context.mounted) return;

@@ -172,6 +172,7 @@ Widget _onTablet(Widget page) => MornyeTabletFrame(
   onSearch: () {},
   libraryLinks: const [],
   onOpenLibraryLink: (_) {},
+  onOpenPin: (_) {},
   blurEnabled: false,
   child: Scaffold(
     body: Stack(
@@ -522,10 +523,11 @@ void main() {
       await _save(tester, 'frame-$name-picking');
       expect(find.text('1 selected'), findsOneWidget);
       // The controls stand over the page, not under the sidebar.
-      final middle = (sidebar ? 260 + size.width : size.width) / 2;
+      final start = sidebar ? MornyeTabletFrame.sidebarWidth : 0.0;
+      final middle = (start + size.width) / 2;
       expect(tester.getCenter(find.text('1 selected')).dx, closeTo(middle, 1));
       final next = tester.getRect(find.text('Play next'));
-      expect(next.left, greaterThan(sidebar ? 260 : 0));
+      expect(next.left, greaterThan(start));
       await tester.tap(find.byTooltip('Done'));
       await pumpFrames(tester);
       expect(find.text('Play next'), findsNothing);

@@ -2261,7 +2261,7 @@ _HomeCover _homePinCover(BuildContext context, WidgetRef ref, HomePin pin) {
     playback: pin.kind == HomePinKind.playlist
         ? _homePlaylistPlaybackProvider(pin.id)
         : null,
-    onMenu: (tile, position) => _showHomePinMenu(
+    onMenu: (tile, position) => showHomePinMenu(
       tile,
       ref,
       pin,

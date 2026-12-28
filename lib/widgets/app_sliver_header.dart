@@ -759,7 +759,13 @@ class AppSliverHeader extends StatelessWidget {
           : kToolbarHeight + edgeInset,
       leading: leadingButton == null ? null : _fading(leadingButton),
       actionsPadding: EdgeInsetsDirectional.only(
-        end: barGlass ? tokens.gapLg : edgeInset,
+        // Without a way back at its start, a tablet's bar ends with the
+        // content of its page.
+        end: !showLeading && MornyeTabletScope.maybeOf(context) != null
+            ? mornyePageMargin() + contentOffset
+            : barGlass
+            ? tokens.gapLg
+            : edgeInset,
       ),
       actions: barGlass
           ? _barActions(actions)

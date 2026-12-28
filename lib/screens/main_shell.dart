@@ -78,6 +78,7 @@ import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/tablet_navigation_bar.dart';
 import 'package:mornye/widgets/tv_shell.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
+import 'package:mornye/models/home_pin.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
@@ -1308,8 +1309,17 @@ class _MainShellState extends ConsumerState<MainShell>
   /// Shows a Library page or playlist picked in the Mornye desktop sidebar,
   /// or a playlist picked in the Material rail or a tablet's bar, in the
   /// Library tab, in place of the page it showed.
-  void _openDesktopLibraryLink(String id) {
-    final page = _desktopLibraryPage(id);
+  void _openDesktopLibraryLink(String id) =>
+      _showLibraryLink(id, _desktopLibraryPage(id));
+
+  /// Shows a pin picked in a Mornye tablet's sidebar the same way.
+  Future<void> _openTabletPin(HomePin pin) async {
+    final page = await homePinPage(context, pin);
+    if (!mounted || page == null) return;
+    _showLibraryLink(DesktopSidebarLink.pinId(pin.key), page);
+  }
+
+  void _showLibraryLink(String id, Widget? page) {
     // A link replaces the Library page at once, as in a source list, so the
     // Library root never shows on the way from another tab. Material fades
     // the new page in like a destination change; Mornye cuts.
@@ -2083,6 +2093,7 @@ class _MainShellState extends ConsumerState<MainShell>
           onSearch: _openSearchFromBar,
           libraryLinks: links,
           onOpenLibraryLink: _openDesktopLibraryLink,
+          onOpenPin: _openTabletPin,
           blurEnabled: blurEnabled,
           chromeTheme: switch (ShellNavigationService.chromeBrightness.value) {
             null => null,

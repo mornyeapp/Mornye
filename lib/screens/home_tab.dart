@@ -446,6 +446,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
   String? _searchSelectionAnchor;
 
   double _exploreCardSize(BuildContext context) {
+    // As wide as the covers of a Mornye tablet's own shelves.
+    if (context.isMornye && _homeTabletSize(context)) {
+      return _homeMornyeTabletCoverSize + 12;
+    }
     // Six phone-sized cards across an iPad made the feed look like a desktop
     // page zoomed out. A higher tablet cap gives roughly five generous cards
     // in portrait while leaving all phone sizes unchanged. A desktop pane is

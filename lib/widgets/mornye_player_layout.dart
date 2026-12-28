@@ -228,10 +228,12 @@ class MornyePlayerLayout extends ConsumerWidget {
                   (stage.maxHeight - (tablet ? 0 : (artworkOnly ? 24 : 8)))
                       .clamp(
                         0.0,
-                        playerCoverMaxSize(
-                          screenSize,
-                          userScale: AdaptiveUiScale.userOf(context),
-                        ),
+                        tablet
+                            ? double.infinity
+                            : playerCoverMaxSize(
+                                screenSize,
+                                userScale: AdaptiveUiScale.userOf(context),
+                              ),
                       ),
                 ) *
                 coverSize;
@@ -437,6 +439,7 @@ class MornyePlayerLayout extends ConsumerWidget {
           colorScheme: foreground,
           metadata: metadata,
           compact: landscape && !tablet || short,
+          mornyeModes: tablet,
           // The times' 44 pt band already leaves the air above the transport.
           transportTopPadding: 0,
           kind: mediaKindOf(mediaItem),

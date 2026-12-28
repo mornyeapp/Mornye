@@ -25,6 +25,7 @@ import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_sliver_header.dart' show SidebarRootPage;
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/services/file_export.dart';
 import 'package:mornye/utils/logger.dart';
@@ -1751,6 +1752,12 @@ class _LibraryTracksFolderScreenState
       // header of Mornye places its 36 pt button itself.
       leading: plain
           ? back(buttonSize: 36, iconSize: 18)
+          // The header leaves out the way back beside a tablet's sidebar.
+          : context.isMornye &&
+                !isSelectionMode &&
+                !_editingOrder &&
+                SidebarRootPage.of(context)
+          ? null
           : Center(widthFactor: 1, child: back()),
     );
   }

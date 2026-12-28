@@ -7,35 +7,39 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
-import 'package:mornye/widgets/audio_output_button.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 
 /// What a Mornye tablet's player holds: the whole transport at its start,
-/// the song in the middle, and the lyrics, Up Next and the output at its
-/// end. The mini player draws the glass around it and opens on a tap.
+/// the song in the middle, and its menu, the lyrics and Up Next at its end.
+/// The mini player draws the glass around it and opens on a tap.
 class MornyeTabletPlayer extends ConsumerWidget {
   const MornyeTabletPlayer({
     super.key,
     required this.cover,
     required this.titles,
+    required this.onMore,
     required this.onOpenPage,
   });
 
-  static const double height = 70;
+  static const double height = 64;
   static const double coverSide = 46;
 
   /// Narrower than this, shuffle and repeat stay on the full player.
-  static const double _modesFrom = 620;
+  static const double _modesFrom = 560;
 
-  /// The capsule's width over a page [pageWidth] wide.
+  /// The capsule's width over a page [pageWidth] wide: three quarters of it,
+  /// as far as the title keeps its room and the glass stays one glance wide.
   static double widthFor(double pageWidth) =>
-      pageWidth >= 900 ? math.min(1000, pageWidth * 0.84) : pageWidth;
+      math.min(pageWidth, (pageWidth * 0.74).clamp(640.0, 780.0));
 
   final Widget cover;
   final Widget titles;
+
+  /// Opens the song's menu from its button's context.
+  final ValueChanged<BuildContext> onMore;
 
   /// Opens the full player on its lyrics (1) or Up Next (2).
   final ValueChanged<int> onOpenPage;
@@ -124,9 +128,19 @@ class MornyeTabletPlayer extends ConsumerWidget {
               ),
               const SizedBox(width: 18),
               cover,
-              const SizedBox(width: 12),
-              Expanded(child: titles),
               const SizedBox(width: 10),
+              Expanded(child: titles),
+              const SizedBox(width: 8),
+              Builder(
+                builder: (button) => AppIconButton(
+                  key: const ValueKey('mornye-tablet-player-more'),
+                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                  iconSize: 23,
+                  color: quiet,
+                  icon: const AppIcon(CupertinoIcons.ellipsis),
+                  onPressed: () => onMore(button),
+                ),
+              ),
               if (!kind.isLive)
                 page(
                   1,
@@ -142,7 +156,6 @@ class MornyeTabletPlayer extends ConsumerWidget {
                 l10n.nowPlayingUpNext,
                 'up-next',
               ),
-              AudioOutputButton(color: quiet, linkDevices: true),
               const SizedBox(width: 16),
             ],
           );

@@ -87,6 +87,9 @@ class DesktopSidebarLink {
       ? id.substring(_playlist.length)
       : null;
 
+  /// The link id of the Home pin [key] in a tablet's sidebar.
+  static String pinId(String key) => 'pin:$key';
+
   /// The link that opens the list of every playlist.
   static const allPlaylistsId = 'playlists';
 

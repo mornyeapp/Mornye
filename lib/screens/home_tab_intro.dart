@@ -12,6 +12,15 @@ const _homeMixCoverSize = 152.0;
 const _homeDesktopShelfCoverSize = 168.0;
 const _homeMornyeShelfGap = 16.0;
 
+/// The covers of a Mornye phone's shelves, and of a tablet's as measured on
+/// the reference app: 200 pt, with Top Picks of 270.
+const _homeMornyeCoverSize = 160.0;
+const _homeMornyeTabletCoverSize = 200.0;
+const _homeMornyeTabletPickWidth = 270.0;
+
+bool _homeTabletSize(BuildContext context) =>
+    !isDesktopPlatform && MediaQuery.sizeOf(context).shortestSide >= 600;
+
 /// Measured on the reference app's desktop Home: 204pt covers 20pt apart.
 const _homeMornyeDesktopCoverSize = 204.0;
 const _homeMornyeDesktopShelfGap = 20.0;
@@ -2385,7 +2394,14 @@ class _HomeShelfSize extends StatelessWidget {
     if (!context.isMornye) {
       return builder(context, _homeShelfCoverSizeOf(context));
     }
-    if (!isDesktopPlatform) return builder(context, 160);
+    if (!isDesktopPlatform) {
+      return builder(
+        context,
+        _homeTabletSize(context)
+            ? _homeMornyeTabletCoverSize
+            : _homeMornyeCoverSize,
+      );
+    }
     return builder(context, _homeMornyeDesktopCoverSize);
   }
 }
@@ -3123,6 +3139,8 @@ class _HomeMixesShelf extends ConsumerWidget {
     // A Mornye computer's shelves are as large as the reference app's.
     final coverSize = _homeCompactText(context)
         ? _homeMornyeDesktopCoverSize
+        : context.isMornye && _homeTabletSize(context)
+        ? _homeMornyeTabletCoverSize
         : _homeMixCoverSize;
     return _HomeShelf(
       inset: inset,
@@ -3549,7 +3567,10 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
             : isDesktopPlatform
             ? ((content + _gap) / 4.6 - _gap).clamp(180.0, 320.0)
             // A phone shows one card and a good part of the next.
-            : math.min(constraints.maxWidth * 0.61, 280.0);
+            : math.min(
+                constraints.maxWidth * 0.61,
+                _homeTabletSize(context) ? _homeMornyeTabletPickWidth : 280.0,
+              );
         if (widget.wrap && mornyeDesktop) {
           // Every card is laid out; the page's own visibility gates the clock.
           final banners = seedOf.any((seed) => seed != null);

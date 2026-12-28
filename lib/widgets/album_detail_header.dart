@@ -27,7 +27,8 @@ import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/mornye_pick_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
-import 'package:mornye/widgets/app_sliver_header.dart' show BarDiscTarget;
+import 'package:mornye/widgets/app_sliver_header.dart'
+    show BarDiscTarget, SidebarRootPage;
 import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/collection_hero/collection_hero.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
@@ -374,6 +375,8 @@ class AlbumDetailHeader extends StatelessWidget {
         ),
       ),
     );
+    // A page a tablet's sidebar opened has nothing to go back to.
+    final sidebarRoot = leading == null && SidebarRootPage.of(context);
     // The title dissolves in on the effects spring, and with reduced motion
     // as well.
     final titleFade = AppMotion.effects(
@@ -412,8 +415,14 @@ class AlbumDetailHeader extends StatelessWidget {
         ),
       ),
       leadingWidth: kToolbarHeight + edgeInset,
-      leading: back,
-      actionsPadding: const EdgeInsetsDirectional.only(end: mornyeBarEdge),
+      automaticallyImplyLeading: false,
+      leading: sidebarRoot ? null : back,
+      actionsPadding: EdgeInsetsDirectional.only(
+        // Without a way back at its start, the bar ends with the songs.
+        end: sidebarRoot
+            ? mornyePageMargin() + wideListInset(context)
+            : mornyeBarEdge,
+      ),
       actions: appBarActions,
       centerTitle: MornyeTabletScope.underTabsOf(context) ? false : null,
     );
@@ -580,7 +589,7 @@ class AlbumDetailHeader extends StatelessWidget {
   /// buttons on its bottom edge.
   Widget _buildMornyeBeside(BuildContext context) {
     final side = HeaderBeside.coverSize(context);
-    final margin = mornyePageMargin();
+    final margin = mornyePageMargin() + wideListInset(context);
     return HeaderBeside(
       child: Padding(
         padding: EdgeInsets.fromLTRB(margin, 12, margin, 0),
