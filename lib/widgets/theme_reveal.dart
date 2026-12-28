@@ -43,7 +43,7 @@ class _ThemeRevealState extends State<ThemeReveal>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _tier = MaterialMotionScope.of(context);
+    _tier = MaterialMotionScope.of(context, MotionArea.pages);
     _enabled =
         _tier.atLeast(MaterialMotionTier.mid) &&
         !MediaQuery.disableAnimationsOf(context) &&
@@ -60,10 +60,9 @@ class _ThemeRevealState extends State<ThemeReveal>
     final ui.Image image;
     try {
       image = page.toImageSync(
-        pixelRatio: _tier.snapshotRatio(
-          page.size,
-          View.of(context).devicePixelRatio,
-        ),
+        pixelRatio: MaterialMotionScope.deviceOf(
+          context,
+        ).snapshotRatio(page.size, View.of(context).devicePixelRatio),
       );
     } on Object {
       // Without a picture of the page the theme changes as it does elsewhere.

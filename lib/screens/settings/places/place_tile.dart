@@ -20,7 +20,11 @@ PictureLook placeLookOf(BuildContext context) {
     fontFamily: theme.textTheme.bodyMedium?.fontFamily,
     computer: isDesktopPlatform,
     tablet: materialWideLayout(context) && !isDesktopPlatform,
-    still: !MaterialMotionScope.allows(context, MaterialMotionTier.mid),
+    still: !MaterialMotionScope.allows(
+      context,
+      MaterialMotionTier.mid,
+      MotionArea.pictures,
+    ),
     textDirection: Directionality.of(context),
     pixelRatio: MediaQuery.devicePixelRatioOf(context),
   );

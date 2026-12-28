@@ -126,7 +126,7 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
   void didChangeDependencies() {
     super.didChangeDependencies();
     stage
-      ..tier = MaterialMotionScope.of(context)
+      ..tier = MaterialMotionScope.of(context, MotionArea.pictures)
       ..still = MediaQuery.disableAnimationsOf(context)
       ..isRead = MediaQuery.accessibleNavigationOf(context)
       ..textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3)

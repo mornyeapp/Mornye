@@ -172,7 +172,7 @@ class _ListeningRewindScreenState extends ConsumerState<ListeningRewindScreen>
     final still = MediaQuery.disableAnimationsOf(context);
     _tier = context.isMornye
         ? MaterialMotionTier.flagship
-        : MaterialMotionScope.of(context);
+        : MaterialMotionScope.of(context, MotionArea.pictures);
     // A screen reader needs its own time for a page.
     _bySelf = !still && !MediaQuery.accessibleNavigationOf(context);
     final theme = Theme.of(context).textTheme;

@@ -521,7 +521,10 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _animateRows =
         motion &&
         (context.isMornye ||
-            MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid));
+            MaterialMotionScope.of(
+              context,
+              MotionArea.lyrics,
+            ).atLeast(MaterialMotionTier.mid));
     if (wasAnimating != _animateRows &&
         _positionSubscription != null &&
         _wordTimed) {

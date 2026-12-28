@@ -226,6 +226,7 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
       followsPlayer: MaterialMotionScope.allows(
         context,
         MaterialMotionTier.high,
+        MotionArea.player,
       ),
       // A picture scales as it is, without a layer of its own.
       motionFilterQuality: _picture.allowSnapshotting

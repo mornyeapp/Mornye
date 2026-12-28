@@ -336,7 +336,18 @@ class _AppMaterialMotion extends ConsumerWidget {
     final tier = isAndroidTv || context.isMornye
         ? MaterialMotionTier.flagship
         : ref.watch(_motionCeiling);
-    return MaterialMotionScope(tier: tier, child: child);
+    final (choice, off) = ref.watch(
+      settingsProvider.select((s) => (s.animationChoice, s.animationsOff)),
+    );
+    return MaterialMotionScope(
+      tier: tier,
+      // Mornye draws one design; its savings are [calmAnimationsProvider]'s.
+      choice: isAndroidTv || context.isMornye
+          ? AnimationChoice.automatic
+          : choice,
+      off: off,
+      child: child,
+    );
   }
 }
 
@@ -374,8 +385,9 @@ class _AppMediaQuery extends ConsumerWidget {
               userScale: interfaceScale,
               child: PageScalePolicy(
                 lowEnd:
-                    ref.watch(lowEndDeviceProvider) ||
-                    MaterialMotionScope.of(context) == MaterialMotionTier.low,
+                    ref.watch(calmAnimationsProvider(MotionArea.pages)) ||
+                    MaterialMotionScope.of(context, MotionArea.pages) ==
+                        MaterialMotionTier.low,
                 child: LyricsAccessibility(child: HolidaySnow(child: child)),
               ),
             ),
@@ -455,7 +467,10 @@ class MornyeApp extends ConsumerWidget {
     final locale = localeFromSetting(localeString);
     // An animated Theme rebuilds every colour consumer on every tick.
     final instantMaterial =
-        !isAndroidTv && ref.watch(_motionCeiling) == MaterialMotionTier.low;
+        !isAndroidTv &&
+        (ref.watch(chosenMotionTierProvider(MotionArea.pages)) ??
+                ref.watch(_motionCeiling)) ==
+            MaterialMotionTier.low;
 
     return DynamicColorWrapper(
       builder: (lightTheme, darkTheme, themeMode) {
@@ -474,7 +489,10 @@ class MornyeApp extends ConsumerWidget {
           darkTheme: darkTheme,
           themeMode: themeMode,
           scrollBehavior: appScrollBehavior(
-            disableOverscrollEffects: disableOverscrollEffects,
+            disableOverscrollEffects:
+                disableOverscrollEffects &&
+                ref.watch(chosenMotionTierProvider(MotionArea.details)) !=
+                    MaterialMotionTier.flagship,
             materialStyle: !isMornye,
           ),
           // Under a growing shape the new theme is there at once.

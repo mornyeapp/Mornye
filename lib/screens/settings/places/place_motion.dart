@@ -192,7 +192,11 @@ class _PlaceViewerState extends ConsumerState<PlaceViewer> {
     // Watched, so that it lives as long as a page that shows it.
     ref.watch(placeMotionProvider);
     final facts = ref.watch(placedFactsProvider);
-    final drift = MaterialMotionScope.allows(context, MaterialMotionTier.high);
+    final drift = MaterialMotionScope.allows(
+      context,
+      MaterialMotionTier.high,
+      MotionArea.pictures,
+    );
     _motion.update(
       look: widget.look,
       facts: facts.copyWith(words: PictureWords.of(context.l10n)),

@@ -75,8 +75,16 @@ class ShelfMotion extends ChangeNotifier {
   /// Sets how the picture may move and what it is written with.
   void dress(BuildContext context) {
     final theme = Theme.of(context);
-    _still = !MaterialMotionScope.allows(context, MaterialMotionTier.mid);
-    _drifts = MaterialMotionScope.allows(context, MaterialMotionTier.high);
+    _still = !MaterialMotionScope.allows(
+      context,
+      MaterialMotionTier.mid,
+      MotionArea.pictures,
+    );
+    _drifts = MaterialMotionScope.allows(
+      context,
+      MaterialMotionTier.high,
+      MotionArea.pictures,
+    );
     picture.dress(
       fontFamily: theme.textTheme.bodyMedium?.fontFamily,
       still: _still,

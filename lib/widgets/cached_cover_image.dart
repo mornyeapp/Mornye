@@ -1215,7 +1215,7 @@ void decodeCoversAhead(
     for (final cover in covers)
       precacheImage(cover, context, onError: (_, _) {}),
   ]);
-  if (MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high)) {
+  if (MaterialMotionScope.deviceOf(context).atLeast(MaterialMotionTier.high)) {
     colours();
   } else {
     decoded.whenComplete(colours);

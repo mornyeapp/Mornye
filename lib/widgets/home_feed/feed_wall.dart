@@ -296,7 +296,12 @@ class _WallState extends State<_Wall> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _entrance = MaterialMotionScope.allows(context, MaterialMotionTier.mid)
+    _entrance =
+        MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.mid,
+          MotionArea.pages,
+        )
         ? ModalRoute.of(context)?.animation
         : null;
     _syncTurn();
@@ -307,7 +312,11 @@ class _WallState extends State<_Wall> {
         widget.head.turning &&
         widget.covered < 1 &&
         _turns.contains(true) &&
-        MaterialMotionScope.allows(context, MaterialMotionTier.high) &&
+        MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.high,
+          MotionArea.pictures,
+        ) &&
         TickerMode.valuesOf(context).enabled;
     turns ? _turn.start() : _turn.stop();
   }

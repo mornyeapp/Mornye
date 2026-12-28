@@ -106,10 +106,14 @@ class FoldedPage {
         !WidgetsBinding.instance.framesEnabled ||
         !RasterSnapshots.ready ||
         !TickerMode.getValuesNotifier(context).value.enabled ||
-        !MaterialMotionScope.allows(context, MaterialMotionTier.high)) {
+        !MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.high,
+          MotionArea.pages,
+        )) {
       return null;
     }
-    final tier = MaterialMotionScope.of(context);
+    final tier = MaterialMotionScope.deviceOf(context);
     final ratio = tier.snapshotRatio(
       page.size,
       View.of(context).devicePixelRatio,

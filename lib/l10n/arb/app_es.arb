@@ -73,6 +73,24 @@
   "@downloadFolderOrganization": {
     "description": "Setting for folder structure"
   },
+  "appearanceAnimations": "Animaciones",
+  "appearanceAnimationsAutomatic": "Automático",
+  "appearanceAnimationsAutomaticHint": "Solo lo que este dispositivo mueve con fluidez",
+  "appearanceAnimationsAll": "Todas",
+  "appearanceAnimationsAllHint": "Todas las animaciones, incluso en un dispositivo lento. Puede ir a tirones",
+  "appearanceAnimationsCustom": "A medida",
+  "appearanceAnimationsCustomHint": "Solo las activadas abajo",
+  "appearanceAnimationsReduced": "El dispositivo pide menos movimiento, así que la mayoría de las animaciones siguen desactivadas",
+  "appearanceAnimationsPages": "Páginas y paneles",
+  "appearanceAnimationsPagesHint": "Al abrir, cerrar y cambiar",
+  "appearanceAnimationsPlayer": "Reproductor",
+  "appearanceAnimationsPlayerHint": "Reproductor, minirreproductor y cola",
+  "appearanceAnimationsLyrics": "Letras",
+  "appearanceAnimationsLyricsHint": "Palabras que se elevan y líneas que se deslizan",
+  "appearanceAnimationsPictures": "Imágenes en movimiento",
+  "appearanceAnimationsPicturesHint": "Inicio, Rewind, Ajustes y la apertura de la app",
+  "appearanceAnimationsDetails": "Pequeños detalles",
+  "appearanceAnimationsDetailsHint": "Botones, listas y números",
   "appearanceTitle": "Appearance",
   "@appearanceTitle": {
     "description": "Appearance settings page title"

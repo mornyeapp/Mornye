@@ -12483,6 +12483,24 @@
   "@appearanceInterfaceSizeLarger": {
     "description": "Label at the large end of the Interface size slider"
   },
+  "appearanceAnimations": "动画",
+  "appearanceAnimationsAutomatic": "自动",
+  "appearanceAnimationsAutomaticHint": "仅播放此设备能流畅显示的动画",
+  "appearanceAnimationsAll": "全部",
+  "appearanceAnimationsAllHint": "即使设备较慢也播放所有动画，可能会卡顿",
+  "appearanceAnimationsCustom": "自定义",
+  "appearanceAnimationsCustomHint": "仅播放下方开启的动画",
+  "appearanceAnimationsReduced": "设备要求减少动态效果，因此大多数动画保持关闭",
+  "appearanceAnimationsPages": "页面和面板",
+  "appearanceAnimationsPagesHint": "打开、关闭和切换",
+  "appearanceAnimationsPlayer": "播放器",
+  "appearanceAnimationsPlayerHint": "播放器、迷你播放器和队列",
+  "appearanceAnimationsLyrics": "歌词",
+  "appearanceAnimationsLyricsHint": "升起的字词和滑动的歌词行",
+  "appearanceAnimationsPictures": "动态图画",
+  "appearanceAnimationsPicturesHint": "主页、Rewind、设置和应用开场",
+  "appearanceAnimationsDetails": "细节",
+  "appearanceAnimationsDetailsHint": "按钮、列表和数字",
   "appearanceAnimationSpeed": "动画速度",
   "@appearanceAnimationSpeed": {
     "description": "Title of the slider that makes the app's animations play slower or faster"

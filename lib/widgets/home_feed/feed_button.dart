@@ -46,7 +46,11 @@ class _FeedFlowerButtonState extends State<FeedFlowerButton> {
     super.didChangeDependencies();
     _enabled =
         TickerMode.valuesOf(context).enabled &&
-        MaterialMotionScope.allows(context, MaterialMotionTier.high);
+        MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.high,
+          MotionArea.pictures,
+        );
     _follow();
   }
 

@@ -155,7 +155,7 @@ abstract class RecognitionFlowState<T extends RecognitionFlow>
     _surfaceChanged = true;
     stage
       ..still = MediaQuery.disableAnimationsOf(context)
-      ..tier = MaterialMotionScope.of(context)
+      ..tier = MaterialMotionScope.of(context, MotionArea.pictures)
       ..box = () => screenKey.currentContext?.findRenderObject() as RenderBox?;
     if (_started) {
       _visible ? wake() : _stop();
@@ -163,7 +163,11 @@ abstract class RecognitionFlowState<T extends RecognitionFlow>
     }
     _started = true;
     final route = ModalRoute.of(context);
-    final opens = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    final opens = MaterialMotionScope.allows(
+      context,
+      MaterialMotionTier.mid,
+      MotionArea.pages,
+    );
     if (route is RecognitionRoute) {
       this.route = route;
       stage

@@ -16,7 +16,8 @@ abstract class MaterialMotionRoute<T> extends PageRoute<T>
 
   /// Whether these pages slide in for [context].
   static bool slidesIn(BuildContext context) =>
-      MaterialMotionScope.of(context) == MaterialMotionTier.low &&
+      MaterialMotionScope.of(context, MotionArea.pages) ==
+          MaterialMotionTier.low &&
       !MaterialMotionScope.reduced(context);
 
   /// How far the page around [context] is open, for what it draws itself.

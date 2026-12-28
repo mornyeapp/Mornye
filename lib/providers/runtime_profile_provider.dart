@@ -20,6 +20,35 @@ final materialMotionTierProvider = Provider<MaterialMotionTier>(
       : MaterialMotionTier.flagship,
 );
 
+/// The budget the listener chose for an area, or null to follow the device.
+/// A television has no such choice.
+final chosenMotionTierProvider =
+    Provider.family<MaterialMotionTier?, MotionArea>((ref, area) {
+      if (isAndroidTv) return null;
+      final choice = ref.watch(
+        settingsProvider.select((s) => s.animationChoice),
+      );
+      return switch (choice) {
+        AnimationChoice.automatic => null,
+        AnimationChoice.all => MaterialMotionTier.flagship,
+        AnimationChoice.custom =>
+          ref.watch(
+                settingsProvider.select((s) => s.animationsOff.contains(area)),
+              )
+              ? MaterialMotionTier.low
+              : MaterialMotionTier.flagship,
+      };
+    });
+
+/// Whether an area leaves out the motion that slow devices save, in either
+/// style. Costly surfaces such as glass keep to [lowEndDeviceProvider].
+final calmAnimationsProvider = Provider.family<bool, MotionArea>(
+  (ref, area) => switch (ref.watch(chosenMotionTierProvider(area))) {
+    null => ref.watch(lowEndDeviceProvider),
+    final tier => tier == MaterialMotionTier.low,
+  },
+);
+
 /// Raw device capability decided by the startup runtime profile (overridden
 /// in main.dart). Much memory and a chip that is not slow enable blur.
 final deviceSupportsBackdropBlurProvider = Provider<bool>((ref) => false);

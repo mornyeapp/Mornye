@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:json_annotation/json_annotation.dart';
+import 'package:mornye/models/animation_choice.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/models/home_layout.dart';
@@ -639,6 +640,14 @@ class AppSettings {
   /// designed speed, 2 twice as fast.
   @JsonKey(fromJson: animationSpeedFromJson)
   final double animationSpeed;
+
+  /// Whether the device decides which animations play.
+  @JsonKey(unknownEnumValue: AnimationChoice.automatic)
+  final AnimationChoice animationChoice;
+
+  /// The parts without animations while [animationChoice] is custom.
+  @JsonKey(fromJson: motionAreasFromJson, toJson: motionAreasToJson)
+  final Set<MotionArea> animationsOff;
   final String
   extensionVerificationBrowserMode; // 'external_first' or 'in_app_first'
   final String locale;
@@ -962,6 +971,8 @@ class AppSettings {
     this.desktopCloseBehavior = DesktopCloseBehavior.quit,
     this.interfaceScale = 1,
     this.animationSpeed = 1,
+    this.animationChoice = AnimationChoice.automatic,
+    this.animationsOff = const {},
     this.extensionVerificationBrowserMode = 'in_app_first',
     this.locale = 'system',
     this.lyricsMode = 'embed',
@@ -1223,6 +1234,8 @@ class AppSettings {
     DesktopCloseBehavior? desktopCloseBehavior,
     double? interfaceScale,
     double? animationSpeed,
+    AnimationChoice? animationChoice,
+    Set<MotionArea>? animationsOff,
     String? extensionVerificationBrowserMode,
     String? locale,
     String? lyricsMode,
@@ -1485,6 +1498,8 @@ class AppSettings {
       desktopCloseBehavior: desktopCloseBehavior ?? this.desktopCloseBehavior,
       interfaceScale: interfaceScale ?? this.interfaceScale,
       animationSpeed: animationSpeed ?? this.animationSpeed,
+      animationChoice: animationChoice ?? this.animationChoice,
+      animationsOff: animationsOff ?? this.animationsOff,
       extensionVerificationBrowserMode:
           extensionVerificationBrowserMode ??
           this.extensionVerificationBrowserMode,

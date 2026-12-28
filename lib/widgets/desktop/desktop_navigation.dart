@@ -20,6 +20,7 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -365,7 +366,7 @@ class DesktopShellLayout extends ConsumerWidget {
         builder: (context, nowPlayingOpen, shell) => _NowPlayingTransition(
           open: nowPlayingOpen && showPlayer,
           shell: shell!,
-          nowPlaying: nowPlaying,
+          nowPlaying: MotionRegion(area: MotionArea.player, child: nowPlaying),
         ),
         child: _WindowBreakpoints(
           builder: (context, breakpoints) => _titleBarColored(
@@ -465,7 +466,10 @@ class DesktopShellLayout extends ConsumerWidget {
                   child: _DesktopContentArea(
                     inspectorFitsBeside: breakpoints.besideFits,
                     body: body,
-                    player: playerBar,
+                    player: MotionRegion(
+                      area: MotionArea.player,
+                      child: playerBar,
+                    ),
                     showPlayer: showPlayer,
                     navigation: navigation,
                   ),
@@ -530,7 +534,7 @@ class DesktopShellLayout extends ConsumerWidget {
           child: _DesktopContentArea(
             inspectorFitsBeside: breakpoints.besideFits,
             body: DesktopPlayerTuck(page: selected, child: body),
-            player: playerBar,
+            player: MotionRegion(area: MotionArea.player, child: playerBar),
             showPlayer: showPlayer,
             navigation: navigation,
           ),

@@ -1,6 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/widgets.dart';
+import 'package:mornye/models/animation_choice.dart';
+
+export 'package:mornye/models/animation_choice.dart';
 
 /// How fast a phone's processor is, next to its memory: a slow one is also
 /// sold with 8 or 12 GB, and a fast one with 6.
@@ -111,15 +115,39 @@ class MaterialMotionScope extends InheritedWidget {
   const MaterialMotionScope({
     super.key,
     required this.tier,
+    this.choice = AnimationChoice.automatic,
+    this.off = const {},
     required super.child,
   });
 
+  /// What the device can afford.
   final MaterialMotionTier tier;
+  final AnimationChoice choice;
 
-  /// Only the device budget. Use [allows] for an optional animation.
-  static MaterialMotionTier of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<MaterialMotionScope>()?.tier ??
-      MaterialMotionTier.flagship;
+  /// The areas without animations under [AnimationChoice.custom].
+  final Set<MotionArea> off;
+
+  static MaterialMotionScope? _maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MaterialMotionScope>();
+
+  /// The budget of [area], by default the [MotionRegion] around [context].
+  /// Use [allows] for an optional animation.
+  static MaterialMotionTier of(BuildContext context, [MotionArea? area]) {
+    final scope = _maybeOf(context);
+    return switch (scope?.choice) {
+      null || AnimationChoice.all => MaterialMotionTier.flagship,
+      AnimationChoice.automatic => scope!.tier,
+      AnimationChoice.custom =>
+        scope!.off.contains(area ?? MotionRegion._of(context))
+            ? MaterialMotionTier.low
+            : MaterialMotionTier.flagship,
+    };
+  }
+
+  /// The device's own budget, whatever the listener chose. It bounds memory,
+  /// such as the size of a picture taken for a transition.
+  static MaterialMotionTier deviceOf(BuildContext context) =>
+      _maybeOf(context)?.tier ?? MaterialMotionTier.flagship;
 
   /// iOS can request reduced motion without setting disableAnimations.
   static bool reduced(BuildContext context) =>
@@ -127,10 +155,29 @@ class MaterialMotionScope extends InheritedWidget {
       MediaQuery.maybeReduceMotionOf(context) == true;
 
   /// Running clocks must also follow TickerMode and surface visibility.
-  static bool allows(BuildContext context, MaterialMotionTier minimum) =>
-      of(context).atLeast(minimum) && !reduced(context);
+  static bool allows(
+    BuildContext context,
+    MaterialMotionTier minimum, [
+    MotionArea? area,
+  ]) => of(context, area).atLeast(minimum) && !reduced(context);
 
   @override
   bool updateShouldNotify(MaterialMotionScope oldWidget) =>
-      tier != oldWidget.tier;
+      tier != oldWidget.tier ||
+      choice != oldWidget.choice ||
+      !setEquals(off, oldWidget.off);
+}
+
+/// Names the [area] of everything below, such as each control of the player.
+class MotionRegion extends InheritedWidget {
+  const MotionRegion({super.key, required this.area, required super.child});
+
+  final MotionArea area;
+
+  static MotionArea _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MotionRegion>()?.area ??
+      MotionArea.details;
+
+  @override
+  bool updateShouldNotify(MotionRegion oldWidget) => area != oldWidget.area;
 }

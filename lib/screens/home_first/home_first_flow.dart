@@ -279,7 +279,10 @@ abstract class HomeFirstFlow<T extends HomeFirstWidget> extends State<T>
         MediaQuery.accessibleNavigationOf(context);
     places.still =
         calm ||
-        !MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid);
+        !MaterialMotionScope.of(
+          context,
+          MotionArea.pictures,
+        ).atLeast(MaterialMotionTier.mid);
     if (this.calm != calm) {
       this.calm = calm;
       if (_started && !leaving && mode == HomeFirstMode.start) {

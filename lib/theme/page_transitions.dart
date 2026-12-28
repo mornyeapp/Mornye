@@ -92,7 +92,8 @@ class PageScalePolicy extends InheritedWidget {
   static bool _lowEndOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PageScalePolicy>()?.lowEnd ==
           true ||
-      MaterialMotionScope.of(context) == MaterialMotionTier.low;
+      MaterialMotionScope.of(context, MotionArea.pages) ==
+          MaterialMotionTier.low;
 
   /// Scale live content directly when a full-screen filter is too costly.
   static FilterQuality? filterFor(BuildContext context) =>
@@ -145,6 +146,7 @@ class MaterialTabTransition extends StatelessWidget {
     final background = Theme.of(context).scaffoldBackgroundColor;
     final zoom = MaterialMotionScope.of(
       context,
+      MotionArea.pages,
     ).atLeast(MaterialMotionTier.mid);
     final veiled = background.a == 1;
     final direct = veiled && PageScalePolicy._lowEndOf(context);
@@ -625,7 +627,8 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
     // can rasterize every glyph at a different size on each frame.
     final slideOnly =
         !isAndroidTv &&
-        MaterialMotionScope.of(context) == MaterialMotionTier.low;
+        MaterialMotionScope.of(context, MotionArea.pages) ==
+            MaterialMotionTier.low;
     final width = MediaQuery.sizeOf(context).width;
     final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
     double shift(double fraction, double limit) =>

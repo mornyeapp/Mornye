@@ -1,5 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -71,6 +72,7 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.appearanceCoverSearch: layout,
     l10n.appearanceUseSystemFont: textAndMotion,
     l10n.appearanceCustomFont: textAndMotion,
+    l10n.appearanceAnimations: textAndMotion,
     l10n.appearanceHeroAnimations: textAndMotion,
     l10n.appearanceAnimationSpeed: textAndMotion,
     l10n.appearancePerformanceMode: textAndMotion,
@@ -131,6 +133,19 @@ class AppearanceSettingsPage extends ConsumerWidget {
         value: themeSettings.useSystemFont,
         onChanged: ref.read(themeProvider.notifier).setUseSystemFont,
       ),
+      if (!isAndroidTv) ...[
+        const _AnimationChoiceRow(),
+        if (ref.watch(
+          settingsProvider.select(
+            (s) => s.animationChoice == AnimationChoice.custom,
+          ),
+        ))
+          for (final area
+              in themeSettings.style == AppThemeStyle.mornye
+                  ? MotionArea.mornye
+                  : MotionArea.values)
+            _MotionAreaSetting(area),
+      ],
       SettingsSwitchItem(
         icon: Icons.animation,
         title: context.l10n.appearanceHeroAnimations,
@@ -760,6 +775,20 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
       _box(
         SettingsRevealGroup(
           children: [
+            SettingsRowLabel(
+              label: l10n.appearanceAnimations,
+              child: const _AnimationChoiceRow(),
+            ),
+            for (final area in MotionArea.values)
+              SettingsReveal(
+                label: _motionAreaTitle(l10n, area),
+                visible: ref.watch(
+                  settingsProvider.select(
+                    (s) => s.animationChoice == AnimationChoice.custom,
+                  ),
+                ),
+                child: _MotionAreaSetting(area),
+              ),
             SettingsSwitchItem(
               icon: Icons.animation,
               title: l10n.appearanceHeroAnimations,

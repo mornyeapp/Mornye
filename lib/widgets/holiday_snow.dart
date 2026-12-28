@@ -130,7 +130,7 @@ class _SnowfallState extends State<Snowfall>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _visible = TickerMode.valuesOf(context).enabled;
-    _tier = MaterialMotionScope.of(context);
+    _tier = MaterialMotionScope.of(context, MotionArea.pictures);
     if (!_visible) {
       _stop();
     } else if (widget.falling && (_moving || _untouched == 0)) {

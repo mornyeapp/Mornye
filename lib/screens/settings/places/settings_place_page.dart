@@ -133,8 +133,11 @@ class _SettingsPlacePageState extends ConsumerState<SettingsPlacePage>
   /// The button or field that the search grows out of.
   final _searchFrom = GlobalKey();
 
-  bool get _still =>
-      !MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+  bool get _still => !MaterialMotionScope.allows(
+    context,
+    MaterialMotionTier.mid,
+    MotionArea.pages,
+  );
 
   @override
   void didChangeDependencies() {

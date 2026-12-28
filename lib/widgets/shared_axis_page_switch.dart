@@ -125,7 +125,11 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
   // A pick on a hidden pager must already be in place when it reappears.
   // Gestures on the PageView always follow the finger.
   bool get _animate =>
-      MaterialMotionScope.allows(context, MaterialMotionTier.mid) &&
+      MaterialMotionScope.allows(
+        context,
+        MaterialMotionTier.mid,
+        MotionArea.pages,
+      ) &&
       TickerMode.valuesOf(context).enabled;
 
   @override

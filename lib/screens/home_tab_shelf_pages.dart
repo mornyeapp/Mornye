@@ -81,7 +81,7 @@ class _HomeTopPicksPage extends ConsumerWidget {
       ),
     );
     // A slow device keeps its frames for scrolling.
-    final drift = !ref.watch(lowEndDeviceProvider);
+    final drift = !ref.watch(calmAnimationsProvider(MotionArea.pictures));
     Widget shelf(
       String title,
       List<_TopPick> picks, {

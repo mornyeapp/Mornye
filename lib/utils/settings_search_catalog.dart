@@ -191,6 +191,24 @@ class SettingsSearchCatalog {
              subtitle: l10n.appearanceCustomFontSubtitle,
              keywords: const ['font', 'typeface', 'ttf', 'otf'],
            ),
+           if (!isAndroidTv)
+             SettingsSearchEntry(
+               icon: Icons.auto_awesome_motion_outlined,
+               title: l10n.appearanceAnimations,
+               subtitle: l10n.appearanceAnimationsAllHint,
+               keywords: const [
+                 'animation',
+                 'motion',
+                 'effects',
+                 'force',
+                 'enable all',
+                 'turn off',
+                 'slow device',
+                 'low end',
+                 'lag',
+                 'performance',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.animation,
              title: l10n.appearanceHeroAnimations,

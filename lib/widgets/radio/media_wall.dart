@@ -201,7 +201,11 @@ class _MediaWallTileState extends State<MediaWallTile> {
     final onMenu = widget.onMenu;
     final animate =
         context.isMornye ||
-        MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+        MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.mid,
+          MotionArea.pictures,
+        );
     final fade = animate
         ? AppMotion.effectsFast(
             context,

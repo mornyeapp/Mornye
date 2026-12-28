@@ -80,7 +80,10 @@ class _LyricGapIndicatorState extends ConsumerState<LyricGapIndicator>
         widget.position == null &&
         !MediaQuery.disableAnimationsOf(context) &&
         (context.isMornye ||
-            MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid));
+            MaterialMotionScope.of(
+              context,
+              MotionArea.lyrics,
+            ).atLeast(MaterialMotionTier.mid));
     final playing = visible
         ? ref.watch(playbackPlayingProvider)
         : ref.read(playbackPlayingProvider);

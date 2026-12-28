@@ -36,7 +36,13 @@ class LockPlayerService {
   final bool _desktop;
 
   /// Leaves out the motion that never ends, on a slow phone.
-  bool calm = false;
+  set calm(bool value) {
+    if (value == _calm) return;
+    _calm = value;
+    if (_settings != null) unawaited(refresh());
+  }
+
+  bool _calm = false;
 
   /// The app's light or dark theme and its style, read from its settings while
   /// the app itself is closed.
@@ -92,7 +98,7 @@ class LockPlayerService {
           settings.lockPlayer.design.within(style) == AppThemeStyle.mornye,
       'locale': settings.locale,
       'theme': _theme ?? prefs.getString(kThemeModeKey) ?? '',
-      'calm': calm,
+      'calm': _calm,
     };
     // Off from the start needs no word to the native side.
     if (_look == null && !settings.lockPlayer.enabled) return;

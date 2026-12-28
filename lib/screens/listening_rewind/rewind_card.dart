@@ -353,7 +353,10 @@ class _RewindCardState extends ConsumerState<RewindCard>
     _automatic =
         TickerMode.valuesOf(context).enabled &&
         (_stage.mornye ||
-            MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid));
+            MaterialMotionScope.of(
+              context,
+              MotionArea.pictures,
+            ).atLeast(MaterialMotionTier.mid));
     if (_stage.still || before && !_automatic) _settle();
     _scheduleTurns();
   }
@@ -835,7 +838,8 @@ class ListeningRewindBanner extends ConsumerWidget {
         : const SizedBox(width: double.infinity);
     // Growing this banner lays out the rest of the Library on every tick.
     if (!context.isMornye &&
-        MaterialMotionScope.of(context) == MaterialMotionTier.low) {
+        MaterialMotionScope.of(context, MotionArea.pictures) ==
+            MaterialMotionTier.low) {
       return card;
     }
     // Grows in on the default spatial spring rather than shifting the list

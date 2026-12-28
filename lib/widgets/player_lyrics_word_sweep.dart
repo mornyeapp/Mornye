@@ -157,7 +157,8 @@ class _WordHighlightedLyricLineState
     );
     _useSharedClock =
         !context.isMornye &&
-        MaterialMotionScope.of(context) == MaterialMotionTier.low;
+        MaterialMotionScope.of(context, MotionArea.lyrics) ==
+            MaterialMotionTier.low;
     _updateVisualEnd();
     _syncSubscriptions();
   }
@@ -341,10 +342,14 @@ class _WordHighlightedLyricLineState
   bool get _canLift =>
       !MediaQuery.disableAnimationsOf(context) &&
       (context.isMornye ||
-          MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high));
+          MaterialMotionScope.of(
+            context,
+            MotionArea.lyrics,
+          ).atLeast(MaterialMotionTier.high));
 
   void _updateVisualEnd() {
-    final decorativeMotion = _canLift && !ref.read(lowEndDeviceProvider);
+    final decorativeMotion =
+        _canLift && !ref.read(calmAnimationsProvider(MotionArea.lyrics));
     final glow = context.isMornye && ref.read(mornyeLiquidGlassProvider);
     var end = Duration.zero;
     // A hidden pronunciation or translation can have longer timings than
@@ -488,7 +493,10 @@ class _WordHighlightedLyricLineState
       // frame and the glow filters it, so a low-end device skips the rise,
       // and the glow needs a device that draws filtered lyrics (like the
       // blur of the lines around the current one).
-      liftEnabled: lift && _canLift && !ref.watch(lowEndDeviceProvider),
+      liftEnabled:
+          lift &&
+          _canLift &&
+          !ref.watch(calmAnimationsProvider(MotionArea.lyrics)),
       glowEnabled: mornye && ref.watch(mornyeLiquidGlassProvider),
       maxLines: widget.maxLines,
     );

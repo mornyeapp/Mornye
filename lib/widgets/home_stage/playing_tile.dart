@@ -131,7 +131,11 @@ class _PlayingTileCoverState extends State<PlayingTileCover> {
       widget.playing &&
           on > 0 &&
           TickerMode.valuesOf(context).enabled &&
-          MaterialMotionScope.allows(context, MaterialMotionTier.high),
+          MaterialMotionScope.allows(
+            context,
+            MaterialMotionTier.high,
+            MotionArea.pictures,
+          ),
     );
     final fade = AppMotion.effectsFast(
       context,

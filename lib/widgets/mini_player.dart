@@ -208,16 +208,19 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   Widget build(BuildContext context) {
     if (!ref.watch(playerUiEnabledProvider)) return const SizedBox.shrink();
     final floating = widget.floating && !context.isMornye;
-    final body = Listener(
-      onPointerDown: (_) => _warmAgain(),
-      child: _MiniPlayerBody(
-        compact: widget.compact,
-        bottomPadding: widget.bottomPadding,
-        onGlassLiftChanged: widget.onGlassLiftChanged,
-        floating: floating,
-        beside: floating ? widget.beside : null,
-        showNext: widget.showNext,
-        wide: widget.wide && context.isMornye,
+    final body = MotionRegion(
+      area: MotionArea.player,
+      child: Listener(
+        onPointerDown: (_) => _warmAgain(),
+        child: _MiniPlayerBody(
+          compact: widget.compact,
+          bottomPadding: widget.bottomPadding,
+          onGlassLiftChanged: widget.onGlassLiftChanged,
+          floating: floating,
+          beside: floating ? widget.beside : null,
+          showNext: widget.showNext,
+          wide: widget.wide && context.isMornye,
+        ),
       ),
     );
     // The floating card keeps the calm app scheme.

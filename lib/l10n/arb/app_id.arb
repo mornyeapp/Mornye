@@ -3349,6 +3349,24 @@
   "@appearanceInterfaceSizeLarger": {
     "description": "Label at the large end of the Interface size slider"
   },
+  "appearanceAnimations": "Animasi",
+  "appearanceAnimationsAutomatic": "Otomatis",
+  "appearanceAnimationsAutomaticHint": "Hanya yang lancar di perangkat ini",
+  "appearanceAnimationsAll": "Semua",
+  "appearanceAnimationsAllHint": "Semua animasi, juga di perangkat lambat. Bisa patah-patah",
+  "appearanceAnimationsCustom": "Pilih sendiri",
+  "appearanceAnimationsCustomHint": "Hanya yang dinyalakan di bawah",
+  "appearanceAnimationsReduced": "Perangkat meminta gerakan dikurangi, jadi sebagian besar animasi tetap mati",
+  "appearanceAnimationsPages": "Halaman dan lembar",
+  "appearanceAnimationsPagesHint": "Saat membuka, menutup, dan berpindah",
+  "appearanceAnimationsPlayer": "Pemutar",
+  "appearanceAnimationsPlayerHint": "Pemutar, pemutar mini, dan antrean",
+  "appearanceAnimationsLyrics": "Lirik",
+  "appearanceAnimationsLyricsHint": "Kata yang terangkat dan baris yang bergeser",
+  "appearanceAnimationsPictures": "Gambar bergerak",
+  "appearanceAnimationsPicturesHint": "Beranda, Rewind, Pengaturan, dan pembuka aplikasi",
+  "appearanceAnimationsDetails": "Detail kecil",
+  "appearanceAnimationsDetailsHint": "Tombol, daftar, dan angka",
   "appearanceAnimationSpeed": "Kecepatan animasi",
   "@appearanceAnimationSpeed": {
     "description": "Title of the slider that makes the app's animations play slower or faster"

@@ -1008,10 +1008,17 @@ Future<T?> showAppModalBottomSheet<T>({
     // less than scaling the entire live page underneath both of them.
     final stacks =
         materialPhoneLayout(context) &&
-        MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+        MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.mid,
+          MotionArea.pages,
+        );
     final recedes =
         stacks &&
-        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high);
+        MaterialMotionScope.of(
+          context,
+          MotionArea.pages,
+        ).atLeast(MaterialMotionTier.high);
     final motion = AppMotion.materialSheet;
     final position = _SheetPosition(navigator, motion);
     late final _AppSheetRoute<T> route;

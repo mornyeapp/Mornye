@@ -1029,7 +1029,11 @@ class _SheetPagesState extends State<SheetPages> with TickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _bindRoute(ModalRoute.of(context));
-    _animate = MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    _animate = MaterialMotionScope.allows(
+      context,
+      MaterialMotionTier.mid,
+      MotionArea.pages,
+    );
     if (!_animate && _last != null) _settle();
   }
 

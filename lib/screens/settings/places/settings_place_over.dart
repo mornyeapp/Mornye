@@ -45,7 +45,11 @@ mixin _PlaceAside
   }
 
   void _moveAside(double to) {
-    if (!MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+    if (!MaterialMotionScope.allows(
+      context,
+      MaterialMotionTier.mid,
+      MotionArea.pages,
+    )) {
       _asideIn.value = to;
       _asideRested(to);
       return;

@@ -143,7 +143,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
   void didChangeDependencies() {
     super.didChangeDependencies();
     stage
-      ..tier = MaterialMotionScope.of(context)
+      ..tier = MaterialMotionScope.of(context, MotionArea.pictures)
       ..still = MediaQuery.disableAnimationsOf(context)
       ..isRead = MediaQuery.accessibleNavigationOf(context)
       ..textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3)
@@ -467,10 +467,9 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow>
     }
     try {
       return screen.toImageSync(
-        pixelRatio: stage.tier.snapshotRatio(
-          screen.size,
-          View.of(context).devicePixelRatio,
-        ),
+        pixelRatio: MaterialMotionScope.deviceOf(
+          context,
+        ).snapshotRatio(screen.size, View.of(context).devicePixelRatio),
       );
     } on Object {
       // A surface can go away between a folder picker and the return here.

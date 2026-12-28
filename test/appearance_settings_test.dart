@@ -533,7 +533,8 @@ void main() {
         await tester.tap(find.text('Glass outlines'));
         await tester.pumpAndSettle();
         expect(prefs.getBool(kMornyeGlassOutlinesKey), isTrue);
-        final picker = find.byType(MornyeSegmentedControl);
+        // The first choice on the page, above the one for animations.
+        final picker = find.byType(MornyeSegmentedControl).first;
         await tester.scrollUntilVisible(
           picker,
           200,

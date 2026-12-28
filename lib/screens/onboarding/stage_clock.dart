@@ -37,7 +37,9 @@ class StageClock {
         enabled &&
         TickerMode.valuesOf(context).enabled &&
         (leaving || ModalRoute.isCurrentOf(context) != false);
-    _fullRate = MaterialMotionScope.of(context) == MaterialMotionTier.flagship;
+    _fullRate =
+        MaterialMotionScope.of(context, MotionArea.pictures) ==
+        MaterialMotionTier.flagship;
     if (!_visible) {
       _stop();
     } else if (!isActive) {

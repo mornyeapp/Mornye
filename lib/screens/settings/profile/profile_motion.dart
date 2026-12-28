@@ -134,12 +134,18 @@ class ProfileMotion extends ChangeNotifier {
   static const _none = AppMotionSpec(Duration.zero, Curves.linear);
 
   static AppMotionSpec shift(BuildContext context) =>
-      MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid)
+      MaterialMotionScope.of(
+        context,
+        MotionArea.pages,
+      ).atLeast(MaterialMotionTier.mid)
       ? AppMotion.spatial(context, _none)
       : _none;
 
   static AppMotionSpec fade(BuildContext context) =>
-      MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid)
+      MaterialMotionScope.of(
+        context,
+        MotionArea.pages,
+      ).atLeast(MaterialMotionTier.mid)
       ? AppMotion.effects(context, _none)
       : _none;
 
@@ -251,10 +257,17 @@ class ProfileMotion extends ChangeNotifier {
   /// A covered page rests. A page on its way back to Settings still needs
   /// to close its ring while its photo travels back.
   void sync(BuildContext context) {
-    final still = !MaterialMotionScope.allows(context, MaterialMotionTier.mid);
+    final still = !MaterialMotionScope.allows(
+      context,
+      MaterialMotionTier.mid,
+      MotionArea.pictures,
+    );
     _drift =
         !still &&
-        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.high);
+        MaterialMotionScope.of(
+          context,
+          MotionArea.pictures,
+        ).atLeast(MaterialMotionTier.high);
     _clock.sync(
       context,
       enabled: !still,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:mornye/models/animation_choice.dart';
 import 'package:mornye/services/audio_file_open_service.dart';
 import 'package:audio_service/audio_service.dart' show AudioService;
 import 'package:crypto/crypto.dart';
@@ -798,9 +799,14 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
       _stationMovesSub = watchStationMoves(ref);
       _browserStartsUndo = noteBrowserStarts(ref);
       if (Platform.isAndroid) {
-        LockPlayerService.instance.calm =
-            ref.read(materialMotionTierProvider) == MaterialMotionTier.low;
-        _lockPlayerSubs = watchLockPlayer(ref);
+        final device = ref.read(materialMotionTierProvider);
+        final calm = ref.listenManual(
+          chosenMotionTierProvider(MotionArea.player),
+          (_, tier) => LockPlayerService.instance.calm =
+              (tier ?? device) == MaterialMotionTier.low,
+          fireImmediately: true,
+        );
+        _lockPlayerSubs = [calm, ...watchLockPlayer(ref)];
       }
       if (Platform.isIOS) {
         _movingCoverSub = watchMovingCover(ref);

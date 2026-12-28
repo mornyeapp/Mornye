@@ -108,7 +108,11 @@ class _SoundPictureState extends State<SoundPicture>
   bool _visible = true;
   bool get _still =>
       !_visible ||
-      !MaterialMotionScope.allows(context, MaterialMotionTier.mid) ||
+      !MaterialMotionScope.allows(
+        context,
+        MaterialMotionTier.mid,
+        MotionArea.pictures,
+      ) ||
       !TickerMode.valuesOf(context).enabled;
 
   static double _dotsOf(SoundPicture widget) => widget.kiloHertz * 0.56;

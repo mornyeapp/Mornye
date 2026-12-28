@@ -153,7 +153,11 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_entrance.isCompleted &&
-        !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+        !MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.mid,
+          MotionArea.pages,
+        )) {
       _entrance.value = 1;
     }
     ShellNavigationService.registerPageSearch(owner: this, open: _pageSearch);
@@ -343,7 +347,10 @@ class _SettingsPlacesRootState extends ConsumerState<SettingsPlacesRoot>
     final opening = _profile?.taken;
     final growing =
         opening != kAlwaysDismissedAnimation &&
-            MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid)
+            MaterialMotionScope.of(
+              context,
+              MotionArea.pages,
+            ).atLeast(MaterialMotionTier.mid)
         ? opening
         : null;
     final profile = isDesktopPlatform

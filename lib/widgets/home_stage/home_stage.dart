@@ -862,7 +862,11 @@ class _HomeStageState extends State<HomeStage>
       front,
       enabled:
           active &&
-          MaterialMotionScope.allows(context, MaterialMotionTier.high),
+          MaterialMotionScope.allows(
+            context,
+            MaterialMotionTier.high,
+            MotionArea.pictures,
+          ),
     );
     final pick = front.pick;
     return SizedBox(

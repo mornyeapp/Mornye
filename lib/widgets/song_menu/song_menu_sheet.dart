@@ -349,7 +349,11 @@ class _Session {
   void _hop(BuildContext context) {
     final cover = this.cover;
     if (cover == null ||
-        !MaterialMotionScope.allows(context, MaterialMotionTier.high) ||
+        !MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.high,
+          MotionArea.pages,
+        ) ||
         !TickerMode.valuesOf(context).enabled) {
       return;
     }
@@ -425,6 +429,7 @@ mixin _LiftsCover<T extends ConsumerStatefulWidget> on ConsumerState<T>
           _session.cover == null
               ? MaterialMotionTier.mid
               : MaterialMotionTier.high,
+          MotionArea.pages,
         ) &&
         TickerMode.valuesOf(context).enabled;
     if (!_enabled && _flight.value != 1) _flight.value = 1;

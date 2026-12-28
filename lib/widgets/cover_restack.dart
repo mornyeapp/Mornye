@@ -942,7 +942,7 @@ class CoverRestackState extends State<CoverRestack>
     _motion =
         TickerMode.valuesOf(context).enabled &&
             !MaterialMotionScope.reduced(context)
-        ? MaterialMotionScope.of(context)
+        ? MaterialMotionScope.of(context, MotionArea.pages)
         : MaterialMotionTier.low;
     if (previous == _motion ||
         !isRunning && !_page.isAnimating ||

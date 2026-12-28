@@ -102,7 +102,7 @@ class PocketBodyFadeState extends State<PocketBodyFade>
     final ui.Image picture;
     try {
       picture = box.toImageSync(
-        pixelRatio: MaterialMotionScope.of(
+        pixelRatio: MaterialMotionScope.deviceOf(
           context,
         ).snapshotRatio(box.size, MediaQuery.devicePixelRatioOf(context)),
       );

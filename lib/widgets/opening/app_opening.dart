@@ -102,13 +102,13 @@ class _AppOpeningState extends ConsumerState<AppOpening>
       if (icon == null) return;
       final settings = ref.read(settingsProvider);
       _wrapped = true;
-      _tier = MaterialMotionScope.of(context);
+      _tier = MaterialMotionScope.of(context, MotionArea.pictures);
       _mornye = context.isMornye;
       final quiet =
           isAndroidTv ||
           settings.isFirstLaunch ||
           !settings.hasCompletedTutorial ||
-          ref.read(lowEndDeviceProvider) ||
+          ref.read(calmAnimationsProvider(MotionArea.pictures)) ||
           _tier == MaterialMotionTier.low ||
           MaterialMotionScope.reduced(context);
       final opening = _opening = _mornye && !quiet
@@ -127,7 +127,10 @@ class _AppOpeningState extends ConsumerState<AppOpening>
     } else if ((_opening != null || _pendingKeep != null) &&
         (context.isMornye != _mornye ||
             MaterialMotionScope.reduced(context) ||
-            !MaterialMotionScope.of(context).atLeast(_tier))) {
+            !MaterialMotionScope.of(
+              context,
+              MotionArea.pictures,
+            ).atLeast(_tier))) {
       // A late software rendering report can arrive during the flight or
       // after it, while we are still waiting for covers to save.
       _cancelKeep();

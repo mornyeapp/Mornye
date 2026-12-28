@@ -20,7 +20,11 @@ class CoverKick extends ChangeNotifier {
   double _strength = 0;
 
   void kick(BuildContext context) {
-    if (!MaterialMotionScope.allows(context, MaterialMotionTier.high) ||
+    if (!MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.high,
+          MotionArea.pictures,
+        ) ||
         !TickerMode.getValuesNotifier(context).value.enabled) {
       return;
     }
@@ -91,7 +95,11 @@ class _CoverKickHostState extends State<CoverKickHost>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!TickerMode.valuesOf(context).enabled ||
-        !MaterialMotionScope.allows(context, MaterialMotionTier.high)) {
+        !MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.high,
+          MotionArea.pictures,
+        )) {
       _kick._stop();
     }
   }

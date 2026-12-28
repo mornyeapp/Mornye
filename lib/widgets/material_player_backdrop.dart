@@ -10,7 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:mornye/providers/music_player_provider.dart'
     show playbackLoadingProvider, playbackPlayingProvider;
 import 'package:mornye/providers/runtime_profile_provider.dart'
-    show lowEndDeviceProvider;
+    show calmAnimationsProvider;
 import 'package:mornye/providers/settings_provider.dart' show settingsProvider;
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/routes/player_morph.dart';
@@ -456,7 +456,7 @@ class MaterialMovingBackdrop extends ConsumerWidget {
                   : MaterialMotionTier.high,
             ) &&
             !desktopSoftwareRenderingFor(context) &&
-            !ref.watch(lowEndDeviceProvider) &&
+            !ref.watch(calmAnimationsProvider(MotionArea.player)) &&
             ref.watch(playbackPlayingProvider) &&
             !ref.watch(playbackLoadingProvider),
         shaded: false,
@@ -669,7 +669,7 @@ class _BlurredCoverState extends MornyeCoverEffectState<_BlurredCover>
     // At most a quarter of the physical resolution. The lower caps keep
     // both buffers small during a crossfade on a dense display.
     final quarter = MediaQuery.devicePixelRatioOf(context) / 4;
-    final scale = switch (MaterialMotionScope.of(context)) {
+    final scale = switch (MaterialMotionScope.deviceOf(context)) {
       MaterialMotionTier.low => math.min(quarter, .375),
       MaterialMotionTier.mid => math.min(quarter, .5),
       _ => quarter,

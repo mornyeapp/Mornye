@@ -588,7 +588,11 @@ class _CoverHopState extends State<_CoverHop>
     super.didChangeDependencies();
     if (!_fly.isCompleted &&
         (!TickerMode.valuesOf(context).enabled ||
-            !MaterialMotionScope.allows(context, MaterialMotionTier.high))) {
+            !MaterialMotionScope.allows(
+              context,
+              MaterialMotionTier.high,
+              MotionArea.pages,
+            ))) {
       _fly.value = 1;
     }
   }

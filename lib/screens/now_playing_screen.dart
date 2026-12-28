@@ -12,6 +12,7 @@ import 'package:mornye/controllers/player_controls_idle_hide.dart';
 import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/animation_choice.dart';
 import 'package:mornye/models/settings.dart' show playerCoverFadeStart;
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
@@ -1460,7 +1461,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               visible: !showsFullArtwork,
               moving:
                   ref.watch(playbackPlayingProvider) &&
-                  !ref.watch(lowEndDeviceProvider),
+                  !ref.watch(calmAnimationsProvider(MotionArea.player)),
             ),
     );
     return HeroMode(

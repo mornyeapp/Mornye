@@ -975,7 +975,10 @@ class _MainShellState extends ConsumerState<MainShell>
     // Stop scheduling frames as soon as the fade is over on a phone that
     // does not also zoom the whole destination.
     final scale =
-        MaterialMotionScope.of(context).atLeast(MaterialMotionTier.mid)
+        MaterialMotionScope.of(
+          context,
+          MotionArea.pages,
+        ).atLeast(MaterialMotionTier.mid)
         ? AppMotion.materialPage
         : opacity;
     final total = opacity.duration > scale.duration

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:mornye/models/animation_choice.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/home_layout.dart';
@@ -1419,6 +1420,17 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setAnimationSpeed(double speed) =>
       _commit(state.copyWith(animationSpeed: animationSpeedFromJson(speed)));
+
+  void setAnimationChoice(AnimationChoice choice) =>
+      _commit(state.copyWith(animationChoice: choice));
+
+  void setAnimationsIn(MotionArea area, bool on) => _commit(
+    state.copyWith(
+      animationsOff: on
+          ? ({...state.animationsOff}..remove(area))
+          : {...state.animationsOff, area},
+    ),
+  );
 
   void setExtensionVerificationBrowserMode(String mode) => _commit(
     state.copyWith(

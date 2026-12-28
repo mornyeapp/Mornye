@@ -3678,7 +3678,7 @@ class _HomeTopPicksSection extends ConsumerWidget {
       inset: inset + 8,
       settled: settled,
       // A slow device keeps its frames for scrolling.
-      drift: !ref.watch(lowEndDeviceProvider),
+      drift: !ref.watch(calmAnimationsProvider(MotionArea.pictures)),
     ),
   );
 }

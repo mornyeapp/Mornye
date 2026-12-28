@@ -245,6 +245,72 @@ class _ThemePreviewCard extends StatelessWidget {
   }
 }
 
+/// Which animations play: what suits the device, all of them, or the parts
+/// turned on in the rows below.
+class _AnimationChoiceRow extends ConsumerWidget {
+  const _AnimationChoiceRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final choice = ref.watch(settingsProvider.select((s) => s.animationChoice));
+    return SettingsSegmentedRow(
+      icon: Icons.auto_awesome_motion_outlined,
+      title: l10n.appearanceAnimations,
+      // The system's request for less motion wins over every choice here.
+      description: MaterialMotionScope.reduced(context)
+          ? l10n.appearanceAnimationsReduced
+          : switch (choice) {
+              AnimationChoice.automatic =>
+                l10n.appearanceAnimationsAutomaticHint,
+              AnimationChoice.all => l10n.appearanceAnimationsAllHint,
+              AnimationChoice.custom => l10n.appearanceAnimationsCustomHint,
+            },
+      labels: {
+        AnimationChoice.automatic.name: l10n.appearanceAnimationsAutomatic,
+        AnimationChoice.all.name: l10n.appearanceAnimationsAll,
+        AnimationChoice.custom.name: l10n.appearanceAnimationsCustom,
+      },
+      selected: choice.name,
+      onChanged: (name) => ref
+          .read(settingsProvider.notifier)
+          .setAnimationChoice(AnimationChoice.values.byName(name)),
+    );
+  }
+}
+
+String _motionAreaTitle(AppLocalizations l10n, MotionArea area) =>
+    switch (area) {
+      MotionArea.pages => l10n.appearanceAnimationsPages,
+      MotionArea.player => l10n.appearanceAnimationsPlayer,
+      MotionArea.lyrics => l10n.appearanceAnimationsLyrics,
+      MotionArea.pictures => l10n.appearanceAnimationsPictures,
+      MotionArea.details => l10n.appearanceAnimationsDetails,
+    };
+
+class _MotionAreaSetting extends ConsumerWidget {
+  const _MotionAreaSetting(this.area);
+
+  final MotionArea area;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SettingsSwitchItem(
+    title: _motionAreaTitle(context.l10n, area),
+    subtitle: switch (area) {
+      MotionArea.pages => context.l10n.appearanceAnimationsPagesHint,
+      MotionArea.player => context.l10n.appearanceAnimationsPlayerHint,
+      MotionArea.lyrics => context.l10n.appearanceAnimationsLyricsHint,
+      MotionArea.pictures => context.l10n.appearanceAnimationsPicturesHint,
+      MotionArea.details => context.l10n.appearanceAnimationsDetailsHint,
+    },
+    value: ref.watch(
+      settingsProvider.select((s) => !s.animationsOff.contains(area)),
+    ),
+    onChanged: (on) =>
+        ref.read(settingsProvider.notifier).setAnimationsIn(area, on),
+  );
+}
+
 class _AnimationSpeedRow extends ConsumerWidget {
   const _AnimationSpeedRow();
 

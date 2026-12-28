@@ -4620,6 +4620,78 @@
   "@appearanceInterfaceSizeLarger": {
     "description": "Label at the large end of the Interface size slider"
   },
+  "appearanceAnimations": "Animations",
+  "@appearanceAnimations": {
+    "description": "Title of the choice of which animations play"
+  },
+  "appearanceAnimationsAutomatic": "Automatic",
+  "@appearanceAnimationsAutomatic": {
+    "description": "Choice: the device decides"
+  },
+  "appearanceAnimationsAutomaticHint": "Only what this device can play smoothly",
+  "@appearanceAnimationsAutomaticHint": {
+    "description": "Under Animations while Automatic is chosen"
+  },
+  "appearanceAnimationsAll": "All",
+  "@appearanceAnimationsAll": {
+    "description": "Choice: every animation"
+  },
+  "appearanceAnimationsAllHint": "Every animation, even on a slow device. It may stutter",
+  "@appearanceAnimationsAllHint": {
+    "description": "Under Animations while All is chosen"
+  },
+  "appearanceAnimationsCustom": "Custom",
+  "@appearanceAnimationsCustom": {
+    "description": "Choice: pick the parts yourself"
+  },
+  "appearanceAnimationsCustomHint": "Only the ones turned on below",
+  "@appearanceAnimationsCustomHint": {
+    "description": "Under Animations while Custom is chosen; the switches follow below"
+  },
+  "appearanceAnimationsReduced": "The device asks for less motion, so most animations stay off",
+  "@appearanceAnimationsReduced": {
+    "description": "Under Animations while the system asks for less motion"
+  },
+  "appearanceAnimationsPages": "Pages and sheets",
+  "@appearanceAnimationsPages": {
+    "description": "Switch for the motion of pages and sheets"
+  },
+  "appearanceAnimationsPagesHint": "Opening, closing and switching",
+  "@appearanceAnimationsPagesHint": {
+    "description": "Under Pages and sheets"
+  },
+  "appearanceAnimationsPlayer": "Player",
+  "@appearanceAnimationsPlayer": {
+    "description": "Switch for the motion of the player"
+  },
+  "appearanceAnimationsPlayerHint": "Player, mini player and queue",
+  "@appearanceAnimationsPlayerHint": {
+    "description": "Under Player"
+  },
+  "appearanceAnimationsLyrics": "Lyrics",
+  "@appearanceAnimationsLyrics": {
+    "description": "Switch for the motion of the lyrics"
+  },
+  "appearanceAnimationsLyricsHint": "Rising words and gliding lines",
+  "@appearanceAnimationsLyricsHint": {
+    "description": "Under Lyrics"
+  },
+  "appearanceAnimationsPictures": "Moving pictures",
+  "@appearanceAnimationsPictures": {
+    "description": "Switch for pictures that move by themselves"
+  },
+  "appearanceAnimationsPicturesHint": "Home, Rewind, Settings and the app's opening",
+  "@appearanceAnimationsPicturesHint": {
+    "description": "Under Moving pictures"
+  },
+  "appearanceAnimationsDetails": "Small details",
+  "@appearanceAnimationsDetails": {
+    "description": "Switch for the motion of buttons, lists and numbers"
+  },
+  "appearanceAnimationsDetailsHint": "Buttons, lists and numbers",
+  "@appearanceAnimationsDetailsHint": {
+    "description": "Under Small details"
+  },
   "appearanceAnimationSpeed": "Animation speed",
   "@appearanceAnimationSpeed": {
     "description": "Title of the slider that makes the app's animations play slower or faster"

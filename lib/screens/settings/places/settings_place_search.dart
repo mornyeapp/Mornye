@@ -677,7 +677,11 @@ class _FoundPartState extends State<_FoundPart>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_entrance.isCompleted &&
-        !MaterialMotionScope.allows(context, MaterialMotionTier.mid)) {
+        !MaterialMotionScope.allows(
+          context,
+          MaterialMotionTier.mid,
+          MotionArea.pages,
+        )) {
       _entrance.value = _entrance.upperBound;
     }
   }

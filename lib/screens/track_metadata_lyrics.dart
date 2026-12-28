@@ -20,7 +20,11 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
   bool _movesLyrics(BuildContext context) =>
       !MediaQuery.disableAnimationsOf(context) &&
       (!materialRefreshedLayout(context) ||
-          MaterialMotionScope.allows(context, MaterialMotionTier.mid));
+          MaterialMotionScope.allows(
+            context,
+            MaterialMotionTier.mid,
+            MotionArea.lyrics,
+          ));
 
   /// The lyrics come after the page: their box grows to them, so nothing
   /// below jumps.

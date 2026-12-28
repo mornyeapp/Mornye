@@ -189,7 +189,9 @@ class _Page extends ConsumerWidget {
         mornye: mornye,
         film: film,
         leftAlone: true,
-        calm: MaterialMotionScope.of(context) == MaterialMotionTier.low,
+        calm:
+            MaterialMotionScope.of(context, MotionArea.player) ==
+            MaterialMotionTier.low,
       ),
     );
   }

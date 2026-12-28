@@ -13,10 +13,11 @@ import 'package:mornye/controllers/clickable_metadata.dart'
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/animation_choice.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart'
-    show lowEndDeviceProvider;
+    show calmAnimationsProvider;
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
@@ -426,7 +427,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                         visible: true,
                         moving:
                             ref.watch(playbackPlayingProvider) &&
-                            !ref.watch(lowEndDeviceProvider),
+                            !ref.watch(
+                              calmAnimationsProvider(MotionArea.player),
+                            ),
                       ),
               ),
             ] else if (mediaItem != null)

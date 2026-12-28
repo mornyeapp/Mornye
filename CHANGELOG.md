@@ -16,6 +16,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Added
 
 - **Widgets and lock screen in the Mornye style**: The widgets, the lock screen player on Android and the idle screen on computers now have a look of their own in the Mornye style; the widgets have one *Play* or *Pause* button, and larger ones a list you can play from.
+- **Choose your animations**: Mornye leaves out some animations on slower devices. In *Settings > Appearance*, *Animations* can now turn on all of them anyway, or only the parts you pick, such as the player or the lyrics.
 
 ### Improved
 

@@ -111,7 +111,8 @@ PageRoute<T> cardPageRoute<T>(
 bool _materialGrows(BuildContext context, NavigatorState navigator, Rect card) {
   if (!materialPhoneLayout(context) ||
       Theme.of(context).platform != TargetPlatform.android ||
-      (MaterialMotionScope.of(context) == MaterialMotionTier.low &&
+      (MaterialMotionScope.of(context, MotionArea.pages) ==
+              MaterialMotionTier.low &&
           !MediaQuery.disableAnimationsOf(context))) {
     return false;
   }
