@@ -24,7 +24,7 @@ import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/player_artwork_video_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/routes/player_morph.dart'
-    show PlayerMorphCopy, playerMorphsParts;
+    show PlayerMorphCopy, playerMorphTitleStyle, playerMorphsParts;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -561,13 +561,25 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               final style = widget.floating
                   ? _floatingTitleStyle(textTheme)
                   : textTheme.titleSmall;
-              final fontSize = MediaQuery.textScalerOf(
-                context,
-              ).scale(style?.fontSize ?? 16);
+              final scaler = MediaQuery.textScalerOf(context);
+              final fontSize = scaler.scale(style?.fontSize ?? 16);
+              final lines = _titleBaselines(bounds);
+              // Another device's name stands where the artist was.
+              final gap = ref.read(activeRemotePlaybackProvider) != null
+                  ? null
+                  : lines?.gap;
               return (
                 bounds: bounds,
                 fontSize: fontSize,
-                baseline: _titleBaseline(bounds) ?? fontSize,
+                baseline: lines?.title ?? fontSize,
+                artist: gap == null
+                    ? null
+                    : (
+                        fontSize: scaler.scale(
+                          textTheme.bodyMedium?.fontSize ?? 14,
+                        ),
+                        gap: gap,
+                      ),
               );
             },
       miniPlayerHeader: mornye || isDesktopPlatform || mediaItem == null
@@ -601,36 +613,52 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     );
   }
 
-  /// How far below [bounds]' top the title's first baseline is drawn.
-  double? _titleBaseline(Rect bounds) {
-    RenderParagraph? title;
+  /// How far below [bounds]' top the title's first baseline is drawn, and
+  /// how far under it the next line's is laid out: the player's copy of the
+  /// lines does not shrink with the page behind.
+  ({double title, double? gap})? _titleBaselines(Rect bounds) {
+    final root = _titlesKey.currentContext?.findRenderObject();
+    if (root == null) return null;
+    double? title;
+    double? artist;
     void visit(RenderObject node) {
-      if (title != null) return;
-      if (node is RenderParagraph) {
-        title = node;
-      } else {
+      if (artist != null) return;
+      if (node is! RenderParagraph) {
         node.visitChildren(visit);
+        return;
+      }
+      if (!node.hasSize) return;
+      // The paragraph caches this until layout changes. Only its transform
+      // needs to follow the moving bar on every frame of a close.
+      final own = node.getDryBaseline(
+        node.constraints,
+        TextBaseline.alphabetic,
+      );
+      if (own == null) return;
+      final drawn = MatrixUtils.transformPoint(
+        node.getTransformTo(root),
+        Offset(0, own),
+      ).dy;
+      if (title == null) {
+        title = drawn;
+      } else if (drawn > title! + 1) {
+        artist = drawn;
       }
     }
 
-    final root = _titlesKey.currentContext?.findRenderObject();
-    if (root == null) return null;
     visit(root);
-    final paragraph = title;
-    if (paragraph == null || !paragraph.hasSize) return null;
-    // The paragraph caches this until layout changes. Only its transform
-    // needs to follow the moving bar on every frame of a close.
-    final baseline = paragraph.getDryBaseline(
-      paragraph.constraints,
-      TextBaseline.alphabetic,
-    );
-    if (baseline == null) return null;
+    final first = title;
+    if (first == null) return null;
+    final second = artist;
     // In the same space as [bounds], including while the shell recedes.
-    return MatrixUtils.transformPoint(
-          paragraph.getTransformTo(geometryRoot),
-          Offset(0, baseline),
-        ).dy -
-        bounds.top;
+    final drawn = MatrixUtils.transformPoint(
+      root.getTransformTo(geometryRoot),
+      Offset(0, first),
+    ).dy;
+    return (
+      title: drawn - bounds.top,
+      gap: second == null ? null : second - first,
+    );
   }
 
   // Playback may have changed since the player opened. Follow the same
@@ -1393,14 +1421,24 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           maxCycles: marqueeCycles,
           playing: playing,
           revealOverflowOnly: mornye,
-          child: ExplicitTrackTitle(
-            title: mediaItem.title,
-            explicit: parseExplicitFlag(mediaItem.extras?['explicit']) == true,
-            style: floating
-                ? _floatingTitleStyle(textTheme)
-                : textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          child: Builder(
+            builder: (context) {
+              final style = floating
+                  ? _floatingTitleStyle(textTheme)
+                  : textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600);
+              // Over a growing player its letters turn into the page's.
+              final copy = floating ? PlayerMorphCopy.maybeOf(context) : null;
+              return ExplicitTrackTitle(
+                title: mediaItem.title,
+                explicit:
+                    parseExplicitFlag(mediaItem.extras?['explicit']) == true,
+                style: copy == null
+                    ? style
+                    : playerMorphTitleStyle(textTheme, style!, copy.fading),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              );
+            },
           ),
         ),
         // Where the music plays while the paired desktop plays in this

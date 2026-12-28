@@ -1116,6 +1116,8 @@ class RowPlayerRowState extends ConsumerState<RowPlayerRow> {
                   Offset(0, baseline),
                 ).dy -
                 bounds.top,
+      // A row in a list has no artist line.
+      artist: null,
     );
   }
 

@@ -659,6 +659,100 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final title in ['Short Title', _title]) {
+    testWidgets('"$title" and its artist stay whole as the player opens and '
+        'closes', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2424);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final routes = _Routes();
+      await tester.pumpWidget(
+        _app(
+          routes,
+          square: true,
+          songs: Stream.value(_song.copyWith(title: title)),
+        ),
+      );
+      await _arrive(tester);
+      final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
+      final page = find.byType(NowPlayingScreen);
+      Finder on(Finder scope, String text) =>
+          find.descendant(of: scope, matching: find.text(text));
+
+      /// The line of [text] that shows: its place, size and style, as drawn.
+      ({Offset at, double size, TextStyle style})? line(String text) {
+        for (final scope in [page, find.byKey(_copy)]) {
+          final finder = on(scope, text);
+          if (finder.evaluate().isEmpty) continue;
+          // Next to the cut the card's fill still tints the page a little.
+          if (_shown(tester, finder) < 0.9) continue;
+          final box = tester.renderObject<RenderParagraph>(finder.first);
+          var style = box.text.style!;
+          if (style.fontSize == null) {
+            style = ((box.text as TextSpan).children!.first as TextSpan).style!;
+          }
+          return (
+            at: _firstBaseline(tester, finder),
+            size: box.getTransformTo(null).entry(0, 0) * style.fontSize!,
+            style: style,
+          );
+        }
+        return null;
+      }
+
+      var cuts = 0;
+      bool? pageShows;
+      ({Offset at, double size, TextStyle style})? before;
+      void check(double open) {
+        final artist = line('Artist Name');
+        expect(artist, isNotNull, reason: 'artist at $open');
+        final shows = _shown(tester, on(page, title)) > 0;
+        if (pageShows != null && shows != pageShows) {
+          cuts++;
+          // The finger moves a pixel a frame around the cut.
+          expect((artist!.at - before!.at).distance, lessThan(2.5));
+          expect(artist.size, closeTo(before!.size, 0.4));
+        }
+        // A second line only shows clear of the artist.
+        final lines = tester
+            .renderObjectList<RenderPlayerMorphPart>(
+              find.descendant(of: page, matching: find.byType(PlayerMorphPart)),
+            )
+            .where((part) => part.role == PlayerMorphRole.titleLines)
+            .single;
+        if (shows && lines.rest > 0) {
+          final foot = tester.getRect(on(page, title)).bottom;
+          expect(artist!.at.dy - artist.size * 0.75, greaterThan(foot - 6));
+        }
+        pageShows = shows;
+        before = artist;
+      }
+
+      final gesture = await tester.startGesture(
+        Offset(mini.left + 120, mini.center.dy),
+      );
+      Future<void> drag(double step, bool Function(double open) until) async {
+        for (var i = 0; i < 900; i++) {
+          final near = (NowPlayingRoute.growth.value - 0.18).abs() < 0.05;
+          await gesture.moveBy(Offset(0, near ? step.sign : step));
+          await tester.pump(const Duration(milliseconds: 16));
+          if (page.evaluate().isEmpty) continue;
+          final open = NowPlayingRoute.growth.value;
+          check(open);
+          if (until(open)) return;
+        }
+        fail('never got there');
+      }
+
+      await drag(-8, (open) => open > 0.7);
+      await drag(8, (open) => open < 0.1);
+      expect(cuts, 2);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a finger resting on the card has the player built before it '
       'opens, and leaves nothing behind when it slides away', (tester) async {
     tester.view.physicalSize = const Size(1080, 2424);

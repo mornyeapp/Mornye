@@ -1827,6 +1827,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
             bounds: title.bounds.translate(0, -shift),
             fontSize: title.fontSize,
             baseline: title.baseline,
+            artist: title.artist,
           ),
   );
 

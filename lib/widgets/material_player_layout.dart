@@ -658,50 +658,58 @@ class MaterialPlayerLayout extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            UpNextPart(
-                              role: UpNextPartRole.title,
+                            PlayerMorphPart(
+                              role: PlayerMorphRole.titleLines,
                               fontSize: titleSize,
-                              style: titleStyle,
-                              child: PlayerMetadataTitle(
-                                mediaItem: mediaItem,
-                                metadata: metadata,
+                              child: UpNextPart(
+                                role: UpNextPartRole.title,
+                                fontSize: titleSize,
                                 style: titleStyle,
-                                textAlign: TextAlign.start,
-                                maxLines: compact ? 1 : 2,
+                                child: PlayerMetadataTitle(
+                                  mediaItem: mediaItem,
+                                  metadata: metadata,
+                                  style: titleStyle,
+                                  textAlign: TextAlign.start,
+                                  maxLines: compact ? 1 : 2,
+                                ),
                               ),
                             ),
                             SizedBox(height: compact ? 4 : 6),
                             ?sourceLabel,
-                            UpNextPart(
-                              role: UpNextPartRole.artist,
+                            PlayerMorphPart(
+                              role: PlayerMorphRole.artist,
                               fontSize: subtitleSize,
-                              style: subtitleStyle,
-                              child: !kind.isSong
-                                  ? PlayerKindSubtitle(
-                                      item: mediaItem,
-                                      style: subtitleStyle,
-                                      maxLines: kind.isLive ? 2 : 1,
-                                    )
-                                  : Consumer(
-                                      builder: (context, ref, _) {
-                                        final track = ref
-                                            .watch(
-                                              playerCollectionTrackProvider(
-                                                mediaItem,
-                                              ),
-                                            )
-                                            .value;
-                                        // No extensionId: a downloaded track's
-                                        // source is its download service, not
-                                        // a metadata catalog.
-                                        return ClickableArtistName(
-                                          artistName: mediaItem.artist ?? '',
-                                          artistId: track?.artistId,
-                                          style: subtitleStyle,
-                                          textAlign: TextAlign.start,
-                                        );
-                                      },
-                                    ),
+                              child: UpNextPart(
+                                role: UpNextPartRole.artist,
+                                fontSize: subtitleSize,
+                                style: subtitleStyle,
+                                child: !kind.isSong
+                                    ? PlayerKindSubtitle(
+                                        item: mediaItem,
+                                        style: subtitleStyle,
+                                        maxLines: kind.isLive ? 2 : 1,
+                                      )
+                                    : Consumer(
+                                        builder: (context, ref, _) {
+                                          final track = ref
+                                              .watch(
+                                                playerCollectionTrackProvider(
+                                                  mediaItem,
+                                                ),
+                                              )
+                                              .value;
+                                          // No extensionId: a downloaded track's
+                                          // source is its download service, not
+                                          // a metadata catalog.
+                                          return ClickableArtistName(
+                                            artistName: mediaItem.artist ?? '',
+                                            artistId: track?.artistId,
+                                            style: subtitleStyle,
+                                            textAlign: TextAlign.start,
+                                          );
+                                        },
+                                      ),
+                              ),
                             ),
                           ],
                         ),
