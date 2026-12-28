@@ -252,7 +252,7 @@ void main() {
     }
     final compact = await item('Compact player');
     expect(compact.enabled, isFalse);
-    expect(compact.subtitle, endsWith('\n\nNot used by the Mornye style.'));
+    expect(compact.subtitle, endsWith('\n\nNot used by the Cupertino style.'));
     expect(tester.takeException(), isNull);
   });
 
