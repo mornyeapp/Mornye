@@ -117,6 +117,11 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     return dark ? color.darkColor : color.highContrastColor;
   }
 
+  /// Labels on a [fill]: white like Apple's while it keeps 3:1. The orange,
+  /// green and teal of a dark page are too light for it and take black.
+  static Color _labelOn(Color fill) =>
+      fill.computeLuminance() <= 0.3 ? Colors.white : Colors.black;
+
   static final tokens = AppTokens.standard.copyWith(
     radiusBadge: 5,
     radiusThumb: 6,
@@ -320,17 +325,13 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
           brightness: brightness,
         ).copyWith(
           primary: accent,
-          onPrimary: accent.computeLuminance() < 0.179
-              ? Colors.white
-              : Colors.black,
+          onPrimary: _labelOn(accent),
           error: error,
-          onError: dark ? Colors.black : Colors.white,
+          onError: _labelOn(error),
           primaryContainer: grouped,
           onPrimaryContainer: accent,
           secondary: accent,
-          onSecondary: accent.computeLuminance() < 0.179
-              ? Colors.white
-              : Colors.black,
+          onSecondary: _labelOn(accent),
           secondaryContainer: grouped,
           onSecondaryContainer: foreground,
           surface: surface,

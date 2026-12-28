@@ -99,10 +99,25 @@ void main() {
           greaterThanOrEqualTo(4.5),
           reason: '$accent on a $brightness grouped cell',
         );
+        // A button's bold label needs 3:1; white wins wherever it has that.
+        final whiteReads = contrast(Colors.white, scheme.primary) >= 3;
         expect(
-          contrast(scheme.onPrimary, scheme.primary),
-          greaterThanOrEqualTo(4.5),
+          scheme.onPrimary,
+          whiteReads ? Colors.white : Colors.black,
           reason: 'Button text for $accent on $brightness',
+        );
+        expect(scheme.onSecondary, scheme.onPrimary);
+        expect(scheme.onError, Colors.white);
+        expect(
+          whiteReads,
+          brightness == Brightness.light ||
+              const {
+                MornyeAccent.red,
+                MornyeAccent.blue,
+                MornyeAccent.purple,
+                MornyeAccent.pink,
+              }.contains(accent),
+          reason: '$accent on $brightness',
         );
       }
     }
