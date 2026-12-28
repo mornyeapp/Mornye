@@ -13,6 +13,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ## [5.6.2] - Unreleased
 
+### Added
+
+- **Widgets and lock screen in the Mornye style**: The widgets, the lock screen player on Android and the idle screen on computers now have a look of their own in the Mornye style; the widgets have one *Play* or *Pause* button, and larger ones a list you can play from.
+
 ### Improved
 
 - **The Mornye style answers your finger**: On phones and tablets, the timeline and the volume bar swell while you hold them and stretch like rubber past the end, rows and covers light up or dim the moment you touch them, play, pause and the star bounce as they change, and the cover springs forward when the music starts. The bars, switches, tabs and the star give a light tick.

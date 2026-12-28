@@ -24,6 +24,11 @@ struct CoverTone: Codable, Hashable {
         self.init(hue: (turn / 6 + 1).truncatingRemainder(dividingBy: 1), saturation: span / (1 - abs(2 * light - 1)))
     }
 
+    /// The app sends its colors as 0xAARRGGBB.
+    init(argb value: UInt32) {
+        self.init(red: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
+    }
+
     /// The most lively color of the cover, not its average, which is often gray.
     init?(_ image: CGImage) {
         let side = Self.coverSample
@@ -80,6 +85,22 @@ struct CoverTone: Codable, Hashable {
         return [value.red, value.green, value.blue].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
     }
 
+    /// The lightest shade that is no brighter than `most`, for white words on it.
+    func deep(_ most: Double, saturation limit: Double = 0.6, from lightest: Double = 0.5) -> Shade {
+        let strength = min(saturation * 0.9, limit)
+        var light = lightest
+        while light > 0.05, Shade(rgb(strength, light)).luminance > most { light -= 0.004 }
+        return Shade(rgb(strength, light))
+    }
+
+    /// The quiet words on `shade`: a light tint with a contrast of 4.8 to 1.
+    func pale(on shade: Shade) -> Shade {
+        let strength = min(saturation * 0.8, 0.62), least = 4.8 * (shade.luminance + 0.05) - 0.05
+        var light = 0.8
+        while light < 1, Shade(rgb(strength, light)).luminance < least { light += 0.004 }
+        return Shade(rgb(strength, min(1, light)))
+    }
+
     /// A gray cover stays gray.
     private func within(_ least: Double, _ most: Double) -> Double {
         saturation < 0.06 ? saturation : min(max(saturation, least), most)
@@ -94,8 +115,24 @@ struct CoverTone: Codable, Hashable {
     }
 
     private func color(_ saturation: Double, _ light: Double) -> Color {
-        let value = rgb(saturation, light)
-        return Color(red: value.red, green: value.green, blue: value.blue)
+        Shade(rgb(saturation, light)).color
+    }
+
+    /// One color made from the tone.
+    struct Shade {
+        let red: Double
+        let green: Double
+        let blue: Double
+
+        init(_ value: (red: Double, green: Double, blue: Double)) { (red, green, blue) = value }
+
+        var color: Color { Color(red: red, green: green, blue: blue) }
+
+        /// As the contrast rules for the web define it.
+        var luminance: Double {
+            func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        }
     }
 }
 

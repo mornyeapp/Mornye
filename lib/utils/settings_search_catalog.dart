@@ -1275,6 +1275,12 @@ class SettingsSearchCatalog {
                title: l10n.outsideNoticeVersions,
                keywords: const ['notification', 'alert', 'update'],
              ),
+           if (!isDesktopPlatform && !isAndroidTv)
+             SettingsSearchEntry(
+               icon: Icons.style_outlined,
+               title: l10n.outsideWidgetDesign,
+               keywords: const ['widget', 'home screen', 'theme', 'mornye'],
+             ),
            if (defaultTargetPlatform == TargetPlatform.android &&
                !isAndroidTv) ...[
              SettingsSearchEntry(
@@ -1310,6 +1316,11 @@ class SettingsSearchCatalog {
              icon: Icons.palette_outlined,
              title: l10n.lockPlayerLook,
              keywords: const ['lock screen', 'theme', 'clock', 'lyrics'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.style_outlined,
+             title: l10n.lockPlayerDesign,
+             keywords: const ['lock screen', 'theme', 'material', 'mornye'],
            ),
            if (isDesktopPlatform)
              SettingsSearchEntry(

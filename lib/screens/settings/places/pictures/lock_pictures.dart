@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/lock_player_state.dart';
@@ -10,8 +9,8 @@ import 'package:mornye/screens/settings/places/pictures/picture_canvas.dart';
 import 'package:mornye/screens/settings/places/pictures/picture_words.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/lock_player/lock_player_cover.dart';
-import 'package:mornye/widgets/lock_player/lock_player_layout.dart';
 import 'package:mornye/widgets/lock_player/lock_player_scene.dart';
+import 'package:mornye/widgets/lock_player/lock_player_stage.dart';
 
 /// The looks of the lock screen player beside each other, the chosen one
 /// larger. On a computer they are the page it shows while nobody uses it.
@@ -21,6 +20,7 @@ class LockPictures {
   final PictureCanvas kit;
 
   LockPlayerLook get _look => kit.facts.lockPlayer;
+  bool get _isMornye => kit.facts.lockPlayerIsMornye;
 
   Size get _page => kit.look.computer
       ? const Size(1280, 780)
@@ -140,6 +140,7 @@ class LockPictures {
     final words = kit.facts.words;
     final songs = [kit.songAt(0), kit.songAt(1), kit.songAt(2)];
     final drawnFor = (
+      _isMornye,
       kit.scheme,
       _page,
       kit.look.pixelRatio,
@@ -177,12 +178,21 @@ class LockPictures {
     final alone = kit.look.computer;
     final light = !kit.look.isDark;
     final cover = _drawCover(style.index, light: light);
-    final scene = LockPlayerScene(reduced: true, calm: true)
+    final scene = _isMornye
+        ? LockPlayerScene.mornye(reduced: true, calm: true)
+        : LockPlayerScene(reduced: true, calm: true);
+    scene
       ..holdsStill = true
       ..setLight(light)
       ..setState(LockPlayerState(song: song, playing: true, canLove: true))
       ..setLayout(
-        LockPlayerLayout.of(page: page, style: style, leftAlone: alone),
+        scene.layoutOf(
+          page: page,
+          style: style,
+          padding: EdgeInsets.zero,
+          text: 1,
+          leftAlone: alone,
+        ),
         jump: true,
       )
       ..setTime('08', '26', _day(locale))
@@ -210,9 +220,9 @@ class LockPictures {
     return image;
   }
 
-  static String _day(String locale) {
+  String _day(String locale) {
     try {
-      return DateFormat.MMMMEEEEd(locale).format(DateTime.now());
+      return lockPlayerDate(locale, mornye: _isMornye)(DateTime.now());
     } catch (_) {
       // Dates of this language are not loaded: the page does without.
       return '';
@@ -224,10 +234,11 @@ class LockPictures {
   LockCover _drawCover(int index, {required bool light}) {
     const side = 480;
     final box = Offset.zero & Size.square(side.toDouble());
-    final tint = lockTintOf(switch (index) {
+    final color = switch (index) {
       1 => kit.scheme.tertiary,
       _ => kit.scheme.primary,
-    });
+    };
+    final tint = lockTintOf(color);
     ui.Image paint({required bool window}) {
       final recorder = ui.PictureRecorder();
       final page = kit.canvas;
@@ -247,9 +258,13 @@ class LockPictures {
       return image;
     }
 
+    final picture = paint(window: false);
+    // In a light theme these covers are pale, whatever their main colour.
+    final most = light ? Color.lerp(color, Colors.white, .72)! : color;
     return LockCover.drawn(
-      picture: paint(window: false),
-      window: paint(window: true),
+      picture: picture,
+      window: _isMornye ? null : paint(window: true),
+      ground: _isMornye ? LockGround.drawn(picture, most) : null,
       tint: tint,
     );
   }

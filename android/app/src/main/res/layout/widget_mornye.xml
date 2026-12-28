@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Mornye look of both widgets. As in widget_covers.xml the stage keeps the size it was drawn for, while the card,
+     a cover over all of it and the band reach the edges of the room there really is. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:layoutDirection="ltr">
+    <ImageView android:id="@+id/player_widget_background" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_shape_container" android:tint="@color/widgetBackground" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/player_widget_rim" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_shape_rim" android:visibility="gone" android:importantForAccessibility="no" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="@drawable/widget_shape_cut" android:clipToOutline="true">
+        <ImageView android:id="@+id/player_widget_cover" style="@style/WidgetCover" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:visibility="gone" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+            <FrameLayout android:id="@+id/player_widget_band_box" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                <ImageView android:id="@+id/player_widget_band" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:scaleType="fitXY" android:importantForAccessibility="no" />
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
+    <LinearLayout android:id="@+id/player_widget_stage_box" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center" android:orientation="vertical">
+        <FrameLayout android:id="@+id/player_widget_stage" android:layout_width="wrap_content" android:layout_height="wrap_content">
+            <ImageView android:id="@+id/player_widget_art" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/player_widget_head" style="@style/MornyeWidgetTitle" />
+            <TextView android:id="@+id/player_widget_label" style="@style/MornyeWidgetLabel" />
+            <TextView android:id="@+id/player_widget_title" style="@style/MornyeWidgetTitle" />
+            <TextView android:id="@+id/player_widget_artist" style="@style/MornyeWidgetText" />
+            <FrameLayout android:id="@+id/player_widget_play_box" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+                <FrameLayout android:id="@+id/player_widget_play" android:layout_width="match_parent" android:layout_height="match_parent">
+                    <FrameLayout style="@style/MornyeWidgetPress" />
+                </FrameLayout>
+            </FrameLayout>
+            <TextView android:id="@+id/player_widget_list" style="@style/MornyeWidgetLabel" />
+            <FrameLayout android:id="@+id/player_widget_rows" android:layout_width="match_parent" android:layout_height="match_parent" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

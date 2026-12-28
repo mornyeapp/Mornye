@@ -5,6 +5,9 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/models/outside_style.dart';
+import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/services/playback_notification.dart';
@@ -41,6 +44,15 @@ class _Player extends BaseAudioHandler {
     actions.add('repeat ${repeatMode.name}');
     playbackState.add(playbackState.value.copyWith(repeatMode: repeatMode));
   }
+
+  @override
+  Future<void> skipToQueueItem(int index) async => actions.add('to $index');
+
+  @override
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async => actions.add('media $mediaId');
 
   @override
   Future<dynamic> customAction(
@@ -633,6 +645,89 @@ void main() {
       [for (final next in updates.last['next'] as List) (next as Map)['cover']],
       ['file:///covers/two.jpg', '$online'],
     );
+  });
+
+  test('a song of the list plays from its place in the queue', () async {
+    player.queue.add([for (final id in 'abcd'.split('')) item(id)]);
+    player.mediaItem.add(item('b'));
+    player.playbackState.add(PlaybackState(queueIndex: 1));
+    await service.initialize(
+      (action) => PlayerWidgetService.control(player, action),
+    );
+    await settle();
+    expect(
+      [for (final next in updates.last['next'] as List) (next as Map)['at']],
+      [2, 3],
+    );
+    await command('queue:3');
+    // The queue is shorter by now, or the command is not one of ours.
+    await command('queue:4');
+    await command('queue:x');
+    expect(player.actions, ['to 3', 'play']);
+  });
+
+  test('only the Mornye widgets are told what was played lately', () async {
+    const mornye = (style: AppThemeStyle.mornye, accent: 0xff123456);
+    const id = 'mornye://library/album?name=Album&artist=Artist%3A';
+    final asked = <int>[];
+    fileCovers['/private/a.flac'] = '/covers/a.jpg';
+    service.bind(
+      player,
+      recent: (limit) async {
+        asked.add(limit);
+        return [
+          (
+            id: id,
+            album: true,
+            title: 'Album',
+            artist: 'Artist:',
+            source: '/private/a.flac',
+            cover: null,
+          ),
+        ];
+      },
+    );
+    await service.initialize(
+      (action) => PlayerWidgetService.control(player, action),
+    );
+    player.mediaItem.add(item('one'));
+    await settle();
+    expect(asked, isEmpty);
+    expect(updates.last['style'], 'material');
+    expect(updates.last['recent'], isEmpty);
+
+    service.dress(OutsideShape.rounded, mornye);
+    await settle();
+    expect(updates.last['style'], 'mornye');
+    expect(updates.last['accent'], 0xff123456);
+    expect(updates.last['recent'], [
+      {
+        'id': id,
+        'kind': 'album',
+        'title': 'Album',
+        'detail': 'Artist:',
+        'cover': 'file:///covers/a.jpg',
+      },
+    ]);
+    // The song before may have earned a play.
+    final before = asked.length;
+    player.mediaItem.add(item('two'));
+    await settle();
+    expect(asked.length, before + 1);
+
+    // The widget shows the album that plays above the list.
+    player.mediaItem.add(item('three').copyWith(album: 'Album'));
+    await settle();
+    expect(updates.last['recent'], isEmpty);
+    player.mediaItem.add(item('four'));
+    await settle();
+    expect(updates.last['recent'], hasLength(1));
+
+    await command('recent:$id');
+    expect(player.actions, ['media $id']);
+    service.dress(OutsideShape.rounded, materialWidgets);
+    await settle();
+    expect(updates.last['recent'], isEmpty);
   });
 
   test('shuffle, repeat and the star use the handler', () async {

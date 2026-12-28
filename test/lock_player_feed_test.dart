@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/lock_player_state.dart';
+import 'package:mornye/models/outside_style.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/lock_player_feed.dart';
 import 'package:mornye/services/lock_player_service.dart';
@@ -209,6 +210,7 @@ void main() {
       movingCovers: false,
       swipeSkips: false,
       idleMinutes: 10,
+      design: OutsideStyle.mornye,
     );
     expect(LockPlayerLook.fromJson(look.toJson()), look);
     expect(

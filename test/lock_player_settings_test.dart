@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/lock_player_look.dart';
+import 'package:mornye/models/outside_style.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/lock_player_settings_page.dart';
@@ -108,6 +109,9 @@ void main() {
       await _tap(tester, 'Moving covers');
       await _tap(tester, 'Show while paused');
       await _tap(tester, 'Skip by swiping');
+      await _tap(tester, 'Material');
+      expect(look().design, OutsideStyle.material);
+      await _tap(tester, 'Mornye');
       expect(
         look(),
         const LockPlayerLook(
@@ -116,6 +120,7 @@ void main() {
           movingCovers: false,
           whilePaused: true,
           swipeSkips: false,
+          design: OutsideStyle.mornye,
         ),
       );
       expect(find.text('Permission needed'), findsNothing);

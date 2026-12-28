@@ -20,7 +20,7 @@ import kotlin.math.min
 
 /** How one downloads widget looks; an unconfigured one inherits the choices saved before. */
 internal data class DownloadWidgetStyle(
-    /** "system" for the wallpaper's colours, "artwork" for the cover's, or "dark". */
+    /** "system" for the wallpaper's colours (plain ones in the Mornye look), "artwork" for the cover's, or "dark". */
     val theme: String = "system",
     val transparency: Int = 0,
     /** A [CoverShape], or empty for the one chosen in the app. */
@@ -32,10 +32,11 @@ internal data class DownloadWidgetStyle(
     }
 
     companion object {
-        fun read(prefs: SharedPreferences, id: Int): DownloadWidgetStyle {
+        /** In the [mornye] look a widget nobody chose colours for takes the cover's. */
+        fun read(prefs: SharedPreferences, id: Int, mornye: Boolean): DownloadWidgetStyle {
             val key = if (prefs.contains("theme_$id")) id else PlayerWidgetStyle.DEFAULTS
             return DownloadWidgetStyle(
-                prefs.getString("theme_$key", null) ?: "system",
+                prefs.getString("theme_$key", null) ?: if (mornye) "artwork" else "system",
                 prefs.getInt("clear_$key", 0).coerceIn(0, 100),
                 prefs.getString("shape_$key", null).orEmpty(),
             )
@@ -174,10 +175,11 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
 
         private fun update(context: Context, ids: IntArray) {
             val manager = AppWidgetManager.getInstance(context)
+            val mornye = OutsideLook.read(context).mornye
             for (id in ids) {
                 val (width, height) = PlayerWidgetProvider.dimensions(context, manager, id, height = 72)
                 val owned = mutableListOf<Bitmap>()
-                val style = DownloadWidgetStyle.read(preferences(context), id)
+                val style = DownloadWidgetStyle.read(preferences(context), id, mornye)
                 manager.updateAppWidget(id, render(context, style, width, height, owned) { redraw(context) })
                 owned.forEach(Bitmap::recycle)
             }
@@ -195,6 +197,11 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
             val cover = { source: String ->
                 OutsideCovers.stored(context, source) ?: OutsideCovers.get(context, source, loaded)
             }
+            val (press, pressLabel) = action(context, moment, count)
+            val look = OutsideLook.read(context)
+            if (look.mornye) {
+                return MornyeDownloads.render(context, moment, added, count, press, style, width, height, owned, cover)
+            }
             val source = if (moment != null) {
                 moment.songs.now?.cover ?: moment.songs.album?.cover.orEmpty()
             } else {
@@ -202,9 +209,9 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
             }
             val first = cover(source)
             val tones = DrawnWidget.tones(context, style.theme, first?.seed ?: OutsideArt.BRAND)
-            val shape = CoverShape.parse(style.shape) ?: OutsideLook.read(context).shape
+            val shape = CoverShape.parse(style.shape) ?: look.shape
             val views = RemoteViews(context.packageName, R.layout.widget_covers)
-            DrawnWidget.background(views, tones, style.transparency)
+            DrawnWidget.background(views, tones.card, tones.on, style.transparency)
             val w = width.toFloat()
             val h = height.toFloat()
             val all = Box(0f, 0f, w, h)
@@ -231,9 +238,8 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
 
             scene.action?.let { place ->
                 DrawnWidget.place(context, views, R.id.player_widget_play_box, place, all)
-                val (intent, label) = action(context, moment, count)
-                views.setOnClickPendingIntent(R.id.player_widget_play, intent)
-                views.setContentDescription(R.id.player_widget_play, context.getString(label))
+                views.setOnClickPendingIntent(R.id.player_widget_play, press)
+                views.setContentDescription(R.id.player_widget_play, context.getString(pressLabel))
             }
             views.setOnClickPendingIntent(R.id.player_widget_root, context.downloadsContentIntent())
             return views

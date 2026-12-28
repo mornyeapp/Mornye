@@ -7,6 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/models/outside_style.dart';
+import 'package:mornye/models/recent_music.dart';
+import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/services/cover_files.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
@@ -67,6 +70,7 @@ class PlayerWidgetService {
 
   /// As many as the largest widget lists.
   static const _nextSongs = 4;
+  static const _recentEntries = 6;
   final MethodChannel _channel;
   final Future<PlayerWidgetArtwork?> Function(Uri?) _loadArtwork;
   final Future<String?> Function(String source) _extractCover;
@@ -86,12 +90,74 @@ class PlayerWidgetService {
   bool Function(MediaItem item)? _isLoved;
 
   /// How the widget cuts covers, unless it was given a shape of its own.
-  OutsideShape get shape => _shape;
   OutsideShape _shape = OutsideShape.platform;
-  set shape(OutsideShape value) {
-    if (_shape == value) return;
-    _shape = value;
+  WidgetDress _dress = materialWidgets;
+
+  void dress(OutsideShape shape, WidgetDress dress) {
+    if (_shape == shape && _dress == dress) return;
+    _shape = shape;
+    _dress = dress;
+    unawaited(_readRecent());
     unawaited(publish());
+  }
+
+  /// What was played lately, which only the widgets of the Mornye style list.
+  Future<List<RecentMusic>> Function(int limit)? _loadRecent;
+  List<(RecentMusic, String)> _recent = const [];
+  int _recentRead = 0;
+
+  /// The entries with their covers, without the one [item] itself is of: the
+  /// widget shows that above them.
+  List<Map<String, Object>> _recentBeside(MediaItem? item) => [
+    for (final (entry, cover)
+        in _recent
+            .where(
+              (recent) =>
+                  item == null ||
+                  (recent.$1.album
+                      ? item.album != recent.$1.title
+                      : item.extras?['source'] != recent.$1.source),
+            )
+            .take(_recentEntries))
+      {
+        'id': entry.id,
+        'kind': entry.album ? 'album' : 'song',
+        'title': entry.title,
+        'detail': entry.artist,
+        'cover': cover,
+      },
+  ];
+
+  Future<void> _readRecent() async {
+    final read = ++_recentRead;
+    final load = _loadRecent;
+    final wanted =
+        _dress.style == AppThemeStyle.mornye &&
+        (_installedWidgetCount ?? 0) > 0;
+    if (load == null || !wanted) {
+      _recent = const [];
+      return;
+    }
+    try {
+      final entries = [
+        for (final entry in await load(_recentEntries + 1))
+          (
+            entry,
+            await resolveEmbeddedArtworkUri(
+                  entry.source,
+                  entry.cover,
+                  extract: _extractCover,
+                ) ??
+                entry.cover ??
+                '',
+          ),
+      ];
+      if (read != _recentRead) return;
+      _recent = entries;
+      await publish();
+    } catch (error) {
+      _log.w('Recent music for the widget unavailable: $error');
+    }
   }
 
   /// Where the song stood when the widget last heard: [position] ms at the
@@ -133,7 +199,9 @@ class PlayerWidgetService {
         'repeat',
         'favorite',
         'open',
-      }.contains(command)) {
+        'queue',
+        'recent',
+      }.contains(command.split(':').first)) {
         return false;
       }
       final operation = _commands.then((_) async {
@@ -185,12 +253,19 @@ class PlayerWidgetService {
       // Reads the covers of the next songs now that a widget shows them.
       await publish();
     }
+    if (wasAbsent || wasUnknown) await _readRecent();
   }
 
   /// Follows [handler]. [isLoved] says whether a song is in Loved; the
-  /// handler's playback state changes whenever that answer does.
-  void bind(AudioHandler handler, {bool Function(MediaItem item)? isLoved}) {
+  /// handler's playback state changes whenever that answer does. [recent]
+  /// answers what was played lately, the last first.
+  void bind(
+    AudioHandler handler, {
+    bool Function(MediaItem item)? isLoved,
+    Future<List<RecentMusic>> Function(int limit)? recent,
+  }) {
     _isLoved = isLoved ?? _isLoved;
+    _loadRecent = recent ?? _loadRecent;
     if (identical(_handler, handler)) return;
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
@@ -203,8 +278,14 @@ class PlayerWidgetService {
       _readsLyricLine = true;
       _lyricLine.addListener(_lyricLineChanged);
     }
+    String? played;
     _subscriptions.add(
       handler.mediaItem.listen((item) {
+        // The song before this one may have just earned a play.
+        if (item?.id != played) {
+          played = item?.id;
+          unawaited(_readRecent());
+        }
         if (_artUri != item?.artUri) {
           _artUri = item?.artUri;
           _artwork = null;
@@ -362,14 +443,18 @@ class PlayerWidgetService {
       'nextTitle': next?.title ?? '',
       'nextArtist': next?.artist ?? '',
       'next': [
-        for (final song in following)
+        for (final (ahead, song) in following.indexed)
           {
             'title': song.title,
             'artist': song.artist ?? '',
             'cover': _nextCover(song),
+            'at': index! + 1 + ahead,
           },
       ],
       'shape': _shape.name,
+      'style': _dress.style.name,
+      'accent': _dress.accent,
+      'recent': _recentBeside(item),
     };
     final key = jsonEncode(payload);
     if (!force && key == _lastPayload) return _writes;
@@ -424,7 +509,15 @@ class PlayerWidgetService {
   }
 
   static Future<void> control(AudioHandler handler, String command) async {
-    switch (command) {
+    final value = command.substring(command.indexOf(':') + 1);
+    switch (command.split(':').first) {
+      case 'queue':
+        final at = int.tryParse(value);
+        if (at == null || at < 0 || at >= handler.queue.value.length) return;
+        await handler.skipToQueueItem(at);
+        await handler.play();
+      case 'recent':
+        await handler.playFromMediaId(value);
       case 'play':
         await handler.play();
       case 'pause':
@@ -472,6 +565,8 @@ class PlayerWidgetService {
     }
     _handler = null;
     _isLoved = null;
+    _loadRecent = null;
+    _recentRead++;
     _timeline = null;
     _transport = null;
     await _writes;

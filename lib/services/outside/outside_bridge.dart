@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/models/outside_style.dart';
 import 'package:mornye/services/outside/notice.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -26,8 +27,8 @@ abstract final class OutsideBridge {
     }
   }
 
-  static Future<bool> setLook(OutsideLook look) =>
-      _send('look', look.toNative());
+  static Future<bool> setLook(OutsideLook look, WidgetDress dress) =>
+      _send('look', look.toNative(dress));
 
   /// False when Android could not draw it.
   static Future<bool> show(Notice notice) => _send('show', notice.toNative());

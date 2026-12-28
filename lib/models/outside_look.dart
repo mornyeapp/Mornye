@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:mornye/models/outside_style.dart';
 
 /// How covers are cut in notifications and widgets.
 enum OutsideShape {
@@ -46,6 +47,7 @@ class OutsideLook {
     this.downloads = true,
     this.library = true,
     this.versions = true,
+    this.widgets = OutsideStyle.app,
   });
 
   factory OutsideLook.fromJson(Map<String, dynamic> json) => OutsideLook(
@@ -56,6 +58,7 @@ class OutsideLook {
     downloads: json['downloads'] != false,
     library: json['library'] != false,
     versions: json['versions'] != false,
+    widgets: OutsideStyle.parse(json['widgets']),
   );
 
   /// Null follows the platform.
@@ -77,6 +80,9 @@ class OutsideLook {
   /// Say that a new version is out.
   final bool versions;
 
+  /// The style of the home screen widgets.
+  final OutsideStyle widgets;
+
   OutsideShape get cut => shape ?? OutsideShape.platform;
 
   OutsideLook copyWith({
@@ -87,6 +93,7 @@ class OutsideLook {
     bool? downloads,
     bool? library,
     bool? versions,
+    OutsideStyle? widgets,
   }) => OutsideLook(
     shape: shape ?? this.shape,
     coverColors: coverColors ?? this.coverColors,
@@ -95,6 +102,7 @@ class OutsideLook {
     downloads: downloads ?? this.downloads,
     library: library ?? this.library,
     versions: versions ?? this.versions,
+    widgets: widgets ?? this.widgets,
   );
 
   Map<String, dynamic> toJson() => {
@@ -105,15 +113,19 @@ class OutsideLook {
     'downloads': downloads,
     'library': library,
     'versions': versions,
+    'widgets': widgets.name,
   };
 
-  /// What the native side draws by, with the shape settled.
-  Map<String, Object> toNative() => {
+  /// What the native side draws by, with the shape and the widgets' [dress]
+  /// settled.
+  Map<String, Object> toNative(WidgetDress dress) => {
     'shape': cut.name,
     'coverColors': coverColors,
     'count': count.name,
     'pictures': pictures,
     'downloads': downloads,
+    'style': dress.style.name,
+    'accent': dress.accent,
   };
 
   @override
@@ -125,7 +137,8 @@ class OutsideLook {
       other.pictures == pictures &&
       other.downloads == downloads &&
       other.library == library &&
-      other.versions == versions;
+      other.versions == versions &&
+      other.widgets == widgets;
 
   @override
   int get hashCode => Object.hash(
@@ -136,5 +149,6 @@ class OutsideLook {
     downloads,
     library,
     versions,
+    widgets,
   );
 }

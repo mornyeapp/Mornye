@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:mornye/widgets/lock_player/lock_glass.dart';
+
 double _mix(double a, double b, double t) => a + (b - a) * t;
 
 /// The hue, in radians, and the strength of a cover's main colour in Oklab.
@@ -128,17 +130,19 @@ class LockColours {
 class LockCover {
   LockCover._({
     required this.picture,
-    required this.window,
-    required this.tint,
-    required this.brightTop,
-    required this.brightEnd,
+    this.window,
+    this.ground,
+    this.tint = lockTintWithoutCover,
+    this.brightTop = false,
+    this.brightEnd = false,
   });
 
   /// A cover the app drew itself, for a picture of the page.
   LockCover.drawn({
     required this.picture,
-    required this.window,
     required this.tint,
+    this.window,
+    this.ground,
   }) : brightTop = false,
        brightEnd = false;
 
@@ -147,8 +151,11 @@ class LockCover {
 
   /// The cover to look at through the time: its dark parts are lighter in
   /// their own colour (on a light page, its bright parts darker), so the time
-  /// is readable on any cover.
-  final ui.Image window;
+  /// is readable on any cover. Only for the Material style.
+  final ui.Image? window;
+
+  /// The page behind everything in the Mornye style.
+  final LockGround? ground;
   final LockTint tint;
 
   /// Whether dark icons go on the cover where the status bar lies, and where
@@ -164,6 +171,7 @@ class LockCover {
     String path, {
     required int side,
     required bool light,
+    bool mornye = false,
   }) async {
     if (path.isEmpty) return null;
     try {
@@ -181,7 +189,7 @@ class LockCover {
       );
       final picture = (await codec.getNextFrame()).image;
       codec.dispose();
-      return await of(picture, light: light);
+      return await of(picture, light: light, mornye: mornye);
     } on Object {
       // Not a picture, or a file that is gone: the page does without.
       return null;
@@ -189,16 +197,31 @@ class LockCover {
   }
 
   /// Takes over [picture], and disposes it when nothing can be read from it.
-  static Future<LockCover?> of(ui.Image picture, {required bool light}) async {
+  static Future<LockCover?> of(
+    ui.Image picture, {
+    required bool light,
+    bool mornye = false,
+  }) async {
     try {
       final small = await _square(picture, _windowSide);
       final data = await small.toByteData();
       small.dispose();
       final pixels = data!.buffer.asUint8List();
+      if (mornye) {
+        final read = await Isolate.run(() => readLockGround(pixels));
+        return LockCover._(
+          picture: picture,
+          ground: LockGround._(
+            whole: await lockImage(read.whole, read.side, read.side),
+            disc: await lockImage(read.disc, read.side, read.side),
+            tone: read.tone,
+          ),
+        );
+      }
       final read = await Isolate.run(() => readLockCover(pixels, light: light));
       return LockCover._(
         picture: picture,
-        window: await _image(read.window, _windowSide),
+        window: await lockImage(read.window, _windowSide, _windowSide),
         tint: read.tint,
         brightTop: read.brightTop,
         brightEnd: read.brightEnd,
@@ -221,21 +244,107 @@ class LockCover {
     return picture.toImage(side, side).whenComplete(picture.dispose);
   }
 
-  static Future<ui.Image> _image(Uint8List pixels, int side) {
-    final done = Completer<ui.Image>();
-    ui.decodeImageFromPixels(
-      pixels,
-      side,
-      side,
-      ui.PixelFormat.rgba8888,
-      done.complete,
-    );
-    return done.future;
-  }
-
   void dispose() {
     picture.dispose();
-    window.dispose();
+    window?.dispose();
+    ground?.dispose();
+  }
+}
+
+/// The RGBA [pixels] as an image.
+Future<ui.Image> lockImage(Uint8List pixels, int width, int height) {
+  final done = Completer<ui.Image>();
+  ui.decodeImageFromPixels(
+    pixels,
+    width,
+    height,
+    ui.PixelFormat.rgba8888,
+    done.complete,
+  );
+  return done.future;
+}
+
+/// What [paint] draws in [width] by [height] pixels, blurred. The blur is of
+/// a picture of all of it: OpenGL smears what touches the edge of a layer.
+ui.Image lockSoftPicture(
+  int width,
+  int height,
+  double sigma,
+  ui.TileMode edge,
+  void Function(ui.Canvas canvas) paint,
+) {
+  ui.Image drawn(void Function(ui.Canvas canvas) paint) {
+    final recorder = ui.PictureRecorder();
+    paint(ui.Canvas(recorder));
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    return image;
+  }
+
+  final sharp = drawn(paint);
+  final soft = drawn(
+    (canvas) => canvas.drawImage(
+      sharp,
+      ui.Offset.zero,
+      ui.Paint()
+        ..imageFilter = ui.ImageFilter.blur(
+          sigmaX: sigma,
+          sigmaY: sigma,
+          tileMode: edge,
+        ),
+    ),
+  );
+  sharp.dispose();
+  return soft;
+}
+
+/// The cover as the background of the page in the Mornye style.
+class LockGround {
+  LockGround._({required this.whole, required this.disc, required this.tone});
+
+  /// The ground of a [picture] the app drew itself in this [color].
+  factory LockGround.drawn(ui.Image picture, ui.Color color) {
+    const side = 144.0;
+    const within = side / lockDiscRoom;
+    ui.Image soft(double width, double blur, {bool round = false}) {
+      final to = ui.Rect.fromCenter(
+        center: const ui.Offset(side / 2, side / 2),
+        width: width,
+        height: width,
+      );
+      return lockSoftPicture(
+        side.toInt(),
+        side.toInt(),
+        blur,
+        round ? ui.TileMode.decal : ui.TileMode.clamp,
+        (canvas) {
+          if (round) canvas.clipPath(ui.Path()..addOval(to));
+          canvas.drawImageRect(
+            picture,
+            lockCoverSquare(picture),
+            to,
+            ui.Paint()..filterQuality = ui.FilterQuality.medium,
+          );
+        },
+      );
+    }
+
+    return LockGround._(
+      whole: soft(side, side * .05),
+      disc: soft(within, within * .075, round: true),
+      tone: lockToneOf(color.r, color.g, color.b),
+    );
+  }
+
+  /// The soft cover, and a disc of it that fades out at its edge.
+  final ui.Image whole;
+  final ui.Image disc;
+  final LockTone tone;
+
+  void dispose() {
+    whole.dispose();
+    disc.dispose();
   }
 }
 

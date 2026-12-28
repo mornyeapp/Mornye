@@ -38,15 +38,17 @@ class LockPlayerService {
   /// Leaves out the motion that never ends, on a slow phone.
   bool calm = false;
 
-  /// The app's light or dark theme, read from its settings while the app
-  /// itself is closed.
-  set theme(String mode) {
-    if (mode == _theme) return;
+  /// The app's light or dark theme and its style, read from its settings while
+  /// the app itself is closed.
+  void setTheme(String mode, AppThemeStyle style) {
+    if (mode == _theme && style == _style) return;
     _theme = mode;
+    _style = style;
     unawaited(refresh());
   }
 
   String? _theme;
+  AppThemeStyle? _style;
 
   AppSettings? _settings;
   Map<String, Object?>? _look;
@@ -82,8 +84,12 @@ class LockPlayerService {
     final prefs = await SharedPreferences.getInstance();
     final settings = _settings;
     if (settings == null) return;
+    final style =
+        _style ?? themeStyleFromString(prefs.getString(kThemeStyleKey));
     final look = <String, Object?>{
       ...settings.lockPlayer.toJson(),
+      'mornye':
+          settings.lockPlayer.design.within(style) == AppThemeStyle.mornye,
       'locale': settings.locale,
       'theme': _theme ?? prefs.getString(kThemeModeKey) ?? '',
       'calm': calm,

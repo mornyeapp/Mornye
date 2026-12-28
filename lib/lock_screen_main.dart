@@ -143,6 +143,7 @@ class _LockScreenAppState extends State<LockScreenApp>
                   lyrics: _lyrics,
                   look: look,
                   light: light,
+                  mornye: _look['mornye'] == true,
                   film: _film,
                   awake: _awake,
                   calm: _look['calm'] == true,

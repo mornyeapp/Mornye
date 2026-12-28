@@ -206,6 +206,7 @@ class PictureFacts {
     this.extensionTab = true,
     this.outside = const OutsideLook(),
     this.lockPlayer = const LockPlayerLook(),
+    this.lockPlayerIsMornye = false,
     this.backupOn = false,
     this.backupRunning = false,
     this.backupFailed = false,
@@ -355,6 +356,7 @@ class PictureFacts {
   /// The notifications and widgets.
   final OutsideLook outside;
   final LockPlayerLook lockPlayer;
+  final bool lockPlayerIsMornye;
   final bool backupOn;
   final bool backupRunning;
   final bool backupFailed;
@@ -436,6 +438,7 @@ class PictureFacts {
         extensionTab: extensionTab,
         outside: outside,
         lockPlayer: lockPlayer,
+        lockPlayerIsMornye: lockPlayerIsMornye,
         backupOn: backupOn,
         backupRunning: backupRunning,
         backupFailed: backupFailed,
@@ -511,6 +514,7 @@ class PictureFacts {
     extensionTab,
     outside,
     lockPlayer,
+    lockPlayerIsMornye,
     backupOn,
     backupRunning,
     backupFailed,

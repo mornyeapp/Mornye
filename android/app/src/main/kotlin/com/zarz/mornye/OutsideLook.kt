@@ -25,8 +25,16 @@ internal data class OutsideLook(
     /** A finished run shows its covers as a picture. */
     val pictures: Boolean = true,
     val downloads: Boolean = true,
+    /** The widgets take the Mornye look, else the Material one. */
+    val mornye: Boolean = false,
+    /** The app's accent, for a widget with nothing to play. */
+    val accent: Int = ACCENT,
 ) {
+    /** Whether the widgets look the same with [other]. */
+    fun drawsLike(other: OutsideLook) = shape == other.shape && mornye == other.mornye && accent == other.accent
+
     companion object {
+        private const val ACCENT = 0xff007aff.toInt()
         const val COUNT_SONGS = "songs"
         const val COUNT_PERCENT = "percent"
         const val COUNT_OFF = "off"
@@ -40,7 +48,7 @@ internal data class OutsideLook(
         fun save(context: Context, values: Map<*, *>) {
             val before = read(context)
             preferences(context).edit().putString(KEY, JSONObject(values).toString()).apply()
-            if (read(context).shape != before.shape) redrawWidgets(context)
+            if (!read(context).drawsLike(before)) redrawWidgets(context)
         }
 
         fun redrawWidgets(context: Context) {
@@ -59,6 +67,8 @@ internal data class OutsideLook(
                 count = values.optString("count", COUNT_SONGS),
                 pictures = values.optBoolean("pictures", true),
                 downloads = values.optBoolean("downloads", true),
+                mornye = values.optString("style") == "mornye",
+                accent = values.optLong("accent", ACCENT.toLong()).toInt(),
             )
         }
     }

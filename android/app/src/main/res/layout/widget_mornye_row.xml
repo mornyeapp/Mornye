@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words and the button of one entry in a list. It covers the whole stage, on which its cover is drawn. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/widget_row_label" style="@style/MornyeWidgetLabel" />
+    <TextView android:id="@+id/widget_row_title" style="@style/MornyeWidgetTitle" />
+    <TextView android:id="@+id/widget_row_artist" style="@style/MornyeWidgetText" />
+    <FrameLayout android:id="@+id/widget_row_play_box" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
+        <FrameLayout android:id="@+id/widget_row_play" android:layout_width="match_parent" android:layout_height="match_parent">
+            <FrameLayout style="@style/MornyeWidgetPress" />
+        </FrameLayout>
+    </FrameLayout>
+</FrameLayout>

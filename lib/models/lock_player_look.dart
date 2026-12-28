@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:mornye/models/outside_style.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
@@ -34,6 +35,7 @@ class LockPlayerLook {
     this.movingCovers = true,
     this.swipeSkips = true,
     this.idleMinutes = 3,
+    this.design = OutsideStyle.app,
   });
 
   factory LockPlayerLook.fromJson(Map<String, dynamic> json) {
@@ -52,6 +54,7 @@ class LockPlayerLook {
       idleMinutes: minutes is int && idleChoices.contains(minutes)
           ? minutes
           : usual.idleMinutes,
+      design: OutsideStyle.parse(json['design']),
     );
   }
 
@@ -72,6 +75,9 @@ class LockPlayerLook {
   /// How long a computer is left alone before the page shows.
   final int idleMinutes;
 
+  /// Which of the app's styles the page is drawn in.
+  final OutsideStyle design;
+
   LockPlayerLook copyWith({
     bool? enabled,
     LockPlayerStyle? style,
@@ -79,6 +85,7 @@ class LockPlayerLook {
     bool? movingCovers,
     bool? swipeSkips,
     int? idleMinutes,
+    OutsideStyle? design,
   }) => LockPlayerLook(
     enabled: enabled ?? this.enabled,
     style: style ?? this.style,
@@ -86,6 +93,7 @@ class LockPlayerLook {
     movingCovers: movingCovers ?? this.movingCovers,
     swipeSkips: swipeSkips ?? this.swipeSkips,
     idleMinutes: idleMinutes ?? this.idleMinutes,
+    design: design ?? this.design,
   );
 
   Map<String, dynamic> toJson() => {
@@ -95,6 +103,7 @@ class LockPlayerLook {
     'movingCovers': movingCovers,
     'swipeSkips': swipeSkips,
     'idleMinutes': idleMinutes,
+    'design': design.name,
   };
 
   @override
@@ -105,7 +114,8 @@ class LockPlayerLook {
       other.whilePaused == whilePaused &&
       other.movingCovers == movingCovers &&
       other.swipeSkips == swipeSkips &&
-      other.idleMinutes == idleMinutes;
+      other.idleMinutes == idleMinutes &&
+      other.design == design;
 
   @override
   int get hashCode => Object.hash(
@@ -115,5 +125,6 @@ class LockPlayerLook {
     movingCovers,
     swipeSkips,
     idleMinutes,
+    design,
   );
 }

@@ -20,7 +20,19 @@ LockPlayerLabels lockPlayerLabels(AppLocalizations l10n) => LockPlayerLabels(
   unfavorite: l10n.trackOptionRemoveFromLoved,
   unlock: l10n.lockPlayerUnlock,
   position: l10n.playbackSeekBar,
+  swipeUp: l10n.lockPlayerSwipeUp,
 );
+
+/// The date as the page writes it: in short in the Mornye style, as the lock
+/// screen of an iPhone has it.
+String Function(DateTime day) lockPlayerDate(
+  String locale, {
+  required bool mornye,
+}) {
+  if (!mornye) return DateFormat.MMMMEEEEd(locale).format;
+  final short = DateFormat.MMMEd(locale);
+  return (day) => short.format(day).replaceAll(RegExp('[,،]'), '');
+}
 
 /// The lock screen player in the person's language, with the cover's video.
 class LockPlayerStage extends StatelessWidget {
@@ -30,6 +42,7 @@ class LockPlayerStage extends StatelessWidget {
     required this.lyrics,
     required this.look,
     required this.light,
+    this.mornye = false,
     this.viewKey,
     this.film,
     this.awake = true,
@@ -44,6 +57,7 @@ class LockPlayerStage extends StatelessWidget {
   final LockPlayerLyrics lyrics;
   final LockPlayerLook look;
   final bool light;
+  final bool mornye;
   final GlobalKey<LockPlayerViewState>? viewKey;
 
   /// The file of the cover's video, or null.
@@ -64,6 +78,7 @@ class LockPlayerStage extends StatelessWidget {
       state: state,
       lyrics: lyrics,
       style: look.style,
+      mornye: mornye,
       light: light,
       awake: awake,
       leftAlone: leftAlone,
@@ -72,7 +87,7 @@ class LockPlayerStage extends StatelessWidget {
       film: film == null || !look.movingCovers || !awake
           ? null
           : _CoverFilm(key: ValueKey(film), path: film, plays: state.playing),
-      date: DateFormat.MMMMEEEEd(l10n.localeName).format,
+      date: lockPlayerDate(l10n.localeName, mornye: mornye),
       labels: lockPlayerLabels(l10n),
       onCommand: onCommand,
       onUnlock: onUnlock,

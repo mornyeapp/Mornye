@@ -1,11 +1,20 @@
+import 'dart:async';
+import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import 'package:mornye/models/lock_player_look.dart';
 import 'package:mornye/models/lock_player_state.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
+import 'package:mornye/widgets/lock_player/lock_glass.dart';
 import 'package:mornye/widgets/lock_player/lock_player_cover.dart';
 import 'package:mornye/widgets/lock_player/lock_player_layout.dart';
 import 'package:mornye_symbols/symbols.dart';
+
+part 'lock_player_scene_mornye.dart';
 
 double _mix(double a, double b, double t) => a + (b - a) * t;
 double _part(double t, double from, double to) =>
@@ -51,6 +60,9 @@ class LockSpring {
 class LockLayer extends ChangeNotifier {
   void mark() => notifyListeners();
 }
+
+/// A layer and what it draws on a page of a size.
+typedef LockPainting = (LockLayer, void Function(Canvas canvas, Size size));
 
 /// What a finger can touch.
 enum LockTarget { previous, play, next, lyrics, favorite, line }
@@ -103,12 +115,20 @@ class _SungLine {
   final shown = LockSpring(0, 110, 1);
   TextPainter? painter;
   Object? look;
+
+  void dispose() {
+    painter?.dispose();
+    painter = null;
+  }
 }
 
 /// Everything on the lock screen player and how it moves. The view steps it
 /// and draws its layers; nothing here knows of widgets.
 class LockPlayerScene {
   LockPlayerScene({this.reduced = false, this.calm = false});
+
+  /// The page in the Mornye style: glass over the cover itself.
+  factory LockPlayerScene.mornye({bool reduced, bool calm}) = _MornyeScene;
 
   /// Without motion, as the system asks for.
   bool reduced;
@@ -124,6 +144,33 @@ class LockPlayerScene {
   final words = LockLayer();
   final buttons = LockLayer();
   final lyrics = LockLayer();
+
+  /// The layers from the back to the front, up to the cover, whose video
+  /// goes between these and [over].
+  late final under = _paintsUnder;
+  late final over = _paintsOver;
+
+  List<LockPainting> get _paintsUnder => [
+    (back, paintBack),
+    (cover, (canvas, _) => paintCover(canvas)),
+  ];
+  List<LockPainting> get _paintsOver => [
+    (edge, (canvas, _) => paintEdge(canvas)),
+    (line, (canvas, _) => paintLine(canvas)),
+    (digits, (canvas, _) => paintDigits(canvas)),
+    (words, (canvas, _) => paintWords(canvas)),
+    (buttons, (canvas, _) => paintButtons(canvas)),
+    (lyrics, (canvas, _) => paintLyrics(canvas)),
+  ];
+
+  /// Called when something starts to move that was not asked to.
+  VoidCallback? onChange;
+
+  /// The pixels of the display to a logical one, for what is drawn ahead.
+  double pixelRatio = 2;
+
+  /// What the page says under its buttons.
+  String hint = '';
 
   /// How far the page is pushed up to unlock, or down out of the way.
   final rise = LockSpring(0, 190, 1);
@@ -175,9 +222,51 @@ class LockPlayerScene {
   LockColours get colours => _colours ??= _mixColours();
   LockColours? _colours;
 
-  /// The cover under the status bar, once it is the whole picture.
-  LockCover? get pictureCover =>
-      (_to?.edge ?? 0) == 1 ? _stops[_place]?.cover : null;
+  /// Where the parts stand on a page of [page] logical pixels.
+  LockPlayerLayout layoutOf({
+    required Size page,
+    required LockPlayerStyle style,
+    required EdgeInsets padding,
+    required double text,
+    required bool leftAlone,
+  }) => LockPlayerLayout.of(
+    page: page,
+    style: style,
+    padding: padding,
+    text: text,
+    leftAlone: leftAlone,
+  );
+
+  /// The longest side a cover is drawn at, in units.
+  double coverLength(LockPlayerLayout layout) => layout.cover.longestSide;
+
+  /// Where the cover's video goes, in units, and how round its corners are.
+  (Rect, double) filmPlace(LockPlayerLayout layout) {
+    final over = layout.waveHeight + 2;
+    final cover = layout.cover;
+    return (
+      layout.upright
+          ? Rect.fromLTRB(
+              cover.left,
+              cover.top,
+              cover.right + over,
+              cover.bottom,
+            )
+          : Rect.fromLTRB(
+              cover.left,
+              cover.top,
+              cover.right,
+              cover.bottom + over,
+            ),
+      0,
+    );
+  }
+
+  /// Whether the icons of the status bar and of the bar at the end are dark.
+  bool get darkIcons =>
+      ((_to?.edge ?? 0) == 1 ? _stops[_place]?.cover : null)?.brightTop ??
+      _light;
+  bool get darkEnd => _light;
 
   /// Whether the whole cover is there and nothing moves over it, so its video
   /// can play in its place.
@@ -238,9 +327,9 @@ class LockPlayerScene {
     markAll();
   }
 
-  /// [hours] and [minutes] as two digits each.
+  /// [hours] may be one digit, [minutes] are two.
   void setTime(String hours, String minutes, String date) {
-    final now = hours + minutes;
+    final now = hours.padLeft(2, '0') + minutes;
     for (var i = 0; i < 4; i++) {
       final digit = _time[i];
       if (digit.now == now[i]) continue;
@@ -313,8 +402,9 @@ class LockPlayerScene {
         file,
   };
 
-  /// Gives the page the covers there are, by file.
-  void setCovers(Map<String, LockCover> covers) {
+  /// Gives the page the covers there are, by file, and null for the files
+  /// that hold no picture.
+  void setCovers(Map<String, LockCover?> covers) {
     for (final stop in _stops.values) {
       final cover = covers[stop.song.cover];
       if (identical(cover, stop.cover)) continue;
@@ -346,7 +436,7 @@ class LockPlayerScene {
 
   void setLyrics(LockPlayerLyrics lyrics, {required bool on}) {
     for (final line in _lines) {
-      line.painter?.dispose();
+      line.dispose();
     }
     _lines = [
       for (final line in lyrics.lines)
@@ -478,9 +568,7 @@ class LockPlayerScene {
     if (travels) {
       _now = _turn.rests && _digitTurns.every((turn) => turn.rests)
           ? _to
-          : LockPlayerLayout.lerp(_from!, _to!, _turn.value, [
-              for (final turn in _digitTurns) turn.value,
-            ]);
+          : _between(_from!, _to!);
     }
     _slide.step(elapsed);
     for (final stop in _stops.values) {
@@ -508,13 +596,19 @@ class LockPlayerScene {
     }
 
     final all = travels || slides || wakes;
-    final picture = _now!.edge > 0;
-    if (all) back.mark();
-    if (all || flows && picture) cover.mark();
-    if (all || picture && (flows || runs || moved)) edge.mark();
+    if (all) {
+      back.mark();
+      words.mark();
+    }
     if (all || runs || flows || moved || grabs) line.mark();
-    if (all || runs || ticks || flows && _now!.windowShown > 0) digits.mark();
-    if (all) words.mark();
+    _markPictures(
+      elapsed,
+      all: all,
+      runs: runs,
+      flows: flows,
+      moved: moved,
+      ticks: ticks,
+    );
     if (all || presses || runs || !rise.rests || rise.value > 0) buttons.mark();
     final push = fall.value - rise.value;
     if (shift.value != push) shift.value = push;
@@ -532,38 +626,42 @@ class LockPlayerScene {
     }
   }
 
+  /// The page on its way from one look to the other.
+  LockPlayerLayout _between(LockPlayerLayout from, LockPlayerLayout to) =>
+      LockPlayerLayout.lerp(from, to, _turn.value, [
+        for (final turn in _digitTurns) turn.value,
+      ]);
+
+  /// Marks the cover and what its picture shows in.
+  void _markPictures(
+    double elapsed, {
+    required bool all,
+    required bool runs,
+    required bool flows,
+    required bool moved,
+    required bool ticks,
+  }) {
+    final picture = _now!.edge > 0;
+    if (all || flows && picture) cover.mark();
+    if (all || picture && (flows || runs || moved)) edge.mark();
+    if (all || runs || ticks || flows && _now!.windowShown > 0) digits.mark();
+  }
+
   void markAll() {
-    for (final layer in [
-      back,
-      cover,
-      edge,
-      line,
-      digits,
-      words,
-      buttons,
-      lyrics,
-    ]) {
+    for (final (layer, _) in under.followedBy(over)) {
       layer.mark();
     }
   }
 
   void dispose() {
+    onChange = null;
     for (final line in _lines) {
-      line.painter?.dispose();
+      line.dispose();
     }
     _texts.clear();
     _glyphs.clear();
     shift.dispose();
-    for (final layer in [
-      back,
-      cover,
-      edge,
-      line,
-      digits,
-      words,
-      buttons,
-      lyrics,
-    ]) {
+    for (final (layer, _) in under.followedBy(over)) {
       layer.dispose();
     }
   }
@@ -635,14 +733,9 @@ class LockPlayerScene {
 
   /// Draws the whole page at once, for a picture of it.
   void paint(Canvas canvas, Size size) {
-    paintBack(canvas, size);
-    paintCover(canvas);
-    paintEdge(canvas);
-    paintLine(canvas);
-    paintDigits(canvas);
-    paintWords(canvas);
-    paintButtons(canvas);
-    paintLyrics(canvas);
+    for (final (_, draw) in under.followedBy(over)) {
+      draw(canvas, size);
+    }
   }
 
   void paintBack(Canvas canvas, Size size) {
@@ -985,7 +1078,7 @@ class LockPlayerScene {
     final at = _slide.value;
     final first = at.floor();
     for (final place in [first, first + 1]) {
-      final cover = _stops[place]?.cover;
+      final cover = _stops[place]?.cover?.window;
       final x = (place - at) * window.width * 1.12;
       if (cover == null || x.abs() > window.width * 1.1) continue;
       canvas
@@ -998,8 +1091,8 @@ class LockPlayerScene {
           ),
         )
         ..drawImageRect(
-          cover.window,
-          lockCoverSquare(cover.window),
+          cover,
+          lockCoverSquare(cover),
           Rect.fromCenter(
             center: center.translate(x, 0),
             width: side,
@@ -1236,7 +1329,11 @@ class LockPlayerScene {
 
   // ---- lyrics
 
-  static const _lineGap = .42;
+  /// The room between two lines and the height of a row, over the type size,
+  /// and how far the letters stand apart.
+  double get _lineGap => .42;
+  double get _rowHeight => 1.13;
+  double get _lineSpacing => -.022;
   static const _balanceSteps = 6;
 
   TextPainter _linePainter(
@@ -1245,7 +1342,7 @@ class LockPlayerScene {
     double width,
     List<(int, int, double)> parts,
   ) {
-    final style = _style(size, 740, spacing: -.022, height: 1.13);
+    final style = _style(size, 740, spacing: _lineSpacing, height: _rowHeight);
     final text = line.line.text;
     return TextPainter(
       textDirection: _directionOf(text),
@@ -1288,7 +1385,7 @@ class LockPlayerScene {
   /// in a single short word.
   double _balancedWidth(_SungLine line, double size, double width) {
     final rows = line.height;
-    if (rows < size * 1.13 * 1.5) return width;
+    if (rows < size * _rowHeight * 1.5) return width;
     var narrow = width * .5;
     var wide = width;
     for (var i = 0; i < _balanceSteps; i++) {
@@ -1314,18 +1411,22 @@ class LockPlayerScene {
     _sung = now;
     _scroll.target = _lines[now].top;
     if (jump || reduced) _scroll.jump(_scroll.target);
-    const following = [1.0, .42, .3, .2, .14];
     for (var i = 0; i < _lines.length; i++) {
-      final ahead = i - now;
-      final shown = _lines[i].shown
-        ..target = ahead < 0
-            ? 0
-            : ahead < following.length
-            ? following[ahead]
-            : .1;
+      final shown = _lines[i].shown..target = _shownAhead(i - now);
       if (jump || reduced) shown.jump(shown.target);
     }
   }
+
+  /// How much of a line is seen that comes [ahead] lines after the one sung.
+  double _shownAhead(int ahead) => switch (ahead) {
+    < 0 => 0,
+    0 => 1,
+    1 => .42,
+    2 => .3,
+    3 => .2,
+    4 => .14,
+    _ => .1,
+  };
 
   /// How much of a word that starts at [start] is sung, until [end].
   double _sungPart(double start, double end) => _mix(
@@ -1424,7 +1525,7 @@ class LockPlayerScene {
 
   static const _family = 'Google Sans Flex';
 
-  static TextStyle _style(
+  TextStyle _style(
     double size,
     double weight, {
     double spacing = 0,

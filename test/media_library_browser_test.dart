@@ -11,6 +11,7 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
+import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:path/path.dart' as p;
 
@@ -116,6 +117,14 @@ class _Library with PlaybackLibraryRows {
   Future<Map<String, dynamic>?> getById(String id) async => byId[id];
 
   @override
+  Future<Map<String, String>> getPhysicalFileIdsByPath(
+    Iterable<String> paths,
+  ) async => {
+    for (final row in byId.values)
+      if (paths.contains(row['filePath'])) '${row['filePath']}': '${row['id']}',
+  };
+
+  @override
   Future<List<Map<String, dynamic>?>> findExistingBatch(
     List<LocalLibraryBatchLookupRequest> requests,
   ) async => [
@@ -144,6 +153,14 @@ class _History implements HistoryDatabase {
 
   @override
   Future<Map<String, dynamic>?> getById(String id) async => byId[id];
+
+  @override
+  Future<Map<String, Map<String, dynamic>>> findByFilePaths(
+    Iterable<String> paths,
+  ) async => {
+    for (final row in album)
+      if (paths.contains(row['filePath'])) '${row['filePath']}': row,
+  };
 
   @override
   Future<List<Map<String, dynamic>?>> findExistingTracks(
@@ -443,6 +460,40 @@ void main() {
 
     final scanned = await browser.children(albums.last.id);
     expect(_titles(scanned), ['Song a', 'Song b']);
+  });
+
+  test('what was played lately is its albums, each once', () async {
+    final browser = _browser(
+      library: _Library(
+        byId: {
+          'x': {..._scanned('x'), 'albumName': 'Alone'},
+        },
+      ),
+      history: _History(
+        album: [_download('a', track: 1), _download('b', track: 2)],
+      ),
+    );
+    ListeningTrack played(String path) =>
+        ListeningTrack(key: path, title: 'T', artist: 'A', album: 'B');
+    final tracks = [
+      played('/music/b.flac'),
+      played('/gone.flac'),
+      played('/music/a.flac'),
+      played('/scanned/x.flac'),
+    ];
+    final recent = await browser.recentOf(tracks, limit: 6);
+    expect(
+      [for (final entry in recent) (entry.album, entry.title, entry.artist)],
+      [(true, 'Album', 'Artist'), (false, 'Song x', 'Artist')],
+    );
+    expect(recent.first.source, '/music/b.flac');
+    expect(await browser.recentOf(tracks, limit: 1), hasLength(1));
+
+    final album = (await browser.queueFor(recent.first.id))!;
+    expect([for (final media in album.items) media.id], ['a', 'b']);
+    expect(album.index, 0);
+    final song = (await browser.queueFor(recent.last.id))!;
+    expect([for (final media in song.items) media.title], ['Song x']);
   });
 
   test('an artist opens its albums', () async {

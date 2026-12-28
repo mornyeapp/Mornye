@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:mornye/models/lock_player_look.dart';
 
+part 'lock_player_layout_mornye.dart';
+
 double _mix(double a, double b, double t) => a + (b - a) * t;
 
 /// A digit of the time: its middle, the top of its shape and its type size.
@@ -55,6 +57,10 @@ class LockPlayerLayout {
     required this.linesShown,
     required this.lineSize,
     required this.upright,
+    this.card = Rect.zero,
+    this.cardRadius = 0,
+    this.centred = 0,
+    this.level = Offset.zero,
   });
 
   /// The parts for a page of [page] logical pixels. [padding] is what the
@@ -71,6 +77,20 @@ class LockPlayerLayout {
     return page.width > page.height
         ? _wide(page, style, text.clamp(1, 1.3))
         : _upright(page, style, padding, text.clamp(1, 1.3));
+  }
+
+  /// The same for the page in the Mornye style, whose parts lie on a card.
+  factory LockPlayerLayout.mornye({
+    required Size page,
+    required LockPlayerStyle style,
+    EdgeInsets padding = EdgeInsets.zero,
+    double text = 1,
+    bool leftAlone = false,
+  }) {
+    if (leftAlone) return _mornyeAlone(page, style);
+    return page.width > page.height
+        ? _mornyeWide(page, style, text.clamp(1, 1.3))
+        : _mornyeUpright(page, style, padding, text.clamp(1, 1.3));
   }
 
   final double scale;
@@ -113,6 +133,16 @@ class LockPlayerLayout {
 
   /// Whether the song runs down the side of the cover.
   final bool upright;
+
+  /// The card of glass the song and its buttons lie on, in the Mornye style.
+  final Rect card;
+  final double cardRadius;
+
+  /// 1 while the title stands in the middle of its room.
+  final double centred;
+
+  /// The corner of the bars that move to the song.
+  final Offset level;
 
   /// The time in one row, from [x], in type of [size]. The clock's own digits
   /// are [heavy] and need more room.
@@ -572,13 +602,14 @@ class LockPlayerLayout {
   );
 
   /// Between [a] and [b]: the digits each have a [digitTurns] of their own,
-  /// so they go one after the other.
+  /// so they go one after the other. The cover may go at [coverTurn].
   static LockPlayerLayout lerp(
     LockPlayerLayout a,
     LockPlayerLayout b,
     double t,
-    List<double> digitTurns,
-  ) {
+    List<double> digitTurns, {
+    double? coverTurn,
+  }) {
     if (identical(a, b)) return b;
     final shown = t.clamp(0.0, 1.0);
     Rect rect(Rect a, Rect b) => Rect.lerp(a, b, t)!;
@@ -605,8 +636,11 @@ class LockPlayerLayout {
       window: window,
       windowShown: share(a.windowShown, b.windowShown),
       date: _words(a.date, b.date, t),
-      cover: rect(a.cover, b.cover),
-      coverRadius: math.max(0, _mix(a.coverRadius, b.coverRadius, t)),
+      cover: Rect.lerp(a.cover, b.cover, coverTurn ?? t)!,
+      coverRadius: math.max(
+        0,
+        _mix(a.coverRadius, b.coverRadius, coverTurn ?? t),
+      ),
       edge: share(a.edge, b.edge),
       lineStart: Offset.lerp(a.lineStart, b.lineStart, t)!,
       lineEnd: Offset.lerp(a.lineEnd, b.lineEnd, t)!,
@@ -629,6 +663,10 @@ class LockPlayerLayout {
       linesShown: share(a.linesShown, b.linesShown),
       lineSize: b.lineSize,
       upright: b.upright,
+      card: rect(a.card, b.card),
+      cardRadius: math.max(0, _mix(a.cardRadius, b.cardRadius, t)),
+      centred: share(a.centred, b.centred),
+      level: Offset.lerp(a.level, b.level, t)!,
     );
   }
 }

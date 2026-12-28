@@ -17,6 +17,7 @@ import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/providers/lock_player_wiring.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/network_offline_provider.dart';
@@ -518,6 +519,7 @@ final pictureFactsProvider = Provider.autoDispose<PictureFacts>((ref) {
     extensionTab: settings.showExtensionStore,
     outside: settings.outsideLook,
     lockPlayer: settings.lockPlayer,
+    lockPlayerIsMornye: ref.watch(lockPlayerIsMornyeProvider),
     backupOn: settings.autoBackupEnabled,
     backupRunning: backup.running,
     backupFailed: backup.failed,

@@ -14,6 +14,33 @@
     <style name="WidgetCover">
         <item name="android:scaleType">fitXY</item>
     </style>
+    <!-- The words of the Mornye look: each lies over the whole stage and is padded to its place. -->
+    <style name="MornyeWidgetWords">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:fallbackLineSpacing">false</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textAlignment">viewStart</item>
+    </style>
+    <style name="MornyeWidgetTitle" parent="MornyeWidgetWords">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="MornyeWidgetText" parent="MornyeWidgetWords">
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+    <style name="MornyeWidgetLabel" parent="MornyeWidgetTitle">
+        <item name="android:letterSpacing">0.03</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+    <!-- It shows the touch of its parent, which is larger than the button that is drawn. -->
+    <style name="MornyeWidgetPress">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/widget_press_pill</item>
+        <item name="android:duplicateParentState">true</item>
+    </style>
     <!-- Translucent host for the player widget's bottom sheet. -->
     <style name="WidgetConfigTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>

@@ -4,6 +4,16 @@
     <string name="download_widget_downloading">Downloading…</string>
     <string name="download_widget_idle">No active downloads</string>
     <string name="download_widget_paused">Paused</string>
+    <string name="download_widget_running">Downloading</string>
+    <string name="download_widget_waiting">Waiting</string>
+    <plurals name="download_widget_of">
+        <item quantity="one">%1$d of %2$d song</item>
+        <item quantity="other">%1$d of %2$d songs</item>
+    </plurals>
+    <plurals name="download_widget_more">
+        <item quantity="one">and %1$d more song</item>
+        <item quantity="other">and %1$d more songs</item>
+    </plurals>
     <string name="download_widget_added">Just added</string>
     <plurals name="download_widget_songs">
         <item quantity="one">%1$d song</item>
@@ -18,4 +28,5 @@
     <string name="download_widget_new">Choose the look for new downloads widgets. Your launcher will ask before adding one.</string>
     <string name="download_widget_manual">To add the downloads, touch and hold an empty space on your home screen, then choose Widgets and Mornye Downloads.</string>
     <string name="download_widget_colors_system">Wallpaper colors</string>
+    <string name="download_widget_colors_plain">Light and dark</string>
 </resources>

@@ -178,6 +178,7 @@ class _Page extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final film = ref.watch(lockPlayerFilmProvider);
+    final mornye = ref.watch(lockPlayerIsMornyeProvider);
     return ListenableBuilder(
       listenable: Listenable.merge([feed.state, feed.lyrics]),
       builder: (context, _) => LockPlayerStage(
@@ -185,6 +186,7 @@ class _Page extends ConsumerWidget {
         lyrics: feed.lyrics.value,
         look: look,
         light: Theme.of(context).brightness == Brightness.light,
+        mornye: mornye,
         film: film,
         leftAlone: true,
         calm: MaterialMotionScope.of(context) == MaterialMotionTier.low,

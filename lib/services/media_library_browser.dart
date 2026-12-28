@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/models/download_history.dart';
+import 'package:mornye/models/recent_music.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/services/audiobooks/audiobook_database.dart';
 import 'package:mornye/services/audiobooks/audiobook_models.dart';
@@ -18,6 +19,7 @@ import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/services/library_search.dart';
+import 'package:mornye/services/listening_statistics.dart' show ListeningTrack;
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/playable_media.dart';
@@ -822,9 +824,68 @@ class MediaLibraryBrowser {
     ]).firstOrNull;
   }
 
+  /// What the songs [played] last belong to: their albums, each once, or the
+  /// song itself where the Library has no other of its album. Songs outside
+  /// the Library are left out.
+  Future<List<RecentMusic>> recentOf(
+    Iterable<ListeningTrack> played, {
+    required int limit,
+  }) async {
+    final paths = [for (final track in played) track.key];
+    if (paths.isEmpty) return const [];
+    final downloads = await history.findByFilePaths(paths);
+    final ids = includeLocal()
+        ? await library.getPhysicalFileIdsByPath([
+            for (final path in paths)
+              if (!downloads.containsKey(path)) path,
+          ])
+        : const <String, String>{};
+    final seen = <String>{};
+    final recent = <RecentMusic>[];
+    for (final path in paths) {
+      if (recent.length == limit) break;
+      final download = downloads[path];
+      final row = download == null
+          ? await library.getById(ids[path] ?? '')
+          : null;
+      if (download == null && row == null) continue;
+      final source = download == null ? 'local' : 'downloaded';
+      final local = row == null ? null : LocalLibraryItem.fromJson(row);
+      final song = local == null
+          ? playableFromHistory(DownloadHistoryItem.fromJson(download!))
+          : playableFromLocal(local);
+      final artist = switch (song.albumArtist) {
+        final String name when name.isNotEmpty => name,
+        _ => song.artist,
+      };
+      final album = {
+        'source': source,
+        'key': local?.albumKey ?? '',
+        'name': song.album,
+        'artist': artist,
+      };
+      final whole =
+          song.album.isNotEmpty && (await _albumSongs(album)).length > 1;
+      final id = whole
+          ? _id('album', album)
+          : _id('song', {'source': source, 'id': song.id, 'name': song.title});
+      if (!seen.add(id)) continue;
+      recent.add((
+        id: id,
+        album: whole,
+        title: whole ? song.album : song.title,
+        artist: whole ? artist : song.artist,
+        source: song.source,
+        cover: song.artUri,
+      ));
+    }
+    return recent;
+  }
+
   /// The queue a browser item plays: the songs of the folder a song was
-  /// chosen from, starting at that song, the whole Library shuffled, or a
-  /// station, episode or audiobook as the app's own pages play it.
+  /// chosen from, starting at that song, a whole album, the whole Library
+  /// shuffled, or a station, episode or audiobook as the app's own pages play
+  /// it.
   Future<BrowserQueue?> queueFor(String mediaId) async {
     final uri = _parse(mediaId);
     if (uri == null) return null;
@@ -840,6 +901,10 @@ class MediaLibraryBrowser {
       final query = uri.queryParameters;
       final song = await _song(query['source'] ?? '', query['id'] ?? '');
       return song == null ? null : (items: [song], index: 0, shuffle: false);
+    }
+    if (uri.path == 'album') {
+      final songs = await _albumSongs(uri.queryParameters);
+      return songs.isEmpty ? null : (items: songs, index: 0, shuffle: false);
     }
     if (uri.path != 'track') return null;
     final parent = _parse(uri.queryParameters['parent'] ?? '');

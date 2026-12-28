@@ -27,6 +27,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/lock_player_wiring.dart';
 import 'package:mornye/providers/media_kinds_wiring.dart';
 import 'package:mornye/providers/moving_cover_wiring.dart';
+import 'package:mornye/providers/outside_wiring.dart';
 import 'package:mornye/providers/system_search_wiring.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
@@ -285,6 +286,7 @@ void main() {
         restoreDesktopSongsColumns(prefs);
       }
       final bootstrapTheme = loadBootstrapThemeSettings(prefs);
+      _dressOutside(bootstrapSettings, bootstrapTheme);
       final initialSafValidation = safValidation == null
           ? null
           : _detectInitialSafAccessLoss(safValidation);
@@ -555,6 +557,13 @@ class _StartupBenchmark {
   }
 }
 
+/// Tells the widgets their style before the first song reaches them; the app
+/// shell, which follows changes, may never open.
+void _dressOutside(AppSettings settings, ThemeSettings theme) {
+  final look = settings.outsideLook;
+  NotificationService().updateLook(look, dress: widgetDressOf(look, theme));
+}
+
 /// The player, its saved session and the media controls, from the stored
 /// settings, for a media browser such as Android Auto that starts the app
 /// without an Activity. The app shell takes the controls over once it opens.
@@ -572,10 +581,12 @@ Future<void> _startBackgroundPlayback() async {
       unknownTitle: l10n.unknownTitle,
       unknownArtist: l10n.unknownArtist,
     );
+    final theme = loadBootstrapThemeSettings(prefs);
+    _dressOutside(settings, theme);
     final dependencies = runtime.dependencies;
     runtime.configureBackgroundNotification(
       presentation: PlaybackNotification(
-        mornye: loadBootstrapThemeSettings(prefs).style == AppThemeStyle.mornye,
+        mornye: theme.style == AppThemeStyle.mornye,
         favoriteLabel: l10n.trackOptionAddToLoved,
         unfavoriteLabel: l10n.trackOptionRemoveFromLoved,
         shuffleOnLabel: l10n.nowPlayingShuffleOn,

@@ -58,6 +58,7 @@ void main() {
         ).toJson(),
         'locale': 'de',
         'theme': 'light',
+        'mornye': true,
         'calm': true,
       },
       'state': _song('Paper Moons').toMap(),
@@ -66,6 +67,7 @@ void main() {
     final page = tester.widget<LockPlayerView>(find.byType(LockPlayerView));
     expect(page.style, LockPlayerStyle.cover);
     expect(page.light, isTrue);
+    expect(page.mornye, isTrue);
     expect(page.awake, isTrue);
     expect(page.calm, isTrue);
     // The app's language, not the phone's.

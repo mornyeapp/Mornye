@@ -23,7 +23,16 @@ handler. They display the current artwork, track, artist, and playback state.
 - **iOS 17 or later:** add **Mornye Player** from the home screen widget
   gallery. Small includes play/pause; medium and large also include previous
   and next. Long-press and choose **Edit Widget** for the layout, cover shape,
-  next songs, appearance and artist name.
+  next songs, appearance and artist name. An iPad also offers a wide extra
+  large size, and an iPhone with iOS 27 a tall one.
+- **Style:** the Covers layout is drawn in the style of the app, Material or
+  Mornye, unless *Widget style* in *Settings > General > Notifications and
+  widgets* names one. In the Mornye style a widget is a card in the cover's
+  color with one play/pause button and no previous or next. A song in its list
+  has a play button of its own. With nothing loaded it shows what was played
+  last, and the tall size always lists what was played lately. The Android
+  editor then names this layout Mornye. Detailed and Classic look the same in
+  both styles.
 - Choose a track in the app first. Tap the widget's artwork or text to open
   the full player. An empty widget opens the app with transport disabled.
 
@@ -38,6 +47,13 @@ The operating system controls when widget updates appear.
 tracks change. Commands are serialized and publish the latest state before
 acknowledging completion. A restored session starts paused and uses the same
 audio handler as the app.
+
+The published map also carries `style` (`material` or `mornye`), `accent` (the
+Mornye accent color), the queue position `at` of every next song, and `recent`:
+up to six albums or songs played lately. A map without them is drawn in the
+Material style. Besides the transport commands a widget may send `queue:<at>`
+to play that song of the queue and `recent:<id>` to play something from
+`recent`.
 
 Android uses `RemoteViews` and per-widget preferences. Controls call the active
 Flutter engine. If the process has been killed, a control opens the activity to

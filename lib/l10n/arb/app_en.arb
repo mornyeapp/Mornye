@@ -21614,6 +21614,22 @@
   "@lockPlayerLook": {
     "description": "Lock screen settings: which of the three looks the player has"
   },
+  "lockPlayerDesign": "Style",
+  "@lockPlayerDesign": {
+    "description": "Lock screen settings: whether the player is drawn in the app's Material or Mornye style. A row beside 'Look', so use another word"
+  },
+  "outsideWidgetDesign": "Widget style",
+  "@outsideWidgetDesign": {
+    "description": "Notifications and widgets settings: whether the home screen widgets are drawn in the app's Material or Mornye style"
+  },
+  "outsideDesignApp": "Same as app",
+  "@outsideDesignApp": {
+    "description": "Short button label, beside the buttons Material and Mornye: the style the app itself has"
+  },
+  "lockPlayerSwipeUp": "Swipe up to unlock",
+  "@lockPlayerSwipeUp": {
+    "description": "Lock screen player: the short line at the foot of the page"
+  },
   "lockPlayerLookClock": "Clock",
   "@lockPlayerLookClock": {
     "description": "Lock screen settings: a look with a very large time"

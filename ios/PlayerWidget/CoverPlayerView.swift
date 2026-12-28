@@ -83,13 +83,14 @@ struct CoverTile<Empty: View>: View {
     let cut: CoverCut
     let fill: Color
     var corner: CGFloat?
+    var isGray = false
     @ViewBuilder let empty: Empty
     @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
         Group {
             if let image {
-                CoverImage(image: image)
+                CoverImage(image: image, isGray: isGray)
             } else {
                 // A tinted widget draws every color as one, so there the fill is thin.
                 Rectangle().fill(fill).opacity(mode == .accented ? 0.2 : 1).overlay { empty }
@@ -101,19 +102,34 @@ struct CoverTile<Empty: View>: View {
     }
 }
 
-/// The picture itself, which also keeps its colors in a tinted or clear widget.
+/// The picture itself, which a tinted or clear widget shows in its colors or in gray.
 struct CoverImage: View {
     let image: UIImage
+    var isGray = false
+    @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
         Color.clear.overlay {
             if #available(iOS 18.0, *) {
-                Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
+                // The system's own gray leaves the dark parts see-through.
+                Image(uiImage: isGray && mode == .accented ? image.gray : image)
+                    .resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
             } else {
                 Image(uiImage: image).resizable().scaledToFill()
             }
         }
         .clipped()
+    }
+}
+
+private extension UIImage {
+    var gray: UIImage {
+        guard let picture = cgImage, let context = CGContext(
+            data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ) else { return self }
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        return context.makeImage().map { UIImage(cgImage: $0, scale: scale, orientation: imageOrientation) } ?? self
     }
 }
 
@@ -160,22 +176,31 @@ private struct CoverPlayerLayout {
     let size: CGSize
     let songs: Int
 
-    var scale: CGFloat { min(1, size.height / (family == .systemLarge ? 382 : 170)) }
+    var scale: CGFloat { min(1, size.height / (family.isLarge ? 382 : 170)) }
     var row: CGFloat { 42 * scale }
     /// The cover at the top of the large size, down to the progress line.
     var header: CGFloat { size.height - (songs == 0 ? 34 : CGFloat(songs) * 52 + 50) * scale }
 }
 
-private extension PlayerEntry {
-    var palette: PlayerPalette { PlayerPalette(state.canPlay ? state.tone ?? .app : .app, configuration.appearance) }
+private extension WidgetFamily {
+    /// How many of the next songs the size lists.
+    var rows: Int { isLarge && self != .systemLarge ? 4 : 3 }
+}
+
+extension PlayerEntry {
+    /// The Mornye look has one shape of its own until another is picked by hand.
     var cut: CoverCut {
         switch configuration.coverShape {
-        case .app: CoverCut(app: state.shape)
+        case .app: state.isMornye ? .rounded : CoverCut(app: state.shape)
         case .soft: .soft
         case .rounded: .rounded
         case .circle: .circle
         }
     }
+}
+
+private extension PlayerEntry {
+    var palette: PlayerPalette { PlayerPalette(state.canPlay ? state.tone ?? .app : .app, configuration.appearance) }
     func nextSongs(_ most: Int) -> [PlayerWidgetState.Song] {
         configuration.showNext && state.canPlay ? Array(state.next.prefix(most)) : []
     }
@@ -190,19 +215,19 @@ struct CoverPlayerBackground: View {
     var body: some View {
         let palette = entry.palette
         GeometryReader { bounds in
-            let layout = CoverPlayerLayout(family: family, size: bounds.size, songs: entry.nextSongs(3).count)
+            let layout = CoverPlayerLayout(family: family, size: bounds.size, songs: entry.nextSongs(family.rows).count)
+            let isLarge = family.isLarge
             palette.card.overlay(alignment: .top) {
-                if entry.state.canPlay, family != .systemMedium {
+                if entry.state.canPlay, !family.isWide {
                     CoverBackdrop(entry: entry)
                         .overlay {
-                            let isLarge = family == .systemLarge
                             LinearGradient(stops: [
                                 .init(color: palette.card.opacity(0), location: isLarge ? 0.25 : 0.3),
                                 .init(color: palette.card.opacity(isLarge ? 0.8 : 0.85), location: isLarge ? 0.78 : 0.72),
                                 .init(color: palette.card, location: 1),
                             ], startPoint: .top, endPoint: .bottom)
                         }
-                        .frame(height: family == .systemLarge ? layout.header : bounds.size.height)
+                        .frame(height: isLarge ? layout.header : bounds.size.height)
                 }
             }
         }
@@ -240,7 +265,7 @@ struct CoverPlayerContent: View {
     private var palette: PlayerPalette { entry.palette }
     private var text: Color { bare ? .white : palette.text }
     private var quiet: Color { bare ? .white.opacity(0.75) : palette.quiet }
-    private var layout: CoverPlayerLayout { CoverPlayerLayout(family: family, size: size, songs: entry.nextSongs(3).count) }
+    private var layout: CoverPlayerLayout { CoverPlayerLayout(family: family, size: size, songs: entry.nextSongs(family.rows).count) }
     // Without the app group the song is unknown, but the button still works.
     private var knowsSong: Bool { state.canPlay || PlayerWidgetState.container != nil }
 
@@ -250,7 +275,9 @@ struct CoverPlayerContent: View {
                 nothing
             } else if family == .systemMedium {
                 medium
-            } else if family == .systemLarge {
+            } else if family == .systemExtraLarge {
+                wide
+            } else if family.isLarge {
                 large
             } else {
                 small
@@ -303,9 +330,30 @@ struct CoverPlayerContent: View {
         .padding(16)
     }
 
+    /// The medium size with room for a large cover and the next songs.
+    private var wide: some View {
+        let side = size.height - 32
+        return HStack(spacing: 20) {
+            CoverTile(image: entry.artworkImage, side: side, cut: entry.cut, fill: palette.tonal, corner: 20) {
+                MornyeMark().fill(text.opacity(0.85)).padding(side * 0.26)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    names(21, 15, spacing: 2)
+                    Spacer(minLength: 4)
+                    skipButton("previous")
+                    playButton(48)
+                    skipButton("next").padding(.trailing, -8)
+                }
+                PlayerLine(state: state).padding(.vertical, 12)
+                nextRows
+            }
+        }
+        .padding(16)
+    }
+
     private var large: some View {
-        let songs = entry.nextSongs(3)
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 names(21, 15, spacing: 2)
                 Spacer(minLength: 4)
@@ -317,31 +365,35 @@ struct CoverPlayerContent: View {
             .padding(.bottom, 6)
             .frame(height: layout.header, alignment: .bottom)
             PlayerLine(state: state).padding(.top, 10 * layout.scale)
-            VStack(alignment: .leading, spacing: 10 * layout.scale) {
-                ForEach(songs.indices, id: \.self) { index in
-                    HStack(spacing: 12) {
-                        nextCover(index, layout.row)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(songs[index].title).font(.system(size: 15, weight: .semibold)).foregroundStyle(text)
-                            if entry.configuration.showArtist, !songs[index].artist.isEmpty {
-                                Text(songs[index].artist).font(.system(size: 13)).foregroundStyle(quiet)
-                            }
-                        }
-                        .lineLimit(1)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .padding(.top, 14 * layout.scale)
+            nextRows.padding(.top, 14 * layout.scale)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 18)
         .background(alignment: .top) { if bare { fadingCover.frame(height: layout.header) } }
     }
 
+    private var nextRows: some View {
+        let songs = entry.nextSongs(family.rows)
+        return VStack(alignment: .leading, spacing: 10 * layout.scale) {
+            ForEach(songs.indices, id: \.self) { index in
+                HStack(spacing: 12) {
+                    nextCover(index, layout.row)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(songs[index].title).font(.system(size: 15, weight: .semibold)).foregroundStyle(text)
+                        if entry.configuration.showArtist, !songs[index].artist.isEmpty {
+                            Text(songs[index].artist).font(.system(size: 13)).foregroundStyle(quiet)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
     /// No song: the mark and where to find music.
     private var nothing: some View {
-        let isMedium = family == .systemMedium, isLarge = family == .systemLarge
+        let isMedium = family.isWide, isLarge = family.isLarge
         let side = isMedium ? size.height - 32 : size.height * (isLarge ? 0.5 : 0.42)
         let cover = CoverTile(image: nil, side: side, cut: entry.cut, fill: palette.tonal) {
             MornyeMark().fill(bare ? .white : palette.accent).padding(side * 0.24)
@@ -413,7 +465,7 @@ struct CoverPlayerContent: View {
         let song = state.next[index]
         // A cover still on its way already has a color of its own.
         let fill = song.tone?.tonal(dark: entry.configuration.appearance != .light) ?? palette.tonal
-        return CoverTile(image: entry.nextImage(index), side: side, cut: entry.cut, fill: fill, corner: side * (family == .systemLarge ? 0.21 : 0.15)) {
+        return CoverTile(image: entry.nextImage(index), side: side, cut: entry.cut, fill: fill, corner: side * (family == .systemMedium ? 0.15 : 0.21)) {
             Image(systemName: "music.note").font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(quiet)
         }
     }

@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/models/outside_style.dart';
 import 'package:mornye/services/notification_link.dart';
 import 'package:mornye/services/outside/notice.dart';
 import 'package:mornye/services/outside/notice_details.dart';
@@ -50,13 +51,13 @@ class NotificationService {
   /// How notices and Live Activities look, from Settings.
   OutsideLook get look => _look;
   OutsideLook _look = const OutsideLook();
-  bool _lookSent = false;
-  void updateLook(OutsideLook look) {
-    if (_lookSent && _look == look) return;
-    _lookSent = true;
+  WidgetDress? _dress;
+  void updateLook(OutsideLook look, {WidgetDress dress = materialWidgets}) {
+    if (_dress == dress && _look == look) return;
+    _dress = dress;
     _look = look;
-    PlayerWidgetService.instance.shape = look.cut;
-    unawaited(OutsideBridge.setLook(look));
+    PlayerWidgetService.instance.dress(look.cut, dress);
+    unawaited(OutsideBridge.setLook(look, dress));
   }
 
   static bool get _apple =>

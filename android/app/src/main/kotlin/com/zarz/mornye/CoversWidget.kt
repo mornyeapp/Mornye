@@ -80,18 +80,20 @@ internal object DrawnWidget {
         }
 
     /** Large system fonts grow the words only as far as the drawn picture leaves room. */
-    fun textSize(context: Context, views: RemoteViews, id: Int, size: Float) {
-        val scale = context.resources.configuration.fontScale.coerceIn(0.85f, 1.15f)
-        views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, size * scale)
-    }
+    fun textSize(context: Context, views: RemoteViews, id: Int, size: Float) =
+        views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, scaled(context, size))
 
-    /** The card itself, which alone lets the wallpaper through. */
-    fun background(views: RemoteViews, tones: Tones, transparency: Int) {
-        views.setInt(R.id.player_widget_background, "setColorFilter", tones.card)
+    /** [size] in dp with the system's font size in it. */
+    fun scaled(context: Context, size: Float): Float =
+        size * context.resources.configuration.fontScale.coerceIn(0.85f, 1.15f)
+
+    /** The [card] itself, which alone lets the wallpaper through, and its edge in the colour [on] it. */
+    fun background(views: RemoteViews, card: Int, on: Int, transparency: Int) {
+        views.setInt(R.id.player_widget_background, "setColorFilter", card)
         views.setInt(R.id.player_widget_background, "setImageAlpha", playerWidgetBackgroundAlpha(transparency))
         val rim = playerWidgetRimAlpha(transparency)
         views.setViewVisibility(R.id.player_widget_rim, if (rim > 0) View.VISIBLE else View.GONE)
-        views.setInt(R.id.player_widget_rim, "setColorFilter", tones.on)
+        views.setInt(R.id.player_widget_rim, "setColorFilter", on)
         views.setInt(R.id.player_widget_rim, "setImageAlpha", rim)
     }
 
@@ -159,7 +161,7 @@ internal object CoversWidget {
     fun shape(context: Context, style: PlayerWidgetStyle): CoverShape =
         CoverShape.parse(style.shape) ?: OutsideLook.read(context).shape
 
-    private fun seed(state: JSONObject, cover: Bitmap?): Int {
+    fun seed(state: JSONObject, cover: Bitmap?): Int {
         val key = state.optString("artworkKey")
         if (key.isEmpty()) return OutsideArt.BRAND
         known?.let { if (it.first == key) return it.second }
@@ -182,7 +184,7 @@ internal object CoversWidget {
         }
         // Where the cover fills the widget, there is no card to see through.
         val whole = plan.filled && plan.form != CoversPlan.Form.TALL
-        DrawnWidget.background(views, tones, if (whole) 0 else style.transparency)
+        DrawnWidget.background(views, tones.card, tones.on, if (whole) 0 else style.transparency)
 
         val now = CoverArt(cover, seed)
         val behind = if (plan.filled) {

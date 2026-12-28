@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/models/outside_style.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/theme_settings.dart';
+import 'package:mornye/providers/outside_wiring.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/outside_settings_page.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
@@ -86,6 +89,10 @@ void main() {
       await _tap(tester, 'Finished downloads');
       await _tap(tester, 'New songs in the Library');
       await _tap(tester, 'New versions of Mornye');
+      expect(look().widgets, OutsideStyle.app);
+      await _tap(tester, 'Material');
+      expect(look().widgets, OutsideStyle.material);
+      await _tap(tester, 'Mornye');
       expect(
         look(),
         const OutsideLook(
@@ -96,6 +103,7 @@ void main() {
           downloads: false,
           library: false,
           versions: false,
+          widgets: OutsideStyle.mornye,
         ),
       );
       expect(tester.takeException(), isNull);
@@ -165,7 +173,9 @@ void main() {
       'where they stand', (tester) async {
     await _pump(tester);
     expect(find.text('New versions of Mornye'), findsNothing);
-    expect(find.text('Widgets'), findsNothing);
+    expect(find.text('Widget style'), findsOneWidget);
+    expect(find.text('Customize player widget'), findsNothing);
+    expect(find.text('Customize downloads widget'), findsNothing);
     expect(find.text('In the Dynamic Island'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
@@ -204,15 +214,57 @@ void main() {
       shape: OutsideShape.rounded,
       count: OutsideCount.off,
       pictures: false,
+      widgets: OutsideStyle.mornye,
     );
     expect(OutsideLook.fromJson(look.toJson()), look);
     // Without a choice the shape follows the platform.
     expect(const OutsideLook().toJson(), isNot(contains('shape')));
     // A file of another version of the app.
     expect(
-      OutsideLook.fromJson(const {'shape': 'star', 'count': 4}),
+      OutsideLook.fromJson(const {
+        'shape': 'star',
+        'count': 4,
+        'widgets': 'neon',
+      }),
       const OutsideLook(),
     );
-    expect(look.toNative()['shape'], 'rounded');
+    final native = look.toNative((
+      style: AppThemeStyle.mornye,
+      accent: 0xff112233,
+    ));
+    expect(native['shape'], 'rounded');
+    expect(native['style'], 'mornye');
+    expect(native['accent'], 0xff112233);
+  });
+
+  test('the widgets follow the app until they are given a style', () {
+    for (final own in [AppThemeStyle.material, AppThemeStyle.mornye]) {
+      expect(OutsideStyle.app.within(own), own);
+      expect(OutsideStyle.material.within(own), AppThemeStyle.material);
+      expect(OutsideStyle.mornye.within(own), AppThemeStyle.mornye);
+    }
+    // Also before a page of the app is there to ask.
+    const theme = ThemeSettings(
+      style: AppThemeStyle.mornye,
+      mornyeAccent: MornyeAccent.red,
+    );
+    final dress = widgetDressOf(const OutsideLook(), theme);
+    expect(dress.style, AppThemeStyle.mornye);
+    expect(
+      dress.accent,
+      isNot(
+        widgetDressOf(
+          const OutsideLook(),
+          theme.copyWith(mornyeAccent: MornyeAccent.blue),
+        ).accent,
+      ),
+    );
+    expect(
+      widgetDressOf(
+        const OutsideLook(widgets: OutsideStyle.material),
+        theme,
+      ).style,
+      AppThemeStyle.material,
+    );
   });
 }

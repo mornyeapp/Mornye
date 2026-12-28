@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/lock_player_look.dart';
+import 'package:mornye/models/outside_style.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/outside_settings_page.dart'
+    show outsideStyleLabels;
 import 'package:mornye/services/lock_player_service.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -131,6 +134,15 @@ class _LockPlayerSettingsPageState extends ConsumerState<LockPlayerSettingsPage>
                 selected: look.style.name,
                 onChanged: (id) =>
                     _set(look.copyWith(style: LockPlayerStyle.parse(id))),
+                showDivider: true,
+              ),
+              SettingsSegmentedRow(
+                icon: Icons.style_outlined,
+                title: l10n.lockPlayerDesign,
+                labels: outsideStyleLabels(l10n),
+                selected: look.design.name,
+                onChanged: (id) =>
+                    _set(look.copyWith(design: OutsideStyle.parse(id))),
                 showDivider: true,
               ),
               if (computer)

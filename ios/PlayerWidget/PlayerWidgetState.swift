@@ -48,11 +48,30 @@ struct PlayerWidgetGroup {
     }
 }
 
+/// An entry of a list, with its cover's file once the app has it.
+protocol PlayerWidgetCovered {
+    var cover: String { get set }
+    var tone: CoverTone? { get set }
+}
+
 struct PlayerWidgetState: Codable, Equatable {
-    /// A song that comes next, with its cover's file once the app has it.
-    struct Song: Codable, Equatable {
+    /// A song that comes next.
+    struct Song: Codable, Equatable, PlayerWidgetCovered {
         var title = ""
         var artist = ""
+        var cover = ""
+        var tone: CoverTone?
+        /// Its place in the queue.
+        var at: Int?
+    }
+
+    /// An album or a song played before.
+    struct Recent: Codable, Equatable, PlayerWidgetCovered {
+        var id = ""
+        /// "album" or "song".
+        var kind = ""
+        var title = ""
+        var detail = ""
         var cover = ""
         var tone: CoverTone?
     }
@@ -79,6 +98,11 @@ struct PlayerWidgetState: Codable, Equatable {
     var next: [Song] = []
     /// The app's cover shape: "shapes", "rounded" or "circle".
     var shape = ""
+    /// "mornye" for the Mornye look; anything else is the Material one.
+    var style = ""
+    /// The app's accent, behind the Mornye look while no song is loaded.
+    var accent: UInt32 = 0xffff453a
+    var recent: [Recent] = []
 
     static let kind = "MornyePlayer"
     static let playbackControlKind = "MornyePlayback"
@@ -94,6 +118,7 @@ struct PlayerWidgetState: Codable, Equatable {
         return state
     }
 
+    var isMornye: Bool { style == "mornye" }
     var artworkURL: URL? { Self.file(artworkName) }
 
     static func file(_ name: String, in directory: URL? = nil) -> URL? {
@@ -127,6 +152,7 @@ struct PlayerWidgetState: Codable, Equatable {
             Song(title: "Another favorite", artist: "Mornye", tone: CoverTone(hue: 0.70, saturation: 0.5)),
             Song(title: "One more", artist: "Mornye", tone: CoverTone(hue: 0.12, saturation: 0.6)),
         ]
+        value.recent = value.next.map { Recent(kind: "song", title: $0.title, detail: $0.artist, tone: $0.tone) }
         return value
     }
 }
@@ -157,5 +183,8 @@ extension PlayerWidgetState {
         read(.speed, into: &speed)
         read(.next, into: &next)
         read(.shape, into: &shape)
+        read(.style, into: &style)
+        read(.accent, into: &accent)
+        read(.recent, into: &recent)
     }
 }

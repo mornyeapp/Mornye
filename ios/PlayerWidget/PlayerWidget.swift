@@ -61,27 +61,37 @@ struct PlayerEntry: TimelineEntry {
     let configuration: PlayerWidgetConfiguration
     let artworkImage: UIImage?
     var nextImages: [UIImage?] = []
+    var recentImages: [UIImage?] = []
 
     /// Reads the covers from the shared folder.
     static func made(of state: PlayerWidgetState, _ configuration: PlayerWidgetConfiguration) -> PlayerEntry {
         func image(_ url: URL?) -> UIImage? { url.flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) } }
+        func images(_ entries: [any PlayerWidgetCovered]) -> [UIImage?] { entries.map { image(PlayerWidgetState.file($0.cover)) } }
         var (state, artwork) = (state, image(state.artworkURL))
         // The state of an earlier version of the app has no tone.
         if state.tone == nil { state.tone = artwork?.cgImage.flatMap { CoverTone($0) } }
-        let next = configuration.layout == .covers && configuration.showNext ? Array(state.next.prefix(3)) : []
+        let hasCovers = configuration.layout == .covers
         return PlayerEntry(date: .now, state: state, configuration: configuration, artworkImage: artwork,
-                           nextImages: next.map { image(PlayerWidgetState.file($0.cover)) })
+                           nextImages: hasCovers && configuration.showNext ? images(state.next) : [],
+                           recentImages: hasCovers && state.isMornye ? images(state.recent) : [])
     }
 }
 
 struct PlayerTimelineProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> PlayerEntry {
-        PlayerEntry(date: .now, state: .preview, configuration: PlayerWidgetConfiguration(), artworkImage: nil)
+        PlayerEntry(date: .now, state: preview(like: .read()), configuration: PlayerWidgetConfiguration(), artworkImage: nil)
     }
 
     func snapshot(for configuration: PlayerWidgetConfiguration, in context: Context) async -> PlayerEntry {
         let state = PlayerWidgetState.read()
-        return PlayerEntry.made(of: context.isPreview && !state.canPlay ? .preview : state, configuration)
+        let isEmpty = !state.canPlay && !(state.isMornye && !state.recent.isEmpty)
+        return PlayerEntry.made(of: context.isPreview && isEmpty ? preview(like: state) : state, configuration)
+    }
+
+    private func preview(like state: PlayerWidgetState) -> PlayerWidgetState {
+        var value = PlayerWidgetState.preview
+        value.style = state.style
+        return value
     }
 
     func timeline(for configuration: PlayerWidgetConfiguration, in context: Context) async -> Timeline<PlayerEntry> {
@@ -112,16 +122,17 @@ struct PlayerWidgetView: View {
 
     var body: some View {
         GeometryReader { bounds in
-            if family == .systemMedium {
+            if family.isWide {
+                let side = family == .systemMedium ? min(116, bounds.size.height) : bounds.size.height
                 HStack(spacing: 16) {
-                    artwork.frame(width: min(116, bounds.size.height), height: min(116, bounds.size.height))
+                    artwork.frame(width: side, height: side)
                     VStack(alignment: .leading, spacing: 8) {
                         metadata
                         Spacer(minLength: 0)
                         controls
                     }
                 }
-            } else if family == .systemLarge {
+            } else if family.isLarge {
                 VStack(alignment: .leading, spacing: 12) {
                     artwork.frame(maxWidth: .infinity, maxHeight: .infinity)
                     metadata
@@ -208,6 +219,17 @@ struct PlayerWidgetView: View {
     }
 }
 
+extension WidgetFamily {
+    /// The medium size and the extra large one of an iPad.
+    var isWide: Bool { self == .systemMedium || self == .systemExtraLarge }
+
+    /// The large size and the tall extra large one.
+    var isLarge: Bool {
+        if #available(iOS 27.0, *), self == .systemExtraLargePortrait { return true }
+        return self == .systemLarge
+    }
+}
+
 /// The Lock Screen sizes have their own layout.
 struct PlayerWidgetContent: View {
     let entry: PlayerEntry
@@ -219,6 +241,8 @@ struct PlayerWidgetContent: View {
         default:
             if entry.configuration.layout == .classic {
                 PlayerWidgetView(entry: entry)
+            } else if entry.state.isMornye {
+                MornyePlayerView(entry: entry)
             } else {
                 CoverPlayerView(entry: entry)
             }
@@ -246,10 +270,16 @@ struct MornyePlayerWidget: Widget {
         }
         .configurationDisplayName("Mornye Player")
         .description("Your music, artwork, and playback controls.")
-        .supportedFamilies([
-            .systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline,
-        ])
+        .supportedFamilies(families)
         // Covers reach the edges; the classic layout keeps its margins itself.
         .contentMarginsDisabled()
+    }
+
+    private var families: [WidgetFamily] {
+        let all: [WidgetFamily] = [
+            .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline,
+        ]
+        if #available(iOS 27.0, *) { return all + [.systemExtraLargePortrait] }
+        return all
     }
 }

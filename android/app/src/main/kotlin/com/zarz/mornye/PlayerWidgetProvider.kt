@@ -132,6 +132,15 @@ internal fun playerWidgetClock(ms: Long): String {
     }
 }
 
+private val widgetCommands = setOf("toggle", "next", "previous", "shuffle", "repeat", "favorite")
+
+/** What a button may send: a plain command, "queue:" with a place in it, or "recent:" with an entry's id. */
+internal fun isPlayerWidgetCommand(command: String): Boolean {
+    val at = command.removePrefix("queue:")
+    return command in widgetCommands || (at != command && (at.toIntOrNull() ?: -1) >= 0) ||
+        (command.startsWith("recent:") && command != "recent:")
+}
+
 /** The background's alpha for a [transparency] in percent. */
 internal fun playerWidgetBackgroundAlpha(transparency: Int): Int =
     255 * (100 - transparency.coerceIn(0, 100)) / 100
@@ -231,7 +240,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (intent.action != ACTION) return
         val command = intent.getStringExtra(COMMAND) ?: return
-        if (command !in setOf("toggle", "next", "previous", "shuffle", "repeat", "favorite")) return
+        if (!isPlayerWidgetCommand(command)) return
         val pending = goAsync()
         if (!PlayerWidgetBridge.command(command) { pending.finish() }) {
             // A killed process has no audio engine. A widget click may launch
@@ -292,6 +301,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                     context, state, cover, style, width, height, ownedBitmaps = created, loaded = { redraw(context) },
                 )
                 manager.updateAppWidget(id, views)
+                drawn[id] = views.layoutId
                 for (bmp in created) {
                     if (bmp !== cover && !bmp.isRecycled) bmp.recycle()
                 }
@@ -299,6 +309,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             cover?.recycle()
             PlayerWidgetProgress.sync(context, state)
         }
+
+        /** The layout each widget shows, by its id; only the widget thread asks. */
+        private val drawn = HashMap<Int, Int>()
 
         private val main = Handler(Looper.getMainLooper())
         private var redraw: Runnable? = null
@@ -326,11 +339,16 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val state = stateOverride ?: state(context)
             val prefs = preferences(context)
             val now = System.currentTimeMillis()
+            val mornye = OutsideLook.read(context).mornye
             for (id in widgets) {
                 val (width, height) = dimensions(context, manager, id)
                 // The same look as the full update, defaults included.
                 val style = PlayerWidgetStyle.read(prefs, id)
                 if (style.look == PLAYER_WIDGET_COVERS) {
+                    if (mornye) {
+                        MornyePlayer.light(context, state)?.let { change(context, manager, id, it) }
+                        continue
+                    }
                     updateCovers(context, manager, id, state, style, width, height, now, onlyLine = false)
                     continue
                 }
@@ -348,12 +366,14 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val prefs = preferences(context)
             val now = System.currentTimeMillis()
+            val mornye = OutsideLook.read(context).mornye
             var shown = false
             for (id in manager.getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))) {
                 val (width, height) = dimensions(context, manager, id)
                 val style = PlayerWidgetStyle.read(prefs, id)
                 if (style.look == PLAYER_WIDGET_COVERS) {
-                    if (!CoversWidget.moves(state, style, width, height)) continue
+                    // The Mornye look has no line that moves.
+                    if (mornye || !CoversWidget.moves(state, style, width, height)) continue
                     shown = true
                     updateCovers(context, manager, id, state, style, width, height, now, onlyLine = true)
                     continue
@@ -374,8 +394,13 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         ) {
             val created = mutableListOf<Bitmap>()
             val views = CoversWidget.light(context, state, style, width, height, now, onlyLine, created) ?: return
-            manager.partiallyUpdateAppWidget(id, views)
+            change(context, manager, id, views)
             created.forEach(Bitmap::recycle)
+        }
+
+        /** Android refuses a change made for another layout, as right after the look was changed: then all is drawn again. */
+        private fun change(context: Context, manager: AppWidgetManager, id: Int, views: RemoteViews) {
+            if (drawn[id] == views.layoutId) manager.partiallyUpdateAppWidget(id, views) else redraw(context)
         }
 
         /** The width and height in dp a launcher gives widget [id] the way the screen is held. */
@@ -457,12 +482,13 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         internal fun render(
             context: Context, state: JSONObject, cover: Bitmap?, style: PlayerWidgetStyle, width: Int, height: Int,
             ownedBitmaps: MutableList<Bitmap>? = null, loaded: (() -> Unit)? = null,
-        ): RemoteViews = if (style.look == PLAYER_WIDGET_COVERS) {
-            CoversWidget.render(context, state, cover, style, width, height, ownedBitmaps, loaded)
-        } else {
-            render(
+        ): RemoteViews = when {
+            style.look != PLAYER_WIDGET_COVERS -> render(
                 context, state, cover, style.theme, style.artist, width, height, style.transparency, style.look, ownedBitmaps,
             )
+            OutsideLook.read(context).mornye ->
+                MornyePlayer.render(context, state, cover, style, width, height, ownedBitmaps, loaded)
+            else -> CoversWidget.render(context, state, cover, style, width, height, ownedBitmaps, loaded)
         }
 
         /** The Detailed and Classic layouts. */

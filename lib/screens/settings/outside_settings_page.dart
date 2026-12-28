@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/outside_look.dart';
+import 'package:mornye/models/outside_style.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -168,22 +169,33 @@ class OutsideSettingsPage extends ConsumerWidget {
           ...settingsSectionSlivers(
             title: l10n.outsideWidgets,
             children: [
-              if (builtInPlayer)
-                SettingsItem(
-                  key: const ValueKey('player-widget-settings'),
-                  icon: Icons.widgets_outlined,
-                  title: l10n.appearancePlayerWidget,
-                  subtitle: l10n.appearancePlayerWidgetSubtitle,
-                  onTap: () => unawaited(_editWidget(context)),
-                ),
-              SettingsItem(
-                key: const ValueKey('downloads-widget-settings'),
-                icon: Icons.downloading_outlined,
-                title: l10n.outsideDownloadsWidget,
-                subtitle: l10n.outsideDownloadsWidgetSubtitle,
-                onTap: () => unawaited(_editWidget(context, downloads: true)),
-                showDivider: false,
+              SettingsSegmentedRow(
+                icon: Icons.style_outlined,
+                title: l10n.outsideWidgetDesign,
+                labels: outsideStyleLabels(l10n),
+                selected: look.widgets.name,
+                onChanged: (id) =>
+                    set(look.copyWith(widgets: OutsideStyle.parse(id))),
+                showDivider: editsHomeScreenWidgets,
               ),
+              if (editsHomeScreenWidgets) ...[
+                if (builtInPlayer)
+                  SettingsItem(
+                    key: const ValueKey('player-widget-settings'),
+                    icon: Icons.widgets_outlined,
+                    title: l10n.appearancePlayerWidget,
+                    subtitle: l10n.appearancePlayerWidgetSubtitle,
+                    onTap: () => unawaited(_editWidget(context)),
+                  ),
+                SettingsItem(
+                  key: const ValueKey('downloads-widget-settings'),
+                  icon: Icons.downloading_outlined,
+                  title: l10n.outsideDownloadsWidget,
+                  subtitle: l10n.outsideDownloadsWidgetSubtitle,
+                  onTap: () => unawaited(_editWidget(context, downloads: true)),
+                  showDivider: false,
+                ),
+              ],
             ],
           ),
       ],
@@ -195,7 +207,19 @@ class OutsideSettingsPage extends ConsumerWidget {
 /// the app was installed.
 bool get hasVersionNotice => defaultTargetPlatform != TargetPlatform.iOS;
 
+/// Whether the app has widgets for this device's home screen.
+bool get hasHomeScreenWidgets =>
+    editsHomeScreenWidgets || defaultTargetPlatform == TargetPlatform.iOS;
+
 /// Whether the widgets open their editor from here: an Android phone or
 /// tablet. An iPhone edits a widget where it stands.
-bool get hasHomeScreenWidgets =>
+bool get editsHomeScreenWidgets =>
     defaultTargetPlatform == TargetPlatform.android && !isAndroidTv;
+
+/// The choices of [OutsideStyle]; the styles keep their names as in
+/// Appearance.
+Map<String, String> outsideStyleLabels(AppLocalizations l10n) => {
+  OutsideStyle.app.name: l10n.outsideDesignApp,
+  OutsideStyle.material.name: 'Material',
+  OutsideStyle.mornye.name: 'Mornye',
+};

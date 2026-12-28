@@ -23,6 +23,13 @@
     <string name="player_widget_layout">Tata letak</string>
     <string name="player_widget_layout_covers">Sampul</string>
     <string name="player_widget_layout_covers_description">Sampul lagumu dalam berbagai bentuk, dengan lagu berikutnya kalau widget cukup besar.</string>
+    <string name="player_widget_layout_mornye">Mornye</string>
+    <string name="player_widget_layout_mornye_description">Kartu sewarna sampul lagumu, dengan lagu berikutnya kalau widget cukup besar.</string>
+    <string name="player_widget_now_playing">Sedang diputar</string>
+    <string name="player_widget_next_songs">Selanjutnya</string>
+    <string name="player_widget_recently_played">Baru diputar</string>
+    <string name="player_widget_album">Album</string>
+    <string name="player_widget_song">Lagu</string>
     <string name="player_widget_shape">Bentuk sampul</string>
     <string name="player_widget_shape_app">Ikuti aplikasi</string>
     <string name="player_widget_shape_shapes">Bentuk lembut</string>

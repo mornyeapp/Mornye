@@ -77,6 +77,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
     private var transparency = 0
     private var look = PLAYER_WIDGET_COVERS
     private var shape = ""
+    private var mornye = false
     private var cover: Bitmap? = null
     private lateinit var state: JSONObject
     private lateinit var sheet: View
@@ -99,8 +100,9 @@ class PlayerWidgetConfigurationActivity : Activity() {
         }
         state = PlayerWidgetProvider.state(this)
         cover = PlayerWidgetProvider.cover(this, state)
+        mornye = OutsideLook.read(this).mornye
         if (downloads) {
-            val style = DownloadWidgetStyle.read(DownloadQueueWidgetProvider.preferences(this), widgetId)
+            val style = DownloadWidgetStyle.read(DownloadQueueWidgetProvider.preferences(this), widgetId, mornye)
             theme = style.theme
             transparency = style.transparency
             shape = style.shape
@@ -142,7 +144,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
         val themes = findViewById<LinearLayout>(R.id.config_themes)
         val colors = if (downloads) {
             listOf(
-                "system" to R.string.download_widget_colors_system,
+                "system" to if (mornye) R.string.download_widget_colors_plain else R.string.download_widget_colors_system,
                 "artwork" to R.string.player_widget_artwork,
                 "dark" to R.string.player_widget_dark,
             )
@@ -163,7 +165,8 @@ class PlayerWidgetConfigurationActivity : Activity() {
 
         val looks = findViewById<LinearLayout>(R.id.config_looks)
         listOf(
-            PLAYER_WIDGET_COVERS to R.string.player_widget_layout_covers,
+            PLAYER_WIDGET_COVERS to
+                if (mornye) R.string.player_widget_layout_mornye else R.string.player_widget_layout_covers,
             PLAYER_WIDGET_DETAILED to R.string.player_widget_layout_detailed,
             PLAYER_WIDGET_CLASSIC to R.string.player_widget_layout_classic,
         ).forEachIndexed { index, (key, label) ->
@@ -327,7 +330,11 @@ class PlayerWidgetConfigurationActivity : Activity() {
             when (look) {
                 PLAYER_WIDGET_CLASSIC -> R.string.player_widget_layout_classic_description
                 PLAYER_WIDGET_DETAILED -> R.string.player_widget_layout_detailed_description
-                else -> R.string.player_widget_layout_covers_description
+                else -> if (mornye) {
+                    R.string.player_widget_layout_mornye_description
+                } else {
+                    R.string.player_widget_layout_covers_description
+                }
             },
         )
         // A station has no length, so its Detailed widget draws no line.
@@ -366,8 +373,13 @@ class PlayerWidgetConfigurationActivity : Activity() {
     private fun shapeTile(key: String, label: String): LinearLayout {
         val cut = CoverShape.parse(key) ?: OutsideLook.read(this).shape
         val accent = getColor(R.color.widgetAccent)
+        val outline = if (key.isEmpty() && mornye) {
+            OutsideArt.card(Box.around(24f, 24f, 21f).rect(), MornyeWidget.CORNER)
+        } else {
+            cut.path(SoftShape.COOKIE9, 24f, 24f, 23f)
+        }
         val picture = OutsideArt.sheet(this, 48f, 48f) { canvas ->
-            canvas.drawPath(cut.path(SoftShape.COOKIE9, 24f, 24f, 23f), OutsideArt.fill(accent))
+            canvas.drawPath(outline, OutsideArt.fill(accent))
             if (key.isEmpty()) {
                 OutsideArt.icon(
                     this, canvas, R.drawable.ic_notification_mornye, 24f, 24f, 24f, getColor(R.color.widgetOnAccent),
@@ -409,21 +421,28 @@ class PlayerWidgetConfigurationActivity : Activity() {
 
     /** A swatch drawn from the theme's real palette, with its label below. */
     private fun themeTile(key: String, label: String): LinearLayout {
-        val palette = if (key == "system") if (OutsideArt.isDark(this)) "dark" else "light" else key
-        val colors = PlayerWidgetProvider.palette(this, palette, PlayerWidgetProvider.seed(state))
+        // The card, a cover on it, a line of words and a button.
+        val (card, art, words, button) = if (mornye) {
+            MornyeColors.of(this, key, CoversWidget.seed(state, cover), idle = false)
+                .let { listOf(it.card, it.button, it.words, it.capsule) }
+        } else {
+            val palette = if (key == "system") if (OutsideArt.isDark(this)) "dark" else "light" else key
+            PlayerWidgetProvider.palette(this, palette, PlayerWidgetProvider.seed(state))
+                .let { listOf(it.container, it.tonal, it.onContainer, it.primary) }
+        }
         val swatch = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(12), 0, dp(12), 0)
-            addView(block(colors.tonal, 28, 28, 8), LinearLayout.LayoutParams(dp(28), dp(28)))
+            addView(block(art, 28, 28, if (mornye) 5 else 8), LinearLayout.LayoutParams(dp(28), dp(28)))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(block(colors.onContainer, 36, 6, 3), LinearLayout.LayoutParams(dp(36), dp(6)))
-                addView(block(colors.primary, 24, 12, 6), LinearLayout.LayoutParams(dp(24), dp(12)).apply { topMargin = dp(6) })
+                addView(block(words, 36, 6, 3), LinearLayout.LayoutParams(dp(36), dp(6)))
+                addView(block(button, 24, 12, 6), LinearLayout.LayoutParams(dp(24), dp(12)).apply { topMargin = dp(6) })
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = dp(8)
             })
-            tag = colors.container
+            tag = card
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

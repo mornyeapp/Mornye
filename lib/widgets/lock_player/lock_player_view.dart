@@ -28,6 +28,7 @@ class LockPlayerLabels {
     this.unfavorite = 'Remove from favorites',
     this.unlock = 'Unlock',
     this.position = 'Position',
+    this.swipeUp = '',
   });
 
   final String previous;
@@ -39,6 +40,9 @@ class LockPlayerLabels {
   final String unfavorite;
   final String unlock;
   final String position;
+
+  /// What the page in the Mornye style writes at its end.
+  final String swipeUp;
 }
 
 /// The lock screen player: the time, the song and its controls on a page in
@@ -49,6 +53,7 @@ class LockPlayerView extends StatefulWidget {
     super.key,
     required this.state,
     required this.style,
+    this.mornye = false,
     this.lyrics = LockPlayerLyrics.none,
     this.light = false,
     this.awake = true,
@@ -67,6 +72,9 @@ class LockPlayerView extends StatefulWidget {
 
   final LockPlayerState state;
   final LockPlayerStyle style;
+
+  /// The page in the Mornye style, of glass, instead of the Material one.
+  final bool mornye;
   final LockPlayerLyrics lyrics;
   final bool light;
 
@@ -114,7 +122,7 @@ typedef _Touch = ({
 
 class LockPlayerViewState extends State<LockPlayerView>
     with SingleTickerProviderStateMixin {
-  final _scene = LockPlayerScene();
+  late LockPlayerScene _scene;
   late final Ticker _ticker;
   late final DecorativeFrameTicker _slow;
   Duration? _last;
@@ -136,7 +144,8 @@ class LockPlayerViewState extends State<LockPlayerView>
   final _look = ValueNotifier<LockPlayerStyle?>(null);
   LockPlayerStyle? get _shown => _look.value;
 
-  final _covers = <String, ({LockCover cover, int side, bool light})>{};
+  final _covers =
+      <String, ({LockCover cover, int side, bool light, bool mornye})>{};
   final _unreadable = <String>{};
   bool _readingCovers = false;
 
@@ -157,32 +166,60 @@ class LockPlayerViewState extends State<LockPlayerView>
     super.initState();
     _ticker = createTicker(_tick);
     _slow = DecorativeFrameTicker(_slowTick);
-    _scene
-      ..holdsStill = widget.still
-      ..calm = widget.calm
-      ..setLight(widget.light)
-      ..setState(_state)
-      ..setLyrics(widget.lyrics, on: false);
+    _scene = _newScene();
     if (widget.still) return;
     _scene.sleep();
     if (widget.awake) _scene.wake();
   }
 
+  LockPlayerScene _newScene() {
+    final scene = widget.mornye ? LockPlayerScene.mornye() : LockPlayerScene();
+    return scene
+      ..holdsStill = widget.still
+      ..calm = widget.calm
+      ..hint = widget.onUnlock == null ? '' : widget.labels.swipeUp
+      ..onChange = _drive
+      ..setLight(widget.light)
+      ..setState(_state)
+      ..setLyrics(widget.lyrics, on: false);
+  }
+
+  /// The page in the other style, as it stands.
+  void _changeScene() {
+    _endTouch();
+    final old = _scene;
+    _scene = _newScene();
+    _readMedia();
+    _setTime();
+    if (!widget.still && !widget.awake) _scene.sleep();
+    if (_shown != null) _setStyle(jump: true);
+    // The layers on the page still listen to the old one until they are built.
+    SchedulerBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final media = MediaQuery.of(context);
-    _scene.reduced = media.disableAnimations;
+    _readMedia();
     _setTime();
+  }
+
+  void _readMedia() {
+    final media = MediaQuery.of(context);
+    _scene
+      ..reduced = media.disableAnimations
+      ..pixelRatio = media.devicePixelRatio;
   }
 
   @override
   void didUpdateWidget(LockPlayerView oldWidget) {
     super.didUpdateWidget(oldWidget);
     final old = oldWidget;
+    if (old.mornye != widget.mornye) _changeScene();
     _scene
       ..holdsStill = widget.still
       ..calm = widget.calm
+      ..hint = widget.onUnlock == null ? '' : widget.labels.swipeUp
       ..setLight(widget.light);
     if (old.state != widget.state) {
       final ahead = _ahead;
@@ -223,8 +260,8 @@ class LockPlayerViewState extends State<LockPlayerView>
     _leaving?.cancel();
     _late?.cancel();
     _scene.dispose();
-    for (final (:cover, side: _, light: _) in _covers.values) {
-      cover.dispose();
+    for (final known in _covers.values) {
+      known.cover.dispose();
     }
     _over.dispose();
     _look.dispose();
@@ -247,7 +284,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     final whole = MediaQuery.maybeAlwaysUse24HourFormatOf(context) ?? true;
     final hour = whole ? now.hour : (now.hour + 11) % 12 + 1;
     _scene.setTime(
-      hour.toString().padLeft(2, '0'),
+      hour.toString().padLeft(whole ? 2 : 1, '0'),
       now.minute.toString().padLeft(2, '0'),
       widget.date?.call(now) ?? '',
     );
@@ -322,10 +359,9 @@ class LockPlayerViewState extends State<LockPlayerView>
   }
 
   void _report() {
-    final picture = _scene.pictureCover;
     final over = (
       film: widget.film != null && _scene.pictureRests,
-      darkIcons: picture == null ? widget.light : picture.brightTop,
+      darkIcons: _scene.darkIcons,
     );
     if (_over.value != over) _over.value = over;
   }
@@ -352,7 +388,7 @@ class LockPlayerViewState extends State<LockPlayerView>
     _look.value = style;
     _scene
       ..setLayout(
-        LockPlayerLayout.of(
+        _scene.layoutOf(
           page: page,
           style: style,
           padding: _padding,
@@ -379,7 +415,7 @@ class LockPlayerViewState extends State<LockPlayerView>
   int get _coverSide {
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
     final layout = _scene.layout!;
-    final cover = layout.cover.longestSide * layout.scale * dpr;
+    final cover = _scene.coverLength(layout) * layout.scale * dpr;
     // What the time shows of it is always large.
     return cover.clamp(widget.still ? 256 : 512, 1400).ceil();
   }
@@ -397,21 +433,34 @@ class LockPlayerViewState extends State<LockPlayerView>
               (file) => switch (_covers[file]) {
                 null => !_unreadable.contains(file),
                 final known =>
-                  known.light != widget.light || known.side < side * .8,
+                  known.mornye != widget.mornye ||
+                      !known.mornye && known.light != widget.light ||
+                      known.side < side * .8,
               },
             )
             .firstOrNull;
         _give(wanted);
         if (file == null) return;
         final light = widget.light;
-        final cover = await LockCover.read(file, side: side, light: light);
+        final mornye = widget.mornye;
+        final cover = await LockCover.read(
+          file,
+          side: side,
+          light: light,
+          mornye: mornye,
+        );
         if (cover == null) {
           _unreadable.add(file);
           continue;
         }
         if (!mounted) return cover.dispose();
         final old = _covers[file];
-        _covers[file] = (cover: cover, side: side, light: light);
+        _covers[file] = (
+          cover: cover,
+          side: side,
+          light: light,
+          mornye: mornye,
+        );
         _give(_scene.coverFiles.toList());
         old?.cover.dispose();
       }
@@ -422,7 +471,11 @@ class LockPlayerViewState extends State<LockPlayerView>
 
   void _give(List<String> wanted) {
     _scene.setCovers({
-      for (final MapEntry(:key, :value) in _covers.entries) key: value.cover,
+      for (final file in wanted)
+        if (_unreadable.contains(file)) file: null,
+      for (final MapEntry(:key, :value) in _covers.entries)
+        // A cover read for the other style is on its way in this one.
+        if (value.mornye == widget.mornye) key: value.cover,
     });
     _covers.removeWhere((file, known) {
       if (wanted.contains(file)) return false;
@@ -625,10 +678,8 @@ class LockPlayerViewState extends State<LockPlayerView>
 
   // ---- widgets
 
-  Widget _layer(
-    LockLayer layer,
-    void Function(Canvas canvas, Size size) paint,
-  ) {
+  Widget _layer(LockPainting painting) {
+    final (layer, paint) = painting;
     return Positioned.fill(
       child: RepaintBoundary(child: CustomPaint(painter: _Layer(layer, paint))),
     );
@@ -648,12 +699,11 @@ class LockPlayerViewState extends State<LockPlayerView>
       if (layout == null) return const SizedBox.expand();
       Widget page = Stack(
         children: [
-          _layer(_scene.back, _scene.paintBack),
-          _layer(_scene.cover, (canvas, _) => _scene.paintCover(canvas)),
+          ..._scene.under.map(_layer),
           if (widget.film case final film? when layout.edge == 1)
-            Positioned.fromRect(
-              rect: _filmRect(layout),
-              child: ValueListenableBuilder(
+            _filmPlace(
+              layout,
+              ValueListenableBuilder(
                 valueListenable: _over,
                 builder: (context, over, child) => AnimatedOpacity(
                   opacity: over.film ? 1 : 0,
@@ -663,12 +713,7 @@ class LockPlayerViewState extends State<LockPlayerView>
                 child: film,
               ),
             ),
-          _layer(_scene.edge, (canvas, _) => _scene.paintEdge(canvas)),
-          _layer(_scene.line, (canvas, _) => _scene.paintLine(canvas)),
-          _layer(_scene.digits, (canvas, _) => _scene.paintDigits(canvas)),
-          _layer(_scene.words, (canvas, _) => _scene.paintWords(canvas)),
-          _layer(_scene.buttons, (canvas, _) => _scene.paintButtons(canvas)),
-          _layer(_scene.lyrics, (canvas, _) => _scene.paintLyrics(canvas)),
+          ..._scene.over.map(_layer),
         ],
       );
       if (widget.still) {
@@ -706,7 +751,7 @@ class LockPlayerViewState extends State<LockPlayerView>
                   statusBarIconBrightness: over.darkIcons
                       ? Brightness.dark
                       : Brightness.light,
-                  systemNavigationBarIconBrightness: widget.light
+                  systemNavigationBarIconBrightness: _scene.darkEnd
                       ? Brightness.dark
                       : Brightness.light,
                 ),
@@ -740,22 +785,21 @@ class LockPlayerViewState extends State<LockPlayerView>
     },
   );
 
-  Rect _filmRect(LockPlayerLayout layout) {
-    final over = layout.waveHeight + 2;
-    final cover = layout.cover;
-    final rect = layout.upright
-        ? Rect.fromLTRB(cover.left, cover.top, cover.right + over, cover.bottom)
-        : Rect.fromLTRB(
-            cover.left,
-            cover.top,
-            cover.right,
-            cover.bottom + over,
-          );
-    return Rect.fromLTRB(
-      rect.left * layout.scale,
-      rect.top * layout.scale,
-      rect.right * layout.scale,
-      rect.bottom * layout.scale,
+  Widget _filmPlace(LockPlayerLayout layout, Widget film) {
+    final (rect, radius) = _scene.filmPlace(layout);
+    return Positioned.fromRect(
+      rect: Rect.fromLTRB(
+        rect.left * layout.scale,
+        rect.top * layout.scale,
+        rect.right * layout.scale,
+        rect.bottom * layout.scale,
+      ),
+      child: radius == 0
+          ? film
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(radius * layout.scale),
+              child: film,
+            ),
     );
   }
 

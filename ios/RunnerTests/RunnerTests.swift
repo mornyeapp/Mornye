@@ -187,6 +187,41 @@ class RunnerTests: XCTestCase {
         }
     }
 
+    func testPlayerWidgetReadsStatesOfOlderVersions() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func read(_ json: String) throws -> PlayerWidgetState {
+            try Data(json.utf8).write(to: folder.appendingPathComponent("player.json"), options: .atomic)
+            return PlayerWidgetState.read(in: folder)
+        }
+
+        let old = try read(#"{"title":"Song","canPlay":true,"next":[{"title":"Next","artist":"Artist","cover":"next-1.jpg"}]}"#)
+        XCTAssertTrue(old.canPlay)
+        XCTAssertFalse(old.isMornye)
+        XCTAssertEqual(old.next, [.init(title: "Next", artist: "Artist", cover: "next-1.jpg")])
+        XCTAssertNil(old.next.first?.at)
+        XCTAssertTrue(old.recent.isEmpty)
+
+        var state = old
+        state.style = "mornye"
+        state.accent = 0xff0071e3
+        state.next[0].at = 4
+        state.recent = [.init(id: "a/1", kind: "album", title: "Album", cover: "recent-1.jpg", tone: .app)]
+        let stored = try XCTUnwrap(String(data: JSONEncoder().encode(state), encoding: .utf8))
+        XCTAssertEqual(try read(stored), state)
+        XCTAssertTrue(try read(stored).isMornye)
+    }
+
+    func testPlayerWidgetTakesOnlyKnownCommands() {
+        for command in ["toggle", "open", "queue:0", "queue:12", "recent:album/1:a"] {
+            XCTAssertTrue(PlayerWidgetBridge.knows(command), command)
+        }
+        for command in ["", "queue", "queue:", "queue:-1", "queue:x", "recent:", "delete"] {
+            XCTAssertFalse(PlayerWidgetBridge.knows(command), command)
+        }
+    }
+
     @MainActor
     func testPlayerWidgetSharesSceneEngineAndCompletesCommands() async throws {
         let delegate = try XCTUnwrap(UIApplication.shared.delegate as? AppDelegate)

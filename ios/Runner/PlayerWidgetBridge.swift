@@ -19,9 +19,9 @@ final class PlayerWidgetBridge {
     private var installedWidgetCount: Int?
     private var foregroundObserver: NSObjectProtocol?
     nonisolated(unsafe) private static var cachedState: PlayerWidgetState?
-    // The covers of the next songs; only `writer` touches their addresses.
-    nonisolated private static let covers = WidgetCovers(prefix: "next-", side: 180)
-    nonisolated(unsafe) private static var nextCovers: [String] = []
+    // Only `writer` touches these. The first recent cover can be the large one of a widget.
+    nonisolated private static let nextCovers = CoverList(WidgetCovers(prefix: "next-", side: 180))
+    nonisolated private static let recentCovers = CoverList(WidgetCovers(prefix: "recent-", side: 420))
 
     func attach(_ messenger: FlutterBinaryMessenger) {
         let channel = FlutterMethodChannel(name: "com.zarz.mornye/player_widget", binaryMessenger: messenger)
@@ -55,7 +55,7 @@ final class PlayerWidgetBridge {
                     result(nil)
                     return
                 }
-                let presentation = hasWidgets ? values : values.filter { $0.key != "artwork" && $0.key != "next" }
+                let presentation = hasWidgets ? values : values.filter { !["artwork", "next", "recent"].contains($0.key) }
                 let writer = self.writer
                 writer.async {
                     guard let directory = PlayerWidgetState.container else {
@@ -73,11 +73,13 @@ final class PlayerWidgetBridge {
                             ControlCenter.shared.reloadControls(ofKind: PlayerWidgetState.playbackControlKind)
                         }
                         DispatchQueue.main.async { result(nil) }
-                        // The widget is up to date without them, and hears once more when all are there.
-                        Self.covers.load(Self.nextCovers) {
-                            writer.async {
-                                guard (try? Self.addCovers(in: directory)) == true else { return }
-                                WidgetCenter.shared.reloadTimelines(ofKind: PlayerWidgetState.kind)
+                        // The widget is up to date without them, and hears once more when all of a list are there.
+                        for list in [Self.nextCovers, Self.recentCovers] {
+                            list.covers.load(list.sources) {
+                                writer.async {
+                                    guard (try? Self.addCovers(in: directory)) == true else { return }
+                                    WidgetCenter.shared.reloadTimelines(ofKind: PlayerWidgetState.kind)
+                                }
                             }
                         }
                     } catch {
@@ -118,8 +120,15 @@ final class PlayerWidgetBridge {
     }
 
     func perform(_ command: String) async -> Bool {
-        guard ["play", "pause", "toggle", "previous", "next", "open"].contains(command) else { return false }
+        guard Self.knows(command) else { return false }
         return await requests.send("command", command)
+    }
+
+    /// "queue:3" plays that place of the queue, "recent:<id>" that entry.
+    nonisolated static func knows(_ command: String) -> Bool {
+        if command.hasPrefix("queue:") { return Int(command.dropFirst(6)).map { $0 >= 0 } ?? false }
+        if command.hasPrefix("recent:") { return command.count > 7 }
+        return ["play", "pause", "toggle", "previous", "next", "open"].contains(command)
     }
 
     nonisolated private static func write(_ values: [String: Any], in directory: URL) throws -> (changed: Bool, playingChanged: Bool) {
@@ -141,17 +150,22 @@ final class PlayerWidgetBridge {
         state.positionAt = number("positionAt") / 1000
         state.speed = number("speed")
         state.shape = values["shape"] as? String ?? ""
+        state.style = values["style"] as? String ?? ""
+        state.accent = (values["accent"] as? NSNumber)?.uint32Value ?? state.accent
+        func text(_ entry: [String: Any], _ key: String) -> String { entry[key] as? String ?? "" }
         let next = (values["next"] as? [[String: Any]] ?? []).prefix(4)
         state.next = next.map {
-            PlayerWidgetState.Song(title: $0["title"] as? String ?? "", artist: $0["artist"] as? String ?? "")
+            PlayerWidgetState.Song(title: text($0, "title"), artist: text($0, "artist"), at: ($0["at"] as? NSNumber)?.intValue)
         }
-        let sources = next.map { $0["cover"] as? String ?? "" }
-        dress(&state.next, with: sources, knowing: previous.next, in: directory)
-        if sources != nextCovers {
-            // The widget may still be drawing the covers of the last songs.
-            covers.keep(Set(sources + nextCovers))
-            nextCovers = sources
+        // Only the Mornye look shows them.
+        let recent = state.isMornye ? (values["recent"] as? [[String: Any]] ?? []).prefix(6) : []
+        state.recent = recent.map {
+            PlayerWidgetState.Recent(id: text($0, "id"), kind: text($0, "kind"), title: text($0, "title"), detail: text($0, "detail"))
         }
+        nextCovers.show(next.map { text($0, "cover") })
+        nextCovers.dress(&state.next, knowing: previous.next, in: directory)
+        recentCovers.show(recent.map { text($0, "cover") })
+        recentCovers.dress(&state.recent, knowing: previous.recent, in: directory)
         var wroteArtwork = false
         if !state.artworkKey.isEmpty {
             if state.artworkKey == previous.artworkKey,
@@ -189,25 +203,40 @@ final class PlayerWidgetBridge {
 
     /// Adds the covers that have come since; false when nothing changed.
     nonisolated private static func addCovers(in directory: URL) throws -> Bool {
-        guard var state = cachedState, state.next.count == nextCovers.count else { return false }
-        dress(&state.next, with: nextCovers, knowing: state.next, in: directory)
+        guard var state = cachedState else { return false }
+        nextCovers.dress(&state.next, knowing: state.next, in: directory)
+        recentCovers.dress(&state.recent, knowing: state.recent, in: directory)
         guard state != cachedState else { return false }
         try save(state, in: directory)
         return true
     }
+}
 
-    /// Names the cover files that exist; `known` songs bring theirs from an
+/// The covers of one list of the widget and where they come from.
+private final class CoverList: @unchecked Sendable {
+    let covers: WidgetCovers
+    private(set) var sources: [String] = []
+
+    init(_ covers: WidgetCovers) { self.covers = covers }
+
+    func show(_ new: [String]) {
+        guard new != sources else { return }
+        // The widget may still be drawing the covers of the last entries.
+        covers.keep(Set(new + sources))
+        sources = new
+    }
+
+    /// Names the cover files that exist; `known` entries bring theirs from an
     /// earlier run of the app.
-    nonisolated private static func dress(
-        _ songs: inout [PlayerWidgetState.Song], with sources: [String], knowing known: [PlayerWidgetState.Song], in directory: URL
-    ) {
+    func dress<Entry: PlayerWidgetCovered>(_ entries: inout [Entry], knowing known: [Entry], in directory: URL) {
+        guard entries.count == sources.count else { return }
         for (index, source) in sources.enumerated() where !source.isEmpty {
             let name = covers.name(source)
             if let cover = covers.cover(source) {
-                (songs[index].cover, songs[index].tone) = (cover.name, cover.tone)
-            } else if let song = known.first(where: { $0.cover == name }),
+                (entries[index].cover, entries[index].tone) = (cover.name, cover.tone)
+            } else if let entry = known.first(where: { $0.cover == name }),
                       FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path) {
-                (songs[index].cover, songs[index].tone) = (song.cover, song.tone)
+                (entries[index].cover, entries[index].tone) = (entry.cover, entry.tone)
             }
         }
     }

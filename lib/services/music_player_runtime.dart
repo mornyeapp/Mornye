@@ -6,6 +6,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/l10n/supported_locales.dart';
+import 'package:mornye/models/recent_music.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/alsa_output_devices.dart';
 import 'package:mornye/services/app_state_database.dart';
@@ -518,6 +519,23 @@ class MusicPlayerRuntime {
     covers: dependencies.coverStore,
   );
 
+  /// What was played in the last four weeks, as Home's Recently Played reads
+  /// it; nothing while the listening record is off.
+  Future<List<RecentMusic>> _recentlyPlayed(int limit) async {
+    if (!_settings.listeningStatisticsEnabled) return const [];
+    await dependencies.recorder.flush();
+    final now = DateTime.now();
+    final played = await ListeningStatisticsStore.instance.loadReplayableTracks(
+      DateTime(now.year, now.month, now.day - 27),
+      DateTime(now.year, now.month, now.day + 1),
+      limit: limit * 6,
+      latestFirst: true,
+    );
+    return browser.recentOf([
+      for (final total in played) total.track,
+    ], limit: limit);
+  }
+
   AppSettings get settings => _settings;
   MusicPlayerHandler? get handler => _initializing ? null : _handler;
   String get unknownTitle => _unknownTitle;
@@ -891,6 +909,7 @@ class MusicPlayerRuntime {
         PlayerWidgetService.instance.bind(
           handler,
           isLoved: (item) => _notification.isLoved(item),
+          recent: _recentlyPlayed,
         );
       }
       LockPlayerService.instance.feed.bind(
