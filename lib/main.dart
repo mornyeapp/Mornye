@@ -91,6 +91,8 @@ import 'package:mornye/widgets/desktop/desktop_table_columns.dart'
 import 'package:mornye/widgets/desktop/desktop_wheel_smoother.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show listenDesktopWindowFullScreen, loadDesktopWindowFrame;
+import 'package:mornye/widgets/mornye_tablet_shell.dart'
+    show restoreMornyeTabletSidebar;
 import 'package:mornye/widgets/opening/app_opening.dart';
 
 final _log = AppLogger('Main');
@@ -284,6 +286,8 @@ void main() {
         desktopMiniPlayerLyrics.value = PageChoices.miniPlayerLyrics;
         desktopBindings.restore(prefs);
         restoreDesktopSongsColumns(prefs);
+      } else {
+        restoreMornyeTabletSidebar(prefs);
       }
       final bootstrapTheme = loadBootstrapThemeSettings(prefs);
       _dressOutside(bootstrapSettings, bootstrapTheme);

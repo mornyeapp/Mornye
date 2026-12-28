@@ -71,6 +71,7 @@ import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart' show mornyeMenuAnchor;
 import 'package:mornye/widgets/mornye_glass_press.dart';
+import 'package:mornye/widgets/mornye_tablet_player.dart';
 import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyePlayerGradient;
 
@@ -83,7 +84,11 @@ class MiniPlayer extends ConsumerStatefulWidget {
     this.floating = false,
     this.beside,
     this.showNext = true,
+    this.wide = false,
   });
+
+  /// Mornye only: a tablet's capsule with every control.
+  final bool wide;
 
   /// The bottom bar uses this to stop sharing the lift's backdrop while the
   /// menu shows its own copy of the player.
@@ -212,6 +217,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
         floating: floating,
         beside: floating ? widget.beside : null,
         showNext: widget.showNext,
+        wide: widget.wide && context.isMornye,
       ),
     );
     // The floating card keeps the calm app scheme.
@@ -237,6 +243,7 @@ class _MiniPlayerBody extends ConsumerStatefulWidget {
     required this.floating,
     required this.beside,
     required this.showNext,
+    required this.wide,
   });
 
   final bool compact;
@@ -245,6 +252,7 @@ class _MiniPlayerBody extends ConsumerStatefulWidget {
   final bool floating;
   final PlayerBesideBar? beside;
   final bool showNext;
+  final bool wide;
 
   @override
   ConsumerState<_MiniPlayerBody> createState() => _MiniPlayerBodyState();
@@ -532,12 +540,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     double initialOpenProgress = 0,
     double initialOpenVelocity = 0,
     Widget? dragPage,
+    int page = 0,
   }) {
     final mornye = context.isMornye;
     final mediaItem = ref.read(currentMediaItemProvider).value;
     final colorScheme = Theme.of(context).colorScheme;
     return NowPlayingRoute(
-      child: const NowPlayingScreen(),
+      child: NowPlayingScreen(initialPage: page),
       initialOpenProgress: initialOpenProgress,
       initialOpenVelocity: initialOpenVelocity,
       dragPage: dragPage,
@@ -1318,6 +1327,16 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     _pushPlayer(0);
   }
 
+  /// Opens the full player on its lyrics (1) or Up Next (2).
+  void _openPlayerPage(int page) {
+    if (_dragRoute?.navigator != null) return;
+    _removeDragPreview(resetMoving: false);
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(_createNowPlayingRoute(page: page));
+  }
+
   /// Takes the preview away one frame after the push. The pushed route is
   /// measured offstage for its first frame, where the page would show bare.
   void _handOffDragPreview() {
@@ -1422,6 +1441,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           maxCycles: marqueeCycles,
           playing: playing,
           revealOverflowOnly: mornye,
+          softEnds: widget.wide,
           child: Builder(
             builder: (context) {
               final style = floating
@@ -1460,6 +1480,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                   maxCycles: marqueeCycles,
                   playing: playing,
                   revealOverflowOnly: mornye,
+                  softEnds: widget.wide,
                   // A station's line is what is on air.
                   child: Text(
                     playerSubtitle(context, ref, mediaItem),
@@ -1578,9 +1599,10 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               ? floatingCoverRadius
               : 12,
         ),
-        child: SizedBox(
-          width: context.tokens.coverMini,
-          height: context.tokens.coverMini,
+        child: SizedBox.square(
+          dimension: widget.wide
+              ? MornyeTabletPlayer.coverSide
+              : context.tokens.coverMini,
           // A closing Mornye player lands its own cover here, a drag
           // up lifts one off and a Home card hands one down; two would show.
           child: ListenableBuilder(
@@ -1699,6 +1721,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                         ),
                       ),
                   ],
+                )
+              : widget.wide
+              ? MornyeTabletPlayer(
+                  cover: nudged,
+                  titles: titles,
+                  onOpenPage: _openPlayerPage,
                 )
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1941,8 +1969,11 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                     },
                     child: MornyeGlassPress(
                       key: _barKey,
-                      radius: 32,
+                      radius: widget.wide ? MornyeTabletPlayer.height / 2 : 32,
                       child: MornyeGlass.navigation(
+                        radius: widget.wide
+                            ? MornyeTabletPlayer.height / 2
+                            : 32,
                         tintOpacity: MornyeTheme.chromeOpacity(context),
                         blurEnabled: ref.watch(mornyeBlurEnabledProvider),
                         child: swipeable,

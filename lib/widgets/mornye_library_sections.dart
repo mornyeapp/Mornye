@@ -1,12 +1,15 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/controllers/open_audio_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
+import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 
 const _still = AppMotionSpec(Duration.zero, Curves.linear);
@@ -30,7 +33,10 @@ class MornyeLibraryHeaderControls extends StatelessWidget {
   final Animation<double> swap;
   final bool editing;
   final VoidCallback onSearch;
-  final VoidCallback onEdit;
+
+  /// Null where the page has no rows to edit, which leaves the place to
+  /// opening files.
+  final VoidCallback? onEdit;
   final VoidCallback onDone;
 
   @override
@@ -47,11 +53,22 @@ class MornyeLibraryHeaderControls extends StatelessWidget {
               tooltip: l10n.librarySearchHint,
               onPressed: onSearch,
             ),
-            HeaderCircleButton(
-              icon: Icons.checklist,
-              tooltip: l10n.libraryEditSections,
-              onPressed: onEdit,
-            ),
+            if (onEdit != null)
+              HeaderCircleButton(
+                icon: Icons.checklist,
+                tooltip: l10n.libraryEditSections,
+                onPressed: onEdit,
+              )
+            else
+              Consumer(
+                builder: (context, ref, _) => HeaderCircleButton(
+                  icon: CupertinoIcons.waveform,
+                  tooltip: l10n.openAudio,
+                  onPressed: ref.watch(openAudioControllerProvider)
+                      ? null
+                      : () => showOpenAudioMenu(context, ref),
+                ),
+              ),
           ],
         ),
         const SizedBox(width: 6),
@@ -374,6 +391,51 @@ class _SelectionCircle extends StatelessWidget {
                     ),
                   ),
                 ),
+        );
+      },
+    );
+  }
+}
+
+/// What a tablet's sidebar takes over from the page: it folds away as the
+/// sidebar comes, and what follows moves up into its place.
+class MornyeSidebarFold extends StatelessWidget {
+  const MornyeSidebarFold({
+    super.key,
+    required this.folded,
+    required this.child,
+  });
+
+  final bool folded;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = AppMotion.spatial(
+      context,
+      _still,
+      mornye: MornyeMotion.standard,
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: folded ? 0 : 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : motion.duration,
+      curve: motion.curve,
+      child: child,
+      builder: (context, value, child) {
+        final shown = value.clamp(0.0, 1.0);
+        if (shown == 0) return const SizedBox.shrink();
+        return IgnorePointer(
+          ignoring: folded,
+          child: ClipRect(
+            clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
+            child: Align(
+              alignment: AlignmentDirectional.bottomStart,
+              heightFactor: shown,
+              child: Opacity(opacity: shown, child: child),
+            ),
+          ),
         );
       },
     );

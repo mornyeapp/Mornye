@@ -43,7 +43,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
-    show HeaderCircleButton, HeaderFilledButton;
+    show HeaderCircleButton, HeaderFilledButton, libraryAlbumTitle;
 import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';

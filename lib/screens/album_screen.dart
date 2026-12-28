@@ -780,7 +780,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                   coverUrl: widget.coverUrl,
                   extensionId: widget.extensionId,
                   style: style,
-                  textAlign: HeroScope.textAlignOf(header),
+                  textAlign: HeaderBeside.textAlignOf(header),
                 );
                 if (!lateArtist) return name;
                 return HeaderLateLine(

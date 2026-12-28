@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
+import 'package:mornye/widgets/mornye_tablet_scope.dart';
 
 int coverCacheWidthForViewport(
   BuildContext context, {
@@ -12,8 +13,11 @@ int coverCacheWidthForViewport(
   int max = 2048,
 }) {
   final dpr = MediaQuery.devicePixelRatioOf(context);
-  final logicalWidth = MediaQuery.sizeOf(context).width * widthMultiplier;
-  return (logicalWidth * dpr).round().clamp(min, max);
+  // A tablet's sidebar takes room from the page. The same decode width keeps
+  // its pictures from being read again as it comes and goes.
+  final viewport =
+      MornyeTabletScope.maybeOf(context)?.width ?? MediaQuery.widthOf(context);
+  return (viewport * widthMultiplier * dpr).round().clamp(min, max);
 }
 
 /// The pictures a computer's image cache holds: a large window shows more

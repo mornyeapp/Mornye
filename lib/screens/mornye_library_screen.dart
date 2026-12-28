@@ -20,6 +20,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
+import 'package:mornye/widgets/album_detail_header.dart' show libraryAlbumTitle;
 import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/album_related_shelves.dart'
     show openLibraryAlbum;
@@ -54,6 +55,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
+import 'package:mornye/widgets/desktop/desktop_navigation.dart'
+    show desktopSidebarLink;
 import 'package:mornye/widgets/desktop/desktop_top_row.dart'
     show DesktopWindowButtonRoom;
 import 'package:mornye/widgets/desktop/desktop_window.dart'
@@ -76,6 +79,7 @@ import 'package:mornye/widgets/motion/room_switcher.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/mornye_library_sections.dart';
+import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -396,17 +400,31 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     ),
   };
 
-  void _openSection(LibrarySection section) => switch (section) {
-    LibrarySection.playlists => widget.onOpenSection('playlists'),
-    LibrarySection.artists => _openPage(MornyeLibraryPage.artists),
-    LibrarySection.albums => _openPage(MornyeLibraryPage.albums),
-    LibrarySection.songs => widget.onOpenSection('all'),
-    LibrarySection.genres => _openPage(MornyeLibraryPage.genres),
-    LibrarySection.folders => unawaited(
-      pushPage<void>(context, (_) => const LibraryDirectoryScreen()),
-    ),
-    LibrarySection.downloads => widget.onOpenSection('downloads'),
-  };
+  void _openSection(LibrarySection section) {
+    switch (section) {
+      case LibrarySection.playlists:
+        widget.onOpenSection('playlists');
+      case LibrarySection.artists:
+        _openPage(MornyeLibraryPage.artists);
+      case LibrarySection.albums:
+        _openPage(MornyeLibraryPage.albums);
+      case LibrarySection.songs:
+        widget.onOpenSection('all');
+      case LibrarySection.genres:
+        _openPage(MornyeLibraryPage.genres);
+      case LibrarySection.folders:
+        unawaited(
+          pushPage<void>(context, (_) => const LibraryDirectoryScreen()),
+        );
+      case LibrarySection.downloads:
+        widget.onOpenSection('downloads');
+    }
+    // A tablet's sidebar, opened over that page, marks its place. The shell
+    // clears it when the overview is back.
+    if (MornyeTabletScope.maybeOf(context) != null) {
+      desktopSidebarLink.value = section.name;
+    }
+  }
 
   /// The overview's rows: the person's sections, every one while editing,
   /// then Open audio, which editing sets aside.
@@ -418,6 +436,21 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       horizontal:
           mornyePageMargin() - MornyeLibrarySectionRow.padding + listInset,
     );
+    final tablet = MornyeTabletScope.maybeOf(context);
+    if (tablet != null && !_editShown) {
+      return [
+        SliverToBoxAdapter(
+          // The sidebar beside the page lists them already.
+          child: MornyeSidebarFold(
+            folded: tablet.besideSidebar,
+            child: Padding(
+              padding: padding.copyWith(bottom: 20),
+              child: Column(children: _sectionPairs(sections)),
+            ),
+          ),
+        ),
+      ];
+    }
     return [
       SliverPadding(
         padding: padding,
@@ -435,59 +468,100 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           onReorderItem: _moveSection,
           itemBuilder: (context, index) {
             final section = sections[index];
-            final (icon, label) = _sectionLook(section);
-            Widget row({int badge = 0}) => MornyeLibrarySectionRow(
+            return _sectionRow(
+              section,
               index: index,
-              icon: icon,
-              label: label,
-              edit: _edit,
-              editing: _editing,
               checked: layout.shows(section),
-              badge: badge,
-              onOpen: () => _openSection(section),
-              onToggle: () => _toggleSection(section),
               onMoveUp: index > 0 ? () => _moveSection(index, index - 1) : null,
               onMoveDown: index < sections.length - 1
                   ? () => _moveSection(index, index + 1)
                   : null,
             );
-            if (section != LibrarySection.downloads) {
-              return KeyedSubtree(key: ValueKey(section), child: row());
-            }
-            return Consumer(
-              key: ValueKey(section),
-              builder: (context, ref, _) => row(
-                badge: ref.watch(
-                  downloadQueueLookupProvider.select(
-                    (s) => s.notCompletedItemIds.length,
-                  ),
-                ),
-              ),
-            );
           },
         ),
       ),
-      // Plays files without adding them to the Library; not a section.
       SliverPadding(
         padding: padding.copyWith(bottom: 20),
-        sliver: SliverToBoxAdapter(
-          child: Consumer(
-            builder: (rowContext, ref, _) => MornyeLibrarySectionRow(
-              index: 0,
-              icon: CupertinoIcons.waveform,
-              label: context.l10n.openAudio,
-              edit: _edit,
-              editing: _editing,
-              editable: false,
-              onOpen: ref.watch(openAudioControllerProvider)
-                  ? null
-                  : () => showOpenAudioMenu(rowContext, ref),
-            ),
-          ),
-        ),
+        sliver: SliverToBoxAdapter(child: _openAudioRow()),
       ),
     ];
   }
+
+  /// A tablet's rows two by two, which one column would stretch over the
+  /// whole page.
+  List<Widget> _sectionPairs(List<LibrarySection> sections) {
+    final rows = [
+      for (final (index, section) in sections.indexed)
+        _sectionRow(section, index: index),
+      _openAudioRow(),
+    ];
+    return [
+      for (var index = 0; index < rows.length; index += 2)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: rows[index]),
+            const SizedBox(width: 20),
+            Expanded(
+              child: index + 1 < rows.length
+                  ? rows[index + 1]
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+    ];
+  }
+
+  Widget _sectionRow(
+    LibrarySection section, {
+    required int index,
+    bool checked = true,
+    VoidCallback? onMoveUp,
+    VoidCallback? onMoveDown,
+  }) {
+    final (icon, label) = _sectionLook(section);
+    Widget row({int badge = 0}) => MornyeLibrarySectionRow(
+      index: index,
+      icon: icon,
+      label: label,
+      edit: _edit,
+      editing: _editing,
+      checked: checked,
+      badge: badge,
+      onOpen: () => _openSection(section),
+      onToggle: () => _toggleSection(section),
+      onMoveUp: onMoveUp,
+      onMoveDown: onMoveDown,
+    );
+    if (section != LibrarySection.downloads) {
+      return KeyedSubtree(key: ValueKey(section), child: row());
+    }
+    return Consumer(
+      key: ValueKey(section),
+      builder: (context, ref, _) => row(
+        badge: ref.watch(
+          downloadQueueLookupProvider.select(
+            (s) => s.notCompletedItemIds.length,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Plays files without adding them to the Library; not a section.
+  Widget _openAudioRow() => Consumer(
+    builder: (rowContext, ref, _) => MornyeLibrarySectionRow(
+      index: 0,
+      icon: CupertinoIcons.waveform,
+      label: context.l10n.openAudio,
+      edit: _edit,
+      editing: _editing,
+      editable: false,
+      onOpen: ref.watch(openAudioControllerProvider)
+          ? null
+          : () => showOpenAudioMenu(rowContext, ref),
+    ),
+  );
 
   void _searchChanged(String value) {
     _debounce?.cancel();
@@ -1225,9 +1299,13 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         ? ref.invalidate(libraryGenresProvider)
         : ref.invalidate(libraryBrowseProvider(_request));
     final periods = _recent ? _addedPeriods(_rows) : const <_AddedPeriod>[];
+    // The sidebar's Recently Added opens the overview, whose other places it
+    // lists itself.
+    final besideSidebar =
+        _phoneOverview && MornyeTabletScope.besideSidebarOf(context);
     final title =
         widget.artist ??
-        (_recent
+        (_recent || besideSidebar
             ? context.l10n.libraryRecentlyAdded
             : _overview
             ? context.l10n.navLibrary
@@ -1336,7 +1414,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                   swap: _editHeader,
                   editing: _editing,
                   onSearch: _toggleSearch,
-                  onEdit: () => _setEditing(true),
+                  // Beside the sidebar there are no rows to edit.
+                  onEdit: besideSidebar ? null : () => _setEditing(true),
                   onDone: () => _setEditing(false),
                 ),
                 titleTrailingWidth: MornyeLibraryHeaderControls.width,
@@ -1398,7 +1477,13 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             LoadedSliverFadeIn(
               key: const ValueKey('library-body'),
               loading: false,
-              form: searchingLibrary,
+              // A tablet's rows leave their two columns to be edited.
+              form: (
+                searchingLibrary,
+                _phoneOverview &&
+                    _editShown &&
+                    MornyeTabletScope.maybeOf(context) != null,
+              ),
               sliver: SliverMainAxisGroup(
                 slivers: [
                   if (searchingLibrary)
@@ -1525,21 +1610,26 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                     if (_overview && !restHidden)
                       rest(
                         SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              mornyePageMargin() + listInset,
-                              8,
-                              mornyePageMargin() + listInset,
-                              16,
-                            ),
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                _query.isEmpty
-                                    ? context.l10n.libraryRecentlyAdded
-                                    : context.l10n.searchAlbums,
-                                style: Theme.of(context).textTheme.headlineSmall
-                                    ?.copyWith(fontWeight: FontWeight.bold),
+                          child: MornyeSidebarFold(
+                            folded: besideSidebar,
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                mornyePageMargin() + listInset,
+                                8,
+                                mornyePageMargin() + listInset,
+                                16,
+                              ),
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  _query.isEmpty
+                                      ? context.l10n.libraryRecentlyAdded
+                                      : context.l10n.searchAlbums,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineSmall
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
                               ),
                             ),
                           ),
@@ -2049,7 +2139,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     showContextMenu(
       context,
       position: position,
-      title: entry.name,
+      title: _albumName(entry),
       subtitle: entry.artist,
       groups: [
         [
@@ -2130,6 +2220,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     );
   }
 
+  String _albumName(LibraryBrowseEntry entry) =>
+      libraryAlbumTitle(context, entry.name);
+
   /// An album as the Library's own Material grid draws it.
   Widget _materialAlbumTile(
     LibraryBrowseEntry entry,
@@ -2190,10 +2283,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       ),
     );
   }
-
-  /// Songs without an album tag share one that has no name of its own.
-  String _albumName(LibraryBrowseEntry entry) =>
-      entry.name.trim().isEmpty ? context.l10n.unknownAlbum : entry.name;
 
   Widget _buildAlbumTile(
     LibraryBrowseEntry entry,

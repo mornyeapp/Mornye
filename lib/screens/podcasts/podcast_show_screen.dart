@@ -1054,7 +1054,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           : Builder(
               builder: (header) => Text(
                 show.author.trim(),
-                textAlign: TextAlign.center,
+                textAlign: HeaderBeside.textAlignOf(header),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: isDesktopPlatform

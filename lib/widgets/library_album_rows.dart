@@ -168,7 +168,7 @@ class LibraryAlbumActions {
             subject: libraryTrackMenuSubject(
               context,
               items,
-              title: key.album,
+              title: libraryAlbumTitle(context, key.album),
               subtitle: key.artist,
             ),
             groups: [
@@ -400,7 +400,7 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
     _centeredCover = context.isMornye && motion == null && !isDesktopPlatform;
     final hasMotion = !allowMotion || motion != null;
     return AlbumDetailHeader(
-      title: key.album.trim().isEmpty ? context.l10n.unknownAlbum : key.album,
+      title: libraryAlbumTitle(context, key.album),
       immersive: motion != null,
       squareArtwork: motion == null,
       expandedHeight: calculateExpandedHeight(context),

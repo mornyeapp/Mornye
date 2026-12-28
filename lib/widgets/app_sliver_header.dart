@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/rendering.dart'
     show
@@ -20,6 +21,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopOwnTitleBarFor, desktopTitleBarHeightFor, desktopWindowActive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -450,6 +452,14 @@ class AppSliverHeader extends StatelessWidget {
         !isDesktopPlatform &&
         !_showLeading &&
         (actions?.isEmpty ?? true);
+    // A page a tablet's sidebar opened has no back button, which leaves its
+    // title the toolbar's row, as high as a tab root's.
+    final inRow =
+        context.isMornye &&
+        !isDesktopPlatform &&
+        _showLeading &&
+        leading == null &&
+        SidebarRootPage.of(context);
     late final lineHeight = _titleLineHeight(context, title, wideTitleStyle);
     // A Material computer's pane is shorter than its window: its roots keep
     // the large title as its pushed pages do, at any Interface size.
@@ -457,7 +467,7 @@ class AppSliverHeader extends StatelessWidget {
         isShortWindow(screenSize) && (context.isMornye || !isDesktopPlatform);
     final expandedHeight = shortWindow
         ? kToolbarHeight
-        : titleLed
+        : titleLed || inRow
         ? math.max(kToolbarHeight, _tabRootTopGap + lineHeight + tokens.gapLg)
         : showLeading
         ? math.max(shortened, AppTokens.standard.headerExpandedHeight)
@@ -501,7 +511,8 @@ class AppSliverHeader extends StatelessWidget {
         contentOffset;
     final trailingInset = edgeInset + contentOffset;
     final titleEnd = titleTrailing == null
-        ? tokens.gapLg
+        ? tokens.gapLg +
+              (inRow ? (actions?.length ?? 0) * _barButton + tokens.gapLg : 0)
         : trailingInset +
               (titleTrailingWidth ?? _titleTrailingExtent) +
               tokens.gapSm;
@@ -721,8 +732,9 @@ class AppSliverHeader extends StatelessWidget {
       );
     }
     // As in iOS, the large title leaves with the page and a small one comes
-    // in at the middle of the bar.
-    final centersSmallTitle = barGlass;
+    // in at the middle of the bar, unless a tablet's tabs lie there.
+    final centersSmallTitle =
+        barGlass && !MornyeTabletScope.underTabsOf(context);
     final header = SliverAppBar(
       expandedHeight: maxHeight,
       collapsedHeight: kToolbarHeight,
@@ -875,8 +887,15 @@ class AppSliverHeader extends StatelessWidget {
             expandedTitleScale: 1.0,
             titlePadding: EdgeInsetsDirectional.only(
               start: leftPadding,
-              // A long greeting ellipsizes before it reaches the avatar.
-              end: titleEnd,
+              // A long greeting ellipsizes before it reaches the avatar, and
+              // a collapsed title before a tablet's tabs.
+              end: !_showLeading || expandRatio >= 1
+                  ? titleEnd
+                  : lerpDouble(
+                      MornyeTabletScope.titleEnd(context, titleEnd),
+                      titleEnd,
+                      expandRatio,
+                    )!,
               bottom: tokens.gapLg,
             ),
             title: Semantics(header: true, child: titleWidget),
@@ -1306,13 +1325,19 @@ class _WordWhileLatchingState extends State<_WordWhileLatching> {
 /// Marks a page that a sidebar link opened in place of its section's root:
 /// its header has nothing to go back to.
 class SidebarRootPage extends InheritedWidget {
-  const SidebarRootPage({super.key, required super.child});
+  const SidebarRootPage({super.key, this.active = true, required super.child});
+
+  /// False while a tablet shows its tabs instead of the sidebar, where the
+  /// page needs its way back.
+  final bool active;
 
   static bool of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<SidebarRootPage>() != null;
+      context.dependOnInheritedWidgetOfExactType<SidebarRootPage>()?.active ??
+      false;
 
   @override
-  bool updateShouldNotify(SidebarRootPage oldWidget) => false;
+  bool updateShouldNotify(SidebarRootPage oldWidget) =>
+      active != oldWidget.active;
 }
 
 /// The Mornye desktop page toolbar, as in the reference app: a pinned 52pt

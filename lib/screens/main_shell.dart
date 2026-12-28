@@ -90,6 +90,9 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/mornye_tablet_player.dart';
+import 'package:mornye/widgets/mornye_tablet_scope.dart';
+import 'package:mornye/widgets/mornye_tablet_shell.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/material_motion.dart';
@@ -1031,18 +1034,20 @@ class _MainShellState extends ConsumerState<MainShell>
     return media.data.viewInsets.bottom > 0;
   }
 
-  /// Whether scrolling may collapse the Mornye tab bar at [width].
-  bool _canMinimizeChromeAt(double width, TextScaler textScaler) =>
+  /// Whether scrolling may collapse the Mornye tab bar in a window of [size].
+  /// A tablet's stands at the top and stays.
+  bool _canMinimizeChromeAt(Size size, TextScaler textScaler) =>
       !isDesktopPlatform &&
       context.isMornye &&
-      !useNavigationRailForWidth(width) &&
+      shellPhoneLayout(size) &&
+      !useNavigationRailForWidth(size.width) &&
       textScaler.scale(15) <= 20;
 
   /// [_canMinimizeChromeAt] for the window now, read without depending on
   /// its size, so the tab pages' scroll listeners do not rebuild the shell.
   bool get _canMinimizeChrome {
     final media = context.getInheritedWidgetOfExactType<MediaQuery>()!.data;
-    return _canMinimizeChromeAt(media.size.width, media.textScaler);
+    return _canMinimizeChromeAt(media.size, media.textScaler);
   }
 
   /// The navigators a back press pops from, in [_handleBackPress]'s order.
@@ -1314,9 +1319,14 @@ class _MainShellState extends ConsumerState<MainShell>
                   ? Duration.zero
                   : AppMotion.effects(context, _linkExit).duration,
               // A tablet's page keeps its back button and fades away under
-              // it: upright its bar shows no playlists.
-              pageBuilder: (_, _, _) =>
-                  isDesktopPlatform ? SidebarRootPage(child: page) : page,
+              // it: upright its bar shows no playlists. A Mornye tablet does
+              // without it while the sidebar stands beside the page.
+              pageBuilder: (context, _, _) => SidebarRootPage(
+                active:
+                    isDesktopPlatform ||
+                    MornyeTabletScope.besideSidebarOf(context),
+                child: page,
+              ),
               transitionsBuilder: (_, animation, _, child) => isDesktopPlatform
                   ? child
                   : FadeTransition(opacity: animation, child: child),
@@ -1672,6 +1682,7 @@ class _MainShellState extends ConsumerState<MainShell>
             context,
             ref,
             pageView: pageView!,
+            order: order,
             destinations: _navigationDestinations(order),
             maxIndex: maxIndex,
           ),
@@ -1824,6 +1835,7 @@ class _MainShellState extends ConsumerState<MainShell>
     BuildContext context,
     WidgetRef ref, {
     required Widget pageView,
+    required List<ShellTab> order,
     required List<NavigationDestination> destinations,
     required int maxIndex,
   }) {
@@ -1832,11 +1844,11 @@ class _MainShellState extends ConsumerState<MainShell>
     // A Material tablet: the phone's floating chrome at a tablet's width.
     final wide = !context.isMornye && !phone;
     // Material follows its expanded window class: landscape tablets get the
-    // rail, portrait tablets keep the bottom bar. Mornye keeps a bottom tab
-    // bar on tablets, compact and centered once the window is expanded, and
-    // reserves the rail for desktop-width windows.
+    // rail, portrait tablets keep the bottom bar. A Mornye tablet has its tabs
+    // at the top or in a sidebar, and the rail is for wide, low windows.
+    final mornyeTablet = context.isMornye && !phone;
     final useNavigationRail = context.isMornye
-        ? useNavigationRailForWidth(screenSize.width)
+        ? !mornyeTablet && useNavigationRailForWidth(screenSize.width)
         : useMaterialNavigationRailForWidth(screenSize.width);
     // The window's class at the default Interface size, so a larger size
     // keeps an expanded window's compact chrome.
@@ -1845,7 +1857,7 @@ class _MainShellState extends ConsumerState<MainShell>
         screenSize.width * AdaptiveUiScale.userOf(context) >=
             expandedLayoutBreakpoint;
     final canMinimizeChrome = _canMinimizeChromeAt(
-      screenSize.width,
+      screenSize,
       MediaQuery.textScalerOf(context),
     );
     // After a tablet turned, its bar opens along the edge it moved to.
@@ -1969,16 +1981,24 @@ class _MainShellState extends ConsumerState<MainShell>
               ),
               child: SafeArea(
                 top: false,
-                minimum: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                // iPadOS-style chrome: one compact, centered pill rather
-                // than a bar spread across a landscape tablet.
+                minimum: EdgeInsets.fromLTRB(20, 0, 20, mornyeTablet ? 18 : 8),
+                // One compact, centered pill rather than a bar spread across
+                // a landscape phone. A tablet has its player alone here.
                 child: Center(
                   heightFactor: 1,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: compactMornyeChrome ? 600 : double.infinity,
+                      maxWidth: mornyeTablet
+                          ? MornyeTabletPlayer.widthFor(
+                              MediaQuery.widthOf(context),
+                            )
+                          : compactMornyeChrome
+                          ? 600
+                          : double.infinity,
                     ),
-                    child: useNavigationRail
+                    child: mornyeTablet
+                        ? const MiniPlayer(wide: true, bottomPadding: 0)
+                        : useNavigationRail
                         ? const MiniPlayer()
                         : _KeyboardOpenProvider(
                             child: ListenableBuilder(
@@ -2020,11 +2040,66 @@ class _MainShellState extends ConsumerState<MainShell>
         },
       ),
     );
+    if (mornyeTablet) {
+      return _mornyeTablet(context, ref, order: order, page: scaffold);
+    }
     // Messages read where the chrome sits from this frame.
     return FloatingChromeFrame(
       start: chromeStart,
       maxWidth: chromeMaxWidth,
       child: scaffold,
+    );
+  }
+
+  /// A Mornye tablet's tabs or sidebar around [page], with messages over the
+  /// page alone.
+  Widget _mornyeTablet(
+    BuildContext context,
+    WidgetRef ref, {
+    required List<ShellTab> order,
+    required Widget page,
+  }) {
+    final width = MediaQuery.widthOf(context);
+    final destinations = _desktopDestinations(order);
+    final links = _desktopLibraryLinks();
+    final blurEnabled =
+        ref.watch(mornyeBlurEnabledProvider) ||
+        (usesMornyePhoneGlassSettings && !ref.watch(lowEndDeviceProvider));
+    final frame = ListenableBuilder(
+      listenable: _chromeSurfaceListenable,
+      builder: (context, page) => _withSelection((index) {
+        final tab = order[index.clamp(0, order.length - 1)];
+        return MornyeTabletFrame(
+          destinations: destinations,
+          selected: tab,
+          onSelected: (tab) => _onNavTap(_indexOf(tab)!),
+          onSearch: _openSearchFromBar,
+          libraryLinks: links,
+          onOpenLibraryLink: _openDesktopLibraryLink,
+          blurEnabled: blurEnabled,
+          chromeTheme: switch (ShellNavigationService.chromeBrightness.value) {
+            null => null,
+            final brightness => MornyeTheme.fromContext(
+              context,
+              brightness: brightness,
+              chromeSurface: ShellNavigationService.chromeSurface.value,
+            ),
+          },
+          child: page!,
+        );
+      }),
+      child: page,
+    );
+    return ValueListenableBuilder<bool>(
+      valueListenable: mornyeTabletSidebar,
+      builder: (context, sidebar, child) => FloatingChromeFrame(
+        start: sidebar && MornyeTabletFrame.holdsSidebar(width)
+            ? MornyeTabletFrame.sidebarWidth
+            : 0,
+        maxWidth: null,
+        child: child!,
+      ),
+      child: frame,
     );
   }
 
@@ -2317,7 +2392,8 @@ class _TabNavigatorState extends State<_TabNavigator> {
         MaterialPageRoute<void>(
           requestFocus: !isAndroidTv,
           // The holiday snow falls behind a tab's own page only.
-          builder: (_) => SnowPage(child: widget.child),
+          builder: (_) =>
+              MornyeTabletRoot(child: SnowPage(child: widget.child)),
         ),
       ],
     );

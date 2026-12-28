@@ -496,7 +496,7 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
                             ? FontWeight.w400
                             : FontWeight.w600,
                       ),
-                textAlign: TextAlign.center,
+                textAlign: HeaderBeside.textAlignOf(header),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

@@ -271,11 +271,22 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                         ? ValueListenableBuilder<int>(
                             valueListenable: _nearest,
                             builder: (context, nearest, _) =>
-                                MornyeSegmentedControl(
-                                  labels: labels,
-                                  selectedIndex: nearest,
-                                  onChanged: (index) => radioTabPage.value =
-                                      RadioTabPage.values[index],
+                                // A tablet's whole width would pull the
+                                // names far apart.
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  heightFactor: 1,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 480,
+                                    ),
+                                    child: MornyeSegmentedControl(
+                                      labels: labels,
+                                      selectedIndex: nearest,
+                                      onChanged: (index) => radioTabPage.value =
+                                          RadioTabPage.values[index],
+                                    ),
+                                  ),
                                 ),
                           )
                         : TabBar(

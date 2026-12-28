@@ -97,6 +97,49 @@ void main() {
   }
 
   for (final mornye in [false, true]) {
+    testWidgets('an album without a name still has a title ($mornye)', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            libraryAlbumGapProvider.overrideWith((_, _) async => null),
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(const AppSettings()),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: LocalAlbumScreen(
+              albumName: '',
+              artistName: 'Artist',
+              tracks: [
+                LocalLibraryItem(
+                  id: 'loose',
+                  trackName: 'Loose song',
+                  artistName: 'Artist',
+                  albumName: '',
+                  filePath: '/missing/loose.flac',
+                  scannedAt: DateTime(2026),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The Mornye style also has it ready for the bar at the top.
+      expect(find.text('Unknown Album'), findsNWidgets(mornye ? 2 : 1));
+    });
+
     testWidgets('downloaded album order survives empty and reload ($mornye)', (
       tester,
     ) async {

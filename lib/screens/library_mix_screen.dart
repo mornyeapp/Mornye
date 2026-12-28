@@ -332,7 +332,9 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   }
 
   String _title(AppLocalizations l10n) =>
-      widget.album?.name ??
+      (widget.album == null
+          ? null
+          : libraryAlbumTitle(context, widget.album!.name)) ??
       widget.genre?.name ??
       widget.artist ??
       (widget.allArtists
@@ -736,7 +738,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                             ? FontWeight.w400
                             : FontWeight.w600,
                       ),
-                textAlign: HeroScope.textAlignOf(header),
+                textAlign: HeaderBeside.textAlignOf(header),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),

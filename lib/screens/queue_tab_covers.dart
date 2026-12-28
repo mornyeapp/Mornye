@@ -825,7 +825,7 @@ extension _QueueTabCovers on _QueueTabState {
           columns: columns,
           onTap: onTap,
           opensFromCover: true,
-          title: albumName,
+          title: libraryAlbumTitle(context, albumName),
           highlighted: playing,
           subtitle: (style) => Row(
             children: [

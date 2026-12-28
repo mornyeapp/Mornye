@@ -1579,7 +1579,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             context,
             position: position,
             subject: MenuSubject(
-              title: albumName,
+              title: libraryAlbumTitle(context, albumName),
               subtitle: artistName,
               note: context.l10n.tracksCount(trackCount),
               art: pictures.firstOrNull,

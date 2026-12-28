@@ -22,6 +22,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **The Mornye style answers your finger**: On phones and tablets, the timeline and the volume bar swell while you hold them and stretch like rubber past the end, rows and covers light up or dim the moment you touch them, play, pause and the star bounce as they change, and the cover springs forward when the music starts. The bars, switches, tabs and the star give a light tick.
 - **A tidier Mornye style**: On phones and tablets, every page of the Mornye style now shares the same edges, round buttons, faint arrows and line icons. The title stays in the middle of the bar as you scroll, empty and error pages look alike, the choices on a sheet stand out from it, and *Storage & Cache*, *Local Library* and *About* follow the other settings.
 - **The timeline in the Mornye style**: On phones and tablets, dragging moves the song from where it is, wherever on the bar you start, so a stray touch no longer throws you to another part; a quick tap still jumps there.
+- **The Mornye style on tablets**: The tabs now stand at the top of the page, and a button turns them into a sidebar with your Library and playlists.
+- **The player on tablets**: In the Mornye style, the mini player now also has shuffle, repeat, lyrics, *Up next* and the audio output.
+- **Albums and playlists on tablets**: In the Mornye style, the title and the buttons stand beside the cover, so the songs start higher on the page.
 
 ### Fixed
 
@@ -30,7 +33,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Lyrics after a start from headphones**: On Android, a song you start from your headphones or the car while Mornye is closed now shows the lyrics from the *.lrc* file beside it.
 - **The title on its way to the queue**: In the Material style on phones, the title and artist no longer darken for a moment while you open and close *Up next* in the player.
 - **The artist on the way to the player**: In the Material style on phones, the artist no longer fades out and back in while the player opens from the mini player or closes into it, and the title's letters change smoothly.
-- **Albums without a name**: In the Mornye style, an album without a name now shows as *Unknown Album* in the Library, not as an empty line.
+- **Albums without a name**: The Library calls them *Unknown Album* now instead of leaving the title empty.
 
 ## [5.6.1] - 2026-12-28
 

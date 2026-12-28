@@ -19,6 +19,7 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_top_row.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopOwnTitleBarPlatform;
+import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// Share the same artwork-derived dark surface while loading and after the
@@ -411,6 +412,7 @@ class MornyeArtistHeader extends StatelessWidget {
             actionsPadding: EdgeInsetsDirectional.only(
               end: isDesktopPlatform ? 8 : mornyeBarEdge,
             ),
+            centerTitle: MornyeTabletScope.underTabsOf(context) ? false : null,
             // The desktop hero already displays the artist's name.
             title: isDesktopPlatform
                 ? null
@@ -421,13 +423,16 @@ class MornyeArtistHeader extends StatelessWidget {
                       opacity: showTitle ? 1 : 0,
                       duration: titleFade.duration,
                       curve: titleFade.curve,
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
+                      child: MornyeTabletScope.besideTabs(
+                        context,
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),

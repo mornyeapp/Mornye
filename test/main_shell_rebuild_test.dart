@@ -61,6 +61,7 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/mornye_tablet_shell.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
@@ -2011,8 +2012,8 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
-    testWidgets('a phone turned into a tablet still swaps the bar for the '
-        'rail (${mornye ? 'Mornye' : 'Material'})', (tester) async {
+    testWidgets('a phone turned into a tablet swaps the bar for a '
+        'tablet\'s own (${mornye ? 'Mornye' : 'Material'})', (tester) async {
       await pumpShell(tester, desktop: false, mornye: mornye);
       unawaited(
         ShellNavigationService.homeTabNavigatorKey.currentState!.push(
@@ -2025,12 +2026,12 @@ void main() {
       expect(bar, findsOneWidget);
       expect(find.byType(ExpressiveNavigationRail), findsNothing);
 
-      // Past both styles' rail breakpoints.
+      // Past both styles' tablet breakpoints.
       tester.view.physicalSize = const Size(1500, 1000);
       await settle(tester);
 
       expect(
-        find.byType(mornye ? ExpressiveNavigationRail : TabletNavigationBar),
+        find.byType(mornye ? MornyeTabletTabBar : TabletNavigationBar),
         findsOneWidget,
       );
       expect(bar, findsNothing);

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/widgets/scroll_edge_fade.dart';
 
 /// Reveals overflowing content without making the mini player's text draggable.
 class OverflowMarquee extends StatefulWidget {
@@ -11,6 +12,7 @@ class OverflowMarquee extends StatefulWidget {
     this.maxCycles,
     this.playing = true,
     this.revealOverflowOnly = false,
+    this.softEnds = false,
   });
 
   final Object resetKey;
@@ -27,6 +29,9 @@ class OverflowMarquee extends StatefulWidget {
   /// Scrolls just far enough to show the end, holds it, then resets. This
   /// avoids animating a full copy of the line over a live glass backdrop.
   final bool revealOverflowOnly;
+
+  /// Dissolves the line where it runs past either end.
+  final bool softEnds;
 
   @override
   State<OverflowMarquee> createState() => _OverflowMarqueeState();
@@ -212,6 +217,24 @@ class _OverflowMarqueeState extends State<OverflowMarquee>
   Widget build(BuildContext context) {
     if (_animationsDisabled) return widget.child;
 
+    final line = SingleChildScrollView(
+      controller: _scroll,
+      scrollDirection: Axis.horizontal,
+      physics: const NeverScrollableScrollPhysics(),
+      // The viewport repaints as it scrolls; retain the unchanged content.
+      child: RepaintBoundary(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            KeyedSubtree(key: _contentKey, child: widget.child),
+            if (_looping && !widget.revealOverflowOnly) ...[
+              const SizedBox(width: _gap),
+              ExcludeSemantics(child: IgnorePointer(child: widget.child)),
+            ],
+          ],
+        ),
+      ),
+    );
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) {
         final metrics = notification.metrics;
@@ -226,24 +249,15 @@ class _OverflowMarqueeState extends State<OverflowMarquee>
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: (_) => true,
-        child: SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          physics: const NeverScrollableScrollPhysics(),
-          // The viewport repaints as it scrolls; retain the unchanged content.
-          child: RepaintBoundary(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                KeyedSubtree(key: _contentKey, child: widget.child),
-                if (_looping && !widget.revealOverflowOnly) ...[
-                  const SizedBox(width: _gap),
-                  ExcludeSemantics(child: IgnorePointer(child: widget.child)),
-                ],
-              ],
-            ),
-          ),
-        ),
+        child: widget.softEnds
+            ? ScrollEdgeFade(
+                axis: Axis.horizontal,
+                size: 20,
+                fadeContent: true,
+                leading: true,
+                child: line,
+              )
+            : line,
       ),
     );
   }

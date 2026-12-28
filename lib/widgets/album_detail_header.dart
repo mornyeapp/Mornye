@@ -41,6 +41,7 @@ import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/mornye_bar_anchor.dart';
+import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/mornye_glyph_replace.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
@@ -378,7 +379,11 @@ class AlbumDetailHeader extends StatelessWidget {
       context,
       const AppMotionSpec(Duration(milliseconds: 180), Curves.linear),
     );
-    Widget toolbar({bool collapsed = true}) => SliverAppBar(
+    final beside = _besideCover(context);
+    Widget toolbar({
+      bool collapsed = true,
+      bool titleLeft = false,
+    }) => SliverAppBar(
       pinned: true,
       backgroundColor: collapsed ? scheme.surface : Colors.transparent,
       surfaceTintColor: Colors.transparent,
@@ -387,16 +392,21 @@ class AlbumDetailHeader extends StatelessWidget {
         showTitleListenable,
         showTitleInAppBar,
         (showTitle) => AnimatedOpacity(
-          opacity: showTitle || appBarTitle != null || (immersive && collapsed)
+          opacity:
+              appBarTitle != null ||
+                  (beside ? titleLeft : showTitle || (immersive && collapsed))
               ? 1
               : 0,
           duration: titleFade.duration,
           curve: titleFade.curve,
-          child: Text(
-            appBarTitle ?? title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          child: MornyeTabletScope.besideTabs(
+            context,
+            Text(
+              appBarTitle ?? title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            ),
           ),
         ),
       ),
@@ -404,7 +414,19 @@ class AlbumDetailHeader extends StatelessWidget {
       leading: back,
       actionsPadding: const EdgeInsetsDirectional.only(end: mornyeBarEdge),
       actions: appBarActions,
+      centerTitle: MornyeTabletScope.underTabsOf(context) ? false : null,
     );
+    if (beside) {
+      return [
+        // The title stands at the top of its header, so it leaves long
+        // before the cover beside it.
+        SliverLayoutInfoBuilder<bool>(
+          select: (constraints) => constraints.scrollOffset >= 48,
+          builder: (context, left) => toolbar(titleLeft: left),
+        ),
+        SliverToBoxAdapter(child: details),
+      ];
+    }
     if (immersive) {
       final detailsTop = (artworkSize - 20).clamp(0.0, double.infinity);
       final artwork = Stack(
@@ -501,75 +523,157 @@ class AlbumDetailHeader extends StatelessWidget {
 
   // A centered cover's details sit as tight as the platform's and close with
   // a line over the first song.
-  Widget _buildMornyeDetails(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      immersive ? 0 : 12,
-      20,
-      immersive ? 28 : 0,
-    ),
-    child: Column(
-      children: [
-        if (!immersive)
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: mornyeCenteredCoverSize(MediaQuery.widthOf(context)),
-            ),
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.16),
-                      blurRadius: 20,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
+  Widget _buildMornyeDetails(BuildContext context) {
+    if (_besideCover(context)) return _buildMornyeBeside(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        immersive ? 0 : 12,
+        20,
+        immersive ? 28 : 0,
+      ),
+      child: Column(
+        children: [
+          if (!immersive)
+            _mornyeCover(mornyeCenteredCoverSize(MediaQuery.widthOf(context))),
+          if (!immersive) const SizedBox(height: 20),
+          titlePlaceholder ??
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) =>
-                        coverBuilder!(context, constraints.maxWidth),
+              ),
+          if (subtitle != null) ...[
+            SizedBox(height: immersive ? 5 : 1),
+            subtitle!,
+          ],
+          if (meta != null) ...[
+            if (immersive) const SizedBox(height: 5),
+            meta!,
+          ],
+          if (actions != null) ...[
+            SizedBox(height: immersive ? 16 : 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: actions!,
+            ),
+          ],
+          if (!immersive) ...[
+            const SizedBox(height: 23),
+            _mornyeDetailsEnd(context),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Whether a tablet sets the details beside the cover. A moving or tall
+  /// picture keeps the page's whole width.
+  bool _besideCover(BuildContext context) =>
+      (!immersive || squareArtwork) && HeaderBeside.fits(context);
+
+  /// A tablet's details beside the cover, from its leading edge, with the
+  /// buttons on its bottom edge.
+  Widget _buildMornyeBeside(BuildContext context) {
+    final side = HeaderBeside.coverSize(context);
+    final margin = mornyePageMargin();
+    return HeaderBeside(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(margin, 12, margin, 0),
+        child: Column(
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _mornyeCover(side),
+                const SizedBox(width: 28),
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: side),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6, bottom: 20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              titlePlaceholder ??
+                                  Text(
+                                    title,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineMedium
+                                        ?.copyWith(
+                                          fontSize: 28,
+                                          height: 1.15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                              if (subtitle != null) ...[
+                                const SizedBox(height: 4),
+                                subtitle!,
+                              ],
+                              if (meta != null) ...[
+                                const SizedBox(height: 6),
+                                meta!,
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (actions != null)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 460),
+                            child: actions!,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ),
-        if (!immersive) const SizedBox(height: 20),
-        titlePlaceholder ??
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-              ),
+            const SizedBox(height: 28),
+            _mornyeDetailsEnd(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _mornyeDetailsEnd(BuildContext context) => Divider(
+    height: 1,
+    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.16),
+  );
+
+  Widget _mornyeCover(double side) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: side),
+    child: AspectRatio(
+      aspectRatio: 1,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.16),
+              blurRadius: 20,
+              offset: const Offset(0, 10),
             ),
-        if (subtitle != null) ...[
-          SizedBox(height: immersive ? 5 : 1),
-          subtitle!,
-        ],
-        if (meta != null) ...[if (immersive) const SizedBox(height: 5), meta!],
-        if (actions != null) ...[
-          SizedBox(height: immersive ? 16 : 12),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: actions!,
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                coverBuilder?.call(context, constraints.maxWidth) ?? background,
           ),
-        ],
-        if (!immersive) ...[
-          const SizedBox(height: 23),
-          Divider(
-            height: 1,
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurface.withValues(alpha: 0.16),
-          ),
-        ],
-      ],
+        ),
+      ),
     ),
   );
 
@@ -1145,6 +1249,37 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
   }
 }
 
+/// Marks a Mornye tablet's collection header whose details lie beside the
+/// cover: they start at its edge instead of centering under it.
+class HeaderBeside extends InheritedWidget {
+  const HeaderBeside({super.key, required super.child});
+
+  /// The narrowest page that holds the cover with its details beside it.
+  static const double _minWidth = 600;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HeaderBeside>() != null;
+
+  /// How a header's lines align: from the edge beside a cover, else as its
+  /// page has them.
+  static TextAlign textAlignOf(BuildContext context) =>
+      of(context) ? TextAlign.start : HeroScope.textAlignOf(context);
+
+  static bool fits(BuildContext context) =>
+      MornyeTabletScope.maybeOf(context) != null &&
+      MediaQuery.widthOf(context) >= _minWidth;
+
+  /// The cover beside its details, bound by a low window's height too, so
+  /// the first songs show under it.
+  static double coverSize(BuildContext context) {
+    final page = MediaQuery.sizeOf(context);
+    return math.min(page.width * 0.34, page.height * 0.4).clamp(180, 280);
+  }
+
+  @override
+  bool updateShouldNotify(HeaderBeside oldWidget) => false;
+}
+
 /// Marks header buttons grouped in one glass capsule, where they drop their
 /// own glass circle.
 class HeaderActionGroup extends InheritedWidget {
@@ -1353,26 +1488,29 @@ class MornyePlayRow extends StatelessWidget {
   final List<Widget> trailing;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    spacing: 14,
-    children: [
-      ...leading,
-      Flexible(
-        child: SizedBox(
-          width: 160,
-          child: HeaderFilledButton(
-            icon: isPlaying
-                ? CupertinoIcons.pause_fill
-                : CupertinoIcons.play_fill,
-            label: playLabel,
-            onPressed: onPlay,
-          ),
+  Widget build(BuildContext context) {
+    final play = Flexible(
+      child: SizedBox(
+        width: 160,
+        child: HeaderFilledButton(
+          icon: isPlaying
+              ? CupertinoIcons.pause_fill
+              : CupertinoIcons.play_fill,
+          label: playLabel,
+          onPressed: onPlay,
         ),
       ),
-      ...trailing,
-    ],
-  );
+    );
+    // Beside a tablet's cover the row starts with Play.
+    final beside = HeaderBeside.of(context);
+    return Row(
+      mainAxisAlignment: beside
+          ? MainAxisAlignment.start
+          : MainAxisAlignment.center,
+      spacing: 14,
+      children: [if (beside) play, ...leading, if (!beside) play, ...trailing],
+    );
+  }
 }
 
 /// A round button of a [MornyePlayRow].
@@ -2126,7 +2264,8 @@ class HeaderLateLine extends StatelessWidget {
       const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
     );
     final alignment =
-        isDesktopPlatform || HeroScope.textAlignOf(context) == TextAlign.start
+        isDesktopPlatform ||
+            HeaderBeside.textAlignOf(context) == TextAlign.start
         ? AlignmentDirectional.centerStart
         : AlignmentDirectional.center;
     final size = style?.fontSize ?? 14;
@@ -2181,7 +2320,7 @@ class HeaderMetaRow extends StatelessWidget {
     final dot = (isDesktopPlatform && context.isMornye) || material;
     // No dot is left hanging where the details break onto a second line.
     return SeparatedWrap(
-      center: !isDesktopPlatform && !large,
+      center: !isDesktopPlatform && !large && !HeaderBeside.of(context),
       runSpacing: material ? 0 : 4,
       separator: Padding(
         padding: EdgeInsets.symmetric(horizontal: dot ? 4 : 6),
@@ -2203,6 +2342,10 @@ class HeaderMetaRow extends StatelessWidget {
   }
 }
 
+/// Songs without an album tag share one album that has no name.
+String libraryAlbumTitle(BuildContext context, String name) =>
+    name.trim().isEmpty ? context.l10n.unknownAlbum : name;
+
 /// Read the desktop artwork palette inside the header.
 Widget libraryAlbumSubtitle(BuildContext context, String artist) => Builder(
   builder: (header) =>
@@ -2222,7 +2365,7 @@ Widget libraryAlbumSubtitle(BuildContext context, String artist) => Builder(
                   fontSize: context.tokens.headerSubtitleSize,
                   fontWeight: FontWeight.w400,
                 ),
-          textAlign: TextAlign.center,
+          textAlign: HeaderBeside.textAlignOf(header),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
