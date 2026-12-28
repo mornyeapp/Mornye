@@ -11596,5 +11596,12 @@
   "libraryArtistSelectSongs": "選擇歌曲",
   "albumSortMostPlayed": "最常播放",
   "libraryFilterSortYearDesc": "年份（最新在前）",
-  "libraryFilterSortYearAsc": "年份（最舊在前）"
+  "libraryFilterSortYearAsc": "年份（最舊在前）",
+  "librarySortAddedNewest": "加入日期（最新優先）",
+  "librarySortAddedOldest": "加入日期（最舊優先）",
+  "librarySortModifiedNewest": "修改日期（最新優先）",
+  "librarySortModifiedOldest": "修改日期（最舊優先）",
+  "libraryDateModified": "修改日期",
+  "librarySortAscending": "遞增",
+  "librarySortDescending": "遞減"
 }

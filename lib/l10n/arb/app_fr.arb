@@ -9321,7 +9321,7 @@
       }
     }
   },
-  "desktopTableSortedDescending": "{column}, sorted descending",
+  "desktopTableSortedDescending": "{column}, triée par ordre décroissant",
   "@desktopTableSortedDescending": {
     "description": "Screen reader label of a song table column header that sorts the table Z to A",
     "placeholders": {
@@ -11448,5 +11448,12 @@
   "libraryArtistSelectSongs": "Sélectionner des titres",
   "albumSortMostPlayed": "Les plus écoutés",
   "libraryFilterSortYearDesc": "Année (récents d'abord)",
-  "libraryFilterSortYearAsc": "Année (anciens d'abord)"
+  "libraryFilterSortYearAsc": "Année (anciens d'abord)",
+  "librarySortAddedNewest": "Date d'ajout (la plus récente)",
+  "librarySortAddedOldest": "Date d'ajout (la plus ancienne)",
+  "librarySortModifiedNewest": "Date de modification (la plus récente)",
+  "librarySortModifiedOldest": "Date de modification (la plus ancienne)",
+  "libraryDateModified": "Date de modification",
+  "librarySortAscending": "croissant",
+  "librarySortDescending": "décroissant"
 }

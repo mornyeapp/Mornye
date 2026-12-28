@@ -11307,5 +11307,12 @@
   "libraryArtistSelectSongs": "曲を選択",
   "albumSortMostPlayed": "よく聴く",
   "libraryFilterSortYearDesc": "年 (新しい順)",
-  "libraryFilterSortYearAsc": "年 (古い順)"
+  "libraryFilterSortYearAsc": "年 (古い順)",
+  "librarySortAddedNewest": "追加日（新しい順）",
+  "librarySortAddedOldest": "追加日（古い順）",
+  "librarySortModifiedNewest": "変更日（新しい順）",
+  "librarySortModifiedOldest": "変更日（古い順）",
+  "libraryDateModified": "変更日",
+  "librarySortAscending": "昇順",
+  "librarySortDescending": "降順"
 }

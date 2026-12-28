@@ -361,8 +361,10 @@ extension _QueueTabMornyeSongs on _QueueTabState {
                     title: l10n.editMetadataFieldTitle,
                     artist: l10n.trackArtist,
                     album: l10n.trackAlbum,
-                    end: _dateSorts.contains(_sortMode)
+                    end: _addedSorts.contains(_sortMode)
                         ? l10n.smartPlaylistFieldDateAdded
+                        : _modifiedSorts.contains(_sortMode)
+                        ? l10n.libraryDateModified
                         : l10n.trackTableTime,
                     picking: _isSelectionMode,
                   ),
@@ -387,7 +389,7 @@ extension _QueueTabMornyeSongs on _QueueTabState {
     final playbackKey = libraryPlaybackKey(item);
     void play() => _playLibraryItem(item, items);
     final date = _dateSorts.contains(_sortMode)
-        ? libraryRowDate(context, item.addedAt, time: false)
+        ? libraryRowDate(context, _sortDate(item), time: false)
         : null;
     final seconds = item.historyItem?.duration ?? item.localItem?.duration;
     final note = [

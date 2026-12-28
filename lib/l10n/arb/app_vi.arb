@@ -9491,7 +9491,7 @@
       }
     }
   },
-  "desktopTableSortedDescending": "{column}, sắp xếp tăng dần",
+  "desktopTableSortedDescending": "{column}, sắp xếp giảm dần",
   "@desktopTableSortedDescending": {
     "description": "Screen reader label of a song table column header that sorts the table Z to A",
     "placeholders": {
@@ -11617,5 +11617,12 @@
   "libraryArtistSelectSongs": "Chọn bài hát",
   "albumSortMostPlayed": "Nghe nhiều nhất",
   "libraryFilterSortYearDesc": "Năm (mới nhất trước)",
-  "libraryFilterSortYearAsc": "Năm (cũ nhất trước)"
+  "libraryFilterSortYearAsc": "Năm (cũ nhất trước)",
+  "librarySortAddedNewest": "Ngày thêm (Mới nhất)",
+  "librarySortAddedOldest": "Ngày thêm (Cũ nhất)",
+  "librarySortModifiedNewest": "Ngày sửa đổi (Mới nhất)",
+  "librarySortModifiedOldest": "Ngày sửa đổi (Cũ nhất)",
+  "libraryDateModified": "Ngày sửa đổi",
+  "librarySortAscending": "Tăng dần",
+  "librarySortDescending": "Giảm dần"
 }

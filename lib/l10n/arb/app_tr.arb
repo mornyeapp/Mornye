@@ -11612,5 +11612,12 @@
   "libraryArtistSelectSongs": "Şarkı Seç",
   "albumSortMostPlayed": "En Çok Çalınan",
   "libraryFilterSortYearDesc": "Yıl (önce en yeni)",
-  "libraryFilterSortYearAsc": "Yıl (önce en eski)"
+  "libraryFilterSortYearAsc": "Yıl (önce en eski)",
+  "librarySortAddedNewest": "Eklenme Tarihi (En yeni)",
+  "librarySortAddedOldest": "Eklenme Tarihi (En eski)",
+  "librarySortModifiedNewest": "Değiştirilme Tarihi (En yeni)",
+  "librarySortModifiedOldest": "Değiştirilme Tarihi (En eski)",
+  "libraryDateModified": "Değiştirilme tarihi",
+  "librarySortAscending": "Artan",
+  "librarySortDescending": "Azalan"
 }

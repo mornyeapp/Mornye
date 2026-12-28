@@ -171,6 +171,8 @@ double animationSpeedFromJson(Object? value) => value is num && value.isFinite
 const librarySortModes = [
   'latest',
   'oldest',
+  'modified-newest',
+  'modified-oldest',
   'size-desc',
   'size-asc',
   'a-z',

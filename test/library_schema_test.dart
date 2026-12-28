@@ -432,7 +432,12 @@ void main() {
   test('row mapping round-trips metadata and preserves unknown scan flags', () {
     final track = _track('full');
     track['networkFileVersion'] = 'network-fingerprint';
-    expect(LibraryRowMapper.decode(LibraryRowMapper.encode(track)), track);
+    // A row that never went through a scan came in when it was made.
+    expect(LibraryRowMapper.decode(LibraryRowMapper.encode(track)), {
+      ...track,
+      'addedAt': DateTime.utc(2026).millisecondsSinceEpoch,
+    });
+    expect(LibraryRowMapper.encode({...track, 'addedAt': 5})['sort_added'], 5);
     final filename = LibraryRowMapper.encode({
       ...track,
       'sourceId': 'nas',

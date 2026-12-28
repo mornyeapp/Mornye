@@ -375,10 +375,9 @@ void main() {
       await pumpFrames(tester);
       expect(find.text('Shell navigation').hitTestable(), findsNothing);
       final sortSheet = find.byType(AppBottomSheet);
-      // Every sort no longer fits a phone: the sheet stops at its cap and
-      // scrolls, leaving the screen above it visible.
-      expect(tester.getSize(sortSheet).height, closeTo(915 * 0.85, 1));
-      expect(find.text('Latest').hitTestable(), findsWidgets);
+      // One row for each order fits a phone without scrolling.
+      expect(tester.getSize(sortSheet).height, lessThan(915 * 0.7));
+      expect(find.text('Date Added').hitTestable(), findsOneWidget);
       final sheetScroll = find.descendant(
         of: sortSheet,
         matching: find.byType(SingleChildScrollView),
@@ -389,14 +388,14 @@ void main() {
       expect(sortSheet, findsNothing);
       await tester.tap(order);
       await pumpFrames(tester);
-      await tester.ensureVisible(find.text('Genre (Z-A)'));
+      await tester.ensureVisible(find.text('Genre'));
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.text('Genre (Z-A)').hitTestable());
+      await tester.tap(find.text('Genre').hitTestable());
       await tester.pump(const Duration(milliseconds: 400));
       await _waitFor(tester, find.text('Shell navigation').hitTestable());
       await _waitFor(
         tester,
-        find.descendant(of: order, matching: find.text('Genre (Z-A)')),
+        find.descendant(of: order, matching: find.text('Genre (A-Z)')),
       );
       await tester.tap(_tool('Filters'));
       await pumpFrames(tester);
@@ -427,7 +426,7 @@ void main() {
       await tester.tap(_tool('Filters'));
       await pumpFrames(tester);
       final sortChoices = find
-          .ancestor(of: find.text('Title (A-Z)'), matching: find.byType(Wrap))
+          .ancestor(of: find.text('Title'), matching: find.byType(Wrap))
           .first;
       final chips = find.descendant(
         of: sortChoices,
@@ -480,10 +479,7 @@ void main() {
       final sortContainer = ProviderScope.containerOf(
         tester.element(find.byType(QueueTab)),
       );
-      expect(
-        sortContainer.read(settingsProvider).historySortMode,
-        'genre-desc',
-      );
+      expect(sortContainer.read(settingsProvider).historySortMode, 'genre-asc');
       await tester.tap(_tool('Filters'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('M4A / MP4'), findsOneWidget);

@@ -291,10 +291,9 @@ LinkPhoneSongPage mapLinkPhoneRows(List<Map<String, dynamic>> rows) {
       coverId: cover?.id,
       // A download keeps its cover's web address; the desktop fetches it.
       coverUrl: cover == null && !local ? linkCoverUrl(item['coverUrl']) : null,
-      // A rescan stamps every scanned row anew; the file's modification
-      // time (ms) stays while the file does.
+      // A rescan stamps `scannedAt` anew, but not when the file came in.
       addedMs: local
-          ? _positiveInt(item['fileModTime']) ?? _epochMs(item['scannedAt'])
+          ? _positiveInt(item['addedAt']) ?? _epochMs(item['scannedAt'])
           : _epochMs(item['downloadedAt']),
     );
     songs.add(song);

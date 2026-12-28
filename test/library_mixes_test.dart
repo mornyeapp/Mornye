@@ -1101,7 +1101,8 @@ void main() {
           'genre': 'Jazz',
           'duration': 180,
           'release_date': '1959',
-          'file_mod_time': 1700000000000,
+          'file_mod_time': 1600000000000,
+          'sort_added': 1700000000000,
         });
         await db.insert('library_path_keys', {'item_id': id, 'path_key': key});
       }
@@ -1128,7 +1129,6 @@ void main() {
               'duration': 200,
               'release_date': '2019-05-10',
               'added_at': '2026-10-20T10:00:00.000',
-              'file_mod_time': null,
             },
             {
               'source': 'local',
@@ -1140,8 +1140,7 @@ void main() {
               'genre': 'Jazz',
               'duration': 180,
               'release_date': '1959',
-              'added_at': '2026-10-27T00:00:00Z',
-              'file_mod_time': 1700000000000,
+              'added_at': 1700000000000,
             },
           ],
         );
@@ -1150,7 +1149,7 @@ void main() {
         expect(libraryMixReleaseYear(''), isNull);
         expect(libraryMixReleaseYear(null), isNull);
         expect(libraryMixAddedAt(first.single), DateTime(2026, 10, 20, 10));
-        // A scanned file counts from when it was modified, not scanned.
+        // A scanned file counts from when it came in, not its last change.
         expect(
           libraryMixAddedAt(second.single),
           DateTime.fromMillisecondsSinceEpoch(1700000000000),
@@ -1211,7 +1210,7 @@ void main() {
           'genre': 'Jazz',
           'duration': 180 + index,
           'release_date': '${1990 + index}',
-          'file_mod_time': 1700000000000 + index,
+          'sort_added': 1700000000000 + index,
         });
         await db.insert('library_path_keys', {
           'item_id': id,
@@ -1229,15 +1228,14 @@ void main() {
             SELECT * FROM (
               SELECT 'downloaded' AS source, h.id, h.file_path, h.track_name,
                 h.artist_name, h.album_name, h.genre, h.duration,
-                h.release_date, h.downloaded_at AS added_at,
-                NULL AS file_mod_time
+                h.release_date, h.downloaded_at AS added_at
               FROM history_db.history h
               WHERE COALESCE(h.file_path, '') != ''
               ${includeLocal ? '''
               UNION ALL
               SELECT 'local' AS source, l.id, l.file_path, l.track_name,
                 l.artist_name, l.album_name, l.genre, l.duration,
-                l.release_date, l.scanned_at AS added_at, l.file_mod_time
+                l.release_date, l.sort_added AS added_at
               FROM ${LibrarySchema.visibleView} l
               WHERE COALESCE(l.file_path, '') != ''
                 AND ${libraryNotShadowedSql('l')}

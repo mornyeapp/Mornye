@@ -354,16 +354,8 @@ extension _TrackMetadataCover on _TrackMetadataScreenState {
   String? get _spotifyId => _isLocalItem ? null : _downloadItem!.spotifyId;
   String get _service =>
       _isLocalItem ? MusicServices.local : _downloadItem!.service;
-  DateTime get _addedAt {
-    if (_isLocalItem) {
-      final modTime = _localLibraryItem!.fileModTime;
-      if (modTime != null && modTime > 0) {
-        return DateTime.fromMillisecondsSinceEpoch(modTime);
-      }
-      return _localLibraryItem!.scannedAt;
-    }
-    return _downloadItem!.downloadedAt;
-  }
+  DateTime get _addedAt =>
+      _isLocalItem ? _localLibraryItem!.addedDate : _downloadItem!.downloadedAt;
 
   String? get _quality => _isLocalItem ? null : _downloadItem!.quality;
 }

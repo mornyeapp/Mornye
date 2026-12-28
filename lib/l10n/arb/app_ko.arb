@@ -11431,5 +11431,12 @@
   "libraryArtistSelectSongs": "노래 선택",
   "albumSortMostPlayed": "가장 많이 재생",
   "libraryFilterSortYearDesc": "연도 (최신순)",
-  "libraryFilterSortYearAsc": "연도 (오래된순)"
+  "libraryFilterSortYearAsc": "연도 (오래된순)",
+  "librarySortAddedNewest": "추가한 날짜 (최신순)",
+  "librarySortAddedOldest": "추가한 날짜 (오래된순)",
+  "librarySortModifiedNewest": "수정한 날짜 (최신순)",
+  "librarySortModifiedOldest": "수정한 날짜 (오래된순)",
+  "libraryDateModified": "수정한 날짜",
+  "librarySortAscending": "오름차순",
+  "librarySortDescending": "내림차순"
 }

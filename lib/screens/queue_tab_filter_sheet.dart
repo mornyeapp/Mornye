@@ -208,13 +208,22 @@ extension _QueueTabFilterSheet on _QueueTabState {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final mode in _availableLibrarySortModes)
+                for (final mode in librarySortChoices(
+                  _availableLibrarySortModes,
+                  tempSortMode,
+                ))
                   AppChoiceChip(
-                    label: Text(_sortLabel(context, mode)),
+                    label: Text(_sortParts(context, mode).name),
                     selected: tempSortMode == mode,
                     onSelected: (_) => setSheetState(() => tempSortMode = mode),
                   ),
               ],
+            ),
+            const SizedBox(height: 12),
+            _sortWayToggle(
+              context,
+              tempSortMode,
+              (mode) => setSheetState(() => tempSortMode = mode),
             ),
           ];
           final tokens = context.tokens;
@@ -343,6 +352,37 @@ extension _QueueTabFilterSheet on _QueueTabState {
     ];
   }
 
+  /// The two ways the order [mode] can run: chips as the choices above them,
+  /// or Mornye's segments.
+  Widget _sortWayToggle(
+    BuildContext context,
+    String mode,
+    ValueChanged<String> onChanged,
+  ) {
+    final (start, turned) = librarySortWays(mode);
+    if (!context.isMornye) {
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final way in [start, turned])
+            AppChoiceChip(
+              label: Text(_sortParts(context, way).way),
+              selected: way == mode,
+              onSelected: (_) => onChanged(way),
+            ),
+        ],
+      );
+    }
+    return LibraryViewToggle(
+      labels: [
+        for (final way in [start, turned]) _sortParts(context, way).way,
+      ],
+      selected: mode == start ? 0 : 1,
+      onChanged: (index) => onChanged(index == 0 ? start : turned),
+    );
+  }
+
   /// The filters as a form on a computer: right-aligned 12 pt labels with a
   /// pop-up each, as the Convert panel, and Reset, Cancel and Apply below.
   Widget _desktopFilterForm(
@@ -368,8 +408,9 @@ extension _QueueTabFilterSheet on _QueueTabState {
       String label,
       List<(T, String)> options,
       T selected,
-      ValueChanged<T> onSelect,
-    ) => Padding(
+      ValueChanged<T> onSelect, {
+      String? semanticLabel,
+    }) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: [
@@ -384,7 +425,7 @@ extension _QueueTabFilterSheet on _QueueTabState {
               selectedIndex: options
                   .indexWhere((option) => option.$1 == selected)
                   .clamp(0, options.length - 1),
-              semanticLabel: label,
+              semanticLabel: semanticLabel ?? label,
               onChanged: (index) => onSelect(options[index].$1),
             ),
           ),
@@ -444,11 +485,27 @@ extension _QueueTabFilterSheet on _QueueTabState {
                 popUp(
                   l10n.libraryFilterSort,
                   [
-                    for (final mode in _availableLibrarySortModes)
-                      (mode, _sortLabel(context, mode)),
+                    for (final mode in librarySortChoices(
+                      _availableLibrarySortModes,
+                      sortMode,
+                    ))
+                      (mode, _sortParts(context, mode).name),
                   ],
                   sortMode,
                   onSortMode,
+                ),
+                popUp(
+                  '',
+                  [
+                    for (final mode in [
+                      librarySortWays(sortMode).$1,
+                      librarySortWays(sortMode).$2,
+                    ])
+                      (mode, _sortParts(context, mode).way),
+                  ],
+                  sortMode,
+                  onSortMode,
+                  semanticLabel: l10n.libraryFilterSort,
                 ),
               ],
             ),

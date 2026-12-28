@@ -311,7 +311,8 @@ Future<_QueueLibraryPageData> _readQueueLibraryPage(
     final orderedAlbums = <_LibraryAlbumGroup>[];
     for (final row in rows) {
       final source = row['queue_source'] as String? ?? '';
-      final latestMillis = (row['sort_added'] as num?)?.toInt() ?? 0;
+      final date = (row['sort_modified'] ?? row['sort_added']) as num?;
+      final latestMillis = date?.toInt() ?? 0;
       final latest = DateTime.fromMillisecondsSinceEpoch(latestMillis);
       if (source == 'local') {
         final album = _GroupedLocalAlbum(

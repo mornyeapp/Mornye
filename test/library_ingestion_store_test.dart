@@ -74,6 +74,47 @@ void main() {
     expect(await tempTables(), isEmpty);
   });
 
+  test('a scan dates new files and keeps the date of known ones', () async {
+    Future<Map<String, int>> added() async => {
+      for (final row in await database.rawQuery(
+        'SELECT id, sort_added FROM library',
+      ))
+        row['id'] as String: row['sort_added'] as int,
+    };
+    final before = await added();
+    final start = DateTime.now().millisecondsSinceEpoch;
+    // Files copied with their old dates, and one whose tags were edited.
+    final rows = [
+      nativeLibraryTrack('older', timestamp: 1000),
+      nativeLibraryTrack('newer', timestamp: 2000),
+      {...nativeLibraryTrack('kept'), 'fileModTime': start},
+    ];
+    await store.replaceSourceStream('source', Stream.fromIterable(rows));
+    var now = await added();
+    expect(now['kept'], before['kept']);
+    expect(now['older'], greaterThan(start - 1000));
+    expect(now['newer'], now['older']! + 1);
+    expect(
+      (await database.query(
+        'library',
+        where: 'id = ?',
+        whereArgs: ['kept'],
+      )).single['file_mod_time'],
+      start,
+    );
+
+    await store.upsertBatchExcludingHistory([
+      {...nativeLibraryTrack('older'), 'fileModTime': start + 5},
+      nativeLibraryTrack('last', timestamp: 0),
+    ], sourceId: 'source');
+    final then = await added();
+    expect(then['older'], now['older']);
+    expect(then['last'], greaterThanOrEqualTo(start - 1));
+    now = await added();
+    expect(now.keys, unorderedEquals([...then.keys]));
+    expect(await tempTables(), isEmpty);
+  });
+
   test('source replacement swaps one source and excludes History', () async {
     final result = await store.replaceSourceStream(
       'source',

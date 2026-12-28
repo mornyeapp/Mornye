@@ -269,6 +269,7 @@ void main() {
     'full private staging publishes exact rows and filters current History through live triggers',
     () async {
       final rows = [nativeLibraryTrack('new'), nativeLibraryTrack('download')];
+      final start = DateTime.now().millisecondsSinceEpoch;
       native.afterStage = () =>
           addNativeLibraryDownload(live, '/music/download.flac');
       final result = await adapter.importScanFile(
@@ -286,7 +287,13 @@ void main() {
           where: 'source_id = ?',
           whereArgs: ['source'],
         ),
-        [LibraryRowMapper.encode(rows.first, sourceId: 'source')],
+        [
+          {
+            ...LibraryRowMapper.encode(rows.first, sourceId: 'source'),
+            // The date of the scan, not of the file.
+            'sort_added': greaterThan(start - 1000),
+          },
+        ],
       );
       expect(
         (await live.query(
@@ -303,6 +310,46 @@ void main() {
       await cleaned();
     },
   );
+
+  test('a rescan keeps when a known file came in', () async {
+    final before = (await live.query(
+      'library',
+      where: 'id = ?',
+      whereArgs: ['old'],
+    )).single['sort_added'];
+    for (final full in [true, false]) {
+      final edited = {
+        ...nativeLibraryTrack('old'),
+        'fileModTime': 1790000000000,
+      };
+      if (full) {
+        await adapter.importScanFile(
+          'source',
+          await scan([edited]),
+          requestId: 'rescan',
+          isCancelled: () => false,
+        );
+      } else {
+        native.incremental = [edited];
+        await adapter.scanIncremental(
+          'source',
+          '/music',
+          '${root.path}/snapshot.tsv',
+          isSaf: false,
+          requestId: 'incremental',
+          isCancelled: () => false,
+        );
+      }
+      final row = (await live.query(
+        'library',
+        where: 'id = ?',
+        whereArgs: ['old'],
+      )).single;
+      expect(row['sort_added'], before, reason: 'full: $full');
+      expect(row['file_mod_time'], 1790000000000);
+    }
+    await cleaned();
+  });
 
   test(
     'partial and empty scans preserve missing rows only for partial scans',

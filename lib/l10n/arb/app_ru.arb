@@ -11570,5 +11570,12 @@
   "libraryArtistSelectSongs": "Выбрать песни",
   "albumSortMostPlayed": "Чаще всего играют",
   "libraryFilterSortYearDesc": "Год (сначала новые)",
-  "libraryFilterSortYearAsc": "Год (сначала старые)"
+  "libraryFilterSortYearAsc": "Год (сначала старые)",
+  "librarySortAddedNewest": "Дата добавления (новейшая)",
+  "librarySortAddedOldest": "Дата добавления (старейшая)",
+  "librarySortModifiedNewest": "Дата изменения (новейшая)",
+  "librarySortModifiedOldest": "Дата изменения (старейшая)",
+  "libraryDateModified": "Дата изменения",
+  "librarySortAscending": "по возрастанию",
+  "librarySortDescending": "по убыванию"
 }

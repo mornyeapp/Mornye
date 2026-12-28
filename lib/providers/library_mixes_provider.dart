@@ -48,17 +48,16 @@ int? libraryMixReleaseYear(Object? releaseDate) {
   return year != null && year > 0 ? year : null;
 }
 
-/// When a mix song came into the Library: a download's time, or a scanned
-/// file's modification time, falling back to when it was scanned, as the
-/// Library's Recently Added does.
-DateTime? libraryMixAddedAt(Map<String, Object?> row) {
-  final modified = row['file_mod_time'];
-  if (modified is num && modified > 0) {
-    return DateTime.fromMillisecondsSinceEpoch(modified.toInt());
-  }
-  final added = row['added_at'];
-  return added is String ? DateTime.tryParse(added) : null;
-}
+/// When a mix song came into the Library, as Recently Added sorts it: a
+/// download's time as text, a scanned file's in milliseconds.
+DateTime? libraryMixAddedAt(Map<String, Object?> row) =>
+    switch (row['added_at']) {
+      final num ms when ms > 0 => DateTime.fromMillisecondsSinceEpoch(
+        ms.toInt(),
+      ),
+      final String text => DateTime.tryParse(text),
+      _ => null,
+    };
 
 /// Songs a kept mix still needs once deleted songs drop out.
 const _minVisibleSongs = 10;

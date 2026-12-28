@@ -106,6 +106,7 @@ import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/library_format_filters.dart';
+import 'package:mornye/utils/library_sort_order.dart';
 import 'package:mornye/utils/library_source_options.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
 import 'package:mornye/utils/page_choices.dart';
@@ -471,11 +472,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         (!isDesktopPlatform || (section != 'all' && section != 'singles'))) {
       return 'latest';
     }
-    // Playlists have no size or release year. Keep the saved song order.
-    return section == 'playlists' &&
-            (mode.startsWith('size-') || mode.startsWith('year-'))
-        ? 'latest'
-        : mode;
+    // Playlists have none of these. Keep the saved song order.
+    return section == 'playlists' && _songOnlySort(mode) ? 'latest' : mode;
   }
 
   String _libraryQualityLabelMode = AppSettings.libraryQualityLabelBitDepthOnly;

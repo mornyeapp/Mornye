@@ -43,6 +43,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/library_sort_order.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show MornyeActionCapsule;
 import 'package:mornye/widgets/app_choice_chip.dart';
@@ -292,17 +293,19 @@ void main() {
   }
 
   /// What opens the sort choices: Material's Sort tool, or the Filters disc
-  /// of Mornye's toolbar on a computer.
+  /// of Mornye's toolbar on a computer. Sort has the name of the [current]
+  /// order, Date Added when it is left out.
   Finder sortMenuButton(
     WidgetTester tester, {
     required bool desktop,
     required bool mornye,
+    String? current,
   }) {
     final l10n = l10nOf(tester);
     if (desktop && mornye) {
       return findByTooltip(l10n.libraryFilterTitle).hitTestable();
     }
-    return find.text(l10n.libraryFilterSortLatest).hitTestable();
+    return find.text(current ?? l10n.librarySortAddedNewest).hitTestable();
   }
 
   /// Opens the sort choices, which a Mornye phone keeps with its filters.
@@ -310,41 +313,53 @@ void main() {
     WidgetTester tester, {
     required bool desktop,
     required bool mornye,
+    String? current,
   }) async {
     if (mornye && !desktop) return openMoreFilters(tester);
-    await tester.tap(sortMenuButton(tester, desktop: desktop, mornye: mornye));
+    await tester.tap(
+      sortMenuButton(
+        tester,
+        desktop: desktop,
+        mornye: mornye,
+        current: current,
+      ),
+    );
     await pumpFrames(tester, 10);
   }
 
-  /// Picks a sort choice in the open sheet. Mornye on a computer keeps the
-  /// choices in the filter form's Sort pop-up.
+  /// The name an order has on its row: "Title" of "Title (A-Z)".
+  String sortName(String label) => splitLibrarySortLabel(label).name;
+
+  /// Picks a sort choice in the open sheet, whose way Mornye's filters ask
+  /// for apart: on a computer both are pop-ups of the filter form.
   Future<void> chooseSort(
     WidgetTester tester,
     String label, {
     required bool desktop,
     required bool mornye,
   }) async {
+    final (:name, :way) = splitLibrarySortLabel(label);
     if (desktop && mornye) {
-      await tester.tap(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SettingsFormPopUp &&
-              widget.semanticLabel == l10nOf(tester).libraryFilterSort,
-        ),
+      final popUps = find.byWidgetPredicate(
+        (widget) =>
+            widget is SettingsFormPopUp &&
+            widget.semanticLabel == l10nOf(tester).libraryFilterSort,
       );
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      await tester.tap(find.text(label).last);
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
+      for (final (index, text) in [name, way!].indexed) {
+        await tester.tap(popUps.at(index));
+        await pumpFrames(tester, 10);
+        await tester.tap(find.text(text).last);
+        await pumpFrames(tester, 10);
       }
       return;
     }
-    final choice = find.text(label);
-    await tester.ensureVisible(choice);
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(choice);
+    for (final text in [name, if (mornye) way!]) {
+      final choice = find.text(text).last;
+      await tester.ensureVisible(choice);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(choice);
+      await tester.pump();
+    }
   }
 
   Finder toolButton(String? tooltip, {String? label}) => find
@@ -858,7 +873,13 @@ void main() {
 
       // The current order stays named, between the pages and the tools.
       final order = tester.getRect(
-        find.text(l10n.libraryFilterSortLatest).hitTestable(),
+        find
+            .text(
+              desktop
+                  ? l10n.librarySortAddedNewest
+                  : l10n.libraryFilterSortLatest,
+            )
+            .hitTestable(),
       );
       final pages = tester.getRect(
         find.byKey(const ValueKey('library-page-pills')),
@@ -872,6 +893,22 @@ void main() {
     });
   }
 
+  testWidgets('a narrow phone names the order by date in short', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, size: const Size(360, 760));
+    final l10n = l10nOf(tester);
+    expect(find.text(l10n.librarySortAddedNewest), findsNothing);
+    await tester.tap(find.text(l10n.libraryFilterSortLatest).hitTestable());
+    await pumpFrames(tester);
+    // The choices have the room to say which date.
+    expect(find.text(sortName(l10n.librarySortAddedNewest)), findsOneWidget);
+    await tester.tap(find.text(sortName(l10n.librarySortModifiedNewest)));
+    await pumpFrames(tester, 20);
+    expect(find.text(l10n.libraryDateModified).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the desktop sort menu opens below its button when it fits', (
     tester,
   ) async {
@@ -881,7 +918,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     final l10n = l10nOf(tester);
-    final sort = find.text(l10n.libraryFilterSortLatest).hitTestable();
+    final sort = find.text(l10n.librarySortAddedNewest).hitTestable();
     final sortRect = tester.getRect(sort);
 
     await tester.tap(sort);
@@ -889,14 +926,48 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    final oldest = find.text(l10n.libraryFilterSortOldest);
-    expect(oldest, findsOneWidget);
+    final row = find.text(sortName(l10n.librarySortModifiedNewest));
+    expect(row, findsOneWidget);
     // The menu shifts left to stay inside the window, so only its top is
     // tied to the button.
-    expect(tester.getRect(oldest).top, greaterThanOrEqualTo(sortRect.bottom));
+    expect(tester.getRect(row).top, greaterThanOrEqualTo(sortRect.bottom));
   });
 
   for (final desktop in [false, true]) {
+    testWidgets('the sort choices name an order once and say how it runs '
+        '(desktop: $desktop)', (tester) async {
+      await pumpLibrary(tester, desktop: desktop);
+      final l10n = l10nOf(tester);
+      final added = sortName(l10n.librarySortAddedNewest);
+      String mode() => ProviderScope.containerOf(
+        tester.element(find.byType(QueueTab)),
+      ).read(settingsProvider).historySortMode;
+
+      for (final (label, arrow, next) in [
+        (l10n.librarySortAddedNewest, Icons.arrow_downward, 'oldest'),
+        (l10n.librarySortAddedOldest, Icons.arrow_upward, 'latest'),
+      ]) {
+        await openSorts(
+          tester,
+          desktop: desktop,
+          mornye: false,
+          current: label,
+        );
+        expect(find.text(added), findsOneWidget);
+        expect(find.text(splitLibrarySortLabel(label).way!), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is AppIcon && widget.icon == arrow,
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(added));
+        await pumpFrames(tester);
+        expect(mode(), next);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     for (final mornye in [false, true]) {
       testWidgets('title sort survives a fresh Library and settings scope '
           '(desktop: $desktop, Mornye: $mornye)', (tester) async {
@@ -935,7 +1006,7 @@ void main() {
             find.text(l10n.searchSortTitleAZ).hitTestable(),
             findsOneWidget,
           );
-          expect(find.text(l10n.libraryFilterSortLatest), findsNothing);
+          expect(find.text(l10n.librarySortAddedNewest), findsNothing);
         }
         expect(tester.takeException(), isNull);
       });
@@ -953,14 +1024,11 @@ void main() {
           findsNothing,
         );
         await openSorts(tester, desktop: desktop, mornye: mornye);
-        if (mornye && !desktop) {
-          await tester.ensureVisible(
-            find.text(l10n.libraryFilterSortSizeLargest),
-          );
-        }
         if (!(mornye && desktop)) {
-          expect(find.text(l10n.libraryFilterSortSizeLargest), findsOneWidget);
-          expect(find.text(l10n.libraryFilterSortSizeSmallest), findsOneWidget);
+          expect(
+            find.text(sortName(l10n.libraryFilterSortSizeLargest)),
+            findsOneWidget,
+          );
         }
         await chooseSort(
           tester,
@@ -1007,6 +1075,34 @@ void main() {
             findsOneWidget,
           );
         }
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('the date a file changed sorts songs, not playlists '
+          '(desktop: $desktop, Mornye: $mornye)', (tester) async {
+        await pumpLibrary(tester, desktop: desktop, mornye: mornye);
+        final l10n = l10nOf(tester);
+        await openSorts(tester, desktop: desktop, mornye: mornye);
+        await chooseSort(
+          tester,
+          l10n.librarySortModifiedNewest,
+          desktop: desktop,
+          mornye: mornye,
+        );
+        if (mornye) {
+          await tester.ensureVisible(find.text(l10n.libraryFilterApply));
+          await tester.tap(find.text(l10n.libraryFilterApply));
+        }
+        await pumpFrames(tester);
+        expect(
+          queries.any((sql) => sql.contains('sort_modified DESC')),
+          isTrue,
+        );
+        final preferences = await SharedPreferences.getInstance();
+        expect(
+          loadBootstrapSettings(preferences).historySortMode,
+          'modified-newest',
+        );
         expect(tester.takeException(), isNull);
       });
 
@@ -1082,6 +1178,17 @@ void main() {
           final mode = newest ? 'year-desc' : 'year-asc';
           await openSorts(tester, desktop: desktop, mornye: mornye);
           await chooseSort(tester, label, desktop: desktop, mornye: mornye);
+          if (!mornye && !newest) {
+            // Years start with the newest; the row turns the order round.
+            await pumpFrames(tester);
+            await openSorts(
+              tester,
+              desktop: desktop,
+              mornye: mornye,
+              current: l10n.libraryFilterSortYearDesc,
+            );
+            await chooseSort(tester, label, desktop: desktop, mornye: mornye);
+          }
           if (mornye) {
             await tester.ensureVisible(find.text(l10n.libraryFilterApply));
             await tester.pump(const Duration(milliseconds: 300));
@@ -1201,16 +1308,16 @@ void main() {
     final l10n = l10nOf(tester);
 
     expect(find.byType(M3EButtonGroup), findsNothing);
-    expect(find.text(l10n.libraryFilterSortLatest), findsOneWidget);
+    expect(find.text(l10n.librarySortAddedNewest), findsOneWidget);
     expect(findByTooltip(l10n.libraryFilterTitle), findsOneWidget);
     // The order beside the tools still opens.
-    await tester.tap(find.text(l10n.libraryFilterSortLatest));
+    await tester.tap(find.text(l10n.librarySortAddedNewest));
     await pumpFrames(tester);
-    expect(find.text(l10n.libraryFilterSortOldest), findsOneWidget);
+    expect(find.text(sortName(l10n.librarySortModifiedNewest)), findsOneWidget);
   });
 
   testWidgets('the Folders tab browses the Library by folder', (tester) async {
-    await pumpLibrary(tester);
+    await pumpLibrary(tester, size: const Size(1230, 900));
     final l10n = l10nOf(tester);
 
     await tester.tap(
@@ -2166,7 +2273,11 @@ void main() {
       }
 
       final l10n = l10nOf(tester);
-      final toggle = find.byType(LibraryViewToggle);
+      final toggle = find.byWidgetPredicate(
+        (widget) =>
+            widget is LibraryViewToggle &&
+            widget.labels.contains(l10n.historyFilterSingles),
+      );
       expect(toggle, findsNothing);
       await tester.tap(toolButton(l10n.libraryFilterTitle));
       await settle();

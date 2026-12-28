@@ -47,6 +47,10 @@ class LocalLibraryItem {
   final String? coverPath;
   final DateTime scannedAt;
   final int? fileModTime;
+
+  /// When the file came into the Library, in milliseconds. A scan leaves it
+  /// out and [stampLibraryAddedDates] settles it.
+  final int? addedAt;
   final String? networkFileVersion;
   final String? isrc;
   final int? trackNumber;
@@ -78,6 +82,7 @@ class LocalLibraryItem {
     this.coverPath,
     required this.scannedAt,
     this.fileModTime,
+    this.addedAt,
     this.networkFileVersion,
     this.isrc,
     this.trackNumber,
@@ -110,6 +115,7 @@ class LocalLibraryItem {
     'coverPath': coverPath,
     'scannedAt': scannedAt.toIso8601String(),
     'fileModTime': fileModTime,
+    'addedAt': addedAt,
     'networkFileVersion': networkFileVersion,
     'isrc': isrc,
     'trackNumber': trackNumber,
@@ -143,6 +149,7 @@ class LocalLibraryItem {
         coverPath: json['coverPath'] as String?,
         scannedAt: DateTime.parse(json['scannedAt'] as String),
         fileModTime: (json['fileModTime'] as num?)?.toInt(),
+        addedAt: (json['addedAt'] as num?)?.toInt(),
         networkFileVersion: json['networkFileVersion'] as String?,
         isrc: json['isrc'] as String?,
         trackNumber: (json['trackNumber'] as num?)?.toInt(),
@@ -186,6 +193,7 @@ class LocalLibraryItem {
       coverPath: coverPath,
       scannedAt: scannedAt,
       fileModTime: fileModTime,
+      addedAt: addedAt,
       networkFileVersion: networkFileVersion,
       isrc: isrc,
       trackNumber: trackNumber,
@@ -237,6 +245,16 @@ class LocalLibraryItem {
 
   String get albumKey =>
       sqlite.libraryAlbumKey(albumName, albumArtist, artistName);
+
+  DateTime? get modifiedDate => switch (fileModTime) {
+    final int time when time > 0 => DateTime.fromMillisecondsSinceEpoch(time),
+    _ => null,
+  };
+
+  DateTime get addedDate => switch (addedAt) {
+    final int time when time > 0 => DateTime.fromMillisecondsSinceEpoch(time),
+    _ => modifiedDate ?? scannedAt,
+  };
 }
 
 class LocalLibrarySource {

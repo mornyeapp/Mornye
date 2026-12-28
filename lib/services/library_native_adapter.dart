@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/services/history_database.dart';
+import 'package:mornye/services/library_added_dates.dart';
 import 'package:mornye/services/library_cleanup.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/library_schema.dart';
@@ -284,9 +285,18 @@ class LibraryNativeAdapter {
     return sqlite.transactionWithBusyRetry(database, (txn) async {
       _check(isCancelled);
       await _checkSource(txn, sourceId, sourcePath);
-      final columns = (await txn.rawQuery(
-        'PRAGMA main.table_info(library)',
-      )).map((column) => '"${column['name']}"').join(', ');
+      final names = [
+        for (final column in await txn.rawQuery(
+          'PRAGMA main.table_info(library)',
+        ))
+          column['name'] as String,
+      ];
+      final columns = names.map((name) => '"$name"').join(', ');
+      final stagedColumns = names
+          .map((name) => libraryStageColumn(name, 's."$name"'))
+          .join(', ');
+      // The rows a scan replaces still tell when their files came in.
+      await stampLibraryAddedDates(txn, '$alias.library');
       final historyMatch =
           'EXISTS(SELECT 1 FROM $alias.library_path_keys sk '
           'JOIN history_db.history_path_keys hk ON hk.path_key = sk.path_key '
@@ -352,7 +362,7 @@ class LibraryNativeAdapter {
       );
       await txn.execute(
         'INSERT OR REPLACE INTO main.library($columns) '
-        'SELECT $columns FROM $alias.library s WHERE NOT $historyMatch '
+        'SELECT $stagedColumns FROM $alias.library s WHERE NOT $historyMatch '
         'ORDER BY s.rowid',
       );
       await txn.execute(
@@ -361,6 +371,7 @@ class LibraryNativeAdapter {
         'JOIN $alias.library s ON s.id = sk.item_id WHERE NOT $historyMatch',
       );
       await txn.execute('DROP TABLE $selectedIds');
+      await dropLibraryAddedDates(txn);
       _check(isCancelled);
       return {
         ...nativeResult,
@@ -444,8 +455,8 @@ class LibraryNativeAdapter {
               'ON c.file_path = s.file_path '
               'WHERE s.file_path = library.file_path AND s.file_mod_time > 0)';
           await txn.rawUpdate(
-            'UPDATE main.library SET file_mod_time = $timestamp, '
-            'sort_added = $timestamp WHERE source_id = ? '
+            'UPDATE main.library SET file_mod_time = $timestamp '
+            'WHERE source_id = ? '
             'AND COALESCE(file_mod_time, 0) = 0 '
             'AND audio_metadata_scan_version >= 4 AND $timestamp IS NOT NULL',
             [sourceId],

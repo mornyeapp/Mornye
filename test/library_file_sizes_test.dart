@@ -20,6 +20,7 @@ void main() {
   late LibraryQueueStore store;
   late LibraryFileSizes index;
   late Map<String, int?> sizes;
+  late Map<String, int> dates;
   late List<String> probes;
 
   setUp(() async {
@@ -46,12 +47,13 @@ void main() {
         },
     };
     sizes['/fixture/local-2-2.flac'] = null;
+    dates = {};
     probes = [];
     index = LibraryFileSizes(
       db,
-      readSize: (path) async {
+      readFile: (path) async {
         probes.add(path);
-        return sizes[path];
+        return (size: sizes[path], modified: dates[path]);
       },
     );
   });
@@ -146,7 +148,7 @@ void main() {
       await refresh();
       await LibraryFileSizes(
         db,
-        readSize: (_) async => fail('cached files must not be probed'),
+        readFile: (_) async => fail('cached files must not be probed'),
       ).refresh(includeLocal: true, includeHistory: true);
       expect(probes.length, count);
     },
@@ -197,10 +199,10 @@ void main() {
         whereArgs: [id],
       );
       final started = Completer<void>();
-      final result = Completer<int?>();
+      final result = Completer<LibraryFileFacts>();
       final delayed = LibraryFileSizes(
         db,
-        readSize: (_) {
+        readFile: (_) {
           started.complete();
           return result.future;
         },
@@ -213,7 +215,7 @@ void main() {
         where: 'id = ?',
         whereArgs: [id],
       );
-      result.complete(999);
+      result.complete((size: 999, modified: 999));
       await work;
       final row = (await db.query(
         'history_db.track_file_sizes',
@@ -234,6 +236,105 @@ void main() {
       );
     },
   );
+
+  group('Date modified', () {
+    setUp(() async {
+      // Local files changed at 1 to 6, downloads at 11 to 16.
+      var time = 1;
+      for (var album = 0; album < 3; album++) {
+        for (var number = 1; number <= 2; number++) {
+          await db.update(
+            'library',
+            {'file_mod_time': time},
+            where: 'id = ?',
+            whereArgs: ['local-$album-$number'],
+          );
+          dates['/fixture/download-$album-$number.flac'] = 10 + time++;
+        }
+      }
+    });
+
+    for (final sort in ['modified-newest', 'modified-oldest']) {
+      test('$sort orders both sources, songs and albums', () async {
+        await index.refreshDownloadDates();
+        await index.recheck;
+        expect(probes, everyElement(startsWith('/fixture/download-')));
+        final full = await store.trackPage(
+          QueueLibraryDbQuery(limit: 100, sortMode: sort),
+        );
+        final expected = [
+          for (var at = 6; at > 0; at--) 10 + at,
+          for (var at = 6; at > 0; at--) at,
+        ];
+        expect([
+          for (final row in full.rows)
+            row['modifiedAt'] ?? (row['item'] as Map)['fileModTime'],
+        ], sort == 'modified-newest' ? expected : expected.reversed);
+        final pages = <String>[];
+        QueueLibraryDbCursor? cursor;
+        do {
+          final page = await store.trackPage(
+            QueueLibraryDbQuery(limit: 5, cursor: cursor, sortMode: sort),
+          );
+          pages.addAll(_identities(page));
+          cursor = page.rows.isEmpty ? null : page.nextCursor;
+        } while (cursor != null && pages.length < 20);
+        expect(pages, _identities(full));
+
+        final albums = await store.albumPage(
+          QueueLibraryDbQuery(limit: 100, sortMode: sort),
+        );
+        const latest = [16, 14, 12, 6, 4, 2];
+        expect([
+          for (final row in albums.rows) row['sort_modified'],
+        ], sort == 'modified-newest' ? latest : latest.reversed);
+      });
+    }
+
+    test('an index of sizes alone also learns the dates', () async {
+      await refresh();
+      await db.execute(
+        'ALTER TABLE history_db.track_file_sizes DROP COLUMN modified_at',
+      );
+      await db.update('history_db.track_file_sizes', {'checked_at': 0});
+      final reader = LibraryFileSizes(
+        db,
+        readFile: (path) async => (size: null, modified: dates[path]),
+      );
+      await reader.refreshDownloadDates();
+      await reader.recheck;
+      final row = (await db.query(
+        'history_db.track_file_sizes',
+        where: 'item_id = ?',
+        whereArgs: ['download-0-1'],
+      )).single;
+      expect(row['modified_at'], 11);
+      expect(row['size_bytes'], sizes['/fixture/download-0-1.flac']);
+    });
+
+    test('a file changed by another app is noticed on the next run', () async {
+      const path = '/fixture/download-0-1.flac';
+      await index.refreshDownloadDates();
+      await index.recheck;
+      dates[path] = 99;
+      dates.remove('/fixture/download-0-2.flac');
+      await db.update('history_db.track_file_sizes', {'checked_at': 0});
+      final reader = LibraryFileSizes(
+        db,
+        readFile: (file) async => (size: null, modified: dates[file]),
+      );
+      await reader.refreshDownloadDates();
+      await reader.recheck;
+      final rows = await db.query(
+        'history_db.track_file_sizes',
+        where: 'item_id IN (?, ?)',
+        whereArgs: ['download-0-1', 'download-0-2'],
+        orderBy: 'item_id',
+      );
+      // A file out of reach keeps the date it had.
+      expect(rows.map((row) => row['modified_at']), [99, 12]);
+    });
+  });
 
   test('deleted tracks do not leave size records behind', () async {
     await refresh();
@@ -262,9 +363,9 @@ void main() {
     const path = '/fixture/download-0-1.flac';
     final reader = LibraryFileSizes(
       db,
-      readSize: (file) async {
+      readFile: (file) async {
         if (file == path && unavailable) throw StateError('unavailable');
-        return sizes[file];
+        return (size: sizes[file], modified: null);
       },
     );
     await reader.refresh(includeLocal: false, includeHistory: true);

@@ -413,7 +413,7 @@ void main() {
       everyElement(
         matches(
           r'_stage$|_staging$|^native_|^cover_snapshot_|\.library$|'
-          r'^temp\.library_order_',
+          r'^temp\.library_order_|library_added_dates$',
         ),
       ),
     );

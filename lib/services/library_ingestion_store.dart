@@ -1,4 +1,5 @@
 import 'package:sqflite/sqflite.dart';
+import 'package:mornye/services/library_added_dates.dart';
 import 'package:mornye/services/library_cleanup.dart';
 import 'package:mornye/services/library_native_adapter.dart';
 import 'package:mornye/services/library_row_mapper.dart';
@@ -285,9 +286,13 @@ class LibraryIngestionStore {
       'PRAGMA table_info(library)',
     )).map((row) => row['name'] as String).toList(growable: false);
     final columnList = columns.join(', ');
-    final selectedColumns = columns.map((column) => 's.$column').join(', ');
+    final selectedColumns = columns
+        .map((column) => libraryStageColumn(column, 's.$column'))
+        .join(', ');
 
     await sqlite.transactionWithBusyRetry(db, (txn) async {
+      // The rows a full scan replaces still tell when their files came in.
+      await stampLibraryAddedDates(txn, stage.rows);
       if (beforeMerge != null) await beforeMerge(txn);
       await txn.rawDelete('''
         DELETE FROM library_path_keys
@@ -307,6 +312,7 @@ class LibraryIngestionStore {
         JOIN ${stage.rows} s ON s.id = sk.item_id
         WHERE NOT $historyMatch
       ''');
+      await dropLibraryAddedDates(txn);
     });
     return (staged: staged, skipped: skipped);
   }

@@ -1506,7 +1506,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         // The time gives its room to where a server's song is kept.
         final dateStr = libraryRowDate(
           context,
-          item.addedAt,
+          _sortDate(item),
           time: status == null,
         );
         if (_touchLibrary(context)) {

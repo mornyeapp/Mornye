@@ -2022,11 +2022,11 @@
   "@searchSortDurationLong": {
     "description": "Sort option - longest duration first"
   },
-  "searchSortDateOldest": "Data di uscita (Più recente)",
+  "searchSortDateOldest": "Data di uscita (Meno recente)",
   "@searchSortDateOldest": {
     "description": "Sort option - oldest release first"
   },
-  "searchSortDateNewest": "Data di uscita (Meno recente)",
+  "searchSortDateNewest": "Data di uscita (Più recente)",
   "@searchSortDateNewest": {
     "description": "Sort option - newest release first"
   },
@@ -11605,5 +11605,12 @@
   "libraryArtistSelectSongs": "Seleziona canzoni",
   "albumSortMostPlayed": "Più ascoltati",
   "libraryFilterSortYearDesc": "Anno (prima i più recenti)",
-  "libraryFilterSortYearAsc": "Anno (prima i più vecchi)"
+  "libraryFilterSortYearAsc": "Anno (prima i più vecchi)",
+  "librarySortAddedNewest": "Data di aggiunta (Più recente)",
+  "librarySortAddedOldest": "Data di aggiunta (Meno recente)",
+  "librarySortModifiedNewest": "Data di modifica (Più recente)",
+  "librarySortModifiedOldest": "Data di modifica (Meno recente)",
+  "libraryDateModified": "Data di modifica",
+  "librarySortAscending": "Crescente",
+  "librarySortDescending": "Decrescente"
 }

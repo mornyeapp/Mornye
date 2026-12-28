@@ -128,7 +128,8 @@ void main() {
           'isrc': 'us-abc-21-00001',
           'explicit': 1,
           'scannedAt': '2024-01-02T03:04:05.000Z',
-          'fileModTime': 1700000000000,
+          'fileModTime': 1600000000000,
+          'addedAt': 1700000000000,
         }),
         linkDownloadRow(download, {
           'trackName': null,
@@ -345,7 +346,7 @@ void main() {
       final rows = FakeLibraryRows([
         linkLocalRow(song, {
           'scannedAt': '2024-01-02T03:04:05.000Z',
-          'fileModTime': 1700000000000,
+          'addedAt': 1700000000000,
         }),
       ]);
       final library = rows.library();
@@ -355,7 +356,7 @@ void main() {
         ..rows = [
           linkLocalRow(song, {
             'scannedAt': '2024-05-06T07:08:09.000Z',
-            'fileModTime': 1700000000000,
+            'addedAt': 1700000000000,
           }),
         ]
         ..bump();

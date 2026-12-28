@@ -45,6 +45,7 @@ void main() {
           albumName: 'LP',
           filePath: '/music/Song.flac',
           scannedAt: DateTime.utc(2026, 10, 1),
+          addedAt: 1700000000000,
           format: 'flac',
           bitDepth: 24,
           sampleRate: 96000,
@@ -61,6 +62,7 @@ void main() {
     albumName: 'LP',
     filePath: '/music/Song.flac',
     scannedAt: DateTime.utc(2026, 10, 1),
+    addedAt: 1700000000000,
     format: 'flac',
     bitDepth: 24,
     sampleRate: 96000,
@@ -92,6 +94,7 @@ void main() {
       );
       expect(converted['sourceId'], 'music');
       expect(converted['format'], 'alac');
+      expect(converted['addedAt'], 1700000000000);
       expect(converted['sampleRate'], 44100);
     });
   }

@@ -10,6 +10,10 @@ const _wheelStep = 60.0;
 /// the size slider; on a tablet that lies on its side the pages can scroll.
 double get _oneRowWidth => isDesktopPlatform ? 960 : 840;
 
+/// Below this width a long name of the order would push the pages into a
+/// second row.
+const _fullOrderWidth = 1240.0;
+
 /// The tab-root Library in the Material style. Its pages show one pile of
 /// covers, restacked by song, album, artist or genre: under fingers on a
 /// phone or a tablet, under a pointer on a computer.
@@ -369,9 +373,15 @@ extension _QueueTabCovers on _QueueTabState {
           !_isPlaylistSelectionMode && (!_isSelectionMode || _foldWaitsForDrag),
       child: child,
     );
+    final shortOrder = _shortSortLabel(context, _sortMode);
+    final roomy =
+        pages == null || MediaQuery.widthOf(context) >= _fullOrderWidth;
     final order = sortable
         ? _SortName(
-            label: _sortLabel(context, _sortMode),
+            label: roomy || shortOrder == null
+                ? _sortLabel(context, _sortMode)
+                : shortOrder,
+            shortLabel: shortOrder,
             tooltip: l10n.libraryFilterSort,
             onOpen: (button) => _showSortSheet(context, anchor: button),
           )
@@ -1248,11 +1258,15 @@ class _CoverCell extends StatelessWidget {
 class _SortName extends StatefulWidget {
   const _SortName({
     required this.label,
+    this.shortLabel,
     required this.tooltip,
     required this.onOpen,
   });
 
   final String label;
+
+  /// Stands where [label] has no room, as on a narrow phone.
+  final String? shortLabel;
   final String tooltip;
 
   /// Shows the choices below the given button and ends with them.
@@ -1266,6 +1280,24 @@ class _SortNameState extends State<_SortName> {
   static const _inset = 10.0;
 
   bool _open = false;
+
+  /// The full label where it fits in [room], else the short one.
+  String _labelFor(BuildContext context, double room, TextStyle? style) {
+    final short = widget.shortLabel;
+    if (short == null || room.isInfinite) return widget.label;
+    final text = TextPainter(
+      text: TextSpan(
+        text: widget.label,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: room);
+    final fits = !text.didExceedMaxLines;
+    text.dispose();
+    return fits ? widget.label : short;
+  }
 
   Future<void> _choose() async {
     setState(() => _open = true);
@@ -1285,6 +1317,10 @@ class _SortNameState extends State<_SortName> {
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
     final start = Directionality.of(context) == TextDirection.rtl ? 1.0 : -1.0;
+    final name = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+      color: colors.onSurface,
+    );
     return Transform.translate(
       // The word itself starts on the covers' edge.
       offset: Offset(_inset * start, 0),
@@ -1303,13 +1339,12 @@ class _SortNameState extends State<_SortName> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colors.onSurface,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Text(
+                        _labelFor(context, constraints.maxWidth, name),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: name,
                       ),
                     ),
                   ),

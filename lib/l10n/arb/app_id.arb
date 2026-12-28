@@ -13831,5 +13831,12 @@
   "mornyeSortBy": "Urutkan menurut",
   "mornyeShowSongs": "Tampilkan",
   "mornyeAllSongs": "Semua Lagu",
-  "mornyeMoreFilters": "Filter Lainnya…"
+  "mornyeMoreFilters": "Filter Lainnya…",
+  "librarySortAddedNewest": "Tanggal Ditambahkan (Terbaru)",
+  "librarySortAddedOldest": "Tanggal Ditambahkan (Terlama)",
+  "librarySortModifiedNewest": "Tanggal Diubah (Terbaru)",
+  "librarySortModifiedOldest": "Tanggal Diubah (Terlama)",
+  "libraryDateModified": "Tanggal diubah",
+  "librarySortAscending": "Naik",
+  "librarySortDescending": "Turun"
 }

@@ -305,9 +305,9 @@ LinkCatalogPage mapLinkCatalogRows(
       // Apart from `coverPath`, so the server tries every cover file and
       // embedded picture first.
       'webCoverPath': webCoverPath,
-      'addedMs': _epochMs(
-        source == 'local' ? item['scannedAt'] : item['downloadedAt'],
-      ),
+      'addedMs': source == 'local'
+          ? _positiveInt(item['addedAt']) ?? _epochMs(item['scannedAt'])
+          : _epochMs(item['downloadedAt']),
       // The Library rows keep whether a file has ReplayGain, not the values.
       'trackGain': null,
       'albumGain': null,

@@ -18025,5 +18025,12 @@
   "mornyeSortBy": "排序方式",
   "mornyeShowSongs": "显示",
   "mornyeAllSongs": "所有歌曲",
-  "mornyeMoreFilters": "更多筛选…"
+  "mornyeMoreFilters": "更多筛选…",
+  "librarySortAddedNewest": "添加日期（最新）",
+  "librarySortAddedOldest": "添加日期（最旧）",
+  "librarySortModifiedNewest": "修改日期（最新）",
+  "librarySortModifiedOldest": "修改日期（最旧）",
+  "libraryDateModified": "修改日期",
+  "librarySortAscending": "升序",
+  "librarySortDescending": "降序"
 }

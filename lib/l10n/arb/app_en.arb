@@ -21871,5 +21871,33 @@
   "mornyeMoreFilters": "More Filters…",
   "@mornyeMoreFilters": {
     "description": "Row of the Songs menu that opens every filter"
+  },
+  "librarySortAddedNewest": "Date Added (Newest)",
+  "@librarySortAddedNewest": {
+    "description": "Library sort option - songs that came into the Library last come first"
+  },
+  "librarySortAddedOldest": "Date Added (Oldest)",
+  "@librarySortAddedOldest": {
+    "description": "Library sort option - songs that came into the Library first come first"
+  },
+  "librarySortModifiedNewest": "Date Modified (Newest)",
+  "@librarySortModifiedNewest": {
+    "description": "Library sort option - songs whose files changed last come first"
+  },
+  "librarySortModifiedOldest": "Date Modified (Oldest)",
+  "@librarySortModifiedOldest": {
+    "description": "Library sort option - songs whose files have not changed for longest come first"
+  },
+  "libraryDateModified": "Date modified",
+  "@libraryDateModified": {
+    "description": "Column of the song list: when a song file last changed"
+  },
+  "librarySortAscending": "Ascending",
+  "@librarySortAscending": {
+    "description": "How the Library's songs run, beside Duration, Quality or Favorite: lowest first"
+  },
+  "librarySortDescending": "Descending",
+  "@librarySortDescending": {
+    "description": "How the Library's songs run, beside Duration, Quality or Favorite: highest first"
   }
 }

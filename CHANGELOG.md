@@ -17,6 +17,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Widgets and lock screen in the Cupertino style**: The widgets, the lock screen player on Android and the idle screen on computers now have a look of their own in the Cupertino style; the widgets have one *Play* or *Pause* button, and larger ones a list you can play from.
 - **Choose your animations**: Mornye leaves out some animations on slower devices. In *Settings > Appearance*, *Animations* can now turn on all of them anyway, or only the parts you pick, such as the player or the lyrics.
+- **Date added and date modified**: The Library can now sort songs and albums by either date, and songs you add from now on keep the day they came in after a rescan or a change to their tags.
 
 ### Improved
 
@@ -37,6 +38,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **The player on tablets**: In the Cupertino style, the mini player now also has shuffle, repeat, lyrics, *Up next* and the menu of the song. With the tablet on its side, the full player shows a large cover beside the lyrics or the queue, with its buttons in the corners of the screen, and lyrics are larger to read from further away.
 - **Settings on tablets**: In the Cupertino style, the list of subjects now stays beside the page you open.
 - **Albums and playlists on tablets**: In the Cupertino style, the title and the buttons stand beside the cover, so the songs start higher on the page.
+- **A shorter sort menu**: The Library's sort menu now names each order once; choose it again to turn it around.
 
 ### Fixed
 
@@ -50,6 +52,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Drag handles that always answer**: In every list you can put in order, dragging from the edge of the handle now moves the row instead of scrolling the page.
 - **Headings in the Cupertino style**: On Android, Windows and Linux, the letters of larger headings no longer stand too far apart.
 - **Albums without a name**: The Library calls them *Unknown Album* now instead of leaving the title empty.
+- **Italian sort menu**: *Release date*, newest and oldest, no longer have each other's names.
 
 ## [5.6.1] - 2026-12-28
 

@@ -493,19 +493,24 @@ class LibraryDatabase {
     return (await getQueueTrackPageResult(request)).rows;
   }
 
-  /// [sizes] fills file sizes first when it sorts by size.
+  /// [files] reads file sizes or dates first when it sorts by them.
   Future<T> _queueRead<T>(
     Future<T> Function(LibraryQueueStore store) read, {
     required bool includeLocal,
-    QueueLibraryDbQuery? sizes,
+    QueueLibraryDbQuery? files,
     bool rebuild = true,
   }) async {
     final db = await database;
     await _ensureHistoryAttached(db);
-    if (sizes != null && isLibrarySizeSort(sizes.sortMode)) {
+    if (files != null && isLibraryModifiedSort(files.sortMode)) {
+      // The scan already keeps the dates of its own files.
+      if (files.source != 'local') {
+        await (_fileSizes ??= LibraryFileSizes(db)).refreshDownloadDates();
+      }
+    } else if (files != null && isLibrarySizeSort(files.sortMode)) {
       await (_fileSizes ??= LibraryFileSizes(db)).refresh(
-        includeLocal: sizes.includeLocal && sizes.source != 'downloaded',
-        includeHistory: sizes.source != 'local',
+        includeLocal: files.includeLocal && files.source != 'downloaded',
+        includeHistory: files.source != 'local',
       );
     }
     return _shadowRead(
@@ -531,7 +536,7 @@ class LibraryDatabase {
   ) => _queueRead(
     (store) => store.trackPage(request),
     includeLocal: request.includeLocal,
-    sizes: request,
+    files: request,
     rebuild: isAlbumCompletenessFilter(request.metadata),
   );
 
@@ -544,7 +549,7 @@ class LibraryDatabase {
   }) => _queueRead(
     (store) => store.playbackTracks(request, decode, isCancelled: isCancelled),
     includeLocal: request.includeLocal,
-    sizes: request,
+    files: request,
     rebuild: isAlbumCompletenessFilter(request.metadata),
   );
 
@@ -606,7 +611,7 @@ class LibraryDatabase {
   ) => _queueRead(
     (store) => store.albumPage(request),
     includeLocal: request.includeLocal,
-    sizes: request,
+    files: request,
   );
 
   /// Album artists across downloaded and scanned music, excluding duplicate paths.
@@ -1331,7 +1336,7 @@ class LibraryDatabase {
     for (final entry in fileModTimes.entries) {
       batch.update(
         'library',
-        {'file_mod_time': entry.value, 'sort_added': entry.value},
+        {'file_mod_time': entry.value},
         where: 'file_path = ?',
         whereArgs: [entry.key],
       );

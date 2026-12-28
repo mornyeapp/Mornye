@@ -11635,5 +11635,12 @@
   "libraryArtistSelectSongs": "Вибрати пісні",
   "albumSortMostPlayed": "Найчастіше відтворювані",
   "libraryFilterSortYearDesc": "Рік (спочатку новіші)",
-  "libraryFilterSortYearAsc": "Рік (спочатку старіші)"
+  "libraryFilterSortYearAsc": "Рік (спочатку старіші)",
+  "librarySortAddedNewest": "Дата додавання (найновіша)",
+  "librarySortAddedOldest": "Дата додавання (найстаріша)",
+  "librarySortModifiedNewest": "Дата зміни (найновіша)",
+  "librarySortModifiedOldest": "Дата зміни (найстаріша)",
+  "libraryDateModified": "Дата зміни",
+  "librarySortAscending": "за зростанням",
+  "librarySortDescending": "за спаданням"
 }

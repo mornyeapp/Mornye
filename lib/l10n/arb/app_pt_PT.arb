@@ -11374,5 +11374,12 @@
   "libraryArtistSelectSongs": "Selecionar músicas",
   "albumSortMostPlayed": "Mais ouvidos",
   "libraryFilterSortYearDesc": "Ano (mais recentes primeiro)",
-  "libraryFilterSortYearAsc": "Ano (mais antigos primeiro)"
+  "libraryFilterSortYearAsc": "Ano (mais antigos primeiro)",
+  "librarySortAddedNewest": "Data de adição (mais recente)",
+  "librarySortAddedOldest": "Data de adição (mais antiga)",
+  "librarySortModifiedNewest": "Data de modificação (mais recente)",
+  "librarySortModifiedOldest": "Data de modificação (mais antiga)",
+  "libraryDateModified": "Data de modificação",
+  "librarySortAscending": "crescente",
+  "librarySortDescending": "decrescente"
 }

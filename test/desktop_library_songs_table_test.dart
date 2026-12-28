@@ -943,8 +943,9 @@ void main() {
         find.byKey(const ValueKey('library-filter-desktop')),
         findsOneWidget,
       );
-      // One pop-up per group in place of rows of chips.
-      expect(find.byType(SettingsFormPopUp), findsNWidgets(5));
+      // One pop-up per group in place of rows of chips, and one for the way
+      // the order runs.
+      expect(find.byType(SettingsFormPopUp), findsNWidgets(6));
       expect(find.byType(AppChoiceChip), findsNothing);
       final buttons = find.byType(DesktopPushButton);
       expect(buttons, findsNWidgets(3));

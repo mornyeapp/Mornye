@@ -63,6 +63,7 @@ abstract final class LibraryRowMapper {
       albumArtist: json['albumArtist'] as String?,
       genre: json['genre'] as String?,
       releaseDate: json['releaseDate'] as String?,
+      addedAt: (json['addedAt'] as num?)?.toInt(),
       fileModTime: (json['fileModTime'] as num?)?.toInt(),
       scannedAt: json['scannedAt'] as String?,
     ),
@@ -70,6 +71,7 @@ abstract final class LibraryRowMapper {
 
   static Map<String, dynamic> decode(Map<String, dynamic> row) => {
     for (final column in _columns.entries) column.key: row[column.value],
+    'addedAt': row['sort_added'],
     'sourceId': row['source_id'] ?? LocalLibraryItem.legacySourceId,
     'explicit': _flag(row['explicit']),
     'hasLyrics': _flag(row['has_lyrics']),
@@ -102,6 +104,7 @@ abstract final class LibraryRowMapper {
     required String? albumArtist,
     required String? genre,
     required String? releaseDate,
+    int? addedAt,
     required int? fileModTime,
     required String? scannedAt,
   }) => {
@@ -114,6 +117,7 @@ abstract final class LibraryRowMapper {
     'sort_genre': sqlite.normalizeLookupText(genre),
     'sort_release': releaseDate?.trim() ?? '',
     'sort_added':
+        addedAt ??
         fileModTime ??
         DateTime.tryParse(scannedAt ?? '')?.millisecondsSinceEpoch ??
         0,

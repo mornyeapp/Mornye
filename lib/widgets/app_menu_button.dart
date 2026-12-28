@@ -253,7 +253,7 @@ class _ExpressiveMenuAnchorState<T extends Object>
     var closing = false;
     final fit = menuFittingLabels(context, [
       for (final item in menu.items)
-        (label: item.label, leading: item.leading != null),
+        (label: item.label, leading: item.leading != null, end: null),
     ], anchor);
     final popupTheme = appMenuPopupTheme(context, fit.theme);
     final popup = M3EMenuPopup<T>(
@@ -407,7 +407,7 @@ Widget menuScrollbar(
 /// [rows] is a label and whether an icon leads it.
 ({double? width, M3EMenuTheme? theme}) menuFittingLabels(
   BuildContext context,
-  Iterable<({String label, bool leading})> rows,
+  Iterable<({String label, bool leading, String? end})> rows,
   Rect anchor,
 ) {
   final m3e = M3ETheme.of(context);
@@ -415,18 +415,26 @@ Widget menuScrollbar(
   final style = m3e.typeScale.labelLarge;
   final scaler = MediaQuery.textScalerOf(context);
   final direction = Directionality.of(context);
-  var widest = 0.0;
-  for (final row in rows) {
+  double measured(String text) {
     final painter = TextPainter(
-      text: TextSpan(text: row.label, style: style),
+      text: TextSpan(text: text, style: style),
       textDirection: direction,
       textScaler: scaler,
       maxLines: 1,
     )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  var widest = 0.0;
+  for (final row in rows) {
     final leading = row.leading ? theme.iconSize + theme.iconGap : 0.0;
+    final end = row.end;
     final width =
-        painter.width +
+        measured(row.label) +
         leading +
+        (end == null ? 0 : 3 * theme.iconGap + measured(end)) +
         2 *
             (theme.contentHorizontalPadding +
                 theme.entryHorizontalPadding +
@@ -436,7 +444,6 @@ Widget menuScrollbar(
                 theme.elevation * 2) +
         // Rounding slack, so a label that just fits is not cut.
         4;
-    painter.dispose();
     if (width > widest) widest = width;
   }
   // The package's own choice: the anchor plus 176dp, within its caps.
@@ -597,9 +604,9 @@ Future<T?> showAppMenuPopup<T extends Object>({
   };
   final fit = menuFittingLabels(context, [
     for (final item in items) ...[
-      (label: item.label, leading: item.leading != null),
+      (label: item.label, leading: item.leading != null, end: null),
       if (item.subtitle case final subtitle?)
-        (label: subtitle, leading: item.leading != null),
+        (label: subtitle, leading: item.leading != null, end: null),
     ],
   ], anchor);
   final popupTheme = appMenuPopupTheme(context, fit.theme);

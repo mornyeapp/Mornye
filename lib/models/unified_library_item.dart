@@ -55,6 +55,9 @@ class UnifiedLibraryItem {
   final String filePath;
   final String? quality;
   final DateTime addedAt;
+
+  /// When the file last changed, where that is known.
+  final DateTime? modifiedAt;
   final LibraryItemSource source;
 
   final DownloadHistoryItem? historyItem;
@@ -70,12 +73,16 @@ class UnifiedLibraryItem {
     required this.filePath,
     this.quality,
     required this.addedAt,
+    this.modifiedAt,
     required this.source,
     this.historyItem,
     this.localItem,
   });
 
-  factory UnifiedLibraryItem.fromDownloadHistory(DownloadHistoryItem item) {
+  factory UnifiedLibraryItem.fromDownloadHistory(
+    DownloadHistoryItem item, {
+    DateTime? modifiedAt,
+  }) {
     return UnifiedLibraryItem(
       id: LibraryItemSource.downloaded.qualifyId(item.id),
       trackName: item.trackName,
@@ -92,6 +99,7 @@ class UnifiedLibraryItem {
           ) ??
           item.quality,
       addedAt: item.downloadedAt,
+      modifiedAt: modifiedAt,
       source: LibraryItemSource.downloaded,
       historyItem: item,
     );
@@ -112,9 +120,8 @@ class UnifiedLibraryItem {
         bitrateKbps: item.bitrate,
         format: item.format,
       ),
-      addedAt: item.fileModTime != null
-          ? DateTime.fromMillisecondsSinceEpoch(item.fileModTime!)
-          : item.scannedAt,
+      addedAt: item.addedDate,
+      modifiedAt: item.modifiedDate,
       source: LibraryItemSource.local,
       localItem: item,
     );
@@ -130,6 +137,10 @@ class UnifiedLibraryItem {
       ),
       'downloaded' => UnifiedLibraryItem.fromDownloadHistory(
         DownloadHistoryItem.fromJson(json),
+        modifiedAt: switch (row['modifiedAt']) {
+          final num time => DateTime.fromMillisecondsSinceEpoch(time.toInt()),
+          _ => null,
+        },
       ),
       _ => null,
     };
