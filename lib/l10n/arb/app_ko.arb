@@ -479,8 +479,8 @@
   "appearanceAccentPink": "분홍색",
   "appearanceGlassClarity": "글래스 투명도",
   "appearanceGlassOutlines": "글래스 윤곽선",
-  "appearanceGlassOutlinesSubtitle": "Mornye 글래스 주변에 장식적인 테두리를 표시합니다. 이 기능을 비활성화하면 블러 효과와 굴절 효과는 유지됩니다",
-  "appearanceGlassClaritySubtitle": "Mornye 메뉴와 하단바의 투명도를 조절할 수 있습니다. 텍스트 대비는 유지됩니다",
+  "appearanceGlassOutlinesSubtitle": "Cupertino 스타일의 글래스 주변에 장식적인 테두리를 표시합니다. 이 기능을 비활성화하면 블러 효과와 굴절 효과는 유지됩니다",
+  "appearanceGlassClaritySubtitle": "Cupertino 스타일의 메뉴와 하단바의 투명도를 조절할 수 있습니다. 텍스트 대비는 유지됩니다",
   "appearanceGlassTinted": "색조",
   "appearanceGlassClear": "투명",
   "appearanceGlassClearPerformance": "매우 투명한 글래스 효과는 전력을 더 많이 사용할 수 있으며, 오래된 기기에서는 화면이 덜 부드럽게 느껴질 수 있습니다. 필요하다면 투명도 수준을 낮추세요",
@@ -8332,7 +8332,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "아트워크가 플레이어 상단을 채우고 흐릿하게 페이드 인됩니다. 모션 아트워크는 Mornye에서 항상 전체 화면으로 표시됩니다",
+  "playerCoverStyleFullScreenDescription": "아트워크가 플레이어 상단을 채우고 흐릿하게 페이드 인됩니다. 모션 아트워크는 Cupertino 스타일에서 항상 전체 화면으로 표시됩니다",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
@@ -9222,7 +9222,7 @@
   "lyricsTextPreview": "좋아하는 노래의 모든 가사를 따라가 보세요",
   "lyricsBlur": "가사 흐림 처리",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "How much the lines around the current one soften",
   "lyricsBlurOff": "끄기",

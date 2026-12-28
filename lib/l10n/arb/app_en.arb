@@ -929,8 +929,8 @@
   "appearanceFullLiquidGlass": "Full Liquid Glass",
   "appearanceFullLiquidGlassSubtitle": "Refract the backdrop behind the navigation bar and mini player on supported renderers.",
   "appearanceGlassOutlines": "Glass outlines",
-  "appearanceGlassOutlinesSubtitle": "Show decorative edges around Mornye glass. Turning this off keeps blur and refraction.",
-  "appearanceGlassClaritySubtitle": "Adjust transparency in Mornye menus and navigation. Text contrast is preserved.",
+  "appearanceGlassOutlinesSubtitle": "Show decorative edges around the glass of the Cupertino style. Turning this off keeps blur and refraction.",
+  "appearanceGlassClaritySubtitle": "Adjust transparency in the menus and navigation of the Cupertino style. Text contrast is preserved.",
   "appearanceGlassTinted": "Tinted",
   "appearanceGlassClear": "Clear",
   "appearanceGlassClearPerformance": "Very clear glass may use more power and feel less smooth on older devices. Lower clarity if needed.",
@@ -3745,7 +3745,7 @@
   },
   "trackTableTime": "Time",
   "@trackTableTime": {
-    "description": "Short column header for a song's length in the song table of the Mornye style"
+    "description": "Short column header for a song's length in the song table of the Cupertino style"
   },
   "trackAudioQuality": "Audio quality",
   "@trackAudioQuality": {
@@ -4518,7 +4518,7 @@
   "appearancePlayerWidgetUnavailable": "Couldn’t open the player widget editor.",
   "appearanceDesktopSongsTable": "Songs as a full table",
   "@appearanceDesktopSongsTable": {
-    "description": "Toggle on a computer in the Mornye style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
+    "description": "Toggle on a computer in the Cupertino style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
   },
   "appearanceDesktopSongsTableSubtitle": "Striped rows across the window with more columns. Turn off for the earlier list",
   "@appearanceDesktopSongsTableSubtitle": {
@@ -6085,9 +6085,9 @@
   "@playbackOffWhileExclusiveOutput": {
     "description": "Playback setting subtitle line: why AutoMix is greyed out while desktop exclusive output is on"
   },
-  "playbackNotUsedByMornyeStyle": "Not used by the Mornye style.",
+  "playbackNotUsedByMornyeStyle": "Not used by the Cupertino style.",
   "@playbackNotUsedByMornyeStyle": {
-    "description": "Playback setting subtitle line: why a Material-only player option is greyed out in the Mornye style"
+    "description": "Playback setting subtitle line: why a Material-only player option is greyed out in the Cupertino style"
   },
   "metadataProviderOrderInfo": "Providers are asked in this order, from top to bottom.",
   "@metadataProviderOrderInfo": {
@@ -13242,7 +13242,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "Artwork fills the top of the player and fades into a blur. Motion artwork is always full screen in Mornye",
+  "playerCoverStyleFullScreenDescription": "Artwork fills the top of the player and fades into a blur. Motion artwork is always full screen in the Cupertino style",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
@@ -14765,7 +14765,7 @@
   },
   "homeResetMessageNoShortcuts": "Home's sections go back to the order they came in and to showing or hiding as they did at first. What you pinned stays.",
   "@homeResetMessageNoShortcuts": {
-    "description": "Message of the Reset Home confirmation in the Mornye style, whose Home has no Shortcuts section"
+    "description": "Message of the Reset Home confirmation in the Cupertino style, whose Home has no Shortcuts section"
   },
   "homeSectionAboutShortcutsNoPins": "Quick ways into tools and collections",
   "@homeSectionAboutShortcutsNoPins": {
@@ -15965,7 +15965,7 @@
   "lyricsTextPreview": "Follow every line of your favorite song",
   "lyricsBlur": "Lyrics blur",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "How much the lines around the current one soften",
   "lyricsBlurOff": "Off",
@@ -21688,11 +21688,11 @@
   },
   "lockPlayerDesign": "Style",
   "@lockPlayerDesign": {
-    "description": "Lock screen settings: whether the player is drawn in the app's Material or Mornye style. A row beside 'Look', so use another word"
+    "description": "Lock screen settings: whether the player is drawn in the app's Material or Cupertino style. A row beside 'Look', so use another word"
   },
   "outsideWidgetDesign": "Widget style",
   "@outsideWidgetDesign": {
-    "description": "Notifications and widgets settings: whether the home screen widgets are drawn in the app's Material or Mornye style"
+    "description": "Notifications and widgets settings: whether the home screen widgets are drawn in the app's Material or Cupertino style"
   },
   "outsideDesignApp": "Same as app",
   "@outsideDesignApp": {

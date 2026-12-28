@@ -658,8 +658,8 @@
   "appearanceAccentPink": "Рожевий",
   "appearanceGlassClarity": "Прозорість скла",
   "appearanceGlassOutlines": "Скляні обводи",
-  "appearanceGlassOutlinesSubtitle": "Показувати декоративні краї навколо скла Mornye. Вимкнення цієї функції зберігає розмиття та заломлення.",
-  "appearanceGlassClaritySubtitle": "Налаштуйте прозорість меню та навігації Mornye. Контрастність тексту зберігається.",
+  "appearanceGlassOutlinesSubtitle": "Показувати декоративні краї навколо скла у стилі Cupertino. Вимкнення цієї функції зберігає розмиття та заломлення.",
+  "appearanceGlassClaritySubtitle": "Налаштуйте прозорість меню та навігації стилю Cupertino. Контрастність тексту зберігається.",
   "appearanceGlassTinted": "Тонований",
   "appearanceGlassClear": "Очистити",
   "appearanceGlassClearPerformance": "Ефект прозорого скла може споживати більше енергії та уповільнювати старіші пристрої. Зменште прозорість, якщо необхідно.",
@@ -8539,7 +8539,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "Обкладинка заповнює верх програвача та розмивається. Анімована обкладинка у Mornye завжди на весь екран",
+  "playerCoverStyleFullScreenDescription": "Обкладинка заповнює верх програвача та розмивається. Анімована обкладинка у стилі Cupertino завжди на весь екран",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
@@ -9429,7 +9429,7 @@
   "lyricsTextPreview": "Слідкуйте за кожним рядком своєї улюбленої пісні",
   "lyricsBlur": "Розмиття тексту пісні",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "Ступінь розмиття рядків навколо поточного",
   "lyricsBlurOff": "Вимкнено",

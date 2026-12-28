@@ -15,20 +15,21 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
-- **Widgets and lock screen in the Mornye style**: The widgets, the lock screen player on Android and the idle screen on computers now have a look of their own in the Mornye style; the widgets have one *Play* or *Pause* button, and larger ones a list you can play from.
+- **Widgets and lock screen in the Cupertino style**: The widgets, the lock screen player on Android and the idle screen on computers now have a look of their own in the Cupertino style; the widgets have one *Play* or *Pause* button, and larger ones a list you can play from.
 - **Choose your animations**: Mornye leaves out some animations on slower devices. In *Settings > Appearance*, *Animations* can now turn on all of them anyway, or only the parts you pick, such as the player or the lyrics.
 
 ### Improved
 
-- **Songs in the Mornye style**: On phones and tablets, *Songs* in the Library is now a calm list with sorting and filters in menus and letters down the side to jump; hold a song to lift it and see what you can do with it.
-- **Picking several songs in the Mornye style**: The bars themselves now turn into the actions, with a bin beside them, and computers get one slim line instead of a panel.
-- **The Mornye style answers your finger**: On phones and tablets, the timeline and the volume bar swell while you hold them and stretch like rubber past the end, rows and covers light up or dim the moment you touch them, play, pause and the star bounce as they change, and the cover springs forward when the music starts. The bars, switches, tabs and the star give a light tick.
-- **A tidier Mornye style**: On phones and tablets, every page of the Mornye style now shares the same edges, round buttons, faint arrows and line icons. The title stays in the middle of the bar as you scroll, empty and error pages look alike, the choices on a sheet stand out from it, and *Storage & Cache*, *Local Library* and *About* follow the other settings.
-- **The timeline and volume bar in the Mornye style**: On phones and tablets, dragging moves the song or the volume from where it is, wherever on the bar you start, so a stray touch no longer jumps to another part or turns the music up; a quick tap still jumps there.
-- **The Mornye style on tablets**: The tabs now stand at the top of the page, and a button turns them into a sidebar with your Library and playlists.
-- **The player on tablets**: In the Mornye style, the mini player now also has shuffle, repeat, lyrics, *Up next* and the audio output. With the tablet on its side, the cover and all buttons of the full player stay in reach beside the lyrics or the queue.
-- **Settings on tablets**: In the Mornye style, the list of subjects now stays beside the page you open.
-- **Albums and playlists on tablets**: In the Mornye style, the title and the buttons stand beside the cover, so the songs start higher on the page.
+- **The Mornye style is now called Cupertino**: Mornye is the name of the app, so the style beside *Material* in *Settings > Appearance* has a name of its own; your choice stays as it is.
+- **Songs in the Cupertino style**: On phones and tablets, *Songs* in the Library is now a calm list with sorting and filters in menus and letters down the side to jump; hold a song to lift it and see what you can do with it.
+- **Picking several songs in the Cupertino style**: The bars themselves now turn into the actions, with a bin beside them, and computers get one slim line instead of a panel.
+- **The Cupertino style answers your finger**: On phones and tablets, the timeline and the volume bar swell while you hold them and stretch like rubber past the end, rows and covers light up or dim the moment you touch them, play, pause and the star bounce as they change, and the cover springs forward when the music starts. The bars, switches, tabs and the star give a light tick.
+- **A tidier Cupertino style**: On phones and tablets, every page of the Cupertino style now shares the same edges, round buttons, faint arrows and line icons. The title stays in the middle of the bar as you scroll, empty and error pages look alike, the choices on a sheet stand out from it, and *Storage & Cache*, *Local Library* and *About* follow the other settings.
+- **The timeline and volume bar in the Cupertino style**: On phones and tablets, dragging moves the song or the volume from where it is, wherever on the bar you start, so a stray touch no longer jumps to another part or turns the music up; a quick tap still jumps there.
+- **The Cupertino style on tablets**: The tabs now stand at the top of the page, and a button turns them into a sidebar with your Library and playlists.
+- **The player on tablets**: In the Cupertino style, the mini player now also has shuffle, repeat, lyrics, *Up next* and the audio output. With the tablet on its side, the cover and all buttons of the full player stay in reach beside the lyrics or the queue.
+- **Settings on tablets**: In the Cupertino style, the list of subjects now stays beside the page you open.
+- **Albums and playlists on tablets**: In the Cupertino style, the title and the buttons stand beside the cover, so the songs start higher on the page.
 
 ### Fixed
 

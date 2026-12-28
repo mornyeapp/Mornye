@@ -181,7 +181,7 @@
         <br><b>Your look</b>
       </p>
       <p>
-        Material 3 Expressive or the Mornye theme, Dynamic Color, an AMOLED
+        Material 3 Expressive or the Cupertino theme, Dynamic Color, an AMOLED
         mode, Material Symbols and layouts for tablets and large screens.
       </p>
       <p></p>
@@ -407,7 +407,7 @@ play counts after 30 seconds.
 
 Install the Android APK on an ARM TV device. Mornye appears in the TV launcher
 and opens in landscape with a persistent sidebar and larger controls. Both
-Material and Mornye styles support the remote: use the D-pad to move focus,
+Material and Cupertino styles support the remote: use the D-pad to move focus,
 OK to open or activate an item, and Back to close the current page. Playback
 keys control play, pause, previous and next. On a focused seek or volume
 slider, Left and Right adjust its value; Up and Down leave the slider.

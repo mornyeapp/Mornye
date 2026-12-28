@@ -92,7 +92,7 @@ void main() {
       expect(look().widgets, OutsideStyle.app);
       await _tap(tester, 'Material');
       expect(look().widgets, OutsideStyle.material);
-      await _tap(tester, 'Mornye');
+      await _tap(tester, 'Cupertino');
       expect(
         look(),
         const OutsideLook(

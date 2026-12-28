@@ -657,8 +657,8 @@
   "appearanceAccentPink": "粉紅色",
   "appearanceGlassClarity": "玻璃效果透明度",
   "appearanceGlassOutlines": "玻璃效果邊框",
-  "appearanceGlassOutlinesSubtitle": "顯示 Mornye 玻璃效果周圍的裝飾邊框。關閉後仍會保留模糊與折射效果。",
-  "appearanceGlassClaritySubtitle": "調整 Mornye 選單與導覽列的透明度，並維持文字對比度。",
+  "appearanceGlassOutlinesSubtitle": "顯示 Cupertino 風格玻璃效果周圍的裝飾邊框。關閉後仍會保留模糊與折射效果。",
+  "appearanceGlassClaritySubtitle": "調整 Cupertino 風格選單與導覽列的透明度，並維持文字對比度。",
   "appearanceGlassTinted": "色彩玻璃",
   "appearanceGlassClear": "透明玻璃",
   "appearanceGlassClearPerformance": "玻璃效果過於透明，可能增加耗電，並使舊裝置的操作較不流暢。必要時可降低透明度。",
@@ -8503,7 +8503,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "封面填滿播放器上方區域，並漸層過渡至模糊背景。Mornye 的動態封面一律以全螢幕顯示。",
+  "playerCoverStyleFullScreenDescription": "封面填滿播放器上方區域，並漸層過渡至模糊背景。Cupertino 風格的動態封面一律以全螢幕顯示。",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
@@ -9393,7 +9393,7 @@
   "lyricsTextPreview": "跟著喜愛歌曲的每一行歌詞",
   "lyricsBlur": "歌詞模糊效果",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "調整目前歌詞行附近的文字模糊程度",
   "lyricsBlurOff": "關閉",

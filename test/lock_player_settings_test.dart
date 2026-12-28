@@ -111,7 +111,7 @@ void main() {
       await _tap(tester, 'Skip by swiping');
       await _tap(tester, 'Material');
       expect(look().design, OutsideStyle.material);
-      await _tap(tester, 'Mornye');
+      await _tap(tester, 'Cupertino');
       expect(
         look(),
         const LockPlayerLook(

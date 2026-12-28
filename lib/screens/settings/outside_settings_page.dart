@@ -221,5 +221,5 @@ bool get editsHomeScreenWidgets =>
 Map<String, String> outsideStyleLabels(AppLocalizations l10n) => {
   OutsideStyle.app.name: l10n.outsideDesignApp,
   OutsideStyle.material.name: 'Material',
-  OutsideStyle.mornye.name: 'Mornye',
+  OutsideStyle.mornye.name: 'Cupertino',
 };

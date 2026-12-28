@@ -667,8 +667,8 @@
   "appearanceAccentPink": "Rosado",
   "appearanceGlassClarity": "Transparencia del vidrio",
   "appearanceGlassOutlines": "Contornos de vidrio",
-  "appearanceGlassOutlinesSubtitle": "Mostrar bordes decorativos alrededor del cristal de Mornye. Si desactivas esta opción, se mantendrán el desenfoque y la refracción.",
-  "appearanceGlassClaritySubtitle": "Ajusta la transparencia en los menús y la navegación de Mornye. Se conserva el contraste del texto.",
+  "appearanceGlassOutlinesSubtitle": "Mostrar bordes decorativos alrededor del cristal del estilo Cupertino. Si desactivas esta opción, se mantendrán el desenfoque y la refracción.",
+  "appearanceGlassClaritySubtitle": "Ajusta la transparencia en los menús y la navegación del estilo Cupertino. Se conserva el contraste del texto.",
   "appearanceGlassTinted": "Tintado",
   "appearanceGlassClear": "Borrar",
   "appearanceGlassClearPerformance": "El vidrio muy transparente puede consumir más energía y dar una sensación menos fluida en dispositivos más antiguos. Reduce la claridad si es necesario.",
@@ -8549,7 +8549,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "La carátula ocupa la parte superior del reproductor y se desvanece en un desenfoque. La carátula animada siempre se muestra a pantalla completa en Mornye",
+  "playerCoverStyleFullScreenDescription": "La carátula ocupa la parte superior del reproductor y se desvanece en un desenfoque. La carátula animada siempre se muestra a pantalla completa en el estilo Cupertino",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
@@ -9439,7 +9439,7 @@
   "lyricsTextPreview": "Sigue cada verso de tu canción favorita",
   "lyricsBlur": "Lyrics blur",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "¿Cuánto se suavizan las líneas que rodean a la actual?",
   "lyricsBlurOff": "Desactivado",

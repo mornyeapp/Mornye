@@ -666,8 +666,8 @@
   "appearanceAccentPink": "Hồng",
   "appearanceGlassClarity": "Độ trong suốt hiệu ứng kính",
   "appearanceGlassOutlines": "Viền hiệu ứng kính",
-  "appearanceGlassOutlinesSubtitle": "Hiển thị đường viền trang trí quanh các khung kính của Mornye. Khi tắt, hiệu ứng làm mờ và khúc xạ vẫn được giữ nguyên.",
-  "appearanceGlassClaritySubtitle": "Điều chỉnh độ trong suốt của các menu và thanh điều hướng trong Mornye. Độ tương phản của chữ vẫn được giữ rõ nét.",
+  "appearanceGlassOutlinesSubtitle": "Hiển thị đường viền trang trí quanh các khung kính của phong cách Cupertino. Khi tắt, hiệu ứng làm mờ và khúc xạ vẫn được giữ nguyên.",
+  "appearanceGlassClaritySubtitle": "Điều chỉnh độ trong suốt của các menu và thanh điều hướng của phong cách Cupertino. Độ tương phản của chữ vẫn được giữ rõ nét.",
   "appearanceGlassTinted": "Phủ màu",
   "appearanceGlassClear": "Xóa",
   "appearanceGlassClearPerformance": "Hiệu ứng kính trong suốt cao có thể tốn pin hơn và giảm độ mượt trên các máy đời cũ. Hãy giảm độ trong suốt nếu cần.",
@@ -8519,7 +8519,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "Ảnh bìa tràn phần trên trình phát và chuyển mờ dần xuống dưới. Ảnh bìa động luôn hiển thị toàn màn hình trong Mornye",
+  "playerCoverStyleFullScreenDescription": "Ảnh bìa tràn phần trên trình phát và chuyển mờ dần xuống dưới. Ảnh bìa động luôn hiển thị toàn màn hình trong phong cách Cupertino",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
@@ -9409,7 +9409,7 @@
   "lyricsTextPreview": "Theo dõi từng câu hát trong bản nhạc yêu thích của bạn",
   "lyricsBlur": "Làm mờ lời bài hát",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "Độ mờ các dòng xung quanh dòng hiện tại",
   "lyricsBlurOff": "Tắt",

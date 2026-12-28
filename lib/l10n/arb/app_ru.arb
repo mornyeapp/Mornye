@@ -618,8 +618,8 @@
   "appearanceAccentPink": "Розовый",
   "appearanceGlassClarity": "Прозрачность стекла",
   "appearanceGlassOutlines": "Контур стекла",
-  "appearanceGlassOutlinesSubtitle": "Отображать декоративные края вокруг стекла Mornye. Выключение опции оставит размытие и рассеивание.",
-  "appearanceGlassClaritySubtitle": "Отрегулировать прозрачность в меню и элементах Mornye. Контраст текста сохранен.",
+  "appearanceGlassOutlinesSubtitle": "Отображать декоративные края вокруг стекла в стиле Cupertino. Выключение опции оставит размытие и рассеивание.",
+  "appearanceGlassClaritySubtitle": "Отрегулировать прозрачность в меню и элементах стиля Cupertino. Контраст текста сохранен.",
   "appearanceGlassTinted": "Тонированное",
   "appearanceGlassClear": "Очистить",
   "appearanceGlassClearPerformance": "Очень чистое стекло может использовать больше энергии и может работать менее гладко на старых устройствах. Уменьшите прозрачность при необходимости.",
@@ -8473,7 +8473,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "Обложка занимает верх плеера и растворяется в размытии. Анимированная обложка в Mornye всегда на весь экран",
+  "playerCoverStyleFullScreenDescription": "Обложка занимает верх плеера и растворяется в размытии. Анимированная обложка в стиле Cupertino всегда на весь экран",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
@@ -9363,7 +9363,7 @@
   "lyricsTextPreview": "Follow every line of your favorite song",
   "lyricsBlur": "Размытие у текста",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "How much the lines around the current one soften",
   "lyricsBlurOff": "Выкл",

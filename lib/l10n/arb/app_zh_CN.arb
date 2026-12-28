@@ -367,8 +367,8 @@
   "appearanceFullLiquidGlass": "完整液态玻璃",
   "appearanceFullLiquidGlassSubtitle": "在支持的渲染器上，折射导航栏和迷你播放器后方的背景。",
   "appearanceGlassOutlines": "玻璃描边",
-  "appearanceGlassOutlinesSubtitle": "在Mornye玻璃周围显示装饰边缘。关闭后保留模糊和折射效果。",
-  "appearanceGlassClaritySubtitle": "调整Mornye菜单和导航的透明度。文字对比度保持不变。",
+  "appearanceGlassOutlinesSubtitle": "在 Cupertino 风格的玻璃周围显示装饰边缘。关闭后保留模糊和折射效果。",
+  "appearanceGlassClaritySubtitle": "调整 Cupertino 风格菜单和导航的透明度。文字对比度保持不变。",
   "appearanceGlassTinted": "着色",
   "appearanceGlassClear": "清晰",
   "appearanceGlassClearPerformance": "非常清晰的玻璃可能消耗更多电量，在旧设备上可能不够流畅。降低清晰度以提升性能。",
@@ -9300,7 +9300,7 @@
   "lyricsTextPreview": "跟随你最爱的每一行歌词",
   "lyricsBlur": "歌词模糊",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "当前行周围歌词的柔化程度",
   "lyricsBlurOff": "关闭",
@@ -12345,7 +12345,7 @@
   },
   "trackTableTime": "时长",
   "@trackTableTime": {
-    "description": "Short column header for a song's length in the song table of the Mornye style"
+    "description": "Short column header for a song's length in the song table of the Cupertino style"
   },
   "libraryQualityLabelSimple": "简洁",
   "@libraryQualityLabelSimple": {
@@ -12453,7 +12453,7 @@
   },
   "appearanceDesktopSongsTable": "歌曲以完整表格显示",
   "@appearanceDesktopSongsTable": {
-    "description": "Toggle on a computer in the Mornye style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
+    "description": "Toggle on a computer in the Cupertino style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
   },
   "appearanceDesktopSongsTableSubtitle": "横跨窗口的条纹行，包含更多列。关闭后恢复之前的列表",
   "@appearanceDesktopSongsTableSubtitle": {
@@ -12746,9 +12746,9 @@
   "@playbackOffWhileExclusiveOutput": {
     "description": "Playback setting subtitle line: why AutoMix is greyed out while desktop exclusive output is on"
   },
-  "playbackNotUsedByMornyeStyle": "Mornye 风格不使用此选项。",
+  "playbackNotUsedByMornyeStyle": "Cupertino 风格不使用此选项。",
   "@playbackNotUsedByMornyeStyle": {
-    "description": "Playback setting subtitle line: why a Material-only player option is greyed out in the Mornye style"
+    "description": "Playback setting subtitle line: why a Material-only player option is greyed out in the Cupertino style"
   },
   "metadataProviderOrderInfo": "将按此顺序从上到下询问各提供商。",
   "@metadataProviderOrderInfo": {
@@ -15960,7 +15960,7 @@
   },
   "homeResetMessageNoShortcuts": "首页版块将恢复为最初的顺序和显示/隐藏状态。你置顶的内容会保留。",
   "@homeResetMessageNoShortcuts": {
-    "description": "Message of the Reset Home confirmation in the Mornye style, whose Home has no Shortcuts section"
+    "description": "Message of the Reset Home confirmation in the Cupertino style, whose Home has no Shortcuts section"
   },
   "homeSectionAboutShortcutsNoPins": "快速进入工具和收藏集",
   "@homeSectionAboutShortcutsNoPins": {
@@ -16070,7 +16070,7 @@
   "motionArtworkHideStatusBarDescription": "动态封面全屏显示时",
   "playerMovingBackground": "动态背景",
   "@playerMovingBackground": {
-    "description": "Mornye style setting: the player's background moves slowly instead of standing still"
+    "description": "Cupertino style setting: the player's background moves slowly instead of standing still"
   },
   "playerMovingBackgroundDescription": "封面中的颜色会在播放器、歌词和队列后方缓慢漂移。音乐暂停时，颜色会静止。",
   "@playerMovingBackgroundDescription": {

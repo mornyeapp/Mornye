@@ -496,8 +496,8 @@
   "appearanceAccentPink": "Rose",
   "appearanceGlassClarity": "Transparence du verre",
   "appearanceGlassOutlines": "Contours de transparence",
-  "appearanceGlassOutlinesSubtitle": "Montre les contours décoratifs autour des effets transparents de Mornye. La désactivation garde l'effet flou et de réfraction.",
-  "appearanceGlassClaritySubtitle": "Régler la transparence des menus et de la navigation dans Mornye. Le contraste du texte est conservé.",
+  "appearanceGlassOutlinesSubtitle": "Montre les contours décoratifs autour des effets transparents du style Cupertino. La désactivation garde l'effet flou et de réfraction.",
+  "appearanceGlassClaritySubtitle": "Régler la transparence des menus et de la navigation du style Cupertino. Le contraste du texte est conservé.",
   "appearanceGlassTinted": "Teinté",
   "appearanceGlassClear": "Effacer",
   "appearanceGlassClearPerformance": "Un effet très transparent peut utiliser plus de ressources système et paraître moins fluide sur les équipements anciens. Baisser le niveau de transparence si nécessaire.",
@@ -8349,7 +8349,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "La pochette d'album remplit le haut du lecteur et s'estompe dans un effet flou. La pochette d'album en mouvement est toujours en plein écran dans Mornye",
+  "playerCoverStyleFullScreenDescription": "La pochette d'album remplit le haut du lecteur et s'estompe dans un effet flou. La pochette d'album en mouvement est toujours en plein écran dans le style Cupertino",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
@@ -9239,7 +9239,7 @@
   "lyricsTextPreview": "Follow every line of your favorite song",
   "lyricsBlur": "Lyrics blur",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "How much the lines around the current one soften",
   "lyricsBlurOff": "Off",

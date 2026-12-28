@@ -660,8 +660,8 @@
   "appearanceAccentPink": "Rosa",
   "appearanceGlassClarity": "Vetro trasparente",
   "appearanceGlassOutlines": "Contorni del vetro",
-  "appearanceGlassOutlinesSubtitle": "Mostra i bordi decorativi intorno al vetro di Mornye. Spegnendolo mantiene la sfocatura e la rifrazione.",
-  "appearanceGlassClaritySubtitle": "Regola la trasparenza nei menu di Mornye e la navigazione. Il contrasto del testo è preservato.",
+  "appearanceGlassOutlinesSubtitle": "Mostra i bordi decorativi intorno al vetro dello stile Cupertino. Spegnendolo mantiene la sfocatura e la rifrazione.",
+  "appearanceGlassClaritySubtitle": "Regola la trasparenza nei menu dello stile Cupertino e la navigazione. Il contrasto del testo è preservato.",
   "appearanceGlassTinted": "Colorato",
   "appearanceGlassClear": "Cancella",
   "appearanceGlassClearPerformance": "Il vetro molto trasparente potrebbe consumare più energia e risultare meno fluido sui dispositivi più vecchi. Ridurre la chiarezza se necessario.",
@@ -8506,7 +8506,7 @@
   "@playerCoverStyleFullScreen": {
     "description": "Cover art style: artwork fills the top of the player"
   },
-  "playerCoverStyleFullScreenDescription": "La grafica riempie la parte superiore del player e sfuma in una sfocatura. La grafica in movimento è sempre a schermo intero in Mornye",
+  "playerCoverStyleFullScreenDescription": "La grafica riempie la parte superiore del player e sfuma in una sfocatura. La grafica in movimento è sempre a schermo intero nello stile Cupertino",
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
@@ -9396,7 +9396,7 @@
   "lyricsTextPreview": "Segui ogni riga del tuo brano preferito",
   "lyricsBlur": "Sfocatura dei testi",
   "@lyricsBlur": {
-    "description": "Mornye setting: how strongly lyric lines around the current one are blurred"
+    "description": "Cupertino setting: how strongly lyric lines around the current one are blurred"
   },
   "lyricsBlurSubtitle": "Quanto si attenuano le righe intorno a quella attuale",
   "lyricsBlurOff": "Disattivato",

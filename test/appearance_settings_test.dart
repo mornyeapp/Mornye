@@ -395,7 +395,7 @@ void main() {
       );
       expect(preview, findsNothing);
       await tester.pumpAndSettle();
-      expect(find.text('Mornye').hitTestable(), findsOneWidget);
+      expect(find.text('Cupertino').hitTestable(), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   }
 
@@ -885,7 +885,7 @@ void main() {
 
       final styleRow = await left('Material');
       // A style is chosen in place: one check, and no arrow on the other.
-      for (final name in ['Material', 'Mornye']) {
+      for (final name in ['Material', 'Cupertino']) {
         final row = find.ancestor(
           of: find.text(name),
           matching: find.byType(SettingsItem),

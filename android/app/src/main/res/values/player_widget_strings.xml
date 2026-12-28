@@ -23,7 +23,7 @@
     <string name="player_widget_layout">Layout</string>
     <string name="player_widget_layout_covers">Covers</string>
     <string name="player_widget_layout_covers_description">Your covers cut into shapes, with the songs that follow where there is room.</string>
-    <string name="player_widget_layout_mornye">Mornye</string>
+    <string name="player_widget_layout_mornye">Cupertino</string>
     <string name="player_widget_layout_mornye_description">A card in the color of your cover, with the songs that follow where there is room.</string>
     <string name="player_widget_now_playing">Now playing</string>
     <string name="player_widget_next_songs">Up next</string>
