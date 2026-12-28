@@ -1572,9 +1572,10 @@ void main() {
       expect(find.text('Uploading to network storage'), findsOneWidget);
       await tester.tap(find.text('1 / 3 · Second song'));
       await settle();
-      // The progress sheet again, with its Cancel.
-      expect(find.text('1 / 3'), findsOneWidget);
-      expect(find.text('Cancel'), findsOneWidget);
+      // The progress sheet again, with the button that ends the upload.
+      final cancel = mornye ? 'Cancel' : 'Stop';
+      expect(find.text(mornye ? '1 / 3' : '1 of 3'), findsOneWidget);
+      expect(find.text(cancel), findsOneWidget);
 
       upload.finish(
         const NetworkUploadResult(
@@ -1585,7 +1586,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Cancel'), findsNothing);
+      expect(find.text(cancel), findsNothing);
       expect(find.text('Last upload'), findsOneWidget);
       expect(
         find.text('Uploaded 2, already there 1, failed 0'),
