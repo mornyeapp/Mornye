@@ -2622,7 +2622,8 @@ void main() {
             final label = tester.widget<MornyePlaybackTime>(
               find.byKey(const ValueKey('elapsed:first')),
             );
-            expect(label.seconds, seconds.floor());
+            // The preview is in whole milliseconds.
+            expect(label.seconds, (seconds * 1000).round() ~/ 1000);
           }
 
           final gesture = await tester.startGesture(point(0.02));

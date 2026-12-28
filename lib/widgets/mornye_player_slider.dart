@@ -1,7 +1,8 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kTouchSlop;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, computeHitSlop, kLongPressTimeout, kTouchSlop;
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +30,7 @@ class MornyePlayerSlider extends StatefulWidget {
     this.inactiveColor = const Color(0x2EFFFFFF),
     this.onChangeStart,
     this.onChangeEnd,
+    this.onChangeCancel,
     this.label,
     this.trackHeight = 6,
     this.height = 44,
@@ -62,6 +64,11 @@ class MornyePlayerSlider extends StatefulWidget {
   final ValueChanged<double> onChanged;
   final ValueChanged<double>? onChangeStart;
   final ValueChanged<double>? onChangeEnd;
+
+  /// Given, a drag on a phone or tablet moves the value from where it is
+  /// instead of to the finger. A quick tap still jumps there, and a finger
+  /// that rested or was taken by the page calls this, not [onChangeEnd].
+  final VoidCallback? onChangeCancel;
   final String? label;
 
   @override
@@ -81,14 +88,43 @@ class _MornyePlayerSliderState extends State<MornyePlayerSlider>
   int? _pointer;
   Offset _down = Offset.zero;
 
+  /// Since when the pointer is down, and where on the track it is.
+  Duration _downAt = Duration.zero;
+  double _x = 0;
+
+  /// A mouse on a tablet moves the value without the finger's motion.
+  bool _finger = false;
+
   /// Whether the slider took the finger, not a drag of the page around it.
   bool _sliding = false;
   bool _atEnd = false;
 
+  /// How far the pointer is from the value a drag moves from its place.
+  double _grip = 0;
+  double _from = 0;
+  bool _moved = false;
+
+  /// Whether the pointer went too far for a tap, and whether it was one.
+  bool _strayed = false;
+  bool _tapped = false;
+
   /// Pointer sliders keep their measured look and take no finger's motion.
   bool get _answersTouch => !isDesktopPlatform && widget.knob == null;
 
+  bool get _slidesFromValue => _answersTouch && widget.onChangeCancel != null;
+
   bool _isEnd(double value) => value <= 0 || value >= widget.max;
+
+  double get _length => context.size!.width - 2 * widget.inset;
+
+  double _mirrored(double share) =>
+      Directionality.of(context) == TextDirection.rtl ? 1 - share : share;
+
+  double _placeOf(double value) =>
+      widget.inset + _length * _mirrored(value / widget.max);
+
+  double _valueAt(double x) =>
+      _mirrored(((x - widget.inset) / _length).clamp(0, 1)) * widget.max;
 
   void _report() =>
       widget.touch?.value = (held: _hold.value, pull: _pull.value);
@@ -110,68 +146,97 @@ class _MornyePlayerSliderState extends State<MornyePlayerSlider>
   );
 
   void _pointerDown(PointerDownEvent event) {
-    if (_pointer != null ||
-        event.kind == PointerDeviceKind.mouse ||
-        event.kind == PointerDeviceKind.trackpad) {
-      return;
-    }
+    if (_pointer != null) return;
     _pointer = event.pointer;
     _down = event.position;
+    _downAt = event.timeStamp;
+    _x = event.localPosition.dx;
+    _grip = 0;
+    _strayed = false;
+    _tapped = false;
     _sliding = false;
     _atEnd = _isEnd(widget.value);
-    _spring(_hold, MornyeMotion.glassPressSpring, 1);
+    _finger =
+        event.kind != PointerDeviceKind.mouse &&
+        event.kind != PointerDeviceKind.trackpad;
+    if (_finger) _spring(_hold, MornyeMotion.glassPressSpring, 1);
   }
 
   void _pointerMove(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
+    _x = event.localPosition.dx;
+    final moved = event.position - _down;
+    // The slider takes a drag past this distance, and counts from there.
+    if (!_strayed &&
+        moved.dx.abs() >
+            computeHitSlop(event.kind, MediaQuery.gestureSettingsOf(context))) {
+      _strayed = true;
+      if (_sliding && _slidesFromValue) _grip = _x - _placeOf(_from);
+    }
     if (!_sliding) {
-      final moved = event.position - _down;
       if (moved.dy.abs() > math.max(kTouchSlop, moved.dx.abs())) _release();
       return;
     }
-    if (MediaQuery.disableAnimationsOf(context)) return;
-    final box = context.findRenderObject()! as RenderBox;
-    final x = box.globalToLocal(event.position).dx;
-    final end = box.size.width - widget.inset;
-    final past = x < widget.inset
-        ? x - widget.inset
-        : x > end
-        ? x - end
-        : 0.0;
+    if (!_finger || MediaQuery.disableAnimationsOf(context)) return;
+    final along = _x - _grip - widget.inset;
+    final past = along - along.clamp(0, _length);
     // Rubber: half the finger's way at first, never past [_maxPull].
     final pulled = _maxPull * (1 - 1 / (past.abs() * 0.5 / _maxPull + 1));
     _pull.value = past.isNegative ? -pulled : pulled;
   }
 
   void _pointerGone(PointerEvent event) {
-    if (event.pointer == _pointer) _release();
+    if (event.pointer != _pointer) return;
+    _tapped =
+        event is PointerUpEvent &&
+        !_strayed &&
+        event.timeStamp - _downAt < kLongPressTimeout;
+    _release();
   }
 
   void _release() {
     if (_pointer == null) return;
     _pointer = null;
     _sliding = false;
+    if (!_finger) return;
     _spring(_hold, MornyeMotion.snappySpring, 0);
     if (_pull.value != 0) _spring(_pull, MornyeMotion.landingSpring, 0);
   }
 
   void _changeStart(double value) {
     _sliding = true;
+    _from = value;
+    _moved = false;
+    if (_slidesFromValue) _grip = _x - _placeOf(value);
     widget.onChangeStart?.call(value);
   }
 
   void _changed(double value) {
     final end = _isEnd(value);
-    if (end && !_atEnd && _pointer != null) {
+    if (end && !_atEnd && _finger && _pointer != null) {
       unawaited(HapticFeedback.lightImpact());
     }
     _atEnd = end;
+    if (value != _from) _moved = true;
+    // The slider's own slop may have kept part of the way.
+    if (_slidesFromValue && !end) _grip = _x - _placeOf(value);
     widget.onChanged(value);
   }
 
   void _changeEnd(double value) {
     _release();
-    widget.onChangeEnd?.call(value);
+    var chosen = value;
+    if (_slidesFromValue) {
+      if (_tapped) {
+        _tapped = false;
+        chosen = _valueAt(_x);
+        widget.onChanged(chosen);
+      } else if (!_moved) {
+        widget.onChangeCancel!();
+        return;
+      }
+    }
+    widget.onChangeEnd?.call(chosen);
   }
 
   @override
@@ -252,6 +317,9 @@ class _MornyePlayerSliderState extends State<MornyePlayerSlider>
           onChanged: _changed,
           onChangeStart: _changeStart,
           onChangeEnd: _changeEnd,
+          allowedInteraction: _slidesFromValue
+              ? SliderInteraction.slideOnly
+              : null,
         ),
       ),
     );

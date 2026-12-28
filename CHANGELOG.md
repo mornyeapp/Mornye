@@ -21,6 +21,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **The Mornye style answers your finger**: On phones and tablets, the timeline and the volume bar swell while you hold them and stretch like rubber past the end, rows and covers light up or dim the moment you touch them, play, pause and the star bounce as they change, and the cover springs forward when the music starts. The bars, switches, tabs and the star give a light tick.
 - **A tidier Mornye style**: On phones and tablets, every page of the Mornye style now shares the same edges, round buttons, faint arrows and line icons. The title stays in the middle of the bar as you scroll, empty and error pages look alike, the choices on a sheet stand out from it, and *Storage & Cache*, *Local Library* and *About* follow the other settings.
+- **The timeline in the Mornye style**: On phones and tablets, dragging moves the song from where it is, wherever on the bar you start, so a stray touch no longer throws you to another part; a quick tap still jumps there.
 
 ### Fixed
 

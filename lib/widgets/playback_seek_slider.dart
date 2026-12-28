@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/expressive_seek_track.dart';
 import 'package:mornye/widgets/motion/place_glide.dart';
@@ -88,7 +89,7 @@ class _PlayerSeekSliderState extends ConsumerState<_PlayerSeekSlider>
     // A song can change before the next frame, even before a tap wins its
     // gesture. Its old controls may also still be fading into the lyrics.
     final track = preview?.trackGeneration;
-    return PlaybackSeekSlider(
+    final slider = PlaybackSeekSlider(
       key: ValueKey((mediaId, track)),
       position: position,
       duration: duration,
@@ -107,6 +108,12 @@ class _PlayerSeekSliderState extends ConsumerState<_PlayerSeekSlider>
       hairline: hairline,
       edgeAligned: edgeAligned,
       bare: bare,
+    );
+    if (!context.isMornye || isDesktopPlatform) return slider;
+    // A drag starts at the song's place, not at the last one reported.
+    return Listener(
+      onPointerDown: (_) => ref.invalidate(playbackPositionProvider),
+      child: slider,
     );
   }
 }
@@ -218,6 +225,13 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
     }
   }
 
+  /// Nothing was chosen, so the song goes on where it is.
+  void _cancel() {
+    widget.preview?.end(_previewSession);
+    widget.place?.held = false;
+    setState(() => _previewMs = null);
+  }
+
   @override
   void dispose() {
     final preview = widget.preview;
@@ -276,6 +290,7 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
             onChangeStart: _start,
             onChanged: _preview,
             onChangeEnd: _commit,
+            onChangeCancel: _cancel,
           ),
         ),
       );
