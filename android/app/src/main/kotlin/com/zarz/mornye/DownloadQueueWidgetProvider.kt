@@ -290,7 +290,11 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
         val row = height < 130
         private val slim = !row && width < 250
         private val radius = if (row) min(28f, height / 2 - 6) else if (slim) 24f else 28f
-        private val big = min(height * if (slim) 0.25f else 0.29f, 58f)
+
+        /** Pulled tall, the covers grow and lie in the middle instead of at the bottom. */
+        private val tall = height > 300
+        private val big = min(height * if (slim) 0.25f else 0.29f, if (tall) max(58f, width * 0.2f) else 58f)
+        private val middle = if (tall) (64 + height) / 2 else height - 14 - big
 
         /** Where the round button is, or null when there is nothing to do. */
         val action: Box? = when {
@@ -305,7 +309,7 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
         }
 
         /** Where the covers end, clear of the button. */
-        private val end = width - radius * 2 - 24
+        private val end = if (tall && middle + big < height - radius * 2 - 20) width - 14 else width - radius * 2 - 24
         private val part = moment?.part?.coerceIn(0f, 1f) ?: 0f
 
         /** How much of the width the colour behind fills; it ends under the cover of the song coming in. */
@@ -329,7 +333,7 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
                 }
                 moment != null -> drawRunRow(
                     context, canvas, moment.songs, moment.run, part, shape, tones,
-                    from = 14f, to = end, y = height - 14 - big, big = big, small = big * 0.52f, cover = cover,
+                    from = 14f, to = end, y = middle, big = big, small = big * 0.52f, cover = cover,
                 )
                 else -> drawAdded(canvas)
             }
@@ -357,7 +361,7 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
             songs.forEachIndexed { index, song ->
                 val size = unit * sizes[index]
                 val shift = if (index == 0) 0f else (unit - size) * 0.75f * if (index % 2 == 1) -1 else 1
-                put(canvas, cover(song.cover), shapes[index % shapes.size], x + size, height - 14 - big + shift, size)
+                put(canvas, cover(song.cover), shapes[index % shapes.size], x + size, middle + shift, size)
                 x += size * 2 + 6
             }
         }

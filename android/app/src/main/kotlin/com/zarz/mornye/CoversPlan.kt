@@ -1,6 +1,7 @@
 package com.zarz.mornye
 
 import android.graphics.RectF
+import kotlin.math.max
 import kotlin.math.min
 
 /** An area in dp. */
@@ -50,7 +51,8 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
         height < 130 -> if (width < 250) Form.HALF else Form.ROW
         width < 300 && height < 300 -> Form.SQUARE
         width >= 300 && height < 290 -> Form.WIDE
-        width >= 470 -> Form.LARGE
+        // A phone set to small text is as wide in dp as a tablet, so the shape counts too.
+        width >= 470 && height < width * 0.9f -> Form.LARGE
         else -> Form.TALL
     }
 
@@ -67,7 +69,9 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
     /** Next songs as rows with their names. */
     val rows: Int = when (form) {
         Form.LARGE -> ((height - 206) / ROW_HEIGHT).toInt().coerceIn(0, min(next, 4))
-        Form.TALL -> ((height - 330) / ROW_HEIGHT).toInt().coerceIn(0, min(next, 3))
+        // The cover never shrinks to a strip; a fourth song comes only where it would be taller than wide.
+        Form.TALL -> ((height - 180 - max(150f, width * 0.4f)) / ROW_HEIGHT).toInt()
+            .coerceIn(0, min(next, if (height - 180 - 3 * ROW_HEIGHT > width) 4 else 3))
         else -> 0
     }
     val rowsArea: Box
@@ -155,14 +159,16 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
             Form.LARGE -> {
                 val side = min(height, width * 0.46f)
                 val left = side + 8
+                // Room the song and the list leave goes above and below, not between them.
+                val top = max(0f, height - if (rows > 0) 266 + rows * ROW_HEIGHT else 204f) / 2
                 picture = Box(0f, middle - side / 2, side, middle + side / 2)
-                play = Box.around(width - 52, 158f, 28f)
+                play = Box.around(width - 52, top + 158, 28f)
                 group = true
-                buttons = row(commands, left, 158f, min(64f, (width - 98 - left) / 4))
-                text = Box(left + 2, 24f, width - 24, height)
-                line = lineAt(left, width - 24, 92f)
-                times = Box(left + 2, 104f, width - 24, 122f)
-                rowsArea = Box(left - 8, 0f, width - 16, height - 12)
+                buttons = row(commands, left, top + 158, min(64f, (width - 98 - left) / 4))
+                text = Box(left + 2, top + 24, width - 24, height)
+                line = lineAt(left, width - 24, top + 92)
+                times = Box(left + 2, top + 104, width - 24, top + 122)
+                rowsArea = Box(left - 8, 0f, width - 16, height - 12 - top)
                 sizes = 24f to 15f
             }
             Form.TALL -> {
@@ -187,7 +193,7 @@ internal class CoversPlan(val width: Float, val height: Float, next: Int, artist
                 line = lineAt(16f, width - 16, top + 80)
                 times = Box(18f, top + 90, width - 18, top + 108)
                 rowsArea = Box(8f, 0f, width - 8, height - 8)
-                sizes = 21f to 14f
+                sizes = if (width >= 470) 24f to 15f else 21f to 14f
             }
         }
         this.picture = picture

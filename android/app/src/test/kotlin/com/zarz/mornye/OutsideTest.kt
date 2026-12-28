@@ -113,6 +113,25 @@ class OutsideTest {
         }
     }
 
+    /** A phone set to small text gives a widget 526 by 877 dp, which is no tablet's. */
+    @Test
+    fun `a widget taller than wide stacks the covers layout`() {
+        for (width in 300..900 step 10) for (height in 290..1200 step 10) {
+            val plan = CoversPlan(width.toFloat(), height.toFloat(), next = 4, artist = true)
+            val name = "$width x $height, ${plan.form}"
+            if (height >= width) {
+                assertEquals(name, CoversPlan.Form.TALL, plan.form)
+                assertTrue("$name: cover ${plan.picture.height}", plan.picture.height >= width * 0.38f)
+            }
+            if (plan.form == CoversPlan.Form.TALL) continue
+            // Beside the cover the list follows the buttons without a hole.
+            val list = plan.rowsArea.bottom - plan.rows * CoversPlan.ROW_HEIGHT
+            assertTrue("$name: hole", plan.rows == 0 || list - plan.play.bottom <= 90)
+            assertTrue("$name: list on the buttons", plan.rows == 0 || list >= plan.play.bottom)
+        }
+        assertEquals(4, CoversPlan(526f, 877f, next = 4, artist = true).rows)
+    }
+
     /** Only the cover may follow a room that is not the size the launcher told. */
     @Test
     fun `what must not be stretched lies on the stage of the covers layout`() {
