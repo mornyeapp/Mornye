@@ -2,6 +2,7 @@
 
 use super::{AudioMetadata, CoverArt, bytes, exact, pair, seek, truthy, utf8};
 use crate::matching::{lowercase, uppercase};
+use std::borrow::Cow;
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 
 // ID3v2.2/2.3 global unsynchronization also covers frame headers. Decode
@@ -463,9 +464,9 @@ fn apply(
     }
 }
 
-/// Some older taggers used the local code page in Latin-1 fields. Keep
-/// valid UTF-8 as before, and require evidence before overriding Latin-1.
-fn legacy_text(data: &[u8]) -> String {
+/// Some taggers copy local code page bytes into Latin-1 or UTF-8 frames.
+/// Keep UTF-8 intact and consider each NUL-separated credit independently.
+fn tag_text(data: &[u8], declared_utf8: bool) -> String {
     let end = data
         .iter()
         .rposition(|&byte| byte != 0)
@@ -473,6 +474,32 @@ fn legacy_text(data: &[u8]) -> String {
     let data = &data[..end];
     if let Ok(text) = std::str::from_utf8(data) {
         return text.to_owned();
+    }
+    let mut values = data.split(|&byte| byte == 0);
+    let first = values.next().unwrap_or_default();
+    let mut text = tag_value(first, declared_utf8).into_owned();
+    for value in values {
+        text.push('\0');
+        text.push_str(&tag_value(value, declared_utf8));
+    }
+    text
+}
+
+fn tag_value(data: &[u8], declared_utf8: bool) -> Cow<'_, str> {
+    if let Ok(text) = std::str::from_utf8(data) {
+        return Cow::Borrowed(text);
+    }
+    // If a UTF-8 credit contains both valid multibyte characters and stray
+    // legacy bytes, repair only the latter. A whole-value guess loses names.
+    if declared_utf8 && data.utf8_chunks().any(|chunk| !chunk.valid().is_ascii()) {
+        let mut text = String::with_capacity(data.len());
+        for chunk in data.utf8_chunks() {
+            text.push_str(chunk.valid());
+            if !chunk.invalid().is_empty() {
+                text.push_str(&western_text(chunk.invalid()));
+            }
+        }
+        return Cow::Owned(text);
     }
     let sample = &data[..data.len().min(4096)];
     if sample
@@ -493,16 +520,24 @@ fn legacy_text(data: &[u8]) -> String {
         {
             let (text, malformed) = encoding.decode_without_bom_handling(data);
             if !malformed {
-                return text.into_owned();
+                return text;
             }
         }
     }
-    data.iter().map(|&byte| char::from(byte)).collect()
+    western_text(data)
+}
+
+// Windows-1252 covers Latin-1 letters and maps smart punctuation to
+// printable characters instead of C1 control codes.
+fn western_text(data: &[u8]) -> Cow<'_, str> {
+    encoding_rs::WINDOWS_1252
+        .decode_without_bom_handling(data)
+        .0
 }
 
 pub(crate) fn decode(encoding: u8, mut data: &[u8]) -> String {
-    if encoding == 0 {
-        return legacy_text(data);
+    if matches!(encoding, 0 | 3) {
+        return tag_text(data, encoding == 3);
     }
     if !matches!(encoding, 1 | 2) {
         return utf8(data).trim_end_matches('\0').into();
@@ -589,7 +624,7 @@ fn v1(reader: &mut (impl Read + Seek)) -> Result<AudioMetadata, String> {
         return Err("no ID3v1 tag".into());
     }
     let text = |start, end| {
-        legacy_text(&data[start..end])
+        tag_text(&data[start..end], false)
             .trim_end_matches([' ', '\0'])
             .to_owned()
     };

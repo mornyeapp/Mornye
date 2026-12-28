@@ -13,7 +13,7 @@ final _log = AppLogger('LibraryDatabase');
 
 /// Schema lifecycle is independent of collection reads and scan transactions.
 abstract final class LibrarySchema {
-  static const version = 26;
+  static const version = 27;
   static const visibleView = 'library_visible';
   static const searchFtsTable = 'library_search_fts';
   static const lookupSummaryTable = 'library_lookup_summary';
@@ -247,6 +247,17 @@ abstract final class LibrarySchema {
         WHERE album_key = album_name_norm || '|'
           AND length(match_key) > length(track_name_norm) + 1
       """);
+    }
+    if (oldVersion < 27) {
+      // Only retry names with a Unicode replacement character. Keep the
+      // indexed text until the scanner can read the original bytes again.
+      await db.rawUpdate(
+        'UPDATE library SET audio_metadata_scan_version = MIN(audio_metadata_scan_version, ?), '
+        'network_file_version = NULL '
+        'WHERE instr(artist_name, char(65533)) OR instr(album_artist, char(65533)) '
+        'OR instr(track_name, char(65533)) OR instr(album_name, char(65533))',
+        [libraryLyricsMetadataScanVersion],
+      );
     }
   }
 

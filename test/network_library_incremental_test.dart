@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/library_ingestion_store.dart';
+import 'package:mornye/services/library_schema.dart';
 import 'package:mornye/services/network_library_scanner.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -160,6 +161,30 @@ void main() {
           expect(reads, ['large.flac']);
           final rows = await refreshed.rows().toList();
           expect(rows.every((row) => row['coverPath'] != null), isTrue);
+          reads.clear();
+          await scan();
+          expect(reads, isEmpty);
+        },
+      );
+
+      test(
+        'damaged cached names are read again only once after upgrade',
+        () async {
+          storage.tree[''] = [track('damaged.mp3'), track('ok.mp3')];
+          await scan();
+          await database.update(
+            'library',
+            {'artist_name': 'B\uFFFDlow'},
+            where: 'file_path = ?',
+            whereArgs: ['network://nas/damaged.mp3'],
+          );
+          await LibrarySchema.upgrade(database, 26, LibrarySchema.version);
+          reads.clear();
+          await scan();
+          expect(reads, ['damaged.mp3']);
+          final rows = await database.query('library');
+          expect(rows, hasLength(2));
+          expect(rows.map((row) => row['artist_name']), everyElement('Artist'));
           reads.clear();
           await scan();
           expect(reads, isEmpty);
