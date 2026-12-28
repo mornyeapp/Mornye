@@ -33,6 +33,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_mixes.dart' show LibraryMixKind;
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/listening_statistics.dart';
+import 'package:mornye/services/link/desktop/link_arriving_files.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
 import 'package:mornye/services/link/features/link_desktop_remote.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
@@ -44,6 +45,7 @@ import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/media_library_browser.dart';
+import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
     show Media3EngineDeck;
 import 'package:mornye/services/music_playback_deck.dart'
@@ -73,8 +75,10 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
 
-import 'support/fixed_settings.dart';
 import 'support/animated_cover.dart';
+import 'support/async_utils.dart' show until;
+import 'support/fake_mpv_engine.dart';
+import 'support/fixed_settings.dart';
 import 'support/link_fakes.dart';
 import 'support/playback_library_rows.dart';
 import 'support/virtual_time.dart';
@@ -105,6 +109,8 @@ class _NasTransfer implements NetworkPlaybackTransfer {
   @override
   void close() {}
 }
+
+class _LoopbackHttp extends HttpOverrides {}
 
 class _Deck implements PlaybackDeck {
   @override
@@ -213,6 +219,25 @@ class _DarwinDeck extends _AlbumDeck implements AudioplayersPlaybackDeck {
 
   @override
   Future<void> refreshNativeStatus() async {}
+}
+
+class _IndexingDeck extends _DarwinDeck {
+  _IndexingDeck() : super('phone');
+
+  Completer<void>? indexing;
+  final played = <String>[];
+
+  @override
+  Future<void> seek(Duration value) async {
+    if (indexing case final barrier?) await barrier.future;
+    await super.seek(value);
+  }
+
+  @override
+  Future<void> resume() {
+    played.add(sources.last);
+    return super.resume();
+  }
 }
 
 class _UsbDeck extends _Deck {
@@ -394,6 +419,16 @@ class _TickingDeck extends _Deck {
   Future<void> dispose() async {
     await positionEvents.close();
     await super.dispose();
+  }
+}
+
+class _PhoneDeck extends _TickingDeck {
+  Future<void> Function()? beforeSeek;
+
+  @override
+  Future<void> seek(Duration value) async {
+    await beforeSeek?.call();
+    await super.seek(value);
   }
 }
 
@@ -951,6 +986,9 @@ const _track = PlayableMedia(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // A focused playback test can initialize preferences before any queue test.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   test(
     'Library search queue starts on demand if Next interrupts preparation',
     () async {
@@ -1005,7 +1043,6 @@ void main() {
     late MusicPlayerHandler handler;
 
     setUp(() async {
-      SharedPreferences.setMockInitialValues({});
       ready = Completer<void>();
       deck = _CastDeck();
       var first = true;
@@ -4070,6 +4107,434 @@ void main() {
       expect(handler.playbackState.value.playing, isTrue);
     });
   }
+
+  group('Link stream seek', () {
+    const phone = PlayableMedia(
+      id: 'phone-song',
+      source: 'network://example-phone/one.flac',
+      title: 'Phone song',
+      artist: 'Artist',
+      duration: Duration(seconds: 60),
+    );
+    const url = 'http://127.0.0.1:1/one.flac';
+    const target = Duration(seconds: 34);
+    late _PhoneDeck deck;
+    late MusicPlayerHandler handler;
+    late MusicPlayerController controller;
+    late Completer<void> arrived;
+
+    setUp(() async {
+      deck = _PhoneDeck();
+      arrived = Completer<void>();
+      var created = 0;
+      final runtime = _runtime(
+        isMacOS: false,
+        createDeck: (_) => created++ == 0 ? deck : _Deck(),
+        resolveNetworkSource: (_) async => url,
+      );
+      runtime.streamWhileArriving(
+        '/received/one.flac',
+        url: url,
+        done: arrived.future,
+      );
+      controller = MusicPlayerController(runtime: runtime);
+      handler = await runtime.initialize();
+      await handler.setQueueAndPlay([phone]);
+      expect(deck.sources, ['arriving $url']);
+    });
+
+    tearDown(() => arrived.complete());
+
+    Future<void> report(Duration position) async {
+      deck.position = position;
+      deck.positionEvents.add(position);
+      await _settle();
+    }
+
+    test('the lyric clock waits for progress, not a seek echo', () async {
+      await handler.seek(target);
+      await report(target);
+      await report(Duration.zero);
+      await report(target);
+      final waiting = handler.playbackState.value;
+      expect(waiting.playing, isTrue);
+      expect(waiting.processingState, AudioProcessingState.buffering);
+      expect(waiting.position, target);
+      expect(deck.wanted!(), isTrue);
+
+      const actual = Duration(seconds: 34, milliseconds: 90);
+      await report(actual);
+      final playing = handler.playbackState.value;
+      expect(playing.processingState, AudioProcessingState.ready);
+      expect(playing.updatePosition, actual);
+    });
+
+    test('a pending decoder seek ignores ticks until it returns', () async {
+      final started = Completer<void>();
+      final finish = Completer<void>();
+      deck.beforeSeek = () {
+        started.complete();
+        return finish.future;
+      };
+      final seek = handler.seek(target);
+      await started.future;
+      await report(const Duration(seconds: 35));
+      await report(const Duration(seconds: 36));
+      expect(handler.playbackState.value.position, target);
+      finish.complete();
+      await seek;
+      await report(const Duration(seconds: 33));
+      await report(const Duration(milliseconds: 33200));
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.ready,
+      );
+      expect(
+        handler.playbackState.value.updatePosition,
+        const Duration(milliseconds: 33200),
+      );
+    });
+
+    test('a refused seek returns to the previous position', () async {
+      await report(const Duration(seconds: 8));
+      deck.beforeSeek = () async => throw StateError('Cannot seek');
+      await expectLater(handler.seek(target), throwsStateError);
+      final state = handler.playbackState.value;
+      expect(state.processingState, AudioProcessingState.ready);
+      expect(state.position.inSeconds, 8);
+    });
+
+    test(
+      'a millisecond-rounded echo after a stale tick is still waiting',
+      () async {
+        final precise = target + const Duration(microseconds: 350);
+        await report(const Duration(seconds: 33));
+        await handler.seek(precise);
+        await report(const Duration(milliseconds: 33200));
+        await report(target);
+        expect(handler.playbackState.value.position, precise);
+        expect(
+          handler.playbackState.value.processingState,
+          AudioProcessingState.buffering,
+        );
+        await report(const Duration(milliseconds: 34073));
+        expect(
+          handler.playbackState.value.processingState,
+          AudioProcessingState.ready,
+        );
+      },
+    );
+
+    test('a short rewind ignores a cached pre-seek position', () async {
+      const old = Duration(milliseconds: 34500);
+      await report(old);
+      await handler.seek(target);
+      await report(old);
+      await report(old);
+      expect(handler.playbackState.value.position, target);
+      await report(const Duration(milliseconds: 34100));
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.ready,
+      );
+    });
+
+    test(
+      'a rewind replaces a pending seek and ignores its late tick',
+      () async {
+        const rewind = Duration(seconds: 4);
+        await handler.seek(target);
+        await handler.seek(rewind);
+        await report(target);
+        await report(rewind);
+        expect(handler.playbackState.value.position, rewind);
+        await report(const Duration(milliseconds: 4200));
+        expect(
+          handler.playbackState.value.processingState,
+          AudioProcessingState.ready,
+        );
+        expect(
+          handler.playbackState.value.updatePosition,
+          const Duration(milliseconds: 4200),
+        );
+      },
+    );
+
+    test(
+      'pause, resume and switching to a local file keep their clocks',
+      () async {
+        await handler.seek(target);
+        await controller.togglePlayPause(true);
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(handler.playbackState.value.position, target);
+        await controller.togglePlayPause(false);
+        expect(
+          handler.playbackState.value.processingState,
+          AudioProcessingState.buffering,
+        );
+        await handler.setQueueAndPlay([_track]);
+        await handler.seek(const Duration(seconds: 9));
+        final local = handler.playbackState.value;
+        expect(local.processingState, AudioProcessingState.ready);
+        expect(local.updatePosition, const Duration(seconds: 9));
+      },
+    );
+  });
+
+  test('Link stream seek also waits after a native gapless handoff', () async {
+    const url = 'http://127.0.0.1:1/next.flac';
+    const phone = PlayableMedia(
+      id: 'phone-song',
+      source: '/received/next.flac',
+      title: 'From a phone',
+      artist: 'Artist',
+      duration: Duration(seconds: 60),
+    );
+    final transfer = Completer<void>();
+    addTearDown(() => transfer.complete());
+    final deck = _QueuedDeck();
+    final runtime = _runtime(
+      settings: const AppSettings(autoMix: false, gaplessPlayback: true),
+      createDeck: (_) => deck,
+      isMacOS: false,
+    );
+    runtime.streamWhileArriving(phone.source, url: url, done: transfer.future);
+    final handler = await runtime.initialize();
+    await handler.setQueueAndPlay([_track, phone]);
+    deck.positionEvents.add(const Duration(seconds: 45));
+    await until(() => deck.nextSource == url);
+    deck.advance();
+    await until(() => handler.mediaItem.value?.id == phone.id);
+    const target = Duration(seconds: 36);
+    await handler.seek(target);
+    deck.positionEvents.add(target);
+    await _settle();
+    expect(
+      handler.playbackState.value.processingState,
+      AudioProcessingState.buffering,
+    );
+    deck.positionEvents.add(const Duration(milliseconds: 36100));
+    await until(
+      () =>
+          handler.playbackState.value.processingState ==
+          AudioProcessingState.ready,
+    );
+    expect(handler.playbackState.value.updatePosition.inMilliseconds, 36100);
+  });
+
+  group('Link precise seek on macOS', () {
+    const url = 'http://127.0.0.1:1/song.flac';
+    const path = '/received/song.flac';
+    const phone = PlayableMedia(
+      id: 'phone-song',
+      source: 'network://example-phone/song.flac',
+      title: 'Phone song',
+      artist: 'Artist',
+    );
+    const target = Duration(seconds: 47);
+    late _IndexingDeck deck;
+    late MusicPlayerHandler handler;
+    late Completer<void> transfer;
+
+    setUp(() async {
+      deck = _IndexingDeck();
+      transfer = Completer<void>();
+      final runtime = _runtime(
+        createDeck: (_) => ExclusiveOutputDeck(
+          shared: deck,
+          createExclusive: () => _Deck(),
+          exclusiveAvailable: () => false,
+        ),
+        isMacOS: true,
+        resolveNetworkSource: (_) async => url,
+      );
+      runtime.streamWhileArriving(path, url: url, done: transfer.future);
+      handler = await runtime.initialize();
+      await handler.setQueueAndPlay([phone]);
+      expect(deck.sources, ['arriving $url']);
+    });
+
+    tearDown(() {
+      if (!transfer.isCompleted) transfer.complete();
+    });
+
+    test(
+      'opens the indexed file only once, at the latest requested time',
+      () async {
+        await handler.seek(const Duration(seconds: 20));
+        await handler.seek(target);
+        expect(deck.state, PlaybackDeckState.paused);
+        expect(deck.position, Duration.zero);
+        expect(handler.playbackState.value.position, target);
+        expect(
+          handler.playbackState.value.processingState,
+          AudioProcessingState.buffering,
+        );
+        transfer.complete();
+        await until(
+          () =>
+              deck.position == target &&
+              deck.state == PlaybackDeckState.playing,
+        );
+        expect(deck.sources, ['arriving $url', path]);
+        deck.positions.add(const Duration(milliseconds: 47200));
+        await _settle();
+        expect(
+          handler.playbackState.value.processingState,
+          AudioProcessingState.ready,
+        );
+        await handler.seek(const Duration(seconds: 12));
+        expect(deck.position, const Duration(seconds: 12));
+        expect(deck.sources, hasLength(2));
+      },
+    );
+
+    test(
+      'a pause during transfer survives the change to local playback',
+      () async {
+        await handler.seek(target);
+        await handler.pause();
+        expect(handler.playbackState.value.playing, isFalse);
+        transfer.complete();
+        await until(() => deck.position == target);
+        expect(deck.sources.last, path);
+        expect(deck.state, isNot(PlaybackDeckState.playing));
+        expect(handler.playbackState.value.playing, isFalse);
+        await handler.play();
+        expect(deck.state, PlaybackDeckState.playing);
+        expect(deck.sources, hasLength(2));
+      },
+    );
+
+    test(
+      'a transfer that ended before the first seek still uses its local file',
+      () async {
+        transfer.complete();
+        await _settle();
+        expect(deck.sources, ['arriving $url']);
+        await handler.seek(target);
+        await _settle();
+        expect(deck.sources.last, path);
+        expect(deck.position, target);
+      },
+    );
+
+    test('a late file cannot take over the next song', () async {
+      await handler.seek(target);
+      await handler.setQueueAndPlay([_track]);
+      transfer.complete();
+      await _settle();
+      expect(deck.sources, ['arriving $url', _track.source]);
+      expect(handler.mediaItem.value?.id, _track.id);
+    });
+
+    test('a pause while indexing prevents a burst of the new audio', () async {
+      final indexing = deck.indexing = Completer<void>();
+      await handler.seek(target);
+      transfer.complete();
+      await until(() => deck.sources.last == path);
+      final paused = handler.pause();
+      await _settle();
+      indexing.complete();
+      await paused;
+      expect(deck.played, ['arriving $url']);
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(handler.playbackState.value.position, target);
+    });
+
+    test(
+      'a broken transfer releases buffering and accepts a new song',
+      () async {
+        await handler.seek(target);
+        transfer.completeError(const LinkUploadBrokeOff('unavailable'));
+        await until(
+          () =>
+              handler.playbackState.value.processingState !=
+              AudioProcessingState.buffering,
+        );
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(deck.sources, ['arriving $url']);
+        await handler.setQueueAndPlay([_track]);
+        expect(deck.sources.last, _track.source);
+        expect(handler.playbackState.value.playing, isTrue);
+        expect(
+          handler.playbackState.value.processingState,
+          AudioProcessingState.ready,
+        );
+      },
+    );
+  });
+
+  test(
+    'Link stream seek waits on a real HTTP range from an arriving file',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('link_seek_');
+      addTearDown(() => dir.delete(recursive: true));
+      const name = '0123456789abcdef0123456789abcdef.flac';
+      final part = File('${dir.path}/.$name.1a2b3c.part');
+      await part.writeAsBytes(List.filled(400, 0));
+      final engine = FakeMpvEngine();
+      final deck = MediaKitPlaybackDeck(playerId: 'phone', engine: engine);
+      late final LinkArrival arrival;
+      final runtime = _runtime(
+        createDeck: (_) => deck,
+        isMacOS: false,
+        resolveNetworkSource: (_) async => arrival.url,
+      );
+      final files = LinkArrivingFiles(
+        register: runtime.streamWhileArriving,
+        poll: const Duration(milliseconds: 5),
+      );
+      addTearDown(files.close);
+      arrival = (await files.expect(dir.path, name, 1000))!;
+      final handler = await runtime.initialize();
+      await handler.setQueueAndPlay([
+        const PlayableMedia(
+          id: 'phone-song',
+          source: 'network://example-phone/$name',
+          title: 'Phone song',
+          artist: 'Artist',
+          duration: Duration(seconds: 90),
+        ),
+      ]);
+      expect(engine.calls, contains(equals(['open', arrival.url])));
+
+      const target = Duration(seconds: 54);
+      await handler.seek(target);
+      final http = HttpOverrides.runWithHttpOverrides(
+        HttpClient.new,
+        _LoopbackHttp(),
+      );
+      addTearDown(() => http.close(force: true));
+      final request = await http.getUrl(Uri.parse(arrival.url));
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=900-');
+      final pending = request.close();
+      // Wait for two real position polls after the engine echoed the target.
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      expect(handler.playbackState.value.position, target);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.buffering,
+      );
+      await part.writeAsBytes(List.filled(600, 1), mode: FileMode.append);
+      await part.rename(arrival.path);
+      final response = await pending;
+      expect(response.statusCode, HttpStatus.partialContent);
+      expect(
+        await response.expand((chunk) => chunk).toList(),
+        List.filled(100, 1),
+      );
+      await arrival.done;
+      expect(handler.playbackState.value.position, target);
+      engine.position = const Duration(milliseconds: 54100);
+      await until(
+        () =>
+            handler.playbackState.value.processingState ==
+            AudioProcessingState.ready,
+      );
+      expect(handler.playbackState.value.updatePosition, engine.position);
+    },
+  );
 
   test('a file still arriving plays from its stream until whole', () async {
     final decks = <_Deck>[];

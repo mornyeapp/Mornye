@@ -49,6 +49,48 @@ bool canStartForegroundDownloadForLifecycle(AppLifecycleState? lifecycleState) {
   return lifecycleState == AppLifecycleState.resumed;
 }
 
+/// Keeps Android's download service alive while the queue checks SAF and
+/// resolves the first track. Only the worker that takes over may stop it.
+class AndroidDownloadPreparation {
+  AndroidDownloadPreparation({required this.isRunning});
+
+  final Future<bool> Function() isRunning;
+  bool _holdingService = false;
+
+  bool get holdingService => _holdingService;
+
+  Future<void> run({
+    required AppLifecycleState? lifecycle,
+    required Future<void> Function() start,
+    required Future<void> Function() prepare,
+    required Future<void> Function() stop,
+  }) async {
+    if (!canStartForegroundDownloadForLifecycle(lifecycle)) return;
+    await start();
+    _holdingService = true;
+    try {
+      await prepare();
+    } finally {
+      if (_holdingService) {
+        _holdingService = false;
+        await stop();
+      }
+    }
+  }
+
+  Future<bool> canContinue(AppLifecycleState? lifecycle) async {
+    if (canStartForegroundDownloadForLifecycle(lifecycle)) return true;
+    if (!_holdingService ||
+        lifecycle == null ||
+        lifecycle == AppLifecycleState.detached) {
+      return false;
+    }
+    return isRunning();
+  }
+
+  void handOff() => _holdingService = false;
+}
+
 String nativeWorkerStatusAfterSnapshotStop({
   required bool workerRunning,
   required String status,

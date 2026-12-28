@@ -247,6 +247,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final playback = StreamController<PlaybackState>();
     addTearDown(playback.close);
+    final player = _Player();
     // Playing from the start; no further report arrives while it plays.
     playback.add(
       PlaybackState(processingState: AudioProcessingState.ready, playing: true),
@@ -260,6 +261,7 @@ void main() {
             (ref, notifier) => Stream.value(_track),
           ),
           playbackStateProvider.overrideWith((ref) => playback.stream),
+          musicPlayerControllerProvider.overrideWithValue(player),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -294,6 +296,39 @@ void main() {
           .text,
       'Third words',
     );
+
+    // A rewind can wait on bytes from the phone past the next line.
+    playback.add(
+      PlaybackState(
+        playing: true,
+        processingState: AudioProcessingState.buffering,
+        updatePosition: const Duration(seconds: 1),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 6));
+    expect(
+      tester
+          .widget<WordTimedLyricLine>(find.byType(WordTimedLyricLine))
+          .line
+          .text,
+      'First words',
+    );
+    await tester.tap(findByTooltip(RegExp('^Pause')));
+    expect(player.toggles, 1);
+    playback.add(
+      PlaybackState(
+        playing: true,
+        processingState: AudioProcessingState.ready,
+        updatePosition: const Duration(seconds: 2),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('First'), findsNothing);
+    expect(find.textContaining('Third'), findsOneWidget);
   });
 
   for (final mornye in [false, true]) {

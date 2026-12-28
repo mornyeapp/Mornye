@@ -300,6 +300,63 @@ void main() {
     });
   });
 
+  for (final code in ['widget_group_unavailable', 'widget_update']) {
+    test('an installed widget recovers a paused song after $code', () async {
+      await settle();
+      fakeAsync((time) {
+        final handler = _Player();
+        final timed = PlayerWidgetService(channel: channel)..bind(handler);
+        unawaited(timed.initialize((_) async {}));
+        time.flushMicrotasks();
+        var attempts = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method != 'update') return null;
+          if (++attempts == 1) throw PlatformException(code: code);
+          updates.add(Map<Object?, Object?>.from(call.arguments as Map));
+          return null;
+        });
+        handler.mediaItem.add(const MediaItem(id: 'one', title: 'First'));
+        time.flushMicrotasks();
+        handler.mediaItem.add(const MediaItem(id: 'two', title: 'Second'));
+        time.flushMicrotasks();
+        expect(attempts, 1);
+        time.elapse(const Duration(seconds: 6));
+        expect(attempts, 2);
+        expect(updates.last['id'], 'two');
+        expect(updates.last['playing'], isFalse);
+        time.elapse(const Duration(minutes: 3));
+        expect(attempts, 2);
+        unawaited(timed.dispose());
+        time.flushMicrotasks();
+      });
+    });
+  }
+
+  test('a denied widget write does not start a repeating timer', () async {
+    await settle();
+    fakeAsync((time) {
+      final handler = _Player();
+      final timed = PlayerWidgetService(channel: channel)..bind(handler);
+      unawaited(timed.initialize((_) async {}));
+      time.flushMicrotasks();
+      var attempts = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'update') {
+          attempts++;
+          throw PlatformException(code: 'widget_group_unavailable');
+        }
+        return null;
+      });
+      handler.mediaItem.add(const MediaItem(id: 'one', title: 'First'));
+      time.flushMicrotasks();
+      time.elapse(const Duration(minutes: 3));
+      expect(attempts, 2);
+      expect(time.nonPeriodicTimerCount, 0);
+      unawaited(timed.dispose());
+      time.flushMicrotasks();
+    });
+  });
+
   test('failed updates retry even when transport is unchanged', () async {
     player.mediaItem.add(item('one'));
     await settle();

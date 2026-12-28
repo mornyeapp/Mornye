@@ -242,6 +242,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
   final DownloadVerificationWaitCoordinator _verificationWaitCoordinator =
       DownloadVerificationWaitCoordinator();
   final DownloadRetryBackoff _rateLimitBackoff = DownloadRetryBackoff();
+  final _providerCooldown = DownloadProviderCooldown();
   final Set<String> _rateLimitRetriedItemIds = {};
   String? _activeNativeWorkerRunId;
   bool get _hasActiveAndroidNativeWorker =>
@@ -1788,20 +1789,27 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     if (!_queueProcessingGate.tryEnter()) return;
 
     try {
-      if (state.isProcessing) return;
-      await _processQueueSingleFlight();
+      if (state.isProcessing || state.isPaused) return;
+      if (Platform.isAndroid) {
+        await _startAndroidQueue();
+      } else {
+        await _processQueueSingleFlight();
+      }
     } catch (error, stack) {
       _log.e('Download queue processing failed: $error', error, stack);
       _stopProgressPolling();
       _metadataEmbedding.clearCoverCache();
       _stopConnectivityMonitoring();
+      // The preparation scope already releases its service on a failed
+      // preflight. Sending STOP again could start a service in the background.
+      final wasProcessing = ref.mounted && state.isProcessing;
       if (ref.mounted) {
         state = state.copyWith(isProcessing: false, currentDownload: null);
       }
       // Setup and finalization can fail outside the per-item pipeline. The
       // queue owner still releases the execution window before another run.
       try {
-        if (Platform.isAndroid) {
+        if (Platform.isAndroid && wasProcessing) {
           await PlatformBridge.stopDownloadService();
         } else if (Platform.isIOS) {
           await _notificationService.endIosDownloadWork(success: false);
@@ -1821,18 +1829,61 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     }
   }
 
-  Future<void> _processQueueSingleFlight() async {
-    if (Platform.isAndroid &&
-        state.items.any((item) => item.status == DownloadStatus.queued) &&
-        !canStartForegroundDownloadForLifecycle(
-          WidgetsBinding.instance.lifecycleState,
-        )) {
-      _log.i(
-        'Download queue is waiting for the app to return to the foreground',
-      );
-      return;
-    }
+  bool get _canContinueQueueSetup =>
+      ref.mounted && !state.isPaused && state.queuedItems.isNotEmpty;
 
+  Future<void> _startAndroidQueue() async {
+    final first = state.queuedItems.firstOrNull;
+    if (first == null) return;
+    final preparation = AndroidDownloadPreparation(
+      isRunning: _isNativeWorkerServiceAlive,
+    );
+    var started = false;
+    try {
+      await preparation.run(
+        lifecycle: WidgetsBinding.instance.lifecycleState,
+        start: () => PlatformBridge.startDownloadService(
+          trackName: first.track.name,
+          artistName: first.track.artistName,
+          queueCount: state.queuedCount,
+        ),
+        prepare: () async {
+          started = true;
+          if (!_canContinueQueueSetup) return;
+          state = state.copyWith(isProcessing: true);
+          try {
+            await _notificationService.cancelDownloadNotification();
+          } catch (error) {
+            _log.w('Could not clear the previous download notice: $error');
+          }
+          await _processQueueSingleFlight(preparation);
+        },
+        stop: () async {
+          final paused = ref.mounted && state.isPaused && _pausedFromSystem;
+          if (ref.mounted) {
+            state = state.copyWith(isProcessing: false, currentDownload: null);
+          }
+          await PlatformBridge.stopDownloadService(
+            pausedSongs: paused ? state.queuedCount : 0,
+          );
+        },
+      );
+    } catch (error) {
+      if (started) rethrow;
+      if (isForegroundServiceStartNotAllowed(error)) {
+        _log.i('Android deferred the download service until the app resumes');
+        return;
+      }
+      // Keep the existing foreground-only path if the early request failed.
+      _log.w('Could not start the download service during preparation: $error');
+      if (ref.mounted && !state.isPaused) await _processQueueSingleFlight();
+    }
+  }
+
+  Future<void> _processQueueSingleFlight([
+    AndroidDownloadPreparation? preparation,
+  ]) async {
+    if (!_canContinueQueueSetup) return;
     var settings = ref.read(settingsProvider);
     updateSettings(settings);
     var isSafMode = _isSafMode(settings);
@@ -1843,7 +1894,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       // Cold browser callbacks and restored downloads share initialization.
       // An empty list while loading must not be treated as removed providers.
       await ref.read(extensionProvider.notifier).ensureInitialized();
-      if (!ref.mounted || state.isPaused) return;
+      if (!_canContinueQueueSetup) return;
       settings = ref.read(settingsProvider);
       updateSettings(settings);
       isSafMode = _isSafMode(settings);
@@ -1867,6 +1918,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
           _log.w('SAF access validation threw an error: $e');
         }
       }
+      if (!_canContinueQueueSetup) return;
       if (!safAccessible) {
         _log.w(
           'SAF grant is missing or no longer writable; download location must be reselected',
@@ -1898,6 +1950,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     }
     if (settings.downloadNetworkMode == 'wifi_only') {
       final connectivityResult = await Connectivity().checkConnectivity();
+      if (!_canContinueQueueSetup) return;
       if (!DownloadConnectivityPolicy.allowsWifiOnly(
         connectivityResult,
         desktop: isDesktopPlatform,
@@ -1911,26 +1964,30 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     }
     // Monitor in every mode so idle connections are recycled on a network
     // switch, even though only wifi_only pauses the queue.
+    if (!_canContinueQueueSetup) return;
     _networkPausedByWifiOnly = false;
     _startConnectivityMonitoring();
 
-    if (await _tryProcessQueueWithAndroidNativeWorker(settings)) {
+    if (await _tryProcessQueueWithAndroidNativeWorker(settings, preparation)) {
       return;
     }
 
     // Native request construction can perform asynchronous metadata lookups.
     // The app may have moved to the background while those were running.
-    if (Platform.isAndroid &&
-        !canStartForegroundDownloadForLifecycle(
-          WidgetsBinding.instance.lifecycleState,
-        )) {
+    if (Platform.isAndroid && !await _canContinueAndroidDownload(preparation)) {
       _log.i(
         'Download queue moved to the background during preparation; deferring start',
       );
       _stopConnectivityMonitoring();
       return;
     }
+    if (!_canContinueQueueSetup) {
+      _stopConnectivityMonitoring();
+      return;
+    }
 
+    // A failed native startup tears down its network subscription.
+    if (_connectivitySub == null) _startConnectivityMonitoring();
     state = state.copyWith(isProcessing: true);
     _log.i('Starting queue processing...');
 
@@ -1941,7 +1998,9 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     _failedInSession = 0;
     _runSongs.reset();
 
-    if (Platform.isAndroid && _totalQueuedAtStart > 0) {
+    if (preparation?.holdingService == true) {
+      preparation!.handOff();
+    } else if (Platform.isAndroid && _totalQueuedAtStart > 0) {
       final firstItem = state.items.firstWhere(
         (item) => item.status == DownloadStatus.queued,
         orElse: () => state.items.first,
@@ -2180,11 +2239,16 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     try {
       await DownloadScheduler<DownloadItem>(
         queuedItems: () => state.queuedItems.where(
-          (item) => !_pausePendingItemIds.contains(item.id),
+          (item) =>
+              !_pausePendingItemIds.contains(item.id) &&
+              !_rateLimitBackoff.waitingForService(item.service),
         ),
         idOf: (item) => item.id,
         isPaused: () => state.isPaused,
         concurrency: () => ref.read(settingsProvider).concurrentDownloads,
+        delayBeforeStart: (item) => _providerCooldown.remaining(item.service),
+        queueSnapshot: () => state.items,
+        onLongCooldown: () => pauseQueue(persistAcrossRestarts: false),
         checkInterval: _queueSchedulingInterval,
         start: (item) {
           updateItemStatus(item.id, DownloadStatus.downloading);

@@ -176,11 +176,42 @@ class CueClipResolver {
   }
 }
 
+/// Queues a player operation on the finished file, outside the upload wait.
+typedef OnPlaybackFileReady =
+    Future<void> Function(Future<void> Function(String path) open);
+
+/// A Link transfer can still be writing the range the player just sought to.
+/// A seek acknowledgement and repeated reports of the requested position
+/// do not mean the decoder has started advancing through that range.
+class _ArrivingSeek {
+  _ArrivingSeek(this.target, this.before);
+
+  final Duration target;
+  final Duration? before;
+  bool accepted = false;
+  Duration? _last;
+
+  bool advanced(Duration file) {
+    if (!accepted || file.isNegative || file == before) return false;
+    final last = _last;
+    _last = file;
+    // The native seek command uses milliseconds. A media_kit time-pos
+    // event returns microseconds even when it just echoes that command.
+    final delta = file - target;
+    if (delta.abs() <= const Duration(milliseconds: 1)) return false;
+    // Ignore a late position from before a seek in either direction. If
+    // the decoder landed elsewhere, two advancing samples can correct us.
+    const window = Duration(seconds: 2);
+    if (delta > Duration.zero && delta <= window) return true;
+    return last != null && file > last && file - last <= window;
+  }
+}
+
 /// Plays a [PlaybackClip] of each source on [inner], the same way on every
 /// engine: it seeks to the clip's start after loading, reports positions,
 /// durations and seeks in song time, and ends the song at the clip's end by
-/// pausing the engine and reporting completion. Without a clip it passes
-/// everything through unchanged.
+/// pausing the engine and reporting completion. It also knows whether the
+/// loaded source is a file still arriving from a phone.
 class ClipPlaybackDeck implements QueuedPlaybackDeck {
   ClipPlaybackDeck(this.inner) {
     _subscriptions.addAll([
@@ -218,6 +249,14 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
   PlaybackClip? clip;
 
   PlaybackClip? _active;
+  bool _arriving = false;
+  _ArrivingSeek? _arrivalSeek;
+  OnPlaybackFileReady? _onFileReady;
+  PlaybackDeckState? _waitingState;
+
+  bool get waitingForSeekAudio => _arrivalSeek != null;
+  bool get reopensForSeek => _onFileReady != null;
+
   ({PlaybackClip clip, void Function() onStarted})? _queued;
   final _subscriptions = <StreamSubscription<dynamic>>[];
   final _states = StreamController<PlaybackDeckState>.broadcast(sync: true);
@@ -241,7 +280,7 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
 
   @override
   PlaybackDeckState get state =>
-      _ended ? PlaybackDeckState.completed : inner.state;
+      _ended ? PlaybackDeckState.completed : _waitingState ?? inner.state;
   @override
   bool get isDirect => inner.isDirect;
   @override
@@ -272,6 +311,7 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
     String source, {
     required double volume,
     required void Function() onStarted,
+    bool arriving = false,
   }) async {
     final deck = inner;
     if (!canQueueNextSource || deck is! QueuedPlaybackDeck) return false;
@@ -282,6 +322,10 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
       onStarted: () {
         if (_disposed || revision != _queueRevision) return;
         _active = null;
+        _clearArrival();
+        // Native queues advance without calling setNetworkSource.
+        _arriving = arriving;
+        _remember(null);
         _fileDuration = null;
         _revision++;
         onStarted();
@@ -343,8 +387,15 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
   }
 
   @override
-  Future<void> setNetworkSource(String url, {bool arriving = false}) =>
-      _load(() => inner.setNetworkSource(url, arriving: arriving));
+  Future<void> setNetworkSource(
+    String url, {
+    bool arriving = false,
+    OnPlaybackFileReady? onFileReady,
+  }) => _load(
+    () => inner.setNetworkSource(url, arriving: arriving),
+    arriving: arriving,
+    onFileReady: onFileReady,
+  );
 
   @override
   Future<void> setFileSource(
@@ -371,8 +422,14 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
     ),
   );
 
-  Future<void> _load(Future<void> Function() load) async {
+  Future<void> _load(
+    Future<void> Function() load, {
+    bool arriving = false,
+    OnPlaybackFileReady? onFileReady,
+  }) async {
     _restart();
+    _arriving = arriving;
+    _onFileReady = onFileReady;
     final revision = ++_loadRevision;
     final clip = this.clip;
     _active = clip;
@@ -391,9 +448,17 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
   void _restart() {
     _revision++;
     _queueRevision++;
+    _clearArrival();
     _endTimer?.cancel();
     _ended = false;
     _queued = null;
+  }
+
+  void _clearArrival() {
+    _arriving = false;
+    _arrivalSeek = null;
+    _onFileReady = null;
+    _waitingState = null;
   }
 
   void _remember(Duration? file) {
@@ -406,11 +471,23 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
   @override
   Future<void> cancelPreparation() {
     _loadRevision++;
+    if (_waitingState != null) {
+      // Pause and Skip request cancellation before joining the transport
+      // queue. Let a local reindex finish silently so the pending seek
+      // never resumes the old item or runs on a released player.
+      _waitingState = PlaybackDeckState.paused;
+      return Future.value();
+    }
     return inner.cancelPreparation();
   }
 
   @override
   Future<void> resume() async {
+    if (_waitingState != null) {
+      _waitingState = PlaybackDeckState.playing;
+      _states.add(PlaybackDeckState.playing);
+      return;
+    }
     if (_ended) {
       _ended = false;
       _revision++;
@@ -427,6 +504,11 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
   Future<void> pause() {
     _revision++;
     _endTimer?.cancel();
+    if (_waitingState != null) {
+      _waitingState = PlaybackDeckState.paused;
+      _states.add(PlaybackDeckState.paused);
+      return Future.value();
+    }
     return inner.pause();
   }
 
@@ -436,8 +518,71 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
     _endTimer?.cancel();
     _ended = false;
     final target = _active?.filePosition(position) ?? position;
+    if (_arriving || _arrivalSeek != null) return _seekArrival(target);
     _remember(target);
     return inner.seek(target);
+  }
+
+  Future<void> _seekArrival(Duration target) async {
+    final previous = _arrivalSeek;
+    final seek = _arrivalSeek = _ArrivingSeek(target, _lastFilePosition);
+    _remember(target);
+    // Further scrubs while the file arrives only replace the destination.
+    if (_waitingState != null) return;
+    try {
+      final onFileReady = _onFileReady;
+      if (onFileReady != null && target > Duration.zero) {
+        final playing = inner.state == PlaybackDeckState.playing;
+        _waitingState = playing
+            ? PlaybackDeckState.playing
+            : PlaybackDeckState.paused;
+        if (playing) await inner.pause();
+        unawaited(_reopenForSeek(onFileReady));
+        return;
+      }
+      await inner.seek(target);
+      seek.accepted = true;
+    } catch (_) {
+      if (identical(_arrivalSeek, seek)) {
+        _waitingState = null;
+        _arrivalSeek = previous;
+        _remember(seek.before);
+      }
+      rethrow;
+    }
+  }
+
+  /// Switch the same deck to the indexed file once. Until then the stream
+  /// stays paused and transport controls change the requested playback state.
+  Future<void> _reopenForSeek(OnPlaybackFileReady onFileReady) async {
+    bool current() => !_disposed && identical(_onFileReady, onFileReady);
+    try {
+      await onFileReady((path) async {
+        if (!current()) return;
+        await inner.setFileSource(path);
+        if (!current()) return;
+        final seek = _arrivalSeek!;
+        await inner.seek(seek.target);
+        if (!current()) return;
+        final requested = _waitingState!;
+        if (requested == PlaybackDeckState.playing) {
+          await inner.resume();
+        } else {
+          await inner.pause();
+        }
+        if (!current()) return;
+        _clearArrival();
+        if (requested == PlaybackDeckState.playing) {
+          seek.accepted = true;
+          _arrivalSeek = seek;
+        }
+        _states.add(requested);
+      });
+    } catch (error, stack) {
+      if (!current()) return;
+      _clearArrival();
+      _states.addError(error, stack);
+    }
   }
 
   @override
@@ -462,7 +607,7 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
 
   @override
   Future<Duration?> getCurrentPosition() async {
-    final file = await inner.getCurrentPosition();
+    final file = _arrivalSeek?.target ?? await inner.getCurrentPosition();
     final clip = _active;
     if (file == null || clip == null) return file;
     if (_ended) return clip.lengthIn(_fileDuration) ?? clip.songPosition(file);
@@ -479,6 +624,7 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
   }
 
   void _stateChanged(PlaybackDeckState state) {
+    if (_waitingState != null) return;
     // The pause that ended the clip; the song reads as completed.
     if (_ended && state != PlaybackDeckState.disposed) return;
     _states.add(state);
@@ -496,6 +642,13 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
   }
 
   void _positionChanged(Duration file) {
+    final seek = _arrivalSeek;
+    if (seek != null) {
+      if (inner.state != PlaybackDeckState.playing || !seek.advanced(file)) {
+        return;
+      }
+      _arrivalSeek = null;
+    }
     _remember(file);
     final clip = _active;
     if (clip == null) {
@@ -511,7 +664,8 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
   }
 
   void _completed(void _) {
-    if (_ended) return;
+    if (_ended || _waitingState != null) return;
+    _arrivalSeek = null;
     _endTimer?.cancel();
     _completions.add(null);
   }
@@ -578,6 +732,7 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _clearArrival();
     _endTimer?.cancel();
     _queued = null;
     for (final subscription in _subscriptions) {

@@ -1660,9 +1660,17 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
   }
 
+  bool get _waitingForSeekAudio {
+    final player = _player;
+    return player is ClipPlaybackDeck && player.waitingForSeekAudio;
+  }
+
   AudioProcessingState _mapProcessingState(PlaybackDeckState state) {
     switch (state) {
       case PlaybackDeckState.playing:
+        return _waitingForSeekAudio
+            ? AudioProcessingState.buffering
+            : AudioProcessingState.ready;
       case PlaybackDeckState.paused:
         return AudioProcessingState.ready;
       case PlaybackDeckState.completed:
@@ -1846,6 +1854,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     Duration position, {
     bool force = false,
     Duration? readAt,
+    AudioProcessingState? processingState,
   }) {
     final now = DateTime.now();
     final lastAt = _lastPositionBroadcastAt;
@@ -1861,9 +1870,11 @@ class MusicPlayerHandler extends BaseAudioHandler
     _lastPositionReadAt = readAt ?? _positionClock.elapsed;
     _lastBroadcastPosition = position;
     if (force) _positionCheckDue = true;
+    final state = playbackState.value;
     playbackState.add(
-      playbackState.value.copyWith(
+      state.copyWith(
         updatePosition: position,
+        processingState: processingState ?? state.processingState,
         speed: _sessionSpeed,
       ),
     );
@@ -1910,7 +1921,16 @@ class MusicPlayerHandler extends BaseAudioHandler
     final readAt = _positionQueriedAt;
     _positionQueriedAt = null;
     _positionCheckDue = false;
-    _broadcastPosition(position, readAt: readAt);
+    // A Link seek holds the clock until the deck reports real progress.
+    // Publish the first sample even if it only moved a few milliseconds.
+    final resumed =
+        playbackState.value.processingState == AudioProcessingState.buffering;
+    _broadcastPosition(
+      position,
+      readAt: readAt,
+      force: resumed,
+      processingState: resumed ? AudioProcessingState.ready : null,
+    );
     _autoMix.onPosition(position);
     _prefetch.onPosition(position);
     _gapless.onPosition(position);
@@ -2163,7 +2183,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     );
   }
 
-  PlaybackDeck get _activeDeck => switch (_player) {
+  PlaybackDeck get _activeDeck => _engineFor(_player);
+
+  static PlaybackDeck _engineFor(PlaybackDeck player) => switch (player) {
     ClipPlaybackDeck(inner: SwitchingPlaybackDeck(:final activeDeck)) =>
       activeDeck,
     ClipPlaybackDeck(:final inner) => inner,
@@ -3396,6 +3418,33 @@ class MusicPlayerHandler extends BaseAudioHandler
       media.source.toLowerCase().endsWith('.dsf') ||
       media.source.toLowerCase().endsWith('.dff');
 
+  Future<void> _setNetworkSource(PlaybackDeck player, String url) {
+    final file = _runtime.arrivingStream(url);
+    if (file != null &&
+        _dependencies.isMacOS &&
+        player is ClipPlaybackDeck &&
+        _engineFor(player) is AudioplayersPlaybackDeck &&
+        const {'flac', 'mp3', 'aac'}.contains(fileExtension(file.path))) {
+      // AVPlayer starts a phone stream without indexing its unwritten end.
+      // Its approximate time can be seconds away from the decoded samples.
+      // Never hold the transport lock while waiting on the phone.
+      return player.setNetworkSource(
+        url,
+        arriving: true,
+        onFileReady: (open) async {
+          await file.done;
+          await _serializeSourceChange(() async {
+            if (_disposed || !_sourceReady || !identical(player, _player)) {
+              return;
+            }
+            await open(file.path);
+          });
+        },
+      );
+    }
+    return player.setNetworkSource(url, arriving: file != null);
+  }
+
   /// Starts [path] and returns what plays: [path], or a FLAC copy when
   /// the local engine cannot open it. A CUE track passes its [audio] file
   /// and [clip].
@@ -3436,10 +3485,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         );
       }
       if (streams) {
-        await _player.setNetworkSource(
-          path,
-          arriving: _runtime.streamsArrivingFile(path),
-        );
+        await _setNetworkSource(_player, path);
       } else {
         await _player.setFileSource(
           path,
@@ -4409,7 +4455,14 @@ class MusicPlayerHandler extends BaseAudioHandler
     // A station plays live; there is nowhere to seek to.
     if (_currentKind.isLive) return;
     final generation = _playRequestGeneration;
-    await _autoMix.cancel();
+    if (_player case ClipPlaybackDeck(
+      reopensForSeek: true,
+    ) when position > Duration.zero) {
+      // Replacing the AVPlayer item also clears its native next-item link.
+      await _cancelTransitions();
+    } else {
+      await _autoMix.cancel();
+    }
     await _serializeSourceChange(() async {
       if (generation != _playRequestGeneration || _disposed) return;
       if (!_sourceReady) {
@@ -4421,9 +4474,34 @@ class MusicPlayerHandler extends BaseAudioHandler
         await _persistSession(position: position);
         return;
       }
-      await _player.seek(position);
+      final seek = _player.seek(position);
+      final waiting = _waitingForSeekAudio;
+      if (waiting) {
+        // Keep the scrubber where it was released without advancing synced
+        // lyrics through audio that the phone has not sent yet.
+        final previous = playbackState.value;
+        _broadcastPosition(
+          position,
+          force: true,
+          processingState: _mapProcessingState(_player.state),
+        );
+        try {
+          await seek;
+        } catch (_) {
+          if (generation == _playRequestGeneration && !_disposed) {
+            _broadcastPosition(
+              previous.position,
+              force: true,
+              processingState: _mapProcessingState(_player.state),
+            );
+          }
+          rethrow;
+        }
+      } else {
+        await seek;
+      }
       if (generation != _playRequestGeneration || _disposed) return;
-      _broadcastPosition(position, force: true);
+      if (!waiting) _broadcastPosition(position, force: true);
       _saveProgress(_current, position, chose: true);
     });
   }

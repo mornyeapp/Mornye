@@ -16,15 +16,16 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 
 class _Settings extends SettingsNotifier {
-  _Settings(this.directory);
+  _Settings(this.directory, this.concurrency);
   final String directory;
+  final int concurrency;
 
   @override
   AppSettings build() => AppSettings(
     downloadDirectory: directory,
     saveDownloadHistory: false,
     autoFallback: false,
-    concurrentDownloads: 1,
+    concurrentDownloads: concurrency,
   );
 }
 
@@ -32,13 +33,14 @@ class _Extensions extends ExtensionNotifier {
   @override
   ExtensionState build() => ExtensionState(
     extensions: [
-      Extension.fromJson({
-        'id': 'example-provider',
-        'name': 'Example Provider',
-        'enabled': true,
-        'has_download_provider': true,
-        'skip_metadata_enrichment': true,
-      }),
+      for (final id in ['example-provider', 'other-provider'])
+        Extension.fromJson({
+          'id': id,
+          'name': id,
+          'enabled': true,
+          'has_download_provider': true,
+          'skip_metadata_enrichment': true,
+        }),
     ],
   );
 
@@ -47,25 +49,30 @@ class _Extensions extends ExtensionNotifier {
 }
 
 class _Queue extends DownloadQueueNotifier {
+  _Queue(this.ids, this.services);
+  final List<String> ids;
+  final Map<String, String> services;
+
   @override
   DownloadQueueState build() {
     super.build();
     return const DownloadQueueState().copyWith(
       isPaused: true,
       items: [
-        DownloadItem(
-          id: 'song',
-          track: const Track(
-            id: 'example:track',
-            name: 'Song',
-            artistName: 'Artist',
-            albumName: 'Album',
-            source: 'example-provider',
-            duration: 1,
+        for (final id in ids)
+          DownloadItem(
+            id: id,
+            track: Track(
+              id: 'example:$id',
+              name: id,
+              artistName: 'Artist',
+              albumName: 'Album',
+              source: 'example-provider',
+              duration: 1,
+            ),
+            service: services[id] ?? 'example-provider',
+            createdAt: DateTime.utc(2026),
           ),
-          service: 'example-provider',
-          createdAt: DateTime.utc(2026),
-        ),
       ],
     );
   }
@@ -90,6 +97,53 @@ void main() {
     AndroidFlutterLocalNotificationsPlugin.registerWith();
   });
   tearDownAll(() => databaseFactory = previousFactory);
+  late Directory directory;
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('backoff-');
+    addTearDown(() => directory.delete(recursive: true));
+    SharedPreferences.setMockInitialValues({
+      'app_state_migrated_queue_to_sqlite_v1': true,
+    });
+    messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+    messenger.setMockMethodCallHandler(connectivity, (_) async => null);
+    messenger.setMockMethodCallHandler(progress, (_) async => null);
+    messenger.setMockMethodCallHandler(
+      notifications,
+      (call) async => call.method == 'initialize' ? true : null,
+    );
+    messenger.setMockMethodCallHandler(sqlite, (call) async {
+      if (call.method == 'openDatabase') return {'id': 1};
+      if (call.method != 'query') return null;
+      final sql = (call.arguments as Map)['sql'] as String;
+      return sql.toLowerCase().contains('pragma user_version')
+          ? {
+              'columns': ['user_version'],
+              'rows': [
+                [4],
+              ],
+            }
+          : {'columns': <String>[], 'rows': <List<Object?>>[]};
+    });
+  });
+
+  ProviderContainer makeContainer({
+    List<String> ids = const ['song'],
+    Map<String, String> services = const {},
+    int concurrency = 1,
+  }) {
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(
+          () => _Settings(directory.path, concurrency),
+        ),
+        extensionProvider.overrideWith(_Extensions.new),
+        downloadQueueProvider.overrideWith(() => _Queue(ids, services)),
+      ],
+    );
+    addTearDown(container.dispose);
+    return container;
+  }
+
   tearDown(() {
     for (final channel in [
       backend,
@@ -103,39 +157,103 @@ void main() {
     }
   });
 
+  test('a daily limit stops a batch with the remaining songs intact', () async {
+    final attempts = <String>[];
+    messenger.setMockMethodCallHandler(backend, (call) async {
+      if (call.method == 'getProviderMetadata') {
+        return {'album_artist': 'Artist'};
+      }
+      if (call.method != 'downloadByStrategy') return null;
+      final request = jsonDecode(call.arguments as String) as Map;
+      attempts.add(request['item_id'] as String);
+      return {
+        'success': false,
+        'error_type': 'rate_limited',
+        'error': 'Too many requests',
+        'retry_after_seconds': 86400,
+      };
+    });
+    final container = makeContainer(ids: ['one', 'two', 'three']);
+    final queue = container.read(downloadQueueProvider.notifier);
+    await queue.flushQueuePersistence();
+
+    for (var run = 0; run < 2; run++) {
+      final stopped = Completer<void>();
+      final listener = container.listen(downloadQueueProvider, (
+        previous,
+        next,
+      ) {
+        if (previous?.isProcessing == true && !next.isProcessing) {
+          stopped.complete();
+        }
+      });
+      queue.resumeQueue();
+      await stopped.future.timeout(const Duration(seconds: 3));
+      listener.close();
+      final state = container.read(downloadQueueProvider);
+      expect(state.isPaused, isTrue);
+      expect(state.items.first.status, DownloadStatus.failed);
+      expect(state.queuedItems.map((item) => item.id), ['two', 'three']);
+      expect(attempts, ['one']);
+    }
+    await queue.flushQueuePersistence();
+  });
+
+  test('a free slot skips a provider already waiting to retry', () async {
+    final attempts = <String>[];
+    final waiting = Completer<void>();
+    final otherStarted = Completer<void>();
+    final stopped = Completer<void>();
+    messenger.setMockMethodCallHandler(backend, (call) async {
+      if (call.method == 'getProviderMetadata') {
+        return {'album_artist': 'Artist'};
+      }
+      if (call.method != 'downloadByStrategy') return null;
+      final request = jsonDecode(call.arguments as String) as Map;
+      final id = request['item_id'] as String;
+      attempts.add(id);
+      if (id == 'one') {
+        return {
+          'success': false,
+          'error_type': 'rate_limit',
+          'error': 'Busy retry-after: 300',
+        };
+      }
+      if (id == 'two') await waiting.future;
+      if (id == 'other') otherStarted.complete();
+      return {'success': false, 'error_type': 'not_found', 'error': 'Missing'};
+    });
+    final container = makeContainer(
+      ids: ['one', 'two', 'three', 'other'],
+      services: {'other': 'other-provider'},
+      concurrency: 2,
+    );
+    final queue = container.read(downloadQueueProvider.notifier);
+    await queue.flushQueuePersistence();
+    container.listen(downloadQueueProvider, (previous, next) {
+      if (!waiting.isCompleted &&
+          next.items.firstOrNull?.errorType == DownloadErrorType.rateLimit) {
+        waiting.complete();
+      }
+      if (previous?.isProcessing == true && !next.isProcessing) {
+        stopped.complete();
+      }
+    });
+    queue.resumeQueue();
+    await otherStarted.future.timeout(const Duration(seconds: 3));
+    final beforeDismiss = attempts.toList();
+    queue.dismissItem('one');
+    await stopped.future.timeout(const Duration(seconds: 3));
+    await queue.flushQueuePersistence();
+    expect(beforeDismiss, unorderedEquals(['one', 'two', 'other']));
+    expect(attempts.last, 'three');
+  });
+
   for (final synchronous in [true, false]) {
     for (final action in ['retry', 'retryAll', 'pause', 'dismiss', 'clear']) {
       test(
         '$action releases 300s backoff (synchronous: $synchronous)',
         () async {
-          final directory = await Directory.systemTemp.createTemp('backoff-');
-          addTearDown(() => directory.delete(recursive: true));
-          SharedPreferences.setMockInitialValues({
-            'app_state_migrated_queue_to_sqlite_v1': true,
-          });
-          messenger.setMockMethodCallHandler(
-            paths,
-            (_) async => directory.path,
-          );
-          messenger.setMockMethodCallHandler(connectivity, (_) async => null);
-          messenger.setMockMethodCallHandler(progress, (_) async => null);
-          messenger.setMockMethodCallHandler(
-            notifications,
-            (call) async => call.method == 'initialize' ? true : null,
-          );
-          messenger.setMockMethodCallHandler(sqlite, (call) async {
-            if (call.method == 'openDatabase') return {'id': 1};
-            if (call.method != 'query') return null;
-            final sql = (call.arguments as Map)['sql'] as String;
-            return sql.toLowerCase().contains('pragma user_version')
-                ? {
-                    'columns': ['user_version'],
-                    'rows': [
-                      [4],
-                    ],
-                  }
-                : {'columns': <String>[], 'rows': <List<Object?>>[]};
-          });
           var attempts = 0;
           var resets = 0;
           messenger.setMockMethodCallHandler(backend, (call) async {
@@ -162,14 +280,7 @@ void main() {
                     'error': 'Fresh attempt reached provider',
                   };
           });
-          final container = ProviderContainer(
-            overrides: [
-              settingsProvider.overrideWith(() => _Settings(directory.path)),
-              extensionProvider.overrideWith(_Extensions.new),
-              downloadQueueProvider.overrideWith(_Queue.new),
-            ],
-          );
-          addTearDown(container.dispose);
+          final container = makeContainer();
           final queue = container.read(downloadQueueProvider.notifier);
           await queue.flushQueuePersistence();
           final acted = Completer<void>();

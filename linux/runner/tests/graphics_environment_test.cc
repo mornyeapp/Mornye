@@ -13,6 +13,13 @@ int main() {
   assert(!is_zorin_os(other));
   assert(!is_zorin_os(missing));
 
+  assert(software_rendering_requested("software", nullptr, nullptr));
+  assert(software_rendering_requested(nullptr, "mesa", "1"));
+  assert(!software_rendering_requested(nullptr, "mesa", "0"));
+  assert(!software_rendering_requested(nullptr, "mesa", nullptr));
+  assert(!software_rendering_requested(nullptr, "nvidia", "1"));
+  assert(!software_rendering_requested(nullptr, nullptr, nullptr));
+
   assert(is_software_driver("swrast"));
   assert(is_software_driver("kms_swrast"));
   assert(is_software_driver("llvmpipe"));

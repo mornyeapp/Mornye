@@ -108,6 +108,7 @@ class PlayerWidgetService {
   int _artworkGeneration = 0;
   Future<void> _writes = Future.value();
   Timer? _groupCooldown;
+  bool _retriedWidgetWrite = false;
   Future<void> _commands = Future.value();
   bool _initialized = false;
 
@@ -388,24 +389,38 @@ class PlayerWidgetService {
         });
         _groupCooldown?.cancel();
         _groupCooldown = null;
+        _retriedWidgetWrite = false;
         _lastArtworkKey = payload['artworkKey'] as String;
       } on MissingPluginException {
         // Mobile-only capability.
       } on PlatformException catch (error) {
         _lastPayload = null;
         _lastArtworkKey = null;
-        if (error.code == 'widget_group_unavailable') {
-          // Playback ticks resume writes with the latest state after a minute.
-          _groupCooldown?.cancel();
-          _groupCooldown = Timer(
-            const Duration(minutes: 1),
-            () => _groupCooldown = null,
-          );
+        if (error.code == 'widget_group_unavailable' ||
+            error.code == 'widget_update') {
+          _backOffWidgetWrite();
         }
         _log.w('Widget update failed: ${error.code}');
       }
     });
     return _writes;
+  }
+
+  void _backOffWidgetWrite() {
+    _groupCooldown?.cancel();
+    // A paused song may never emit another playback tick. Give an installed
+    // widget one automatic retry with the current state, then wait for an
+    // event after the cooldown if the shared container is still unavailable.
+    final retry = !_retriedWidgetWrite && (_installedWidgetCount ?? 0) > 0;
+    _groupCooldown = Timer(
+      retry ? const Duration(seconds: 5) : const Duration(minutes: 1),
+      () {
+        _groupCooldown = null;
+        if (!retry || _installedWidgetCount == 0 || _handler == null) return;
+        _retriedWidgetWrite = true;
+        unawaited(publish(force: true));
+      },
+    );
   }
 
   static Future<void> control(AudioHandler handler, String command) async {
@@ -462,6 +477,7 @@ class PlayerWidgetService {
     await _writes;
     _groupCooldown?.cancel();
     _groupCooldown = null;
+    _retriedWidgetWrite = false;
     _consumerQuery = null;
     _installedWidgetCount = null;
     _lastArtworkKey = null;

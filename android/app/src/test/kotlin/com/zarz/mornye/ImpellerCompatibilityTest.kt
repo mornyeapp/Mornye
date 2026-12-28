@@ -47,6 +47,26 @@ class ImpellerCompatibilityTest {
     }
 
     @Test
+    fun sonyFramebufferCrashUsesFallbackOnlyOnSo51cWithAndroid14() {
+        assertTrue(hasKnownImpellerRasterCrash(34, "Sony", "SO-51C"))
+        assertTrue(hasKnownImpellerRasterCrash(34, "SONY", "so-51c"))
+        assertFalse(hasKnownImpellerRasterCrash(33, "Sony", "SO-51C"))
+        assertFalse(hasKnownImpellerRasterCrash(35, "Sony", "SO-51C"))
+        assertFalse(hasKnownImpellerRasterCrash(34, "Sony", "SO-51D"))
+        assertFalse(hasKnownImpellerRasterCrash(34, "Other", "SO-51C"))
+    }
+
+    @Test
+    fun realmeMaliCrashUsesFallbackOnlyOnRmx5085WithAndroid16() {
+        assertTrue(hasKnownImpellerRasterCrash(36, "realme", "RMX5085"))
+        assertTrue(hasKnownImpellerRasterCrash(36, "REALME", "rmx5085"))
+        assertFalse(hasKnownImpellerRasterCrash(35, "realme", "RMX5085"))
+        assertFalse(hasKnownImpellerRasterCrash(37, "realme", "RMX5085"))
+        assertFalse(hasKnownImpellerRasterCrash(36, "realme", "RMX5086"))
+        assertFalse(hasKnownImpellerRasterCrash(36, "Other", "RMX5085"))
+    }
+
+    @Test
     fun pixelMaliFenceCrashUsesFallbackOnlyOnTheReportedDeviceAndAndroidVersion() {
         assertTrue(hasKnownImpellerRasterCrash(37, "Google", "Pixel 9a"))
         assertTrue(hasKnownImpellerRasterCrash(37, "GOOGLE", "pixel 9a"))
@@ -77,16 +97,20 @@ class ImpellerCompatibilityTest {
     }
 
     @Test
-    fun pixelSurfaceAnrUsesFallbackOnlyOnReportedAndroid17Models() {
-        for (model in listOf("Pixel 10 Pro", "Pixel 10 Pro XL")) {
-            assertTrue(hasReportedImpellerSurfaceAnr(37, "Google", model))
-            assertTrue(hasReportedImpellerSurfaceAnr(37, "GOOGLE", model.lowercase()))
-            assertFalse(hasReportedImpellerSurfaceAnr(36, "Google", model))
-            assertFalse(hasReportedImpellerSurfaceAnr(38, "Google", model))
-            assertFalse(hasReportedImpellerSurfaceAnr(37, "Other", model))
+    fun pixelSurfaceAnrFallbackCoversBothFamiliesAcrossAndroidVersions() {
+        for (family in listOf("Pixel 10", "Pixel 11")) {
+            for (suffix in listOf("", "a", " Pro", " Pro XL", " Pro Fold", " Fold")) {
+                val model = family + suffix
+                for (sdk in 36..38) {
+                    assertTrue(hasReportedImpellerSurfaceAnr(sdk, "Google", model))
+                    assertTrue(hasReportedImpellerSurfaceAnr(sdk, "GOOGLE", model.lowercase()))
+                    assertFalse(hasReportedImpellerSurfaceAnr(sdk, "Other", model))
+                }
+            }
         }
-        assertFalse(hasReportedImpellerSurfaceAnr(37, "Google", "Pixel 10"))
-        assertFalse(hasReportedImpellerSurfaceAnr(37, "Google", "Pixel 10 Pro Fold"))
+        for (model in listOf("Pixel 9 Pro", "Pixel 12", "Pixel 100", "Pixel 110", "My Pixel 10")) {
+            assertFalse(hasReportedImpellerSurfaceAnr(37, "Google", model))
+        }
     }
 
     @Test

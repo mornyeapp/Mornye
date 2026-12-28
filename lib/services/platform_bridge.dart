@@ -2149,8 +2149,9 @@ class PlatformBridge {
     } catch (_) {}
   }
 
-  static Future<void> startNativeDownloadWorker({
+  static Future<bool> startNativeDownloadWorker({
     required List<Map<String, dynamic>> requests,
+    required bool Function() shouldStart,
     Map<String, dynamic> settings = const {},
   }) async {
     final requestsJson = jsonEncode(requests);
@@ -2160,37 +2161,47 @@ class PlatformBridge {
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final requestPath = '${payloadDir.path}/requests_$stamp.json';
     final settingsPath = '${payloadDir.path}/settings_$stamp.json';
-    await File(requestPath).writeAsString(requestsJson, flush: true);
-    await File(settingsPath).writeAsString(settingsJson, flush: true);
+    var submitted = false;
     try {
+      await File(requestPath).writeAsString(requestsJson, flush: true);
+      await File(settingsPath).writeAsString(settingsJson, flush: true);
+      // A pause or cancellation can arrive during either file write.
+      if (!shouldStart()) return false;
       await _channel.invokeMethod('startNativeDownloadWorker', {
         'requests_path': requestPath,
         'settings_path': settingsPath,
       });
-    } catch (_) {
-      unawaited(_deleteFileIfExists(requestPath));
-      unawaited(_deleteFileIfExists(settingsPath));
-      rethrow;
+      submitted = true;
+      return true;
+    } finally {
+      if (!submitted) {
+        await _deleteFileIfExists(requestPath);
+        await _deleteFileIfExists(settingsPath);
+      }
     }
   }
 
-  static Future<void> appendNativeDownloadWorkerRequests({
+  static Future<bool> appendNativeDownloadWorkerRequests({
     required String runId,
     required List<Map<String, dynamic>> requests,
+    required bool Function() shouldAppend,
   }) async {
-    if (requests.isEmpty) return;
+    if (requests.isEmpty) return false;
     final payloadDir = await _nativeWorkerPayloadDir();
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final requestPath = '${payloadDir.path}/append_$stamp.json';
-    await File(requestPath).writeAsString(jsonEncode(requests), flush: true);
+    var submitted = false;
     try {
+      await File(requestPath).writeAsString(jsonEncode(requests), flush: true);
+      if (!shouldAppend()) return false;
       await _channel.invokeMethod('appendNativeDownloadWorkerRequests', {
         'run_id': runId,
         'requests_path': requestPath,
       });
-    } catch (_) {
-      unawaited(_deleteFileIfExists(requestPath));
-      rethrow;
+      submitted = true;
+      return true;
+    } finally {
+      if (!submitted) await _deleteFileIfExists(requestPath);
     }
   }
 

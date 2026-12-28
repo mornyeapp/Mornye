@@ -386,6 +386,28 @@ void main() {
     expect(chosenMusic, findsOneWidget);
   });
 
+  testWidgets(
+    'iOS setup opens without waiting for notification settings after boot',
+    (tester) async {
+      final pending = Completer<int>();
+      var checks = 0;
+      messenger.setMockMethodCallHandler(_permissions, (call) async {
+        checks++;
+        return pending.future;
+      });
+      addTearDown(() => pending.complete(PermissionStatus.denied.index));
+
+      await open(tester);
+      expect(find.text('Get Started'), findsOneWidget);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await pumpFrames(tester);
+      expect(find.text('Get Started'), findsOneWidget);
+      expect(checks, 0);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
   testWidgets('resume rechecks granted permissions without requesting again', (
     tester,
   ) async {

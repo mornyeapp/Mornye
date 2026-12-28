@@ -17,7 +17,7 @@ extension _DownloadQueueConnectivity on DownloadQueueNotifier {
     _networkPausedByWifiOnly = false;
     // Keep listening while network-failed items remain so the reconnect
     // retry prompt can still fire when the queue is otherwise idle.
-    if (_hasNetworkFailedItems) return;
+    if (ref.mounted && _hasNetworkFailedItems) return;
     _connectivitySub?.cancel();
     _connectivitySub = null;
   }

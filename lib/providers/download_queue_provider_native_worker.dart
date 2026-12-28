@@ -272,7 +272,6 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
       _isNativeWorkerSnapshotContractCompatible(snapshot);
 
   Future<void> _persistNativeWorkerRunId(String runId) async {
-    _activeNativeWorkerRunId = runId;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       DownloadQueueNotifier._nativeWorkerRunIdPrefsKey,
@@ -568,8 +567,19 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     }
   }
 
+  Future<bool> _canContinueAndroidDownload(
+    AndroidDownloadPreparation? preparation,
+  ) async {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (preparation == null) {
+      return canStartForegroundDownloadForLifecycle(lifecycle);
+    }
+    return preparation.canContinue(lifecycle);
+  }
+
   Future<bool> _tryProcessQueueWithAndroidNativeWorker(
     AppSettings settings,
+    AndroidDownloadPreparation? preparation,
   ) async {
     if (!_canUseAndroidNativeWorker(settings)) {
       return false;
@@ -626,29 +636,45 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     }
     contexts[firstItem.id] = firstContext;
 
-    if (!canStartForegroundDownloadForLifecycle(
-      WidgetsBinding.instance.lifecycleState,
-    )) {
+    if (!await _canContinueAndroidDownload(preparation)) {
       _log.i(
-        'Native worker preparation finished after the app entered the background; deferring start',
+        'No foreground download service survived preparation; deferring start',
       );
       _stopConnectivityMonitoring();
       return true;
     }
+    if (!_canContinueQueueSetup) {
+      _stopConnectivityMonitoring();
+      return true;
+    }
+    bool stillQueued(String id) =>
+        ref.mounted && _findItemById(id)?.status == DownloadStatus.queued;
+    if (!stillQueued(firstItem.id)) {
+      // A notification can cancel the first item during metadata lookup.
+      // Let the Dart queue pick the next song from the current snapshot.
+      return false;
+    }
 
-    state = state.copyWith(isProcessing: true, isPaused: false);
+    state = state.copyWith(isProcessing: true);
     _totalQueuedAtStart = queuedItems.length;
     _completedInSession = 0;
     _failedInSession = 0;
     _runSongs.reset();
 
     final runId = _newNativeWorkerRunId();
-    await _persistNativeWorkerRunId(runId);
     final reconciledIds = <String>{};
     Future<void>? preparationFuture;
     var preparationStopRequested = false;
     try {
-      await PlatformBridge.startNativeDownloadWorker(
+      await _persistNativeWorkerRunId(runId);
+      final submitted = await PlatformBridge.startNativeDownloadWorker(
+        shouldStart: () {
+          if (!stillQueued(firstItem.id) || state.isPaused) return false;
+          // Only route notification controls to native once the start
+          // command is about to be submitted, after writing the payload.
+          _activeNativeWorkerRunId = runId;
+          return true;
+        },
         requests: [encodeRequest(firstItem, firstContext)],
         settings: {
           'worker': 'android_native',
@@ -665,7 +691,12 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
           'expected_total_items': queuedItems.length,
         },
       );
+      if (!submitted) {
+        await _clearNativeWorkerRunId(runId);
+        return !_canContinueQueueSetup;
+      }
 
+      preparation?.handOff();
       preparationFuture = () async {
         var nextIndex = 1;
         try {
@@ -703,6 +734,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
                   final index = preparationIndex++;
                   if (index >= batchItems.length) return;
                   final item = batchItems[index];
+                  if (!stillQueued(item.id)) continue;
                   try {
                     prepared[index] = await _buildAndroidNativeWorkerRequest(
                       item,
@@ -724,6 +756,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             final appendedIds = <String>[];
             for (var index = 0; index < batchItems.length; index++) {
               final item = batchItems[index];
+              if (!stillQueued(item.id)) continue;
               final context = prepared[index];
               if (context == null) {
                 _log.w(
@@ -738,10 +771,23 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             if (appendRequests.isEmpty) continue;
 
             try {
-              await PlatformBridge.appendNativeDownloadWorkerRequests(
-                runId: runId,
-                requests: appendRequests,
-              );
+              final appended =
+                  await PlatformBridge.appendNativeDownloadWorkerRequests(
+                    runId: runId,
+                    requests: appendRequests,
+                    shouldAppend: () =>
+                        !preparationStopRequested &&
+                        appendedIds.every(stillQueued),
+                  );
+              if (!appended) {
+                for (final id in appendedIds) {
+                  contexts.remove(id);
+                }
+                // This batch was never sent. Rebuild only the remaining
+                // queued songs if one was cancelled during the write.
+                if (!ref.mounted || preparationStopRequested) break;
+                nextIndex -= batchLength;
+              }
             } catch (e, stack) {
               for (final id in appendedIds) {
                 contexts.remove(id);
@@ -854,7 +900,9 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
           _log.w('Native worker preparation pipeline stopped: $e');
         }
       }
-      state = state.copyWith(isProcessing: false, currentDownload: null);
+      if (ref.mounted) {
+        state = state.copyWith(isProcessing: false, currentDownload: null);
+      }
       _stopConnectivityMonitoring();
       try {
         await PlatformBridge.cleanupConnections();
@@ -863,10 +911,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
       }
     }
 
-    final hasQueuedItems = state.items.any(
-      (item) => item.status == DownloadStatus.queued,
-    );
-    if (hasQueuedItems && !state.isPaused) {
+    if (_canContinueQueueSetup) {
       _log.i(
         'Found queued items after Android native worker finished, restarting queue...',
       );

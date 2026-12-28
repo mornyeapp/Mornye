@@ -34,6 +34,10 @@ private val PROBLEMATIC_MODELS = listOf(
     "hammerhead",
 )
 
+// #1122, #1237, #1279: select Skia for both Pixel families before Flutter
+// creates its first surface. Match the generation as a whole (including "a").
+private val PIXEL_SKIA_MODELS = Regex("""Pixel (?:10|11)a?(?: .+)?""", RegexOption.IGNORE_CASE)
+
 internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: String): Boolean =
     (sdk == 35 && manufacturer.equals("xiaomi", ignoreCase = true) &&
         model.equals("25053PC47I", ignoreCase = true)) ||
@@ -43,6 +47,12 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
             model.equals("SM-S711B", ignoreCase = true)) ||
         (sdk == 33 && manufacturer.equals("sony", ignoreCase = true) &&
             model.equals("SOG04", ignoreCase = true)) ||
+        // #1272: Adreno crashed in vkDestroyFramebuffer on the lock player.
+        (sdk == 34 && manufacturer.equals("sony", ignoreCase = true) &&
+            model.equals("SO-51C", ignoreCase = true)) ||
+        // #1273: the Mali driver crashed as the app went into the background.
+        (sdk == 36 && manufacturer.equals("realme", ignoreCase = true) &&
+            model.equals("RMX5085", ignoreCase = true)) ||
         // Mornye #1210: the GLES blit pass aborted on the engine's IO thread.
         (sdk == 34 && manufacturer.equals("safaricom", ignoreCase = true) &&
             model.equals("Neon Smarta 2 T", ignoreCase = true)) ||
@@ -64,10 +74,7 @@ internal fun hasReportedImpellerSurfaceAnr(sdk: Int, manufacturer: String, model
         // Mornye #1131: surface teardown waited for a Mali GLES snapshot.
         (sdk == 31 && manufacturer.equals("infinix", ignoreCase = true) &&
             model.equals("Infinix X676C", ignoreCase = true)) ||
-        // #1122 and #1237: surface teardown stalled service and notification callbacks.
-        (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
-            (model.equals("Pixel 10 Pro", ignoreCase = true) ||
-                model.equals("Pixel 10 Pro XL", ignoreCase = true)))
+        (manufacturer.equals("google", ignoreCase = true) && PIXEL_SKIA_MODELS.matches(model))
 
 internal fun hasReportedPlayerFreeze(sdk: Int, manufacturer: String, model: String): Boolean =
     // #1124 and #1235: the Pova 6 stopped drawing mid-fade while audio continued.
@@ -87,7 +94,7 @@ internal fun shouldDisableImpeller(): Boolean {
     val device = Build.DEVICE.lowercase(Locale.ROOT)
     val manufacturer = Build.MANUFACTURER.lowercase(Locale.ROOT)
 
-    // Keep renderer workarounds scoped to the reported device and Android version.
+    // Apply the scoped renderer workarounds before the legacy hardware checks.
     if (hasKnownImpellerRasterCrash(Build.VERSION.SDK_INT, manufacturer, model) ||
         hasReportedImpellerSurfaceAnr(Build.VERSION.SDK_INT, manufacturer, model) ||
         hasReportedPlayerFreeze(Build.VERSION.SDK_INT, manufacturer, model)

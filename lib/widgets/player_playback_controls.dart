@@ -226,7 +226,11 @@ class PlayerPlaybackControls extends ConsumerWidget {
     final controller = ref.read(musicPlayerControllerProvider);
     final mornye = context.isMornye;
     final isPlaying = ref.watch(playbackPlayingProvider);
-    final isLoading = ref.watch(playbackLoadingProvider);
+    final isLoading = ref.watch(
+      isDesktopPlatform
+          ? playbackControlsLoadingProvider
+          : playbackLoadingProvider,
+    );
     final l10n = context.l10n;
     final live = kind.isLive;
     final spoken = kind.isSpoken;

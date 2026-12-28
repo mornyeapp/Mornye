@@ -1855,10 +1855,15 @@ class _DownloadRun {
     }
     if (errorType == DownloadErrorType.rateLimit &&
         failure.allowsQueueRetry &&
-        await n._handleRateLimitedDownload(item, errorMsg)) {
+        await n._handleRateLimitedDownload(
+          item,
+          errorMsg,
+          service: failure.service,
+        )) {
       return false;
     }
 
+    n._providerCooldown.record(item.service, failure);
     _log.e(
       'Download failed (type: $errorTypeStr, '
       'providers tried: ${failure.providersTried ?? 'unknown'})',
@@ -1943,6 +1948,11 @@ class _DownloadRun {
       return;
     }
 
+    if (errorType == DownloadErrorType.rateLimit ||
+        errorType == DownloadErrorType.network ||
+        errorType == DownloadErrorType.unknown) {
+      n._providerCooldown.recordError(item.service, errorMsg);
+    }
     n._recordFailedDownload(item.id, error: errorMsg, errorType: errorType);
 
     try {

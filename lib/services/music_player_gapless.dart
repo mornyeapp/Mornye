@@ -45,7 +45,7 @@ class _MusicGapless {
             _albumStraight) &&
         !handler._songsUnchanged &&
         // Exclusive devices must be fed by their existing output instance.
-        (!playbackExclusiveOutput.value || _canQueue || cue) &&
+        (!playbackExclusiveOutput.value || _queueOutput != null || cue) &&
         !handler._player.isDirect &&
         !handler._disposed &&
         handler._sourceReady &&
@@ -59,9 +59,12 @@ class _MusicGapless {
   bool get _albumStraight =>
       !handler._autoMix.crossfading && handler._autoMix.playsAlbumStraight;
 
-  bool get _canQueue =>
-      handler._player is QueuedPlaybackDeck &&
-      (handler._player as QueuedPlaybackDeck).canQueueNextSource;
+  ClipPlaybackDeck? get _queueOutput {
+    final output = handler._player;
+    return output is ClipPlaybackDeck && output.canQueueNextSource
+        ? output
+        : null;
+  }
 
   bool _current(int generation) =>
       generation == _generation &&
@@ -183,8 +186,8 @@ class _MusicGapless {
       );
       if (!_current(generation)) return;
       // A native queue starts the next file at its beginning.
-      if (_canQueue && nextCue == null) {
-        final output = handler._player;
+      final output = _queueOutput;
+      if (output != null && nextCue == null) {
         _rememberSourceFormat(output, path, audio);
         _queuedDeck = output;
         final queuedRead = Object();
@@ -197,9 +200,10 @@ class _MusicGapless {
         _nextIsCopy = isCopy;
         var accepted = false;
         try {
-          final queued = await (output as QueuedPlaybackDeck).queueNextSource(
+          final queued = await output.queueNextSource(
             path,
             volume: volume,
+            arriving: handler._runtime.arrivingStream(path) != null,
             onStarted: () {
               if (generation == _generation && identical(_queuedDeck, output)) {
                 unawaited(
@@ -244,10 +248,7 @@ class _MusicGapless {
       await deck.setVolume(volume);
       if (!_current(generation)) return;
       if (const {'http', 'https'}.contains(Uri.tryParse(path)?.scheme)) {
-        await deck.setNetworkSource(
-          path,
-          arriving: handler._runtime.streamsArrivingFile(path),
-        );
+        await handler._setNetworkSource(deck, path);
       } else {
         await deck.setFileSource(path);
       }

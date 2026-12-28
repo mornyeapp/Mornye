@@ -598,7 +598,7 @@ class _Artwork extends StatelessWidget {
 _watchTransport(BuildContext context, WidgetRef ref, {required bool enabled}) {
   final controller = ref.read(musicPlayerControllerProvider);
   final playing = ref.watch(playbackPlayingProvider);
-  final loading = ref.watch(playbackLoadingProvider);
+  final loading = ref.watch(playbackControlsLoadingProvider);
   final l10n = context.l10n;
   final kind = ref.watch(playerMediaKindProvider);
   final skip = kind.isSpoken ? watchSkipSeconds(ref) : null;

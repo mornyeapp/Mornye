@@ -236,6 +236,19 @@ final playbackLoadingProvider = Provider<bool>((ref) {
   );
 });
 
+// A playing stream waiting for data still accepts Pause. Its lyrics and
+// progress clock keep using playbackLoadingProvider until audio resumes.
+bool _playPauseBlocked(PlaybackState? state) =>
+    state?.processingState == AudioProcessingState.loading ||
+    (state?.processingState == AudioProcessingState.buffering &&
+        state?.playing != true);
+
+final playbackControlsLoadingProvider = Provider<bool>((ref) {
+  return ref.watch(
+    playbackStateProvider.select((state) => _playPauseBlocked(state.value)),
+  );
+});
+
 typedef MediaPlaybackUi = ({bool isCurrent, bool isPlaying, bool isLoading});
 
 const MediaPlaybackUi _notCurrent = (
@@ -769,11 +782,7 @@ class MusicPlayerController {
     }
     final handler = _handler;
     if (handler == null) return;
-    final processingState = handler.playbackState.value.processingState;
-    if (processingState == AudioProcessingState.loading ||
-        processingState == AudioProcessingState.buffering) {
-      return;
-    }
+    if (_playPauseBlocked(handler.playbackState.value)) return;
     if (isPlaying) {
       await handler.pause();
     } else {

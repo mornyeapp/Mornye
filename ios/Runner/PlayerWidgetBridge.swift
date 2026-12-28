@@ -6,6 +6,12 @@ import WidgetKit
 @MainActor
 final class PlayerWidgetBridge {
     static let shared = PlayerWidgetBridge()
+    // A sideloaded app may not include the widget and Live Activities.
+    static let hasExtension: Bool = {
+        guard let folder = Bundle.main.builtInPlugInsURL else { return false }
+        return FileManager.default.fileExists(atPath: folder.appendingPathComponent("PlayerWidget.appex").path)
+    }()
+
     private var channel: FlutterMethodChannel?
     private var ready = false
     private let requests = FlutterRequests()
@@ -20,7 +26,7 @@ final class PlayerWidgetBridge {
     func attach(_ messenger: FlutterBinaryMessenger) {
         let channel = FlutterMethodChannel(name: "com.zarz.mornye/player_widget", binaryMessenger: messenger)
         self.channel = channel
-        if foregroundObserver == nil {
+        if Self.hasExtension && foregroundObserver == nil {
             foregroundObserver = NotificationCenter.default.addObserver(
                 forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
             ) { [weak self] _ in
@@ -38,6 +44,7 @@ final class PlayerWidgetBridge {
             case "getInstalledWidgetCount":
                 self.refreshInstalledWidgetCount(result)
             case "update":
+                guard Self.hasExtension else { result(nil); return }
                 guard let values = call.arguments as? [String: Any] else {
                     result(FlutterError(code: "bad_state", message: "Missing widget state", details: nil))
                     return
@@ -86,6 +93,7 @@ final class PlayerWidgetBridge {
     }
 
     private func refreshInstalledWidgetCount(_ result: FlutterResult? = nil) {
+        guard Self.hasExtension else { result?(0); return }
         WidgetCenter.shared.getCurrentConfigurations { [weak self] configurations in
             Task { @MainActor in
                 guard let self else { result?(0); return }
@@ -93,6 +101,11 @@ final class PlayerWidgetBridge {
                 case .success(let widgets):
                     let count = widgets.filter { $0.kind == PlayerWidgetState.kind }.count
                     if count != self.installedWidgetCount {
+                        // With no widget, Control Center can already have saved
+                        // this exact song. The first widget still needs a timeline.
+                        if self.installedWidgetCount == 0 && count > 0 {
+                            WidgetCenter.shared.reloadTimelines(ofKind: PlayerWidgetState.kind)
+                        }
                         self.installedWidgetCount = count
                         if self.ready { self.channel?.invokeMethod("installedWidgetCountChanged", arguments: count) }
                     }
@@ -153,7 +166,10 @@ final class PlayerWidgetBridge {
                 wroteArtwork = true
             }
         }
-        if state == cachedState { return (false, false) }
+        if state == cachedState,
+           FileManager.default.isReadableFile(atPath: directory.appendingPathComponent("player.json").path) {
+            return (false, false)
+        }
         try save(state, in: directory)
         if wroteArtwork {
             for url in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {

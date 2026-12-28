@@ -301,7 +301,9 @@ static constexpr const gchar* kWindowButtons[] = {"minimize", "maximize",
 
 // Query Flutter's initialized display once without binding a GL context.
 static bool uses_software_rendering(GdkDisplay* display) {
-  if (g_strcmp0(g_getenv("FLUTTER_LINUX_RENDERER"), "software") == 0) {
+  if (software_rendering_requested(g_getenv("FLUTTER_LINUX_RENDERER"),
+                                   g_getenv("__GLX_VENDOR_LIBRARY_NAME"),
+                                   g_getenv("LIBGL_ALWAYS_SOFTWARE"))) {
     return true;
   }
   const auto get_display = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(

@@ -11,7 +11,8 @@ final class LinkNowPlayingBridge {
 
     init(messenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(name: "com.zarz.mornye/link_now_playing", binaryMessenger: messenger)
-        if #available(iOS 27.0, *) {
+        let extensionURL = Bundle.main.bundleURL.appendingPathComponent("Extensions/LinkNowPlaying.appex")
+        if #available(iOS 27.0, *), FileManager.default.fileExists(atPath: extensionURL.path) {
             let controller = LinkNowPlayingController()
             channel.setMethodCallHandler { call, result in controller.handle(call, result) }
         } else {

@@ -48,6 +48,30 @@ void testBlurLifecycle({
     expect(binding.hasScheduledFrame, isFalse);
   }
 
+  testWidgets('visible Linux windows reuse the blur across focus changes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(scene());
+    final before = await settleFrames(tester);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(before.debugDisposed, isFalse);
+    expect(image(tester), same(before));
+    resume();
+    await tester.pump();
+    expect(image(tester), same(before));
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(before.debugDisposed, isTrue);
+    await expectIdle(tester);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    final visible = await settleFrames(tester);
+    expect(visible, isNot(same(before)));
+    expect(visible.debugDisposed, isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
   for (final state in AppLifecycleState.values) {
     if (state == AppLifecycleState.resumed) continue;
     testWidgets('releases the snapshot while $state and rebuilds on resume', (

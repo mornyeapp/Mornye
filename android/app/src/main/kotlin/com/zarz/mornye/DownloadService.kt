@@ -102,7 +102,7 @@ class DownloadService : Service() {
         internal val NATIVE_WORKER_STATE_FILE_LOCK = Any()
         internal val NATIVE_REPLAYGAIN_JOURNAL_FILE_LOCK = Any()
 
-        private var isRunning = false
+        @Volatile private var isRunning = false
 
         internal fun isPercentOnlyNotificationTotal(total: Long): Boolean =
             total == NOTIFICATION_PERCENT_TOTAL || total == LEGACY_NOTIFICATION_PERCENT_TOTAL
@@ -203,11 +203,7 @@ class DownloadService : Service() {
                 putExtra(EXTRA_REQUESTS_JSON, requestsJson)
                 putExtra(EXTRA_SETTINGS_JSON, settingsJson)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            submitNativeQueue(context, intent)
         }
 
         fun startNativeQueueFromFiles(context: Context, requestsPath: String, settingsPath: String = "") {
@@ -216,7 +212,13 @@ class DownloadService : Service() {
                 putExtra(EXTRA_REQUESTS_PATH, requestsPath)
                 putExtra(EXTRA_SETTINGS_PATH, settingsPath)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            submitNativeQueue(context, intent)
+        }
+
+        private fun submitNativeQueue(context: Context, intent: Intent) {
+            // The activity can be hidden by the time the first request is
+            // ready. Send it to the foreground service started during setup.
+            if (!isRunning && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
                 context.startService(intent)

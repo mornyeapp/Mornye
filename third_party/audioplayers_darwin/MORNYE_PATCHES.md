@@ -69,14 +69,15 @@ from tens of seconds earlier or later. This affects both macOS and iOS,
 including lyric taps and timeline scrubbing. Preparing a variable-bitrate
 network asset can take longer because its timing must be indexed.
 
-A URL with the fragment `#mornye-arriving` is the exception: the app marks
-a song a paired phone is still sending (Mornye Link), served over loopback
-HTTP while it is written. Indexing reads to the end of the file, which
-stalls until the upload ends, and AVPlayer fails with a request timeout
-when the upload is slower than about 2 MB/s. Such an asset is created
-without the precise key, from the URL without the fragment, so it starts
-at once; its seeks may be approximate until it plays again from the whole
-file.
+A URL with the fragment `#mornye-arriving` marks a song a paired phone is
+still sending over Mornye Link. The app serves the growing file over
+loopback HTTP. Reading to its end to build an index can time out, so the
+wrapper strips the fragment and starts playback without the precise key.
+On macOS the first nonzero seek in a FLAC, MP3 or raw AAC stream waits for
+the file to finish arriving and opens the local file on the same player.
+This gives AVPlayer a precise index without delaying the start of playback.
+While waiting, the latest seek and play or pause request take effect when
+the file opens. Changing tracks discards the pending seek.
 
 ### Spatial audio
 

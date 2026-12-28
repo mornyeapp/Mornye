@@ -66,12 +66,6 @@ final class WorkActivities {
     private let covers = WidgetCovers(prefix: "song-", side: 132)
     private var keptCovers: Set<String> = []
 
-    /// A sideloading tool can leave out the extension that draws them.
-    private static let hasExtension: Bool = {
-        guard let folder = Bundle.main.builtInPlugInsURL else { return false }
-        return FileManager.default.fileExists(atPath: folder.appendingPathComponent("PlayerWidget.appex").path)
-    }()
-
     /// Ends what an earlier run of the app left. Paused downloads stay until
     /// the app comes to the front: their Resume may be what started it.
     func takeOver() {
@@ -109,7 +103,7 @@ final class WorkActivities {
             loadCovers(kind)
             return true
         }
-        guard Self.hasExtension, ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+        guard PlayerWidgetBridge.hasExtension, ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
         var run = Run()
         var content = WorkActivityAttributes.ContentState()
         read(values, into: &run, &content)

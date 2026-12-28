@@ -965,9 +965,16 @@ class MusicPlayerRuntime {
   ({String url, Future<void> done})? arrivingFile(String path) =>
       _arriving[path];
 
-  /// Whether [url] streams a file that is still arriving.
-  bool streamsArrivingFile(String url) =>
-      _arriving.values.any((entry) => entry.url == url);
+  /// Capture the destination at open time. A first seek may come after the
+  /// transfer has finished and the registration has already been removed.
+  ({String path, Future<void> done})? arrivingStream(String url) {
+    for (final entry in _arriving.entries) {
+      if (entry.value.url == url) {
+        return (path: entry.key, done: entry.value.done);
+      }
+    }
+    return null;
+  }
 
   /// Hands the system media session (notification, lock screen, headset and
   /// car buttons) to [remote] while it plays in this device's place, and

@@ -296,40 +296,54 @@ void main() {
     expect(value / 1000, closeTo(100, 4));
   });
 
-  testWidgets('lyrics on their way leave the cover behind them whole', (
-    tester,
-  ) async {
-    const size = Size(400, 860);
-    final page = _Page()..style = LockPlayerStyle.cover;
-    await page.pump(tester, size: size);
-    await _wait(tester);
-    final layout = LockPlayerLayout.of(
-      page: size,
-      style: LockPlayerStyle.lyrics,
-    );
-    final top = (layout.lines.top * layout.scale).round();
-    // The cover is one colour there, and no line of the song reaches it.
-    Future<void> expectWhole() async {
-      final root = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
-      final pixels = await tester.runAsync(() async {
-        final image = await root.toImage(Offset.zero & size);
-        final data = await image.toByteData();
-        image.dispose();
-        return data!;
-      });
-      int at(int y) => pixels!.getUint32((y * size.width.toInt() + 60) * 4);
-      expect(at(top + 2), at(top - 3));
-    }
+  for (final style in [LockPlayerStyle.cover, LockPlayerStyle.clock]) {
+    testWidgets(
+      'lyrics on their way leave the ${style.name} behind them whole',
+      (tester) async {
+        const size = Size(400, 860);
+        final page = _Page()..style = style;
+        await page.pump(tester, size: size);
+        await _wait(tester);
+        final layout = LockPlayerLayout.of(
+          page: size,
+          style: LockPlayerStyle.lyrics,
+        );
+        final top = (layout.lines.top * layout.scale).round();
+        // The backdrop is one colour there, and no line of the song reaches it.
+        Future<void> expectWhole() async {
+          final root =
+              tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+          final pixels = await tester.runAsync(() async {
+            final image = await root.toImage(Offset.zero & size);
+            final data = await image.toByteData();
+            image.dispose();
+            return data!;
+          });
+          int at(int y) => pixels!.getUint32((y * size.width.toInt() + 60) * 4);
+          expect(at(top + 2), at(top - 3));
+        }
 
-    await tester.tap(find.bySemanticsLabel('Lyrics'));
-    await tester.pump(const Duration(milliseconds: 16));
-    await tester.pump(const Duration(milliseconds: 34));
-    await expectWhole();
-    await _wait(tester);
-    await tester.tap(find.bySemanticsLabel('Lyrics'));
-    await _wait(tester, 250);
-    await expectWhole();
-  });
+        final button = find.bySemanticsLabel('Lyrics');
+        void expectLyrics(Tristate toggled) => expect(
+          tester.getSemantics(button).flagsCollection.isToggled,
+          toggled,
+        );
+
+        // The scene handles touches under the semantics overlay.
+        expectLyrics(Tristate.isFalse);
+        await tester.tapAt(tester.getCenter(button));
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 34));
+        expectLyrics(Tristate.isTrue);
+        await expectWhole();
+        await _wait(tester);
+        await tester.tapAt(tester.getCenter(button));
+        await _wait(tester, 250);
+        expectLyrics(Tristate.isFalse);
+        await expectWhole();
+      },
+    );
+  }
 
   testWidgets('a screen reader finds the buttons where the look has them', (
     tester,

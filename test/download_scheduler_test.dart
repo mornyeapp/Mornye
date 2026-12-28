@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/download_result.dart';
+import 'package:mornye/services/download_retry_backoff.dart';
 import 'package:mornye/services/download_scheduler.dart';
 
 class _Queue {
@@ -32,6 +34,123 @@ class _Queue {
 }
 
 void main() {
+  testWidgets(
+    'a busy service leaves its other songs queued without replaying the failed request',
+    (tester) async {
+      final cooldown = DownloadProviderCooldown(
+        clock: tester.binding.clock.stopwatch()..start(),
+      );
+      final waiting = List.generate(901, (index) => index);
+      final started = <int>[];
+      var checks = 0;
+      var paused = false;
+      final run = DownloadScheduler<int>(
+        queuedItems: () => waiting,
+        idOf: (index) => '$index',
+        isPaused: () => paused,
+        concurrency: () => 1,
+        queueSnapshot: () => waiting,
+        delayBeforeStart: (index) {
+          checks++;
+          return cooldown.remaining(index == 900 ? 'other' : 'first');
+        },
+        start: (index) async {
+          waiting.remove(index);
+          started.add(index);
+          if (index == 0) {
+            cooldown.record(
+              'first',
+              DownloadResult.fromMap({
+                'error_type': 'rate_limited',
+                'retry_after_seconds': 8,
+              }).failure!,
+            );
+          }
+          if (index == 1) paused = true;
+        },
+      ).run();
+      await tester.pump();
+      expect(started, [0, 900]);
+      final initialChecks = checks;
+      await tester.pump(const Duration(seconds: 7));
+      expect(started, [0, 900]);
+      expect(checks - initialChecks, lessThan(40));
+      await tester.pump(const Duration(seconds: 1));
+      await run;
+      expect(started, [0, 900, 1]);
+      expect(waiting.length, 898);
+    },
+  );
+
+  testWidgets('an updated queue admits another provider during a cooldown', (
+    tester,
+  ) async {
+    var rows = ['held'];
+    final started = <String>[];
+    var paused = false;
+    final run = DownloadScheduler<String>(
+      queuedItems: () => rows,
+      queueSnapshot: () => rows,
+      idOf: (id) => id,
+      isPaused: () => paused,
+      concurrency: () => 1,
+      delayBeforeStart: (id) =>
+          id == 'held' ? const Duration(seconds: 15) : Duration.zero,
+      start: (id) async {
+        started.add(id);
+        paused = true;
+      },
+    ).run();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(started, isEmpty);
+    rows = [...rows, 'other'];
+    await tester.pump(const Duration(milliseconds: 250));
+    await run;
+    expect(started, ['other']);
+  });
+
+  testWidgets('a long provider cooldown releases the queue after other work', (
+    tester,
+  ) async {
+    final remaining = ['held', 'ready'];
+    final started = <String>[];
+    var pauses = 0;
+    await DownloadScheduler<String>(
+      queuedItems: () => remaining,
+      idOf: (id) => id,
+      isPaused: () => false,
+      concurrency: () => 1,
+      delayBeforeStart: (id) =>
+          id == 'held' ? const Duration(days: 1) : Duration.zero,
+      onLongCooldown: () => pauses++,
+      start: (id) async {
+        expect(pauses, 0);
+        remaining.remove(id);
+        started.add(id);
+      },
+    ).run();
+    expect(started, ['ready']);
+    expect(remaining, ['held']);
+    expect(pauses, 1);
+  });
+
+  testWidgets('pause stops a provider wait with no active downloads', (
+    tester,
+  ) async {
+    var paused = false;
+    final run = DownloadScheduler<int>(
+      queuedItems: () => [1],
+      idOf: (index) => '$index',
+      isPaused: () => paused,
+      concurrency: () => 1,
+      delayBeforeStart: (_) => const Duration(seconds: 30),
+      start: (_) async => fail('provider is still busy'),
+    ).run();
+    paused = true;
+    await tester.pump(const Duration(milliseconds: 250));
+    await run;
+  });
+
   testWidgets('does not traverse a completed tail after the last free slot', (
     tester,
   ) async {

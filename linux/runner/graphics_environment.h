@@ -25,6 +25,16 @@ struct WindowGraphics {
   bool system_title_bar;
 };
 
+// #1245: the NVIDIA workaround below selects software Mesa before GTK
+// starts. EGL_MESA_query_driver is optional, including on Wayland.
+inline bool software_rendering_requested(const char* renderer,
+                                         const char* glx_vendor,
+                                         const char* software) {
+  return (renderer && std::strcmp(renderer, "software") == 0) ||
+         (glx_vendor && std::strcmp(glx_vendor, "mesa") == 0 && software &&
+          std::strcmp(software, "1") == 0);
+}
+
 // Mesa can run OpenGL on the CPU. Keep the normal animation policy for
 // unrecognized drivers, including when EGL cannot report a driver at all.
 inline bool is_software_driver(const char* driver) {

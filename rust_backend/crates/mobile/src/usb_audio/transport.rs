@@ -4,7 +4,7 @@ use super::{
     UsbHardwareVolume, UsbOutputFormat,
     descriptors::{self, Alternate, Endpoint, PacketClock},
     framing::{BASE_TRANSFERS, MAX_PACKETS, TRANSFER_MS, TransferWindow},
-    losses::{self, Losses, Outcome},
+    losses::{self, Completions, Losses, Outcome},
     pcm_boundary::{Boundary, Stop},
     settle,
     volume::{self, Volume},
@@ -788,29 +788,23 @@ impl Session {
             // some slots will stay idle for several rounds.
             let mut in_flight = 0;
             let mut completed_music = false;
+            let mut completed = Completions::default();
             for slot in &mut self.slots {
                 if slot.pending {
                     in_flight += 1;
                     continue;
                 }
                 if slot.submitted {
-                    // A packet the host skipped is a short gap; only a DAC
-                    // that left, or one that takes nothing, ends the output.
-                    match slot.outcome() {
-                        Outcome::Sent => losses.sent(),
-                        Outcome::Gone => return Err("USB device disconnected".into()),
-                        Outcome::Lost => {
-                            s.lost += 1;
-                            if losses.lost(Instant::now(), &mut window) {
-                                return Err("USB audio transfer failed".into());
-                            }
-                        }
-                    }
+                    completed.add(slot.outcome())?;
                     s.frames += slot.music_frames;
                     completed_music |= slot.music_frames > 0;
                     slot.music_frames = 0;
                     slot.submitted = false;
                 }
+            }
+            s.lost += completed.lost;
+            if losses.stalled(completed, &mut window, Instant::now) {
+                return Err("USB audio transfer failed".into());
             }
             // A delayed worker can find every transfer completed successfully
             // with more music ready to send. Exclude startup and the song tail.

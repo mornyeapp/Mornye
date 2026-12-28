@@ -409,16 +409,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       }
       return;
     }
-    if (_platform == TargetPlatform.iOS) {
-      final notificationStatus = await Permission.notification.status;
-      if (mounted) {
-        setState(() {
-          _storagePermissionGranted = true;
-          _notificationPermissionGranted =
-              notificationStatus.isGranted || notificationStatus.isProvisional;
-        });
-      }
-    } else if (_platform == TargetPlatform.android) {
+    // iOS has no permission step. NotificationService checks access on use.
+    // Waiting for notification settings here can stall the first frame of
+    // the welcome page for tens of seconds just after a device boots.
+    if (_platform == TargetPlatform.iOS) return;
+    if (_platform == TargetPlatform.android) {
       final storageGranted = await _hasAndroidStoragePermission();
 
       PermissionStatus notificationStatus = PermissionStatus.granted;

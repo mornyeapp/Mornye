@@ -407,15 +407,25 @@ jobs:
           else
             zip -r -9 -y "$ipa" Payload
           fi
+          # Some sideloaders only remove legacy PlugIns and leave the
+          # ExtensionKit bundle signed for the original parent (#1261, #1277).
+          sideload="$GITHUB_WORKSPACE/build/ios/ipa/Mornye-${VERSION}-ios-no-extensions.ipa"
+          rm -f "$sideload"
+          zip -qd "$ipa" 'Payload/Runner.app/PlugIns/*' 'Payload/Runner.app/Extensions/*' --out "$sideload"
           rm -rf Payload
 
-      - name: Verify IPA created
+      - name: Verify both iOS packages
         env:
           VERSION: ${{ needs.get-version.outputs.version }}
         run: |
-          ls -la build/ios/ipa/
-          if [ ! -f "build/ios/ipa/Mornye-${VERSION}-ios-unsigned.ipa" ]; then
-            echo "ERROR: IPA not created!"
+          full="build/ios/ipa/Mornye-${VERSION}-ios-unsigned.ipa"
+          sideload="build/ios/ipa/Mornye-${VERSION}-ios-no-extensions.ipa"
+          unzip -tq "$full" 'Payload/Runner.app/PlugIns/PlayerWidget.appex/PlayerWidget'
+          unzip -tq "$full" 'Payload/Runner.app/Extensions/LinkNowPlaying.appex/LinkNowPlaying'
+          unzip -tq "$sideload"
+          unzip -tq "$sideload" 'Payload/Runner.app/Runner'
+          if unzip -Z1 "$sideload" | grep -E '^Payload/Runner[.]app/(PlugIns|Extensions)/|[.]appex/'; then
+            echo "Unexpected extension in the sideload package"
             exit 1
           fi
 
@@ -1112,6 +1122,7 @@ jobs:
 
           #### iOS
           - **iOS**: \`Mornye-${VERSION}-ios-unsigned.ipa\` (sideload required)
+          - If SideStore cannot sign the app extensions, use \`Mornye-${VERSION}-ios-no-extensions.ipa\`. It omits widgets, Control Center buttons, Live Activities and Mornye Link remote Now Playing controls.
 
           \`SHA256SUMS.txt\` lists the SHA-256 of every file above.
 
@@ -1294,9 +1305,9 @@ jobs:
         run: |
           VERSION_NUM="${VERSION#v}"
           DATE=$(date -u +%Y-%m-%d)
-          IPA_FILE=$(find ./release -name "*ios*.ipa" | head -1)
+          IPA_FILE="./release/Mornye-${VERSION}-ios-unsigned.ipa"
 
-          if [ -z "$IPA_FILE" ]; then
+          if [ ! -s "$IPA_FILE" ]; then
             echo "WARNING: IPA file not found, skipping apps.json update"
             exit 0
           fi

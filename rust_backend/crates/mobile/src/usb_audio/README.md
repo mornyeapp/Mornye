@@ -27,7 +27,9 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
   the next flush, with or without a feedback endpoint. Pending transfers
   finish in place, without cancellation or replay. Each affected transfer
   counts once in `lost_transfers`. The output still stops on disconnect
-  or after one continuous second of failed transfers.
+  or after one continuous second without a complete packet in the failed
+  transfers. A partially delivered transfer still counts as a loss but
+  resets the timeout, as does a clean completion in the same event poll.
 - `queue_drains` counts refills where every transfer had completed with music
   still waiting. It can flag scheduling pressure even with zero lost transfers.
   It does not measure the audible duration of a gap.
