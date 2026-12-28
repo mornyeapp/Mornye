@@ -1,243 +1,72 @@
-<div align="center">
+<p align="center">
+<a href="https://mornye.com"><picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-phone-dark.webp">
+  <source media="(max-width: 640px)" srcset="assets/readme/hero-phone-light.webp">
+  <img src="assets/readme/hero-light.webp" width="100%" alt="Mornye. Your music, in full quality.">
+</picture></a>
+</p>
 
+<p align="center">
+<a href="https://github.com/mornyeapp/Mornye/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/download-dark.webp"><img src="assets/readme/download-light.webp" height="46" alt="Download the latest release"></picture></a>
+<a href="https://mornye.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/website-dark.webp"><img src="assets/readme/website-light.webp" height="46" alt="Website"></picture></a>
+<a href="https://t.me/mornyecommunity"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/community-dark.webp"><img src="assets/readme/community-light.webp" height="46" alt="Community on Telegram"></picture></a>
+<a href="https://t.me/mornyeupdates"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/news-dark.webp"><img src="assets/readme/news-light.webp" height="46" alt="News on Telegram"></picture></a>
+<a href="https://crowdin.com/project/mornye"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/translate-dark.webp"><img src="assets/readme/translate-light.webp" height="46" alt="Translate on Crowdin"></picture></a>
+<a href="https://ko-fi.com/zarzet"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/support-dark.webp"><img src="assets/readme/support-light.webp" height="46" alt="Support on Ko-fi"></picture></a>
+</p>
+
+<p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo/svg/mornye-lockup-horizontal-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/brand/logo/svg/mornye-lockup-horizontal-light.svg">
-  <img alt="Mornye" src="assets/brand/logo/svg/mornye-lockup-horizontal-light.svg" width="400" height="auto">
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="assets/readme/player-dark.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/player-phone-dark.webp">
+  <source media="(max-width: 640px)" srcset="assets/readme/player-phone-light.webp">
+  <img src="assets/readme/player-light.webp" width="100%" alt="The player wears your cover. AutoMix finds the beat and blends one song into the next. Lyrics word by word, with translation and romanization.">
 </picture>
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/25971" target="_blank">
-    <img src="https://trendshift.io/api/badge/repositories/25971" alt="Mornye | Trendshift" width="250" height="55">
-  </a>
-  <a href="https://fmhy.net/mobile#android-audio" target="_blank">
-    <img src="assets/readme/featured-on-fmhy.svg" alt="Featured on FMHY" height="55">
-  </a>
-</p>
-
-</div>
-
-<p align="center">
-  <a href="https://github.com/mornyeapp/Mornye/releases/latest">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/readme/badges/badge-release-dark.svg">
-      <img alt="Download the latest release" src="assets/readme/badges/badge-release-light.svg" height="56">
-    </picture>
-  </a>
-  <a href="https://crowdin.com/project/mornye">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/readme/badges/badge-crowdin-dark.svg">
-      <img alt="Help translate on Crowdin" src="assets/readme/badges/badge-crowdin-light.svg" height="56">
-    </picture>
-  </a>
 </p>
 
 <p align="center">
-  <a href="https://t.me/mornyeupdates">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/readme/badges/badge-telegram-channel-dark.svg">
-      <img alt="Telegram channel" src="assets/readme/badges/badge-telegram-channel-light.svg" height="56">
-    </picture>
-  </a>
-  <a href="https://t.me/mornyecommunity">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/readme/badges/badge-telegram-community-dark.svg">
-      <img alt="Telegram community" src="assets/readme/badges/badge-telegram-community-light.svg" height="56">
-    </picture>
-  </a>
-</p>
-
-## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/sections/section-screenshots-dark.svg"><img src="assets/readme/sections/section-screenshots-light.svg" height="32" align="top" alt=""></picture> Screenshots
-
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/showcase-dark.png">
-  <img src="assets/readme/showcase-light.png" width="100%" alt="Mornye 5.4 screens: Library, Now Playing, Lyrics and Equalizer">
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="assets/readme/sound-dark.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/sound-phone-dark.webp">
+  <source media="(max-width: 640px)" srcset="assets/readme/sound-phone-light.webp">
+  <img src="assets/readme/sound-light.webp" width="100%" alt="Bit-perfect, straight to your USB DAC, with native DSD. Tuned to your headphones, with AutoEq for thousands of models.">
 </picture>
+</p>
 
----
+<p align="center">
+<picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="assets/readme/library-dark.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/library-phone-dark.webp">
+  <source media="(max-width: 640px)" srcset="assets/readme/library-phone-light.webp">
+  <img src="assets/readme/library-light.webp" width="100%" alt="One library, wherever your music lives: folders on your phone, a NAS or a Subsonic server. Find duplicates, fix tags, copy songs to a player.">
+</picture>
+</p>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/sections/section-features-dark.svg"><img src="assets/readme/sections/section-features-light.svg" height="32" align="top" alt=""></picture> Features
+<p align="center">
+<picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="assets/readme/more-dark.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/more-phone-dark.webp">
+  <source media="(max-width: 640px)" srcset="assets/readme/more-phone-light.webp">
+  <img src="assets/readme/more-light.webp" width="100%" alt="Your year, rewound, counted on your device. Material or Cupertino, with colors from your wallpaper. Add your own sources with community extensions.">
+</picture>
+</p>
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-player-dark.svg">
-          <img src="assets/readme/features/feature-player-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Built-in player</b>
-      </p>
-      <p>
-        Full-screen cover art, a detailed audio quality label, queue
-        controls and a sleep timer. AutoMix blends tracks with its own beat
-        detection, and home screen widgets on Android and iOS follow your
-        wallpaper colors.
-      </p>
-      <p></p>
-    </td>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-hires-dark.svg">
-          <img src="assets/readme/features/feature-hires-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Hi-res output</b>
-      </p>
-      <p>
-        USB bit-perfect playback on Android 14 and later, AAudio exclusive
-        mode for DAPs at each track's original rate, and a direct USB driver
-        with native DSD on compatible DACs.
-      </p>
-      <p></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-equalizer-dark.svg">
-          <img src="assets/readme/features/feature-equalizer-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Equalizer and loudness</b>
-      </p>
-      <p>
-        A multiband equalizer with presets (beta), volume normalization, and
-        ReplayGain scanning based on EBU R128 for single tracks or whole
-        selections.
-      </p>
-      <p></p>
-    </td>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-lyrics-dark.svg">
-          <img src="assets/readme/features/feature-lyrics-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Lyrics</b>
-      </p>
-      <p>
-        Synced lyrics with word-by-word timing, optional translation and
-        romanization lines, and a reorderable chain of lyrics providers,
-        including Zarz-LRC. Files without lyrics can search
-        online from the player. Pick up to five lines and share them as a card.
-      </p>
-      <p></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-library-dark.svg">
-          <img src="assets/readme/features/feature-library-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Local library</b>
-      </p>
-      <p>
-        Scan your music folders and browse songs, albums, artists and
-        playlists. Review duplicates, edit metadata and export collections
-        as M3U8.
-      </p>
-      <p></p>
-    </td>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-network-dark.svg">
-          <img src="assets/readme/features/feature-network-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Network storage</b>
-      </p>
-      <p>
-        Play music from SMB, WebDAV, HTTP / HTTPS and Subsonic / OpenSubsonic servers. HTTPS
-        connections can trust a single approved certificate fingerprint.
-      </p>
-      <p></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-foryou-dark.svg">
-          <img src="assets/readme/features/feature-foryou-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Made for you</b>
-      </p>
-      <p>
-        Rewind recaps your listening, personalized autoplay learns on your
-        device, music haptics let you feel the beat, and artist pages show
-        upcoming concerts.
-      </p>
-      <p></p>
-    </td>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-look-dark.svg">
-          <img src="assets/readme/features/feature-look-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Your look</b>
-      </p>
-      <p>
-        Material 3 Expressive or the Cupertino theme, Dynamic Color, an AMOLED
-        mode, Material Symbols and layouts for tablets and large screens.
-      </p>
-      <p></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-extensions-dark.svg">
-          <img src="assets/readme/features/feature-extensions-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Extensions</b>
-      </p>
-      <p>
-        Add metadata and lyrics sources from community extension
-        repositories, then choose their priority. Building one? See the
-        <a href="https://mornye.com/docs">extension documentation</a>.
-      </p>
-      <p></p>
-    </td>
-    <td width="50%" valign="top">
-      <p>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features/feature-keep-dark.svg">
-          <img src="assets/readme/features/feature-keep-light.svg" width="56" height="56" alt="">
-        </picture>
-        <br><b>Yours to keep</b>
-      </p>
-      <p>
-        Back up and restore settings, history and playlists. The app is open
-        source, available in 20 languages, and offers an AltStore / SideStore
-        source on iOS.
-      </p>
-      <p></p>
-    </td>
-  </tr>
-</table>
+On a computer? Get [Mornye Desktop](https://github.com/mornyeapp/Mornye-Desktop) for macOS, Windows and Linux.
 
----
-
-## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/sections/section-development-dark.svg"><img src="assets/readme/sections/section-development-light.svg" height="32" align="top" alt=""></picture> Development
-
-Mornye combines a Flutter/Dart UI, a Rust backend from
-[`rust_backend/`](rust_backend/), and thin Android/iOS platform bridges.
-
-See the [Contributing Guide](CONTRIBUTING.md) for setup, Android and iOS builds,
-Full/Lite variants, crash symbols, validation, and pull request guidelines.
-
----
-
-## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/sections/section-faq-dark.svg"><img src="assets/readme/sections/section-faq-light.svg" height="32" align="top" alt=""></picture> FAQ
+<p align="center">
+<picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="assets/readme/questions-dark.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/questions-phone-dark.webp">
+  <source media="(max-width: 640px)" srcset="assets/readme/questions-phone-light.webp">
+  <img src="assets/readme/questions-light.webp" width="100%" alt="Questions">
+</picture>
+</p>
 
 <details>
-<summary><b>Why does the Repo tab ask me to enter a URL?</b></summary>
-<br>
+<summary><b>Downloads and extensions</b></summary>
+
+#### Why does the Repo tab ask me to enter a URL?
 
 Mornye uses a decentralized extension repository system.
 Extensions are hosted independently rather than on a built-in server, so
@@ -245,11 +74,7 @@ anyone can create and host a compatible repository. In the **Repo** tab, tap
 **Add Repository** and enter a GitHub repository URL that contains a
 `registry.json` file to browse and install its extensions.
 
-</details>
-
-<details>
-<summary><b>Why is my download failing with "Song not found"?</b></summary>
-<br>
+#### Why is my download failing with "Song not found"?
 
 The track may not be available from your enabled providers. Under
 **Settings > Extensions > Provider Priority**, reorder providers and choose
@@ -257,22 +82,14 @@ which download extensions may be used as a fallback; the app tries them from
 top to bottom. You can also install more download extensions from the
 **Repo** tab.
 
-</details>
-
-<details>
-<summary><b>Why are some tracks downloading in lower quality?</b></summary>
-<br>
+#### Why are some tracks downloading in lower quality?
 
 Quality depends on what is available from the source and the installed
 download extension. Pick your preferred service and quality under
 **Settings > Download**, and check each extension's quality options and
 service notes in the app.
 
-</details>
-
-<details>
-<summary><b>Can I download whole albums and playlists?</b></summary>
-<br>
+#### Can I download whole albums and playlists?
 
 Yes. Paste an album or playlist link into the search bar on Home and the app
 fetches every track and queues it. An artist link opens the artist page, where
@@ -280,21 +97,32 @@ fetches every track and queues it. An artist link opens the artist page, where
 tap the search bar and use the import button to load a CSV or M3U playlist
 file.
 
+#### Which download folder should I choose?
+
+On Android, **App Folder** saves to `Music/Mornye` by default. You can
+instead pick any folder with the system folder picker. If Android later
+revokes access to that folder, select it again under
+**Settings > Files & Folders**.
+
+#### Why is downloading not working in my country?
+
+Some countries have restricted access to certain streaming service APIs. If
+downloads are failing, try a VPN to connect through a different region. For
+the Home feed only, **Settings > Extensions > Home feed country** shows
+another country's recommendations without a VPN.
+
 </details>
 
 <details>
-<summary><b>Can I play music I already have?</b></summary>
-<br>
+<summary><b>Library and other devices</b></summary>
+
+#### Can I play music I already have?
 
 Yes. Add your music folders under **Settings > Local Library**. The app scans
 them, merges them with your downloads in the Library tab, and plays everything
 in the built-in player. It can also point out duplicates.
 
-</details>
-
-<details>
-<summary><b>Can I copy music to a portable player or an SD card?</b></summary>
-<br>
+#### Can I copy music to a portable player or an SD card?
 
 On desktop, mount the player or card. On Android, connect it over USB OTG
 or insert the card. Select local songs in Library or open an album or
@@ -318,11 +146,18 @@ identical files at the destination, keeps both copies when contents differ
 and updates the playlist Mornye created for that collection. Songs removed
 from the playlist stay on the player.
 
-</details>
+#### Can I play music from my NAS or home server?
 
-<details>
-<summary><b>Can a DLNA TV browse the music on my phone?</b></summary>
-<br>
+Yes. Open **Settings > Network storage** and connect to an SMB, WebDAV,
+HTTP / HTTPS or Subsonic / OpenSubsonic server. Sign-in details are stored
+securely on your device. Subsonic supports browsing artists and albums,
+searching, streaming and syncing the server catalogue to Library on mobile
+and desktop. Choose salted-token, password or API-key authentication to match
+your server, and approve its certificate fingerprint if it uses a private
+HTTPS certificate. Subsonic is a read-only source; network download folders
+still require SMB or WebDAV.
+
+#### Can a DLNA TV browse the music on my phone?
 
 Yes. On Android, open **Settings > Mornye on other devices** and turn on
 **DLNA / UPnP media server**. Connect your TV to the same Wi-Fi network,
@@ -338,72 +173,7 @@ or the same switch in Settings.
 To choose songs from the phone instead, open **Audio output** in the
 player and select **Other TVs and speakers**.
 
-</details>
-
-<details>
-<summary><b>Can I play music from my NAS or home server?</b></summary>
-<br>
-
-Yes. Open **Settings > Network storage** and connect to an SMB, WebDAV,
-HTTP / HTTPS or Subsonic / OpenSubsonic server. Sign-in details are stored
-securely on your device. Subsonic supports browsing artists and albums,
-searching, streaming and syncing the server catalogue to Library on mobile
-and desktop. Choose salted-token, password or API-key authentication to match
-your server, and approve its certificate fingerprint if it uses a private
-HTTPS certificate. Subsonic is a read-only source; network download folders
-still require SMB or WebDAV.
-
-</details>
-
-<details>
-<summary><b>Why doesn't the equalizer change the sound?</b></summary>
-<br>
-
-Bit-perfect, Direct USB and exclusive Hi-Res outputs bypass the equalizer so
-the audio reaches your DAC untouched. Turn bit-perfect output off to use the
-equalizer. External players also apply their own effects instead. The
-equalizer lives in **Settings > Playback** and in the Now Playing menu.
-
-</details>
-
-<details>
-<summary><b>How do I get bit-perfect playback on a USB DAC?</b></summary>
-<br>
-
-Turn on **Hi-res and bit-perfect audio** under **Settings > Playback**, then
-choose the direct USB driver or AAudio exclusive mode. Without either, Android
-USB output needs Android 14 or later. On Direct USB, the phone's volume
-buttons adjust the DAC when it supports hardware volume and Android sends
-the keys to Mornye. For fixed-volume output, use the DAC or amplifier's own
-control. Lower the volume before you press play.
-
-</details>
-
-<details>
-<summary><b>Where do the lyrics come from?</b></summary>
-<br>
-
-From the providers in **Settings > Lyrics > Lyrics Provider Priority**, tried
-top to bottom until one has the song. By default that is Paxsenix (lyrics from
-Apple Music), lrc.red, Zarz-LRC, LyricsPlus and LRCLIB; you can
-reorder them or turn on others. Lyrics already in a file always come first.
-If a file has none, tap **Search online** on the player's lyrics page.
-
-</details>
-
-<details>
-<summary><b>Where are my listening statistics stored?</b></summary>
-<br>
-
-Only on your device. Listening statistics and Rewind record plays from the
-built-in player; pauses, buffering and seeking add no listening time, and a
-play counts after 30 seconds.
-
-</details>
-
-<details>
-<summary><b>Can I use Mornye on Android TV or Google TV?</b></summary>
-<br>
+#### Can I use Mornye on Android TV or Google TV?
 
 Install the Android APK on an ARM TV device. Mornye appears in the TV launcher
 and opens in landscape with a persistent sidebar and larger controls. Both
@@ -417,42 +187,54 @@ It is stored in the app's own storage, so setup needs no shared-storage permissi
 Network storage can provide music from a NAS. Provider sign-in that opens a
 browser needs a compatible browser on the TV, just as on a phone.
 
-</details>
+#### Where are my listening statistics stored?
 
-<details>
-<summary><b>Which download folder should I choose?</b></summary>
-<br>
-
-On Android, **App Folder** saves to `Music/Mornye` by default. You can
-instead pick any folder with the system folder picker. If Android later
-revokes access to that folder, select it again under
-**Settings > Files & Folders**.
+Only on your device. Listening statistics and Rewind record plays from the
+built-in player; pauses, buffering and seeking add no listening time, and a
+play counts after 30 seconds.
 
 </details>
 
 <details>
-<summary><b>Is this app safe?</b></summary>
-<br>
+<summary><b>Sound and lyrics</b></summary>
+
+#### Why doesn't the equalizer change the sound?
+
+Bit-perfect, Direct USB and exclusive Hi-Res outputs bypass the equalizer so
+the audio reaches your DAC untouched. Turn bit-perfect output off to use the
+equalizer. External players also apply their own effects instead. The
+equalizer lives in **Settings > Playback** and in the Now Playing menu.
+
+#### How do I get bit-perfect playback on a USB DAC?
+
+Turn on **Hi-res and bit-perfect audio** under **Settings > Playback**, then
+choose the direct USB driver or AAudio exclusive mode. Without either, Android
+USB output needs Android 14 or later. On Direct USB, the phone's volume
+buttons adjust the DAC when it supports hardware volume and Android sends
+the keys to Mornye. For fixed-volume output, use the DAC or amplifier's own
+control. Lower the volume before you press play.
+
+#### Where do the lyrics come from?
+
+From the providers in **Settings > Lyrics > Lyrics Provider Priority**, tried
+top to bottom until one has the song. By default that is Paxsenix (lyrics from
+Apple Music), lrc.red, Zarz-LRC, LyricsPlus and LRCLIB; you can
+reorder them or turn on others. Lyrics already in a file always come first.
+If a file has none, tap **Search online** on the player's lyrics page.
+
+</details>
+
+<a name="apk-signature-verification"></a>
+
+<details>
+<summary><b>Installing and safety</b></summary>
+
+#### Is this app safe?
 
 Mornye is open source, so its code and build workflows can be
 inspected directly in this repository.
 
-</details>
-
-<details>
-<summary><b>Why is downloading not working in my country?</b></summary>
-<br>
-
-Some countries have restricted access to certain streaming service APIs. If
-downloads are failing, try a VPN to connect through a different region. For
-the Home feed only, **Settings > Extensions > Home feed country** shows
-another country's recommendations without a VPN.
-
-</details>
-
-<details>
-<summary><b>Can I add Mornye to AltStore or SideStore?</b></summary>
-<br>
+#### Can I add Mornye to AltStore or SideStore?
 
 Yes! Add the official source to receive updates directly within the app. Copy this link:
 
@@ -462,52 +244,7 @@ https://raw.githubusercontent.com/mornyeapp/Mornye/refs/heads/main/apps.json
 
 In AltStore/SideStore, go to **Browse > Sources**, tap **+**, and paste the link.
 
-</details>
-
-> [!NOTE]
-> If Mornye is useful to you, consider supporting development:
->
-> [![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/zarzet)
-
----
-
-## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/sections/section-contributors-dark.svg"><img src="assets/readme/sections/section-contributors-light.svg" height="32" align="top" alt=""></picture> Contributors
-
-Thanks to everyone who has contributed to Mornye!
-
-<a href="https://github.com/mornyeapp/Mornye/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=mornyeapp/Mornye" />
-</a>
-
-We also appreciate everyone who helped with [translations on Crowdin](https://crowdin.com/project/mornye), reported bugs, suggested features, and spread the word.
-
-Interested in contributing? Check out the [Contributing Guide](CONTRIBUTING.md) to get started!
-
----
-
-## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/sections/section-credits-dark.svg"><img src="assets/readme/sections/section-credits-light.svg" height="32" align="top" alt=""></picture> API Credits
-
-<p align="center">
-  <a href="https://lyrics.paxsenix.org"><b>Paxsenix</b></a> &nbsp;·&nbsp;
-  <a href="https://lrc.red"><b>lrc.red</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/ibratabian17/LyricsPlus"><b>LyricsPlus</b></a> &nbsp;·&nbsp;
-  <a href="https://lrclib.net"><b>LRCLib</b></a> &nbsp;·&nbsp;
-  <a href="https://betterlyrics.org"><b>BetterLyrics</b></a> &nbsp;·&nbsp;
-  <a href="https://developers.deezer.com"><b>Deezer</b></a> &nbsp;·&nbsp;
-  <a href="https://musicbrainz.org"><b>MusicBrainz</b></a> &nbsp;·&nbsp;
-  <a href="https://www.radio-browser.info/"><b>Radio Browser</b></a> &nbsp;·&nbsp;
-  <a href="https://song.link"><b>Song.link</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/FlazeIGuess/unitune-api"><b>UniTune</b></a> &nbsp;·&nbsp;
-  <a href="https://squigly.link"><b>Squigly</b></a>
-</p>
-
----
-
-## Code signing policy
-
-See the [Windows code signing policy and release setup](.github/signpath/README.md#code-signing-policy).
-
-### APK signature verification
+#### How do I check that an APK comes from here?
 
 The ARM64 and ARM32 APKs from [Mornye releases](https://github.com/mornyeapp/Mornye/releases)
 share the same package name and signing certificate SHA-256 fingerprint.
@@ -533,7 +270,7 @@ or either value differs, do not install the APK.
 
 The hashes in `SHA256SUMS.txt` verify individual files and change with each build.
 
-### macOS keychain prompt
+#### Why does macOS ask for my keychain?
 
 After you rebuild Mornye locally or update an ad hoc signed build, macOS may
 ask again for access to `flutter_secure_storage_service` in your login keychain.
@@ -542,9 +279,27 @@ Check that the request comes from the copy of Mornye you trust. Choose
 If you did not expect the request, choose **Deny**.
 See [Apple's guide to keychain access](https://support.apple.com/guide/mac-help/kychn002/mac).
 
----
+</details>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/sections/section-disclaimer-dark.svg"><img src="assets/readme/sections/section-disclaimer-light.svg" height="32" align="top" alt=""></picture> Disclaimer
+<p align="center">
+<picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="assets/readme/people-dark.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/people-phone-dark.webp">
+  <source media="(max-width: 640px)" srcset="assets/readme/people-phone-light.webp">
+  <img src="assets/readme/people-light.webp" width="100%" alt="Made together">
+</picture>
+</p>
+
+<p align="center">
+<a href="https://github.com/mornyeapp/Mornye/graphs/contributors"><img src="https://contrib.rocks/image?repo=mornyeapp/Mornye" alt="Contributors"></a>
+</p>
+
+Thank you to everyone who writes code, [translates](https://crowdin.com/project/mornye), reports bugs and spreads the word. To help, start with the [Contributing Guide](CONTRIBUTING.md). To write an extension, read the [extension documentation](https://mornye.com/docs).
+
+Mornye uses the APIs of [Paxsenix](https://lyrics.paxsenix.org), [lrc.red](https://lrc.red), [LyricsPlus](https://github.com/ibratabian17/LyricsPlus), [LRCLib](https://lrclib.net), [BetterLyrics](https://betterlyrics.org), [Deezer](https://developers.deezer.com), [MusicBrainz](https://musicbrainz.org), [Radio Browser](https://www.radio-browser.info/), [Song.link](https://song.link), [UniTune](https://github.com/FlazeIGuess/unitune-api) and [Squigly](https://squigly.link).
+
+<details>
+<summary><b>License and disclaimer</b></summary>
 
 Mornye is licensed under the [GNU Lesser General Public License v3.0 only (LGPL-3.0-only)](LICENSE), together with the incorporated [GNU GPL v3.0 terms](COPYING). Copyright 2026 zarzet. Third-party components retain their own license notices.
 
@@ -557,5 +312,13 @@ This repository and its contents are provided for educational and research purpo
 - The author(s) disclaim all liability for any direct, indirect, incidental, or consequential damages arising from the use or misuse of this software. Users assume all risk associated with its use.
 - If you are a copyright holder or authorized representative and believe this repository infringes upon your rights, please contact the maintainer with sufficient detail (including relevant URLs and proof of ownership). The matter will be promptly investigated and appropriate action will be taken, which may include removal of the referenced material.
 
-> [!TIP]
-> **Star the repo** to get notified about all new releases directly from GitHub.
+</details>
+
+<p align="center">
+<a href="https://trendshift.io/repositories/25971"><img src="https://trendshift.io/api/badge/repositories/25971" alt="Mornye on Trendshift" height="44"></a>
+<a href="https://fmhy.net/mobile#android-audio"><img src="assets/readme/featured-on-fmhy.svg" alt="Featured on FMHY" height="44"></a>
+</p>
+
+<p align="center">
+<a href="LICENSE">LGPL-3.0</a> · <a href=".github/signpath/README.md#code-signing-policy">Code signing policy</a> · <a href="CODE_OF_CONDUCT.md">Code of conduct</a>
+</p>
