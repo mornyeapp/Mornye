@@ -16,6 +16,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/mornye_touch_ink.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -574,7 +575,7 @@ class LinkTransferTile extends ConsumerWidget {
       child: InkWell(
         onTap: onTap,
         customBorder: RoundedRectangleBorder(borderRadius: inkRadius),
-        splashColor: scheme.primary.withValues(alpha: 0.12),
+        splashColor: rowSplash(context, scheme.primary.withValues(alpha: 0.12)),
         highlightColor: Colors.transparent,
         child: Padding(
           padding: EdgeInsets.symmetric(

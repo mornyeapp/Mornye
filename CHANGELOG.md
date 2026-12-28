@@ -13,6 +13,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ## [5.6.2] - Unreleased
 
+### Improved
+
+- **The Mornye style answers your finger**: On phones and tablets, the timeline and the volume bar swell while you hold them and stretch like rubber past the end, rows and covers light up or dim the moment you touch them, play, pause and the star bounce as they change, and the cover springs forward when the music starts. The bars, switches, tabs and the star give a light tick.
+
 ### Fixed
 
 - **App icon with Mornye Link**: On Android, a new app icon now also appears while the phone is paired with a computer or shares its music, and Link stays connected.

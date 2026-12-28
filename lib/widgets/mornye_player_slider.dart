@@ -1,9 +1,24 @@
+import 'dart:async' show unawaited;
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kTouchSlop;
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+
+/// How a finger holds a [MornyePlayerSlider]: [held] runs from 0 at rest to
+/// 1, and [pull] is how far the track is stretched past an end, in pixels,
+/// negative to the left.
+typedef MornyeSliderTouch = ({double held, double pull});
 
 /// A continuous player track with no thumb in either gesture state, or with
-/// a pill [knob].
-class MornyePlayerSlider extends StatelessWidget {
+/// a pill [knob]. Under a finger the plain track swells and brightens, and
+/// stretches like rubber when it is pulled past an end.
+class MornyePlayerSlider extends StatefulWidget {
   static const horizontalInset = 8.0;
+  static const restingTouch = (held: 0.0, pull: 0.0);
 
   const MornyePlayerSlider({
     super.key,
@@ -20,6 +35,7 @@ class MornyePlayerSlider extends StatelessWidget {
     this.inset = horizontalInset,
     this.knob,
     this.knobColor = Colors.white,
+    this.touch,
   });
 
   /// A pill drawn at the value, as on a desktop volume slider. Its center
@@ -36,6 +52,9 @@ class MornyePlayerSlider extends StatelessWidget {
   /// Horizontal padding before and after the track.
   final double inset;
 
+  /// Told how the finger holds the track, for what stands beside it.
+  final ValueNotifier<MornyeSliderTouch>? touch;
+
   final double value;
   final double max;
   final Color activeColor;
@@ -46,36 +65,262 @@ class MornyePlayerSlider extends StatelessWidget {
   final String? label;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: height,
-    child: SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        trackHeight: trackHeight,
-        trackGap: 0,
-        trackShape: knob == null
-            ? const RoundedRectSliderTrackShape()
-            : MornyeKnobTrack(knob!.width / 2),
-        thumbShape: knob == null
-            ? SliderComponentShape.noThumb
-            : MornyePillThumb(knob!, knobColor),
-        overlayShape: SliderComponentShape.noOverlay,
-        showValueIndicator: label == null
-            ? ShowValueIndicator.never
-            : ShowValueIndicator.onDrag,
-      ),
-      child: Slider(
-        label: label,
-        padding: EdgeInsets.symmetric(horizontal: knob == null ? inset : 0),
-        value: value,
-        max: max,
-        activeColor: activeColor,
-        inactiveColor: inactiveColor,
-        onChanged: onChanged,
-        onChangeStart: onChangeStart,
-        onChangeEnd: onChangeEnd,
+  State<MornyePlayerSlider> createState() => _MornyePlayerSliderState();
+}
+
+class _MornyePlayerSliderState extends State<MornyePlayerSlider>
+    with TickerProviderStateMixin {
+  /// The farthest an end follows the finger.
+  static const _maxPull = 24.0;
+
+  late final _hold = AnimationController.unbounded(vsync: this)
+    ..addListener(_report);
+  late final _pull = AnimationController.unbounded(vsync: this)
+    ..addListener(_report);
+
+  int? _pointer;
+  Offset _down = Offset.zero;
+
+  /// Whether the slider took the finger, not a drag of the page around it.
+  bool _sliding = false;
+  bool _atEnd = false;
+
+  /// Pointer sliders keep their measured look and take no finger's motion.
+  bool get _answersTouch => !isDesktopPlatform && widget.knob == null;
+
+  bool _isEnd(double value) => value <= 0 || value >= widget.max;
+
+  void _report() =>
+      widget.touch?.value = (held: _hold.value, pull: _pull.value);
+
+  void _spring(
+    AnimationController controller,
+    SpringDescription spring,
+    double target,
+  ) => unawaited(
+    controller.animateWith(
+      SpringSimulation(
+        spring,
+        controller.value,
+        target,
+        controller.velocity,
+        snapToEnd: true,
       ),
     ),
   );
+
+  void _pointerDown(PointerDownEvent event) {
+    if (_pointer != null ||
+        event.kind == PointerDeviceKind.mouse ||
+        event.kind == PointerDeviceKind.trackpad) {
+      return;
+    }
+    _pointer = event.pointer;
+    _down = event.position;
+    _sliding = false;
+    _atEnd = _isEnd(widget.value);
+    _spring(_hold, MornyeMotion.glassPressSpring, 1);
+  }
+
+  void _pointerMove(PointerMoveEvent event) {
+    if (event.pointer != _pointer) return;
+    if (!_sliding) {
+      final moved = event.position - _down;
+      if (moved.dy.abs() > math.max(kTouchSlop, moved.dx.abs())) _release();
+      return;
+    }
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    final box = context.findRenderObject()! as RenderBox;
+    final x = box.globalToLocal(event.position).dx;
+    final end = box.size.width - widget.inset;
+    final past = x < widget.inset
+        ? x - widget.inset
+        : x > end
+        ? x - end
+        : 0.0;
+    // Rubber: half the finger's way at first, never past [_maxPull].
+    final pulled = _maxPull * (1 - 1 / (past.abs() * 0.5 / _maxPull + 1));
+    _pull.value = past.isNegative ? -pulled : pulled;
+  }
+
+  void _pointerGone(PointerEvent event) {
+    if (event.pointer == _pointer) _release();
+  }
+
+  void _release() {
+    if (_pointer == null) return;
+    _pointer = null;
+    _sliding = false;
+    _spring(_hold, MornyeMotion.snappySpring, 0);
+    if (_pull.value != 0) _spring(_pull, MornyeMotion.landingSpring, 0);
+  }
+
+  void _changeStart(double value) {
+    _sliding = true;
+    widget.onChangeStart?.call(value);
+  }
+
+  void _changed(double value) {
+    final end = _isEnd(value);
+    if (end && !_atEnd && _pointer != null) {
+      unawaited(HapticFeedback.lightImpact());
+    }
+    _atEnd = end;
+    widget.onChanged(value);
+  }
+
+  void _changeEnd(double value) {
+    _release();
+    widget.onChangeEnd?.call(value);
+  }
+
+  @override
+  void dispose() {
+    _hold.dispose();
+    _pull.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_answersTouch) {
+      final knob = widget.knob;
+      return _slider(
+        context,
+        shape: knob == null
+            ? const RoundedRectSliderTrackShape()
+            : MornyeKnobTrack(knob.width / 2),
+        active: widget.activeColor,
+      );
+    }
+    final still = MediaQuery.disableAnimationsOf(context);
+    final active = widget.activeColor;
+    return Listener(
+      onPointerDown: _pointerDown,
+      onPointerMove: _pointerMove,
+      onPointerUp: _pointerGone,
+      onPointerCancel: _pointerGone,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_hold, _pull]),
+        builder: (context, _) => _slider(
+          context,
+          shape: _HeldTrack(
+            held: still ? 0 : _hold.value,
+            pull: _pull.value,
+            widen: math.min(widget.inset, MornyePlayerSlider.horizontalInset),
+          ),
+          active: Color.lerp(
+            active,
+            active.withValues(alpha: 1),
+            _hold.value.clamp(0, 1),
+          )!,
+        ),
+      ),
+    );
+  }
+
+  Widget _slider(
+    BuildContext context, {
+    required SliderTrackShape shape,
+    required Color active,
+  }) {
+    final knob = widget.knob;
+    return SizedBox(
+      height: widget.height,
+      child: SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackHeight: widget.trackHeight,
+          trackGap: 0,
+          trackShape: shape,
+          thumbShape: knob == null
+              ? SliderComponentShape.noThumb
+              : MornyePillThumb(knob, widget.knobColor),
+          overlayShape: SliderComponentShape.noOverlay,
+          showValueIndicator: widget.label == null
+              ? ShowValueIndicator.never
+              : ShowValueIndicator.onDrag,
+        ),
+        child: Slider(
+          label: widget.label,
+          padding: EdgeInsets.symmetric(
+            horizontal: knob == null ? widget.inset : 0,
+          ),
+          value: widget.value,
+          max: widget.max,
+          activeColor: active,
+          inactiveColor: widget.inactiveColor,
+          onChanged: _changed,
+          onChangeStart: _changeStart,
+          onChangeEnd: _changeEnd,
+        ),
+      ),
+    );
+  }
+}
+
+/// One capsule filled up to the value with a straight edge. [held] swells it
+/// into the space around it and [pull] stretches it past an end; both only
+/// paint, so a finger's place on the track keeps its meaning.
+class _HeldTrack extends SliderTrackShape with BaseSliderTrackShape {
+  const _HeldTrack({
+    required this.held,
+    required this.pull,
+    required this.widen,
+  });
+
+  final double held;
+  final double pull;
+
+  /// How much longer the held track is at either end.
+  final double widen;
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+    required TextDirection textDirection,
+  }) {
+    final rest = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+    );
+    if (rest.isEmpty) return;
+    // The pulled end follows whole, the other a quarter, and the capsule
+    // thins as it lengthens.
+    final height =
+        (rest.height + 1) * (1 + 0.85 * held) * (1 - pull.abs() / 130);
+    final track = Rect.fromLTRB(
+      rest.left - widen * held + (pull < 0 ? pull : pull / 4),
+      rest.center.dy - height / 2,
+      rest.right + widen * held + (pull > 0 ? pull : pull / 4),
+      rest.center.dy + height / 2,
+    );
+    final value = (thumbCenter.dx - rest.left) / rest.width;
+    final edge = track.left + track.width * value;
+    final ltr = textDirection == TextDirection.ltr;
+    final before = Rect.fromLTRB(track.left, track.top, edge, track.bottom);
+    final after = Rect.fromLTRB(edge, track.top, track.right, track.bottom);
+    context.canvas
+      ..save()
+      ..clipRRect(RRect.fromRectAndRadius(track, Radius.circular(height / 2)))
+      ..drawRect(
+        ltr ? before : after,
+        Paint()..color = sliderTheme.activeTrackColor!,
+      )
+      ..drawRect(
+        ltr ? after : before,
+        Paint()..color = sliderTheme.inactiveTrackColor!,
+      )
+      ..restore();
+  }
 }
 
 /// A track that maps values [reach] inside its painted ends, so a knob of

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/physics.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
@@ -305,6 +306,10 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     // item builder that receives the preview selection needs a new row.
     final needsRebuild =
         !_dragging || (widget.selectionColor == null && _dragIndex != logical);
+    // The lens ticks as it slides onto another item.
+    if (logical != (_dragIndex ?? widget.selectedIndex)) {
+      unawaited(HapticFeedback.selectionClick());
+    }
     _dragIndex = logical;
     _dragging = true;
     _slideTarget = null;
@@ -523,9 +528,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
                   borderRadius: BorderRadius.circular(_pillRadius),
                   // The moving pill supplies press feedback. An ink highlight
                   // would leave a colored patch where the drag started.
-                  splashFactory: widget.selectionColor == null
-                      ? null
-                      : NoSplash.splashFactory,
+                  splashFactory: NoSplash.splashFactory,
                   highlightColor: widget.selectionColor == null
                       ? null
                       : Colors.transparent,

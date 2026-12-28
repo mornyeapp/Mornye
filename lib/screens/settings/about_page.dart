@@ -11,6 +11,7 @@ import 'package:mornye/screens/settings/log_screen.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/mornye_touch_ink.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -487,8 +488,14 @@ class _ContributorItem extends StatelessWidget {
           enabled: true,
           child: InkWell(
             onTap: open,
-            splashColor: colorScheme.primary.withValues(alpha: 0.12),
-            highlightColor: colorScheme.primary.withValues(alpha: 0.08),
+            splashColor: rowSplash(
+              context,
+              colorScheme.primary.withValues(alpha: 0.12),
+            ),
+            highlightColor: rowHighlight(
+              context,
+              colorScheme.primary.withValues(alpha: 0.08),
+            ),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: edge,
@@ -837,8 +844,14 @@ class _AboutSettingsItem extends StatelessWidget {
           enabled: onTap != null,
           child: InkWell(
             onTap: onTap,
-            splashColor: colorScheme.primary.withValues(alpha: 0.12),
-            highlightColor: colorScheme.primary.withValues(alpha: 0.08),
+            splashColor: rowSplash(
+              context,
+              colorScheme.primary.withValues(alpha: 0.12),
+            ),
+            highlightColor: rowHighlight(
+              context,
+              colorScheme.primary.withValues(alpha: 0.08),
+            ),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: edge,

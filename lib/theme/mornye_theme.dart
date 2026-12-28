@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_touch_ink.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart'
@@ -10,6 +11,9 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart'
 import 'package:mornye/widgets/mornye_page_sheet.dart'
     show MornyePageSheetScope, mornyePageSheetColor;
 import 'package:mornye/widgets/settings_form.dart' show MornyeSettingsForm;
+
+/// Buttons answer a press by themselves and take no row's light.
+const _plainPress = ButtonStyle(splashFactory: NoSplash.splashFactory);
 
 /// Flutter counterpart of Mornye's iPhone visual system. Reference values come
 /// from AccentColor.colorset, Components.swift, PlayerViews.swift and Motion.md
@@ -56,13 +60,12 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
   static Color controlFill(BuildContext context, {bool enabled = true}) {
     final theme = Theme.of(context);
     return theme.colorScheme.onSurface.withValues(
-      alpha: !enabled
-          ? 0.04
-          : theme.brightness == Brightness.dark
-          ? 0.10
-          : 0.07,
+      alpha: enabled ? _fillOpacity(theme.brightness) : 0.04,
     );
   }
+
+  static double _fillOpacity(Brightness brightness) =>
+      brightness == Brightness.dark ? 0.10 : 0.07;
 
   /// Separators blend with their group, keeping definition on pages and sheets.
   static Color metadataDividerColor(BuildContext context) {
@@ -410,7 +413,15 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
       colorScheme: scheme,
       scaffoldBackgroundColor: surface,
       fontFamily: text.fontFamily,
-      splashFactory: NoSplash.splashFactory,
+      // A finger lights a row at once; the plain highlight takes 200 ms.
+      splashFactory: isDesktopPlatform
+          ? NoSplash.splashFactory
+          : MornyeTouchInk.splashFactory,
+      splashColor: isDesktopPlatform
+          ? null
+          : scheme.onSurface.withValues(alpha: _fillOpacity(brightness)),
+      highlightColor: isDesktopPlatform ? null : Colors.transparent,
+      iconButtonTheme: const IconButtonThemeData(style: _plainPress),
       extensions: <ThemeExtension<dynamic>>[
         MornyeTheme(
           accent: selectedAccent,
@@ -467,13 +478,13 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
         style: FilledButton.styleFrom(
           shape: controlShape,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-        ),
+        ).merge(_plainPress),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(shape: controlShape),
+        style: TextButton.styleFrom(shape: controlShape).merge(_plainPress),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(shape: controlShape),
+        style: OutlinedButton.styleFrom(shape: controlShape).merge(_plainPress),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

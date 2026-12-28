@@ -1,5 +1,8 @@
+import 'dart:async' show unawaited;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -33,6 +36,7 @@ class _MornyePlayerFavoriteButtonState
 
   Future<void> _toggle() async {
     if (_saving) return;
+    unawaited(HapticFeedback.lightImpact());
     setState(() => _saving = true);
     try {
       await togglePlayerItemLoved(context, ref, widget.mediaItem);

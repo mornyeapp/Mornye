@@ -454,6 +454,8 @@ abstract final class MornyeMotion {
   static final SpringDescription _snappySpring = _spring(350, 0.15);
   static final SpringDescription _carrySpring = _spring(480, 0.15);
   static final SpringDescription _landingSpring = _spring(500, 0.22);
+  static final SpringDescription _replaceSpring = _spring(480, 0.38);
+  static final SpringDescription _stepForwardSpring = _spring(560, 0.35);
   static final SpringDescription _glassPressSpring = _spring(300, 0.25);
   static final SpringDescription _glassMorphSpring = _spring(480, 0.22);
   static final SpringDescription _effectsFastSpring = _spring(150);
@@ -512,6 +514,8 @@ abstract final class MornyeMotion {
   static final AppMotionSpec _standard = _spec(_standardSpring);
   static final AppMotionSpec _slow = _spec(_slowSpring);
   static final AppMotionSpec _snappy = _spec(_snappySpring);
+  static final AppMotionSpec _replace = _spec(_replaceSpring);
+  static final AppMotionSpec _stepForward = _spec(_stepForwardSpring);
   static final AppMotionSpec _glassPress = _spec(_glassPressSpring);
   static final AppMotionSpec _glassMorph = _spec(_glassMorphSpring);
   static final AppMotionSpec _effectsFast = _spec(_effectsFastSpring);
@@ -522,6 +526,15 @@ abstract final class MornyeMotion {
   static AppMotionSpec get standard => _standard.paced;
   static AppMotionSpec get slow => _slow.paced;
   static AppMotionSpec get snappy => _snappy.paced;
+
+  /// A glyph that grows in where another was, with a clear bounce, fitted
+  /// to the reference app: play turning to pause, a star filling.
+  static AppMotionSpec get replace => _replace.paced;
+
+  /// The player's cover coming forward as the music starts: a few points
+  /// past its size, and back. It goes back on [slow] as the music stops.
+  static AppMotionSpec get stepForward => _stepForward.paced;
+
   static AppMotionSpec get glassPress => _glassPress.paced;
   static AppMotionSpec get glassMorph => _glassMorph.paced;
   static AppMotionSpec get effectsFast => _effectsFast.paced;

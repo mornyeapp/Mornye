@@ -29,6 +29,7 @@ import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 
 const _mornyeContentInset = mornyeLyricsContentInset;
 const _mornyeHeaderButtonSize = 48.0;
@@ -331,47 +332,51 @@ class MornyePlayerLayout extends ConsumerWidget {
                   ),
                 ),
                 Consumer(
-                  builder: (context, ref, child) =>
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(
-                          end:
-                              !insetArtwork ||
-                                  ref.watch(playbackPlayingProvider)
-                              ? 1
-                              : 0.73,
-                        ),
-                        duration: motion.duration,
-                        curve: motion.curve,
-                        builder: (context, scale, child) => Positioned.fromRect(
-                          // Both cover layers travel to the actual resting size,
-                          // including the smaller cover used while paused.
-                          rect: Rect.lerp(
-                            Rect.fromLTWH(
-                              fullBleed
-                                  ? 0
-                                  : (stage.maxWidth - artWidth * scale) / 2,
-                              fullBleed
-                                  ? -artworkTopInset
-                                  : (stage.maxHeight - artHeight * scale) / 2,
-                              fullBleed ? stage.maxWidth : artWidth * scale,
-                              fullBleed ? motionHeight : artHeight * scale,
-                            ),
-                            Rect.fromLTWH(
-                              Directionality.of(context) == TextDirection.rtl
-                                  ? stage.maxWidth -
-                                        _mornyeContentInset -
-                                        compactCoverSize
-                                  : _mornyeContentInset,
-                              8,
-                              compactCoverSize,
-                              compactCoverSize,
-                            ),
-                            progress,
-                          )!,
-                          child: child!,
-                        ),
-                        child: child,
+                  builder: (context, ref, child) {
+                    final forward =
+                        !insetArtwork || ref.watch(playbackPlayingProvider);
+                    // The cover springs forward with the music and goes back
+                    // without a bounce.
+                    final step = motion.duration == Duration.zero
+                        ? motion
+                        : forward
+                        ? MornyeMotion.stepForward
+                        : MornyeMotion.slow;
+                    return TweenAnimationBuilder<double>(
+                      tween: Tween(end: forward ? 1 : 0.73),
+                      duration: step.duration,
+                      curve: step.curve,
+                      builder: (context, scale, child) => Positioned.fromRect(
+                        // Both cover layers travel to the actual resting size,
+                        // including the smaller cover used while paused.
+                        rect: Rect.lerp(
+                          Rect.fromLTWH(
+                            fullBleed
+                                ? 0
+                                : (stage.maxWidth - artWidth * scale) / 2,
+                            fullBleed
+                                ? -artworkTopInset
+                                : (stage.maxHeight - artHeight * scale) / 2,
+                            fullBleed ? stage.maxWidth : artWidth * scale,
+                            fullBleed ? motionHeight : artHeight * scale,
+                          ),
+                          Rect.fromLTWH(
+                            Directionality.of(context) == TextDirection.rtl
+                                ? stage.maxWidth -
+                                      _mornyeContentInset -
+                                      compactCoverSize
+                                : _mornyeContentInset,
+                            8,
+                            compactCoverSize,
+                            compactCoverSize,
+                          ),
+                          progress,
+                        )!,
+                        child: child!,
                       ),
+                      child: child,
+                    );
+                  },
                   // Both layers share the header's progress, so reversing a
                   // transition reuses the live cover instead of inserting a
                   // duplicate while its previous instance is still fading.
@@ -754,7 +759,8 @@ class MornyePlayerLayout extends ConsumerWidget {
                             ? (settledCompact ? compactTitle : expandedTitle)
                             : titleLines(item, settledCompact),
                       );
-                      return InkWell(
+                      // The words dim under a finger, with no box around them.
+                      return ShelfTileInk(
                         borderRadius: BorderRadius.circular(8),
                         // A station's second line is what is on air, with
                         // nowhere to go.

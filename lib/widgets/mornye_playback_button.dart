@@ -7,6 +7,7 @@ import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/motion/mornye_glyph_replace.dart';
 
 /// A press highlight is settled once it is within a hundredth of its end.
 const _pressTolerance = Tolerance(distance: 0.01, velocity: 0.5);
@@ -14,17 +15,11 @@ const _pressTolerance = Tolerance(distance: 0.01, velocity: 0.5);
 /// The capsule's dark disc darkens over 230 ms while held, as measured.
 const _discIn = Duration(milliseconds: 230);
 
+/// How far a glyph shrinks under a finger, as it does under a pointer.
+const _touchDip = 0.1;
+
 /// How long a [MornyePlaybackButton.pressDim] glyph stays grey from a press.
 const _dimTime = Duration(milliseconds: 500);
-
-/// A swapped glyph grows back on this spring, fitted to the reference app.
-final _replaceSpring = SpringDescription.withDurationAndBounce(
-  duration: const Duration(milliseconds: 480),
-  bounce: 0.38,
-);
-
-/// The old glyph shrinks away in 100 ms.
-const _replaceOut = Duration(milliseconds: 100);
 
 /// A released skip stretches up to 7.9% taller and settles in 370 ms.
 const _skipStretch = 0.079;
@@ -130,8 +125,6 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
     vsync: this,
     duration: MotionPace.duration(_skipStretchTime),
   );
-
-  late final _replaceCurve = SpringCurve.of(MotionPace.spring(_replaceSpring));
 
   bool get _isSkip =>
       widget.icon == CupertinoIcons.forward_fill ||
@@ -292,37 +285,9 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
                 ? Transform.translate(offset: widget.glyphOffset, child: icon)
                 : icon,
           );
-    final crossfade = MornyeMotion.effects;
     final glyph = SizedBox.square(
       dimension: widget.iconSize,
-      child: !widget.animateSwap
-          ? current
-          : reduceMotion
-          ? AnimatedSwitcher(
-              duration: crossfade.duration,
-              switchInCurve: crossfade.curve,
-              switchOutCurve: crossfade.leaving,
-              child: current,
-            )
-          : AnimatedSwitcher(
-              duration: _replaceCurve.duration,
-              reverseDuration: MotionPace.duration(_replaceOut),
-              transitionBuilder: (child, animation) => AnimatedBuilder(
-                animation: animation,
-                child: child,
-                builder: (context, child) {
-                  final leaving = animation.status == AnimationStatus.reverse;
-                  final scale = leaving
-                      ? animation.value
-                      : _replaceCurve.transform(animation.value);
-                  return Opacity(
-                    opacity: scale.clamp(0.0, 1.0),
-                    child: Transform.scale(scale: scale, child: child),
-                  );
-                },
-              ),
-              child: current,
-            ),
+      child: !widget.animateSwap ? current : MornyeGlyphReplace(child: current),
     );
     if (reduceMotion) return glyph;
     return AnimatedBuilder(
@@ -379,19 +344,16 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final pointerPress = widget.pointerPress;
-    // The glyph's press scale is a small control moving, on the fast
-    // spring; its dim and the loading crossfade are fades, which Reduce
-    // Motion keeps.
-    final scale = reduceMotion
-        ? const AppMotionSpec(Duration.zero, Curves.linear)
-        : MornyeMotion.fast;
+    // The glyph dips with the press highlight, so a quick tap shows it too.
+    // Its dim is a fade, which Reduce Motion keeps.
     final dim = MornyeMotion.effectsFast;
-    final crossfade = MornyeMotion.effects;
     final enabled = widget.onPressed != null && !widget.loading;
     final button = IconButton(
       statesController: _states,
       tooltip: pointerPress ? null : widget.tooltip,
       color: widget.color,
+      // A song that starts takes no press for a moment, without greying.
+      disabledColor: widget.loading ? widget.color : null,
       iconSize: widget.iconSize,
       padding: widget.padding,
       style: ButtonStyle(
@@ -422,33 +384,31 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
               valueListenable: _states,
               builder: (context, states, _) {
                 final pressed = states.contains(WidgetState.pressed);
-                return AnimatedScale(
-                  scale: !pressed || reduceMotion ? 1 : 0.95,
-                  duration: scale.duration,
-                  curve: scale.curve,
+                return AnimatedBuilder(
+                  animation: _press,
+                  builder: (context, child) => Transform.scale(
+                    scale: reduceMotion
+                        ? 1
+                        : 1 - _touchDip * _press.value.clamp(0, 1),
+                    child: child,
+                  ),
                   child: AnimatedOpacity(
                     opacity: pressed ? 0.72 : 1,
                     duration: dim.duration,
                     curve: dim.curve,
                     child: SizedBox.square(
                       dimension: widget.iconSize,
-                      child: AnimatedSwitcher(
-                        duration: crossfade.duration,
-                        switchInCurve: crossfade.curve,
-                        switchOutCurve: crossfade.leaving,
-                        child: widget.loading
-                            ? const Center(
-                                child: AppLoadingIndicator(
-                                  size: 32,
-                                  strokeWidth: 3,
-                                ),
-                              )
-                            : KeyedSubtree(
-                                key: ValueKey(widget.icon),
-                                child: _isSkip
-                                    ? _skipGlyph(reduceMotion)
-                                    : Icon(widget.icon),
-                              ),
+                      child: MornyeTransportGlyph(
+                        loading: widget.loading,
+                        spinner: const Center(
+                          child: AppLoadingIndicator(size: 32, strokeWidth: 3),
+                        ),
+                        glyph: KeyedSubtree(
+                          key: ValueKey(widget.icon),
+                          child: _isSkip
+                              ? _skipGlyph(reduceMotion)
+                              : Icon(widget.icon),
+                        ),
                       ),
                     ),
                   ),

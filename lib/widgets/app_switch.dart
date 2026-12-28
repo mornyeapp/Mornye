@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoColors;
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,12 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 import 'package:mornye/widgets/repainting_slide_transition.dart';
+
+/// The tick of a Mornye switch as a finger turns it, by itself or by its
+/// row. Material's switch has a feel of its own.
+void mornyeSwitchTick(BuildContext context) {
+  if (context.isMornye) unawaited(HapticFeedback.lightImpact());
+}
 
 /// One switch style for settings, extension controls and editing sheets.
 /// Mornye keeps its wide oval thumb even when glass or motion is disabled.
@@ -184,7 +191,10 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
     _dragPosition = position;
     _thumbTarget = null;
     _thumb.value = position;
-    if ((position >= 0.5) != wasOn) setState(() {});
+    if ((position >= 0.5) != wasOn) {
+      mornyeSwitchTick(context);
+      setState(() {});
+    }
   }
 
   @override
@@ -335,7 +345,14 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              onTap: enabled ? () => onChanged(!value) : null,
+              onTap: enabled
+                  ? () {
+                      mornyeSwitchTick(context);
+                      onChanged(!value);
+                    }
+                  : null,
+              // The moving thumb is the press.
+              splashFactory: NoSplash.splashFactory,
               borderRadius: BorderRadius.circular(22),
               // InkWell supplies keyboard and accessible activation. The
               // thumb uses only paint/layout, even on a page of switches.
@@ -445,7 +462,12 @@ class AppSwitchListTile extends StatelessWidget {
         subtitle: subtitle,
         contentPadding: contentPadding,
         enabled: onChanged != null,
-        onTap: onChanged == null ? null : () => onChanged!(!value),
+        onTap: onChanged == null
+            ? null
+            : () {
+                mornyeSwitchTick(context);
+                onChanged!(!value);
+              },
         trailing: AppSwitch(value: value, onChanged: onChanged),
       ),
     );

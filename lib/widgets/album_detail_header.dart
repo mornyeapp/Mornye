@@ -41,6 +41,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/mornye_glyph_replace.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -1822,7 +1823,14 @@ class HeaderCircleButton extends ConsumerWidget {
       final button = IconButton(
         onPressed: onPressed,
         tooltip: tooltip,
-        icon: AppIcon(mornyeIconFor(icon), size: iconSize),
+        // A star that fills bounces in.
+        icon: MornyeGlyphReplace(
+          child: AppIcon(
+            mornyeIconFor(icon),
+            key: ValueKey(icon),
+            size: iconSize,
+          ),
+        ),
         style: style,
       );
       return Center(
@@ -1995,10 +2003,13 @@ class _MornyeHeaderButton extends StatelessWidget {
             children: [
               // The inverse pill's triangle is 12 by 13.5 pt, its ink 5 pt
               // before the label, as measured; other glyphs keep a gap.
-              AppIcon(
-                icon,
-                size: desktop ? (inverse && transport ? 20 : 16) : 20,
-                color: foreground,
+              MornyeGlyphReplace(
+                child: AppIcon(
+                  icon,
+                  key: ValueKey(icon),
+                  size: desktop ? (inverse && transport ? 20 : 16) : 20,
+                  color: foreground,
+                ),
               ),
               SizedBox(width: desktop ? (inverse && transport ? 0 : 6) : 8),
               Flexible(

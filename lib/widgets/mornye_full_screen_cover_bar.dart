@@ -160,10 +160,18 @@ class MornyeFullScreenCoverBar extends ConsumerWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          playerSeekSlider(
-                            mediaId: mediaItem.id,
-                            duration: duration,
-                            preview: seekPreview,
+                          SliderTheme(
+                            data: SliderThemeData(
+                              activeTrackColor: colorScheme.onSurface
+                                  .withValues(alpha: 0.7),
+                              inactiveTrackColor: colorScheme.onSurface
+                                  .withValues(alpha: 0.18),
+                            ),
+                            child: playerSeekSlider(
+                              mediaId: mediaItem.id,
+                              duration: duration,
+                              preview: seekPreview,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           playerTimelineClocks(
@@ -171,6 +179,7 @@ class MornyeFullScreenCoverBar extends ConsumerWidget {
                             duration: duration,
                             seekPreview: seekPreview,
                             style: timeStyle,
+                            heldColor: colorScheme.onSurface,
                             mornye: true,
                             plain: true,
                           ),

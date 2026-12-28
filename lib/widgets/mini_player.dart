@@ -63,6 +63,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/mini_player_hold_menu.dart';
+import 'package:mornye/widgets/motion/mornye_glyph_replace.dart';
 import 'package:mornye/widgets/motion/place_glide.dart';
 import 'package:mornye/widgets/motion/queue_added_nudge.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
@@ -1635,6 +1636,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         color: Colors.transparent,
         child: InkWell(
           onTap: _openNowPlaying,
+          // The Mornye bar gives as glass does; its page grows out of it.
+          splashFactory: mornye ? NoSplash.splashFactory : null,
           onHighlightChanged: floating
               ? (pressed) => _pressCard?.call(pressed)
               : null,
@@ -1773,19 +1776,30 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                                   tooltip: isPlaying
                                       ? context.l10n.actionPause
                                       : context.l10n.tooltipPlay,
-                                  icon: isLoading
+                                  icon: mornye
+                                      ? MornyeTransportGlyph(
+                                          loading: isLoading,
+                                          spinner: const AppLoadingIndicator(
+                                            size: 20,
+                                            strokeWidth: 2.5,
+                                          ),
+                                          glyph: AppIcon(
+                                            isPlaying
+                                                ? CupertinoIcons.pause_fill
+                                                : CupertinoIcons.play_fill,
+                                            key: ValueKey(isPlaying),
+                                            color: colorScheme.onSurface,
+                                          ),
+                                        )
+                                      : isLoading
                                       ? const AppLoadingIndicator(
                                           size: 20,
                                           strokeWidth: 2.5,
                                         )
                                       : AppIcon(
-                                          mornye
-                                              ? (isPlaying
-                                                    ? CupertinoIcons.pause_fill
-                                                    : CupertinoIcons.play_fill)
-                                              : (isPlaying
-                                                    ? Icons.pause
-                                                    : Icons.play_arrow),
+                                          isPlaying
+                                              ? Icons.pause
+                                              : Icons.play_arrow,
                                         ),
                                   onPressed: isLoading
                                       ? null

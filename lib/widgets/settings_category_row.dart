@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_touch_ink.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -31,7 +32,10 @@ class SettingsCategoryRow extends StatelessWidget {
     final description = this.description;
     final ink = InkWell(
       onTap: onTap,
-      splashColor: colorScheme.primary.withValues(alpha: 0.12),
+      splashColor: rowSplash(
+        context,
+        colorScheme.primary.withValues(alpha: 0.12),
+      ),
       highlightColor: Colors.transparent,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 64),

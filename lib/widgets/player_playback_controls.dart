@@ -66,6 +66,7 @@ Widget playerTimelineClocks({
   required TextStyle? style,
   required bool mornye,
   bool plain = false,
+  Color? heldColor,
   bool spoken = false,
   Widget? center,
 }) {
@@ -79,15 +80,18 @@ Widget playerTimelineClocks({
     shownSecond = seconds;
     Widget clock(bool remaining) => _mornyeClock(
       plain: plain,
-      MornyePlaybackTime(
-        key: ValueKey('${remaining ? 'remaining' : 'elapsed'}:$mediaId'),
-        // Subtract whole seconds so both labels roll together.
-        seconds: remaining
-            ? (duration.inSeconds - seconds).clamp(0, duration.inSeconds)
-            : seconds,
-        remaining: remaining,
-        style: style,
-        hours: spoken,
+      _HeldTint(
+        color: scrubbing ? heldColor ?? style?.color : style?.color,
+        builder: (color) => MornyePlaybackTime(
+          key: ValueKey('${remaining ? 'remaining' : 'elapsed'}:$mediaId'),
+          // Subtract whole seconds so both labels roll together.
+          seconds: remaining
+              ? (duration.inSeconds - seconds).clamp(0, duration.inSeconds)
+              : seconds,
+          remaining: remaining,
+          style: style?.copyWith(color: color),
+          hours: spoken,
+        ),
       ),
     );
     return labels = Row(
@@ -148,6 +152,25 @@ Widget playerTimelineClocks({
       return inputs = clocks(preview);
     },
   );
+}
+
+/// Fades the colour [builder] draws with to a new [color].
+class _HeldTint extends StatelessWidget {
+  const _HeldTint({required this.color, required this.builder});
+
+  final Color? color;
+  final Widget Function(Color? color) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = MornyeMotion.effects;
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: color),
+      duration: motion.duration,
+      curve: motion.curve,
+      builder: (context, color, _) => builder(color),
+    );
+  }
 }
 
 /// The Material phone player's control shapes: a veil of the text colour
@@ -328,8 +351,12 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     SliderTheme(
                       data: SliderThemeData(
                         trackHeight: 4,
+                        // At rest it is as soft as the volume track; a held
+                        // one brightens. A pointer's stays full.
                         activeTrackColor: mornye
-                            ? colorScheme.onSurface
+                            ? colorScheme.onSurface.withValues(
+                                alpha: isDesktopPlatform ? 1 : 0.7,
+                              )
                             : colorScheme.primary,
                         // Material matches the volume slider's M3 inactive
                         // track below it.
@@ -378,6 +405,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
                           style: timeStyle,
                           mornye: mornye,
                           plain: desktopMornye,
+                          heldColor: isDesktopPlatform
+                              ? null
+                              : colorScheme.onSurface,
                           spoken: spoken,
                           // Talk has no audio format to show here and no AutoMix; its
                           // speed takes the place, always in reach.

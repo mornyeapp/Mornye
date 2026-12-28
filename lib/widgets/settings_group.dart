@@ -16,6 +16,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart'
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/mornye_touch_ink.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/motion/fold_away.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -1345,10 +1346,16 @@ class SettingsItem extends StatelessWidget {
         borderRadius: context
             .dependOnInheritedWidgetOfExactType<_GroupRowScope>()
             ?.inkRadius,
-        splashColor: colorScheme.primary.withValues(alpha: 0.12),
-        highlightColor: context.isMornye
-            ? MornyeTheme.controlFill(context)
-            : Colors.transparent,
+        splashColor: rowSplash(
+          context,
+          colorScheme.primary.withValues(alpha: 0.12),
+        ),
+        highlightColor: rowHighlight(
+          context,
+          context.isMornye
+              ? MornyeTheme.controlFill(context)
+              : Colors.transparent,
+        ),
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: context.tokens.rowPaddingH,
@@ -1461,12 +1468,21 @@ class SettingsSwitchItem extends StatelessWidget {
               ? () => lead(title)
               : isDisabled
               ? null
-              : () => onChanged!(!value),
+              : () {
+                  mornyeSwitchTick(context);
+                  onChanged!(!value);
+                },
           onHighlightChanged: onPress,
-          splashColor: colorScheme.primary.withValues(alpha: 0.12),
-          highlightColor: context.isMornye
-              ? MornyeTheme.controlFill(context)
-              : Colors.transparent,
+          splashColor: rowSplash(
+            context,
+            colorScheme.primary.withValues(alpha: 0.12),
+          ),
+          highlightColor: rowHighlight(
+            context,
+            context.isMornye
+                ? MornyeTheme.controlFill(context)
+                : Colors.transparent,
+          ),
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: context.tokens.rowPaddingH,

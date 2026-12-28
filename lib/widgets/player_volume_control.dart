@@ -63,9 +63,18 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
   bool _writing = false;
   final _loud = LoudVolumeGuard();
 
+  /// How a finger holds the Mornye track, for the speakers beside it.
+  final _touch = ValueNotifier(MornyePlayerSlider.restingTouch);
+
   /// The volume the platform last reported, kept by [build].
   double? _volume;
   Object? _gestureRoute;
+
+  @override
+  void dispose() {
+    _touch.dispose();
+    super.dispose();
+  }
 
   Object get _route {
     final remote = ref.read(soundsBesideRemoteProvider)
@@ -292,10 +301,14 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
             : Row(
                 children: [
                   if (!widget.compact) ...[
-                    Icon(
-                      CupertinoIcons.speaker_fill,
-                      size: 16,
-                      color: widget.foreground.withValues(alpha: 0.54),
+                    _VolumeSpeaker(
+                      touch: _touch,
+                      left: Directionality.of(context) == TextDirection.ltr,
+                      icon: Icon(
+                        CupertinoIcons.speaker_fill,
+                        size: 16,
+                        color: widget.foreground,
+                      ),
                     ),
                     const SizedBox(width: 10),
                   ],
@@ -323,6 +336,7 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                             inactiveColor: widget.foreground.withValues(
                               alpha: 0.12,
                             ),
+                            touch: _touch,
                             onChangeStart: (_) => _startGesture(),
                             onChanged: _request,
                             onChangeEnd: _changeEnd,
@@ -332,13 +346,22 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                     ),
                   ),
                   SizedBox(width: widget.compact ? 13 : 10),
-                  Icon(
-                    CupertinoIcons.speaker_3_fill,
-                    size: widget.compact ? 22 : 16,
-                    color: widget.foreground.withValues(
-                      alpha: widget.compact ? 0.9 : 0.54,
+                  if (widget.compact)
+                    Icon(
+                      CupertinoIcons.speaker_3_fill,
+                      size: 22,
+                      color: widget.foreground.withValues(alpha: 0.9),
+                    )
+                  else
+                    _VolumeSpeaker(
+                      touch: _touch,
+                      left: Directionality.of(context) == TextDirection.rtl,
+                      icon: Icon(
+                        CupertinoIcons.speaker_3_fill,
+                        size: 16,
+                        color: widget.foreground,
+                      ),
                     ),
-                  ),
                 ],
               ),
       ),
@@ -409,4 +432,31 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
       ],
     );
   }
+}
+
+/// A speaker at the [left] or right end of the Mornye volume track. It
+/// brightens with the held track and moves aside when its end is pulled.
+class _VolumeSpeaker extends StatelessWidget {
+  const _VolumeSpeaker({
+    required this.touch,
+    required this.left,
+    required this.icon,
+  });
+
+  final ValueNotifier<MornyeSliderTouch> touch;
+  final bool left;
+  final Widget icon;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: touch,
+    child: icon,
+    builder: (context, touch, icon) {
+      final (:held, :pull) = touch;
+      return Transform.translate(
+        offset: Offset(left == pull < 0 ? pull : 0, 0),
+        child: Opacity(opacity: 0.54 + 0.46 * held.clamp(0, 1), child: icon),
+      );
+    },
+  );
 }
