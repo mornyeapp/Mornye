@@ -66,6 +66,9 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
   /// How a finger holds the Mornye track, for the speakers beside it.
   final _touch = ValueNotifier(MornyePlayerSlider.restingTouch);
 
+  /// The value a touch on the Mornye bar began with, until it moves away.
+  double? _resting;
+
   /// The volume the platform last reported, kept by [build].
   double? _volume;
   Object? _gestureRoute;
@@ -96,6 +99,25 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
     _dragging = true;
     _gestureRoute = _route;
     _loud.startGesture();
+  }
+
+  void _changeStart(double value) {
+    _startGesture();
+    _resting = value;
+  }
+
+  /// The slider first repeats the value it has, which is not a change.
+  void _change(double value) {
+    if (value == _resting) return;
+    _resting = null;
+    _request(value);
+  }
+
+  /// Ends a touch that leaves the volume where it is.
+  void _letGo() {
+    if (!_dragging) return;
+    _dragging = false;
+    if (!_writing && mounted) setState(() => _preview = null);
   }
 
   /// A change made on the bar, including one it sends to a paired device.
@@ -293,9 +315,10 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                   trackHeight: 8,
                   activeColor: widget.foreground,
                   inactiveColor: widget.foreground.withValues(alpha: 0.33),
-                  onChangeStart: (_) => _startGesture(),
-                  onChanged: _request,
+                  onChangeStart: _changeStart,
+                  onChanged: _change,
                   onChangeEnd: _changeEnd,
+                  onChangeCancel: _letGo,
                 ),
               )
             : Row(
@@ -337,9 +360,10 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                               alpha: 0.12,
                             ),
                             touch: _touch,
-                            onChangeStart: (_) => _startGesture(),
-                            onChanged: _request,
+                            onChangeStart: _changeStart,
+                            onChanged: _change,
                             onChangeEnd: _changeEnd,
+                            onChangeCancel: _letGo,
                           ),
                         ),
                       ),
@@ -379,12 +403,6 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
     required String level,
   }) {
     final colors = Theme.of(context).colorScheme;
-    void release() {
-      if (!_dragging) return;
-      _dragging = false;
-      if (!_writing && mounted) setState(() => _preview = null);
-    }
-
     return Row(
       children: [
         // The speaker pops to muted and back as the level reaches zero.
@@ -404,8 +422,8 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
               opacity: enabled ? 1 : 0.4,
               child: Listener(
                 onPointerDown: (_) => _startGesture(),
-                onPointerUp: (_) => release(),
-                onPointerCancel: (_) => release(),
+                onPointerUp: (_) => _letGo(),
+                onPointerCancel: (_) => _letGo(),
                 child: AppSlider(
                   // As thin as the seek bar above it, with a shorter handle,
                   // so volume stays secondary to it.
