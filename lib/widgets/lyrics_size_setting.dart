@@ -24,7 +24,8 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 
-/// A slider row's padding; a Material phone keeps the rows' 20 dp edge.
+/// A slider row's padding; a Material phone keeps the rows' 20 dp edge. In
+/// Mornye the reset button and the slider bring most of the height.
 EdgeInsetsGeometry _sliderRowPadding(BuildContext context) =>
     settingsRowPadding(
       context,
@@ -33,6 +34,8 @@ EdgeInsetsGeometry _sliderRowPadding(BuildContext context) =>
               horizontal: context.tokens.rowPaddingH,
               vertical: 16,
             )
+          : context.isMornye
+          ? const EdgeInsets.fromLTRB(16, 6, 16, 4)
           : const EdgeInsets.all(16),
     );
 

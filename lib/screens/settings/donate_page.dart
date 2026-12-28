@@ -9,6 +9,7 @@ import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -34,6 +35,11 @@ Color _donateCardColor(BuildContext context) {
     colorScheme.surface,
   );
 }
+
+/// Whether the page is a list of settings groups: on a Material phone and
+/// on Mornye's phones and tablets.
+bool _donateGroups(BuildContext context) =>
+    materialPhoneLayout(context) || (context.isMornye && !isDesktopPlatform);
 
 class DonatePage extends StatefulWidget {
   final AppRemoteConfigService? remoteConfigService;
@@ -169,7 +175,7 @@ class _DonatePageState extends State<DonatePage> {
 
   /// A Material phone: a quiet label over one connected group per part, as
   /// on the other Settings pages, instead of cards with titles inside.
-  Widget _buildPhone(BuildContext context) {
+  Widget _buildGroups(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final monthlyGoal = _config.monthlyGoal;
@@ -191,10 +197,17 @@ class _DonatePageState extends State<DonatePage> {
                   SettingsItem(
                     icon: Icons.info_outline,
                     title: context.l10n.donateLinksUnavailable,
+                    showDivider: false,
                   )
                 else
-                  for (final method in _config.methods)
-                    _DonateMethodItem(method: method, colorScheme: colorScheme),
+                  for (final (index, method) in _config.methods.indexed)
+                    SettingsCustomRow(
+                      showDivider: index < _config.methods.length - 1,
+                      child: _DonateMethodItem(
+                        method: method,
+                        colorScheme: colorScheme,
+                      ),
+                    ),
               ],
             ),
             ...settingsSectionSlivers(
@@ -259,7 +272,7 @@ class _DonatePageState extends State<DonatePage> {
     final monthlyGoal = _config.monthlyGoal;
 
     if (MornyeSettingsForm.of(context)) return _buildForm(context);
-    if (materialPhoneLayout(context)) return _buildPhone(context);
+    if (_donateGroups(context)) return _buildGroups(context);
 
     return MornyeSettingsTheme(
       child: Scaffold(
@@ -326,9 +339,9 @@ class _MonthlyDonationGoalCard extends StatelessWidget {
       period = DateFormat.yMMMM(locale).format(DateTime.parse('$period-01'));
     }
     final cardColor = _donateCardColor(context);
-    // The form and a Material phone name the goal in the section header,
+    // The form and the grouped page name the goal in the section header,
     // without a card.
-    final phone = materialPhoneLayout(context);
+    final phone = _donateGroups(context);
     final form = MornyeSettingsForm.of(context) || phone;
 
     final content = Column(
@@ -494,11 +507,7 @@ class _DonateLinksCard extends StatelessWidget {
           ),
           // Material groups rows by the card alone; dividers are Mornye's.
           if (context.isMornye)
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-            ),
+            Divider(height: 1, color: colorScheme.outlineVariant),
           if (!config.enabled)
             Padding(
               padding: const EdgeInsets.all(20),
@@ -518,10 +527,9 @@ class _DonateLinksCard extends StatelessWidget {
               if (context.isMornye && index < config.methods.length - 1)
                 Divider(
                   height: 1,
-                  thickness: 1,
                   indent: 74,
                   endIndent: 16,
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+                  color: colorScheme.outlineVariant,
                 ),
             ],
         ],
@@ -698,7 +706,7 @@ class _DonateMethodItem extends StatelessWidget {
         onTap: () => _handleTap(context),
       );
     }
-    if (materialPhoneLayout(context)) {
+    if (_donateGroups(context)) {
       // A standard row: the glyph where a row's icon goes, no tile.
       return InkWell(
         onTap: () => _handleTap(context),
@@ -874,8 +882,8 @@ class _NoticeLine extends StatelessWidget {
         ),
       );
     }
-    // A Material phone sets the glyph in the row icon's column, quietly.
-    final phone = materialPhoneLayout(context);
+    // The grouped page sets the glyph in the row icon's column, quietly.
+    final phone = _donateGroups(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

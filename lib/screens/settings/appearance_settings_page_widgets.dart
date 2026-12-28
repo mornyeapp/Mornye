@@ -844,7 +844,13 @@ class _ThemeModeSelector extends StatelessWidget {
         ThemeMode.dark: context.l10n.appearanceThemeDark,
       };
       return Padding(
-        padding: settingsRowPadding(context, const EdgeInsets.all(12)),
+        padding: settingsRowPadding(
+          context,
+          EdgeInsets.symmetric(
+            horizontal: context.tokens.rowPaddingH,
+            vertical: 12,
+          ),
+        ),
         child: MornyeSegmentedControl(
           labels: labels.values.toList(),
           selectedIndex: labels.keys.toList().indexOf(currentMode),

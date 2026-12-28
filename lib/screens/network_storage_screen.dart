@@ -2241,6 +2241,7 @@ class _NetworkConnectionFormState
                           context,
                           shown: _failed,
                           part: () => _NetworkMessage(
+                            inForm: true,
                             icon: context.isMornye
                                 ? CupertinoIcons.exclamationmark_circle
                                 : Icons.error_outline,
@@ -2661,10 +2662,14 @@ class _NetworkMessage extends StatelessWidget {
     required this.icon,
     required this.message,
     this.action,
+    this.inForm = false,
   });
   final IconData icon;
   final String message;
   final Widget? action;
+
+  /// Between the fields of a form, not alone on a page.
+  final bool inForm;
 
   @override
   Widget build(BuildContext context) {
@@ -2685,6 +2690,33 @@ class _NetworkMessage extends StatelessWidget {
             ),
           ),
         ],
+      );
+    }
+    if (context.isMornye && !isDesktopPlatform && !inForm) {
+      final tokens = context.tokens;
+      // Centered, as the other empty pages of Mornye are.
+      return _readingWidth(
+        context,
+        Padding(
+          padding: EdgeInsets.all(tokens.gapXl),
+          child: Column(
+            children: [
+              AppIcon.adaptive(icon, size: 52, color: scheme.onSurfaceVariant),
+              SizedBox(height: tokens.gapLg),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              if (action != null) ...[
+                SizedBox(height: tokens.gapXl),
+                MornyePlainActionScope(child: action),
+              ],
+            ],
+          ),
+        ),
       );
     }
     final group = SettingsGroup(

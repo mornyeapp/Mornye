@@ -103,6 +103,7 @@ class EditMetadataSheet extends StatefulWidget {
             useRootNavigator: true,
             isScrollControlled: true,
             dialogSize: AppDialogSize.wide,
+            mornyeSolid: true,
             builder: (_) => editor,
           );
     final write = work.write;
@@ -719,6 +720,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                         cs,
                         context.l10n.trackLyrics,
                         _form['lyrics']!,
+                        mornyeLabel: false,
                         maxLines: 8,
                         keyboard: TextInputType.multiline,
                       ),

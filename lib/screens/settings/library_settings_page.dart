@@ -22,6 +22,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/link/link_source_names.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/add_library_folder.dart';
 import 'package:mornye/widgets/duplicate_review_sheet.dart';
@@ -614,7 +615,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       SettingsSectionHeader(title: context.l10n.libraryActions),
       SettingsRevealSlot(
         child: ref.watch(localLibraryProvider.select((s) => s.scanWasCancelled))
-            ? _scanCancelledBanner()
+            ? context.isMornye && !isDesktopPlatform
+                  ? _scanCancelledNote()
+                  : _scanCancelledBanner()
             : null,
       ),
       Consumer(
@@ -832,6 +835,18 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       enabled: settings.localLibraryEnabled,
       onSelected: ref.read(settingsProvider.notifier).setLocalLibraryAutoScan,
       showDivider: false,
+    ),
+  );
+
+  Widget _scanCancelledNote() => SettingsInfoCard(
+    tone: SettingsInfoTone.warning,
+    icon: Icons.warning_amber_outlined,
+    title: context.l10n.libraryScanCancelled,
+    message: context.l10n.libraryScanCancelledSubtitle,
+    action: ExpressiveButton(
+      text: true,
+      onPressed: _startScan,
+      child: Text(context.l10n.dialogRetry),
     ),
   );
 

@@ -269,13 +269,11 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
     final fade = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : MornyeMotion.effectsFast.duration;
-    // A computer's group box is lighter than a phone's, so its dark track is
-    // iOS's translucent fill rather than the gray it gives on a phone.
-    // Increased contrast darkens the pale track of light mode.
+    // iOS's translucent fill: its solid gray would vanish into the lighter
+    // groups of a sheet or a computer. Increased contrast darkens the pale
+    // track of light mode.
     final inactive = scheme.brightness == Brightness.dark
-        ? (MornyeSettingsTheme.desktopList(context)
-              ? const Color(0x5c787880)
-              : const Color(0xff39393d))
+        ? const Color(0x5c787880)
         : MediaQuery.highContrastOf(context)
         ? const Color(0xff8e8e93)
         : const Color(0xffe3e3e6);

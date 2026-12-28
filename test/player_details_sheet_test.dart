@@ -105,7 +105,10 @@ void main() {
         debugDesktopPlatformOverride = desktop;
         await open(tester, mornye: true);
         expect(find.byType(MornyePlayerDetailsSheet), findsOneWidget);
-        expect(find.byType(AppBottomSheet), findsNothing);
+        expect(
+          find.byType(AppBottomSheet),
+          desktop ? findsNothing : findsOneWidget,
+        );
         // A computer's panel has no handle: gray labels in a column before
         // the values and a Done capsule.
         expect(
@@ -132,6 +135,40 @@ void main() {
       },
     );
   }
+
+  testWidgets('the Mornye sheet groups the facts and names the song once', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = false;
+    await open(
+      tester,
+      mornye: true,
+      item: _item.copyWith(
+        extras: {
+          ..._item.extras!,
+          'format': 'flac',
+          'sample_rate': 96000,
+          'bit_depth': 24,
+        },
+      ),
+    );
+    expect(find.text('Metadata'), findsOneWidget);
+    expect(find.text('Audio'), findsOneWidget);
+    // No release facts, so no empty Release group.
+    expect(find.text('Release'), findsNothing);
+    // The header says these two.
+    expect(find.text('A song'), findsOneWidget);
+    expect(find.text('An artist'), findsOneWidget);
+    // A short value shares its label's line, at the group's end.
+    final value = find.text('An album');
+    final row = find.ancestor(
+      of: value,
+      matching: find.byType(MornyeMetadataRow),
+    );
+    expect(tester.getTopRight(value).dx, tester.getTopRight(row).dx);
+    expect(tester.getSize(row).height, lessThan(56));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('the Material sheet ends at its last row', (tester) async {
     await open(tester, mornye: false);

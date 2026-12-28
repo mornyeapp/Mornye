@@ -128,9 +128,16 @@ class PrioritySettingsScaffold extends StatelessWidget {
                                     left: context.tokens.gapXl + wideInset,
                                     right: context.tokens.gapXl + wideInset,
                                   )
-                            : descriptionPadding.add(
-                                EdgeInsets.symmetric(horizontal: wideInset),
-                              ),
+                            // Mornye's text starts where the rows' does.
+                            : descriptionPadding
+                                  .resolve(Directionality.of(context))
+                                  .add(
+                                    EdgeInsets.symmetric(
+                                      horizontal:
+                                          context.tokens.rowPaddingH +
+                                          wideInset,
+                                    ),
+                                  ),
                         child: Text(
                           description,
                           style: Theme.of(context).textTheme.bodyMedium

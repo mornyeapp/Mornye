@@ -389,14 +389,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      SettingsSearchTarget target(String label) => tester.widget(
-        find.byWidgetPredicate(
-          (widget) => widget is SettingsSearchTarget && widget.label == label,
-        ),
-      );
-      double width(String label) => tester
-          .getSize(find.byWidget(target(label), skipOffstage: false))
-          .width;
+      // Mornye has a row for each, Material a card with its chips.
+      Finder part(String label) => mornye
+          ? find.widgetWithText(SettingsItem, label)
+          : find.byWidgetPredicate(
+              (widget) =>
+                  widget is SettingsSearchTarget && widget.label == label,
+            );
+      double width(String label) => tester.getSize(part(label)).width;
       expect(width('Primary Provider'), width('Default Search Tab'));
       if (!mornye) {
         // A Material phone titles both like the rows around them.
@@ -413,8 +413,8 @@ void main() {
           tester.getTopLeft(find.text('Default Search Tab')).dx,
         );
       }
-      // The reason has its own line; the choice is not cut off.
-      expect(find.text('Auto'), findsOneWidget);
+      // The reason has its own line, and Mornye says it in the choice's place.
+      expect(find.text('Auto'), mornye ? findsNothing : findsOneWidget);
       expect(
         find.textContaining('No extensions with custom search'),
         findsOneWidget,

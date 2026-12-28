@@ -182,74 +182,70 @@ void main() {
   });
 
   for (final desktop in [true, false]) {
-    testWidgets(
-      'an order row is ${desktop ? 'a group box row on a computer' : 'a card '
-                'on a phone'}',
-      (tester) async {
-        debugDesktopPlatformOverride = desktop;
-        addTearDown(() => debugDesktopPlatformOverride = null);
-        tester.view.physicalSize = const Size(900, 1200);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        await tester.pumpWidget(
-          ProviderScope(
-            child: MaterialApp(
-              theme: MornyeTheme.build(Brightness.light),
-              home: MornyeSettingsTheme(
-                child: Scaffold(
-                  body: Builder(
-                    builder: (context) => CustomScrollView(
-                      slivers: [
-                        SliverPriorityPadding(
-                          sliver: SliverReorderableList(
-                            proxyDecorator: priorityDragProxy(context),
-                            itemCount: 2,
-                            itemBuilder: (context, index) =>
-                                ReorderablePriorityItem(
-                                  key: ValueKey(index),
-                                  index: index,
-                                  isFirst: index == 0,
-                                  isLast: index == 1,
-                                  icon: Icons.extension,
-                                  iconColor: Colors.blue,
-                                  name: 'Example source ${index + 1}',
-                                  subtitle: 'Example note',
-                                ),
-                            onReorderItem: (_, _) {},
-                          ),
+    testWidgets('an order is one box of rows on a '
+        '${desktop ? 'computer' : 'phone'}', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(900, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.light),
+            home: MornyeSettingsTheme(
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) => CustomScrollView(
+                    slivers: [
+                      SliverPriorityPadding(
+                        sliver: SliverReorderableList(
+                          proxyDecorator: priorityDragProxy(context),
+                          itemCount: 2,
+                          itemBuilder: (context, index) =>
+                              ReorderablePriorityItem(
+                                key: ValueKey(index),
+                                index: index,
+                                isFirst: index == 0,
+                                isLast: index == 1,
+                                icon: Icons.extension,
+                                iconColor: Colors.blue,
+                                name: 'Example source ${index + 1}',
+                                subtitle: 'Example note',
+                              ),
+                          onReorderItem: (_, _) {},
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-        );
-        await tester.pumpAndSettle(const Duration(milliseconds: 16));
+        ),
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 16));
 
-        final fills = find.descendant(
-          of: find.byType(ReorderablePriorityItem),
-          matching: find.byType(Material),
-        );
-        final rules = find.descendant(
-          of: find.byType(ReorderablePriorityItem),
-          matching: find.byType(Divider),
-        );
-        if (desktop) {
-          // Each row is a slice of one gray box.
-          expect(fills, findsNWidgets(2));
-          // One hairline, between the two rows.
-          expect(rules, findsOneWidget);
-          // The column's edge, the row's padding and the number's slot.
-          expect(tester.getTopLeft(find.text('Example source 1')).dx, 56);
-        } else {
-          expect(fills, findsNWidgets(2));
-          expect(rules, findsNothing);
-        }
-        expect(tester.takeException(), isNull);
-      },
-    );
+      final fills = find.descendant(
+        of: find.byType(ReorderablePriorityItem),
+        matching: find.byType(Material),
+      );
+      final rules = find.descendant(
+        of: find.byType(ReorderablePriorityItem),
+        matching: find.byType(Divider),
+      );
+      // Each row is a slice of one box.
+      expect(fills, findsNWidgets(2));
+      // One hairline, between the two rows.
+      expect(rules, findsOneWidget);
+      if (desktop) {
+        // The column's edge, the row's padding and the number's slot.
+        expect(tester.getTopLeft(find.text('Example source 1')).dx, 56);
+      } else {
+        expect(find.byType(PriorityGroupRow), findsNWidgets(2));
+      }
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('a panel push button is the capsule outside the form', (

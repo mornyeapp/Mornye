@@ -93,6 +93,7 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show
         AlbumDetailHeader,
+        HeaderBeside,
         HeaderMetaRow,
         HeaderMetaItem,
         HeaderCircleButton,

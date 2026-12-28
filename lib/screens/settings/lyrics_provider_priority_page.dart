@@ -7,10 +7,9 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/theme/mornye_theme.dart' show MornyeSettingsTheme;
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
-import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -103,7 +102,7 @@ class _LyricsProviderPriorityPageState
           SliverPriorityPadding(
             sliver: SliverReorderableList(
               proxyDecorator: priorityDragProxy(context),
-              onReorderStart: reorderPickUpTick(context),
+              onReorderStart: priorityPickUpTick(context),
               itemCount: _enabledProviders.length,
               itemBuilder: (context, index) {
                 final id = _enabledProviders[index];
@@ -344,6 +343,21 @@ class _DisabledProviderItem extends StatelessWidget {
             ],
           ),
         ),
+      );
+    }
+
+    if (context.isMornye) {
+      return PriorityGroupRow(
+        isFirst: isFirst,
+        isLast: isLast,
+        name: info.name,
+        subtitle: info.description,
+        trailing: AppSwitch(
+          value: false,
+          semanticLabel: info.name,
+          onChanged: (_) => onToggle(),
+        ),
+        onTap: onToggle,
       );
     }
 

@@ -8,6 +8,7 @@ import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -521,7 +522,11 @@ void main() {
       }
     });
 
-    testWidgets('Mornye info cards keep their soft fills', (tester) async {
+    testWidgets('Mornye info cards keep their soft fills on a computer', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
       final theme = MornyeTheme.build(Brightness.light);
       final scheme = theme.colorScheme;
       await tester.pumpWidget(_host(fills(), theme: theme));
@@ -533,6 +538,27 @@ void main() {
       expect(
         cardFill(tester, SettingsInfoTone.neutral),
         scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+      );
+    });
+
+    testWidgets('a Mornye phone writes notes plainly and warnings as a row', (
+      tester,
+    ) async {
+      final theme = MornyeTheme.build(Brightness.light);
+      await tester.pumpWidget(_host(fills(), theme: theme));
+      Finder group(SettingsInfoTone tone) => find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is SettingsInfoCard && widget.tone == tone,
+        ),
+        matching: find.byType(SettingsGroup),
+      );
+
+      expect(group(SettingsInfoTone.neutral), findsNothing);
+      expect(group(SettingsInfoTone.warning), findsOneWidget);
+      expect(group(SettingsInfoTone.error), findsOneWidget);
+      expect(
+        cardFill(tester, SettingsInfoTone.error),
+        settingsGroupColor(tester.element(group(SettingsInfoTone.error))),
       );
     });
   });

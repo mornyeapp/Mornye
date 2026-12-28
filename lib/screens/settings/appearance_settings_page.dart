@@ -134,7 +134,7 @@ class AppearanceSettingsPage extends ConsumerWidget {
         onChanged: ref.read(themeProvider.notifier).setUseSystemFont,
       ),
       if (!isAndroidTv) ...[
-        const _AnimationChoiceRow(),
+        const SettingsCustomRow(child: _AnimationChoiceRow()),
         if (ref.watch(
           settingsProvider.select(
             (s) => s.animationChoice == AnimationChoice.custom,
@@ -154,7 +154,7 @@ class AppearanceSettingsPage extends ConsumerWidget {
         onChanged: (value) =>
             ref.read(settingsProvider.notifier).setHeroAnimationsEnabled(value),
       ),
-      const _AnimationSpeedSlider(),
+      const SettingsCustomRow(child: _AnimationSpeedSlider()),
       if (ref.watch(frameBoostSupportedProvider))
         const _PerformanceModeSetting(),
       const CustomFontSetting(),
@@ -235,11 +235,15 @@ class AppearanceSettingsPage extends ConsumerWidget {
               ...settingsSectionSlivers(
                 title: context.l10n.sectionColor,
                 children: [
-                  _MornyeAccentPicker(
-                    selected: themeSettings.mornyeAccent,
-                    onChanged: ref.read(themeProvider.notifier).setMornyeAccent,
+                  SettingsCustomRow(
+                    child: _MornyeAccentPicker(
+                      selected: themeSettings.mornyeAccent,
+                      onChanged: ref
+                          .read(themeProvider.notifier)
+                          .setMornyeAccent,
+                    ),
                   ),
-                  const _MornyeGlassClaritySlider(),
+                  const SettingsCustomRow(child: _MornyeGlassClaritySlider()),
                   if (usesMornyePhoneGlassSettings)
                     SettingsSwitchItem(
                       key: const ValueKey('mornye-full-liquid-glass'),
@@ -359,7 +363,7 @@ class AppearanceSettingsPage extends ConsumerWidget {
               title: context.l10n.sectionLayout,
               connected: true,
               children: [
-                const _InterfaceSizeSlider(),
+                const SettingsCustomRow(child: _InterfaceSizeSlider()),
                 // A desktop window has no status bar.
                 if (!isDesktopPlatform)
                   SettingsSwitchItem(
@@ -372,11 +376,13 @@ class AppearanceSettingsPage extends ConsumerWidget {
                         .read(settingsProvider.notifier)
                         .setHideStatusBar,
                   ),
-                _HistoryViewSelector(
-                  currentMode: settings.historyViewMode,
-                  onChanged: (mode) => ref
-                      .read(settingsProvider.notifier)
-                      .setHistoryViewMode(mode),
+                SettingsCustomRow(
+                  child: _HistoryViewSelector(
+                    currentMode: settings.historyViewMode,
+                    onChanged: (mode) => ref
+                        .read(settingsProvider.notifier)
+                        .setHistoryViewMode(mode),
+                  ),
                 ),
                 // Only Mornye on a computer has the striped Songs table.
                 if (isDesktopPlatform && context.isMornye)

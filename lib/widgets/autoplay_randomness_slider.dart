@@ -95,7 +95,7 @@ class _AutoplayRandomnessSliderState
     );
     return SettingsSearchTarget(
       label: l10n.autoplayRandomness,
-      child: SliderHoldScope(child: content),
+      child: SettingsCustomRow(child: SliderHoldScope(child: content)),
     );
   }
 }

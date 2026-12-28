@@ -233,8 +233,11 @@ class _EqualizerOverview extends ConsumerWidget {
                     SizedBox(height: tokens.gapXs),
                     Row(
                       children: [
-                        const BetaBadge(),
-                        const SizedBox(width: 8),
+                        // Without its own switch, the switch's row has it.
+                        if (onEnabledChanged != null) ...[
+                          const BetaBadge(),
+                          const SizedBox(width: 8),
+                        ],
                         Flexible(
                           child: Text(
                             '${settings.parametric ? l10n.equalizerFilterCount(settings.filters.length) : l10n.equalizerBandCount(settings.gains.length)} · ${l10n.equalizerPreamp} ${_signed(ref.watch(_inputGainProvider))} dB',

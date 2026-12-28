@@ -13,6 +13,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -192,18 +193,82 @@ void main() {
         back.style?.backgroundColor?.resolve({}),
         mornye ? isNull : Theme.of(page).colorScheme.surfaceContainerHighest,
       );
-      // Material's note starts under the page title.
+      // Material's note starts under the page title, Mornye's over the rows'
+      // text.
       expect(
         tester
             .getTopLeft(
               find.text(AppLocalizations.of(page).lyricsProvidersDescription),
             )
             .dx,
-        mornye ? 16 : 24,
+        mornye ? 32 : 24,
       );
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Mornye: a swipe over the order scrolls, a held row moves', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(393, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(lyricsProviders: ['lrclib', 'genius', 'kugou']),
+          ),
+          extensionProvider.overrideWith(_Extensions.new),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const LyricsProviderPriorityPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    double top(String name) => tester.getTopLeft(find.text(name)).dy;
+    // One group: no numbers, rows without a gap, a line between them.
+    expect(find.text('1'), findsNothing);
+    final rows = find.byType(PriorityGroupRow);
+    expect(tester.getRect(rows.at(1)).top, tester.getRect(rows.first).bottom);
+    final before = top('LRCLIB');
+    await tester.drag(find.text('LRCLIB'), const Offset(0, -60));
+    await tester.pumpAndSettle();
+    expect(top('LRCLIB'), lessThan(before));
+    expect(top('LRCLIB'), lessThan(top('Genius')));
+
+    final hold = await tester.startGesture(
+      tester.getCenter(find.text('LRCLIB')),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    for (var i = 0; i < 10; i++) {
+      await hold.moveBy(const Offset(0, 10));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    // The held row stands off its group on a shadow, in the group's fill.
+    final lift = find.byType(PriorityGroupLift);
+    final held = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: lift, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>()
+        .firstWhere((box) => box.boxShadow != null);
+    expect(held.boxShadow!.single.color.a, greaterThan(0.1));
+    expect(
+      held.color!.withValues(alpha: 1),
+      Theme.of(tester.element(rows.first)).colorScheme.surfaceContainer,
+    );
+    await hold.up();
+    await tester.pumpAndSettle();
+    expect(lift, findsNothing);
+    expect(top('LRCLIB'), greaterThan(top('Genius')));
+  });
 
   for (final desktop in [false, true]) {
     testWidgets('Material: a ${desktop ? 'computer' : 'tablet'} priority page '

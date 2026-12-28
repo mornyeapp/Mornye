@@ -643,7 +643,7 @@ void main() {
     expect(radius, isNull);
   });
 
-  testWidgets('priority rows connect only on the Material theme', (
+  testWidgets('priority rows connect on Material and join up on Mornye', (
     tester,
   ) async {
     late BorderRadius radius;
@@ -670,7 +670,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(radius, BorderRadius.circular(16));
-    expect(gap, 8);
+    expect(
+      radius,
+      const BorderRadius.vertical(top: SettingsGroup.mornyeCorner),
+    );
+    expect(gap, 0);
   });
 }

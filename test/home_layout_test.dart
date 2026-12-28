@@ -649,6 +649,33 @@ void main() {
       expect(find.text('Shortcuts'), findsNothing);
     });
 
+    testWidgets('Mornye joins its sections in one group on the page', (
+      tester,
+    ) async {
+      // Opened outside Settings, as Home's own button opens it.
+      await _open(tester, const HomeLayoutPage(), mornye: true);
+      final rows = find.descendant(
+        of: find.byType(SliverReorderableList),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.borderRadius != null,
+        ),
+      );
+      final page = Theme.of(tester.element(rows.first));
+      expect(
+        tester.widget<Material>(rows.first).color,
+        page.colorScheme.surfaceContainer,
+      );
+      expect(
+        page.colorScheme.surfaceContainer,
+        isNot(page.colorScheme.surface),
+      );
+      // No gap: the line parts them.
+      expect(
+        tester.getTopLeft(rows.at(1)).dy,
+        tester.getBottomLeft(rows.first).dy,
+      );
+    });
+
     testWidgets('a switch hides a section, the older ones through their own '
         'setting', (tester) async {
       await _open(tester, const HomeLayoutPage());

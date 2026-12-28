@@ -210,7 +210,12 @@ class _ServiceSelector extends ConsumerWidget {
     // In Material the note sits where a row's icon and title do.
     final phone = materialRefreshedLayout(context);
     return Padding(
-      padding: _choiceRowPadding(context, const EdgeInsets.all(12)),
+      padding: _choiceRowPadding(
+        context,
+        context.isMornye
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
+            : const EdgeInsets.all(12),
+      ),
       child: extensionProviders.isEmpty
           ? Row(
               children: [
@@ -348,6 +353,31 @@ class _MetadataSourceSelector extends ConsumerWidget {
       );
     }
 
+    if (context.isMornye && !isDesktopPlatform) {
+      final enabled = primarySearchExtension != null;
+      return SettingsDimmed(
+        enabled: enabled,
+        child: SettingsChoiceItem<String>(
+          icon: Icons.travel_explore,
+          title: context.l10n.optionsPrimaryProvider,
+          description: context.l10n.optionsPrimaryProviderSubtitle,
+          // With nothing to pick from, the reason, as the Extensions page.
+          subtitle: enabled ? null : context.l10n.extensionsNoCustomSearch,
+          enabled: enabled,
+          selected: searchProvider,
+          choices: [
+            AppChoice('', Icons.auto_awesome, defaultProviderLabel),
+            for (final ext in extState.extensions.where(
+              (e) => e.enabled && e.hasCustomSearch,
+            ))
+              AppChoice(ext.id, Icons.extension, ext.displayName),
+          ],
+          onSelected: (id) =>
+              ref.read(settingsProvider.notifier).setSearchProvider(id),
+        ),
+      );
+    }
+
     final content = Padding(
       padding: _choiceRowPadding(context, const EdgeInsets.all(16)),
       child: Column(
@@ -413,6 +443,14 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
     };
   }
 
+  static IconData _iconForTab(String tab) => switch (tab) {
+    'track' => Icons.music_note,
+    'artist' => Icons.person,
+    'album' => Icons.album,
+    'playlist' => Icons.queue_music,
+    _ => Icons.grid_view,
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
@@ -432,6 +470,20 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
               .setDefaultSearchTab(tabs[index]),
           note: context.l10n.optionsDefaultSearchTabSubtitle,
         ),
+      );
+    }
+
+    if (context.isMornye && !isDesktopPlatform) {
+      return SettingsChoiceItem<String>(
+        icon: Icons.manage_search,
+        title: context.l10n.optionsDefaultSearchTab,
+        description: context.l10n.optionsDefaultSearchTabSubtitle,
+        selected: tabs.contains(current) ? current : tabs.first,
+        choices: [
+          for (final tab in tabs)
+            AppChoice(tab, _iconForTab(tab), _labelForTab(context, tab)),
+        ],
+        onSelected: ref.read(settingsProvider.notifier).setDefaultSearchTab,
       );
     }
 
@@ -460,13 +512,7 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
             children: [
               for (final tab in tabs)
                 SettingsChoiceChip(
-                  icon: switch (tab) {
-                    'track' => Icons.music_note,
-                    'artist' => Icons.person,
-                    'album' => Icons.album,
-                    'playlist' => Icons.queue_music,
-                    _ => Icons.grid_view,
-                  },
+                  icon: _iconForTab(tab),
                   label: _labelForTab(context, tab),
                   isSelected: current == tab,
                   onTap: () => ref

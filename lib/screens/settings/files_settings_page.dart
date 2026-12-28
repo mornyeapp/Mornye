@@ -476,11 +476,19 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     ),
     trailing: AppIcon(
       _artistFolderFiltersExpanded ? Icons.expand_less : Icons.expand_more,
+      // As small and faint as the arrows of the rows around it.
+      size: context.isMornye ? context.tokens.rowChevronSize : null,
+      color: context.isMornye
+          ? Theme.of(
+              context,
+            ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6)
+          : null,
     ),
     onTap: () => setState(() {
       _artistFolderFiltersExpanded = !_artistFolderFiltersExpanded;
     }),
-    showDivider: !_artistFolderFiltersExpanded,
+    // The opened filters are rows of their own under it.
+    showDivider: _artistFolderFiltersExpanded,
   );
 
   Widget _primaryArtistOnlyRow() => SettingsSwitchItem(

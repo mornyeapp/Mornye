@@ -28,10 +28,15 @@ class _LogEntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isError = entry.level == 'ERROR' || entry.level == 'FATAL';
-    // The desktop form and a Material phone list plain rows: the level and
-    // the red error line mark an error, and only a selection is filled.
+    // The desktop form and phones list plain rows: the level and the red
+    // error line mark an error, and only a selection is filled.
     final form = MornyeSettingsForm.of(context);
-    final plain = form || materialPhoneLayout(context);
+    final plain =
+        form ||
+        materialPhoneLayout(context) ||
+        (context.isMornye && !isDesktopPlatform);
+    // The text edge of the groups above.
+    final inset = context.isMornye && !isDesktopPlatform ? 16.0 : 20.0;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -51,7 +56,7 @@ class _LogEntryTile extends StatelessWidget {
               width: double.infinity,
               padding: form
                   ? const EdgeInsets.symmetric(horizontal: 8, vertical: 7)
-                  : const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  : EdgeInsets.symmetric(horizontal: inset, vertical: 12),
               decoration: BoxDecoration(
                 color: selected
                     ? colorScheme.primaryContainer.withValues(alpha: 0.5)
@@ -172,8 +177,8 @@ class _LogEntryTile extends StatelessWidget {
         if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
-            indent: form ? 8 : 20,
-            endIndent: form ? 8 : 20,
+            indent: form ? 8 : inset,
+            endIndent: form ? 8 : inset,
             color: colorScheme.outlineVariant.withValues(alpha: 0.3),
           ),
       ],
@@ -197,7 +202,9 @@ class _LogSummaryCard extends StatelessWidget {
     }
 
     if (MornyeSettingsForm.of(context)) return _buildForm(context, analysis);
-    if (materialPhoneLayout(context)) return _buildPhone(context, analysis);
+    if (materialPhoneLayout(context) || _mornyeTouch(context)) {
+      return _buildPhone(context, analysis);
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -254,8 +261,11 @@ class _LogSummaryCard extends StatelessWidget {
     );
   }
 
-  /// A Material phone: the same summary on the quiet group fill; the
-  /// coloured glyphs still mark the kind of issue.
+  static bool _mornyeTouch(BuildContext context) =>
+      context.isMornye && !isDesktopPlatform;
+
+  /// A Material phone and a Mornye one: the same summary on the quiet group
+  /// fill; the coloured glyphs still mark the kind of issue.
   Widget _buildPhone(BuildContext context, _LogAnalysis analysis) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -283,6 +293,8 @@ class _LogSummaryCard extends StatelessWidget {
                     size: 24,
                     color: analysis.hasISPBlocking
                         ? colorScheme.error
+                        : _mornyeTouch(context)
+                        ? MornyeTheme.warningColor(context)
                         : colorScheme.tertiary,
                   ),
                   SizedBox(width: context.tokens.rowIconGap),

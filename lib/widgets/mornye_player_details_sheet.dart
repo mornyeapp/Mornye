@@ -1,9 +1,7 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
@@ -11,28 +9,33 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_metadata_row.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
-/// Uses Mornye's TrackInfoView layout: artwork header, then selectable values
-/// below small labels, separated by thin dividers on one glass surface.
-class MornyePlayerDetailsSheet extends ConsumerWidget {
+/// The song's cover and names, then its facts in titled groups, as in the
+/// Audio info sheet. The values can be selected.
+class MornyePlayerDetailsSheet extends StatelessWidget {
   const MornyePlayerDetailsSheet({
     super.key,
-    required this.rows,
+    required this.sections,
     required this.scrollController,
     this.mediaItem,
   });
 
-  final List<(String, String)> rows;
+  final List<(String, List<(String, String)>)> sections;
   final ScrollController scrollController;
   final MediaItem? mediaItem;
+
+  List<(String, String)> get rows => [
+    for (final (_, facts) in sections) ...facts,
+  ];
 
   static const _artworkSize = 70.0;
   static const _desktopArtworkSize = 48.0;
 
   /// A computer's panel: a 15 pt title, a small cover beside the song and
   /// gray labels in a column before 13 pt values, closed by a capsule.
-  Widget _desktop(BuildContext context, WidgetRef ref) {
+  Widget _desktop(BuildContext context) {
     final theme = Theme.of(context);
     final item = mediaItem;
+    final rows = this.rows;
     return MornyeGlassPanel.desktopPanel(
       child: Column(
         children: [
@@ -143,129 +146,112 @@ class MornyePlayerDetailsSheet extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final item = mediaItem;
     final artworkCacheWidth =
         (_artworkSize * MediaQuery.devicePixelRatioOf(context)).ceil();
-    if (desktopInfoLayout(context)) return _desktop(context, ref);
-    return MornyeGlass.navigation(
-      blurEnabled: ref.watch(mornyeBlurEnabledProvider),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            const AppSheetHandle(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      context.l10n.nowPlayingDetails,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  CupertinoButton(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(
-                      context.l10n.dialogDone,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SelectionArea(
-                child: CustomScrollView(
-                  controller: scrollController,
-                  slivers: [
-                    if (item != null)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
-                        sliver: SliverToBoxAdapter(
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: SizedBox.square(
-                                  dimension: _artworkSize,
-                                  child: PlayerArtwork(
-                                    artUri: item.artUri?.toString(),
-                                    colorScheme: theme.colorScheme,
-                                    cacheWidth: artworkCacheWidth,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      item.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleLarge,
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      item.artist ?? '',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodyLarge
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+    if (desktopInfoLayout(context)) return _desktop(context);
+    final tokens = context.tokens;
+    // The header names the song already.
+    final named = {item?.title, item?.artist};
+    final groups = [
+      for (final (title, facts) in sections)
+        (
+          title,
+          [
+            for (final fact in facts)
+              if (!named.contains(fact.$2) || !_isName(context, fact.$1)) fact,
+          ],
+        ),
+    ];
+    return AppBottomSheet(
+      title: context.l10n.nowPlayingDetails,
+      child: SelectionArea(
+        child: CustomScrollView(
+          controller: scrollController,
+          slivers: [
+            if (item != null)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(tokens.gapXl, 8, tokens.gapXl, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox.square(
+                          dimension: _artworkSize,
+                          child: PlayerArtwork(
+                            artUri: item.artUri?.toString(),
+                            colorScheme: theme.colorScheme,
+                            cacheWidth: artworkCacheWidth,
                           ),
                         ),
                       ),
-                    if (rows.isEmpty)
-                      SliverPadding(
-                        padding: const EdgeInsets.all(24),
-                        sliver: SliverToBoxAdapter(
-                          child: Text(
-                            context.l10n.nowPlayingNoMetadata,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                        sliver: SliverList.builder(
-                          itemCount: rows.length,
-                          itemBuilder: (context, index) {
-                            final (label, value) = rows[index];
-                            return MornyeMetadataRow(
-                              label: label,
-                              value: value,
-                              showDivider: index < rows.length - 1,
-                            );
-                          },
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleLarge,
+                            ),
+                            Text(
+                              item.artist ?? '',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+            if (rows.isEmpty)
+              SliverPadding(
+                padding: EdgeInsets.all(tokens.gapXl),
+                sliver: SliverToBoxAdapter(
+                  child: Text(
+                    context.l10n.nowPlayingNoMetadata,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ),
+            for (final (title, facts) in groups)
+              if (facts.isNotEmpty)
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: tokens.gapXl),
+                  sliver: SliverToBoxAdapter(
+                    child: MornyeFactSection(
+                      title: title,
+                      rows: [
+                        for (final (index, (label, value)) in facts.indexed)
+                          MornyeMetadataRow(
+                            label: label,
+                            value: value,
+                            showDivider: index < facts.length - 1,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            SliverToBoxAdapter(child: SizedBox(height: tokens.gapXl)),
           ],
         ),
       ),
     );
   }
+
+  /// Whether [label] is the song's title or artist.
+  static bool _isName(BuildContext context, String label) =>
+      label == context.l10n.editMetadataFieldTitle ||
+      label == context.l10n.editMetadataFieldArtist;
 }

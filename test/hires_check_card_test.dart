@@ -146,7 +146,7 @@ void main() {
         final rowLabel = tester.getRect(find.text('Estimated cutoff'));
         expect(rowValue.top, closeTo(rowLabel.top, 1));
         expect(rowValue.left, greaterThan(rowLabel.right));
-        expect(rowValue.right, closeTo(354, 1));
+        expect(rowValue.right, closeTo(mornye ? 358 : 354, 1));
         expect(tester.takeException(), isNull);
         await tester.tap(findByTooltip('Re-analyze'));
         await tester.pumpAndSettle();

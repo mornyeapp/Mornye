@@ -139,21 +139,21 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Fresh online lyrics'), findsOneWidget);
           if (mornye) {
-            // The box spans the card, not just the longest line, so its
-            // scrollbar sits at the card's edge.
+            // The box spans the group, not just the longest line, so its
+            // scrollbar sits at the group's edge.
             final lyricsBox = find.ancestor(
               of: find.text('Fresh online lyrics'),
               matching: find.byType(Scrollbar),
             );
-            final titleRow = find
+            final sourceRow = find
                 .ancestor(
-                  of: find.text('Lyrics').last,
+                  of: find.textContaining('Example Lyrics'),
                   matching: find.byType(Row),
                 )
                 .first;
             expect(
               tester.getSize(lyricsBox).width,
-              moreOrLessEquals(tester.getSize(titleRow).width, epsilon: 1),
+              moreOrLessEquals(tester.getSize(sourceRow).width, epsilon: 1),
             );
           } else {
             await tester.tap(find.text('Fresh online lyrics'));

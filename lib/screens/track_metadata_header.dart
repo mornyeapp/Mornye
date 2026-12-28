@@ -300,16 +300,17 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
             fontWeight: mornye ? FontWeight.w400 : FontWeight.w600,
           );
     final album = albumName.trim();
+    final start = isDesktopPlatform || HeaderBeside.of(header);
     Text line(String text, {TextStyle? style}) => Text(
       text,
       style: style,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      textAlign: isDesktopPlatform ? TextAlign.start : TextAlign.center,
+      textAlign: start ? TextAlign.start : TextAlign.center,
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: isDesktopPlatform
+      crossAxisAlignment: start
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.center,
       children: [

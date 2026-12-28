@@ -44,12 +44,12 @@ Future<void> showPlayerDetailsSheet(
       builder: (context, scrollController) => details(scrollController),
     );
   }
-  // The Mornye details draw their own glass, handle and header.
+  // A computer's Mornye details draw their own panel.
   return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useRootNavigator: true,
-    mornyeGlass: false,
+    mornyeGlass: !isDesktopPlatform,
     // As tall as its rows; the desktop dialog brings its own cap.
     builder: (context) => AppScrollableSheet(
       initialSize: isDesktopPlatform ? 1 : 0.75,
@@ -123,15 +123,16 @@ class _MetadataList extends StatelessWidget {
         ]),
       ),
     ];
-    final rows = [for (final (_, rows) in sections) ...rows];
 
     if (context.isMornye) {
       return MornyePlayerDetailsSheet(
-        rows: rows,
+        sections: sections,
         scrollController: scrollController,
         mediaItem: mediaItem,
       );
     }
+
+    final rows = [for (final (_, rows) in sections) ...rows];
 
     final textTheme = Theme.of(context).textTheme;
     final tokens = context.tokens;

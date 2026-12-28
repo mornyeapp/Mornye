@@ -140,11 +140,11 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
         if (settings.usesBuiltInPlayer) ...[
           SettingsSearchTarget(
             label: context.l10n.lyricsTextSize,
-            child: const LyricsSizeSetting(),
+            child: const SettingsCustomRow(child: LyricsSizeSetting()),
           ),
           // Lyrics blur only where the player draws it.
           if (context.isMornye && ref.watch(mornyeLiquidGlassProvider))
-            const LyricsBlurSetting(),
+            const SettingsCustomRow(child: LyricsBlurSetting()),
           _timingRow(),
           _keepScreenOnRow(),
           if (android || ios) ...[
@@ -375,7 +375,7 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
 
   Widget _timingRow() => SettingsSearchTarget(
     label: context.l10n.lyricsOffset,
-    child: const LyricsOffsetSetting(),
+    child: const SettingsCustomRow(child: LyricsOffsetSetting()),
   );
 
   Widget _keepScreenOnRow() => SettingsSwitchItem(

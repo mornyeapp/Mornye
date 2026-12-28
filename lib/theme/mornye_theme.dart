@@ -75,6 +75,10 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     );
   }
 
+  /// The glyph of a warning: system orange, not a tone of the accent.
+  static Color warningColor(BuildContext context) =>
+      CupertinoDynamicColor.resolve(CupertinoColors.systemOrange, context);
+
   static double chromeOpacity(BuildContext context) {
     final theme = Theme.of(context);
     if (theme.extension<MornyeTheme>()?.chromeSurface != null) return 0.36;

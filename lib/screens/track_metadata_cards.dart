@@ -73,10 +73,16 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
         key: currentKey,
         // The info layout's sides come from the page, lined up with the
         // header; its sections start with their own hairline. A Material
-        // phone's labels and groups carry their own page margin.
+        // phone's labels and groups carry their own page margin, and a
+        // Mornye label brings its own room above.
         padding: desktopInfoLayout(context) || materialPhoneLayout(context)
             ? EdgeInsets.zero
-            : EdgeInsets.all(context.tokens.gapLg),
+            : EdgeInsets.fromLTRB(
+                touchPageMargin(context),
+                context.isMornye ? 0 : context.tokens.gapLg,
+                touchPageMargin(context),
+                context.tokens.gapLg,
+              ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final info = desktopInfoLayout(context);
@@ -175,7 +181,12 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (index, child) in children.indexed) ...[
-                  if (index > 0) gap,
+                  // A Mornye section starts with its label's own room.
+                  if (index > 0 &&
+                      (info ||
+                          !context.isMornye ||
+                          child is! MornyeFactSection))
+                    gap,
                   child,
                 ],
               ],
@@ -214,15 +225,22 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                 ],
               );
             }
+            // Mornye's wider margins do not cost a tablet its columns.
             final twoColumns =
-                constraints.maxWidth >= _trackMetadataTwoColumnMinWidth;
+                constraints.maxWidth + 2 * (touchPageMargin(context) - 16) >=
+                _trackMetadataTwoColumnMinWidth;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_fileAccessMessage(context) case final message?)
                   Padding(
                     padding: EdgeInsets.only(
-                      bottom: info ? 14 : context.tokens.gapLg,
+                      top: context.isMornye && !info ? context.tokens.gapLg : 0,
+                      bottom: info
+                          ? 14
+                          : context.isMornye
+                          ? 0
+                          : context.tokens.gapLg,
                     ),
                     // A plain line in system red on the window.
                     child: info
@@ -353,7 +371,12 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
         ),
       _MetadataItem(
         l10n.trackMetadataService,
-        _service == 'local' ? l10n.librarySourceLocal : _service.toUpperCase(),
+        _service == 'local'
+            ? l10n.librarySourceLocal
+            // As the header of a Mornye page writes it.
+            : context.isMornye && _service.isNotEmpty
+            ? _service[0].toUpperCase() + _service.substring(1)
+            : _service.toUpperCase(),
       ),
       _MetadataItem(
         _isLocalItem ? l10n.trackAddedToLibrary : l10n.trackDownloaded,
@@ -451,6 +474,31 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                       vertical: 4,
                     ),
                     child: widget,
+                  ),
+        ],
+      );
+    }
+    if (context.isMornye) {
+      return MornyeFactSection(
+        title: title,
+        rows: [
+          for (final (index, item) in items.indexed)
+            _buildFactRow(
+              context,
+              colorScheme,
+              item,
+              all: all,
+              showDivider: index != items.length - 1 || footer.isNotEmpty,
+            ),
+          for (final widget in footer)
+            widget is MornyeFactAction
+                ? widget
+                : Padding(
+                    padding: EdgeInsets.symmetric(vertical: tokens.gapMd),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: widget,
+                    ),
                   ),
         ],
       );
@@ -628,10 +676,8 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
       );
     }
     if (context.isMornye) {
-      return HeaderFilledButton(
-        icon: CupertinoIcons.arrow_up_right_square,
+      return MornyeFactAction(
         label: label,
-        tonal: true,
         onPressed: () => _openServiceUrl(context),
       );
     }
@@ -866,14 +912,15 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
 
     final info = desktopInfoLayout(context);
     final phone = materialPhoneLayout(context);
-    if (info || phone) {
+    final mornye = context.isMornye && !info;
+    if (info || phone || mornye) {
       final l10n = context.l10n;
       Widget fact(String label, String value) => _buildFactRow(
         context,
         colorScheme,
         _MetadataItem(label, value),
         all: facts.all,
-        showDivider: false,
+        showDivider: mornye,
       );
       // The pills' facts as labeled rows, in the same order.
       final bitrateFormat = _isBitrateFormatLabel(fileExtension);
@@ -905,9 +952,28 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
             colorScheme,
             item,
             all: facts.all,
-            showDivider: false,
+            showDivider: mornye,
           ),
       ];
+      if (mornye) {
+        return MornyeFactSection(
+          title: l10n.trackFileInfo,
+          rows: [
+            ...rows,
+            MornyeMetadataRow(
+              label: l10n.audioInfoLocation,
+              value: displayFilePath,
+              showDivider: false,
+              trailing: AppIcon.adaptive(
+                Icons.copy,
+                size: 16,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              onTap: () => _copyToClipboard(context, cleanFilePath),
+            ),
+          ],
+        );
+      }
       if (phone) {
         return _phoneSection(
           title: l10n.trackFileInfo,

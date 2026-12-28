@@ -196,7 +196,7 @@ class _HiResCheckCardState extends State<HiResCheckCard> {
       color: settingsGroupColor(context),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
-        padding: EdgeInsets.all(mornye ? 20 : 16),
+        padding: const EdgeInsets.all(16),
         // The card grows to its report rather than jumping.
         child: _resizes(
           resize,

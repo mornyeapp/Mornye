@@ -146,8 +146,9 @@ class MetadataEditorSwitchField extends StatelessWidget {
         ),
       );
     }
+    final last = context.isMornye && MetadataLastField.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.only(bottom: last ? 0 : 14),
       child: Column(
         children: [
           Material(
@@ -159,7 +160,7 @@ class MetadataEditorSwitchField extends StatelessWidget {
               value: value,
               onChanged: onChanged,
               contentPadding: EdgeInsets.symmetric(
-                horizontal: context.isMornye ? 4 : 16,
+                horizontal: context.isMornye ? 0 : 16,
               ),
               title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
               subtitle: Text(
@@ -170,7 +171,7 @@ class MetadataEditorSwitchField extends StatelessWidget {
               ),
             ),
           ),
-          if (context.isMornye) const Divider(height: 0.5),
+          if (context.isMornye && !last) const Divider(height: 0.5),
         ],
       ),
     );
@@ -255,25 +256,24 @@ class MetadataEditorSelectionField extends StatelessWidget {
       );
     }
     if (context.isMornye) {
+      final last = MetadataLastField.of(context);
       return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: EdgeInsets.only(bottom: last ? 0 : 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6),
-              child: Text(
-                label,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-              ),
+            Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
             CupertinoButton(
               color: metadataEditorFieldFill(context, cs),
               disabledColor: Colors.transparent,
               borderRadius: BorderRadius.circular(16),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+              padding: const EdgeInsets.only(top: 6, bottom: 12),
+              minimumSize: Size.zero,
               onPressed: enabled ? onTap : null,
               child: Row(
                 children: [
@@ -296,7 +296,7 @@ class MetadataEditorSelectionField extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(height: 0.5),
+            if (!last) const Divider(height: 0.5),
           ],
         ),
       );
@@ -521,7 +521,15 @@ class MetadataEditorSectionCard extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(inset, 0, inset, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: children,
+              children: context.isMornye
+                  ? [
+                      for (final (index, child) in children.indexed)
+                        MetadataLastField(
+                          last: index == children.length - 1,
+                          child: child,
+                        ),
+                    ]
+                  : children,
             ),
           ),
       ],

@@ -556,8 +556,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           // A computer's Now Playing keeps one cover and lyrics layout.
           if (!isDesktopPlatform) ...[
             ..._coverStyleRows(),
-            _coverSizeRow(),
-            _coverFadeRow(),
+            SettingsCustomRow(child: _coverSizeRow()),
+            SettingsCustomRow(child: _coverFadeRow()),
             _coverWholeRow(),
           ],
           _movingBackgroundRow(),
@@ -1853,34 +1853,36 @@ class _LoudVolumeLevelChoice extends StatelessWidget {
         onChanged: (index) => onChanged(loudVolumeLevels[index]),
       );
     }
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.tokens.rowPaddingH,
-        vertical: context.tokens.rowPaddingVCompact,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.bodyLarge),
-          const SizedBox(height: 12),
-          if (context.isMornye)
-            MornyeSegmentedControl(
-              labels: [for (final level in loudVolumeLevels) '$level%'],
-              selectedIndex: loudVolumeLevels.indexOf(level),
-              onChanged: (index) => onChanged(loudVolumeLevels[index]),
-              samplesBackdrop: false,
-            )
-          else
-            SettingsSegmentedChoice<int>(
-              selected: level,
-              onChanged: onChanged,
-              semanticLabel: title,
-              options: [
-                for (final level in loudVolumeLevels)
-                  SettingsSegmentOption(value: level, label: '$level%'),
-              ],
-            ),
-        ],
+    return SettingsCustomRow(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.tokens.rowPaddingH,
+          vertical: context.tokens.rowPaddingVCompact,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.bodyLarge),
+            const SizedBox(height: 12),
+            if (context.isMornye)
+              MornyeSegmentedControl(
+                labels: [for (final level in loudVolumeLevels) '$level%'],
+                selectedIndex: loudVolumeLevels.indexOf(level),
+                onChanged: (index) => onChanged(loudVolumeLevels[index]),
+                samplesBackdrop: false,
+              )
+            else
+              SettingsSegmentedChoice<int>(
+                selected: level,
+                onChanged: onChanged,
+                semanticLabel: title,
+                options: [
+                  for (final level in loudVolumeLevels)
+                    SettingsSegmentOption(value: level, label: '$level%'),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

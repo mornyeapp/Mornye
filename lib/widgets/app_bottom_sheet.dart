@@ -943,7 +943,8 @@ class _AppChoiceSheetBodyState<T> extends State<_AppChoiceSheetBody<T>>
 /// Desktop windows present the sheet as a centered dialog instead
 /// ([showAppSheetDialog]) of [dialogSize]; there is no edge to slide from or
 /// drag to. Mornye draws the sheet on overlay glass unless [mornyeGlass] is
-/// false for content that brings its own.
+/// false for content that brings its own; [mornyeSolid] keeps the page out
+/// of that glass, for a tall form whose text needs an even ground.
 ///
 /// A Material phone ignores [backgroundColor] and takes the theme's sheet
 /// colour, which its groups sit one step off; [keepBackgroundColor] keeps
@@ -962,6 +963,7 @@ Future<T?> showAppModalBottomSheet<T>({
   bool useSafeArea = false,
   bool? showDragHandle,
   bool mornyeGlass = true,
+  bool mornyeSolid = false,
   BoxConstraints? constraints,
   Color? backgroundColor,
   bool keepBackgroundColor = false,
@@ -1109,6 +1111,8 @@ Future<T?> showAppModalBottomSheet<T>({
           return mornyeGlass
               ? MornyeGlassPanel.overlay(
                   refracts: false,
+                  blurEnabled: !mornyeSolid,
+                  tintOpacity: mornyeSolid ? 1 : 0.78,
                   child: SettingsGroupOnSheet(child: sheet),
                 )
               : sheet;

@@ -20,6 +20,25 @@ Color metadataEditorFieldFill(BuildContext context, ColorScheme cs) {
       : cs.surface;
 }
 
+/// Marks the field that ends a Mornye section, which needs no line under it.
+class MetadataLastField extends InheritedWidget {
+  const MetadataLastField({
+    super.key,
+    required this.last,
+    required super.child,
+  });
+
+  final bool last;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MetadataLastField>()?.last ??
+      false;
+
+  @override
+  bool updateShouldNotify(MetadataLastField oldWidget) =>
+      last != oldWidget.last;
+}
+
 class MetadataTextField extends StatelessWidget {
   final ColorScheme colorScheme;
   final String label;
@@ -28,6 +47,10 @@ class MetadataTextField extends StatelessWidget {
   final TextInputType? keyboard;
   final int maxLines;
   final List<TextInputFormatter>? inputFormatters;
+
+  /// Whether Mornye writes [label] over the field: not where the section's
+  /// title says the same.
+  final bool mornyeLabel;
 
   /// Used by the desktop info layout only.
   final ValueChanged<String>? onSubmitted;
@@ -44,6 +67,7 @@ class MetadataTextField extends StatelessWidget {
     this.keyboard,
     this.maxLines = 1,
     this.inputFormatters,
+    this.mornyeLabel = true,
     this.onSubmitted,
     this.textInputAction,
     this.autofocus = false,
@@ -96,28 +120,35 @@ class MetadataTextField extends StatelessWidget {
     }
     final theme = Theme.of(context);
     final mornye = context.isMornye;
+    final last = mornye && MetadataLastField.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.only(bottom: last ? 0 : 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            // A phone lines the label up with the text in the box.
-            padding: EdgeInsetsDirectional.only(
-              start: materialPhoneLayout(context) ? 16 : 4,
-              bottom: 6,
-            ),
-            child: ExcludeSemantics(
-              child: Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.1,
+          if (!mornye || mornyeLabel)
+            Padding(
+              // A phone lines the label up with the text in the box, and
+              // Mornye with the section's edge.
+              padding: EdgeInsetsDirectional.only(
+                start: materialPhoneLayout(context)
+                    ? 16
+                    : mornye
+                    ? 0
+                    : 4,
+                bottom: mornye ? 0 : 6,
+              ),
+              child: ExcludeSemantics(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: cs.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
+                  ),
                 ),
               ),
             ),
-          ),
           Semantics(
             label: label,
             child: mornye
@@ -129,10 +160,7 @@ class MetadataTextField extends StatelessWidget {
                     placeholder: hint,
                     cursorColor: cs.primary,
                     style: theme.textTheme.bodyLarge,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 14,
-                    ),
+                    padding: const EdgeInsets.only(top: 6, bottom: 12),
                     decoration: null,
                   )
                 : TextField(
@@ -146,7 +174,7 @@ class MetadataTextField extends StatelessWidget {
                     decoration: _boxDecoration(context),
                   ),
           ),
-          if (mornye) const Divider(height: 0.5),
+          if (mornye && !last) const Divider(height: 0.5),
         ],
       ),
     );

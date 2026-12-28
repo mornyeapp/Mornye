@@ -77,6 +77,63 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         hasDisplaySource: hasDisplaySource,
       );
     }
+    if (context.isMornye) {
+      final tokens = context.tokens;
+      return MornyeFactSection(
+        title: context.l10n.trackLyrics,
+        rows: [
+          Padding(
+            // A failure's Retry button is as tall as a row.
+            padding: EdgeInsets.symmetric(
+              vertical: _lyricsError == null ? tokens.gapMd : 0,
+            ),
+            child: _lyricsRoom(
+              context,
+              _lyricsFade(
+                context,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (hasDisplaySource || hasDisplayLyrics)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: context.tokens.gapSm),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                hasDisplaySource
+                                    ? context.l10n.trackLyricsSource(
+                                        _lyricsSource!,
+                                      )
+                                    : '',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ),
+                            if (hasDisplayLyrics)
+                              AppIconButton(
+                                icon: const Icon(
+                                  CupertinoIcons.doc_on_doc,
+                                  size: 18,
+                                ),
+                                onPressed: () =>
+                                    _copyToClipboard(context, _lyrics!),
+                                tooltip: context.l10n.trackCopyLyrics,
+                              ),
+                          ],
+                        ),
+                      ),
+                    _lyricsCardBody(context, colorScheme),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return _metadataSectionSurface(
       context,
       colorScheme,
@@ -99,12 +156,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
                     _lyricsFade(
                       context,
                       AppIconButton(
-                        icon: Icon(
-                          context.isMornye
-                              ? CupertinoIcons.doc_on_doc
-                              : Icons.copy,
-                          size: 20,
-                        ),
+                        icon: const Icon(Icons.copy, size: 20),
                         onPressed: () => _copyToClipboard(context, _lyrics!),
                         tooltip: context.l10n.trackCopyLyrics,
                       ),

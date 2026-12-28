@@ -110,7 +110,11 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost>
   late final _pick = MornyePickMotion(this)..bars.addListener(_barsChanged);
   bool _coversTop = false;
 
-  void _barsChanged() => _update(() {});
+  /// A tab bar counts itself in while the shell is first built; only a bar in
+  /// view or on its way out has to move.
+  void _barsChanged() {
+    if (_builder != null || _leavingBar != null) _update(() {});
+  }
 
   /// Read ahead: a page may take its bar away while the tree comes down.
   bool _mornyeTouch = false;

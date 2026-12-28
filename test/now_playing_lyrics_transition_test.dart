@@ -4028,71 +4028,72 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'Mornye Details keeps long values readable and Done visible while scrolling',
-    (tester) async {
-      final rights = List.filled(10, 'A long copyright value').join(' ');
-      metadataOverrides = {
-        'title': 'First',
-        'artist': 'Artist',
-        'album': 'Album',
-        'genre': 'Rock',
-        'composer': 'Composer',
-        'isrc': 'USAAA2600001',
-        'copyright': rights,
-        'format': 'flac',
-        'sample_rate': 96000,
-        'bit_depth': 24,
-      };
-      await pumpNowPlaying(
-        tester,
-        theme: MornyeTheme.build(Brightness.light),
-        size: const Size(393, 780),
-      );
-      mediaItems.add(
-        item('first').copyWith(extras: {'source': '/library/first.flac'}),
-      );
-      await settlePlayer(tester);
-      await tester.tap(findAppIcon(CupertinoIcons.ellipsis).hitTestable());
-      await settlePlayer(tester);
-      await tester.tap(find.text('Details'));
-      await settlePlayer(tester);
-      final sheet = find.byType(MornyePlayerDetailsSheet);
-      expect(sheet, findsOneWidget);
-      expect(Theme.of(tester.element(sheet)).brightness, Brightness.dark);
-      expect(
-        find.descendant(of: sheet, matching: find.byType(Card)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: sheet, matching: find.byType(MornyeGlass)),
-        findsOneWidget,
-      );
-      final titleRow = find.widgetWithText(MornyeMetadataRow, 'Title');
-      expect(
-        tester
-            .getTopLeft(
-              find.descendant(of: titleRow, matching: find.text('First')),
-            )
-            .dy,
-        greaterThan(tester.getBottomLeft(find.text('Title')).dy),
-      );
-      await tester.scrollUntilVisible(
-        find.text(rights),
-        200,
-        scrollable: find.descendant(
-          of: sheet,
-          matching: find.byType(Scrollable),
-        ),
-      );
-      expect(tester.getSize(find.text(rights)).height, greaterThan(40));
-      expect(find.text('Done').hitTestable(), findsOneWidget);
-      await tester.tap(find.text('Done'));
-      await settlePlayer(tester);
-      expect(sheet, findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('Mornye Details keeps long values readable while scrolling', (
+    tester,
+  ) async {
+    final rights = List.filled(10, 'A long copyright value').join(' ');
+    metadataOverrides = {
+      'title': 'First',
+      'artist': 'Artist',
+      'album': 'Album',
+      'genre': 'Rock',
+      'composer': 'Composer',
+      'isrc': 'USAAA2600001',
+      'copyright': rights,
+      'format': 'flac',
+      'sample_rate': 96000,
+      'bit_depth': 24,
+    };
+    await pumpNowPlaying(
+      tester,
+      theme: MornyeTheme.build(Brightness.light),
+      size: const Size(393, 780),
+    );
+    mediaItems.add(
+      item('first').copyWith(extras: {'source': '/library/first.flac'}),
+    );
+    await settlePlayer(tester);
+    await tester.tap(findAppIcon(CupertinoIcons.ellipsis).hitTestable());
+    await settlePlayer(tester);
+    await tester.tap(find.text('Details'));
+    await settlePlayer(tester);
+    final sheet = find.byType(MornyePlayerDetailsSheet);
+    expect(sheet, findsOneWidget);
+    expect(Theme.of(tester.element(sheet)).brightness, Brightness.dark);
+    expect(
+      find.descendant(of: sheet, matching: find.byType(Card)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.byType(MornyeGlass)),
+      findsNothing,
+    );
+    // The panel is the shared sheet's, once.
+    expect(
+      find.ancestor(of: sheet, matching: find.byType(MornyeGlass)),
+      findsOneWidget,
+    );
+    final albumRow = find.widgetWithText(MornyeMetadataRow, 'Album');
+    expect(
+      find.descendant(of: albumRow, matching: find.text('Album')),
+      findsNWidgets(2),
+    );
+    await tester.scrollUntilVisible(
+      find.text(rights),
+      200,
+      scrollable: find.descendant(of: sheet, matching: find.byType(Scrollable)),
+    );
+    expect(tester.getSize(find.text(rights)).height, greaterThan(40));
+    // Too long for the label's line, so it goes under it.
+    expect(
+      tester.getTopLeft(find.text(rights)).dy,
+      greaterThan(tester.getCenter(find.text('Copyright')).dy),
+    );
+    Navigator.of(tester.element(sheet)).pop();
+    await settlePlayer(tester);
+    expect(sheet, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Mornye star shares Library favorites across tracks and compact headers',

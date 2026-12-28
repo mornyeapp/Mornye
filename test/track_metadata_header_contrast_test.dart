@@ -146,13 +146,14 @@ void main() {
           of: row,
           matching: find.text(item.trackName),
         );
+        // Too long for the line, so under its label.
         expect(
           tester.getTopLeft(value).dy,
           greaterThan(tester.getBottomLeft(find.text('Track name')).dy),
         );
         expect(
           tester.widget<Text>(value).style?.color,
-          MornyeTheme.build(brightness).colorScheme.onSurface,
+          MornyeTheme.build(brightness).colorScheme.onSurfaceVariant,
         );
         await tester.tap(find.byIcon(CupertinoIcons.ellipsis));
         await tester.pumpAndSettle();

@@ -1,9 +1,12 @@
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/reorder_lift.dart' show reorderPickUpTick;
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -23,15 +26,87 @@ Widget formDragProxy(Widget child, int index, Animation<double> animation) =>
       ),
     );
 
-/// How a priority list's dragged row looks: scaled on a phone, lifted in
-/// the desktop form.
+/// How a priority list's dragged row looks: scaled on a phone, off its group
+/// in the Mornye style, lifted in the desktop form.
 ReorderItemProxyDecorator priorityDragProxy(BuildContext context) {
   if (MornyeSettingsForm.of(context)) return formDragProxy;
-  if (!MornyeSettingsTheme.desktopList(context)) return ScaledDragProxy.plain;
+  if (!MornyeSettingsTheme.desktopList(context)) {
+    if (!context.isMornye) return ScaledDragProxy.plain;
+    return (child, index, animation) => ScaledDragProxy(
+      animation: animation,
+      child: PriorityGroupLift(animation: animation, child: child),
+    );
+  }
   // The dragged row builds outside the page, so it takes the page's themes.
   final themes = InheritedTheme.capture(from: context, to: null);
   return (child, index, animation) =>
       themes.wrap(formDragProxy(child, index, animation));
+}
+
+/// A priority list's `onReorderStart`: [reorderPickUpTick], and the same tick
+/// on a Mornye phone or tablet, whose held row lifts here as well.
+void Function(int)? priorityPickUpTick(BuildContext context) =>
+    context.isMornye && !isDesktopPlatform
+    ? (_) => HapticFeedback.selectionClick()
+    : reorderPickUpTick(context);
+
+/// A row held off its Mornye group: its corners round and a soft shadow
+/// parts it from the rows it passes. A dark page hides a shadow, so there
+/// the row turns lighter as well.
+class PriorityGroupLift extends StatelessWidget {
+  const PriorityGroupLift({
+    super.key,
+    required this.animation,
+    required this.child,
+  });
+
+  /// The animation a list hands its `proxyDecorator`.
+  final Animation<double> animation;
+  final Widget child;
+
+  static const double _corner = 14;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // Under the wider corners of the group's first and last row.
+    final fill = settingsGroupColor(context);
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        final value = animation.value;
+        final t = still
+            ? (value > 0 ? 1.0 : 0.0)
+            : Curves.easeOut.transform(value);
+        final corners = BorderRadius.circular(_corner * t);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: fill.withValues(alpha: fill.a * t),
+            borderRadius: corners,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: (dark ? 0.5 : 0.18) * t),
+                blurRadius: 18,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: corners,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: dark ? 0.08 * t : 0),
+              ),
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Pads a priority list's rows: the phone's side margins, or the desktop
@@ -99,20 +174,138 @@ class FormPriorityOffRow extends StatelessWidget {
   );
 }
 
-/// Corners of row [first] to [last] of a priority list: Material joins the
-/// rows into one connected list, Mornye keeps separate rounded rows.
+/// Corners of row [first] to [last] of a priority list: Material connects
+/// the rows, Mornye joins them into one of its groups.
 BorderRadius priorityRowRadius(
   BuildContext context, {
   required bool first,
   required bool last,
-}) => context.isMornye
-    ? BorderRadius.circular(16)
-    : connectedRowRadius(context, first: first, last: last);
+}) {
+  if (!context.isMornye) {
+    return connectedRowRadius(context, first: first, last: last);
+  }
+  final end = MornyeSettingsTheme.desktopList(context)
+      ? const Radius.circular(MornyeSettingsTheme.desktopGroupRadius)
+      : SettingsGroup.mornyeCorner;
+  return BorderRadius.vertical(
+    top: first ? end : Radius.zero,
+    bottom: last ? end : Radius.zero,
+  );
+}
 
 /// Space under a priority list row: the connected gap between Material rows,
-/// the list's own spacing after its last row and between Mornye rows.
-double priorityRowGap(BuildContext context, {required bool last}) =>
-    context.isMornye || last ? 8 : 2;
+/// none between Mornye's, the list's own spacing after its last row. A
+/// lifted row takes its space along, so a Mornye phone's last row has none.
+double priorityRowGap(BuildContext context, {required bool last}) {
+  if (!context.isMornye) return last ? 8 : 2;
+  return last && MornyeSettingsTheme.desktopList(context) ? 8 : 0;
+}
+
+/// The line under a row of a Mornye priority list, from the row's text at
+/// [indent] on. Material's rows are parted by their gap.
+Widget priorityRowLine(
+  BuildContext context, {
+  required bool last,
+  double? indent,
+}) => last || !context.isMornye
+    ? const SizedBox.shrink()
+    : Divider(
+        height: 1,
+        indent: indent ?? context.tokens.rowPaddingH,
+        endIndent: context.tokens.rowPaddingH,
+        color: settingsLineColor(context),
+      );
+
+/// A row of an order on a Mornye phone or tablet: the name over its note and
+/// a handle. Holding the row drags it too, so a swipe still scrolls. Without
+/// an [index] the row has no place in the order and reads as set aside.
+class PriorityGroupRow extends StatelessWidget {
+  const PriorityGroupRow({
+    super.key,
+    this.index,
+    required this.isFirst,
+    required this.isLast,
+    required this.name,
+    required this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+
+  final int? index;
+  final bool isFirst;
+  final bool isLast;
+  final String name;
+  final String subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final index = this.index;
+    final trailing = this.trailing;
+    final row = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 4, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: index == null ? colorScheme.onSurfaceVariant : null,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing],
+          // Without a handle the switch keeps its place in the column.
+          if (index == null)
+            const SizedBox(width: 48)
+          else
+            ReorderableDragStartListener(
+              index: index,
+              child: SizedBox.square(
+                dimension: 48,
+                child: Icon(
+                  context.adaptiveIcon(Icons.drag_handle),
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    return Padding(
+      padding: EdgeInsets.only(bottom: priorityRowGap(context, last: isLast)),
+      child: Material(
+        color: settingsGroupColor(context),
+        borderRadius: priorityRowRadius(context, first: isFirst, last: isLast),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (index == null)
+              InkWell(onTap: onTap, child: row)
+            else
+              ReorderableDelayedDragStartListener(index: index, child: row),
+            priorityRowLine(context, last: isLast),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Shared numbered, draggable row used by provider-priority reorder lists.
 class ReorderablePriorityItem extends StatelessWidget {
@@ -292,6 +485,16 @@ class ReorderablePriorityItem extends StatelessWidget {
   Widget build(BuildContext context) {
     if (form) return _formRow(context);
     if (MornyeSettingsTheme.desktopList(context)) return _desktopRow(context);
+    if (context.isMornye) {
+      return PriorityGroupRow(
+        index: index,
+        isFirst: isFirst,
+        isLast: isLast,
+        name: name,
+        subtitle: subtitle,
+        trailing: trailing,
+      );
+    }
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 

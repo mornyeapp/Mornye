@@ -320,7 +320,7 @@ class AppSliverHeader extends StatelessWidget {
     if (_showLeading && MornyePageSheetScope.maybeOf(context) != null) {
       return MornyePageSheetHeader(
         title: title,
-        actions: actions,
+        actions: _barActions(actions),
         alignToContent: alignToContent,
       );
     }
