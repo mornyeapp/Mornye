@@ -8482,6 +8482,10 @@
       }
     }
   },
+  "listeningStatsHours": "{hours} س",
+  "listeningStatsAverage": "متوسط",
+  "listeningStatsOthers": "آخرون",
+  "listeningStatsMostlySong": "غالبًا {title}",
   "listeningStatsPreviousYear": "Previous year",
   "listeningStatsNextYear": "Next year",
   "listeningStatsActivity": "Recent listening days · minutes",

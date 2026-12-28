@@ -4109,6 +4109,10 @@
   },
   "settingsSearchHint": "Buscar en los ajustes",
   "settingsSearchNoResults": "Ningún ajuste coincide con \"{query}\"",
+  "listeningStatsHours": "{hours} h",
+  "listeningStatsAverage": "prom.",
+  "listeningStatsOthers": "Otros",
+  "listeningStatsMostlySong": "Sobre todo {title}",
   "nowPlayingPreviousTrack": "Pista anterior",
   "nowPlayingNextTrack": "Pista siguiente"
 }

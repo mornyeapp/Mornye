@@ -95,8 +95,16 @@ class _MovingStackState extends State<MovingStack> {
       );
     }
     const still = AppMotionSpec(Duration.zero, Curves.linear);
-    final move = AppMotion.spatial(context, still);
-    final fade = AppMotion.effects(context, still);
+    final move = AppMotion.spatial(
+      context,
+      still,
+      mornye: MornyeMotion.standard,
+    );
+    final fade = AppMotion.effects(
+      context,
+      still,
+      mornye: MornyeMotion.effects,
+    );
     Widget place(MovingItem item, {required bool leaving}) =>
         AnimatedPositionedDirectional(
           key: ValueKey(item.id),

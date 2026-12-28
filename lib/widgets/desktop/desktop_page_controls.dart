@@ -282,8 +282,7 @@ class _DesktopCheckRowState extends State<DesktopCheckRow> {
 }
 
 /// One entry of a ranked list: a gray rank, a 34 pt cover, a 13 pt title
-/// over an 11 pt gray line, an optional gray figure at the end, and a rule
-/// under the text as on Up Next's rows.
+/// over an 11 pt gray line, and a rule under the text as on Up Next's rows.
 class DesktopRankRow extends StatelessWidget {
   const DesktopRankRow({
     super.key,
@@ -291,10 +290,7 @@ class DesktopRankRow extends StatelessWidget {
     required this.artwork,
     required this.title,
     required this.subtitle,
-    this.trailing,
-    this.round = false,
     this.rule = true,
-    this.onTap,
   });
 
   static const height = 48.0;
@@ -308,29 +304,10 @@ class DesktopRankRow extends StatelessWidget {
   final Widget artwork;
   final String title;
   final String subtitle;
-  final String? trailing;
-
-  /// A round cover for a person, a squircle for a song.
-  final bool round;
   final bool rule;
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    if (onTap case final onTap?) {
-      return Semantics(
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: _row(context),
-        ),
-      );
-    }
-    return _row(context);
-  }
-
-  Widget _row(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final family = theme.textTheme.bodyMedium?.fontFamily;
@@ -340,7 +317,6 @@ class DesktopRankRow extends StatelessWidget {
       color: colors.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final trailing = this.trailing;
     return SizedBox(
       height: height,
       child: Stack(
@@ -365,10 +341,8 @@ class DesktopRankRow extends StatelessWidget {
               const SizedBox(width: 8),
               ExcludeSemantics(
                 child: ClipPath(
-                  clipper: ShapeBorderClipper(
-                    shape: round
-                        ? const CircleBorder()
-                        : const MornyeSquircleBorder(4),
+                  clipper: const ShapeBorderClipper(
+                    shape: MornyeSquircleBorder(4),
                   ),
                   child: SizedBox.square(dimension: _cover, child: artwork),
                 ),
@@ -402,10 +376,6 @@ class DesktopRankRow extends StatelessWidget {
                   ),
                 ),
               ),
-              if (trailing != null) ...[
-                const SizedBox(width: 12),
-                Text(trailing, style: gray),
-              ],
             ],
           ),
         ],

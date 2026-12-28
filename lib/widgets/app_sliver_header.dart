@@ -63,6 +63,7 @@ class AppSliverHeader extends StatelessWidget {
   }) : leading = null,
        onBack = null,
        desktopBand = false,
+       desktopCenter = null,
        _showLeading = false;
 
   /// A pushed page: shows [leading] (a back button by default) and slides the
@@ -74,15 +75,16 @@ class AppSliverHeader extends StatelessWidget {
     this.leading,
     this.onBack,
     this.alignToContent = true,
+    this.titleTrailing,
+    this.titleTrailingWidth,
     this.desktopBand = false,
+    this.desktopCenter,
     this.headingEnd,
     this.headingEndFills = false,
     this.headingNote,
     this.opacity = kAlwaysCompleteAnimation,
     this.ground = kAlwaysCompleteAnimation,
   }) : contentInset = null,
-       titleTrailing = null,
-       titleTrailingWidth = null,
        desktopToolbar = null,
        markTitle = null,
        arrival = kAlwaysCompleteAnimation,
@@ -112,6 +114,10 @@ class AppSliverHeader extends StatelessWidget {
   /// under it, as the reference app's album grid does. Other pages keep the
   /// page color.
   final bool desktopBand;
+
+  /// Mornye desktop: a control in the middle of the page's toolbar, such as
+  /// the switch between its periods.
+  final Widget? desktopCenter;
 
   /// Lines the expanded title up with content centered by [wideListInset] on
   /// tablets. Full-bleed pages (carousels, grids) keep it at the screen edge.
@@ -405,6 +411,7 @@ class AppSliverHeader extends StatelessWidget {
         title: title,
         actions: actions,
         band: desktopBand,
+        center: desktopCenter,
         leading: showLeading
             ? leading ??
                   MornyeToolbarDisc(
@@ -1353,6 +1360,7 @@ class _MornyeDesktopToolbar extends StatelessWidget {
     required this.actions,
     required this.leading,
     required this.band,
+    this.center,
   });
 
   static const double height = 52;
@@ -1364,6 +1372,7 @@ class _MornyeDesktopToolbar extends StatelessWidget {
   final List<Widget>? actions;
   final Widget? leading;
   final bool band;
+  final Widget? center;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
@@ -1416,6 +1425,7 @@ class _MornyeDesktopToolbar extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
               child: Center(child: leading),
             ),
+      flexibleSpace: center == null ? null : Center(child: center),
       centerTitle: false,
       titleSpacing: leading == null ? 17 : 8,
       title: Semantics(

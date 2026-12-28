@@ -6297,5 +6297,9 @@
   "optionsEmbeddedCoverSizeOriginal": "Original resolution",
   "@optionsEmbeddedCoverSizeOriginal": {
     "description": "Option that preserves the provider artwork at its original resolution"
-  }
+  },
+  "listeningStatsHours": "{hours} 小时",
+  "listeningStatsAverage": "平均",
+  "listeningStatsOthers": "其他",
+  "listeningStatsMostlySong": "听得最多：{title}"
 }

@@ -8482,6 +8482,10 @@
       }
     }
   },
+  "listeningStatsHours": "{hours} घं",
+  "listeningStatsAverage": "औसत",
+  "listeningStatsOthers": "अन्य",
+  "listeningStatsMostlySong": "ज़्यादातर {title}",
   "listeningStatsPreviousYear": "Previous year",
   "listeningStatsNextYear": "Next year",
   "listeningStatsActivity": "Recent listening days · minutes",

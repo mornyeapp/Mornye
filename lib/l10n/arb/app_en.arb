@@ -19868,6 +19868,23 @@
       }
     }
   },
+  "listeningStatsHours": "{hours} h",
+  "@listeningStatsHours": {
+    "description": "Listening statistics: a full number of hours beside a line of the chart. There is little room, so use the abbreviation",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "listeningStatsAverage": "avg",
+  "@listeningStatsAverage": {
+    "description": "Listening statistics: beside the line of an average day in the chart, in the place of an hour label. As short as possible"
+  },
+  "listeningStatsOthers": "Others",
+  "@listeningStatsOthers": {
+    "description": "Listening statistics: all artists who are not among the three heard most, with their time together"
+  },
   "listeningStatsChart": "Listening time",
   "@listeningStatsChart": {
     "description": "Listening statistics: the chart's name for screen readers"
@@ -19997,6 +20014,15 @@
         "type": "String"
       },
       "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "listeningStatsMostlySong": "Mostly {title}",
+  "@listeningStatsMostlySong": {
+    "description": "Listening statistics: the song heard longest by the artist who is chosen and named right above",
+    "placeholders": {
+      "title": {
         "type": "String"
       }
     }

@@ -4109,6 +4109,10 @@
   },
   "settingsSearchHint": "Pesquisar configurações",
   "settingsSearchNoResults": "Nenhuma configuração corresponde a \"{query}\"",
+  "listeningStatsHours": "{hours} h",
+  "listeningStatsAverage": "média",
+  "listeningStatsOthers": "Outros",
+  "listeningStatsMostlySong": "Principalmente {title}",
   "nowPlayingPreviousTrack": "Faixa anterior",
   "nowPlayingNextTrack": "Próxima faixa"
 }

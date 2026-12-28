@@ -8503,6 +8503,10 @@
       }
     }
   },
+  "listeningStatsHours": "{hours} u",
+  "listeningStatsAverage": "gem.",
+  "listeningStatsOthers": "Overige",
+  "listeningStatsMostlySong": "Vooral {title}",
   "listeningStatsPreviousYear": "Previous year",
   "listeningStatsNextYear": "Next year",
   "listeningStatsActivity": "Recent listening days · minutes",

@@ -13,6 +13,7 @@ import 'package:mornye/providers/played_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics/desk/listening_desk_page.dart';
+import 'package:mornye/screens/listening_statistics/mornye/mornye_listening_page.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/services/listening_chart.dart';
 import 'package:mornye/services/listening_rewind.dart';
@@ -127,6 +128,7 @@ List<Override> listeningDeskOverrides(
   List<ListeningRewindPeriod>? periods,
   List<String> rewindCovers = const [],
   Duration wait = Duration.zero,
+  bool Function()? fails,
 }) => [
   settingsProvider.overrideWith(
     () => FixedSettingsNotifier(
@@ -139,6 +141,7 @@ List<Override> listeningDeskOverrides(
   listeningSpansProvider.overrideWith((ref, window) async {
     ref.watch(listeningChartProvider(window));
     if (wait > Duration.zero) await Future<void>.delayed(wait);
+    if (fails?.call() ?? false) throw StateError('closed');
     return listeningSpansOf(rows, window);
   }),
   listeningRewindPeriodsProvider.overrideWith(
@@ -173,13 +176,16 @@ Future<void> pumpListeningDesk(
   bool recording = true,
   List<Override> overrides = const [],
   Duration wait = Duration.zero,
+  bool Function()? fails,
   List<ListeningRewindPeriod>? periods,
 }) async {
   debugDesktopPlatformOverride = desktop;
   ListeningDeskPage.debugNow = () => listeningToday;
+  MornyeListeningPage.debugNow = () => listeningToday;
   addTearDown(() {
     debugDesktopPlatformOverride = null;
     ListeningDeskPage.debugNow = DateTime.now;
+    MornyeListeningPage.debugNow = DateTime.now;
   });
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -191,6 +197,7 @@ Future<void> pumpListeningDesk(
           rows,
           recording: recording,
           wait: wait,
+          fails: fails,
           periods: periods,
         ),
         currentMediaItemProvider.overrideWithBuild(
@@ -199,6 +206,7 @@ Future<void> pumpListeningDesk(
         ...overrides,
       ],
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
         theme: theme ?? AppTheme.light(),
         locale: locale,
         localizationsDelegates: appLocalizationsDelegates,

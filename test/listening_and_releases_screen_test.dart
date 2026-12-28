@@ -34,9 +34,8 @@ void main() {
       supportedLocales: AppLocalizations.supportedLocales,
       home: page,
     );
-    // In Material only a TV still has this page.
+    // Only a TV still has this page.
     void onTv() {
-      if (mornye) return;
       debugAndroidTvOverride = true;
       addTearDown(() => debugAndroidTvOverride = null);
     }
@@ -367,8 +366,11 @@ void main() {
     expect(find.text('Retry'), findsOneWidget);
   });
 
-  testWidgets('a Mornye phone starts the loading headings where the figures '
-      'put them', (tester) async {
+  testWidgets('a Mornye television starts the loading headings where the '
+      'figures put them', (tester) async {
+    debugAndroidTvOverride = true;
+    addTearDown(() => debugAndroidTvOverride = null);
+    // Short enough to show where they sit in a narrow pane.
     tester.view.physicalSize = const Size(393, 851);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -390,7 +392,6 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 300));
-    // Short enough to show where it sits in a phone's width.
     final heading = find.text('Top artists');
     expect(find.byType(SkeletonBox), findsWidgets);
     final loading = tester.getTopLeft(heading).dx;

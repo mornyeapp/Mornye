@@ -180,11 +180,13 @@ void main() {
         mornye: mornye,
         size: desktop ? _computer : _phone,
       );
-      // A Material computer has columns for them.
-      expect(
-        find.text(desktop && !mornye ? '8 plays' : 'Artist b · 8 plays'),
-        findsOneWidget,
-      );
+      if (!mornye) {
+        // A computer has columns for them.
+        expect(
+          find.text(desktop ? '8 plays' : 'Artist b · 8 plays'),
+          findsOneWidget,
+        );
+      }
       await tester.tap(find.text('Song b'));
       expect(playback.played.single.$1, ['Song a', 'Song b', 'Song d']);
       expect(playback.played.single.$2, 1);
@@ -193,7 +195,7 @@ void main() {
       await tester.tap(find.text('Song c'));
       expect(playback.played, hasLength(1));
 
-      await tester.tap(find.text('Play'));
+      await tester.tap(mornye ? findByTooltip('Play') : find.text('Play'));
       expect(playback.played.last.$2, 0);
       expect(tester.takeException(), isNull);
       debugDesktopPlatformOverride = null;
@@ -211,11 +213,7 @@ void main() {
         size: desktop ? _computer : _phone,
         requested: requested,
       );
-      await tester.tap(
-        mornye
-            ? find.text('Save as playlist')
-            : findByTooltip('Save as playlist'),
-      );
+      await tester.tap(findByTooltip('Save as playlist'));
       await tester.pumpAndSettle();
       expect(requested, hasLength(3));
       expect(tester.takeException(), isNull);

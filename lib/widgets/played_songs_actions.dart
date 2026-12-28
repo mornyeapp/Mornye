@@ -8,7 +8,6 @@ import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_action_button.dart';
-import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 
 /// What a list of the listening record can do with [shown]: play it from a
@@ -108,34 +107,6 @@ class PlayedSongsButtons extends StatelessWidget {
         onPressed: songs.ready ? () => songs.save(context, playlistName) : null,
         icon: const Icon(Icons.playlist_add),
         label: Text(context.l10n.homeMixSaveAsPlaylist),
-      ),
-    ],
-  );
-}
-
-/// The same two at the end of a Mornye computer's section heading.
-class DesktopPlayedSongsActions extends StatelessWidget {
-  const DesktopPlayedSongsActions({
-    super.key,
-    required this.songs,
-    required this.playlistName,
-  });
-
-  final PlayedSongsList songs;
-  final String playlistName;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      DesktopTextAction(
-        label: context.l10n.tooltipPlay,
-        onPressed: songs.ready ? songs.playAll : null,
-      ),
-      const SizedBox(width: 16),
-      DesktopTextAction(
-        label: context.l10n.homeMixSaveAsPlaylist,
-        onPressed: songs.ready ? () => songs.save(context, playlistName) : null,
       ),
     ],
   );
