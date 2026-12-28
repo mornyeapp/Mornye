@@ -25,6 +25,7 @@ import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
 import 'package:mornye/providers/wishlist_owned_provider.dart';
+import 'package:mornye/screens/home_first/desk/home_first_desk.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/weekly_releases.dart';
@@ -359,10 +360,13 @@ void main() {
         );
       });
 
-      testWidgets('$name keeps the empty state', (tester) async {
+      testWidgets('$name keeps its empty page', (tester) async {
         await _open(tester, _home(mornye: mornye), desktop: desktop);
         expect(tester.takeException(), isNull);
-        expect(find.byType(EmptyState), findsOneWidget);
+        expect(
+          find.byType(desktop ? HomeFirstDesk : EmptyState),
+          findsOneWidget,
+        );
         expect(find.byType(HeaderFilledButton), findsNothing);
       });
 
