@@ -15,11 +15,10 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
+import 'package:mornye/screens/mornye_library_artist_page.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/services/playable_media.dart' show PlayableMedia;
-import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -140,16 +139,15 @@ List<Override> _overrides(
   musicPlayerControllerProvider.overrideWithValue(player),
 ];
 
-Widget _app(List<Override> overrides, Widget body, {bool mornye = true}) =>
-    ProviderScope(
-      overrides: overrides,
-      child: MaterialApp(
-        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(body: body),
-      ),
-    );
+Widget _app(List<Override> overrides, Widget body) => ProviderScope(
+  overrides: overrides,
+  child: MaterialApp(
+    theme: MornyeTheme.build(Brightness.dark),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(body: body),
+  ),
+);
 
 /// The All Artists page in a 1400 x 887 window, beside a 508 pt list and
 /// its 1 pt border.
@@ -191,6 +189,16 @@ Finder get _hairlines => find.byWidgetPredicate(
   (widget) =>
       widget is SizedBox && widget.height == 1 && widget.child is ColoredBox,
 );
+
+/// A row of the artist list; its ink lies over the text.
+Finder _listRow(String name) => find.descendant(
+  of: find.byKey(const ValueKey('artist-rows')),
+  matching: find.text(name),
+);
+
+String _shownArtist(WidgetTester tester) => tester
+    .widget<MornyeLibraryArtistPage>(find.byType(MornyeLibraryArtistPage))
+    .artist;
 
 void main() {
   setUp(() {
@@ -365,32 +373,28 @@ void main() {
     );
     await _settle(tester);
 
-    final all = find.text('All Artists');
+    final all = _listRow('All Artists');
     expect(all, findsOneWidget);
     expect(find.byIcon(CupertinoIcons.music_mic), findsOneWidget);
-    // The first row, over the artists' 54 pt rows.
     expect(
       tester.getTopLeft(all).dy,
-      lessThan(tester.getTopLeft(find.text('Ana').first).dy),
+      lessThan(tester.getTopLeft(_listRow('Ana')).dy),
     );
-    expect(find.byType(LibraryArtistScreen), findsNothing);
+    expect(find.byType(MornyeLibraryArtistPage), findsNothing);
     expect(
       tester.widget<LibraryMixScreen>(find.byType(LibraryMixScreen)).allArtists,
       isTrue,
     );
 
     // A click on an artist shows that artist; All Artists comes back.
-    await tester.tap(find.text('Bea').first);
+    await tester.tapAt(tester.getCenter(_listRow('Bea')));
     await _settle(tester);
-    expect(
-      tester
-          .widget<LibraryArtistScreen>(find.byType(LibraryArtistScreen))
-          .artist,
-      'Bea',
-    );
-    await tester.tap(all);
+    expect(_shownArtist(tester), 'Bea');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _settle(tester);
-    expect(find.byType(LibraryArtistScreen), findsNothing);
+    await tester.tapAt(tester.getCenter(all));
+    await _settle(tester);
+    expect(find.byType(MornyeLibraryArtistPage), findsNothing);
 
     // Open in a name's More menu shows that artist too.
     final more = const DefaultMaterialLocalizations().showMenuTooltip;
@@ -398,12 +402,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open').last);
     await _settle(tester);
-    expect(
-      tester
-          .widget<LibraryArtistScreen>(find.byType(LibraryArtistScreen))
-          .artist,
-      'Ana',
-    );
+    expect(_shownArtist(tester), 'Ana');
     expect(tester.takeException(), isNull);
   });
 
@@ -423,26 +422,22 @@ void main() {
     );
     await _settle(tester);
     final scheme = Theme.of(
-      tester.element(find.text('All Artists')),
+      tester.element(_listRow('All Artists')),
     ).colorScheme;
-    final gray = Color.alphaBlend(
-      scheme.onSurface.withValues(alpha: 0.12),
-      scheme.surface,
-    );
+    final gray = scheme.onSurface.withValues(alpha: 0.12);
 
     // The shown row's rounded fill, found from a row's text.
     Color? fillOf(String row) {
       final fill = find.descendant(
-        of: find.ancestor(
-          of: find.text(row).first,
-          matching: find.byType(Stack),
-        ),
+        of: find
+            .ancestor(of: _listRow(row), matching: find.byType(Stack))
+            .first,
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is DecoratedBox &&
               widget.decoration is BoxDecoration &&
               (widget.decoration as BoxDecoration).borderRadius ==
-                  BorderRadius.circular(7),
+                  BorderRadius.circular(9),
         ),
       );
       if (fill.evaluate().isEmpty) return null;
@@ -453,55 +448,41 @@ void main() {
 
     // Gray until a click in the list gives it the keyboard.
     expect(fillOf('All Artists'), gray);
-    await tester.tap(find.text('Ana').first);
+    await tester.tapAt(tester.getCenter(_listRow('All Artists')));
     await _settle(tester);
-    expect(fillOf('Ana'), albumRowSelectionColor(scheme));
+    expect(fillOf('All Artists'), albumRowSelectionColor(scheme));
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    // The arrows walk the list beside the page.
+    for (final artist in ['Ana', 'Bea']) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await _settle(tester);
+      expect(_shownArtist(tester), artist);
+      expect(fillOf(artist), albumRowSelectionColor(scheme));
+    }
+    final page = find.byType(MornyeLibraryArtistPage);
+    expect(tester.getRect(page).left, greaterThan(200));
+
+    // Enter gives the page the whole window and Esc brings the list back.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await _settle(tester);
-    expect(
-      tester
-          .widget<LibraryArtistScreen>(find.byType(LibraryArtistScreen))
-          .artist,
-      'Bea',
-    );
+    expect(tester.getRect(page).left, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settle(tester);
+    expect(tester.getRect(page).left, greaterThan(200));
+    expect(fillOf('Bea'), albumRowSelectionColor(scheme));
+
     // Up stops at All Artists.
     for (var i = 0; i < 3; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     }
     await _settle(tester);
-    expect(find.byType(LibraryArtistScreen), findsNothing);
+    expect(page, findsNothing);
     expect(fillOf('All Artists'), albumRowSelectionColor(scheme));
 
     // A click in the pane takes the keyboard there and grays the row.
     await tester.tapAt(const Offset(1100, 600));
     await _settle(tester);
     expect(fillOf('All Artists'), gray);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the Material style lists only the artists', (tester) async {
-    tester.view.physicalSize = const Size(1400, 887);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      _app(
-        _overrides(_Player()),
-        MornyeLibraryScreen(
-          page: MornyeLibraryPage.artists,
-          onOpenSection: (_) {},
-        ),
-        mornye: false,
-      ),
-    );
-    await _settle(tester);
-    expect(find.text('All Artists'), findsNothing);
-    expect(
-      tester
-          .widget<LibraryArtistScreen>(find.byType(LibraryArtistScreen))
-          .artist,
-      'Ana',
-    );
     expect(tester.takeException(), isNull);
   });
 }

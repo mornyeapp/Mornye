@@ -11594,5 +11594,18 @@
   "mornyeSortBy": "Sıralama ölçütü",
   "mornyeShowSongs": "Göster",
   "mornyeAllSongs": "Tüm Şarkılar",
-  "mornyeMoreFilters": "Diğer Filtreler…"
+  "mornyeMoreFilters": "Diğer Filtreler…",
+  "libraryArtistPage": "Sanatçı Sayfası",
+  "libraryAllArtists": "Tüm Sanatçılar",
+  "libraryArtistAlbumsAndSongs": "{albumCount} albüm, {count} şarkı",
+  "libraryArtistFavorites": "Favoriler",
+  "libraryArtistSortName": "Ad",
+  "libraryArtistSortSongs": "En Çok Şarkı",
+  "libraryArtistNewestAlbum": "En Yeni Albüm",
+  "libraryArtistAppearsOn": "Yer Aldığı Albümler",
+  "libraryArtistSortAlbums": "Albümleri Sırala",
+  "libraryArtistSelectSongs": "Şarkı Seç",
+  "albumSortMostPlayed": "En Çok Çalınan",
+  "libraryFilterSortYearDesc": "Yıl (önce en yeni)",
+  "libraryFilterSortYearAsc": "Yıl (önce en eski)"
 }

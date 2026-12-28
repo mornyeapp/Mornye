@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/link/sync/link_history_sync_schema.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/artist_utils.dart';
+import 'package:mornye/utils/library_artist_name.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:sqflite/sqflite.dart';
@@ -380,6 +382,9 @@ class ListeningStatisticsStore {
   Future<Map<String, int>> loadAlbumPlays(String album) async =>
       readAlbumPlays(await _open(), album);
 
+  Future<ArtistPlays> loadArtistPlays(String artist) async =>
+      readArtistPlays(await _open(), artist);
+
   Future<T> read<T>(Future<T> Function(DatabaseExecutor db) query) async =>
       query(await _open());
 
@@ -604,6 +609,42 @@ Future<Map<String, int>> readAlbumPlays(
     [album],
   );
   return {for (final row in rows) row['title'] as String: row['plays'] as int};
+}
+
+/// Plays by title and album, both trimmed and in lower case.
+typedef ArtistPlays = Map<(String title, String album), int>;
+
+/// Plays of each song that credits [artist], whose spelling and case may
+/// differ between tags and catalogs.
+Future<ArtistPlays> readArtistPlays(DatabaseExecutor db, String artist) async {
+  final key = libraryArtistKey(artist);
+  if (key.isEmpty) return const {};
+  final labels = [
+    for (final row in await db.rawQuery(
+      'SELECT DISTINCT artist FROM listening WHERE plays > 0',
+    ))
+      if (row['artist'] case final String label
+          when libraryArtistCredits(null, label).containsKey(key))
+        label,
+  ];
+  if (labels.isEmpty) return const {};
+  final rows = await db.rawQuery(
+    '''
+    SELECT title, album, SUM(plays) AS plays FROM listening
+    WHERE plays > 0 AND artist IN (SELECT value FROM json_each(?))
+    GROUP BY title, album
+    ''',
+    [jsonEncode(labels)],
+  );
+  final plays = <(String, String), int>{};
+  for (final row in rows) {
+    final song = (
+      (row['title'] as String).trim().toLowerCase(),
+      (row['album'] as String).trim().toLowerCase(),
+    );
+    plays[song] = (plays[song] ?? 0) + (row['plays'] as int);
+  }
+  return plays;
 }
 
 final _listeningClock = Stopwatch()..start();

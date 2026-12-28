@@ -19,6 +19,7 @@ import 'package:mornye/screens/mornye_library_screen.dart'
 import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/collection_hero/album_carousel.dart';
@@ -54,15 +55,6 @@ UnifiedLibraryItem _song(String id) => UnifiedLibraryItem.fromLocalLibrary(
   ),
 );
 
-/// Keeps the chosen view in memory only.
-class _Settings extends FixedSettingsNotifier {
-  _Settings(super.initial);
-
-  @override
-  void setLibraryArtistShowsSongs(bool songs) =>
-      state = state.copyWith(libraryArtistShowsSongs: songs);
-}
-
 class _History extends DownloadHistoryNotifier {
   @override
   DownloadHistoryState build() => DownloadHistoryState();
@@ -87,15 +79,16 @@ class _Player implements MusicPlayerController {
 
 const _phone = Size(390, 844);
 
-Future<(_Player, ProviderContainer)> _pump(
+/// [mornye] is the page on a television, the only one with a switch.
+Future<_Player> _pump(
   WidgetTester tester, {
   required bool mornye,
-  bool songs = false,
   List<UnifiedLibraryItem>? tracks,
   Stream<MediaItem?>? current,
   Size size = _phone,
-  bool? albumsLoad,
 }) async {
+  debugAndroidTvOverride = mornye;
+  addTearDown(() => debugAndroidTvOverride = null);
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -105,11 +98,8 @@ Future<(_Player, ProviderContainer)> _pump(
     ProviderScope(
       overrides: [
         settingsProvider.overrideWith(
-          () => _Settings(
-            AppSettings(
-              listeningStatisticsEnabled: false,
-              libraryArtistShowsSongs: songs,
-            ),
+          () => FixedSettingsNotifier(
+            const AppSettings(listeningStatisticsEnabled: false),
           ),
         ),
         downloadHistoryProvider.overrideWith(_History.new),
@@ -136,11 +126,8 @@ Future<(_Player, ProviderContainer)> _pump(
     ),
   );
   await _settle(tester);
-  expect(artists.toSet(), (albumsLoad ?? !songs) ? {'Ana'} : isEmpty);
-  return (
-    player,
-    ProviderScope.containerOf(tester.element(find.byType(LibraryArtistScreen))),
-  );
+  expect(artists.toSet(), mornye ? {'Ana'} : isEmpty);
+  return player;
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -156,13 +143,10 @@ void main() {
     final songs = CountingList([for (var i = 0; i < 4000; i++) _song('$i')]);
     final media = StreamController<MediaItem?>();
     addTearDown(media.close);
-    await _pump(
-      tester,
-      mornye: true,
-      songs: true,
-      tracks: songs,
-      current: media.stream,
-    );
+    await _pump(tester, mornye: true, tracks: songs, current: media.stream);
+    // A connected group lays out each label twice.
+    await tester.tap(find.text('Songs').hitTestable().first);
+    await _settle(tester);
     Future<void> play(String id) async {
       media.add(
         MediaItem(
@@ -198,12 +182,11 @@ void main() {
       final songs = CountingList([for (var i = 0; i < 4000; i++) _song('$i')]);
       final media = StreamController<MediaItem?>();
       addTearDown(media.close);
-      final (player, _) = await _pump(
+      final player = await _pump(
         tester,
         mornye: false,
         tracks: songs,
         current: media.stream,
-        albumsLoad: false,
         size: size,
       );
       expect(find.byType(LibraryViewToggle), findsNothing);
@@ -260,9 +243,9 @@ void main() {
     expect(cover.left, 20);
   });
 
-  testWidgets('an artist opens on their albums and switches to all their '
-      'songs', (tester) async {
-    final (player, container) = await _pump(tester, mornye: true);
+  testWidgets('a television opens an artist on their albums and switches to '
+      'all their songs', (tester) async {
+    final player = await _pump(tester, mornye: true);
 
     expect(find.text('Ana'), findsWidgets);
     expect(find.text('First Album'), findsOneWidget);
@@ -273,7 +256,6 @@ void main() {
     await tester.tap(find.text('Songs').hitTestable().first);
     await _settle(tester);
 
-    expect(container.read(settingsProvider).libraryArtistShowsSongs, isTrue);
     expect(find.text('First Album'), findsNothing);
     expect(find.byType(TrackCard), findsNWidgets(2));
     expect(find.text('Song a1'), findsOneWidget);
@@ -290,19 +272,8 @@ void main() {
 
     await tester.tap(find.text('Albums').hitTestable().first);
     await _settle(tester);
-    expect(container.read(settingsProvider).libraryArtistShowsSongs, isFalse);
     expect(find.text('First Album'), findsOneWidget);
     expect(find.byType(TrackCard), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('an artist opens on their songs when that view was chosen last', (
-    tester,
-  ) async {
-    await _pump(tester, mornye: true, songs: true);
-
-    expect(find.byType(TrackCard), findsNWidgets(2));
-    expect(find.text('First Album'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

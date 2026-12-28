@@ -11553,5 +11553,17 @@
   "mornyeSortBy": "Сортировка",
   "mornyeShowSongs": "Показать",
   "mornyeAllSongs": "Все песни",
-  "mornyeMoreFilters": "Другие фильтры…"
+  "mornyeMoreFilters": "Другие фильтры…",
+  "libraryArtistPage": "Страница исполнителя",
+  "libraryAllArtists": "Все исполнители",
+  "libraryArtistFavorites": "Избранное",
+  "libraryArtistSortName": "Имя",
+  "libraryArtistSortSongs": "Больше всего песен",
+  "libraryArtistNewestAlbum": "Новейший альбом",
+  "libraryArtistAppearsOn": "Участвует в",
+  "libraryArtistSortAlbums": "Сортировать альбомы",
+  "libraryArtistSelectSongs": "Выбрать песни",
+  "albumSortMostPlayed": "Чаще всего играют",
+  "libraryFilterSortYearDesc": "Год (сначала новые)",
+  "libraryFilterSortYearAsc": "Год (сначала старые)"
 }

@@ -11618,5 +11618,17 @@
   "mornyeSortBy": "Сортування",
   "mornyeShowSongs": "Показати",
   "mornyeAllSongs": "Усі пісні",
-  "mornyeMoreFilters": "Інші фільтри…"
+  "mornyeMoreFilters": "Інші фільтри…",
+  "libraryArtistPage": "Сторінка виконавця",
+  "libraryAllArtists": "Усі виконавці",
+  "libraryArtistFavorites": "Улюблені",
+  "libraryArtistSortName": "Ім'я",
+  "libraryArtistSortSongs": "Найбільше пісень",
+  "libraryArtistNewestAlbum": "Найновіший альбом",
+  "libraryArtistAppearsOn": "Бере участь",
+  "libraryArtistSortAlbums": "Сортувати альбоми",
+  "libraryArtistSelectSongs": "Вибрати пісні",
+  "albumSortMostPlayed": "Найчастіше відтворювані",
+  "libraryFilterSortYearDesc": "Рік (спочатку новіші)",
+  "libraryFilterSortYearAsc": "Рік (спочатку старіші)"
 }

@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show libraryArtistLabelSql;
@@ -18,30 +19,53 @@ class LibraryArtistCounts {
 
   final LibraryArtistGrouping grouping;
 
-  static String columns(String alias, {required bool local}) =>
+  /// [albums] also reads what an artist's album count and newest song need.
+  static String columns(
+    String alias, {
+    required bool local,
+    bool albums = false,
+  }) =>
       '''
     $alias.${local ? 'album_artist_norm' : 'sort_album_artist'} AS artist_key,
     ${libraryArtistLabelSql(alias)} AS artist_name,
     $alias.artist_name AS track_artist,
     ${local ? 'NULL' : '$alias.cover_url'} AS cover_url,
     ${local ? '$alias.cover_path' : 'NULL'} AS cover_path,
+    ${albums ? '$alias.album_key, $alias.sort_added,' : ''}
     $alias.file_path AS sample_file_path
   ''';
 
-  static String groupedSql(String rows, {bool albumOnly = false}) =>
+  static String groupedSql(
+    String rows, {
+    bool albumOnly = false,
+    bool albums = false,
+  }) =>
       '''
     SELECT artist_key, MIN(artist_name) AS artist_name,
       ${albumOnly ? 'NULL' : 'track_artist'} AS track_artist,
       MAX(NULLIF(cover_url, '')) AS cover_url,
       MAX(NULLIF(cover_path, '')) AS cover_path,
       MAX(sample_file_path) AS sample_file_path,
+      ${albums ? _albumColumns(albumOnly) : ''}
       COUNT(*) AS track_count
     FROM ($rows)
     WHERE artist_key != ''
     GROUP BY artist_key${albumOnly ? '' : ', track_artist'}
   ''';
 
+  /// An album belongs to one album artist, so [albumOnly] groups can be
+  /// counted; a track artist shares albums with others and needs their keys.
+  static String _albumColumns(bool albumOnly) {
+    // Songs without an album title are in no album.
+    const key = "CASE WHEN album_key NOT LIKE '|%' THEN album_key END";
+    return '''
+      MAX(COALESCE(sort_added, 0)) AS sort_added,
+      ${albumOnly ? 'COUNT(DISTINCT $key) AS album_count' : 'json_group_array(DISTINCT $key) AS album_keys'},
+    ''';
+  }
+
   final _artists = <String, Map<String, Object?>>{};
+  final _albumKeys = <String, Set<String>>{};
   final int? _capacity;
   final int? Function(String)? _score;
   final _ranked = SplayTreeSet<(int, String)>((a, b) {
@@ -72,7 +96,14 @@ class LibraryArtistCounts {
       row['track_artist'] as String?,
       grouping: grouping,
     );
+    final keys = switch (row['album_keys']) {
+      final String json => [
+        for (final key in jsonDecode(json) as List) ?key as String?,
+      ],
+      _ => null,
+    };
     for (final MapEntry(:key, value: name) in credits.entries) {
+      if (keys != null) (_albumKeys[key] ??= {}).addAll(keys);
       final artist = _artists[key];
       if (artist == null) {
         if (!_include(key)) continue;
@@ -80,6 +111,8 @@ class LibraryArtistCounts {
           'artist_key': key,
           'artist_name': name,
           'track_count': row['track_count'],
+          'album_count': row['album_count'],
+          'sort_added': row['sort_added'],
           'cover_url': row['cover_url'],
           'cover_path': row['cover_path'],
           'sample_file_path': row['sample_file_path'],
@@ -88,6 +121,13 @@ class LibraryArtistCounts {
       }
       artist['track_count'] =
           (artist['track_count'] as int) + (row['track_count'] as int);
+      if (row['album_count'] case final int albums) {
+        artist['album_count'] = (artist['album_count'] as int) + albums;
+      }
+      if (row['sort_added'] case final int added
+          when added > (artist['sort_added'] as int)) {
+        artist['sort_added'] = added;
+      }
       if (name.compareTo(artist['artist_name'] as String) < 0) {
         artist['artist_name'] = name;
       }
@@ -110,6 +150,11 @@ class LibraryArtistCounts {
     final keys = _capacity == null
         ? (_artists.keys.toList()..sort())
         : _ranked.map((entry) => entry.$2);
-    return keys.map((key) => Map<String, Object?>.unmodifiable(_artists[key]!));
+    return keys.map(
+      (key) => Map<String, Object?>.unmodifiable({
+        ..._artists[key]!,
+        'album_count': ?_albumKeys[key]?.length,
+      }),
+    );
   }
 }

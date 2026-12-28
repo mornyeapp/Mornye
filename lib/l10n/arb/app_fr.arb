@@ -11430,5 +11430,18 @@
   "mornyeSortBy": "Trier par",
   "mornyeShowSongs": "Afficher",
   "mornyeAllSongs": "Tous les titres",
-  "mornyeMoreFilters": "Plus de filtres…"
+  "mornyeMoreFilters": "Plus de filtres…",
+  "libraryArtistPage": "Page de l'artiste",
+  "libraryAllArtists": "Tous les artistes",
+  "libraryArtistAlbumsAndSongs": "{albumCount, plural, one{{albumCount} album} other{{albumCount} albums}}, {count, plural, one{{count} titre} other{{count} titres}}",
+  "libraryArtistFavorites": "Favoris",
+  "libraryArtistSortName": "Nom",
+  "libraryArtistSortSongs": "Le plus de titres",
+  "libraryArtistNewestAlbum": "Dernier album",
+  "libraryArtistAppearsOn": "Apparaît sur",
+  "libraryArtistSortAlbums": "Trier les albums",
+  "libraryArtistSelectSongs": "Sélectionner des titres",
+  "albumSortMostPlayed": "Les plus écoutés",
+  "libraryFilterSortYearDesc": "Année (récents d'abord)",
+  "libraryFilterSortYearAsc": "Année (anciens d'abord)"
 }

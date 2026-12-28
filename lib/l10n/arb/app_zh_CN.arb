@@ -14403,6 +14403,13 @@
   "@artistSavedCopyNotice": {
     "description": "Note on an artist page shown from its saved copy"
   },
+  "libraryArtistFavorites": "收藏",
+  "libraryArtistSortName": "名称",
+  "libraryArtistSortSongs": "歌曲最多",
+  "libraryArtistNewestAlbum": "最新专辑",
+  "libraryArtistAppearsOn": "参与作品",
+  "libraryArtistSortAlbums": "专辑排序",
+  "libraryArtistSelectSongs": "选择歌曲",
   "libraryArtistPage": "艺人页面",
   "@libraryArtistPage": {
     "description": "Button on a Library artist's albums that opens the full artist page"

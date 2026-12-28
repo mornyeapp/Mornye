@@ -11444,6 +11444,34 @@
   "@libraryAllArtists": {
     "description": "First row of the Library's artist list on a computer: shows every artist's albums, one artist after another"
   },
+  "libraryArtistFavorites": "Favorites",
+  "@libraryArtistFavorites": {
+    "description": "Heading over the favorite artists at the top of the Library's artist list"
+  },
+  "libraryArtistSortName": "Name",
+  "@libraryArtistSortName": {
+    "description": "Order of the Library's artist list: by name"
+  },
+  "libraryArtistSortSongs": "Most Songs",
+  "@libraryArtistSortSongs": {
+    "description": "Order of the Library's artist list: the artists with the most songs first"
+  },
+  "libraryArtistNewestAlbum": "Newest Album",
+  "@libraryArtistNewestAlbum": {
+    "description": "Over the newest of an artist's albums in the Library"
+  },
+  "libraryArtistAppearsOn": "Appears On",
+  "@libraryArtistAppearsOn": {
+    "description": "Heading over other artists' albums in the Library that this artist has songs on"
+  },
+  "libraryArtistSortAlbums": "Sort Albums",
+  "@libraryArtistSortAlbums": {
+    "description": "Menu item on a Library artist's page that opens the choice of album order, and that choice's title"
+  },
+  "libraryArtistSelectSongs": "Select Songs",
+  "@libraryArtistSelectSongs": {
+    "description": "Menu item on a Library artist's page that lists their songs ready to pick several"
+  },
   "libraryArtistAlbumsAndSongs": "{albumCount, plural, one{{albumCount} album} other{{albumCount} albums}}, {count, plural, one{{count} song} other{{count} songs}}",
   "@libraryArtistAlbumsAndSongs": {
     "description": "Under a Library artist's name on a computer: how many of their albums and songs are in the Library",

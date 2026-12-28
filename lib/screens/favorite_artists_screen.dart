@@ -3,6 +3,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -214,6 +215,10 @@ class FavoriteArtistsScreen extends ConsumerWidget {
   }
 
   void _openArtist(BuildContext context, CollectionArtistEntry artist) {
+    if (artist.byName) {
+      navigateToArtist(context, artistName: artist.name);
+      return;
+    }
     Navigator.of(context).push(
       slidePageRoute<void>(
         page: ArtistScreen(

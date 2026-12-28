@@ -216,6 +216,12 @@ String libraryAlbumSortModeFromJson(Object? value) =>
     ? value as String
     : 'a-z';
 
+String libraryArtistSortFromJson(Object? value) =>
+    const ['songs', 'latest'].contains(value) ? value as String : 'a-z';
+
+String libraryArtistAlbumSortFromJson(Object? value) =>
+    const ['year-asc', 'a-z'].contains(value) ? value as String : 'year-desc';
+
 const lyricsTranslationSaveToSongFile = 'songFile';
 const lyricsTranslationSaveToMlrc = 'mlrc';
 
@@ -506,9 +512,11 @@ class AppSettings {
   @JsonKey(fromJson: libraryAlbumSortModeFromJson)
   final String libraryAlbumSortMode;
 
-  /// A Library artist opens on all their songs instead of their albums:
-  /// the view chosen last on an artist.
-  final bool libraryArtistShowsSongs;
+  /// How Mornye's Artists list and an artist's albums are ordered.
+  @JsonKey(fromJson: libraryArtistSortFromJson)
+  final String libraryArtistSort;
+  @JsonKey(fromJson: libraryArtistAlbumSortFromJson)
+  final String libraryArtistAlbumSort;
 
   @JsonKey(unknownEnumValue: LibraryArtistGrouping.album)
   final LibraryArtistGrouping libraryArtistGrouping;
@@ -928,7 +936,8 @@ class AppSettings {
     this.historyFilterMode = 'all',
     this.historySortMode = 'latest',
     this.libraryAlbumSortMode = 'a-z',
-    this.libraryArtistShowsSongs = false,
+    this.libraryArtistSort = 'a-z',
+    this.libraryArtistAlbumSort = 'year-desc',
     this.libraryArtistGrouping = LibraryArtistGrouping.album,
     this.defaultLibraryView = 'last',
     this.libraryQualityLabelMode = AppSettings.libraryQualityLabelBitDepthOnly,
@@ -1194,7 +1203,8 @@ class AppSettings {
     String? historyFilterMode,
     String? historySortMode,
     String? libraryAlbumSortMode,
-    bool? libraryArtistShowsSongs,
+    String? libraryArtistSort,
+    String? libraryArtistAlbumSort,
     LibraryArtistGrouping? libraryArtistGrouping,
     String? defaultLibraryView,
     String? libraryQualityLabelMode,
@@ -1446,8 +1456,9 @@ class AppSettings {
       historyFilterMode: historyFilterMode ?? this.historyFilterMode,
       historySortMode: historySortMode ?? this.historySortMode,
       libraryAlbumSortMode: libraryAlbumSortMode ?? this.libraryAlbumSortMode,
-      libraryArtistShowsSongs:
-          libraryArtistShowsSongs ?? this.libraryArtistShowsSongs,
+      libraryArtistSort: libraryArtistSort ?? this.libraryArtistSort,
+      libraryArtistAlbumSort:
+          libraryArtistAlbumSort ?? this.libraryArtistAlbumSort,
       libraryArtistGrouping:
           libraryArtistGrouping ?? this.libraryArtistGrouping,
       defaultLibraryView: defaultLibraryView ?? this.defaultLibraryView,

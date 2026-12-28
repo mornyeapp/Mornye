@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/utils/library_artist_name.dart';
 
 enum LibraryTracksFolderMode { wishlist, loved, playlist }
 
@@ -104,6 +105,13 @@ class CollectionArtistEntry {
     this.imageUrl,
     required this.addedAt,
   });
+
+  /// The id of a favorite known by its name alone, as a Library artist is.
+  static String idByName(String name) =>
+      libraryArtistKey(name).replaceAll(':', ' ');
+
+  /// Whether no catalog stands behind this favorite, only its name.
+  bool get byName => providerId == null && artistId == idByName(name);
 
   Map<String, dynamic> toJson() => {
     'key': key,
@@ -381,6 +389,18 @@ class LibraryCollectionsState {
   bool containsFavoriteArtistKey(String artistKey) {
     return _favoriteArtistKeys.contains(artistKey);
   }
+
+  /// Every favorite of the artist called [name], whichever catalog it is of.
+  Iterable<CollectionArtistEntry> favoriteArtistsNamed(String name) {
+    final key = libraryArtistKey(name);
+    return favoriteArtists.where(
+      (entry) => libraryArtistKey(entry.name) == key,
+    );
+  }
+
+  /// The favorite of [name] that its name alone stands for.
+  CollectionArtistEntry? favoriteArtistByName(String name) =>
+      favoriteArtistsNamed(name).where((entry) => entry.byName).firstOrNull;
 
   UserPlaylistCollection? playlistById(String playlistId) {
     return _playlistsById[playlistId];

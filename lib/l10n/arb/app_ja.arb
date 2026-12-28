@@ -11289,5 +11289,18 @@
   "mornyeSortBy": "並べ替え",
   "mornyeShowSongs": "表示",
   "mornyeAllSongs": "すべての曲",
-  "mornyeMoreFilters": "その他のフィルタ…"
+  "mornyeMoreFilters": "その他のフィルタ…",
+  "libraryArtistPage": "アーティストページ",
+  "libraryAllArtists": "すべてのアーティスト",
+  "libraryArtistAlbumsAndSongs": "アルバム {albumCount} 枚、{count} 曲",
+  "libraryArtistFavorites": "お気に入り",
+  "libraryArtistSortName": "名前",
+  "libraryArtistSortSongs": "曲の多い順",
+  "libraryArtistNewestAlbum": "最新アルバム",
+  "libraryArtistAppearsOn": "参加作品",
+  "libraryArtistSortAlbums": "アルバムの並べ替え",
+  "libraryArtistSelectSongs": "曲を選択",
+  "albumSortMostPlayed": "よく聴く",
+  "libraryFilterSortYearDesc": "年 (新しい順)",
+  "libraryFilterSortYearAsc": "年 (古い順)"
 }

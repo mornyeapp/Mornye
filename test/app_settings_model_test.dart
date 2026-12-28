@@ -284,6 +284,31 @@ void main() {
     }
   });
 
+  test('the artist list and an artist\'s albums restore their orders', () {
+    const fresh = AppSettings();
+    expect(fresh.libraryArtistSort, 'a-z');
+    expect(fresh.libraryArtistAlbumSort, 'year-desc');
+    for (final invalid in [null, '', 'unsupported', 42]) {
+      final settings = AppSettings.fromJson({
+        'libraryArtistSort': invalid,
+        'libraryArtistAlbumSort': invalid,
+      });
+      expect(settings.libraryArtistSort, 'a-z');
+      expect(settings.libraryArtistAlbumSort, 'year-desc');
+    }
+    for (final sort in ['songs', 'latest']) {
+      final settings = fresh.copyWith(libraryArtistSort: sort);
+      expect(AppSettings.fromJson(settings.toJson()).libraryArtistSort, sort);
+    }
+    for (final sort in ['year-asc', 'a-z']) {
+      final settings = fresh.copyWith(libraryArtistAlbumSort: sort);
+      expect(
+        AppSettings.fromJson(settings.toJson()).libraryArtistAlbumSort,
+        sort,
+      );
+    }
+  });
+
   test(
     'retired quality conversion settings do not enable automatic conversion',
     () {

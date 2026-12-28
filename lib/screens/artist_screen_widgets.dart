@@ -139,10 +139,12 @@ extension _ArtistScreenSections on _ArtistScreenState {
     final favoriteArtistId = _metadataResourceId(favoriteProviderId ?? '');
     final isFavoriteArtist = ref.watch(
       libraryCollectionsProvider.select(
-        (state) => state.isFavoriteArtist(
-          artistId: favoriteArtistId,
-          providerId: favoriteProviderId,
-        ),
+        (state) =>
+            state.isFavoriteArtist(
+              artistId: favoriteArtistId,
+              providerId: favoriteProviderId,
+            ) ||
+            state.favoriteArtistByName(widget.artistName) != null,
       ),
     );
 

@@ -187,7 +187,12 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   libraryAlbumSortMode: json['libraryAlbumSortMode'] == null
       ? 'a-z'
       : libraryAlbumSortModeFromJson(json['libraryAlbumSortMode']),
-  libraryArtistShowsSongs: json['libraryArtistShowsSongs'] as bool? ?? false,
+  libraryArtistSort: json['libraryArtistSort'] == null
+      ? 'a-z'
+      : libraryArtistSortFromJson(json['libraryArtistSort']),
+  libraryArtistAlbumSort: json['libraryArtistAlbumSort'] == null
+      ? 'year-desc'
+      : libraryArtistAlbumSortFromJson(json['libraryArtistAlbumSort']),
   libraryArtistGrouping:
       $enumDecodeNullable(
         _$LibraryArtistGroupingEnumMap,
@@ -508,7 +513,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'historyFilterMode': instance.historyFilterMode,
   'historySortMode': instance.historySortMode,
   'libraryAlbumSortMode': instance.libraryAlbumSortMode,
-  'libraryArtistShowsSongs': instance.libraryArtistShowsSongs,
+  'libraryArtistSort': instance.libraryArtistSort,
+  'libraryArtistAlbumSort': instance.libraryArtistAlbumSort,
   'libraryArtistGrouping':
       _$LibraryArtistGroupingEnumMap[instance.libraryArtistGrouping]!,
   'defaultLibraryView': instance.defaultLibraryView,

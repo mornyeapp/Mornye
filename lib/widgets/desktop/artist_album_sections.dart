@@ -89,9 +89,16 @@ List<ArtistAlbumSection> artistAlbumSections(
   for (final song in songs) {
     groups.putIfAbsent(_albumKey(song), () => []).add(song);
   }
-  final sections = [
+  return sortedArtistAlbums([
     for (final MapEntry(:key, :value) in groups.entries) _section(key, value),
-  ];
+  ], sort);
+}
+
+/// [albums] in the Library's album [sort] mode; albums without a year last.
+List<ArtistAlbumSection> sortedArtistAlbums(
+  List<ArtistAlbumSection> albums,
+  String sort,
+) {
   int byTitle(ArtistAlbumSection a, ArtistAlbumSection b) =>
       a.album.name.toLowerCase().compareTo(b.album.name.toLowerCase());
   int byYear(ArtistAlbumSection a, ArtistAlbumSection b, bool ascending) {
@@ -102,13 +109,12 @@ List<ArtistAlbumSection> artistAlbumSections(
     return ascending ? ay.compareTo(by) : by.compareTo(ay);
   }
 
-  sections.sort(switch (sort) {
+  return [...albums]..sort(switch (sort) {
     'latest' => (a, b) => b.latest.compareTo(a.latest),
     'year-asc' => (a, b) => byYear(a, b, true),
     'year-desc' => (a, b) => byYear(a, b, false),
     _ => byTitle,
   });
-  return sections;
 }
 
 String _albumKey(UnifiedLibraryItem song) {

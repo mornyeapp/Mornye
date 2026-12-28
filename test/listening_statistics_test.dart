@@ -52,6 +52,39 @@ void main() {
     expect(albumTrackPlayRanks(plays), {'first': -5, 'second': -1});
   });
 
+  test('artist plays add up a song under every credit of the artist', () async {
+    final database = await SqliteProcessDatabase.open();
+    addTearDown(database.close);
+    await database.execute('''
+      CREATE TABLE listening (
+        day TEXT, track_key TEXT, title TEXT, artist TEXT, album TEXT,
+        artwork TEXT, milliseconds INTEGER, plays INTEGER
+      )
+    ''');
+    Future<void> add(String title, String artist, String album, int plays) =>
+        database.insert('listening', {
+          'day': '2026-11-01',
+          'track_key': '$title-$artist',
+          'title': title,
+          'artist': artist,
+          'album': album,
+          'milliseconds': 1000,
+          'plays': plays,
+        });
+    await add('First', 'Ana', 'Album', 2);
+    await add('FIRST ', 'ANA', 'album', 3);
+    await add('Duet', 'Bea feat. Ana', 'Hers', 4);
+    await add('Skipped', 'Ana', 'Album', 0);
+    await add('Elsewhere', 'Anabel', 'Album', 9);
+
+    expect(await readArtistPlays(database, 'ana'), {
+      ('first', 'album'): 5,
+      ('duet', 'hers'): 4,
+    });
+    expect(await readArtistPlays(database, 'Nobody'), isEmpty);
+    expect(await readArtistPlays(database, ' '), isEmpty);
+  });
+
   test(
     'counts elapsed playback once, excluding pauses and seek-like updates',
     () async {

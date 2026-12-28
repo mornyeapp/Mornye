@@ -11578,5 +11578,18 @@
   "mornyeSortBy": "排序方式",
   "mornyeShowSongs": "顯示",
   "mornyeAllSongs": "所有歌曲",
-  "mornyeMoreFilters": "更多篩選…"
+  "mornyeMoreFilters": "更多篩選…",
+  "libraryArtistPage": "演唱者頁面",
+  "libraryAllArtists": "所有演唱者",
+  "libraryArtistAlbumsAndSongs": "{albumCount} 張專輯，{count} 首歌曲",
+  "libraryArtistFavorites": "最愛",
+  "libraryArtistSortName": "名稱",
+  "libraryArtistSortSongs": "歌曲最多",
+  "libraryArtistNewestAlbum": "最新專輯",
+  "libraryArtistAppearsOn": "參與作品",
+  "libraryArtistSortAlbums": "專輯排序",
+  "libraryArtistSelectSongs": "選擇歌曲",
+  "albumSortMostPlayed": "最常播放",
+  "libraryFilterSortYearDesc": "年份（最新在前）",
+  "libraryFilterSortYearAsc": "年份（最舊在前）"
 }

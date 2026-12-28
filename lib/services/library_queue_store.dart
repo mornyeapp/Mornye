@@ -839,13 +839,13 @@ class LibraryQueueStore {
     final parts = <String>[
       if (request.source != 'local')
         '''
-        SELECT ${LibraryArtistCounts.columns('h', local: false)}
+        SELECT ${LibraryArtistCounts.columns('h', local: false, albums: true)}
         FROM history_db.history h
         ${onDevice ? "WHERE h.file_path NOT LIKE 'network://%'" : ''}
       ''',
       if (local)
         '''
-          SELECT ${LibraryArtistCounts.columns('l', local: true)}
+          SELECT ${LibraryArtistCounts.columns('l', local: true, albums: true)}
           FROM ${LibrarySchema.visibleView} l
           WHERE ${_notShadowedByHistory('l')}
             ${onDevice ? "AND l.file_path NOT LIKE 'network://%'" : ''}
@@ -858,6 +858,7 @@ class LibraryQueueStore {
       LibraryArtistCounts.groupedSql(
         parts.join(' UNION ALL '),
         albumOnly: request.artistGrouping == LibraryArtistGrouping.album,
+        albums: true,
       ),
       [if (local) ?folder],
     );

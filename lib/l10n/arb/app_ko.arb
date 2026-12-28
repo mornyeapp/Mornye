@@ -11413,5 +11413,18 @@
   "mornyeSortBy": "정렬 기준",
   "mornyeShowSongs": "표시",
   "mornyeAllSongs": "모든 노래",
-  "mornyeMoreFilters": "필터 더 보기…"
+  "mornyeMoreFilters": "필터 더 보기…",
+  "libraryArtistPage": "아티스트 페이지",
+  "libraryAllArtists": "모든 아티스트",
+  "libraryArtistAlbumsAndSongs": "앨범 {albumCount}개, 노래 {count}곡",
+  "libraryArtistFavorites": "즐겨찾기",
+  "libraryArtistSortName": "이름",
+  "libraryArtistSortSongs": "노래 많은 순",
+  "libraryArtistNewestAlbum": "최신 앨범",
+  "libraryArtistAppearsOn": "참여 앨범",
+  "libraryArtistSortAlbums": "앨범 정렬",
+  "libraryArtistSelectSongs": "노래 선택",
+  "albumSortMostPlayed": "가장 많이 재생",
+  "libraryFilterSortYearDesc": "연도 (최신순)",
+  "libraryFilterSortYearAsc": "연도 (오래된순)"
 }

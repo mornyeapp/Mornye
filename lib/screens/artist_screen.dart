@@ -1252,14 +1252,24 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
     final providerId = _directMetadataProviderId();
     final imageUrl =
         _headerImageUrl ?? widget.headerImageUrl ?? widget.coverUrl;
-    final added = await ref
-        .read(libraryCollectionsProvider.notifier)
-        .toggleFavoriteArtist(
-          artistId: _metadataResourceId(providerId ?? ''),
-          providerId: providerId,
-          name: widget.artistName,
-          imageUrl: imageUrl,
-        );
+    final artistId = _metadataResourceId(providerId ?? '');
+    final collections = ref.read(libraryCollectionsProvider.notifier);
+    final state = ref.read(libraryCollectionsProvider);
+    // A star given in the Library stands for this artist too.
+    final byName = state.favoriteArtistByName(widget.artistName);
+    if (byName != null) await collections.removeFavoriteArtist(byName.key);
+    final starred = state.isFavoriteArtist(
+      artistId: artistId,
+      providerId: providerId,
+    );
+    final added = byName != null && !starred
+        ? false
+        : await collections.toggleFavoriteArtist(
+            artistId: artistId,
+            providerId: providerId,
+            name: widget.artistName,
+            imageUrl: imageUrl,
+          );
     if (!context.mounted) return;
     showAppSnackBar(
       context,

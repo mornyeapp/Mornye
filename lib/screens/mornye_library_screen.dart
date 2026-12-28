@@ -29,6 +29,7 @@ import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
+import 'package:mornye/screens/mornye_library_artists_screen.dart';
 import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_route.dart';
@@ -39,7 +40,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
-import 'package:mornye/utils/library_artist_name.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/library_source_options.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -62,8 +63,6 @@ import 'package:mornye/widgets/desktop/desktop_top_row.dart'
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopTitleBarHeightFor;
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
-import 'package:mornye/widgets/desktop/track_table.dart'
-    show albumRowSelectionColor;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -99,8 +98,6 @@ class MornyeLibraryScreen extends ConsumerStatefulWidget {
     this.page = MornyeLibraryPage.overview,
     this.artist,
     this.toolbar,
-    this.embedded = false,
-    this.toolbarSearch,
   });
 
   final ValueChanged<String> onOpenSection;
@@ -109,13 +106,6 @@ class MornyeLibraryScreen extends ConsumerStatefulWidget {
 
   /// Shown above the albums of [artist] in place of the Artist Page link.
   final Widget? toolbar;
-
-  /// The detail pane beside the desktop artist list: its toolbar has no
-  /// search field and no band.
-  final bool embedded;
-
-  /// The artist list's field, which ends an [embedded] pane's toolbar.
-  final Widget? toolbarSearch;
 
   @override
   ConsumerState<MornyeLibraryScreen> createState() =>
@@ -148,60 +138,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
 
   /// The desktop album a press selected, ringed in the accent color.
   String? _selectedAlbum;
-
-  /// Desktop shows Artists as a list beside the chosen artist's page, as
-  /// the reference app does, in a pane with room for the two.
-  bool get _artistSplit =>
-      _artists && isDesktopPlatform && widget.artist == null && !_narrowPane;
-
-  static const _artistListWidth = 300.0;
-
-  /// The narrowest pane that holds the split list and a page beside it.
-  static const _splitMinWidth = 520.0;
-  bool _narrowPane = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _narrowPane = MediaQuery.sizeOf(context).width < _splitMinWidth;
-  }
-
-  /// The artist a click chose in the split list.
-  String? _selectedArtist;
-
-  /// Keeps the split's field, and its focus, when the detail pane changes
-  /// artist under it.
-  final _splitSearchKey = GlobalKey();
-
-  /// Held by the split list after a click on a row: its shown row is then
-  /// filled in the accent and the arrow keys move it, else in gray.
-  final _artistListFocus = FocusNode(debugLabel: 'artist list');
-
-  /// The split list's shown row, kept in view as the arrow keys move it.
-  final _shownRowKey = GlobalKey();
-
-  /// Mornye's split list starts with All Artists, which shows every
-  /// artist's albums in turn until a click chooses one artist.
-  bool _hasAllArtists(BuildContext context) => _artistSplit && context.isMornye;
-
-  /// The artist the split's detail pane shows: the chosen one, else the
-  /// first; null on All Artists.
-  String? _shownArtist(BuildContext context) =>
-      _selectedArtist ??
-      (_hasAllArtists(context) ? null : _rows.firstOrNull?.artist);
-
-  /// Chooses the list's row for [name], an artist as its albums credit it.
-  void _showArtist(String name) {
-    final key = libraryArtistKey(name);
-    setState(
-      () => _selectedArtist =
-          _rows
-              .where((row) => libraryArtistKey(row.artist) == key)
-              .firstOrNull
-              ?.artist ??
-          name,
-    );
-  }
 
   bool get _overview => widget.page == MornyeLibraryPage.overview;
   bool get _artists => widget.page == MornyeLibraryPage.artists;
@@ -238,17 +174,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     source: _source,
   );
 
-  /// Repaints the split list's shown row when the window goes to the back.
-  late final AppLifecycleListener _lifecycle;
-
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(
-      onStateChange: (_) {
-        if (_artistSplit && _artistListFocus.hasFocus) setState(() {});
-      },
-    );
     _sort = _overview || _recent
         ? 'latest'
         : _artists || _genres
@@ -307,8 +235,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     _topPeriod.dispose();
     _scroll.dispose();
     _search.dispose();
-    _artistListFocus.dispose();
-    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -599,140 +525,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
 
   void _openArtist(String artist) =>
       pushPage<void>(context, (_) => LibraryArtistScreen(artist: artist));
-
-  /// Shows [artist], or All Artists for null, after a click in the split
-  /// list, which then takes the keyboard.
-  void _pickArtist(String? artist) {
-    _artistListFocus.requestFocus();
-    setState(() => _selectedArtist = artist);
-  }
-
-  /// The split list's shown row in Mornye: accent and white text while the
-  /// list has the keyboard in the front window, else gray (white 12% on the
-  /// dark page, as measured) under the usual text.
-  bool _shownRowEmphasized(BuildContext context) {
-    if (!context.isMornye) return true;
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    return _artistListFocus.hasFocus &&
-        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
-  }
-
-  Color _shownRowText(BuildContext context, ColorScheme colors) =>
-      _shownRowEmphasized(context) ? Colors.white : colors.onSurface;
-
-  /// [row] over the shown row's rounded fill.
-  Widget _shownRowFill(BuildContext context, ColorScheme colors, Widget row) =>
-      Stack(
-        key: _shownRowKey,
-        children: [
-          Positioned.fill(
-            left: 10,
-            right: 10,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: _shownRowEmphasized(context)
-                    ? albumRowSelectionColor(colors)
-                    : Color.alphaBlend(
-                        colors.onSurface.withValues(alpha: 0.12),
-                        colors.surface,
-                      ),
-                borderRadius: BorderRadius.circular(7),
-              ),
-            ),
-          ),
-          row,
-        ],
-      );
-
-  /// Up and down move the split list's shown row while it has the keyboard,
-  /// keeping the row in view.
-  KeyEventResult _onArtistListKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final step = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowDown => 1,
-      LogicalKeyboardKey.arrowUp => -1,
-      _ => 0,
-    };
-    if (step == 0) return KeyEventResult.ignored;
-    final names = [
-      if (_hasAllArtists(context)) null,
-      for (final row in _rows) row.artist,
-    ];
-    final at = names.indexOf(_shownArtist(context));
-    final next = (at + step).clamp(0, names.length - 1);
-    if (names.isEmpty || next == at) return KeyEventResult.handled;
-    setState(() => _selectedArtist = names[next]);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final row = _shownRowKey.currentContext;
-      if (row == null || !row.mounted) return;
-      Scrollable.ensureVisible(
-        row,
-        alignmentPolicy: step > 0
-            ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
-            : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      );
-    });
-    return KeyEventResult.handled;
-  }
-
-  /// The split list's first row: a microphone glyph where the artists'
-  /// pictures sit, in the artist rows' 54pt.
-  Widget _buildAllArtistsRow(BuildContext context, ColorScheme colors) {
-    final selected = _selectedArtist == null;
-    final row = Column(
-      children: [
-        InkWell(
-          onTap: () => _pickArtist(null),
-          hoverColor: Colors.transparent,
-          highlightColor: Colors.transparent,
-          splashFactory: NoSplash.splashFactory,
-          child: SizedBox(
-            height: 53,
-            child: Row(
-              children: [
-                const SizedBox(width: 19),
-                SizedBox.square(
-                  dimension: 36,
-                  child: Icon(
-                    CupertinoIcons.music_mic,
-                    size: 26,
-                    color: colors.onSurface.withValues(alpha: 0.55),
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    context.l10n.libraryAllArtists,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontSize: 13,
-                      color: selected
-                          ? _shownRowText(context, colors)
-                          : colors.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 19),
-              ],
-            ),
-          ),
-        ),
-        Divider(
-          height: 1,
-          thickness: 1,
-          color: selected || _selectedArtist == _rows.firstOrNull?.artist
-              ? Colors.transparent
-              : colors.onSurface.withValues(alpha: 0.13),
-          indent: 64,
-          endIndent: 19,
-        ),
-      ],
-    );
-    return selected ? _shownRowFill(context, colors, row) : row;
-  }
 
   /// The Library's genres whose name holds the search text.
   LibraryBrowseState _genreRows(List<LibraryBrowseEntry> genres) {
@@ -1122,7 +914,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     if (!compact) return field;
     // As wide as a Mac toolbar's, less in a narrow window.
     return SizedBox(
-      key: _artistSplit ? _splitSearchKey : null,
       width: DesktopWindowButtonRoom.searchWidth(
         context,
         buttons: _overview ? 1 : 2,
@@ -1252,16 +1043,17 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Televisions keep the plain list of artists.
+    if (_artists && context.isMornye && !isAndroidTv) {
+      return const MornyeLibraryArtistsScreen();
+    }
     final colors = Theme.of(context).colorScheme;
     if (_artists) {
       ref.listen(settingsProvider.select((s) => s.libraryArtistGrouping), (
         _,
         _,
       ) {
-        setState(() {
-          _selectedArtist = null;
-          _rows = const [];
-        });
+        setState(() => _rows = const []);
         if (_scroll.hasClients) _scroll.jumpTo(0);
       });
     }
@@ -1280,7 +1072,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     Widget rest(Widget sliver) => _phoneOverview
         ? SliverFadeTransition(opacity: _restShown, sliver: sliver)
         : sliver;
-    final listInset = _artistSplit ? 0.0 : wideListInset(context);
+    final listInset = wideListInset(context);
     final result = searchingLibrary
         ? const AsyncData(LibraryBrowseState([], hasMore: false))
         : _genres
@@ -1314,12 +1106,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             : _genres
             ? context.l10n.libraryGenres
             : context.l10n.searchAlbums);
-    // The artist split hands its field to the detail pane's toolbar.
-    final ownToolbarSearch =
-        isDesktopPlatform && !widget.embedded && !_artistSplit;
     late final actions = <Widget>[
       if (_overview) const OpenAudioButton(),
-      if (ownToolbarSearch && _overview)
+      if (isDesktopPlatform && _overview)
         Padding(
           padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
           child: _searchField(compact: true),
@@ -1372,13 +1161,12 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           ),
         ),
       ],
-      if (ownToolbarSearch && !_overview) _searchField(compact: true),
-      ?widget.toolbarSearch,
+      if (isDesktopPlatform && !_overview) _searchField(compact: true),
     ];
     Widget pageHeader(String title) => AppSliverHeader.page(
       title: title,
       actions: actions,
-      desktopBand: !_artists && !_genres && !widget.embedded,
+      desktopBand: !_artists && !_genres,
     );
     late final searchField = Padding(
       padding: EdgeInsets.fromLTRB(
@@ -1689,12 +1477,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                       form: _rows.isEmpty,
                       sliver: SliverMainAxisGroup(
                         slivers: [
-                          if (_rows.isNotEmpty &&
-                              !restHidden &&
-                              _hasAllArtists(context))
-                            SliverToBoxAdapter(
-                              child: _buildAllArtistsRow(context, colors),
-                            ),
                           if (_rows.isNotEmpty && !restHidden)
                             if (_artists || _genres)
                               SliverList.builder(
@@ -1741,16 +1523,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                   final name = _genres
                                       ? entry.name
                                       : entry.artist;
-                                  // The split list marks its shown artist in the accent,
-                                  // over the hairlines on both sides.
-                                  final shown = _shownArtist(context);
-                                  final selected =
-                                      _artistSplit && entry.artist == shown;
-                                  final beforeSelected =
-                                      _artistSplit &&
-                                      index + 1 < _rows.length &&
-                                      _rows[index + 1].artist == shown;
-                                  final rowColumn = Column(
+                                  return Column(
                                     children: [
                                       DesktopContextMenuRegion(
                                         touch: true,
@@ -1791,11 +1564,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                             // The reference app's source rows: 54pt, a
                                             // name only, no hover or press fill.
                                             ? InkWell(
-                                                onTap: _artistSplit
-                                                    ? () => _pickArtist(
-                                                        entry.artist,
-                                                      )
-                                                    : open,
+                                                onTap: open,
                                                 hoverColor: Colors.transparent,
                                                 highlightColor:
                                                     Colors.transparent,
@@ -1821,13 +1590,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                                               .bodyMedium
                                                               ?.copyWith(
                                                                 fontSize: 13,
-                                                                color: selected
-                                                                    ? _shownRowText(
-                                                                        context,
-                                                                        colors,
-                                                                      )
-                                                                    : colors
-                                                                          .onSurface,
+                                                                color: colors
+                                                                    .onSurface,
                                                               ),
                                                         ),
                                                       ),
@@ -1862,9 +1626,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                       Divider(
                                         height: 1,
                                         thickness: desktop ? 1 : null,
-                                        color: selected || beforeSelected
-                                            ? Colors.transparent
-                                            : desktop
+                                        color: desktop
                                             ? colors.onSurface.withValues(
                                                 alpha: 0.13,
                                               )
@@ -1877,12 +1639,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                             listInset,
                                       ),
                                     ],
-                                  );
-                                  if (!selected) return rowColumn;
-                                  return _shownRowFill(
-                                    context,
-                                    colors,
-                                    rowColumn,
                                   );
                                 },
                               )
@@ -1954,60 +1710,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         ),
       ),
     );
-    if (_artistSplit) {
-      final shown = _shownArtist(context);
-      final search = _searchField(compact: true);
-      final paneFade = AppMotion.effects(
-        context,
-        const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
-      );
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: _artistListWidth,
-            child: Focus(
-              focusNode: _artistListFocus,
-              onFocusChange: (_) => setState(() {}),
-              onKeyEvent: _onArtistListKey,
-              child: scrollView,
-            ),
-          ),
-          VerticalDivider(
-            width: 1,
-            thickness: 1,
-            color: colors.onSurface.withValues(alpha: 0.13),
-          ),
-          Expanded(
-            // Comes in with the list beside it.
-            child: AnimatedOpacity(
-              opacity: _rows.isEmpty ? 0 : 1,
-              duration: paneFade.duration,
-              curve: paneFade.curve,
-              child: switch (shown) {
-                final artist? => SidebarRootPage(
-                  child: LibraryArtistScreen(
-                    key: ValueKey(artist),
-                    artist: artist,
-                    embedded: true,
-                    toolbarSearch: search,
-                  ),
-                ),
-                null when _hasAllArtists(context) && _rows.isNotEmpty =>
-                  SidebarRootPage(
-                    child: LibraryMixScreen.allArtists(
-                      key: const ValueKey('library-all-artists'),
-                      toolbarSearch: search,
-                      onOpenArtist: _showArtist,
-                    ),
-                  ),
-                null => const SizedBox.shrink(),
-              },
-            ),
-          ),
-        ],
-      );
-    }
     if (!_phoneOverview) return scrollView;
     // Back while editing leaves editing, which has already saved.
     return PopScope(

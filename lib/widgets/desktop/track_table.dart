@@ -292,6 +292,7 @@ class SliverTrackTable extends StatefulWidget {
     this.albumLayout = false,
     this.albumArtist,
     this.albumCompact = false,
+    this.albumStriped = false,
     this.markedRow,
     this.uniformRowHeight = false,
     this.libraryLayout = false,
@@ -327,6 +328,10 @@ class SliverTrackTable extends StatefulWidget {
   /// 54pt rows whose fill starts 25pt before the number, ruled from the
   /// number to the end, with no side margin.
   final bool albumCompact;
+
+  /// [albumCompact] rows on one line each, every other one filled in place
+  /// of the lines, with the More button under the pointer only.
+  final bool albumStriped;
 
   /// The marked row when several tables share one mark, as an artist
   /// page's albums do; each table keeps its own mark otherwise.
@@ -700,6 +705,7 @@ class _SliverTrackTableState extends State<SliverTrackTable>
                   index == count - 1 ||
                   (entry != null && entries[index + 1].disc != null),
               compact: compact,
+              stripe: widget.albumStriped ? (entry?.row ?? index).isOdd : null,
               selected: _albumRowSelected(row.id),
               focus: focus,
               onTap: () => _clickAlbumRow(row.id),
@@ -1277,6 +1283,7 @@ class TrackTableLayout {
   // the number's column up to the title, the gap from the duration to More,
   // and More's distance from the list's end.
   static const double albumCompactRowHeight = 54;
+  static const double albumStripedRowHeight = 30;
   static const double albumCompactGutter = 25;
 
   /// The star's room before an album page row's fill.
@@ -2269,17 +2276,23 @@ class _AlbumRowView extends StatefulWidget {
     required this.onPlay,
     required this.onContextMenu,
     this.compact = false,
+    this.stripe,
   });
 
   final TrackTableRow row;
 
-  /// Shown under the title; null when it is the album's artist.
+  /// Shown under the title, or after it on a striped row; null when it is
+  /// the album's artist.
   final String? artist;
   final bool last;
   final bool selected;
 
   /// See [SliverTrackTable.albumCompact].
   final bool compact;
+
+  /// Whether a [SliverTrackTable.albumStriped] row is a filled one; null for
+  /// a ruled row.
+  final bool? stripe;
 
   /// Whether the list has keyboard focus; see [DesktopListScope.focusOf].
   final ValueListenable<bool>? focus;
@@ -2316,7 +2329,10 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
     // fill of an unfocused list keeps the text's own colors.
     final Color? content = selected && focused ? Colors.white : null;
     final compact = widget.compact;
-    final rowHeight = compact
+    final striped = widget.stripe != null;
+    final rowHeight = striped
+        ? TrackTableLayout.albumStripedRowHeight
+        : compact
         ? TrackTableLayout.albumCompactRowHeight
         : TrackTableLayout.albumRowHeight;
     final body = theme.textTheme.bodyMedium?.copyWith(fontSize: 13);
@@ -2413,7 +2429,7 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
             : Consumer(builder: (context, ref, _) => star(ref.watch(favorite))),
       ),
     );
-    final more = onContextMenu == null
+    Widget more = onContextMenu == null
         ? const SizedBox(width: TrackTableLayout.albumMore)
         : Builder(
             builder: (buttonContext) => IconButton(
@@ -2440,14 +2456,39 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
               ),
             ),
           );
+    if (striped) {
+      more = ValueListenableBuilder<bool>(
+        valueListenable: _hovered,
+        builder: (context, hovered, child) =>
+            Opacity(opacity: hovered || selected ? 1 : 0, child: child),
+        child: more,
+      );
+    }
+    final artistStyle = theme.textTheme.bodySmall?.copyWith(
+      color: content?.withValues(alpha: 0.8) ?? scheme.onSurfaceVariant,
+    );
+    Widget titleText(Color? color) => Text.rich(
+      TextSpan(
+        text: row.title,
+        children: [
+          if (striped && widget.artist != null)
+            TextSpan(text: '   ${widget.artist}', style: artistStyle),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: body?.copyWith(color: color),
+    );
+    final playback = striped && content == null ? row.playback : null;
     final titleLine = [
       Flexible(
-        child: Text(
-          row.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: body?.copyWith(color: content),
-        ),
+        child: playback == null
+            ? titleText(content)
+            : Consumer(
+                builder: (context, ref, _) => titleText(
+                  ref.watch(playback).isCurrent ? scheme.primary : null,
+                ),
+              ),
       ),
       // 4.5pt after the title's ink, as measured.
       if (row.explicit) ...[
@@ -2473,20 +2514,19 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
               ...titleLine,
           ],
         ),
-        if (widget.artist != null)
+        if (widget.artist != null && !striped)
           Text(
             widget.artist!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: content?.withValues(alpha: 0.8) ?? scheme.onSurfaceVariant,
-            ),
+            style: artistStyle,
           ),
       ],
     );
     // Compact rows rule from the number to the end, outside the fill's
     // rounded clip, which would cut the line's ends.
-    Widget ruled(Widget fill) => compact && !widget.last && !selected
+    Widget ruled(Widget fill) =>
+        compact && !striped && !widget.last && !selected
         ? Stack(
             children: [
               fill,
@@ -2528,6 +2568,8 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
             Material(
               color: selected
                   ? desktopRowSelectionColor(scheme, focused: focused)
+                  : widget.stripe ?? false
+                  ? scheme.onSurface.withValues(alpha: 0.05)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(compact ? 5 : 8),
               clipBehavior: Clip.antiAlias,

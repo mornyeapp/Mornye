@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/services/library_queue_store.dart';
 import 'package:mornye/services/library_row_mapper.dart';
@@ -220,6 +221,28 @@ void main() {
       );
     },
   );
+
+  test('an artist counts their albums and their newest song', () async {
+    // The setup has albums of its own under "Artist".
+    await addLocal('m1', 1, album: 'One', artist: 'Mira');
+    await addLocal('m2', 2, album: 'One', artist: 'Mira');
+    await addHistory('m3', 'Two', 1, artist: 'Mira');
+    await addHistory('m4', '', 1, artist: 'Mira');
+    await db.rawUpdate("UPDATE library SET sort_added = 10 WHERE id = 'm1'");
+    await db.rawUpdate("UPDATE library SET sort_added = 90 WHERE id = 'm2'");
+    await db.rawUpdate(
+      "UPDATE history_db.history SET sort_added = 40 WHERE id IN ('m3', 'm4')",
+    );
+    for (final grouping in LibraryArtistGrouping.values) {
+      final mira = (await store.artistPage(
+        QueueLibraryDbQuery(artistGrouping: grouping),
+      )).singleWhere((row) => row['artist_key'] == 'mira');
+      expect(mira['track_count'], 4, reason: '$grouping');
+      // A song without an album title is in none.
+      expect(mira['album_count'], 2, reason: '$grouping');
+      expect(mira['sort_added'], 90, reason: '$grouping');
+    }
+  });
 
   test('the system search lists the songs the Library shows, and its stamp '
       'follows what comes and goes', () async {

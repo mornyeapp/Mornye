@@ -11599,5 +11599,18 @@
   "mornyeSortBy": "Sắp xếp theo",
   "mornyeShowSongs": "Hiển thị",
   "mornyeAllSongs": "Tất cả bài hát",
-  "mornyeMoreFilters": "Bộ lọc khác…"
+  "mornyeMoreFilters": "Bộ lọc khác…",
+  "libraryArtistPage": "Trang nghệ sĩ",
+  "libraryAllArtists": "Tất cả nghệ sĩ",
+  "libraryArtistAlbumsAndSongs": "{albumCount} album, {count} bài hát",
+  "libraryArtistFavorites": "Yêu thích",
+  "libraryArtistSortName": "Tên",
+  "libraryArtistSortSongs": "Nhiều bài hát nhất",
+  "libraryArtistNewestAlbum": "Album mới nhất",
+  "libraryArtistAppearsOn": "Góp mặt trong",
+  "libraryArtistSortAlbums": "Sắp xếp album",
+  "libraryArtistSelectSongs": "Chọn bài hát",
+  "albumSortMostPlayed": "Nghe nhiều nhất",
+  "libraryFilterSortYearDesc": "Năm (mới nhất trước)",
+  "libraryFilterSortYearAsc": "Năm (cũ nhất trước)"
 }

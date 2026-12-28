@@ -1243,8 +1243,15 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state.copyWith(libraryAlbumSortMode: libraryAlbumSortModeFromJson(mode)),
   );
 
-  void setLibraryArtistShowsSongs(bool songs) =>
-      _commit(state.copyWith(libraryArtistShowsSongs: songs));
+  void setLibraryArtistSort(String sort) => _commit(
+    state.copyWith(libraryArtistSort: libraryArtistSortFromJson(sort)),
+  );
+
+  void setLibraryArtistAlbumSort(String sort) => _commit(
+    state.copyWith(
+      libraryArtistAlbumSort: libraryArtistAlbumSortFromJson(sort),
+    ),
+  );
 
   void setLibraryArtistGrouping(LibraryArtistGrouping grouping) =>
       _commit(state.copyWith(libraryArtistGrouping: grouping));

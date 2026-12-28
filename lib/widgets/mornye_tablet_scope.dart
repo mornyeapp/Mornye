@@ -65,6 +65,17 @@ class MornyeTabletScope extends InheritedWidget {
     );
   }
 
+  /// The same around a pane of the page, whose toolbar meets the tabs only
+  /// if it is [underTabs].
+  MornyeTabletScope pane({required bool underTabs, required Widget child}) =>
+      MornyeTabletScope(
+        width: width,
+        barWidth: underTabs ? barWidth : null,
+        rootInset: rootInset,
+        besideSidebar: besideSidebar,
+        child: child,
+      );
+
   @override
   bool updateShouldNotify(MornyeTabletScope oldWidget) =>
       width != oldWidget.width ||

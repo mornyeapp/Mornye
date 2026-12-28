@@ -9,17 +9,14 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_artist_songs_provider.dart';
-import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/screens/library_artist_screen.dart';
+import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/services/playable_media.dart' show PlayableMedia;
-import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
-import 'package:mornye/widgets/collection_hero/album_row.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
@@ -27,19 +24,6 @@ import 'package:mornye/screens/mornye_library_screen.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
-
-/// Keeps the chosen view and album order in memory only.
-class _Settings extends FixedSettingsNotifier {
-  _Settings(super.initial);
-
-  @override
-  void setLibraryArtistShowsSongs(bool songs) =>
-      state = state.copyWith(libraryArtistShowsSongs: songs);
-
-  @override
-  void setLibraryAlbumSortMode(String mode) =>
-      state = state.copyWith(libraryAlbumSortMode: mode);
-}
 
 class _History extends DownloadHistoryNotifier {
   @override
@@ -117,11 +101,10 @@ final _songs = [
   ),
 ];
 
-/// The artist page in a [width] x 887 window, beside a 508 pt list and its
-/// 1 pt border, as the desktop Artists split lays it out.
-Future<(_Player, ProviderContainer)> _pump(
+/// All Artists with one artist in a [width] x 887 window, beside a 508 pt
+/// list and its 1 pt border.
+Future<_Player> _pump(
   WidgetTester tester, {
-  bool mornye = true,
   String sort = 'a-z',
   double width = 1400,
 }) async {
@@ -133,7 +116,7 @@ Future<(_Player, ProviderContainer)> _pump(
     ProviderScope(
       overrides: [
         settingsProvider.overrideWith(
-          () => _Settings(
+          () => FixedSettingsNotifier(
             AppSettings(
               listeningStatisticsEnabled: false,
               libraryAlbumSortMode: sort,
@@ -144,19 +127,7 @@ Future<(_Player, ProviderContainer)> _pump(
         libraryCollectionsProvider.overrideWith(
           () => _collections = _Collections(),
         ),
-        libraryBrowsePageLoaderProvider.overrideWithValue(
-          (request) async => const LibraryBrowsePage([
-            LibraryBrowseEntry(
-              source: 'local',
-              key: 'first light|ana',
-              name: 'First Light',
-              artist: 'Ana',
-              samplePath: '',
-              trackCount: 2,
-            ),
-          ]),
-        ),
-        libraryArtistSongsProvider.overrideWith((ref, artist) async => _songs),
+        libraryAllSongsProvider.overrideWith((ref) async => _songs),
         currentMediaItemProvider.overrideWithBuild(
           (ref, notifier) => const Stream.empty(),
         ),
@@ -164,7 +135,7 @@ Future<(_Player, ProviderContainer)> _pump(
         musicPlayerControllerProvider.overrideWithValue(player),
       ],
       child: MaterialApp(
-        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
+        theme: MornyeTheme.build(Brightness.dark),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
@@ -174,15 +145,7 @@ Future<(_Player, ProviderContainer)> _pump(
               const SizedBox(width: 509),
               Expanded(
                 child: SidebarRootPage(
-                  child: LibraryArtistScreen(
-                    artist: 'Ana',
-                    embedded: true,
-                    toolbarSearch: const SizedBox(
-                      key: ValueKey('toolbar-search'),
-                      width: 220,
-                      height: 30,
-                    ),
-                  ),
+                  child: LibraryMixScreen.allArtists(onOpenArtist: (_) {}),
                 ),
               ),
             ],
@@ -192,10 +155,7 @@ Future<(_Player, ProviderContainer)> _pump(
     ),
   );
   await _settle(tester);
-  return (
-    player,
-    ProviderScope.containerOf(tester.element(find.byType(LibraryArtistScreen))),
-  );
+  return player;
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -232,45 +192,25 @@ void main() {
   });
   tearDown(() => debugDesktopPlatformOverride = null);
 
-  testWidgets('the header sets the name, glyph buttons, hairline and count', (
-    tester,
-  ) async {
+  testWidgets('glyph buttons end level with an artist\'s name', (tester) async {
     await _pump(tester);
 
     // The toolbar keeps only its buttons: the name shows once, below it.
-    final name = find.text('Ana');
-    expect(name, findsOneWidget);
-    final nameText = tester.widget<Text>(name);
-    expect(nameText.style?.fontSize, 26);
-    expect(nameText.style?.fontWeight, FontWeight.w700);
-    expect(tester.getRect(name).left, 549);
-    expect(tester.getRect(name).top, 76);
-    expect(tester.getSize(name).height, 31);
-    expect(find.byKey(const ValueKey('toolbar-search')), findsOneWidget);
+    expect(find.text('Ana'), findsOneWidget);
     expect(tester.getCenter(findByTooltip('Sort Results')).dy, 26);
 
     // Play, Shuffle and More: 25 pt faint discs 36 pt apart, ending 32 pt
-    // before the pane's end, centered at y 93.
+    // before the pane's end.
     final play = _button(findByTooltip('Play'));
     final shuffle = _button(findByTooltip('Shuffle'));
     final more = _button(findByTooltip(_more).first);
     for (final button in [play, shuffle, more]) {
       expect(tester.getSize(button), const Size.square(25));
-      expect(tester.getCenter(button).dy, 93);
+      expect(tester.getCenter(button).dy, tester.getCenter(play).dy);
     }
     expect(tester.getRect(more).right, 1400 - 32);
     expect(tester.getCenter(more).dx - tester.getCenter(shuffle).dx, 36);
     expect(tester.getCenter(shuffle).dx - tester.getCenter(play).dx, 36);
-
-    // A hairline at y 116 from the name's start to 30 pt before the end,
-    // then the album and song counts in 11 pt.
-    expect(
-      tester.getRect(_hairlines.first),
-      const Rect.fromLTRB(549, 116, 1370, 117),
-    );
-    final count = find.text('2 albums, 3 songs');
-    expect(tester.widget<Text>(count).style?.fontSize, 11);
-    expect(tester.getRect(count).top, 125);
     expect(tester.takeException(), isNull);
   });
 
@@ -284,25 +224,25 @@ void main() {
     expect(covers, findsNWidgets(2));
     expect(
       tester.getRect(covers.first),
-      const Rect.fromLTWH(539, 176, 240, 240),
+      const Rect.fromLTWH(539, 140, 240, 240),
     );
 
     // The title in 18 pt bold beside it, genre and year under it, and the
     // album's More disc level with both, ending with the header's.
     final title = find.text('First Light');
     expect(tester.widget<Text>(title).style?.fontSize, 18);
-    expect(tester.getRect(title).topLeft, const Offset(809, 176));
+    expect(tester.getRect(title).topLeft, const Offset(809, 140));
     final details = find.text('Pop · 2018');
     expect(tester.widget<Text>(details).style?.fontSize, 11);
-    expect(tester.getRect(details).top, 211);
+    expect(tester.getRect(details).top, 175);
     final albumMore = _button(findByTooltip(_more).at(1));
     expect(tester.getRect(albumMore).right, 1400 - 32);
-    expect(tester.getCenter(albumMore).dy, closeTo(200.5, 0.5));
+    expect(tester.getCenter(albumMore).dy, closeTo(164.5, 0.5));
 
-    // A hairline at y 245 over the songs, which end 60 pt before the end.
+    // A hairline at y 209 over the songs, which end 60 pt before the end.
     expect(
       tester.getRect(_hairlines.at(1)),
-      const Rect.fromLTRB(809, 245, 1340, 246),
+      const Rect.fromLTRB(809, 209, 1340, 210),
     );
 
     // Songs in track order, 54 pt rows right under the hairline, their fill
@@ -310,9 +250,9 @@ void main() {
     // the title 35 pt in, the duration 60 pt and More 24 pt from the end.
     expect(
       tester.getRect(_row('Dawn')),
-      const Rect.fromLTWH(784, 246, 556, 54),
+      const Rect.fromLTWH(784, 210, 556, 54),
     );
-    expect(tester.getRect(_row('Morning')).top, 300);
+    expect(tester.getRect(_row('Morning')).top, 264);
     expect(tester.getRect(find.text('2')).left, 809);
     expect(tester.widget<Text>(find.text('2')).style?.fontSize, 13);
     expect(tester.getRect(find.text('Dawn')).left, 844);
@@ -327,7 +267,7 @@ void main() {
     expect(find.text('Ana'), findsOneWidget);
 
     // The next album starts 40 pt under the taller of cover and songs.
-    expect(tester.getRect(covers.at(1)).top, 416 + 40);
+    expect(tester.getRect(covers.at(1)).top, 380 + 40);
     expect(find.text('Jazz · 2021'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -341,24 +281,24 @@ void main() {
     final covers = find.byType(LibraryBrowseArtwork);
     expect(
       tester.getRect(covers.first),
-      const Rect.fromLTWH(539, 176, 117, 117),
+      const Rect.fromLTWH(539, 140, 117, 117),
     );
     // The heading 39 pt under the cover, from the cover's edge.
     final title = find.text('First Light');
-    expect(tester.getRect(title).topLeft, const Offset(539, 332));
-    expect(tester.getRect(find.text('Pop · 2018')).top, 367);
+    expect(tester.getRect(title).topLeft, const Offset(539, 296));
+    expect(tester.getRect(find.text('Pop · 2018')).top, 331);
     final albumMore = _button(findByTooltip(_more).at(1));
     expect(tester.getRect(albumMore).right, 1250 - 32);
-    expect(tester.getCenter(albumMore).dy, closeTo(356.5, 0.5));
+    expect(tester.getCenter(albumMore).dy, closeTo(320.5, 0.5));
 
     // The hairline and songs run from 30 pt in to 30 pt before the end.
     expect(
       tester.getRect(_hairlines.at(1)),
-      const Rect.fromLTRB(539, 401, 1220, 402),
+      const Rect.fromLTRB(539, 365, 1220, 366),
     );
     expect(
       tester.getRect(_row('Dawn')),
-      const Rect.fromLTWH(514, 402, 706, 54),
+      const Rect.fromLTWH(514, 366, 706, 54),
     );
     expect(tester.getRect(find.text('2')).left, 539);
     expect(tester.getRect(find.text('Dawn')).left, 574);
@@ -389,7 +329,7 @@ void main() {
 
   testWidgets('one row is marked across albums and a double click plays '
       'in the order shown', (tester) async {
-    final (player, _) = await _pump(tester);
+    final player = await _pump(tester);
     final scheme = Theme.of(tester.element(find.text('Dawn'))).colorScheme;
 
     await _click(tester, find.text('Dawn'));
@@ -451,35 +391,6 @@ void main() {
     await tester.tap(star);
     await tester.pump();
     expect(_collections.toggled, ['Morning']);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the More menu keeps the Songs view and the artist link', (
-    tester,
-  ) async {
-    final (_, container) = await _pump(tester);
-
-    await tester.tap(findByTooltip(_more).first);
-    await tester.pumpAndSettle();
-    expect(find.text('Artist Page'), findsOneWidget);
-    expect(find.text('Albums'), findsOneWidget);
-    await tester.tap(find.text('Songs'));
-    await _settle(tester);
-
-    expect(container.read(settingsProvider).libraryArtistShowsSongs, isTrue);
-    expect(find.byType(DesktopArtistHeader), findsNothing);
-    // The songs view keeps its switch back to the albums.
-    expect(find.text('Albums'), findsWidgets);
-    expect(find.text('Artist Page'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the Material style keeps its row of albums', (tester) async {
-    await _pump(tester, mornye: false);
-
-    expect(find.byType(DesktopArtistHeader), findsNothing);
-    expect(find.byType(DesktopArtistAlbumSection), findsNothing);
-    expect(find.byType(ArtistAlbumStrip), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
