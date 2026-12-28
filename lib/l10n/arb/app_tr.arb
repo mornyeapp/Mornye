@@ -3487,7 +3487,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Kitaplığınızı yeni dosyalar için otomatik olarak tarayın",
+  "libraryAutoScanSubtitle": "Yeni şarkıları ekler ve dosyası artık olmayan şarkıları kaldırır",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

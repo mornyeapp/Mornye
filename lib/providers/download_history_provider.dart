@@ -209,6 +209,9 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
       'history_audio_metadata_probed_paths_v1';
   static const _audioMetadataProbedPathsMax = 500;
   final HistoryDatabase _db;
+
+  /// Downloads this run of the app was the first to find missing.
+  final _newSuspects = <String>{};
   bool _isLoaded = false;
   bool _isSafRepairInProgress = false;
   bool _isAudioMetadataBackfillInProgress = false;
@@ -1277,38 +1280,10 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
         if ((entry['file_path'] as String? ?? '').trim().isNotEmpty)
           entry['id'] as String,
     };
-    final previousSuspectIds = <String>{
-      for (final id in checkedIds)
-        if (prefs.getBool('$_startupOrphanSuspectPrefix$id') == true) id,
-    };
-    final decision = reconcileStartupOrphanSuspects(
-      checkedIds: checkedIds,
-      missingIds: result.missing,
-      previousSuspectIds: previousSuspectIds,
-    );
-    final prefWrites = <Future<bool>>[];
-    for (final id in checkedIds) {
-      final key = '$_startupOrphanSuspectPrefix$id';
-      final legacyKey = '$_legacyStartupOrphanSuspectPrefix$id';
-      if (prefs.containsKey(legacyKey)) {
-        prefWrites.add(prefs.remove(legacyKey));
-      }
-      if (decision.pendingIds.contains(id)) {
-        if (prefs.getBool(key) != true) {
-          prefWrites.add(prefs.setBool(key, true));
-        }
-        _historyLog.d('Deferring orphan removal until next pass: $id');
-      } else if (prefs.containsKey(key)) {
-        prefWrites.add(prefs.remove(key));
-      }
-    }
-    if (prefWrites.isNotEmpty) {
-      await Future.wait(prefWrites);
-    }
-
+    final confirmed = await _confirmOrphans(checkedIds, result.missing, prefs);
     final committed = await _commitInspectedHistoryChanges(
       result,
-      remove: decision.confirmedIds,
+      remove: confirmed,
     );
 
     if (entries.length < maxItems) {
@@ -1323,6 +1298,75 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     if (committed.deleted > 0 || committed.repaired > 0) {
       _historyLog.i(
         'Startup orphan cleanup pass: removed=${committed.deleted}, repaired=${committed.repaired}, checked=${entries.length}',
+      );
+    }
+    return committed.deleted;
+  }
+
+  /// Which of [missing] an earlier run already found missing. The others are
+  /// noted for the next run, so a card that is out once costs no history.
+  Future<Set<String>> _confirmOrphans(
+    Set<String> checkedIds,
+    Set<String> missing,
+    SharedPreferences prefs,
+  ) async {
+    final decision = reconcileStartupOrphanSuspects(
+      checkedIds: checkedIds,
+      missingIds: missing,
+      previousSuspectIds: {
+        for (final id in checkedIds)
+          if (!_newSuspects.contains(id) &&
+              prefs.getBool('$_startupOrphanSuspectPrefix$id') == true)
+            id,
+      },
+    );
+    _newSuspects
+      ..removeAll(checkedIds)
+      ..addAll(decision.pendingIds);
+    final prefWrites = <Future<bool>>[];
+    for (final id in checkedIds) {
+      final key = '$_startupOrphanSuspectPrefix$id';
+      final legacyKey = '$_legacyStartupOrphanSuspectPrefix$id';
+      if (prefs.containsKey(legacyKey)) {
+        prefWrites.add(prefs.remove(legacyKey));
+      }
+      if (decision.pendingIds.contains(id)) {
+        if (prefs.getBool(key) != true) {
+          prefWrites.add(prefs.setBool(key, true));
+        }
+        _historyLog.d('Deferring orphan removal until next run: $id');
+      } else if (prefs.containsKey(key)) {
+        prefWrites.add(prefs.remove(key));
+      }
+    }
+    await Future.wait(prefWrites);
+    return decision.confirmedIds;
+  }
+
+  /// The history's part of an automatic scan: checks every download, and
+  /// removes those an earlier run of the app found missing too.
+  Future<int> removeConfirmedOrphans() async {
+    final inspection = await _inspectHistory();
+    if (!ref.mounted) return 0;
+    final prefs = await SharedPreferences.getInstance();
+    final noted = {
+      for (final key in prefs.getKeys())
+        if (key.startsWith(_startupOrphanSuspectPrefix))
+          key.substring(_startupOrphanSuspectPrefix.length),
+    };
+    final confirmed = await _confirmOrphans(
+      {...noted, ...inspection.missing},
+      inspection.missing,
+      prefs,
+    );
+    if (!ref.mounted) return 0;
+    final committed = await _commitInspectedHistoryChanges(
+      inspection,
+      remove: confirmed,
+    );
+    if (committed.deleted > 0 || committed.repaired > 0) {
+      _historyLog.i(
+        'Automatic scan: removed ${committed.deleted} missing downloads, repaired ${committed.repaired}',
       );
     }
     return committed.deleted;

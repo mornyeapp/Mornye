@@ -3173,7 +3173,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "مسح مكتبتك تلقائياً للملفات الجديدة",
+  "libraryAutoScanSubtitle": "يضيف الأغاني الجديدة ويزيل الأغاني التي لم يعد ملفها موجوداً",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

@@ -3185,7 +3185,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Automatically scan your library for new files",
+  "libraryAutoScanSubtitle": "新しい曲を追加し、ファイルがなくなった曲を取り除きます",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

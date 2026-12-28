@@ -2486,7 +2486,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Automatically scan your library for new files",
+  "libraryAutoScanSubtitle": "添加新歌曲，并移除文件已不存在的歌曲",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

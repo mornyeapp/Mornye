@@ -3831,7 +3831,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Otomatis memindai file baru di koleksi Anda",
+  "libraryAutoScanSubtitle": "Menambahkan lagu baru dan menghapus lagu yang filenya sudah tidak ada",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

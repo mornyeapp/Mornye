@@ -3194,7 +3194,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Automatically scan your library for new files",
+  "libraryAutoScanSubtitle": "Voegt nieuwe nummers toe en verwijdert nummers waarvan het bestand weg is",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

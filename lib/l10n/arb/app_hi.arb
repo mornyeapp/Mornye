@@ -3173,7 +3173,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Automatically scan your library for new files",
+  "libraryAutoScanSubtitle": "नए गाने जोड़ता है और वे गाने हटाता है जिनकी फ़ाइल अब नहीं है",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

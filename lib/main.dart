@@ -1026,6 +1026,12 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     }
 
     await ref.read(localLibraryProvider.notifier).scanAllSources(notify: false);
+    if (!mounted || ref.read(localLibraryProvider).scanWasCancelled) return;
+    try {
+      await ref.read(downloadHistoryProvider.notifier).removeConfirmedOrphans();
+    } catch (e) {
+      debugPrint('Failed to check the download history: $e');
+    }
   }
 
   Future<void> _initializeAppServices() async {

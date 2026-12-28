@@ -3483,7 +3483,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Analizza automaticamente la libreria alla ricerca di nuovi file",
+  "libraryAutoScanSubtitle": "Aggiunge i brani nuovi e rimuove quelli il cui file non esiste più",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

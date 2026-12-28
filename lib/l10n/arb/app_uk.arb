@@ -3515,7 +3515,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Автоматичне сканування бібліотеки на наявність нових файлів",
+  "libraryAutoScanSubtitle": "Додає нові пісні та прибирає ті, файлів яких більше немає",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

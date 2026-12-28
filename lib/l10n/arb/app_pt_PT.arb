@@ -3252,7 +3252,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Escanear automaticamente sua biblioteca em busca de novos arquivos",
+  "libraryAutoScanSubtitle": "Adiciona músicas novas e remove as que já não têm ficheiro",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

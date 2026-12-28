@@ -3499,7 +3499,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Escanear automáticamente tu librería por nuevos archivos",
+  "libraryAutoScanSubtitle": "Añade las canciones nuevas y quita las que ya no tienen archivo",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

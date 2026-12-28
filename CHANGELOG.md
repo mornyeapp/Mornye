@@ -102,6 +102,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Less work on Linux without a graphics driver**: On computers that draw the screen with the processor alone, playing music now takes much less of it.
 - **Download All asks once**: *Download All* on a playlist, in Loved or on a page from an extension now goes straight to the choice of quality, which already says how many songs there are. The question before it only comes when you turned that choice off, because the download would start right away.
 - **AutoMix while your DAC is away**: With bit-perfect output on and no USB DAC connected, AutoMix, gapless playback and volume normalization now keep working. They rest again once the DAC is back.
+- **Auto Scan also clears deleted downloads**: With *Auto Scan* on, Mornye now checks all your downloads after each scan, not just a few each time you open the app. A download whose file is still gone the next time you start Mornye leaves your history. Songs from your music folders already leave the Library with the scan, and the setting now says so. Songs on a drive or memory card that is not connected stay.
 
 ### Fixed
 

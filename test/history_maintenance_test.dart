@@ -535,6 +535,47 @@ void main() {
     }
   });
 
+  test('an automatic scan removes a download two runs found missing', () async {
+    final folder = await Directory.systemTemp.createTemp('history_scan');
+    addTearDown(() => folder.delete(recursive: true));
+    final kept = File('${folder.path}/kept.flac')..writeAsStringSync('song');
+    DownloadHistoryItem song(String id, String path) => DownloadHistoryItem(
+      id: id,
+      trackName: id,
+      artistName: 'Artist',
+      albumName: 'Album',
+      filePath: path,
+      service: 'example',
+      downloadedAt: DateTime(2026),
+    );
+    final back = File('${folder.path}/back.flac');
+    final database = InspectionHistory([
+      song('kept', kept.path),
+      song('back', back.path),
+      for (var i = 0; i < 100; i++)
+        song('gone$i', '${folder.path}/gone$i.flac'),
+    ]);
+    SharedPreferences.setMockInitialValues({});
+    Future<int> scan(ProviderContainer run) =>
+        run.read(downloadHistoryProvider.notifier).removeConfirmedOrphans();
+    ProviderContainer start() => _history(database, song('kept', kept.path));
+
+    // However often one run scans, it only notes what is missing.
+    final first = start();
+    expect(await scan(first), 0);
+    expect(await scan(first), 0);
+    expect(database.rows, hasLength(102));
+
+    back.writeAsStringSync('song');
+    expect(await scan(start()), 100);
+    expect(database.rows.keys, {'kept', 'back'});
+
+    // A file that came back starts over.
+    back.deleteSync();
+    expect(await scan(start()), 0);
+    expect(database.rows.keys, {'kept', 'back'});
+  });
+
   test('newer tag scan results survive an older metadata probe', () {
     final original = _track('kept');
     final current = original.copyWith(

@@ -3480,7 +3480,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "自動掃描音樂庫，尋找新增的檔案",
+  "libraryAutoScanSubtitle": "加入新歌曲，並移除檔案已不存在的歌曲",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

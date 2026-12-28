@@ -3450,7 +3450,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Автоматически сканировать медиатеку на новые файлы",
+  "libraryAutoScanSubtitle": "Добавляет новые песни и убирает те, файлов которых больше нет",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

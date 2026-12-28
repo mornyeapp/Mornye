@@ -3309,7 +3309,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "라이브러리에서 새 파일을 자동으로 스캔합니다",
+  "libraryAutoScanSubtitle": "새 곡을 추가하고 파일이 없어진 곡을 목록에서 제거합니다",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

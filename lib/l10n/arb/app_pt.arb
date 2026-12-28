@@ -2158,7 +2158,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Automatically scan your library for new files",
+  "libraryAutoScanSubtitle": "Adiciona músicas novas e remove as que já não têm ficheiro",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

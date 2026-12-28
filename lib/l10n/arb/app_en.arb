@@ -5120,7 +5120,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Automatically scan your library for new files",
+  "libraryAutoScanSubtitle": "Adds new songs and removes songs whose file is gone",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

@@ -3496,7 +3496,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Tự động quét thư viện để tìm các tệp nhạc mới",
+  "libraryAutoScanSubtitle": "Thêm bài hát mới và gỡ những bài không còn tệp",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },

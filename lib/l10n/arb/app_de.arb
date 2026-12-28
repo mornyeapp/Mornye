@@ -3231,7 +3231,7 @@
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"
   },
-  "libraryAutoScanSubtitle": "Scanne die Bibliothek automatisch nach neuen Dateien",
+  "libraryAutoScanSubtitle": "Fügt neue Titel hinzu und entfernt Titel, deren Datei nicht mehr da ist",
   "@libraryAutoScanSubtitle": {
     "description": "Subtitle for auto scan setting"
   },
