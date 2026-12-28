@@ -1184,6 +1184,36 @@ void main() {
     expect(updated.apiKey, earlier.apiKey);
   });
 
+  test('a late probe cannot replace a newer discovery result', () async {
+    final harness = await _started();
+    addTearDown(harness.controller.acquireDiscovery());
+    final record = await harness.controller.pair(
+      linkTestTarget('a'),
+      '123456',
+      typed: true,
+    );
+    await pumpEventQueue();
+    harness.browser.resolve('a', '10.0.0.7');
+    await pumpEventQueue();
+    final target = linkTestTarget('a', host: '10.0.0.7');
+    expect(harness.state.addressForApproval(record)?.address, target.address);
+
+    harness.browser.resolve('a', '10.0.0.8');
+    await pumpEventQueue();
+    await expectLater(
+      harness.controller.reconnectPaired(target, replacing: record),
+      throwsA(
+        isA<LinkPairingException>().having(
+          (error) => error.error,
+          'error',
+          LinkPairingError.cancelled,
+        ),
+      ),
+    );
+    expect(harness.sessions.single.server.address, record.address);
+    expect(harness.sessions.single.server.typedAddress, isTrue);
+  });
+
   test('a typed address is not replaced by one discovery finds', () async {
     final harness = await _started();
     // Typed, as a VPN address is: the local network cannot have found it.
@@ -1192,6 +1222,10 @@ void main() {
     await pumpEventQueue();
     final session = harness.sessions.single;
     expect(record.typedAddress, isTrue);
+    expect(harness.browser.started, 0);
+    // A fixed address alone no longer starts a search. Open Devices.
+    addTearDown(harness.controller.acquireDiscovery());
+    await pumpEventQueue();
 
     harness.browser.resolve('a', '10.0.0.7');
     await pumpEventQueue();
@@ -1220,6 +1254,7 @@ void main() {
 
   test('typing the address of a paired computer keeps it there', () async {
     final harness = await _started();
+    addTearDown(harness.controller.acquireDiscovery());
     await harness.controller.pair(linkTestTarget('a'), '123456');
     await pumpEventQueue();
     expect(harness.state.servers.single.typedAddress, isFalse);
@@ -1569,6 +1604,233 @@ void main() {
     await pumpEventQueue();
     expect(harness.state.localNetworkAvailable, isFalse);
   });
+
+  test(
+    'Android can rediscover a paired computer off Wi-Fi on the Link page',
+    () async {
+      final harness = await _started(onWifi: false);
+      await harness.controller.refreshLocalNetwork();
+      final paired = await harness.controller.pair(
+        linkTestTarget('a'),
+        '123456',
+      );
+      final session = harness.sessions.single;
+      session.emit(LinkConnectionState.connecting);
+      await pumpEventQueue();
+      expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+
+      final release = harness.controller.acquireDiscovery();
+      addTearDown(release);
+      await pumpEventQueue();
+      expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+      expect(harness.state.localNetworkAvailable, isFalse);
+      harness.browser.resolve('a', '192.168.42.7');
+      await pumpEventQueue();
+      expect(session.server.address, 'https://192.168.42.7:47710');
+      expect(session.server.connectionId, paired.connectionId);
+      expect(session.localNetworks, [false]);
+
+      // The session stays alive while backgrounding ends the search.
+      await _lifecycle([AppLifecycleState.inactive]);
+      await _lifecycle([AppLifecycleState.hidden, AppLifecycleState.paused]);
+      expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+      await _lifecycle([
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]);
+      expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+      release();
+      await pumpEventQueue();
+      // Resuming started its own recovery window. It ends on connection.
+      expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+      session.emit(LinkConnectionState.connected);
+      await pumpEventQueue();
+      expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+    },
+  );
+
+  testWidgets('a lost Android link gets one bounded search without Devices', (
+    tester,
+  ) async {
+    final harness = LinkClientHarness()..onWifi = false;
+    addTearDown(harness.container.dispose);
+    await harness.start();
+    await harness.controller.refreshLocalNetwork();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    final session = harness.sessions.single;
+    session.emit(LinkConnectionState.connected);
+    await tester.pump();
+    expect(harness.browser.started, 0);
+    session.emit(
+      LinkConnectionState.disconnected,
+      LinkSessionIssue.unreachable,
+    );
+    await tester.pump();
+    expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+    await tester.pump(LinkClientController.networkDiscoveryDuration);
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+    expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+    session.emit(LinkConnectionState.connecting);
+    await tester.pump();
+    session.emit(
+      LinkConnectionState.disconnected,
+      LinkSessionIssue.unreachable,
+    );
+    await tester.pump();
+    expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+  });
+
+  test(
+    'an Android network change follows only selected computers without Devices',
+    () async {
+      final changes = StreamController<void>.broadcast();
+      addTearDown(changes.close);
+      final harness = await _started(networkChanges: changes.stream);
+      final controller = harness.controller;
+      final a = await controller.pair(linkTestTarget('a'), '123456');
+      final b = await controller.pair(linkTestTarget('b'), '123456');
+      await controller.setAutoRediscovery(false, serverId: 'b');
+      await controller.setAutoRediscovery(false);
+      harness.onWifi = false;
+      changes.add(null);
+      await pumpEventQueue();
+      expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+      expect(await LinkClientStore().autoRediscovery(), isFalse);
+      expect((await LinkClientStore().servers()).map((s) => s.autoRediscover), [
+        true,
+        false,
+      ]);
+
+      await controller.setAutoRediscovery(true);
+      await pumpEventQueue();
+      expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+      // The phone's upstream can stay cellular across two tethering networks.
+      final started = harness.browser.started;
+      changes.add(null);
+      await pumpEventQueue();
+      expect(harness.browser.started, started + 1);
+      harness.browser.resolve('b', '192.168.42.8');
+      harness.browser.resolve('a', '192.168.42.7');
+      await pumpEventQueue();
+      expect(
+        harness.sessions.first.server.address,
+        'https://192.168.42.7:47710',
+      );
+      expect(harness.sessions.first.server.connectionId, a.connectionId);
+      expect(harness.sessions.last.server.address, b.address);
+      expect(harness.sessions.last.calls, isNot(contains('reconnect')));
+      harness.sessions.first.emit(LinkConnectionState.connected);
+      await pumpEventQueue();
+      expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+    },
+  );
+
+  test('a background Android session recovers a lost PC on a tether', () async {
+    final harness = await _started(onWifi: false);
+    await harness.controller.refreshLocalNetwork();
+    final paired = await harness.controller.pair(linkTestTarget('a'), '123456');
+    final session = harness.sessions.single;
+    session.emit(LinkConnectionState.connected);
+    await pumpEventQueue();
+    await _lifecycle([AppLifecycleState.hidden, AppLifecycleState.paused]);
+    session.emit(
+      LinkConnectionState.disconnected,
+      LinkSessionIssue.unreachable,
+    );
+    await pumpEventQueue();
+    expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+    harness.browser.resolve('a', '192.168.42.7');
+    await pumpEventQueue();
+    expect(session.server.address, 'https://192.168.42.7:47710');
+    expect(session.server.connectionId, paired.connectionId);
+    expect(harness.pairing.pins, ['123456']);
+    session.emit(LinkConnectionState.connected);
+    await pumpEventQueue();
+    expect(harness.state.discovery, LinkDiscoveryStatus.idle);
+  });
+
+  test(
+    'disabling a computer during certificate verification keeps its address',
+    () async {
+      final harness = await _started();
+      final record = await harness.controller.pair(
+        linkTestTarget('a'),
+        '123456',
+      );
+      addTearDown(harness.controller.acquireDiscovery());
+      await pumpEventQueue();
+      harness.proof = Completer<void>();
+      harness.browser.resolve('a', '192.168.42.7');
+      await pumpEventQueue();
+      await harness.controller.setAutoRediscovery(false, serverId: 'a');
+      harness.proof!.complete();
+      await pumpEventQueue();
+      expect(harness.sessions.single.server.address, record.address);
+      expect(harness.sessions.single.server.typedAddress, isFalse);
+      await harness.controller.setAutoRediscovery(true, serverId: 'a');
+      await pumpEventQueue();
+      expect(
+        harness.sessions.single.server.address,
+        'https://192.168.42.7:47710',
+      );
+    },
+  );
+
+  test('the iOS Link page still waits for Wi-Fi or Ethernet', () async {
+    final harness = await _started(platform: 'ios', onWifi: false);
+    await harness.controller.refreshLocalNetwork();
+    addTearDown(harness.controller.acquireDiscovery());
+    await pumpEventQueue();
+    expect(harness.browser.started, 0);
+  });
+
+  testWidgets(
+    'a failed Android search off Wi-Fi retries until the page closes',
+    (tester) async {
+      final harness = LinkClientHarness()..onWifi = false;
+      addTearDown(harness.container.dispose);
+      await harness.start();
+      await harness.controller.refreshLocalNetwork();
+      final release = harness.controller.acquireDiscovery();
+      addTearDown(release);
+      await tester.pump();
+      harness.browser.events!.addError(StateError('Discovery failed'));
+      await tester.pump();
+      await tester.pump(LinkClientController.discoveryRetryDelay);
+      expect(harness.browser.started, 2);
+      harness.browser.events!.addError(StateError('Discovery failed again'));
+      await tester.pump();
+      release();
+      await tester.pump();
+      await tester.pump(LinkClientController.discoveryRetryDelay * 3);
+      expect(harness.browser.started, 2);
+    },
+  );
+
+  test(
+    'an off-Wi-Fi search does not interrupt a working public link',
+    () async {
+      final harness = await _started(onWifi: false);
+      await harness.controller.refreshLocalNetwork();
+      final paired = await harness.controller.pair(
+        linkTestTarget('a'),
+        '123456',
+      );
+      const url = 'https://music.example.net';
+      await harness.controller.setPublicAddress('a', url);
+      final session = harness.sessions.single..publicOrigin = Uri.parse(url);
+      session.emit(LinkConnectionState.connected);
+      addTearDown(harness.controller.acquireDiscovery());
+      await pumpEventQueue();
+      expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+      harness.browser.resolve('a', '192.168.42.7');
+      await pumpEventQueue();
+      expect(session.server.address, paired.address);
+      expect(session.activeOrigin.toString(), url);
+    },
+  );
 
   test('joining Wi-Fi restarts discovery without restarting the app', () async {
     final changes = StreamController<void>.broadcast();

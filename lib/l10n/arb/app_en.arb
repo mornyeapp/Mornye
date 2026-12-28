@@ -16557,6 +16557,40 @@
   "@linkPairAgain": {
     "description": "Action that repeats pairing with a computer that no longer accepts this phone"
   },
+  "linkAddressChanged": "Found {name} at a different address. Let Mornye update it when you switch networks?",
+  "@linkAddressChanged": {
+    "description": "Offer to stop using a manually entered address for a paired computer",
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "linkFindAutomatically": "Find automatically",
+  "@linkFindAutomatically": {
+    "description": "Use the discovered address of an already paired computer and follow future changes"
+  },
+  "linkAutoRediscovery": "Automatic rediscovery",
+  "@linkAutoRediscovery": {
+    "description": "Opens the choice of paired computers to find automatically"
+  },
+  "linkAutoRediscoveryEnable": "Find computers automatically",
+  "@linkAutoRediscoveryEnable": {
+    "description": "Master switch above the paired computers in the rediscovery sheet"
+  },
+  "linkAutoRediscoveryHint": "Look for selected computers when the network changes or a connection drops. Turn this off to approve new addresses yourself.",
+  "@linkAutoRediscoveryHint": {
+    "description": "Explains when automatic rediscovery runs and what turning it off does"
+  },
+  "linkAutoRediscoveryFailed": "Couldn’t save your discovery settings. Try again.",
+  "@linkAutoRediscoveryFailed": {
+    "description": "Failure to save a discovery choice on this phone"
+  },
+  "linkUseNewAddress": "Use new address",
+  "@linkUseNewAddress": {
+    "description": "Accept the discovered address without enabling automatic rediscovery"
+  },
+  "linkNewAddressFound": "Found {name} at a different address.",
+  "@linkNewAddressFound": {
+    "description": "A paired computer moved while automatic rediscovery is off",
+    "placeholders": { "name": { "type": "String" } }
+  },
   "linkTransfersTitle": "Transfers",
   "@linkTransfersTitle": {
     "description": "Mornye Link: title of the list of songs copied between this device and a linked phone or computer, and of the rows that open it"
@@ -16946,6 +16980,10 @@
   "linkLocalNetworkAllow": "Allow access",
   "@linkLocalNetworkAllow": {
     "description": "Button that asks for local network access again"
+  },
+  "linkAndroidNetworkHint": "Connect the other device to this phone’s hotspot, use USB tethering, or join the same Wi-Fi network on both devices.",
+  "@linkAndroidNetworkHint": {
+    "description": "Connection options while Android searches without Wi-Fi or Ethernet"
   },
   "linkWifiOffTitle": "Not on Wi-Fi",
   "@linkWifiOffTitle": {

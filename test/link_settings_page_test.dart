@@ -37,6 +37,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_client_fakes.dart';
 import 'support/link_desktop_fakes.dart';
+import 'support/pump_frames.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 
@@ -367,9 +368,10 @@ void main() {
       bool mornye = false,
       bool localNetworkAllowed = true,
       bool onWifi = true,
+      String platform = 'android',
       CodeScanner? scanner,
     }) async {
-      final harness = LinkClientHarness()
+      final harness = LinkClientHarness(platform: platform)
         ..localNetworkAllowed = localNetworkAllowed
         ..onWifi = onWifi;
       await tester.pumpWidget(
@@ -386,6 +388,48 @@ void main() {
     }
 
     for (final mornye in [false, true]) {
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: rediscovery remembers individual switches',
+        (tester) async {
+          await pumpPage(tester, mornye: mornye);
+          final controller = ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          ).read(linkClientControllerProvider.notifier);
+          await controller.pair(linkTestTarget('a'), '123456');
+          await controller.pair(linkTestTarget('b'), '123456', typed: true);
+          await _settle(tester);
+          final row = find.text(_l10n.linkAutoRediscovery);
+          await tester.scrollUntilVisible(row, 200);
+          await tester.ensureVisible(row);
+          await tester.pump();
+          await tester.tap(row);
+          await pumpFrames(tester, 40);
+          final master = find.byKey(const ValueKey('link-rediscovery'));
+          final a = find.byKey(const ValueKey('link-rediscovery-a'));
+          final b = find.byKey(const ValueKey('link-rediscovery-b'));
+          SettingsSwitchItem item(Finder finder) =>
+              tester.widget<SettingsSwitchItem>(finder);
+          expect(item(master).value, isTrue);
+          expect(item(a).value, isTrue);
+          expect(item(b).value, isFalse);
+          await tester.tap(a);
+          await _settle(tester);
+          await tester.tap(b);
+          await _settle(tester);
+          await tester.tap(master);
+          await _settle(tester);
+          expect(item(master).value, isFalse);
+          expect(item(a).enabled, isFalse);
+          expect(item(b).enabled, isFalse);
+          await tester.tap(master);
+          await _settle(tester);
+          expect(item(a).value, isFalse);
+          expect(item(b).value, isTrue);
+          expect(item(b).enabled, isTrue);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+
       testWidgets(
         '${mornye ? 'Mornye' : 'Material'}: a known new IP skips the PIN dialog',
         (tester) async {
@@ -427,6 +471,29 @@ void main() {
           harness.browser.resolve('a', '10.0.0.2');
           await _settle(tester);
           expect(session.server.address, 'https://192.168.18.5:47710');
+          // Opt back in to automatic addresses without exchanging a new key.
+          final automatic = find.text(_l10n.linkFindAutomatically);
+          await tester.scrollUntilVisible(automatic, -300);
+          await tester.ensureVisible(automatic);
+          await _settle(tester);
+          harness.pairing.targets['10.0.0.2'] = linkTestTarget(
+            'a',
+            pairing: false,
+          );
+          await tester.tap(automatic);
+          await _settle(tester);
+          expect(
+            harness.pairing.probes.last.expectedFingerprint,
+            record.fingerprint,
+          );
+          expect(session.server.typedAddress, isFalse);
+          expect(session.server.connectionId, record.connectionId);
+          expect(automatic, findsNothing);
+          harness.browser.resolve('a', '192.168.42.7');
+          await _settle(tester);
+          expect(session.server.address, 'https://192.168.42.7:47710');
+          expect(harness.pairing.pins, ['123456']);
+          expect(harness.sessions, [session]);
           await tester.pumpWidget(const SizedBox());
           await tester.pump();
         },
@@ -936,9 +1003,94 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('says when Wi-Fi is off', (tester) async {
-      await pumpPage(tester, onWifi: false);
+    testWidgets('accepting one new address leaves rediscovery off', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester, onWifi: false);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LinkSettingsPage)),
+      );
+      final controller = container.read(linkClientControllerProvider.notifier);
+      final record = await controller.pair(
+        linkTestTarget('a'),
+        '123456',
+        typed: true,
+      );
+      await controller.setAutoRediscovery(false);
+      await _settle(tester);
+      harness.browser.resolve('a', '192.168.42.7');
+      harness.pairing.targets['192.168.42.7'] = linkTestTarget(
+        'a',
+        host: '192.168.42.7',
+        pairing: false,
+      );
+      await _settle(tester);
+      expect(find.text(_l10n.linkFindAutomatically), findsNothing);
+      expect(harness.sessions.single.server.address, record.address);
+      await tester.tap(find.text(_l10n.linkUseNewAddress));
+      await _settle(tester);
+      final saved = harness.sessions.single.server;
+      expect(saved.address, 'https://192.168.42.7:47710');
+      expect(saved.connectionId, record.connectionId);
+      expect(saved.autoRediscover, isFalse);
+      expect(
+        container.read(linkClientControllerProvider).autoRediscovery,
+        isFalse,
+      );
+      harness.browser.resolve('a', '192.168.42.8');
+      await _settle(tester);
+      expect(harness.sessions.single.server.address, saved.address);
+      expect(harness.pairing.pins, ['123456']);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a different server cannot take over a typed address', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester, onWifi: false);
+      final controller = ProviderScope.containerOf(
+        tester.element(find.byType(LinkSettingsPage)),
+      ).read(linkClientControllerProvider.notifier);
+      final record = await controller.pair(
+        linkTestTarget('a'),
+        '123456',
+        typed: true,
+      );
+      await _settle(tester);
+      harness.browser.resolve('a', '192.168.42.7');
+      await _settle(tester);
+      // The endpoint reports a different id despite the same fingerprint.
+      final other = linkTestTarget('another', host: '192.168.42.7');
+      expect(other.fingerprint, record.fingerprint);
+      harness.pairing.targets['192.168.42.7'] = other;
+      await tester.tap(find.text(_l10n.linkFindAutomatically));
+      await _settle(tester);
+      expect(find.text(_l10n.linkErrorCertificateTitle), findsOneWidget);
+      expect(harness.sessions.single.server.address, record.address);
+      expect(harness.sessions.single.server.typedAddress, isTrue);
+      expect(harness.pairing.pins, ['123456']);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('iOS still asks for Wi-Fi when offline', (tester) async {
+      await pumpPage(tester, platform: 'ios', onWifi: false);
       expect(find.text(_l10n.linkWifiOffTitle), findsOneWidget);
+      expect(find.text(_l10n.linkAndroidNetworkHint), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('the Android network hint goes away when a device is found', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester, onWifi: false);
+      expect(find.text(_l10n.linkAndroidNetworkHint), findsOneWidget);
+      expect(find.text(_l10n.linkWifiOffTitle), findsNothing);
+      harness.browser.resolve('a', '192.168.42.7');
+      await _settle(tester);
+      expect(find.text(_l10n.linkAndroidNetworkHint), findsNothing);
+      expect(find.text('Desktop a'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     });
@@ -1004,6 +1156,14 @@ void main() {
           );
           expect(find.text('ab12 cd34'), findsOneWidget);
           expect(find.text('Desktop server-1'), findsNothing);
+          // A phone seeing only its own announcement still needs the hint.
+          harness.onWifi = false;
+          final controller = ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          ).read(linkClientControllerProvider.notifier);
+          await controller.refreshLocalNetwork();
+          await _settle(tester);
+          expect(find.text(_l10n.linkAndroidNetworkHint), findsOneWidget);
           // Computer-only rows stay on the computer.
           expect(find.text(_l10n.linkDesktopFirewallHint), findsNothing);
           expect(find.text(_l10n.linkDesktopAddSubsonicApp), findsNothing);

@@ -80,6 +80,33 @@ void main() {
     expect((await LinkClientStore().servers()).single.typedAddress, isFalse);
   });
 
+  test(
+    'earlier pairings default by address origin and retain overrides',
+    () async {
+      final preferences = await SharedPreferences.getInstance();
+      final automatic = _record('a').toJson()..remove('autoRediscover');
+      final manual = _record('b').toJson()
+        ..remove('autoRediscover')
+        ..['typedAddress'] = true;
+      await preferences.setString(
+        LinkClientStore.serversKey,
+        jsonEncode([automatic, manual]),
+      );
+      final store = LinkClientStore();
+      final servers = await store.servers();
+      expect(await store.autoRediscovery(), isTrue);
+      expect(servers.map((s) => s.autoRediscover), [true, false]);
+      await store.upsert(servers.first.copyWith(autoRediscover: false));
+      await store.upsert(servers.last.copyWith(autoRediscover: true));
+      await store.setAutoRediscovery(false);
+      final restored = LinkClientStore();
+      expect(await restored.autoRediscovery(), isFalse);
+      final saved = await restored.servers();
+      expect(saved.map((s) => s.autoRediscover), [false, true]);
+      expect(saved.map((s) => s.typedAddress), [false, true]);
+    },
+  );
+
   test('removing and the active choice persist', () async {
     final store = LinkClientStore();
     await store.upsert(_record('a'));

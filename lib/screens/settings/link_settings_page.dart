@@ -30,11 +30,13 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/link/link_metadata_update_page.dart';
+import 'package:mornye/widgets/link/link_new_address_button.dart';
 import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
@@ -61,47 +63,15 @@ class LinkSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
-  late final VoidCallback _releaseDiscovery;
   var _busy = false;
 
   LinkClientController get _controller =>
       ref.read(linkClientControllerProvider.notifier);
 
-  @override
-  void initState() {
-    super.initState();
-    // A part lists no nearby hosts, so it does not search for them.
-    _releaseDiscovery = widget.section == null
-        ? _controller.acquireDiscovery()
-        : () {};
-  }
-
-  @override
-  void dispose() {
-    _releaseDiscovery();
-    super.dispose();
-  }
-
   void _showMessage(String message) {
     if (!mounted) return;
     showAppSnackBar(context, content: Text(message));
   }
-
-  Future<void> _showCertificateWarning() => showAppDialog<void>(
-    context: context,
-    builder: (context) => AppAlertDialog(
-      icon: const Icon(Icons.gpp_maybe_outlined),
-      title: Text(context.l10n.linkErrorCertificateTitle),
-      content: Text(context.l10n.linkErrorCertificate),
-      actions: [
-        AppDialogAction(
-          filled: true,
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(MaterialLocalizations.of(context).okButtonLabel),
-        ),
-      ],
-    ),
-  );
 
   /// Reads the computer's `info`, then asks for the PIN and pairs. [typed]
   /// says whether the person typed the address; null keeps what a known
@@ -134,7 +104,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
       if (!mounted) return;
       setState(() => _busy = false);
       if (error.error == LinkPairingError.certificateMismatch) {
-        await _showCertificateWarning();
+        await showLinkCertificateWarning(context);
       } else {
         _showMessage(linkPairingErrorMessage(context.l10n, error.error));
       }
@@ -217,12 +187,13 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   );
 
   /// Pairs a known computer again, at its advertised address when the
-  /// network shows it, else at the saved one. A typed address is kept.
+  /// network shows it and automatic updates are on, else at the saved one.
   Future<void> _pairAgain(LinkServerRecord record) {
-    final found = ref
-        .read(linkClientControllerProvider)
-        .discoveredServer(record.serverId);
-    if (found != null && !record.typedAddress) return _pairDiscovered(found);
+    final state = ref.read(linkClientControllerProvider);
+    final found = state.discoveredServer(record.serverId);
+    if (found != null && state.followsAddress(record)) {
+      return _pairDiscovered(found);
+    }
     final address = Uri.parse(record.address);
     return _pair(address.host, address.port, name: record.name);
   }
@@ -255,7 +226,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     } on LinkPairingException catch (error) {
       if (!mounted) return;
       if (error.error == LinkPairingError.certificateMismatch) {
-        await _showCertificateWarning();
+        await showLinkCertificateWarning(context);
       } else {
         _showMessage(linkPairingErrorMessage(context.l10n, error.error));
       }
@@ -330,12 +301,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
 
   List<Widget> _notices(LinkClientState state) {
     final l10n = context.l10n;
-    final permissionDenied =
-        state.discovery == LinkDiscoveryStatus.permissionDenied ||
-        state.issue == LinkSessionIssue.localNetworkPermission ||
-        state.issues.values.contains(LinkSessionIssue.localNetworkPermission);
     return [
-      if (permissionDenied)
+      if (state.localNetworkPermissionDenied)
         SettingsInfoCard(
           tone: SettingsInfoTone.warning,
           icon: Icons.wifi_off_rounded,
@@ -348,13 +315,21 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
             tonal: true,
           ),
         )
-      else if (!state.localNetworkAvailable)
-        SettingsInfoCard(
-          tone: SettingsInfoTone.warning,
-          icon: Icons.wifi_off_rounded,
-          title: l10n.linkWifiOffTitle,
-          message: l10n.linkWifiOffMessage,
-        ),
+      else if (!state.localNetworkAvailable &&
+          !state.connections.containsValue(LinkConnectionState.connected) &&
+          _otherDevices(state.discovered).isEmpty)
+        if (ref.watch(linkClientEnvironmentProvider).platform == 'android')
+          SettingsInfoCard(
+            icon: Icons.wifi_tethering,
+            message: l10n.linkAndroidNetworkHint,
+          )
+        else
+          SettingsInfoCard(
+            tone: SettingsInfoTone.warning,
+            icon: Icons.wifi_off_rounded,
+            title: l10n.linkWifiOffTitle,
+            message: l10n.linkWifiOffMessage,
+          ),
       for (final record in state.servers)
         if (record.publicAddressInvalid ||
             state.issueFor(record.serverId) ==
@@ -409,6 +384,19 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
             tone: SettingsInfoTone.warning,
             icon: Icons.system_update_outlined,
             message: l10n.linkIssueIncompatible(record.name),
+          )
+        else if (state.addressForApproval(record) case final found?)
+          SettingsInfoCard(
+            icon: Icons.lan_outlined,
+            message: state.canEnableRediscovery(record)
+                ? l10n.linkAddressChanged(record.name)
+                : l10n.linkNewAddressFound(record.name),
+            action: LinkNewAddressButton(
+              server: record,
+              found: found,
+              enabled: !_busy,
+              enableAutoRediscovery: state.canEnableRediscovery(record),
+            ),
           ),
     ];
   }
@@ -461,6 +449,16 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
       onTap: _busy ? null : () => _editPublicAddress(record),
     );
   }
+
+  Widget _rediscoveryRow() => SettingsItem(
+    icon: Icons.manage_search,
+    title: context.l10n.linkAutoRediscovery,
+    onTap: () => showAppScrollableBottomSheet<void>(
+      context: context,
+      title: context.l10n.linkAutoRediscovery,
+      builder: (context, scroll) => _RediscoverySheet(scroll: scroll),
+    ),
+  );
 
   List<Widget> _keepDownloadsRows(LinkClientState state) {
     final l10n = context.l10n;
@@ -602,18 +600,21 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
   }
 
+  // A shared phone can discover itself even when no other device is nearby.
+  Iterable<LinkDiscoveredServer> _otherDevices(
+    List<LinkDiscoveredServer> servers,
+  ) {
+    final ownServerId = ref.watch(
+      linkDesktopHostProvider.select((host) => host.server?.serverId),
+    );
+    return servers.where((server) => server.serverId != ownServerId);
+  }
+
   /// The hosts found on the network, or a row saying none are, and on a
   /// phone Add by address at the end.
   List<Widget> _nearbyRows(LinkClientState state, {required bool phoneRows}) {
     final l10n = context.l10n;
-    // A shared phone finds itself on the network; leave it out.
-    final ownServerId = ref.watch(
-      linkDesktopHostProvider.select((host) => host.server?.serverId),
-    );
-    final unpaired = [
-      for (final server in state.unpaired)
-        if (server.serverId != ownServerId) server,
-    ];
+    final unpaired = _otherDevices(state.unpaired).toList();
     final searching = state.discovery == LinkDiscoveryStatus.searching;
     final canScan = ref.watch(codeScannerAvailableProvider).value ?? false;
     return [
@@ -721,6 +722,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                 if (!record.isPhone)
                   LinkComputerPermissionsItem(server: record),
               ],
+              if (state.servers.any((s) => !s.isPhone)) _rediscoveryRow(),
               SettingsReveal(
                 visible: metadataUpdate,
                 child: const LinkMetadataUpdateSettingsItem(),
@@ -823,6 +825,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final state = ref.watch(linkClientControllerProvider);
+    if (widget.section == null) ref.watch(linkDiscoveryProvider);
     // Material at every size takes the grouped page; Mornye and a TV keep
     // the long one.
     if (materialRefreshedLayout(context)) {
@@ -880,6 +883,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                     if (!record.isPhone || record.publicAddress != null)
                       _publicAddressRow(record),
                   ],
+                  if (state.servers.any((s) => !s.isPhone)) _rediscoveryRow(),
                   if (metadataUpdate) const LinkMetadataUpdateSettingsItem(),
                   const LinkTransfersSettingsItem(),
                 ],
@@ -942,6 +946,57 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
             const NavBarSliverSpacer(),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RediscoverySheet extends ConsumerWidget {
+  const _RediscoverySheet({required this.scroll});
+
+  final ScrollController scroll;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(linkClientControllerProvider);
+    final l10n = context.l10n;
+    Future<void> change(bool enabled, {String? serverId}) async {
+      try {
+        await ref
+            .read(linkClientControllerProvider.notifier)
+            .setAutoRediscovery(enabled, serverId: serverId);
+      } on Object {
+        if (context.mounted) {
+          showAppSnackBar(
+            context,
+            content: Text(l10n.linkAutoRediscoveryFailed),
+          );
+        }
+      }
+    }
+
+    return SingleChildScrollView(
+      controller: scroll,
+      padding: const EdgeInsets.only(bottom: 16),
+      child: SettingsGroup(
+        children: [
+          SettingsSwitchItem(
+            key: const ValueKey('link-rediscovery'),
+            title: l10n.linkAutoRediscoveryEnable,
+            subtitle: l10n.linkAutoRediscoveryHint,
+            value: state.autoRediscovery,
+            onChanged: change,
+          ),
+          for (final record in state.servers)
+            if (!record.isPhone)
+              SettingsSwitchItem(
+                key: ValueKey('link-rediscovery-${record.serverId}'),
+                title: linkServerName(record),
+                value: record.autoRediscover,
+                enabled: state.autoRediscovery,
+                onChanged: (value) => change(value, serverId: record.serverId),
+              ),
+        ],
       ),
     );
   }

@@ -159,6 +159,7 @@ class LinkClientState {
     this.discovered = const [],
     this.discovery = LinkDiscoveryStatus.idle,
     this.localNetworkAvailable = true,
+    this.autoRediscovery = true,
   });
 
   final bool loaded;
@@ -188,6 +189,15 @@ class LinkClientState {
   /// False when neither Wi-Fi nor Ethernet is connected.
   final bool localNetworkAvailable;
 
+  /// The phone-wide switch for computers. Each computer keeps its choice.
+  final bool autoRediscovery;
+
+  bool canEnableRediscovery(LinkServerRecord record) =>
+      record.isPhone || autoRediscovery;
+
+  bool followsAddress(LinkServerRecord record) =>
+      canEnableRediscovery(record) && record.autoRediscover;
+
   LinkServerRecord? get activeServer =>
       servers.where((s) => s.serverId == activeServerId).firstOrNull;
 
@@ -204,6 +214,31 @@ class LinkClientState {
       connections[serverId] ?? LinkConnectionState.disconnected;
 
   LinkSessionIssue? issueFor(String serverId) => issues[serverId];
+
+  bool get localNetworkPermissionDenied =>
+      discovery == LinkDiscoveryStatus.permissionDenied ||
+      issue == LinkSessionIssue.localNetworkPermission ||
+      issues.containsValue(LinkSessionIssue.localNetworkPermission);
+
+  /// Searching will not resolve a refused key or a certificate warning.
+  bool canRediscover(LinkServerRecord record) {
+    final issue = issueFor(record.serverId);
+    return !localNetworkPermissionDenied &&
+        connectionFor(record.serverId) != LinkConnectionState.connected &&
+        (issue == null || issue == LinkSessionIssue.unreachable);
+  }
+
+  /// A different address the user can accept after a certificate check.
+  LinkDiscoveredServer? addressForApproval(LinkServerRecord record) {
+    if (followsAddress(record) || !canRediscover(record)) return null;
+    final found = discoveredServer(record.serverId);
+    if (found == null ||
+        found.fingerprint != record.fingerprint ||
+        found.address == record.address) {
+      return null;
+    }
+    return found;
+  }
 
   /// Whether discovery sees [server] with another certificate than the one
   /// it was paired with.
@@ -225,6 +260,7 @@ class LinkClientState {
     List<LinkDiscoveredServer>? discovered,
     LinkDiscoveryStatus? discovery,
     bool? localNetworkAvailable,
+    bool? autoRediscovery,
   }) => LinkClientState(
     loaded: loaded ?? this.loaded,
     servers: servers ?? this.servers,
@@ -238,6 +274,7 @@ class LinkClientState {
     discovered: discovered ?? this.discovered,
     discovery: discovery ?? this.discovery,
     localNetworkAvailable: localNetworkAvailable ?? this.localNetworkAvailable,
+    autoRediscovery: autoRediscovery ?? this.autoRediscovery,
   );
 }
 
@@ -386,6 +423,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (_disposed) return;
     final store = _store;
     final servers = await store.servers();
+    final autoRediscovery = await store.autoRediscovery();
     var active = await store.activeServerId();
     if (_disposed) return;
     if (!servers.any((s) => s.serverId == active)) {
@@ -395,6 +433,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     state = state.copyWith(
       loaded: true,
       servers: servers,
+      autoRediscovery: autoRediscovery,
       activeServerId: active,
       clearActiveServer: active == null,
     );
@@ -404,7 +443,11 @@ class LinkClientController extends Notifier<LinkClientState> {
     } else {
       await _applySharedLibraries();
     }
-    if (!_disposed) await _reconcileSessions();
+    if (_disposed) return;
+    if (_android && servers.isNotEmpty) await _refreshLocalNetwork();
+    if (_disposed) return;
+    await _reconcileSessions();
+    if (!_disposed && !state.localNetworkAvailable) _beginRecovery();
   }
 
   /// Computers paired by earlier versions: their library connection also
@@ -639,7 +682,13 @@ class LinkClientController extends Notifier<LinkClientState> {
     }
     unawaited(_syncBackgroundConnection());
     if (!_connected) session.pause();
-    _updateDiscovery();
+    if (!state.localNetworkAvailable &&
+        wasConnected &&
+        _needsRecovery(session.server)) {
+      _beginRecovery();
+    } else {
+      _updateDiscovery();
+    }
     if (session.connectionState != LinkConnectionState.connected) {
       _rescans.remove(serverId)?.cancel();
     } else if (!wasConnected) {
@@ -813,12 +862,8 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (!_foreground) _updateDiscovery();
   }
 
-  /// Keeps discovery running while the returned callback is not called, for
-  /// the settings page. Discovery also runs on its own while the active
-  /// desktop is unreachable, to follow it to a new address.
-  ///
-  /// Pages call it from `initState` and release it from `dispose`, so the
-  /// state changes it causes wait for a microtask, after the frame.
+  /// Keeps discovery running until the caller releases it. Defer changes
+  /// to a microtask because the request can start during a widget build.
   VoidCallback acquireDiscovery() {
     _discoveryHolds++;
     _discoveryBlocked = false;
@@ -833,25 +878,57 @@ class LinkClientController extends Notifier<LinkClientState> {
     };
   }
 
+  bool get _pageWantsDiscovery => _foreground && _discoveryHolds > 0;
+
+  // Android's default network can be cellular while it hosts a tether.
+  // Off Wi-Fi a failed connection alone must not keep discovery running.
+  bool get _canDiscover =>
+      _connected &&
+      !_discoveryBlocked &&
+      (state.localNetworkAvailable ||
+          (_android && (_pageWantsDiscovery || _networkDiscovery != null)));
+
+  bool _needsRecovery(LinkServerRecord record) =>
+      (state.localNetworkAvailable || !record.isPhone) &&
+      _sessions.containsKey(record.serverId) &&
+      state.followsAddress(record) &&
+      state.canRediscover(record);
+
+  /// A network change can leave a Wi-Fi socket looking healthy. On a
+  /// potential tether, only search for computers that need recovery.
+  bool get _canRecover =>
+      _connected &&
+      !_discoveryBlocked &&
+      (state.localNetworkAvailable
+          ? state.servers.any(
+              (s) =>
+                  _sessions.containsKey(s.serverId) && state.followsAddress(s),
+            )
+          : _android && state.servers.any(_needsRecovery));
+
+  void _beginRecovery() {
+    if (_disposed) return;
+    _networkDiscovery?.cancel();
+    _networkDiscovery = null;
+    if (_canRecover) {
+      _networkDiscovery = Timer(networkDiscoveryDuration, () {
+        _networkDiscovery = null;
+        _updateDiscovery();
+      });
+    }
+    _updateDiscovery();
+  }
+
   void _updateDiscovery() {
     if (_disposed || _restartingDiscovery) return;
-    if (!_connected || !state.localNetworkAvailable || _sessions.isEmpty) {
+    if (_networkDiscovery != null && !_canRecover) {
       _networkDiscovery?.cancel();
       _networkDiscovery = null;
     }
-    final reconnecting = _sessions.values.any(
-      (session) =>
-          session.connectionState != LinkConnectionState.connected &&
-          (session.issue == null ||
-              session.issue == LinkSessionIssue.unreachable),
-    );
+    final reconnecting = state.servers.any(_needsRecovery);
     final wanted =
-        _connected &&
-        state.localNetworkAvailable &&
-        !_discoveryBlocked &&
-        ((_foreground && _discoveryHolds > 0) ||
-            reconnecting ||
-            _networkDiscovery != null);
+        _canDiscover &&
+        (_pageWantsDiscovery || reconnecting || _networkDiscovery != null);
     final discovery = _discovery ??= LinkDiscovery(
       createBrowser: _environment.createBrowser,
       ensureAccess: _environment.ensureLocalNetwork,
@@ -897,9 +974,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     }
     state = state.copyWith(discovered: found, discovery: discovery.status);
     if (discovery.status == LinkDiscoveryStatus.failed &&
-        _connected &&
-        state.localNetworkAvailable &&
-        !_discoveryBlocked &&
+        _canDiscover &&
         _discoveryRetry == null) {
       final delay = discoveryRetryDelay * (1 << _discoveryFailures.clamp(0, 4));
       _discoveryFailures++;
@@ -916,9 +991,11 @@ class LinkClientController extends Notifier<LinkClientState> {
           .firstOrNull;
       // Another certificate under a known id is not followed anywhere.
       if (record == null || record.fingerprint != server.fingerprint) continue;
-      // A typed address stays: the one found here may not be reachable, and
-      // it is gone once the phone leaves this network.
-      if (record.address != server.address && !record.typedAddress) {
+      // Other computers are visible to the same browser. Only follow the
+      // ones the user selected, even during a manual search.
+      final automatic = state.followsAddress(record);
+      if (!automatic && !_pageWantsDiscovery) continue;
+      if (record.address != server.address && automatic) {
         unawaited(
           _follow(record.serverId, server).catchError(
             (Object error) =>
@@ -951,8 +1028,18 @@ class LinkClientController extends Notifier<LinkClientState> {
         final record = state.servers
             .where((s) => s.serverId == serverId)
             .firstOrNull;
-        // An address typed during the check wins.
-        if (record == null || record.typedAddress) return;
+        // A new address or a switch changed during the check wins.
+        if (record == null ||
+            !state.followsAddress(record) ||
+            state.discoveredServer(serverId)?.address != found.address) {
+          return;
+        }
+        // Off Wi-Fi, finding another address must not tear down a working
+        // connection (for example one using the public URL).
+        if (!state.localNetworkAvailable &&
+            state.connectionFor(serverId) == LinkConnectionState.connected) {
+          return;
+        }
         await _move(serverId, found.address, fingerprint: found.fingerprint);
       });
     } finally {
@@ -965,20 +1052,28 @@ class LinkClientController extends Notifier<LinkClientState> {
     String address, {
     required String fingerprint,
     bool typed = false,
+    bool? autoRediscover,
   }) async {
     final record = state.servers
         .where((s) => s.serverId == serverId)
         .firstOrNull;
     if (record == null ||
         record.fingerprint != fingerprint ||
-        (record.address == address && record.typedAddress == typed) ||
+        (record.address == address &&
+            record.typedAddress == typed &&
+            record.autoRediscover == (autoRediscover ?? !typed)) ||
         _disposed) {
       return;
     }
     _log.i(
       'Computer ${record.name} moved to a ${typed ? 'typed' : 'found'} address',
     );
-    final servers = await _store.updateAddress(serverId, address, typed: typed);
+    final servers = await _store.updateAddress(
+      serverId,
+      address,
+      typed: typed,
+      autoRediscover: autoRediscover,
+    );
     await _library.updateAddress(record.connectionId, address);
     if (_disposed) return;
     state = state.copyWith(servers: servers);
@@ -987,6 +1082,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (updated != null && session != null) {
       session.updateServer(updated);
     }
+    _updateDiscovery();
   }
 
   /// Rechecks Wi-Fi for the page's warning.
@@ -1028,20 +1124,10 @@ class LinkClientController extends Notifier<LinkClientState> {
         }
       }
     }
-    _networkDiscovery?.cancel();
-    _networkDiscovery = null;
-    if (_connected && state.localNetworkAvailable && _sessions.isNotEmpty) {
-      // TCP may still look connected after changing Wi-Fi or waking the app.
-      // Resolve the desktop again without interrupting a healthy socket.
-      _networkDiscovery = Timer(networkDiscoveryDuration, () {
-        _networkDiscovery = null;
-        _updateDiscovery();
-      });
-    }
-    await _restartDiscovery();
+    await _restartDiscovery(recover: true);
   }
 
-  Future<void> _restartDiscovery() async {
+  Future<void> _restartDiscovery({bool recover = false}) async {
     if (_disposed || _restartingDiscovery) return;
     _restartingDiscovery = true;
     _discoveryRetry?.cancel();
@@ -1053,7 +1139,11 @@ class LinkClientController extends Notifier<LinkClientState> {
       await _discovery?.stop();
     } finally {
       _restartingDiscovery = false;
-      _updateDiscovery();
+      if (recover) {
+        _beginRecovery();
+      } else {
+        _updateDiscovery();
+      }
     }
   }
 
@@ -1084,6 +1174,40 @@ class LinkClientController extends Notifier<LinkClientState> {
     _sessions[serverId]?.reconnectNow();
   }
 
+  /// Omitting [serverId] changes the master switch and keeps the individual
+  /// choices. Neither switch changes the current playback destination.
+  Future<void> setAutoRediscovery(bool enabled, {String? serverId}) =>
+      _serial(() async {
+        if (_disposed) return;
+        if (serverId == null) {
+          if (state.autoRediscovery == enabled) return;
+          await _store.setAutoRediscovery(enabled);
+          if (_disposed) return;
+          state = state.copyWith(autoRediscovery: enabled);
+        } else {
+          final record = state.servers
+              .where((s) => s.serverId == serverId)
+              .firstOrNull;
+          if (record == null ||
+              record.isPhone ||
+              record.autoRediscover == enabled) {
+            return;
+          }
+          final updated = record.copyWith(autoRediscover: enabled);
+          final servers = await _store.upsert(updated);
+          if (_disposed) return;
+          state = state.copyWith(servers: servers);
+          _sessions[serverId]?.updateServer(updated);
+        }
+        if (enabled && !state.localNetworkAvailable) {
+          _beginRecovery();
+        } else {
+          _updateDiscovery();
+        }
+        // A visible Devices view may already have the new address.
+        if (enabled && state.discovered.isNotEmpty) _onDiscoveryChanged();
+      });
+
   /// Reads a desktop's `info` before asking for its PIN.
   Future<LinkPairingTarget> probe(
     String host,
@@ -1103,15 +1227,29 @@ class LinkClientController extends Notifier<LinkClientState> {
 
   /// Reuses a paired computer after a certificate-checked [probe], including
   /// a manually entered new IP ([typed]). A missing or refused key still
-  /// needs a PIN.
+  /// needs a PIN. When [replacing] a fixed address, check that the user is
+  /// still looking at the same pairing and discovery result after the probe.
+  /// Only an explicit opt-in from Settings can enable future address changes.
   Future<bool> reconnectPaired(
     LinkPairingTarget target, {
     bool typed = false,
+    LinkServerRecord? replacing,
+    bool enableAutoRediscovery = false,
   }) => _serial(() async {
     if (_disposed) return false;
+    if (replacing != null && target.info.serverId != replacing.serverId) {
+      throw const LinkPairingException(LinkPairingError.certificateMismatch);
+    }
     final record = state.servers
         .where((server) => server.serverId == target.info.serverId)
         .firstOrNull;
+    if (replacing != null &&
+        (record == null ||
+            record.connectionId != replacing.connectionId ||
+            record.address != replacing.address ||
+            state.addressForApproval(record)?.address != target.address)) {
+      throw const LinkPairingException(LinkPairingError.cancelled);
+    }
     if (record == null) return false;
     if (record.fingerprint != target.fingerprint) {
       throw const LinkPairingException(LinkPairingError.certificateMismatch);
@@ -1123,11 +1261,13 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (state.issueFor(record.serverId) == LinkSessionIssue.unauthorized) {
       return false;
     }
+    final optIn = enableAutoRediscovery && state.canEnableRediscovery(record);
     await _move(
       record.serverId,
       target.address,
       fingerprint: target.fingerprint,
       typed: typed,
+      autoRediscover: replacing == null ? null : optIn || record.autoRediscover,
     );
     if (_disposed) return false;
     _sessions[record.serverId]?.reconnectNow();
@@ -1275,6 +1415,7 @@ class LinkClientController extends Notifier<LinkClientState> {
         address: target.address,
         fingerprint: result.fingerprint,
         typedAddress: typed ?? existing?.typedAddress ?? false,
+        autoRediscover: typed == null ? existing?.autoRediscover : null,
         platform: target.info.platform,
         features: target.info.features,
         suggestedPublicAddress: target.info.publicEndpoint?.url,
@@ -1463,6 +1604,12 @@ final linkClientControllerProvider =
     NotifierProvider<LinkClientController, LinkClientState>(
       LinkClientController.new,
     );
+
+/// Settings and the player share one search until the last view leaves.
+final linkDiscoveryProvider = Provider.autoDispose<void>((ref) {
+  final controller = ref.watch(linkClientControllerProvider.notifier);
+  ref.onDispose(controller.acquireDiscovery());
+});
 
 /// Resolves the live Link session belonging to [serverId]. It does not return
 /// the playback destination, so a song owned by another computer stays routed
