@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -337,7 +338,7 @@ class ReorderablePriorityItem extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 16),
-                Icon(icon, color: iconColor),
+                Icon(context.adaptiveIcon(icon), color: iconColor),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -359,7 +360,10 @@ class ReorderablePriorityItem extends StatelessWidget {
                   ),
                 ),
                 if (trailing != null) ...[trailing!, const SizedBox(width: 4)],
-                Icon(Icons.drag_handle, color: colorScheme.onSurfaceVariant),
+                Icon(
+                  context.adaptiveIcon(Icons.drag_handle),
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ],
             ),
           ),

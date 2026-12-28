@@ -262,9 +262,9 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
-                      16 + inset,
+                      touchPageMargin(context) + inset,
                       mornye ? 8 : 12,
-                      16 + inset,
+                      touchPageMargin(context) + inset,
                       4,
                     ),
                     child: mornye

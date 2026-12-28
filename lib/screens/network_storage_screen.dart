@@ -17,6 +17,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -2707,7 +2708,7 @@ class _NetworkMessage extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Icon(
-                      icon,
+                      context.adaptiveIcon(icon),
                       size: 32,
                       color: context.isMornye
                           ? scheme.primary

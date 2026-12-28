@@ -29,7 +29,8 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/services/file_export.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
-import 'package:mornye/widgets/album_track_tile.dart' show AlbumTrackPlayButton;
+import 'package:mornye/widgets/album_track_tile.dart'
+    show AlbumRowMoreButton, AlbumTrackPlayButton, showAlbumRowMenu;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -384,8 +385,9 @@ class _LibraryTracksFolderScreenState
     };
   }
 
-  Future<void> _removeSelected() async {
-    final keysToRemove = selectedIds.toSet();
+  Future<void> _removeSelected() => _removeTracks(selectedIds.toSet());
+
+  Future<void> _removeTracks(Set<String> keysToRemove) async {
     if (keysToRemove.isEmpty) return;
 
     final count = keysToRemove.length;
@@ -760,6 +762,14 @@ class _LibraryTracksFolderScreenState
                                   ? () => toggleSelection(entry.key)
                                   : null,
                               onLongPress: () => holdToSelect(entry.key),
+                              onMore: context.isMornye && !isDesktopPlatform
+                                  ? (button, isPlaying, play) => _showRowMenu(
+                                      button,
+                                      entry,
+                                      isPlaying: isPlaying,
+                                      onPlay: play,
+                                    )
+                                  : null,
                             ),
                           ),
                         ),
@@ -957,6 +967,65 @@ class _LibraryTracksFolderScreenState
     } finally {
       if (mounted) setState(() => _trackActionInProgress = false);
     }
+  }
+
+  /// The menu under the More glyph of a row on a Mornye phone or tablet,
+  /// where a hold selects.
+  Future<void> _showRowMenu(
+    BuildContext button,
+    CollectionTrackEntry entry, {
+    required bool isPlaying,
+    required VoidCallback onPlay,
+  }) async {
+    final track = entry.track;
+    final media = await ref
+        .read(
+          collectionTrackFilesProvider(
+            CollectionTrackFilesRequest([track]),
+          ).future,
+        )
+        .catchError((Object _) => <PlayableMedia>[]);
+    if (!mounted || !button.mounted) return;
+    final l10n = context.l10n;
+    final canQueue = media.isNotEmpty && ref.read(playerUiEnabledProvider);
+    showAlbumRowMenu(
+      button,
+      isPlaying: isPlaying,
+      onPlay: onPlay,
+      groups: [
+        [
+          if (canQueue)
+            for (final next in [true, false])
+              ContextMenuAction(
+                icon: next ? Icons.playlist_play : Icons.queue_music,
+                label: next ? l10n.trackPlayNext : l10n.trackAddToQueue,
+                kind: next ? MenuKind.playNext : MenuKind.addToQueue,
+                onSelected: () => _playSelectedFiles(media, playNext: next),
+              ),
+        ],
+        [
+          ContextMenuAction(
+            icon: Icons.playlist_add,
+            label: l10n.collectionAddToPlaylist,
+            kind: MenuKind.addToPlaylist,
+            onSelected: () => _addSelectedToPlaylist([track]),
+          ),
+          ContextMenuAction(
+            icon: Icons.info_outline,
+            label: l10n.desktopMenuShowDetails,
+            onSelected: () => _openCollectionTrack(context, ref, track),
+          ),
+        ],
+        [
+          ContextMenuAction(
+            icon: Icons.remove_circle_outline,
+            label: _removeLabel,
+            destructive: true,
+            onSelected: () => _removeTracks({entry.key}),
+          ),
+        ],
+      ],
+    );
   }
 
   /// The right-click menu of a desktop row: the selection bar's actions for
@@ -1605,6 +1674,28 @@ class _LibraryTracksFolderScreenState
                 _buildDownloadAllCenterButton(_folderData.tracks, count),
               ],
             )
+          : context.isMornye
+          // Download All stands where an album has "+".
+          ? MornyePlayRow(
+              playLabel: context.l10n.tooltipPlay,
+              onPlay: () => _playAll(_folderData.tracks),
+              leading: [
+                MornyePlayRowButton(
+                  key: const ValueKey('collection-shuffle'),
+                  icon: Icons.shuffle,
+                  tooltip: context.l10n.actionShuffle,
+                  onPressed: () => _shuffleAll(_folderData.tracks),
+                ),
+              ],
+              trailing: [
+                MornyePlayRowButton(
+                  key: const ValueKey('collection-download-all'),
+                  icon: Icons.download_rounded,
+                  tooltip: context.l10n.downloadAllCount(count),
+                  onPressed: () => _confirmDownloadAll(_folderData.tracks),
+                ),
+              ],
+            )
           : Builder(
               builder: (context) => switch (HeroScope.placeOf(context)) {
                 HeroPlace.corner => _buildHeroPlay(_folderData.tracks),
@@ -1660,7 +1751,7 @@ class _LibraryTracksFolderScreenState
       // header of Mornye places its 36 pt button itself.
       leading: plain
           ? back(buttonSize: 36, iconSize: 18)
-          : Center(child: back()),
+          : Center(widthFactor: 1, child: back()),
     );
   }
 
@@ -1963,6 +2054,11 @@ class _CollectionTrackTile extends ConsumerWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
+  /// Opens the song's menu from its More glyph, which then stands in for the
+  /// row's button. See [AlbumTrackTile.onMore].
+  final void Function(BuildContext button, bool isPlaying, VoidCallback play)?
+  onMore;
+
   const _CollectionTrackTile({
     required this.entry,
     this.artworkSource,
@@ -1975,6 +2071,7 @@ class _CollectionTrackTile extends ConsumerWidget {
     this.isSelected = false,
     this.onTap,
     this.onLongPress,
+    this.onMore,
   });
 
   @override
@@ -2113,7 +2210,11 @@ class _CollectionTrackTile extends ConsumerWidget {
       ),
       // The button reads its colours inside the row, which follow the fill
       // of the current track.
-      trailing: hasFile
+      trailing: hasFile && onMore != null
+          ? AlbumRowMoreButton(
+              onPressed: (button) => onMore!(button, isPlaying, play),
+            )
+          : hasFile
           ? Builder(
               builder: (context) {
                 final colorScheme = Theme.of(context).colorScheme;
@@ -2183,7 +2284,10 @@ class _CollectionTrackTile extends ConsumerWidget {
       width: size,
       height: size,
       color: colorScheme.surfaceContainerHighest,
-      child: Icon(Icons.music_note, color: colorScheme.onSurfaceVariant),
+      child: Icon(
+        context.adaptiveIcon(Icons.music_note),
+        color: colorScheme.onSurfaceVariant,
+      ),
     );
 
     return LocalOrNetworkCoverImage(

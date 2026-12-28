@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -337,7 +338,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
                     decoration: decoration.copyWith(
                       fillColor: Colors.transparent,
                       suffixIcon: Icon(
-                        Icons.expand_more,
+                        context.adaptiveIcon(Icons.expand_more),
                         color: colors.onSurfaceVariant,
                       ),
                     ),

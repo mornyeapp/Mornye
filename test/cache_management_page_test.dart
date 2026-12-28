@@ -186,10 +186,17 @@ void main() {
       final all = tester
           .widgetList<SettingsItem>(find.byType(SettingsItem))
           .toList();
-      // A Material phone opens on the total, then Clear all as a red row.
-      final clearAll = mornye ? null : all.first;
-      final rows = mornye ? all : all.skip(1).toList();
-      if (clearAll != null) {
+      // A phone opens on the total, then Clear all as a red row.
+      final clearAll = all.first;
+      final rows = all.skip(1).toList();
+      final error = Theme.of(
+        tester.element(find.byType(CacheManagementPage)),
+      ).colorScheme.error;
+      expect(
+        (clearAll.title, clearAll.titleColor),
+        (l10n.cacheClearAll, error),
+      );
+      if (!mornye) {
         expect(
           (
             clearAll.icon,
@@ -204,10 +211,7 @@ void main() {
             false,
           ),
         );
-        final error = Theme.of(
-          tester.element(find.byType(CacheManagementPage)),
-        ).colorScheme.error;
-        expect((clearAll.titleColor, clearAll.iconColor), (error, error));
+        expect(clearAll.iconColor, error);
       }
       expect(
         [
@@ -356,12 +360,8 @@ void main() {
           ],
         );
       }
-      // A Material phone refreshes from the header alone; Mornye keeps the
-      // summary's own Refresh button.
-      expect(
-        find.text(l10n.cacheRefreshStats),
-        mornye ? findsOneWidget : findsNothing,
-      );
+      // A phone refreshes from the header alone.
+      expect(find.text(l10n.cacheRefreshStats), findsNothing);
       expect(findByTooltip(l10n.cacheRefresh), findsOneWidget);
 
       // Clear all says it keeps the motion covers, which it does not clear.

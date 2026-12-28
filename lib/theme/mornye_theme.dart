@@ -306,6 +306,10 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
         ? const Color(0xff1c1c1e)
         : const Color(0xfff2f2f7);
     final secondary = dark ? const Color(0xff98989f) : const Color(0xff6c6c70);
+    // The red of its menus and alerts, not the seed's salmon.
+    final error = dark
+        ? CupertinoColors.systemRed.darkColor
+        : CupertinoColors.systemRed.highContrastColor;
     final scheme =
         ColorScheme.fromSeed(
           seedColor: accent,
@@ -315,6 +319,8 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
           onPrimary: accent.computeLuminance() < 0.179
               ? Colors.white
               : Colors.black,
+          error: error,
+          onError: dark ? Colors.black : Colors.white,
           primaryContainer: grouped,
           onPrimaryContainer: accent,
           secondary: accent,
@@ -738,6 +744,8 @@ class MornyeSettingsTheme extends StatelessWidget {
         colorScheme: theme.colorScheme.copyWith(
           surface: background,
           surfaceContainer: group,
+          // The usual line vanishes on a sheet's lighter groups.
+          outlineVariant: dark && inSheet ? const Color(0xff4a4a4d) : null,
         ),
         appBarTheme: theme.appBarTheme.copyWith(backgroundColor: background),
       ),

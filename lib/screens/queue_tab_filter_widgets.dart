@@ -55,12 +55,19 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     List<Widget> actions, {
     bool? toolsShown,
   }) {
-    final edge = 16 + wideListInset(context);
+    final edge = touchPageMargin(context) + wideListInset(context);
     final tools = Row(mainAxisSize: MainAxisSize.min, children: actions);
     // A phone's tools end on the edge of the boxes under them.
     final phone = materialPhoneLayout(context);
+    // The last text button's words end on that edge, not its padding.
+    final words = context.isMornye && !isDesktopPlatform ? 12.0 : 0.0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(edge, 8, edge, phone ? 4 : 8),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        edge,
+        8,
+        edge - words,
+        phone ? 4 : 8,
+      ),
       child: Row(
         children: [
           // A phone's count rolls its changed digits.
@@ -114,8 +121,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
   }
 
   /// Room under a Material playlist tile's square cover: the 8dp gap, a
-  /// `bodyMedium` title, a `bodySmall` line and 4dp to spare.
+  /// `bodyMedium` title, a `bodySmall` line and 4dp to spare. A Mornye tile
+  /// is captioned as the Albums page's.
   double? _playlistGridCaption(BuildContext context) {
+    if (_mornyeTiles(context)) return mornyeTileCaption(context);
     if (!materialRefreshedLayout(context)) return null;
     final text = Theme.of(context).textTheme;
     return _gridCaption(context, 8, text.bodyMedium, text.bodySmall);
@@ -145,7 +154,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       _ => counts.allTrackCount,
     };
     // Controls and grids share the centered column of the track list.
-    final edge = 16 + wideListInset(context);
+    final edge = touchPageMargin(context) + wideListInset(context);
     // A phone counts the page in the header and keeps its tools there.
     final covers = _coverLibrary(context);
 
@@ -920,8 +929,12 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               extentScale: 1.45,
               minExtent: 150,
               maxExtent: 300,
-              mainAxisSpacing: materialRefreshedLayout(context) ? 20 : 12,
-              crossAxisSpacing: 12,
+              mainAxisSpacing: _mornyeTiles(context)
+                  ? mornyeTileGap - 4
+                  : materialRefreshedLayout(context)
+                  ? 20
+                  : 12,
+              crossAxisSpacing: _mornyeTiles(context) ? mornyeTileGap : 12,
               childAspectRatio: 0.72,
               captionExtent: _playlistGridCaption(context),
               delegate: SliverChildBuilderDelegate(

@@ -244,7 +244,8 @@ void main() {
       find.descendant(of: arrow, matching: find.byType(Icon)),
     );
     final colors = Theme.of(tester.element(row)).colorScheme;
-    expect(icon.color, colors.onSurfaceVariant);
+    // As faint as the Library root's own arrows.
+    expect(icon.color, colors.onSurfaceVariant.withValues(alpha: 0.6));
     final line = tester.widget<Divider>(find.byType(Divider).last);
     expect(line.indent, tester.getTopLeft(find.text('Artist 0')).dx);
   });

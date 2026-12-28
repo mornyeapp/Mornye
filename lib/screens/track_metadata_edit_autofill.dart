@@ -757,7 +757,7 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
                       strokeWidth: 2,
                       color: cs.onSurfaceVariant,
                     )
-                  : const Icon(Icons.auto_fix_high),
+                  : Icon(context.adaptiveIcon(Icons.auto_fix_high)),
               label: Text(
                 _fetching
                     ? context.l10n.editMetadataAutoFillSearching
@@ -788,7 +788,7 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
               ),
               icon: _fetchingMusicBrainz
                   ? const AppLoadingIndicator(size: 16, strokeWidth: 2)
-                  : const Icon(Icons.library_music_outlined),
+                  : Icon(context.adaptiveIcon(Icons.library_music_outlined)),
               label: Text(context.l10n.editMetadataMusicBrainzButton),
             ),
           ),
@@ -920,7 +920,11 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
         children: [
           Row(
             children: [
-              Icon(Icons.fact_check_outlined, size: 18, color: cs.primary),
+              Icon(
+                context.adaptiveIcon(Icons.fact_check_outlined),
+                size: 18,
+                color: cs.primary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

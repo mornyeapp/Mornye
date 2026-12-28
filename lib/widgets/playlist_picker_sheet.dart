@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
@@ -325,7 +326,7 @@ class _PlaylistPickerSheetContentState
             ),
           ] else
             ListTile(
-              leading: const Icon(Icons.playlist_add),
+              leading: Icon(context.adaptiveIcon(Icons.playlist_add)),
               title: Text(context.l10n.collectionAddToPlaylist),
               subtitle: Text(subtitle),
             ),
@@ -920,7 +921,7 @@ class _PlaylistPickerThumbnail extends StatelessWidget {
                   border: Border.all(color: colorScheme.primary, width: 1.5),
                 ),
                 child: Icon(
-                  Icons.check,
+                  context.adaptiveIcon(Icons.check),
                   color: colorScheme.onPrimary,
                   size: 14,
                 ),

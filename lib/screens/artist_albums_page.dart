@@ -237,7 +237,11 @@ class _ArtistAlbumCover extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final fallback = Container(
       color: colorScheme.surfaceContainerHighest,
-      child: Icon(Icons.album, color: colorScheme.onSurfaceVariant, size: 40),
+      child: Icon(
+        context.adaptiveIcon(Icons.album),
+        color: colorScheme.onSurfaceVariant,
+        size: 40,
+      ),
     );
     return DownloadableCover(
       coverUrl: album.coverUrl,

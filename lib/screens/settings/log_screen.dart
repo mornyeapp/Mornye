@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
@@ -513,7 +514,10 @@ class _LogScreenState extends State<LogScreen> {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                const Icon(Icons.arrow_drop_down, size: 20),
+                                Icon(
+                                  context.adaptiveIcon(Icons.arrow_drop_down),
+                                  size: 20,
+                                ),
                               ],
                             ),
                           ),

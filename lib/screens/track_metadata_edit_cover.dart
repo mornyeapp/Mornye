@@ -436,7 +436,7 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  Icons.broken_image,
+                  context.adaptiveIcon(Icons.broken_image),
                   color: cs.onSurfaceVariant,
                   size: 32,
                 ),

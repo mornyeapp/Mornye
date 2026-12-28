@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/repo_provider.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -349,7 +350,7 @@ class _AddRepositoryDialogState extends ConsumerState<_AddRepositoryDialog> {
               autofocus: true,
               label: l10n.storeRepoUrlLabel,
               hint: l10n.storeRepoUrlHint,
-              leading: const Icon(Icons.link),
+              leading: Icon(context.adaptiveIcon(Icons.link)),
               errorText: _error,
               keyboardType: TextInputType.url,
               autocorrect: false,

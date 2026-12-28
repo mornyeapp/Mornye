@@ -536,11 +536,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 ],
               ),
             ),
-            AppIcon(
-              Icons.chevron_right,
-              color: colorScheme.onSurfaceVariant,
-              size: 20,
-            ),
+            const RowChevron(),
           ],
         ),
       ),
@@ -693,6 +689,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     child: AppIcon(icon, color: glyphColor, size: size == null ? 40 : size / 2),
   );
 
+  /// Whether a playlist's tile is drawn as the Albums page draws an album in
+  /// Mornye on a phone or tablet.
+  bool _mornyeTiles(BuildContext context) =>
+      context.isMornye && !isDesktopPlatform;
+
   Widget _buildCollectionGridCell({
     required BuildContext context,
     required ColorScheme colorScheme,
@@ -706,6 +707,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     // A computer captions the tile as the album grid: two 13 pt lines.
     final desktop = context.isMornye && isDesktopPlatform;
     final dark = colorScheme.brightness == Brightness.dark;
+    final tile = _mornyeTiles(context);
     if (materialRefreshedLayout(context)) {
       return _materialCollectionCell(
         context,
@@ -738,7 +740,13 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 child: cover,
               ),
             ),
-            SizedBox(height: desktop ? 5 : 6),
+            SizedBox(
+              height: desktop
+                  ? 5
+                  : tile
+                  ? mornyeTileCaptionGap
+                  : 6,
+            ),
             Text(
               title,
               maxLines: 1,
@@ -751,6 +759,8 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                       fontWeight: FontWeight.w500,
                       color: dark ? Colors.white : colorScheme.onSurface,
                     )
+                  : tile
+                  ? mornyeTileText.copyWith(color: colorScheme.onSurface)
                   : Theme.of(context).textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w500,
                       color: colorScheme.onSurface,
@@ -769,6 +779,8 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                           ? const Color(0xffa9a9a9)
                           : colorScheme.onSurfaceVariant,
                     )
+                  : tile
+                  ? mornyeTileText.copyWith(color: colorScheme.onSurfaceVariant)
                   : Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),

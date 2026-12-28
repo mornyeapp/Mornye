@@ -331,7 +331,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
         final placeholder = ColoredBox(
           color: colorScheme.surfaceContainerHighest,
           child: Icon(
-            Icons.person,
+            context.adaptiveIcon(Icons.person),
             size: 80,
             color: colorScheme.onSurfaceVariant,
           ),
@@ -575,7 +575,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                         errorWidget: (context, url, error) => Container(
                           color: colorScheme.surfaceContainerHighest,
                           child: Icon(
-                            Icons.person,
+                            context.adaptiveIcon(Icons.person),
                             size: 80,
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -585,7 +585,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                   : Container(
                       color: colorScheme.surfaceContainerHighest,
                       child: Icon(
-                        Icons.person,
+                        context.adaptiveIcon(Icons.person),
                         size: 80,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -610,7 +610,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 errorWidget: (context, url, error) => Container(
                   color: colorScheme.surfaceContainerHighest,
                   child: Icon(
-                    Icons.person,
+                    context.adaptiveIcon(Icons.person),
                     size: 80,
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -621,7 +621,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
             Container(
               color: colorScheme.surfaceContainerHighest,
               child: Icon(
-                Icons.person,
+                context.adaptiveIcon(Icons.person),
                 size: 80,
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -1116,13 +1116,13 @@ extension _ArtistScreenSections on _ArtistScreenState {
         IconButton.filledTonal(
           tooltip: l10n.desktopScrollBack,
           onPressed: page > 0 ? () => step(-1) : null,
-          icon: const Icon(Icons.chevron_left),
+          icon: Icon(context.adaptiveIcon(Icons.chevron_left)),
         ),
         const SizedBox(width: 8),
         IconButton.filledTonal(
           tooltip: l10n.desktopScrollForward,
           onPressed: page < pageCount - 1 ? () => step(1) : null,
-          icon: const Icon(Icons.chevron_right),
+          icon: Icon(context.adaptiveIcon(Icons.chevron_right)),
         ),
       ],
     );
@@ -1254,7 +1254,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                                 height: 48,
                                 color: colorScheme.surfaceContainerHighest,
                                 child: Icon(
-                                  Icons.music_note,
+                                  context.adaptiveIcon(Icons.music_note),
                                   color: colorScheme.onSurfaceVariant,
                                   size: 24,
                                 ),
@@ -1271,7 +1271,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                                   : null,
                             ),
                             child: Icon(
-                              Icons.music_note,
+                              context.adaptiveIcon(Icons.music_note),
                               color: colorScheme.onSurfaceVariant,
                               size: 24,
                             ),

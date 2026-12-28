@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_action_button.dart';
@@ -449,7 +450,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
                           spacing: tokens.gapSm,
                           children: [
                             Icon(
-                              Icons.verified_outlined,
+                              context.adaptiveIcon(Icons.verified_outlined),
                               size: 18,
                               color: cs.onSurfaceVariant,
                             ),

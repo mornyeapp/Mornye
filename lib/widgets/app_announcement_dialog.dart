@@ -202,29 +202,42 @@ class _AppAnnouncementDialogState extends State<AppAnnouncementDialog> {
     final cross = buttons
         .where((button) => button.closes && button.label == null)
         .firstOrNull;
+    final close = cross == null
+        ? null
+        : AppIconButton(
+            icon: const AppIcon.adaptive(Icons.close_rounded),
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () => _press(cross),
+          );
+    // Mornye sets the sign and the X above the title, which gets the whole
+    // width to itself.
+    final signAbove = context.isMornye;
     return PopScope(
       canPop: false,
       child: AppAlertDialog(
-        title: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            icon,
-            const SizedBox(width: 12),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(message.title),
+        icon: signAbove
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [icon, ?close],
+              )
+            : null,
+        title: signAbove
+            ? Text(message.title)
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  icon,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(message.title),
+                    ),
+                  ),
+                  ?close,
+                ],
               ),
-            ),
-            if (cross != null)
-              AppIconButton(
-                icon: const AppIcon.adaptive(Icons.close_rounded),
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () => _press(cross),
-              ),
-          ],
-        ),
         content: body,
         // The confirming action comes last here.
         actions: [

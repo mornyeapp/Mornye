@@ -5,6 +5,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 
@@ -228,4 +229,36 @@ void main() {
       expect(row.spacing, 0);
     });
   }
+
+  testWidgets('an action that shows nothing leaves no glass behind', (
+    tester,
+  ) async {
+    for (final passing in [true, false]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.light),
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  AppSliverHeader.page(
+                    title: 'Playlists',
+                    actions: [
+                      if (passing)
+                        const HeaderPassingAction(child: SizedBox.shrink())
+                      else
+                        IconButton(onPressed: () {}, icon: const Text('+')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      // The back button's own glass is always there.
+      final glass = find.byType(MornyeActionCapsule);
+      expect(glass, findsNWidgets(passing ? 1 : 2));
+    }
+  }, variant: TargetPlatformVariant.mobile());
 }

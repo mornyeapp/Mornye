@@ -6,6 +6,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/preview_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -202,9 +203,9 @@ class PreviewButton extends ConsumerWidget {
               strokeWidth: 2,
               color: colorScheme.onPrimary,
             ),
-            PreviewStatus.playing => const Icon(Icons.pause),
+            PreviewStatus.playing => Icon(context.adaptiveIcon(Icons.pause)),
             PreviewStatus.paused ||
-            PreviewStatus.idle => const Icon(Icons.play_arrow),
+            PreviewStatus.idle => Icon(context.adaptiveIcon(Icons.play_arrow)),
           },
         ),
         tooltip: switch (status) {
@@ -230,18 +231,21 @@ class PreviewButton extends ConsumerWidget {
         break;
       case PreviewStatus.playing:
         icon = Icon(
-          Icons.pause_circle_filled_rounded,
+          context.adaptiveIcon(Icons.pause_circle_filled_rounded),
           color: colorScheme.primary,
         );
         tooltip = context.l10n.previewStop;
         break;
       case PreviewStatus.paused:
-        icon = Icon(Icons.play_circle_fill_rounded, color: colorScheme.primary);
+        icon = Icon(
+          context.adaptiveIcon(Icons.play_circle_fill_rounded),
+          color: colorScheme.primary,
+        );
         tooltip = context.l10n.previewPlay;
         break;
       case PreviewStatus.idle:
         icon = Icon(
-          Icons.play_circle_outline_rounded,
+          context.adaptiveIcon(Icons.play_circle_outline_rounded),
           color: colorScheme.onSurfaceVariant,
         );
         tooltip = context.l10n.previewPlay;

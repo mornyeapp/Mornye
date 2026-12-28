@@ -10,6 +10,7 @@ import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -319,9 +320,9 @@ class _AudioOutputButtonState extends State<AudioOutputButton> {
   /// [computer] while the paired computer plays in this phone's place.
   Widget _iconButton(BuildContext context, {bool computer = false}) {
     Widget icon = computer
-        ? const Icon(Icons.computer)
+        ? Icon(context.adaptiveIcon(Icons.computer))
         : _output.connected
-        ? const Icon(Icons.cast_connected)
+        ? Icon(context.adaptiveIcon(Icons.cast_connected))
         : systemOutputGlyph(context);
     if (materialRefreshedLayout(context)) {
       // Material eases from one output's glyph to the next.

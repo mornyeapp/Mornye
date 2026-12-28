@@ -28,6 +28,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/track_card.dart' show RowChevron;
 import 'package:mornye/widgets/extension_icon_image.dart';
 
 /// The page of an extension a repository offers, in the form the style gives
@@ -1094,8 +1095,8 @@ class _Badge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: 14, color: textColor),
+          if (icon case final icon?) ...[
+            Icon(context.adaptiveIcon(icon), size: 14, color: textColor),
             const SizedBox(width: 4),
           ],
           Text(
@@ -1155,14 +1156,7 @@ class _MetadataRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (onTap != null) ...[
-            const SizedBox(width: 4),
-            Icon(
-              context.isMornye ? CupertinoIcons.forward : Icons.chevron_right,
-              size: 20,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ],
+          if (onTap != null) ...[const SizedBox(width: 4), const RowChevron()],
         ],
       ),
     );

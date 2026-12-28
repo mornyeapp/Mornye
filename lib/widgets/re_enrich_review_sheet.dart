@@ -10,7 +10,8 @@ import 'package:mornye/services/library_database.dart' show LocalLibraryItem;
 import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/theme/mornye_icons.dart' show mornyeArrowForward;
+import 'package:mornye/theme/mornye_icons.dart'
+    show MornyeIconContext, mornyeArrowForward;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -965,7 +966,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
         _DesktopReviewSong(item: preview.item)
       else
         ListTile(
-          leading: const Icon(Icons.audio_file_outlined),
+          leading: Icon(context.adaptiveIcon(Icons.audio_file_outlined)),
           title: Text(
             preview.item.trackName,
             maxLines: 1,

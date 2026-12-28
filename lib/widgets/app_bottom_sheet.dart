@@ -1100,7 +1100,10 @@ Future<T?> showAppModalBottomSheet<T>({
           final sheet = sizesItself ? content : _SheetResize(child: content);
           // It can cover the screen, so its glass is the blur, not the lens.
           return mornyeGlass
-              ? MornyeGlassPanel.overlay(refracts: false, child: sheet)
+              ? MornyeGlassPanel.overlay(
+                  refracts: false,
+                  child: SettingsGroupOnSheet(child: sheet),
+                )
               : sheet;
         },
       ),

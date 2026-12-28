@@ -8,6 +8,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/routes/card_entrance.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show PageColumn;
@@ -182,7 +183,7 @@ class CollectionSectionTitle extends StatelessWidget {
           Flexible(child: label),
           if (showAll != null)
             Icon(
-              Icons.chevron_right_rounded,
+              context.adaptiveIcon(Icons.chevron_right_rounded),
               size: 24,
               color: theme.colorScheme.onSurfaceVariant,
             ),

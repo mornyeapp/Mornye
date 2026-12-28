@@ -493,7 +493,7 @@ extension _QueueTabSections on _QueueTabState {
         tonal: true,
         onPressed: onPressed,
       );
-      final edge = 16 + wideListInset(context);
+      final edge = touchPageMargin(context) + wideListInset(context);
       return Padding(
         padding: EdgeInsets.fromLTRB(edge, 8, edge, 0),
         child: isDesktopPlatform
@@ -590,7 +590,7 @@ extension _QueueTabSections on _QueueTabState {
 
   /// Albums | Singles switch at the top of the Albums page.
   Widget _buildAlbumsModeToggle(BuildContext context) {
-    final inset = 16 + wideListInset(context);
+    final inset = touchPageMargin(context) + wideListInset(context);
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(inset, 8, inset, 0),
       child: Align(

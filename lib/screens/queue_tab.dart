@@ -25,6 +25,7 @@ import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
@@ -42,7 +43,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/holiday_snow.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
-    show HeaderFilledButton;
+    show HeaderCircleButton, HeaderFilledButton;
 import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -89,7 +90,8 @@ import 'package:mornye/services/folder_playlists.dart';
 import 'package:mornye/providers/playlist_order_provider.dart';
 import 'package:mornye/screens/folder_playlist_screen.dart';
 import 'package:mornye/screens/playlist_order_page.dart';
-import 'package:mornye/widgets/header_toolbar_actions.dart' show showHeaderMenu;
+import 'package:mornye/widgets/header_toolbar_actions.dart'
+    show HeaderPassingAction, showHeaderMenu;
 import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/library_source_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -788,27 +790,36 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     }
   }
 
-  Widget _buildSearchAction() => ValueListenableBuilder<bool>(
-    valueListenable: _searchFieldHidden,
-    builder: (context, hidden, _) {
-      final motion = AppMotion.effectsFast(
-        context,
-        const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
-      );
-      return AnimatedSwitcher(
-        duration: motion.duration,
-        switchInCurve: motion.curve,
-        switchOutCurve: motion.leaving,
-        child: hidden
-            ? AppIconButton(
-                key: const ValueKey('library-search-action'),
-                icon: const AppIcon(Icons.search),
-                tooltip: context.l10n.mornyeSearch,
-                onPressed: _revealSearchField,
-              )
-            : const SizedBox.shrink(),
-      );
-    },
+  Widget _buildSearchAction() => HeaderPassingAction(
+    child: ValueListenableBuilder<bool>(
+      valueListenable: _searchFieldHidden,
+      builder: (context, hidden, _) {
+        final motion = AppMotion.effectsFast(
+          context,
+          const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+        );
+        return AnimatedSwitcher(
+          duration: motion.duration,
+          switchInCurve: motion.curve,
+          switchOutCurve: motion.leaving,
+          child: !hidden
+              ? const SizedBox.shrink()
+              : context.isMornye && !isDesktopPlatform
+              ? HeaderCircleButton(
+                  key: const ValueKey('library-search-action'),
+                  icon: Icons.search,
+                  tooltip: context.l10n.mornyeSearch,
+                  onPressed: _revealSearchField,
+                )
+              : AppIconButton(
+                  key: const ValueKey('library-search-action'),
+                  icon: const AppIcon(Icons.search),
+                  tooltip: context.l10n.mornyeSearch,
+                  onPressed: _revealSearchField,
+                ),
+        );
+      },
+    ),
   );
 
   // Counts and page rows arrive separately. Keep the field across both
@@ -817,7 +828,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     key: _searchFieldKey,
     child: Builder(
       builder: (context) {
-        final edge = 16 + wideListInset(context);
+        final edge = touchPageMargin(context) + wideListInset(context);
         return Padding(
           padding: EdgeInsets.fromLTRB(edge, 8, edge, 0),
           child: GestureDetector(
@@ -1391,7 +1402,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             loading: ids.isNotEmpty,
             key: const ValueKey('downloads-empty'),
             [
-              if (ids.isEmpty && materialPhoneLayout(context))
+              if (ids.isEmpty &&
+                  (materialPhoneLayout(context) ||
+                      context.isMornye && !isDesktopPlatform))
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: EmptyState(
@@ -2181,7 +2194,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           l10n.queueRetryAllFailed(queue.failed),
           () => ref.read(downloadQueueProvider.notifier).retryAllFailed(),
           CupertinoIcons.arrow_clockwise,
-          const Icon(Icons.replay_rounded, size: 20),
+          Icon(context.adaptiveIcon(Icons.replay_rounded), size: 20),
           colors.primary,
         ),
       if (queue.active || queue.paused)
@@ -2204,7 +2217,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         l10n.queueClearAll,
         () => _showClearAllDialog(context, ref, colors),
         CupertinoIcons.trash,
-        const Icon(Icons.clear_all_rounded, size: 20),
+        Icon(context.adaptiveIcon(Icons.clear_all_rounded), size: 20),
         colors.error,
       ),
     ];

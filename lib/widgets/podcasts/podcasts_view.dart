@@ -13,7 +13,8 @@ import 'package:mornye/services/podcasts/podcast_opml.dart'
     show PodcastOpmlException;
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/adaptive_layout.dart' show wideListInset;
+import 'package:mornye/utils/adaptive_layout.dart'
+    show touchPageMargin, wideListInset;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -237,7 +238,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     final searching = _query.isNotEmpty;
     // The search row stands over the rows, in a wide pane's column too.
     final searchInset =
-        tokens.gapLg +
+        touchPageMargin(context) +
         radioDesktopShift(context) +
         (materialRefreshedLayout(context) ? wideListInset(context) : 0);
     // A Material phone's tools: the search opens its field in the page.

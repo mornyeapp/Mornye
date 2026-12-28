@@ -139,7 +139,7 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
     context,
     'gain',
     context.l10n.playbackGainTitle,
-    CupertinoIcons.arrow_up_right,
+    CupertinoIcons.plus_slash_minus,
     subtitle: playbackGainSummary(
       context.l10n,
       ref.watch(settingsProvider),

@@ -44,7 +44,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
-    show MornyeActionCapsule;
+    show HeaderCircleButton, MornyeActionCapsule;
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -649,18 +649,26 @@ void main() {
       of: find.byType(SliverAppBar),
       matching: find.byType(MornyeActionCapsule),
     );
-    expect(buttons, findsNWidgets(2));
-    final back = tester.element(buttons.first);
-    final search = tester.element(buttons.last);
+    // The search button's glass is away with it while the field shows.
+    expect(buttons, findsOneWidget);
+    final back = tester.element(buttons);
     final liquid = GlassBackdropGroup.keyOf(back);
     final frosted = BackdropGroup.of(back);
     expect(liquid, isNotNull);
     expect(frosted, isNotNull);
-    expect(GlassBackdropGroup.keyOf(search), same(liquid));
-    expect(BackdropGroup.of(search), same(frosted));
     final song = tester.element(find.text('Song 0'));
     expect(GlassBackdropGroup.keyOf(song), isNull);
     expect(BackdropGroup.of(song), isNull);
+
+    await tester.drag(find.text('Song 0'), const Offset(0, -300));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final search = tester.element(
+      find.byKey(const ValueKey('library-search-action')),
+    );
+    expect(search.widget, isA<HeaderCircleButton>());
+    expect(GlassBackdropGroup.keyOf(search), same(liquid));
+    expect(BackdropGroup.of(search), same(frosted));
   });
 
   testWidgets('a Material phone playlist page grows out of its cell', (

@@ -59,7 +59,7 @@ class _DetailValue extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        AppIcon.adaptive(Icons.chevron_right, size: 20, color: secondary),
+        const RowChevron(),
       ],
     );
   }

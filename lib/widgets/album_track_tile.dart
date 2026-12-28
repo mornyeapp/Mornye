@@ -204,17 +204,7 @@ class AlbumTrackTile extends ConsumerWidget {
           ? null
           : Text(credit, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: onMore != null
-          ? Builder(
-              builder: (button) => AppIconButton(
-                tooltip: MaterialLocalizations.of(button).showMenuTooltip,
-                icon: Icon(
-                  CupertinoIcons.ellipsis,
-                  size: 18,
-                  color: Theme.of(button).colorScheme.onSurfaceVariant,
-                ),
-                onPressed: () => onMore(button),
-              ),
-            )
+          ? AlbumRowMoreButton(onPressed: onMore)
           : SongRowButton(
               playButton: AlbumTrackPlayButton(
                 isPlaying: isPlaying,
@@ -224,6 +214,25 @@ class AlbumTrackTile extends ConsumerWidget {
             ),
     );
   }
+}
+
+/// The plain More glyph at the end of a Mornye song row. [onPressed] gets the
+/// button's own context, which [showAlbumRowMenu] opens under.
+class AlbumRowMoreButton extends StatelessWidget {
+  const AlbumRowMoreButton({super.key, required this.onPressed});
+
+  final void Function(BuildContext button) onPressed;
+
+  @override
+  Widget build(BuildContext context) => AppIconButton(
+    tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+    icon: Icon(
+      CupertinoIcons.ellipsis,
+      size: 18,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+    onPressed: () => onPressed(context),
+  );
 }
 
 /// Opens a row's More menu under [button]: [groups] with Play, or Pause

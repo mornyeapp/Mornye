@@ -350,4 +350,50 @@ void main() {
       });
     }
   });
+
+  testWidgets('a Mornye phone page hands its title to the middle of the bar', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = false;
+    addTearDown(tester.view.reset);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await _pump(
+      tester,
+      const AppSliverHeader.page(title: 'Artists'),
+      size: const Size(393, 852),
+      band: 47,
+      scale: 1,
+      pushed: true,
+      controller: controller,
+      theme: MornyeTheme.build(Brightness.light),
+    );
+    final title = find.text('Artists');
+    // At rest only the large title is there, on the page's margin.
+    expect(title, findsOneWidget);
+    expect(tester.getTopLeft(title).dx, 20);
+    expect(_opacity(tester, title), 1);
+
+    // Halfway neither shows whole, so the two never read as a double.
+    final room = tester.getBottomLeft(title).dy - 47 - kToolbarHeight;
+    for (var at = 0.0; at <= room; at += 4) {
+      controller.jumpTo(at);
+      await tester.pump();
+      final shown = [
+        for (final element in title.evaluate())
+          _opacity(tester, find.byElementPredicate((e) => e == element)),
+      ];
+      expect(shown.fold(0.0, (sum, one) => sum + one), lessThanOrEqualTo(1.01));
+    }
+
+    controller.jumpTo(400);
+    await tester.pump();
+    final small = title.evaluate().singleWhere(
+      (element) =>
+          _opacity(tester, find.byElementPredicate((e) => e == element)) == 1,
+    );
+    final box = small.renderObject! as RenderBox;
+    final middle = box.localToGlobal(box.size.center(Offset.zero)).dx;
+    expect(middle, moreOrLessEquals(393 / 2, epsilon: 0.5));
+  });
 }

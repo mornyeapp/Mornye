@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -89,7 +90,7 @@ class ProfilePicture extends StatelessWidget {
       child: Center(
         child: name.trim().isEmpty
             ? Icon(
-                Icons.person,
+                context.adaptiveIcon(Icons.person),
                 size: size * 0.55,
                 color: scheme.onPrimaryContainer,
               )

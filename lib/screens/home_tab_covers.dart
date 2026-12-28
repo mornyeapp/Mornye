@@ -334,7 +334,7 @@ class _HomeHeaderChip extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      icon,
+                      context.adaptiveIcon(icon),
                       size: _glyphSize,
                       color: tonal ? content : colorScheme.primary,
                     ),
@@ -351,7 +351,7 @@ class _HomeHeaderChip extends StatelessWidget {
           : SizedBox.square(
               dimension: iconSize,
               child: Icon(
-                icon,
+                context.adaptiveIcon(icon),
                 size: 22,
                 color: tonal ? content : colorScheme.onSurfaceVariant,
               ),
@@ -1680,7 +1680,11 @@ class _HomeNoteRowState extends State<_HomeNoteRow> {
           fill: colorScheme.onSurface.withValues(
             alpha: _hovered || _focused ? 0.08 : 0,
           ),
-          leading: Icon(widget.icon, size: 24, color: colorScheme.primary),
+          leading: Icon(
+            context.adaptiveIcon(widget.icon),
+            size: 24,
+            color: colorScheme.primary,
+          ),
           trailing: trailing == null
               ? null
               : Padding(

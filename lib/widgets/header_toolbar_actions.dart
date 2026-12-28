@@ -124,6 +124,17 @@ Future<bool> showHeaderMenu(
   );
 }
 
+/// A page action that comes and goes: it draws its own glass, so none is
+/// left behind while [child] shows nothing.
+class HeaderPassingAction extends StatelessWidget {
+  const HeaderPassingAction({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// Trailing toolbar controls that never touch: 8 dp apart in Material, in
 /// one glass capsule in Mornye. Desktop lays them out as before.
 class HeaderToolbarGroup extends StatelessWidget {

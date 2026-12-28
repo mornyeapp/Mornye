@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -77,7 +78,7 @@ LocalOrNetworkCoverImage? _openingCover(
     localCacheWidth: decoded,
     placeholder: (context) => ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: Center(child: Icon(icon, size: 48)),
+      child: Center(child: Icon(context.adaptiveIcon(icon), size: 48)),
     ),
   );
 }
@@ -357,11 +358,14 @@ class _CircleBack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsetsDirectional.only(start: detailHeaderEdgeInset(context)),
-    child: HeaderCircleButton(
-      icon: Icons.arrow_back,
-      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-      onPressed: () => Navigator.pop(context),
+    padding: const EdgeInsetsDirectional.only(start: mornyeBarDiscInset),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: HeaderCircleButton(
+        icon: Icons.arrow_back,
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        onPressed: () => Navigator.pop(context),
+      ),
     ),
   );
 }
@@ -511,7 +515,7 @@ class _ArtistLoadingScaffold extends StatelessWidget {
                 : ColoredBox(
                     color: colorScheme.surfaceContainerHighest,
                     child: Icon(
-                      Icons.person,
+                      context.adaptiveIcon(Icons.person),
                       size: 80,
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -554,7 +558,7 @@ class _ArtistLoadingScaffold extends StatelessWidget {
         : Container(
             color: colorScheme.surfaceContainerHighest,
             child: Icon(
-              Icons.person,
+              context.adaptiveIcon(Icons.person),
               size: 80,
               color: colorScheme.onSurfaceVariant,
             ),

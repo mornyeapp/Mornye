@@ -8,6 +8,7 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -541,6 +542,60 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
     );
   }
 
+  /// A Mornye phone's or tablet's summary: the total, then Clear all as a red
+  /// row. The page's bar has the refresh.
+  Widget _mornyeOverview(CacheOverview overview) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tokens = context.tokens;
+    return SettingsGroup(
+      children: [
+        Container(
+          // Without a width the group would center a short text.
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.rowPaddingH,
+            vertical: tokens.gapMd,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.l10n.cacheEstimatedTotal(
+                  formatBytes(overview.totalKnownDiskCacheBytes),
+                ),
+                style: theme.textTheme.bodyLarge,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                context.l10n.cacheSummarySubtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Divider(
+          height: 1,
+          indent: tokens.rowPaddingH,
+          endIndent: tokens.rowPaddingH,
+          color: colorScheme.outlineVariant,
+        ),
+        SettingsItem(
+          title: context.l10n.cacheClearAll,
+          titleColor: colorScheme.error,
+          trailing: _busyAction == 'clear_all'
+              ? const AppLoadingIndicator(size: 18, strokeWidth: 2)
+              : null,
+          showChevron: false,
+          onTap: _isBusy ? null : _confirmClearAll,
+          showDivider: false,
+        ),
+      ],
+    );
+  }
+
   Widget _buildClearTrailing(String actionKey, VoidCallback onPressed) {
     final form = MornyeSettingsForm.of(context);
     if (_busyAction == actionKey) {
@@ -728,6 +783,8 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                     ..._formOverview(overview)
                   else if (part)
                     SliverToBoxAdapter(child: _partOverview(overview))
+                  else if (mornye && !isDesktopPlatform)
+                    SliverToBoxAdapter(child: _mornyeOverview(overview))
                   else
                     SliverToBoxAdapter(
                       child: _overviewSurface(

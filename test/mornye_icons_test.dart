@@ -25,7 +25,7 @@ void main() {
       Icons.vertical_align_bottom: CupertinoIcons.arrow_down_to_line,
       Icons.vertical_align_center: CupertinoIcons.arrow_up_arrow_down,
       // Unmapped Material and Cupertino icons pass through.
-      Icons.ac_unit: Icons.ac_unit,
+      Icons.looks_one_outlined: Icons.looks_one_outlined,
       Icons.filter_9_plus: Icons.filter_9_plus,
       CupertinoIcons.heart: CupertinoIcons.heart,
     };

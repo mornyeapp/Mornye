@@ -28,10 +28,14 @@ import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
+import 'package:mornye/screens/settings/library_settings_page.dart';
+import 'package:mornye/screens/settings/places/settings_place.dart';
+import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/library_artist_name.dart';
@@ -40,6 +44,7 @@ import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
@@ -469,7 +474,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           child: Consumer(
             builder: (rowContext, ref, _) => MornyeLibrarySectionRow(
               index: 0,
-              icon: Icons.folder_open_outlined,
+              icon: CupertinoIcons.waveform,
               label: context.l10n.openAudio,
               edit: _edit,
               editing: _editing,
@@ -756,7 +761,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                       selected: _sort == option.$1,
                       selectedColor: Theme.of(context).colorScheme.onSurface,
                       trailing: _sort == option.$1
-                          ? const Icon(Icons.check)
+                          ? Icon(context.adaptiveIcon(Icons.check))
                           : null,
                       onTap: () => Navigator.pop(context, option.$1),
                     ),
@@ -801,7 +806,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                       selected: (_completeness ?? '') == option.$1,
                       selectedColor: Theme.of(context).colorScheme.onSurface,
                       trailing: (_completeness ?? '') == option.$1
-                          ? const Icon(Icons.check)
+                          ? Icon(context.adaptiveIcon(Icons.check))
                           : null,
                       onTap: () => Navigator.pop(context, option.$1),
                     ),
@@ -1136,10 +1141,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         // (209 at a 1400pt window, as the reference app), with two caption
         // lines for the title.
         final material = _materialTouch;
-        final spacing = material ? 12.0 : 20.0;
+        final spacing = material ? 12.0 : mornyeTileGap;
         final columns = (crossAxisExtent / 160).floor().clamp(2, 8);
         final width = (crossAxisExtent - spacing * (columns - 1)) / columns;
-        final scaler = MediaQuery.textScalerOf(context);
         // Every phone/tablet tile has the same square cover. Resolve its
         // decode size once here instead of laying out each image to find it.
         final coverExtent = isDesktopPlatform || width <= 0
@@ -1151,10 +1155,12 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               : SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   crossAxisSpacing: spacing,
-                  mainAxisSpacing: material ? 20 : 16,
-                  mainAxisExtent: material
-                      ? width + _materialCaptionHeight(context)
-                      : width + scaler.scale(16) * 3.2 + 24,
+                  mainAxisSpacing: material ? 20 : mornyeTileGap - 4,
+                  mainAxisExtent:
+                      width +
+                      (material
+                          ? _materialCaptionHeight(context)
+                          : mornyeTileCaption(context)),
                 ),
           itemCount: rows.length,
           itemBuilder: (context, index) {
@@ -1243,7 +1249,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       else if (!isDesktopPlatform)
         IconButton(
           tooltip: context.l10n.librarySearchHint,
-          icon: const Icon(Icons.search),
+          icon: Icon(context.adaptiveIcon(Icons.search)),
           onPressed: _toggleSearch,
         ),
       if (_overview)
@@ -1259,7 +1265,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               icon: Badge(
                 isLabelVisible: count > 0,
                 label: Text('$count'),
-                child: const Icon(Icons.downloading_outlined),
+                child: Icon(context.adaptiveIcon(Icons.downloading_outlined)),
               ),
               label: Text(context.l10n.libraryDownloads),
             );
@@ -1271,7 +1277,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           Builder(
             builder: (buttonContext) => IconButton(
               tooltip: context.l10n.searchSortTitle,
-              icon: const Icon(Icons.sort),
+              icon: Icon(context.adaptiveIcon(Icons.sort)),
               onPressed: () => _chooseSort(buttonContext),
             ),
           ),
@@ -1280,7 +1286,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             tooltip: context.l10n.libraryFilterTitle,
             icon: Badge(
               isLabelVisible: _completeness != null || _source != null,
-              child: const Icon(Icons.filter_list),
+              child: Icon(context.adaptiveIcon(Icons.filter_list)),
             ),
             onPressed: () => _followsSource
                 ? _chooseFilters(buttonContext)
@@ -1748,7 +1754,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                                       horizontal:
                                                           mornyePageMargin() +
                                                           listInset,
-                                                      vertical: 8,
+                                                      vertical: 2,
                                                     ),
                                                 leading: leading,
                                                 title: Text(name),
@@ -1941,6 +1947,31 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         : scanning
         ? l10n.libraryScanning
         : l10n.libraryEmptyCollection;
+    if (context.isMornye && !isDesktopPlatform) {
+      // Songs without a genre leave Genres empty too, so only the other
+      // lists take an empty page for an empty Library.
+      final nothingYet =
+          !filtered && !scanning && widget.artist == null && !_genres;
+      return EmptyState(
+        icon: filtered ? Icons.search : Icons.library_music_outlined,
+        title: title,
+        message: _query.isNotEmpty
+            ? l10n.searchEmptyResultSubtitle
+            : nothingYet
+            ? l10n.libraryEmptySongsMessage
+            : null,
+        action: nothingYet
+            ? ExpressiveButton(
+                onPressed: () => openSettingsPart(
+                  context,
+                  SettingsPart.folders,
+                  page: (_) => const LibrarySettingsPage(),
+                ),
+                child: Text(l10n.libraryOpenSettings),
+              )
+            : null,
+      );
+    }
     return Center(
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -2135,7 +2166,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  entry.name,
+                  _albumName(entry),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -2160,6 +2191,10 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     );
   }
 
+  /// Songs without an album tag share one that has no name of its own.
+  String _albumName(LibraryBrowseEntry entry) =>
+      entry.name.trim().isEmpty ? context.l10n.unknownAlbum : entry.name;
+
   Widget _buildAlbumTile(
     LibraryBrowseEntry entry,
     ColorScheme colors, {
@@ -2177,7 +2212,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     if (isDesktopPlatform) {
       return DesktopAlbumTile(
         cover: LibraryBrowseArtwork(entry: entry),
-        title: entry.name,
+        title: _albumName(entry),
         subtitle: entry.artist,
         selected: _selectedAlbum == entry.key,
         badge: entry.completeness == null
@@ -2222,18 +2257,18 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: mornyeTileCaptionGap),
               Text(
-                entry.name,
+                _albumName(entry),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16),
+                style: mornyeTileText,
               ),
               Text(
                 entry.artist,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
+                style: mornyeTileText.copyWith(color: colors.onSurfaceVariant),
               ),
             ],
           ),
@@ -2266,7 +2301,7 @@ class LibraryBrowseArtwork extends StatelessWidget {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Center(
         child: Icon(
-          Icons.album_outlined,
+          context.adaptiveIcon(Icons.album_outlined),
           size: 40,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/artist_concert.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/screens/artist_concerts_screen.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -69,7 +70,10 @@ class ArtistConcertsButton extends StatelessWidget {
           fontFamily: Theme.of(context).textTheme.labelLarge?.fontFamily,
         ),
       ),
-      icon: const Icon(Icons.confirmation_number_rounded, size: 16),
+      icon: Icon(
+        context.adaptiveIcon(Icons.confirmation_number_rounded),
+        size: 16,
+      ),
       label: label,
     );
   }

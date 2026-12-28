@@ -501,6 +501,27 @@ class _LibraryHeroCard extends StatelessWidget {
       );
     }
 
+    if (context.isMornye) {
+      // A phone or tablet states it in a plain group, as its other settings.
+      return SettingsGroup(
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.tokens.rowPaddingH,
+              vertical: context.tokens.gapMd,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: _summary(
+                context,
+                displayCount: displayCount,
+                indeterminate: showIndeterminateProgress,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Container(
       margin: EdgeInsets.symmetric(
         horizontal: 16 + wideListInset(context),

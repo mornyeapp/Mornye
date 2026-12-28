@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/explore_provider.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
@@ -111,7 +112,7 @@ class ExploreFeaturedSection extends StatelessWidget {
                       color: colors.surfaceContainerHighest,
                       child: Center(
                         child: Icon(
-                          Icons.album_outlined,
+                          context.adaptiveIcon(Icons.album_outlined),
                           size: 48,
                           color: colors.onSurfaceVariant,
                         ),

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/services/metadata_autofill_service.dart';
 import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/isrc_utils.dart';
@@ -276,7 +277,7 @@ class _MetadataCandidateArtworkState extends State<_MetadataCandidateArtwork> {
                       size: 20,
                       color: colorScheme.onSurfaceVariant,
                     )
-                  : const Icon(Icons.music_note),
+                  : Icon(context.adaptiveIcon(Icons.music_note)),
             ),
           );
 

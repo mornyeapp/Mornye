@@ -821,7 +821,7 @@ class _ServiceChip extends StatelessWidget {
           if (iconPath != null) ...[
             serviceIcon(
               Icon(
-                Icons.extension,
+                context.adaptiveIcon(Icons.extension),
                 size: 18,
                 color: isSelected
                     ? colorScheme.onPrimaryContainer
@@ -932,7 +932,7 @@ class _NoDownloadProviderHint extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.extension_outlined,
+            context.adaptiveIcon(Icons.extension_outlined),
             size: 18,
             color: colorScheme.onSurfaceVariant,
           ),
@@ -1023,7 +1023,7 @@ class _TrackInfoHeaderState extends State<_TrackInfoHeader> {
                                   height: 56,
                                   color: colorScheme.surfaceContainerHighest,
                                   child: Icon(
-                                    Icons.music_note,
+                                    context.adaptiveIcon(Icons.music_note),
                                     color: colorScheme.onSurfaceVariant,
                                   ),
                                 ),
@@ -1033,7 +1033,7 @@ class _TrackInfoHeaderState extends State<_TrackInfoHeader> {
                             height: 56,
                             color: colorScheme.surfaceContainerHighest,
                             child: Icon(
-                              Icons.music_note,
+                              context.adaptiveIcon(Icons.music_note),
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),

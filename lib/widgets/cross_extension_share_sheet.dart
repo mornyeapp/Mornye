@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -358,7 +359,7 @@ class _CrossExtensionShareTile extends StatelessWidget {
     double size = 44,
   }) {
     final fallbackIcon = Icon(
-      Icons.extension_rounded,
+      context.adaptiveIcon(Icons.extension_rounded),
       size: size < 44 ? 16 : null,
       color: colorScheme.onSurfaceVariant,
     );

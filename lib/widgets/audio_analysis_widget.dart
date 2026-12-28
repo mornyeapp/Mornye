@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/audio_analysis_cache.dart';
@@ -634,7 +635,10 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              Icon(Icons.error_outline, color: cs.onErrorContainer),
+              Icon(
+                context.adaptiveIcon(Icons.error_outline),
+                color: cs.onErrorContainer,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -694,7 +698,10 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+                Icon(
+                  context.adaptiveIcon(Icons.chevron_right),
+                  color: cs.onSurfaceVariant,
+                ),
               ],
             ),
           ),

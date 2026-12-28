@@ -136,7 +136,7 @@ void main() {
       final bounds = tester.getRect(
         find.descendant(of: capsule, matching: find.byType(MornyeGlass)),
       );
-      expect(bounds.right, 900 - (desktop ? 8 : 12));
+      expect(bounds.right, 900 - (desktop ? 8 : 16));
       // Level with the round back button.
       final back = tester.getRect(findByTooltip('Back'));
       expect(bounds.center.dy, back.center.dy);

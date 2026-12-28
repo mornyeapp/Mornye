@@ -24,6 +24,7 @@ import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/settings_title_line.dart';
+import 'package:mornye/widgets/track_card.dart' show RowChevron;
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -184,7 +185,15 @@ class SettingsGroupOnSheet extends InheritedWidget {
 /// The neutral grouped fill used in Settings, including AMOLED themes.
 Color settingsGroupColor(BuildContext context) {
   final colorScheme = Theme.of(context).colorScheme;
-  if (context.isMornye) return colorScheme.surfaceContainer;
+  if (context.isMornye) {
+    // On a touch sheet's glass a group is the lighter step, never darker.
+    if (!isDesktopPlatform && SettingsGroupOnSheet.of(context)) {
+      return Theme.of(context).brightness == Brightness.dark
+          ? colorScheme.surfaceContainerHighest
+          : Colors.white;
+    }
+    return colorScheme.surfaceContainer;
+  }
   // A phone sheet is surfaceContainerLow; its groups take the text fields'
   // step above it, in the same direction under any scheme, a cover's too.
   if (materialPhoneLayout(context) && SettingsGroupOnSheet.of(context)) {
@@ -398,7 +407,8 @@ Widget _rowWithDivider(
   required bool showDivider,
   required Widget child,
 }) {
-  late final outline = Theme.of(context).colorScheme.outlineVariant;
+  late final colors = Theme.of(context).colorScheme;
+  late final outline = colors.outlineVariant;
   return Column(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -411,7 +421,12 @@ Widget _rowWithDivider(
                     max(0, (SettingsLeadSlot._of(context) ?? 24) - 24)
               : context.tokens.rowPaddingH,
           endIndent: context.tokens.rowPaddingH,
-          color: context.isMornye ? outline : outline.withValues(alpha: 0.3),
+          color: !context.isMornye
+              ? outline.withValues(alpha: 0.3)
+              // The lighter group of a sheet would swallow the usual line.
+              : !isDesktopPlatform && SettingsGroupOnSheet.of(context)
+              ? colors.onSurface.withValues(alpha: 0.16)
+              : outline,
         ),
     ],
   );
@@ -1300,11 +1315,14 @@ class SettingsItem extends StatelessWidget {
         : context.tokens.rowChevronSize;
     Widget? end = _trailing;
     if (end == null && onTap != null && showChevron) {
-      end = AppIcon(
-        context.isMornye ? CupertinoIcons.forward : Icons.chevron_right,
-        size: chevronSize,
-        color: colorScheme.onSurfaceVariant,
-      );
+      // A Mornye phone's lists share one small, faint arrow.
+      end = context.isMornye && !isDesktopPlatform
+          ? const RowChevron()
+          : AppIcon(
+              context.isMornye ? CupertinoIcons.forward : Icons.chevron_right,
+              size: chevronSize,
+              color: colorScheme.onSurfaceVariant,
+            );
     }
     // While busy a spinner holds the place of the arrow or the trailing
     // control, which keeps its size unseen.

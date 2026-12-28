@@ -38,6 +38,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/error_card.dart';
 
 class RepoTab extends ConsumerStatefulWidget implements WideContentPage {
   const RepoTab({super.key});
@@ -159,7 +160,7 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
     final toolbarSearch = isDesktopPlatform && hasRegistryUrl;
     // Controls share the centered column of the extension list on tablets.
     final edge =
-        16 +
+        touchPageMargin(context) +
         (mornyeDesktop ? homeContentInset(context) : wideListInset(context));
     final categories = [
       (null, l10n.storeFilterAll),
@@ -453,7 +454,7 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.extension_outlined,
+                context.adaptiveIcon(Icons.extension_outlined),
                 size: 72,
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -475,7 +476,7 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
                 outlined: true,
                 label: context.l10n.storeRepoUrlLabel,
                 hint: context.l10n.storeRepoUrlHint,
-                leading: const Icon(Icons.link),
+                leading: Icon(context.adaptiveIcon(Icons.link)),
                 decoration: InputDecoration(
                   hintText: context.l10n.storeRepoUrlHint,
                   labelText: context.l10n.storeRepoUrlLabel,
@@ -483,7 +484,7 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
                   floatingLabelBehavior: context.isMornye
                       ? FloatingLabelBehavior.never
                       : null,
-                  prefixIcon: const Icon(Icons.link),
+                  prefixIcon: Icon(context.adaptiveIcon(Icons.link)),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(28),
                     borderSide: BorderSide(color: colorScheme.outlineVariant),
@@ -524,7 +525,7 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
                   child: Row(
                     children: [
                       Icon(
-                        Icons.error_outline,
+                        context.adaptiveIcon(Icons.error_outline),
                         size: 20,
                         color: colorScheme.onErrorContainer,
                       ),
@@ -781,6 +782,18 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
             ref.read(repoProvider.notifier).refresh(forceRefresh: true),
       );
     }
+    if (context.isMornye) {
+      return EmptyState(
+        icon: Icons.wifi_off,
+        title: context.l10n.storeLoadError,
+        message: context.friendlyError(error),
+        action: ExpressiveButton(
+          onPressed: () =>
+              ref.read(repoProvider.notifier).refresh(forceRefresh: true),
+          child: Text(context.l10n.dialogRetry),
+        ),
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -830,6 +843,20 @@ class _RepoTabState extends ConsumerState<RepoTab> with RepoActions<RepoTab> {
             : context.l10n.storeEmptyNoExtensions,
         action: hasFilters ? context.l10n.storeClearFilters : null,
         onAction: clearFilters,
+      );
+    }
+    if (context.isMornye) {
+      return EmptyState(
+        icon: hasFilters ? Icons.search_off : Icons.extension_off,
+        title: hasFilters
+            ? context.l10n.storeEmptyNoResults
+            : context.l10n.storeEmptyNoExtensions,
+        action: hasFilters
+            ? ExpressiveButton(
+                onPressed: clearFilters,
+                child: Text(context.l10n.storeClearFilters),
+              )
+            : null,
       );
     }
     return Center(
@@ -1283,7 +1310,7 @@ class _ExtensionItem extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.warning_amber_rounded,
+                      context.adaptiveIcon(Icons.warning_amber_rounded),
                       size: 12,
                       color: colorScheme.onErrorContainer,
                     ),

@@ -4,6 +4,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -49,11 +50,16 @@ class RowChevron extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => AppIcon.adaptive(
-    Icons.chevron_right,
-    size: size,
-    color: Theme.of(context).colorScheme.onSurfaceVariant,
-  );
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    // Mornye draws one small, faint arrow on every list.
+    final faint = context.isMornye && !isDesktopPlatform;
+    return AppIcon(
+      Icons.chevron_right,
+      size: faint ? 18 : size,
+      color: faint ? color.withValues(alpha: 0.6) : color,
+    );
+  }
 }
 
 /// Side of a song row's cover on a Material phone.
@@ -1017,7 +1023,7 @@ class TrackGridPlayButton extends StatelessWidget {
         icon: GlyphSwap(
           value: icon,
           child: Icon(
-            icon,
+            context.adaptiveIcon(icon),
             size: compact ? 16 : 18,
             color: colorScheme.onPrimary,
           ),
@@ -1048,7 +1054,7 @@ class TrackCoverPlaceholder extends StatelessWidget {
         borderRadius: borderRadius ?? tokens.borderRadiusThumb,
       ),
       child: Icon(
-        Icons.music_note,
+        context.adaptiveIcon(Icons.music_note),
         color: colorScheme.onSurfaceVariant,
         size: size == null ? null : size! * 0.45,
       ),

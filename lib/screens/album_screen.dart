@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
@@ -647,7 +648,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     Widget missingCover(double iconSize) => ColoredBox(
       color: colorScheme.surfaceContainerHighest,
       child: Icon(
-        Icons.album,
+        context.adaptiveIcon(Icons.album),
         size: iconSize,
         color: colorScheme.onSurfaceVariant,
       ),

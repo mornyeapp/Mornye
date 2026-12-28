@@ -14,6 +14,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/material_motion.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -2734,7 +2735,7 @@ class AnimatedSelectionCheckbox extends StatelessWidget {
     );
     final mark = selected
         ? Icon(
-            Icons.check,
+            context.adaptiveIcon(Icons.check),
             key: const ValueKey('checked'),
             size: size - 6,
             color: colorScheme.onPrimary,

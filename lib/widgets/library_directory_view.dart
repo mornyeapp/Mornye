@@ -1140,7 +1140,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     final plain = materialPhoneLayout(context);
     return TrackCard(
       style: collectionTrackCardStyle(context),
-      dense: plain,
+      dense: plain || context.isMornye,
       leadingRadius: plain
           ? BorderRadius.circular(materialRowCoverRadius)
           : null,
@@ -1150,7 +1150,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
               size: materialRowCoverSize,
               radius: materialRowCoverRadius,
             )
-          : _FolderArtwork(folder: folder),
+          : _FolderArtwork(folder: folder, bareGlyph: context.isMornye),
       leadingArtwork: folder.cover != null,
       title: _folderTitle(parent, folder),
       subtitle: Text(
@@ -1158,7 +1158,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: plain
+      trailing: plain || context.isMornye
           ? const RowChevron()
           : const AppIcon.adaptive(Icons.chevron_right),
       onTap: isSelectionMode ? null : () => _openFolder(folder),

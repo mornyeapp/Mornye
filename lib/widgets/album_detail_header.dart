@@ -26,6 +26,7 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_sliver_header.dart' show BarDiscTarget;
 import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/collection_hero/collection_hero.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
@@ -357,15 +358,18 @@ class AlbumDetailHeader extends StatelessWidget {
     final details = _buildMornyeDetails(context);
     // Built once, so toolbar rebuilds keep the same glass button element.
     final back = Padding(
-      padding: EdgeInsetsDirectional.only(start: edgeInset),
-      child: MornyeBarAnchor(
-        child:
-            leading ??
-            HeaderCircleButton(
-              icon: CupertinoIcons.back,
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onPressed: () => Navigator.pop(context),
-            ),
+      padding: const EdgeInsetsDirectional.only(start: mornyeBarDiscInset),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: MornyeBarAnchor(
+          child:
+              leading ??
+              HeaderCircleButton(
+                icon: CupertinoIcons.back,
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: () => Navigator.pop(context),
+              ),
+        ),
       ),
     );
     // The title dissolves in on the effects spring, and with reduced motion
@@ -398,7 +402,7 @@ class AlbumDetailHeader extends StatelessWidget {
       ),
       leadingWidth: kToolbarHeight + edgeInset,
       leading: back,
-      actionsPadding: EdgeInsetsDirectional.only(end: edgeInset),
+      actionsPadding: const EdgeInsetsDirectional.only(end: mornyeBarEdge),
       actions: appBarActions,
     );
     if (immersive) {
@@ -1328,6 +1332,73 @@ class _RenderAlbumOverlayToolbar extends RenderProxySliver {
   }
 }
 
+/// Mornye's play row on a phone or tablet: round buttons either side of a
+/// 160 pt Play capsule, the same on albums, playlists and mixes.
+class MornyePlayRow extends StatelessWidget {
+  const MornyePlayRow({
+    super.key,
+    required this.playLabel,
+    required this.onPlay,
+    this.isPlaying = false,
+    this.leading = const [],
+    this.trailing = const [],
+  });
+
+  final String playLabel;
+  final VoidCallback onPlay;
+  final bool isPlaying;
+
+  /// [MornyePlayRowButton]s before and after Play.
+  final List<Widget> leading;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    spacing: 14,
+    children: [
+      ...leading,
+      Flexible(
+        child: SizedBox(
+          width: 160,
+          child: HeaderFilledButton(
+            icon: isPlaying
+                ? CupertinoIcons.pause_fill
+                : CupertinoIcons.play_fill,
+            label: playLabel,
+            onPressed: onPlay,
+          ),
+        ),
+      ),
+      ...trailing,
+    ],
+  );
+}
+
+/// A round button of a [MornyePlayRow].
+class MornyePlayRowButton extends StatelessWidget {
+  const MornyePlayRowButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => HeaderCircleButton(
+    icon: icon,
+    tooltip: tooltip,
+    tonal: true,
+    buttonSize: 48,
+    iconColor: HeaderPalette.of(context).onSurface,
+    onPressed: onPressed,
+  );
+}
+
 /// Primary "play" pill + shuffle circle used by the local and downloaded album
 /// headers. Colours follow the [HeaderPalette].
 class AlbumPlayActions extends StatelessWidget {
@@ -1370,46 +1441,30 @@ class AlbumPlayActions extends StatelessWidget {
       return _buildDesktop(context, scheme);
     }
     if (context.isMornye) {
-      // The reference phone's row: round buttons either side of a 160 pt
-      // Play capsule.
-      Widget round(IconData icon, String tooltip, VoidCallback onPressed) =>
-          HeaderCircleButton(
-            icon: icon,
-            tooltip: tooltip,
-            tonal: true,
-            buttonSize: 48,
-            iconColor: scheme.onSurface,
-            onPressed: onPressed,
-          );
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: 14,
-        children: [
+      return MornyePlayRow(
+        playLabel: playLabel,
+        onPlay: onPlay,
+        isPlaying: isPlaying,
+        leading: [
           if (onDownload != null)
-            round(
-              Icons.download_for_offline_outlined,
-              context.l10n.offlineSave,
-              onDownload!,
+            MornyePlayRowButton(
+              icon: Icons.download_for_offline_outlined,
+              tooltip: context.l10n.offlineSave,
+              onPressed: onDownload!,
             ),
           if (showShuffle)
-            round(CupertinoIcons.shuffle, shuffleTooltip, onShuffle),
-          Flexible(
-            child: SizedBox(
-              width: 160,
-              child: HeaderFilledButton(
-                icon: isPlaying
-                    ? CupertinoIcons.pause_fill
-                    : CupertinoIcons.play_fill,
-                label: playLabel,
-                onPressed: onPlay,
-              ),
+            MornyePlayRowButton(
+              icon: CupertinoIcons.shuffle,
+              tooltip: shuffleTooltip,
+              onPressed: onShuffle,
             ),
-          ),
+        ],
+        trailing: [
           if (onAddToPlaylist != null)
-            round(
-              CupertinoIcons.add,
-              context.l10n.tooltipAddToPlaylist,
-              onAddToPlaylist!,
+            MornyePlayRowButton(
+              icon: CupertinoIcons.add,
+              tooltip: context.l10n.tooltipAddToPlaylist,
+              onPressed: onAddToPlaylist!,
             ),
         ],
       );
@@ -1816,7 +1871,10 @@ class HeaderCircleButton extends ConsumerWidget {
       var style = IconButton.styleFrom(
         minimumSize: Size.square(buttonSize ?? 44),
         // Keep the glass circle at the button's size for the pointer.
-        tapTargetSize: desktop ? MaterialTapTargetSize.shrinkWrap : null,
+        // On touch the target around the disc grows instead.
+        tapTargetSize: desktop || buttonSize == null
+            ? MaterialTapTargetSize.shrinkWrap
+            : null,
         foregroundColor: iconColor ?? scheme.onSurface,
       );
       if (desktop) style = _desktopCircleHover(scheme).merge(style);
@@ -1833,25 +1891,33 @@ class HeaderCircleButton extends ConsumerWidget {
         ),
         style: style,
       );
+      final disc = MornyeGlassPress(
+        radius: (buttonSize ?? 44) / 2,
+        enabled: onPressed != null && !desktop,
+        child: MornyeGlass.navigation(
+          radius: (buttonSize ?? 44) / 2,
+          tintColor:
+              glassTintColor ??
+              (scheme.brightness == Brightness.dark
+                  ? Colors.black
+                  : Colors.white),
+          tintOpacity:
+              glassTintOpacity ??
+              (scheme.brightness == Brightness.dark ? 0.45 : 0.55),
+          blurEnabled: blurEnabled,
+          child: button,
+        ),
+      );
       return Center(
         widthFactor: 1,
-        child: MornyeGlassPress(
-          radius: (buttonSize ?? 48) / 2,
-          enabled: onPressed != null && !desktop,
-          child: MornyeGlass.navigation(
-            radius: (buttonSize ?? 48) / 2,
-            tintColor:
-                glassTintColor ??
-                (scheme.brightness == Brightness.dark
-                    ? Colors.black
-                    : Colors.white),
-            tintOpacity:
-                glassTintOpacity ??
-                (scheme.brightness == Brightness.dark ? 0.45 : 0.55),
-            blurEnabled: blurEnabled,
-            child: button,
-          ),
-        ),
+        child: buttonSize != null
+            ? disc
+            // As large as the capsule beside it, in a 48 dp target.
+            : BarDiscTarget(
+                enabled: true,
+                inset: 2,
+                child: Padding(padding: const EdgeInsets.all(2), child: disc),
+              ),
       );
     }
     // In a bar's row it takes the bar's circle, as its back button does.
@@ -2269,11 +2335,7 @@ class HeaderMetaItem extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppIcon(
-          icon,
-          size: 15,
-          color: desktop ? scheme.onSurfaceVariant : scheme.onSurface,
-        ),
+        AppIcon(icon, size: 15, color: textStyle.color),
         const SizedBox(width: 4),
         Flexible(child: Text(label, style: textStyle)),
         if (expandable)

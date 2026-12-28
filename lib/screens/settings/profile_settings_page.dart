@@ -20,6 +20,7 @@ import 'package:mornye/screens/settings/profile_edit_page.dart';
 import 'package:mornye/screens/settings/profile_share_screen.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/user_profile_store.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/string_utils.dart' show formatClock;
@@ -611,7 +612,10 @@ class _Cover extends StatelessWidget {
       child: round && artwork == null
           ? ColoredBox(
               color: colors.surfaceContainerHighest,
-              child: Icon(Icons.person_outline, size: size * 0.45),
+              child: Icon(
+                context.adaptiveIcon(Icons.person_outline),
+                size: size * 0.45,
+              ),
             )
           : PlayerArtwork(
               artUri: artwork,

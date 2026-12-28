@@ -919,7 +919,7 @@ class _HomeFoldThumbs extends ConsumerWidget {
                         shape: const CircleBorder(),
                       ),
                       child: Icon(
-                        icon,
+                        context.adaptiveIcon(icon),
                         size: 15,
                         color: colorScheme.onSurfaceVariant,
                       ),

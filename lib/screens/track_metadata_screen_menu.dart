@@ -658,7 +658,10 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
       width: size,
       height: size,
       color: colorScheme.surfaceContainerHighest,
-      child: Icon(Icons.music_note, color: colorScheme.onSurfaceVariant),
+      child: Icon(
+        context.adaptiveIcon(Icons.music_note),
+        color: colorScheme.onSurfaceVariant,
+      ),
     );
 
     if (_coverUrl != null) {

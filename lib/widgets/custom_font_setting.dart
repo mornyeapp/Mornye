@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/services/custom_font_service.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -86,7 +87,7 @@ class _CustomFontSettingState extends ConsumerState<CustomFontSetting> {
       trailing: _importing
           ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
           : theme.customFontId.isEmpty
-          ? const Icon(Icons.add)
+          ? Icon(context.adaptiveIcon(Icons.add))
           : AppIconButton(
               tooltip: context.l10n.appearanceCustomFontReset,
               onPressed: () =>

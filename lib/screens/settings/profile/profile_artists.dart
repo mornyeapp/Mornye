@@ -9,6 +9,7 @@ import 'package:mornye/screens/onboarding/onboarding_motion.dart';
 import 'package:mornye/screens/onboarding/onboarding_shapes.dart';
 import 'package:mornye/screens/settings/profile/profile_motion.dart';
 import 'package:mornye/screens/settings/profile/profile_pictures.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/bar_back_button.dart' show barControlStyle;
@@ -174,7 +175,7 @@ class _ProfileArtistsState extends State<ProfileArtists> {
                     color: scheme.primaryContainer,
                     child: artist.artwork == null
                         ? Icon(
-                            Icons.person,
+                            context.adaptiveIcon(Icons.person),
                             size: size * .45,
                             color: scheme.onPrimaryContainer,
                           )

@@ -271,11 +271,14 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
         : MornyeMotion.effectsFast.duration;
     // A computer's group box is lighter than a phone's, so its dark track is
     // iOS's translucent fill rather than the gray it gives on a phone.
+    // Increased contrast darkens the pale track of light mode.
     final inactive = scheme.brightness == Brightness.dark
         ? (MornyeSettingsTheme.desktopList(context)
               ? const Color(0x5c787880)
               : const Color(0xff39393d))
-        : const Color(0xff8e8e93);
+        : MediaQuery.highContrastOf(context)
+        ? const Color(0xff8e8e93)
+        : const Color(0xffe3e3e6);
     _followValue();
 
     final thumb = AnimatedBuilder(
@@ -290,6 +293,14 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
+          // Lifts the white thumb off the pale track.
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x26000000),
+              offset: Offset(0, 1),
+              blurRadius: 4,
+            ),
+          ],
         ),
       ),
     );

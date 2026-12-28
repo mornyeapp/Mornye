@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/batch_work.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -356,7 +357,11 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
                   strokeWidth: 4,
                   trackColor: colorScheme.surfaceContainerHighest,
                 ),
-                Icon(widget.icon, color: colorScheme.primary, size: 24),
+                Icon(
+                  context.adaptiveIcon(widget.icon),
+                  color: colorScheme.primary,
+                  size: 24,
+                ),
               ],
             ),
           ),

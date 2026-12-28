@@ -328,7 +328,7 @@ class _HomePinShortcutTile extends ConsumerWidget {
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             child: Center(
               child: Icon(
-                icon,
+                context.adaptiveIcon(icon),
                 size: 18,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

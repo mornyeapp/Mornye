@@ -2048,7 +2048,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
-          Icons.extension_outlined,
+          context.adaptiveIcon(Icons.extension_outlined),
           size: 56,
           color: colorScheme.onSurfaceVariant,
         ),

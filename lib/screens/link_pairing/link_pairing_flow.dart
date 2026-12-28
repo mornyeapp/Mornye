@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/screens/link_pairing/link_code_step.dart';
 import 'package:mornye/screens/link_pairing/link_connected_step.dart';
 import 'package:mornye/screens/link_pairing/link_look_step.dart';
@@ -466,7 +467,7 @@ class _LinkPairingFlowState extends ConsumerState<LinkPairingFlow>
                   color: step.ink,
                   disabledColor: step.ink,
                   iconSize: 25,
-                  icon: const Icon(Icons.arrow_back),
+                  icon: Icon(context.adaptiveIcon(Icons.arrow_back)),
                 ),
               ),
             ),

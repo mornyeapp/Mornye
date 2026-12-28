@@ -66,7 +66,8 @@ import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 import 'package:mornye/widgets/song_menu/menu_kind.dart' show MenuKind;
 import 'package:mornye/widgets/text_prompt_page.dart';
-import 'package:mornye/widgets/track_card.dart' show CurrentTrackArtworkTheme;
+import 'package:mornye/widgets/track_card.dart'
+    show CurrentTrackArtworkTheme, RowChevron;
 import 'package:mornye/widgets/up_next/song_face.dart' show songShapeOf;
 
 part 'equalizer_widgets.dart';

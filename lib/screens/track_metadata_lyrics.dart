@@ -151,7 +151,11 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                Icon(Icons.error_outline, color: colorScheme.error, size: 20),
+                Icon(
+                  context.adaptiveIcon(Icons.error_outline),
+                  color: colorScheme.error,
+                  size: 20,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -174,7 +178,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  Icons.music_note,
+                  context.adaptiveIcon(Icons.music_note),
                   color: colorScheme.onSurfaceVariant,
                   size: 20,
                 ),
@@ -229,7 +233,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
                 child: Row(
                   children: [
                     Icon(
-                      Icons.lyrics_outlined,
+                      context.adaptiveIcon(Icons.lyrics_outlined),
                       color: colorScheme.onSurfaceVariant,
                       size: 20,
                     ),

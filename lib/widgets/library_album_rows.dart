@@ -21,6 +21,7 @@ import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
@@ -198,10 +199,12 @@ Widget _albumImage(
 }) {
   Widget placeholder() => Container(
     color: colors.surfaceContainerHighest,
-    child: Icon(
-      Icons.album,
-      size: size == null ? 80 : 48,
-      color: colors.onSurfaceVariant,
+    child: Builder(
+      builder: (context) => Icon(
+        context.adaptiveIcon(Icons.album),
+        size: size == null ? 80 : 48,
+        color: colors.onSurfaceVariant,
+      ),
     ),
   );
   Widget loading() =>
@@ -397,7 +400,7 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
     _centeredCover = context.isMornye && motion == null && !isDesktopPlatform;
     final hasMotion = !allowMotion || motion != null;
     return AlbumDetailHeader(
-      title: key.album,
+      title: key.album.trim().isEmpty ? context.l10n.unknownAlbum : key.album,
       immersive: motion != null,
       squareArtwork: motion == null,
       expandedHeight: calculateExpandedHeight(context),

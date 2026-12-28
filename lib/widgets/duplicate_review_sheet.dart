@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoColors, CupertinoDynamicColor, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -663,7 +664,7 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
                       strokeWidth: 2,
                       color: colorScheme.error,
                     )
-                  : const Icon(Icons.delete_sweep_outlined),
+                  : Icon(context.adaptiveIcon(Icons.delete_sweep_outlined)),
               child: Text(context.l10n.duplicatesKeepBestAll),
             )
           else
@@ -681,7 +682,7 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
                       strokeWidth: 2,
                       color: colorScheme.onError,
                     )
-                  : const Icon(Icons.delete_sweep_outlined),
+                  : Icon(context.adaptiveIcon(Icons.delete_sweep_outlined)),
               child: Text(context.l10n.duplicatesKeepBestAll),
             ),
         ],

@@ -385,6 +385,10 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
                   )
                 : _PagerToolbar(
                     inset: gutter,
+                    // Mornye's More is a disc: its edge is the margin.
+                    endInset: context.isMornye && !isDesktopPlatform
+                        ? gutter
+                        : null,
                     count: count,
                     more: tabHeader.isEmpty ? _moreButton(withAdd: true) : null,
                   ),

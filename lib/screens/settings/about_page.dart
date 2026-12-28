@@ -13,8 +13,10 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_touch_ink.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart' show RowChevron;
 import 'package:mornye/widgets/settings_page_frame.dart';
 import 'package:mornye/widgets/settings_part_scope.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -314,17 +316,6 @@ class _AppHeaderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    // Material sits on the settings group tier beside the groups below.
-    final cardColor = !context.isMornye
-        ? settingsGroupColor(context)
-        : isDark
-        ? Color.alphaBlend(
-            Colors.white.withValues(alpha: 0.08),
-            colorScheme.surface,
-          )
-        : colorScheme.surfaceContainerHighest;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -333,8 +324,8 @@ class _AppHeaderCard extends StatelessWidget {
         final textScale = MediaQuery.textScalerOf(
           context,
         ).scale(1.0).clamp(1.0, 1.4);
-        // A computer shows the mark and name on the page, without a card.
-        final plain = MornyeSettingsTheme.desktopList(context);
+        // Mornye shows the mark and name on the page, without a card.
+        final plain = context.isMornye;
         final logoSize = plain ? 64.0 : (shortestSide * 0.22).clamp(72.0, 88.0);
         final contentPadding = plain
             ? 8.0
@@ -345,7 +336,8 @@ class _AppHeaderCard extends StatelessWidget {
 
         return Container(
           decoration: BoxDecoration(
-            color: plain ? null : cardColor,
+            // Material sits on the settings group tier beside the groups below.
+            color: plain ? null : settingsGroupColor(context),
             borderRadius: BorderRadius.circular(20),
           ),
           padding: EdgeInsets.all(contentPadding),
@@ -366,7 +358,10 @@ class _AppHeaderCard extends StatelessWidget {
                       (logoSize * MediaQuery.devicePixelRatioOf(context))
                           .ceil()
                           .clamp(64, 512),
-                  color: colorScheme.onPrimary,
+                  // The mark on the app's icon is white in light and dark.
+                  color: context.isMornye
+                      ? Colors.white
+                      : colorScheme.onPrimary,
                   fit: BoxFit.contain,
                   errorBuilder: (_, _, _) => ClipRRect(
                     borderRadius: BorderRadius.circular(24),
@@ -393,18 +388,21 @@ class _AppHeaderCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                padding: plain
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: plain
+                    ? null
+                    : BoxDecoration(
+                        color: colorScheme.secondaryContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                 child: Text(
                   'v${AppInfo.displayVersion}',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: colorScheme.onSecondaryContainer,
+                    color: plain
+                        ? colorScheme.onSurfaceVariant
+                        : colorScheme.onSecondaryContainer,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -522,11 +520,13 @@ class _ContributorItem extends StatelessWidget {
                       ],
                     ),
                   ),
-                  AppIcon(
-                    Icons.chevron_right,
-                    size: desktop ? context.tokens.rowChevronSize : null,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  context.isMornye && !isDesktopPlatform
+                      ? const RowChevron()
+                      : AppIcon(
+                          Icons.chevron_right,
+                          size: desktop ? context.tokens.rowChevronSize : null,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                 ],
               ),
             ),
@@ -616,18 +616,6 @@ class _TranslatorsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final cardColor = !context.isMornye
-        ? settingsGroupColor(context)
-        : isDark
-        ? Color.alphaBlend(
-            Colors.white.withValues(alpha: 0.08),
-            colorScheme.surface,
-          )
-        : colorScheme.surfaceContainerHighest;
-
     // The desktop form lists the names in two columns of plain text on its
     // control column, without a card or chips.
     if (MornyeSettingsForm.of(context)) {
@@ -680,12 +668,42 @@ class _TranslatorsSection extends StatelessWidget {
         ),
       );
     }
+    // A Mornye phone lists the names in two columns of one white group.
+    if (context.isMornye) {
+      return SettingsGroup(
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.tokens.rowPaddingH,
+              vertical: context.tokens.gapSm,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 12.0;
+                final width = (constraints.maxWidth - gap) / 2;
+                return Wrap(
+                  spacing: gap,
+                  children: [
+                    for (final translator in _translators)
+                      SizedBox(
+                        width: width,
+                        height: 44,
+                        child: _FormTranslatorName(translator: translator),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
         decoration: BoxDecoration(
-          color: cardColor,
+          color: settingsGroupColor(context),
           borderRadius: BorderRadius.circular(20),
         ),
         padding: const EdgeInsets.all(16),
@@ -893,11 +911,15 @@ class _AboutSettingsItem extends StatelessWidget {
                     ),
                   ),
                   if (onTap != null)
-                    AppIcon(
-                      Icons.chevron_right,
-                      size: desktop ? context.tokens.rowChevronSize : null,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    context.isMornye && !isDesktopPlatform
+                        ? const RowChevron()
+                        : AppIcon(
+                            Icons.chevron_right,
+                            size: desktop
+                                ? context.tokens.rowChevronSize
+                                : null,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                 ],
               ),
             ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/utils/retail_barcode.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart' show settingsRowPress;
@@ -55,7 +56,7 @@ class MetadataBarcode extends StatelessWidget {
               Row(
                 children: [
                   Icon(
-                    Icons.qr_code_2_rounded,
+                    context.adaptiveIcon(Icons.qr_code_2_rounded),
                     size: 18,
                     color: colorScheme.primary,
                   ),
@@ -77,7 +78,7 @@ class MetadataBarcode extends StatelessWidget {
                   if (onCopy != null) ...[
                     const SizedBox(width: 8),
                     Icon(
-                      Icons.copy_rounded,
+                      context.adaptiveIcon(Icons.copy_rounded),
                       size: 16,
                       color: colorScheme.onSurfaceVariant,
                     ),

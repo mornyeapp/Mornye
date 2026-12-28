@@ -18,6 +18,7 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_song_reads.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/screens/mornye_library_screen.dart'
     show LibraryBrowseArtwork, MornyeLibraryPage, MornyeLibraryScreen;
 import 'package:mornye/providers/library_mixes_provider.dart';
@@ -1043,7 +1044,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       Builder(
         builder: (buttonContext) => IconButton(
           tooltip: context.l10n.searchSortTitle,
-          icon: const Icon(Icons.sort),
+          icon: Icon(context.adaptiveIcon(Icons.sort)),
           onPressed: () => _chooseSectionSort(buttonContext),
         ),
       ),

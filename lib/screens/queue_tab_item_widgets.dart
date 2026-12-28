@@ -383,7 +383,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       child: ExcludeSemantics(
         child: SizedBox.square(
           dimension: DesktopDownloadLayout.glyphButton,
-          child: Icon(icon, size: 18, color: color),
+          child: Icon(context.adaptiveIcon(icon), size: 18, color: color),
         ),
       ),
     );

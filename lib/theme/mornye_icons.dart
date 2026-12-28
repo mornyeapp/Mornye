@@ -139,7 +139,7 @@ IconData _cupertinoFor(IconData icon) {
     Icons.expand_more ||
     Icons.keyboard_arrow_down => CupertinoIcons.chevron_down,
     Icons.expand_less || Icons.keyboard_arrow_up => CupertinoIcons.chevron_up,
-    Icons.sort || Icons.sort_rounded => CupertinoIcons.sort_down,
+    Icons.sort || Icons.sort_rounded => CupertinoIcons.arrow_up_arrow_down,
     Icons.star || Icons.star_rounded => CupertinoIcons.star_fill,
     Icons.star_border || Icons.star_outline => CupertinoIcons.star,
     Icons.warning_outlined => CupertinoIcons.exclamationmark_triangle,
@@ -321,6 +321,255 @@ IconData _cupertinoFor(IconData icon) {
     Icons.swap_vert_rounded => CupertinoIcons.arrow_up_arrow_down,
     Icons.file_open_outlined => CupertinoIcons.doc,
     Icons.directions_car => CupertinoIcons.car_detailed,
+    _ => _moreCupertinoFor(icon),
+  };
+}
+
+/// The rest of the app's glyphs, by subject.
+IconData _moreCupertinoFor(IconData icon) {
+  return switch (icon) {
+    // Arrows, chevrons and window shapes.
+    Icons.arrow_back_rounded ||
+    Icons.chevron_left_rounded => CupertinoIcons.back,
+    Icons.chevron_right_rounded => CupertinoIcons.forward,
+    Icons.expand_more_rounded ||
+    Icons.keyboard_arrow_down_rounded ||
+    Icons.arrow_drop_down => CupertinoIcons.chevron_down,
+    Icons.unfold_more => CupertinoIcons.chevron_up_chevron_down,
+    Icons.arrow_upward => CupertinoIcons.arrow_up,
+    Icons.arrow_downward ||
+    Icons.arrow_downward_rounded => CupertinoIcons.arrow_down,
+    Icons.south_west => CupertinoIcons.arrow_down_left,
+    Icons.south_east => CupertinoIcons.arrow_down_right,
+    Icons.fullscreen ||
+    Icons.open_in_full => CupertinoIcons.arrow_up_left_arrow_down_right,
+    Icons.close_fullscreen => CupertinoIcons.arrow_down_right_arrow_up_left,
+    Icons.fit_screen_outlined => CupertinoIcons.viewfinder,
+    Icons.width_full_outlined => CupertinoIcons.arrow_left_right,
+    Icons.minimize => CupertinoIcons.minus,
+    Icons.crop_square => CupertinoIcons.square,
+    Icons.crop_portrait => CupertinoIcons.device_phone_portrait,
+    Icons.crop_landscape => CupertinoIcons.rectangle,
+    Icons.filter_none => CupertinoIcons.square_on_square,
+    Icons.picture_in_picture_alt_outlined =>
+      CupertinoIcons.rectangle_on_rectangle,
+    Icons.rounded_corner => CupertinoIcons.app,
+    Icons.undo_rounded => CupertinoIcons.arrow_uturn_left,
+    Icons.transform => CupertinoIcons.arrow_2_squarepath,
+    Icons.sync_alt ||
+    Icons.compare_arrows_rounded => CupertinoIcons.arrow_right_arrow_left,
+    Icons.sync_outlined => CupertinoIcons.arrow_2_circlepath,
+    Icons.alt_route_outlined => CupertinoIcons.arrow_branch,
+    Icons.exit_to_app_rounded => CupertinoIcons.square_arrow_right,
+    Icons.keyboard_return => CupertinoIcons.return_icon,
+    // Playback and sound.
+    Icons.stop => CupertinoIcons.stop_fill,
+    Icons.stop_circle_outlined => CupertinoIcons.stop_circle,
+    Icons.play_circle_fill ||
+    Icons.play_circle_fill_rounded => CupertinoIcons.play_circle_fill,
+    Icons.play_circle_outline_rounded => CupertinoIcons.play_circle,
+    Icons.pause_circle_filled_rounded => CupertinoIcons.pause_circle_fill,
+    Icons.pause_circle_outline => CupertinoIcons.pause_circle,
+    Icons.replay || Icons.replay_rounded => CupertinoIcons.gobackward,
+    Icons.forward_30 => CupertinoIcons.goforward_30,
+    Icons.fast_forward_outlined => CupertinoIcons.forward_fill,
+    Icons.shuffle_rounded => CupertinoIcons.shuffle,
+    Icons.all_inclusive => CupertinoIcons.infinite,
+    Icons.volume_up_outlined => CupertinoIcons.speaker_2,
+    Icons.volume_off_outlined => CupertinoIcons.speaker_slash,
+    Icons.volume_down_rounded => CupertinoIcons.speaker_1,
+    Icons.volume_mute_rounded => CupertinoIcons.speaker,
+    Icons.surround_sound ||
+    Icons.surround_sound_outlined => CupertinoIcons.speaker_3,
+    Icons.speaker_group_outlined ||
+    Icons.high_quality_outlined ||
+    Icons.high_quality_rounded => CupertinoIcons.hifispeaker,
+    Icons.hearing => CupertinoIcons.ear,
+    Icons.mic_off || Icons.voice_over_off_outlined => CupertinoIcons.mic_slash,
+    Icons.multitrack_audio => CupertinoIcons.waveform,
+    Icons.show_chart ||
+    Icons.waves ||
+    Icons.waves_outlined => CupertinoIcons.waveform_path,
+    Icons.multiline_chart ||
+    Icons.multiline_chart_rounded => CupertinoIcons.graph_square,
+    Icons.linear_scale => CupertinoIcons.slider_horizontal_below_rectangle,
+    Icons.compress => CupertinoIcons.rectangle_compress_vertical,
+    Icons.music_off ||
+    Icons.music_off_outlined ||
+    Icons.audio_file ||
+    Icons.audio_file_rounded => CupertinoIcons.music_note,
+    Icons.motion_photos_on_outlined => CupertinoIcons.smallcircle_circle,
+    Icons.sensors => CupertinoIcons.dot_radiowaves_left_right,
+    Icons.rss_feed => CupertinoIcons.dot_radiowaves_right,
+    Icons.live_tv_outlined || Icons.tv => CupertinoIcons.tv,
+    // Lists, songs and collections.
+    Icons.playlist_add_rounded => CupertinoIcons.text_badge_plus,
+    Icons.playlist_play_rounded => CupertinoIcons.music_note_list,
+    Icons.clear_all ||
+    Icons.clear_all_rounded => CupertinoIcons.text_badge_xmark,
+    Icons.library_add_outlined => CupertinoIcons.rectangle_stack_badge_plus,
+    Icons.format_list_bulleted || Icons.list => CupertinoIcons.list_bullet,
+    Icons.list_alt_outlined => CupertinoIcons.list_bullet_below_rectangle,
+    Icons.table_rows_outlined => CupertinoIcons.rectangle_grid_1x2,
+    Icons.view_column_outlined => CupertinoIcons.rectangle_split_3x1,
+    Icons.widgets_outlined ||
+    Icons.auto_awesome_mosaic_outlined => CupertinoIcons.rectangle_3_offgrid,
+    Icons.splitscreen_outlined => CupertinoIcons.square_split_1x2,
+    Icons.apps_outlined ||
+    Icons.extension_off => CupertinoIcons.square_grid_2x2,
+    Icons.reorder || Icons.drag_indicator => CupertinoIcons.line_horizontal_3,
+    Icons.rule => CupertinoIcons.square_stack_3d_down_dottedline,
+    Icons.select_all ||
+    Icons.done_all ||
+    Icons.offline_pin => CupertinoIcons.checkmark_circle,
+    Icons.deselect || Icons.cloud_off_outlined => CupertinoIcons.xmark_circle,
+    Icons.remove_done ||
+    Icons.circle_outlined ||
+    Icons.radio_button_unchecked => CupertinoIcons.circle,
+    Icons.fiber_manual_record => CupertinoIcons.circle_fill,
+    Icons.remove_circle_outline ||
+    Icons.link_off_rounded => CupertinoIcons.minus_circle,
+    Icons.add_circle_outline_rounded => CupertinoIcons.add_circled,
+    Icons.favorite_rounded => CupertinoIcons.heart_fill,
+    Icons.volunteer_activism_rounded => CupertinoIcons.heart,
+    Icons.star_outline_rounded => CupertinoIcons.star,
+    Icons.bookmark || Icons.bookmark_rounded => CupertinoIcons.bookmark_fill,
+    Icons.bookmark_add_outlined => CupertinoIcons.bookmark,
+    Icons.label_outline_rounded => CupertinoIcons.tag,
+    Icons.interests_outlined ||
+    Icons.join_inner => CupertinoIcons.square_on_circle,
+    // Files, downloads and storage.
+    Icons.folder_open_outlined ||
+    Icons.folder_open_rounded ||
+    Icons.folder_copy_outlined => CupertinoIcons.folder,
+    Icons.create_new_folder => CupertinoIcons.folder_badge_plus,
+    Icons.folder_off ||
+    Icons.folder_off_outlined ||
+    Icons.folder_delete_outlined => CupertinoIcons.folder_badge_minus,
+    Icons.description_outlined || Icons.copyright => CupertinoIcons.doc_text,
+    Icons.scanner => CupertinoIcons.doc_text_viewfinder,
+    Icons.content_paste ||
+    Icons.content_paste_rounded ||
+    Icons.content_paste_go ||
+    Icons.paste => CupertinoIcons.doc_on_clipboard,
+    Icons.inventory_2_outlined => CupertinoIcons.archivebox,
+    Icons.downloading_rounded ||
+    Icons.system_update_rounded ||
+    Icons.system_update_alt => CupertinoIcons.arrow_down_circle,
+    Icons.download_done_outlined => CupertinoIcons.checkmark_alt_circle,
+    Icons.save_as_outlined ||
+    Icons.save_alt_rounded => CupertinoIcons.square_arrow_down,
+    Icons.cloud_download ||
+    Icons.cloud_download_outlined => CupertinoIcons.cloud_download,
+    Icons.backup => CupertinoIcons.cloud_upload,
+    Icons.storage || Icons.memory => CupertinoIcons.tray,
+    Icons.dns_outlined => CupertinoIcons.tray_2,
+    // Pictures and text.
+    Icons.image ||
+    Icons.broken_image ||
+    Icons.hide_image_outlined ||
+    Icons.image_search_outlined ||
+    Icons.photo_size_select_actual_outlined => CupertinoIcons.photo,
+    Icons.camera_alt_outlined => CupertinoIcons.camera,
+    Icons.zoom_in => CupertinoIcons.zoom_in,
+    Icons.blur_linear => CupertinoIcons.drop,
+    Icons.palette_rounded => CupertinoIcons.paintbrush,
+    Icons.auto_awesome_rounded => CupertinoIcons.wand_stars,
+    Icons.title_rounded => CupertinoIcons.textformat,
+    Icons.format_size ||
+    Icons.format_size_rounded => CupertinoIcons.textformat_size,
+    Icons.font_download_outlined => CupertinoIcons.textformat_alt,
+    Icons.sort_by_alpha => CupertinoIcons.textformat_abc,
+    Icons.format_quote_outlined => CupertinoIcons.text_quote,
+    Icons.short_text ||
+    Icons.short_text_rounded ||
+    Icons.notes ||
+    Icons.notes_rounded ||
+    Icons.format_align_left => CupertinoIcons.text_alignleft,
+    Icons.format_align_center => CupertinoIcons.text_aligncenter,
+    Icons.straighten_outlined => CupertinoIcons.resize_h,
+    Icons.edit_note_outlined => CupertinoIcons.pencil_ellipsis_rectangle,
+    Icons.menu_book_outlined => CupertinoIcons.book,
+    Icons.data_object => CupertinoIcons.chevron_left_slash_chevron_right,
+    Icons.numbers => CupertinoIcons.number,
+    Icons.backspace_outlined => CupertinoIcons.delete_left,
+    // Search, links and the network.
+    Icons.search_off || Icons.search_off_rounded => CupertinoIcons.search,
+    Icons.travel_explore_rounded ||
+    Icons.language_rounded => CupertinoIcons.globe,
+    Icons.link_rounded || Icons.add_link || Icons.cable => CupertinoIcons.link,
+    Icons.share_rounded => CupertinoIcons.share,
+    Icons.send_outlined => CupertinoIcons.paperplane,
+    Icons.chat_bubble_outline ||
+    Icons.comment_outlined => CupertinoIcons.chat_bubble,
+    Icons.qr_code_2_rounded => CupertinoIcons.qrcode,
+    Icons.wifi_off || Icons.wifi_off_rounded => CupertinoIcons.wifi_slash,
+    Icons.wifi_lock || Icons.network_check_outlined => CupertinoIcons.wifi,
+    // Time, places and weather.
+    Icons.history_rounded => CupertinoIcons.clock,
+    Icons.timer_off => CupertinoIcons.timer,
+    Icons.timelapse_outlined => CupertinoIcons.timelapse,
+    Icons.hourglass_empty ||
+    Icons.hourglass_empty_rounded ||
+    Icons.hourglass_top ||
+    Icons.hourglass_top_rounded ||
+    Icons.hourglass_bottom => CupertinoIcons.hourglass,
+    Icons.calendar_view_week_outlined ||
+    Icons.event_repeat_outlined => CupertinoIcons.calendar,
+    Icons.edit_calendar_outlined => CupertinoIcons.calendar_badge_plus,
+    Icons.event_busy_outlined => CupertinoIcons.calendar_badge_minus,
+    Icons.place_outlined => CupertinoIcons.placemark,
+    Icons.map_outlined => CupertinoIcons.map,
+    Icons.bedtime => CupertinoIcons.moon_fill,
+    Icons.nights_stay_outlined => CupertinoIcons.moon_stars,
+    Icons.wb_sunny_outlined => CupertinoIcons.sun_max,
+    Icons.wb_twilight => CupertinoIcons.sunset,
+    Icons.ac_unit => CupertinoIcons.snow,
+    // People, devices and power.
+    Icons.person_outlined ||
+    Icons.person_outline_outlined => CupertinoIcons.person,
+    Icons.account_circle_outlined => CupertinoIcons.person_crop_circle,
+    Icons.groups_outlined => CupertinoIcons.person_3,
+    Icons.phone_android_outlined ||
+    Icons.smartphone_rounded ||
+    Icons.send_to_mobile ||
+    Icons.vibration => CupertinoIcons.device_phone_portrait,
+    Icons.desktop_windows_outlined ||
+    Icons.devices_outlined ||
+    Icons.devices_other ||
+    Icons.devices_other_outlined ||
+    Icons.phonelink => CupertinoIcons.desktopcomputer,
+    Icons.laptop_rounded => CupertinoIcons.device_laptop,
+    Icons.bolt_outlined => CupertinoIcons.bolt,
+    Icons.battery_charging_full => CupertinoIcons.battery_charging,
+    Icons.airplanemode_active => CupertinoIcons.airplane,
+    Icons.directions_run => CupertinoIcons.hare,
+    Icons.work_outline => CupertinoIcons.briefcase,
+    // States, warnings and the rest.
+    Icons.notifications_outlined => CupertinoIcons.bell,
+    Icons.notifications ||
+    Icons.notifications_active => CupertinoIcons.bell_fill,
+    Icons.error_outline_rounded => CupertinoIcons.exclamationmark_circle,
+    Icons.priority_high => CupertinoIcons.exclamationmark,
+    Icons.report_outlined || Icons.report_gmailerrorred_outlined =>
+      CupertinoIcons.exclamationmark_octagon,
+    Icons.sync_problem_outlined => CupertinoIcons.exclamationmark_triangle,
+    Icons.block => CupertinoIcons.nosign,
+    Icons.verified_user_outlined ||
+    Icons.health_and_safety_outlined => CupertinoIcons.checkmark_shield,
+    Icons.fact_check_outlined => CupertinoIcons.checkmark_rectangle,
+    Icons.key_outlined || Icons.lock_rounded => CupertinoIcons.lock,
+    Icons.waving_hand_rounded ||
+    Icons.privacy_tip_outlined ||
+    Icons.policy_outlined => CupertinoIcons.hand_raised,
+    Icons.lightbulb_rounded ||
+    Icons.psychology_outlined => CupertinoIcons.lightbulb,
+    Icons.insights || Icons.insights_outlined => CupertinoIcons.chart_bar,
+    Icons.donut_large_outlined => CupertinoIcons.chart_pie,
+    Icons.local_fire_department_outlined => CupertinoIcons.flame,
+    Icons.diamond_outlined => CupertinoIcons.suit_diamond,
+    Icons.confirmation_number_rounded => CupertinoIcons.ticket,
+    Icons.shopping_cart => CupertinoIcons.cart,
     // Preserve meaning for symbols without a Cupertino counterpart, such as
     // numbered download limits. An unrelated gear hides the action's purpose.
     _ => icon,

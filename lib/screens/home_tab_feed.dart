@@ -317,7 +317,11 @@ class _FeedSourceButton extends ConsumerWidget {
     );
     final colors = Theme.of(context).colorScheme;
     Widget iconOf(Extension extension, {required Color color}) {
-      final fallback = Icon(Icons.explore_outlined, size: 20, color: color);
+      final fallback = Icon(
+        context.adaptiveIcon(Icons.explore_outlined),
+        size: 20,
+        color: color,
+      );
       final path = extension.iconPath;
       if (path == null || path.isEmpty) return fallback;
       return ClipRRect(

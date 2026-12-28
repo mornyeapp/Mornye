@@ -269,7 +269,9 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: const AppIcon.adaptive(Icons.chevron_right),
+      trailing: context.isMornye
+          ? const RowChevron()
+          : const AppIcon.adaptive(Icons.chevron_right),
       onTap: () => widget.onOpen(entry),
     );
   }

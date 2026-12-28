@@ -364,7 +364,7 @@ class _SearchTopResultCard extends StatelessWidget {
       height: _artwork,
       color: colorScheme.surfaceContainerHighest,
       child: Icon(
-        placeholderIcon,
+        context.adaptiveIcon(placeholderIcon),
         size: 20,
         color: colorScheme.onSurfaceVariant,
       ),

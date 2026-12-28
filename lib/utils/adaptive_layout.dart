@@ -85,6 +85,13 @@ double detailHeaderEdgeInset(BuildContext context) {
       : 8;
 }
 
+/// Where a Mornye phone's bar controls stand from its edges, on every page.
+const double mornyeBarEdge = 16;
+
+/// The start inset of a round button's 48 dp target there, whose 44 pt disc
+/// then stands at [mornyeBarEdge].
+const double mornyeBarDiscInset = mornyeBarEdge - 2;
+
 /// Visual scale for touch-first tablet surfaces. Large iPads have enough
 /// pixels to make an unscaled phone density feel miniature, especially when
 /// Simulator shrinks the whole device to fit a desktop display. Desktop
@@ -323,10 +330,30 @@ double homeContentInset(BuildContext context) => isDesktopPlatform
 /// tablet. A computer keeps its own 24.
 double mornyePageMargin() => isDesktopPlatform ? 24 : 20;
 
+/// The side margin of a page's fields, tools and grids: under the title's
+/// edge in Mornye on a phone or tablet, 16 elsewhere.
+double touchPageMargin(BuildContext context) =>
+    context.isMornye && !isDesktopPlatform ? mornyePageMargin() : 16;
+
+/// Between two covers of a Mornye phone's or tablet's grid, and between a
+/// caption and the cover under it, [mornyeTileCaption] being 4 short of it.
+const double mornyeTileGap = 20;
+
+/// Between a cover and its caption in those grids.
+const double mornyeTileCaptionGap = 8;
+
+/// Both lines under a cover there: the name, then who made it in gray.
+const TextStyle mornyeTileText = TextStyle(fontSize: 13, height: 1.4);
+
+/// The room those lines take under the cover, with 4 to spare.
+double mornyeTileCaption(BuildContext context) =>
+    mornyeTileCaptionGap +
+    2 * (MediaQuery.textScalerOf(context).scale(13) * 1.4).ceilToDouble() +
+    4;
+
 /// Where the parts of Search start, from its field to the feed's shelves.
 double searchSectionEdge(BuildContext context) =>
-    (context.isMornye && !isDesktopPlatform ? mornyePageMargin() : 16) +
-    homeContentInset(context);
+    touchPageMargin(context) + homeContentInset(context);
 
 const double desktopContentMaxWidth = 1600;
 

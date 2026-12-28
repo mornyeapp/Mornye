@@ -381,7 +381,7 @@ class _OpenerBox extends StatelessWidget {
                 duration: turn.duration,
                 curve: turn.curve,
                 child: Icon(
-                  Icons.expand_more_rounded,
+                  context.adaptiveIcon(Icons.expand_more_rounded),
                   color: enabled ? cs.onSurfaceVariant : cs.outline,
                 ),
               ),
@@ -612,7 +612,7 @@ class MetadataEditorSectionCard extends StatelessWidget {
                         duration: turn.duration,
                         curve: turn.curve,
                         child: Icon(
-                          Icons.expand_more,
+                          context.adaptiveIcon(Icons.expand_more),
                           size: 22,
                           color: cs.onSurfaceVariant,
                         ),

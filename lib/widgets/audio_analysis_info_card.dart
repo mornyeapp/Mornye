@@ -466,7 +466,11 @@ class _MetricChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: cs.onSurfaceVariant),
+          Icon(
+            context.adaptiveIcon(icon),
+            size: 14,
+            color: cs.onSurfaceVariant,
+          ),
           const SizedBox(width: 4),
           Text(
             '$label: ',
