@@ -11,6 +11,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/reorder_lift.dart' show DragHandleArea;
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -282,7 +283,7 @@ class _CollectionReorderSliverState extends State<CollectionReorderSliver> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: ReorderableDragStartListener(
+      trailing: DragHandleArea(
         enabled: widget.enabled,
         index: index,
         child: SizedBox.square(

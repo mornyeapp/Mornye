@@ -6,7 +6,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/widgets/reorder_lift.dart' show reorderPickUpTick;
+import 'package:mornye/widgets/reorder_lift.dart'
+    show DragHandleArea, reorderPickUpTick;
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -273,7 +274,7 @@ class PriorityGroupRow extends StatelessWidget {
           if (index == null)
             const SizedBox(width: 48)
           else
-            ReorderableDragStartListener(
+            DragHandleArea(
               index: index,
               child: SizedBox.square(
                 dimension: 48,
@@ -298,7 +299,7 @@ class PriorityGroupRow extends StatelessWidget {
             if (index == null)
               InkWell(onTap: onTap, child: row)
             else
-              ReorderableDelayedDragStartListener(index: index, child: row),
+              DragHandleArea.held(index: index, child: row),
             priorityRowLine(context, last: isLast),
           ],
         ),
@@ -513,7 +514,7 @@ class ReorderablePriorityItem extends StatelessWidget {
       child: Material(
         color: backgroundColor,
         borderRadius: priorityRowRadius(context, first: isFirst, last: isLast),
-        child: ReorderableDragStartListener(
+        child: DragHandleArea(
           index: index,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

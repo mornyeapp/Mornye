@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/reorder_lift.dart' show DragHandleArea;
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -386,7 +387,7 @@ class _SectionRow extends ConsumerWidget {
                 if (index == null)
                   const SizedBox(width: 48)
                 else
-                  ReorderableDragStartListener(
+                  DragHandleArea(
                     index: index,
                     child: SizedBox.square(
                       dimension: 48,
@@ -409,7 +410,7 @@ class _SectionRow extends ConsumerWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       if (index case final index?)
-        ReorderableDelayedDragStartListener(index: index, child: row)
+        DragHandleArea.held(index: index, child: row)
       else
         row,
       priorityRowLine(context, last: last),

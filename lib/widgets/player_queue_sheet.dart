@@ -468,7 +468,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                       ),
                       trailing: fixed
                           ? null
-                          : ReorderableDragStartListener(
+                          : DragHandleArea(
                               index: i,
                               // 24dp glyph plus padding gives a 48dp drag target.
                               child: Padding(

@@ -21,6 +21,7 @@ import 'package:mornye/widgets/player_queue_dismissible.dart';
 import 'package:mornye/widgets/queue_actions.dart';
 import 'package:mornye/widgets/queue_save_playlist.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
+import 'package:mornye/widgets/reorder_lift.dart' show DragHandleArea;
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 
 /// Upcoming tracks share the player's artwork backdrop and transport controls.
@@ -599,16 +600,13 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                     ),
                     trailing: fixed
                         ? null
-                        : ReorderableDragStartListener(
+                        : DragHandleArea(
                             index: index,
-                            child: ColoredBox(
-                              color: Colors.transparent,
-                              child: SizedBox.square(
-                                dimension: 44,
-                                child: Icon(
-                                  CupertinoIcons.line_horizontal_3,
-                                  color: fg.withValues(alpha: 0.38),
-                                ),
+                            child: SizedBox.square(
+                              dimension: 44,
+                              child: Icon(
+                                CupertinoIcons.line_horizontal_3,
+                                color: fg.withValues(alpha: 0.38),
                               ),
                             ),
                           ),

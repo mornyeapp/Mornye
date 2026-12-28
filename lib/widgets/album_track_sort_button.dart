@@ -268,7 +268,7 @@ class _CustomOrderListState extends ConsumerState<_CustomOrderList> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              trailing: ReorderableDragStartListener(
+              trailing: DragHandleArea(
                 index: index,
                 child: const SizedBox.square(
                   dimension: 44,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -719,6 +720,40 @@ void main() {
         lessThan(sections.indexOf(HomeSection.shortcuts)),
       );
     });
+
+    for (final mornye in [false, true]) {
+      for (final (part, spot, hold) in [
+        // Beside the handle's glyph, still inside its 48.
+        ('the edge of a handle', const Offset(-18, -18), 0),
+        // Between the texts and the switch's edges, where nothing is drawn.
+        ('a blank part of a held row', const Offset(-24, -26), 600),
+      ]) {
+        testWidgets('$part drags the section (Mornye: $mornye)', (
+          tester,
+        ) async {
+          await _open(tester, const HomeLayoutPage(), mornye: mornye);
+          final before = _settingsOf(
+            tester,
+            HomeLayoutPage,
+          ).homeLayout.sections;
+          final handle = find.byIcon(
+            mornye ? CupertinoIcons.line_horizontal_3 : Icons.drag_handle,
+          );
+          final gesture = await tester.startGesture(
+            tester.getCenter(handle.first) + spot,
+          );
+          await tester.pump(Duration(milliseconds: 50 + hold));
+          for (var step = 0; step < 10; step++) {
+            await gesture.moveBy(const Offset(0, 15));
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          await gesture.up();
+          await _settle(tester);
+          final after = _settingsOf(tester, HomeLayoutPage).homeLayout.sections;
+          expect(after, isNot(before));
+        });
+      }
+    }
 
     testWidgets('the desktop form lists checkboxes with small handles', (
       tester,

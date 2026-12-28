@@ -19,7 +19,8 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/device_transfer_sheet.dart';
-import 'package:mornye/widgets/reorder_lift.dart' show reorderPickUpTick;
+import 'package:mornye/widgets/reorder_lift.dart'
+    show DragHandleArea, reorderPickUpTick;
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart';
@@ -512,7 +513,7 @@ class _ActionRow extends StatelessWidget {
         color: settingsGroupColor(context),
         borderRadius: priorityRowRadius(context, first: first, last: last),
         clipBehavior: Clip.antiAlias,
-        child: ReorderableDelayedDragStartListener(
+        child: DragHandleArea.held(
           index: index,
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 4, 4),
@@ -551,7 +552,7 @@ class _ActionRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                ReorderableDragStartListener(
+                DragHandleArea(
                   index: index,
                   child: SizedBox.square(
                     dimension: 48,

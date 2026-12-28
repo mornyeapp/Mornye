@@ -11,6 +11,46 @@ void Function(int)? reorderPickUpTick(BuildContext context) =>
     ? (_) => HapticFeedback.selectionClick()
     : null;
 
+/// Drags the row at [index] from anywhere on [child]. Flutter's listeners let
+/// a press on a blank part through, and the list scrolls instead.
+class DragHandleArea extends StatelessWidget {
+  const DragHandleArea({
+    super.key,
+    required this.index,
+    this.enabled = true,
+    required this.child,
+  }) : _held = false;
+
+  /// Drags once [child] is held, so a swipe over it still scrolls.
+  const DragHandleArea.held({
+    super.key,
+    required this.index,
+    this.enabled = true,
+    required this.child,
+  }) : _held = true;
+
+  final int index;
+  final bool enabled;
+  final Widget child;
+  final bool _held;
+
+  @override
+  Widget build(BuildContext context) {
+    final area = ColoredBox(color: Colors.transparent, child: child);
+    return _held
+        ? ReorderableDelayedDragStartListener(
+            index: index,
+            enabled: enabled,
+            child: area,
+          )
+        : ReorderableDragStartListener(
+            index: index,
+            enabled: enabled,
+            child: area,
+          );
+  }
+}
+
 /// The row a reorderable list is dragging, lifted off the list in the
 /// refreshed Material look: it grows 3 %, rounds every corner as a row of
 /// its own, takes a pressed tone and casts a shadow, then settles back as it

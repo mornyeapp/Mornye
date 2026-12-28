@@ -94,7 +94,7 @@ class _PlaylistOrderPageState extends ConsumerState<PlaylistOrderPage> {
       subtitle: Text(
         context.l10n.collectionPlaylistTracks(playlist.trackCount),
       ),
-      trailing: ReorderableDragStartListener(
+      trailing: DragHandleArea(
         index: index,
         child: SizedBox.square(
           dimension: context.tokens.minTouchTarget,

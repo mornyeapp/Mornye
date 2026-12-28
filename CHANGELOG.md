@@ -43,6 +43,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **The artist on the way to the player**: In the Material style on phones, the artist no longer fades out and back in while the player opens from the mini player or closes into it, and the title's letters change smoothly.
 - **Covers on Discord sooner**: *Discord Rich Presence* now shows a song's cover as soon as it is found, most often together with the title, instead of up to 15 seconds later.
 - **The quality label in the middle**: In the player, a label such as *Lossless* stands in the middle between the two times again.
+- **Drag handles that always answer**: In every list you can put in order, dragging from the edge of the handle now moves the row instead of scrolling the page.
 - **Albums without a name**: The Library calls them *Unknown Album* now instead of leaving the title empty.
 
 ## [5.6.1] - 2026-12-28

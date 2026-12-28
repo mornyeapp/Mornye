@@ -11,6 +11,7 @@ import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
+import 'package:mornye/widgets/reorder_lift.dart' show DragHandleArea;
 
 const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
@@ -276,7 +277,7 @@ class MornyeLibrarySectionRow extends StatelessWidget {
                       Opacity(
                         opacity: slot,
                         child: ExcludeSemantics(
-                          child: ReorderableDragStartListener(
+                          child: DragHandleArea(
                             index: index,
                             enabled: editing,
                             child: SizedBox.square(
