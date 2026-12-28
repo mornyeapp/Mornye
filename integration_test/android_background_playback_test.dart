@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -9,6 +10,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
+import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/playback_deck.dart';
 
@@ -65,6 +67,8 @@ Uint8List _silentWav() {
 /// The driver backgrounds the activity and turns off the screen using adb.
 /// Use --dart-define=MORNYE_TEST_MEDIA3=true for the new playback engine
 /// or --dart-define=MORNYE_TEST_GAPLESS=false for ordinary track changes.
+/// Use --dart-define=MORNYE_TEST_NATIVE_STALL=true with the default engine
+/// to pause MediaPlayer without telling the Dart deck or the media session.
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('local playback survives screen off and background resume', (
@@ -127,15 +131,56 @@ void main() {
         first is Media3EngineDeck && first.activeDeck is Media3PlaybackDeck,
         settings.media3Engine,
       );
+      const stall = bool.fromEnvironment('MORNYE_TEST_NATIVE_STALL');
+      if (first case Media3EngineDeck(
+        activeDeck: final Media3PlaybackDeck player,
+      )) {
+        expect(
+          stall,
+          isFalse,
+          reason: 'The stall fixture requires MediaPlayer',
+        );
+        expect(await player.isOutputPlaying(), isTrue);
+      }
+      if (stall) {
+        final wait = Stopwatch()..start();
+        while (binding.lifecycleState != AppLifecycleState.paused &&
+            wait.elapsed < const Duration(seconds: 8)) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        expect(binding.lifecycleState, AppLifecycleState.paused);
+      }
       final before = (await first.getCurrentPosition())!;
       expect(before, greaterThan(const Duration(milliseconds: 500)));
+      final generation = handler.playbackRequestGeneration;
+      final elapsed = Stopwatch()..start();
+      if (stall) {
+        final player =
+            (first as Media3EngineDeck).activeDeck as AudioplayersPlaybackDeck;
+        await const MethodChannel(
+          'xyz.luan/audioplayers',
+        ).invokeMethod<void>('pause', {'playerId': player.playerId});
+        final frozen = (await first.getCurrentPosition())!;
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        expect(
+          ((await first.getCurrentPosition())! - frozen).abs(),
+          lessThan(const Duration(milliseconds: 100)),
+        );
+        expect(handler.playbackState.value.playing, isTrue);
+      }
       // ignore: avoid_print
       print('BACKGROUND_READY');
-      await Future<void>.delayed(const Duration(seconds: 15));
+      await Future<void>.delayed(const Duration(seconds: 15) - elapsed.elapsed);
       expect(binding.lifecycleState, AppLifecycleState.paused);
       final background = (await first.getCurrentPosition())!;
-      expect(background - before, greaterThan(const Duration(seconds: 12)));
+      elapsed.stop();
+      expect(
+        background - before,
+        greaterThan(Duration(seconds: stall ? 10 : 12)),
+      );
       expect(handler.playbackState.value.playing, isTrue);
+      expect(handler.playbackRequestGeneration, generation);
+      expect(handler.mediaItem.value?.id, 'background-audio');
 
       // Cross a real track boundary with the activity still asleep.
       // Even a brief false pause releases the service's CPU wake lock.
@@ -175,8 +220,10 @@ void main() {
       expect(states.map((state) => state.playing), everyElement(isTrue));
       binding.reportData = {
         'media3': settings.media3Engine,
+        'native_stall': stall,
         'gapless': settings.gaplessPlayback,
         'before_ms': before.inMilliseconds,
+        'elapsed_ms': elapsed.elapsedMilliseconds,
         'background_ms': background.inMilliseconds,
         'next_track_ms': advanced.inMilliseconds,
         'paused_ms': paused.inMilliseconds,

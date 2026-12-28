@@ -314,6 +314,21 @@ void main() {
     expect(native.methods, isNot(contains('play')));
   });
 
+  test('a waiting output is not a frozen playing renderer', () async {
+    expect(await deck.isOutputPlaying(), isFalse);
+    expect(native.count('isPlaying'), 0);
+    await deck.setFileSource('/song.flac');
+    await deck.resume();
+    native.replies['isPlaying'] = (_) async => false;
+    expect(await deck.isOutputPlaying(), isFalse);
+    expect(deck.state, PlaybackDeckState.playing);
+    native.replies['isPlaying'] = (_) async => true;
+    expect(await deck.isOutputPlaying(), isTrue);
+    await deck.pause();
+    expect(await deck.isOutputPlaying(), isFalse);
+    expect(native.count('isPlaying'), 2);
+  });
+
   test('transport follows the native player and its state events', () async {
     final states = <PlaybackDeckState>[];
     final positions = <Duration>[];

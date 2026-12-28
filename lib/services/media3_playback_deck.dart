@@ -126,6 +126,17 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
   @override
   bool get canQueueNextSource => sourceReady;
 
+  /// The transport keeps its last state during buffering and output
+  /// suppression. Check the actual renderer before recovering a stalled song.
+  Future<bool> isOutputPlaying() async {
+    if (!sourceReady || state != PlaybackDeckState.playing) return false;
+    final token = sourceToken;
+    final playing = await invoke<bool>('isPlaying', const {}, token);
+    return playing == true &&
+        token == sourceToken &&
+        state == PlaybackDeckState.playing;
+  }
+
   @override
   void onCreateFailure(Object error) {
     if (error is MissingPluginException) _missing = true;

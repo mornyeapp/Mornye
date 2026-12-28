@@ -453,6 +453,7 @@ internal class Media3Player(
                 )
                 result.success(null)
             }
+            "isPlaying" -> result.success(exo.isPlaying)
             "getPosition" -> result.success(if (queue.current == null) 0L else positionMs())
             "getDuration" -> result.success(if (queue.current == null) null else knownDuration())
             "queueNext" -> result.success(queueNext(

@@ -362,6 +362,23 @@ class _AndroidDeck extends _AlbumDeck {
   }
 }
 
+class _BackgroundDeck extends _AndroidDeck {
+  Future<void> Function()? duringPause;
+
+  @override
+  Future<void> pause() async {
+    await super.pause();
+    states.add(state);
+    await duringPause?.call();
+  }
+
+  @override
+  Future<void> resume() async {
+    await super.resume();
+    states.add(state);
+  }
+}
+
 /// A receiver that refuses to load the sources in [refused].
 class _RefusingCastDeck extends _CastDeck {
   _RefusingCastDeck(this.refused);
@@ -5224,6 +5241,214 @@ void main() {
     });
   });
 
+  group('Android background playback', () {
+    const cut = Duration(seconds: 12);
+    late VirtualTime time;
+    late _BackgroundDeck deck;
+    late _Session session;
+    late MusicPlayerHandler handler;
+    Future<bool> Function()? callCheck;
+
+    setUp(() async {
+      time = VirtualTime();
+      final clock = autoMixStopwatch;
+      autoMixStopwatch = time.stopwatch;
+      addTearDown(() => autoMixStopwatch = clock);
+      deck = _BackgroundDeck();
+      session = _Session();
+      callCheck = null;
+      handler = await _runtime(
+        isAndroid: true,
+        session: session,
+        createDeck: (_) => deck,
+        callActive: () => callCheck?.call() ?? Future.value(false),
+        resolveNetworkSource: (_) async => 'http://127.0.0.1:1/track.flac',
+        readNetworkMetadata: (_) async => {},
+      ).initialize();
+      await handler.setQueueAndPlay([_track]);
+      await _settle();
+      session.activations.clear();
+    });
+
+    Future<void> tick(Duration position, {int count = 1}) async {
+      for (var i = 0; i < count; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        deck.position = position;
+        deck.positions.add(position);
+        await _settle();
+      }
+    }
+
+    test('a frozen local track recovers in place with the screen off', () {
+      return time.run(() async {
+        final states = <bool>[];
+        final sub = handler.playbackState.listen((s) => states.add(s.playing));
+        addTearDown(sub.cancel);
+        handler.didChangeAppLifecycleState(AppLifecycleState.inactive);
+        handler.didChangeAppLifecycleState(AppLifecycleState.hidden);
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await tick(cut, count: 6);
+        expect(deck.plays, 2);
+        expect(deck.position, cut);
+        expect(deck.sources, [_track.source]);
+        expect(session.activations, isEmpty);
+        expect(states, everyElement(isTrue));
+        await tick(const Duration(seconds: 13));
+        expect(handler.playbackState.value.updatePosition.inSeconds, 13);
+      });
+    });
+
+    test('a quick notification switch still checks a frozen player', () {
+      return time.run(() async {
+        handler.didChangeAppLifecycleState(AppLifecycleState.inactive);
+        handler.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        await tick(cut, count: 6);
+        expect(deck.plays, 2);
+      });
+    });
+
+    test('monitoring ends after a normal return to the foreground', () {
+      return time.run(() async {
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        handler.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        for (var second = 0; second < 10; second++) {
+          await tick(Duration(seconds: second));
+        }
+        await tick(cut, count: 6);
+        expect(deck.plays, 1);
+      });
+    });
+
+    test(
+      'progress, foreground playback and a backward seek are left alone',
+      () {
+        return time.run(() async {
+          await tick(cut, count: 7);
+          handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+          for (var second = 13; second < 22; second++) {
+            await tick(Duration(seconds: second));
+          }
+          await tick(const Duration(seconds: 21), count: 2);
+          await handler.seek(cut);
+          await tick(cut, count: 2);
+          await tick(const Duration(seconds: 13));
+          expect(deck.plays, 1);
+          expect(handler.playbackState.value.playing, isTrue);
+        });
+      },
+    );
+
+    test('a manual pause wins even while recovery is pausing the deck', () {
+      return time.run(() async {
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        final release = Completer<void>();
+        deck.duringPause = () => release.future;
+        await tick(cut, count: 6);
+        expect(deck.state, PlaybackDeckState.paused);
+        final pause = handler.pause();
+        release.complete();
+        await pause;
+        expect(deck.plays, 1);
+        expect(handler.playbackState.value.playing, isFalse);
+      });
+    });
+
+    test('a genuine loss of audio focus stays paused', () {
+      return time.run(() async {
+        handler.didChangeAppLifecycleState(AppLifecycleState.inactive);
+        await tick(cut, count: 3);
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.pause),
+        );
+        await tick(cut, count: 7);
+        expect(deck.plays, 1);
+        expect(handler.playbackState.value.playing, isFalse);
+      });
+    });
+
+    test('an unplug during a pending check cancels recovery', () {
+      return time.run(() async {
+        final check = Completer<bool>();
+        callCheck = () => check.future;
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await tick(cut, count: 6);
+        session.noisy.add(null);
+        await _settle();
+        check.complete(false);
+        await _settle();
+        expect(deck.plays, 1);
+        expect(handler.playbackState.value.playing, isFalse);
+      });
+    });
+
+    test('the engine can move before its next position event', () {
+      return time.run(() async {
+        final check = Completer<bool>();
+        callCheck = () => check.future;
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await tick(cut, count: 6);
+        deck.position = const Duration(seconds: 13);
+        check.complete(false);
+        await _settle();
+        expect(deck.plays, 1);
+        expect(handler.playbackState.value.playing, isTrue);
+      });
+    });
+
+    test('a call without a focus event never gets an automatic restart', () {
+      return time.run(() async {
+        callCheck = () async => true;
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await tick(cut, count: 7);
+        expect(deck.plays, 1);
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(handler.playbackState.value.position, cut);
+      });
+    });
+
+    test('a buffering network song never gets a forced restart', () {
+      return time.run(() async {
+        await handler.setQueueAndPlay([
+          const PlayableMedia(
+            id: 'remote',
+            source: 'network://example/track.flac',
+            title: 'Remote',
+            artist: 'Artist',
+          ),
+        ]);
+        expect(deck.sources.last, 'stream http://127.0.0.1:1/track.flac');
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await tick(cut, count: 15);
+        expect(deck.plays, 2);
+        expect(handler.playbackState.value.playing, isTrue);
+      });
+    });
+
+    test('direct output and the end of a track never trigger a restart', () {
+      return time.run(() async {
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        deck.isDirect = true;
+        await tick(cut, count: 8);
+        deck.isDirect = false;
+        await tick(const Duration(milliseconds: 59990), count: 8);
+        expect(deck.plays, 1);
+      });
+    });
+
+    test('a persistent stall cannot loop or leave the clock running', () {
+      return time.run(() async {
+        handler.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await tick(cut, count: 6);
+        const drained = Duration(milliseconds: 12010);
+        await tick(drained, count: 17);
+        expect(deck.plays, 2);
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(handler.playbackState.value.position, drained);
+        expect(deck.sources, [_track.source]);
+      });
+    });
+  });
+
   test('Android claims media buttons only after gaining focus', () async {
     final session = _Session()..focusGranted = false;
     final claims = <List<bool>>[];
@@ -5724,6 +5949,29 @@ void main() {
         expect(decks.expand((deck) => deck.sources), hasLength(loads + 1));
         expect(decks.last.position, const Duration(seconds: 23));
         expect(decks.last.state, PlaybackDeckState.playing);
+      });
+    });
+
+    test('rewinding after audio focus returns does not reload the song', () {
+      return VirtualTime().run(() async {
+        final session = _Session();
+        final (handler, decks) = await playing(session, () async => false);
+        final deck = decks.single;
+        deck.position = const Duration(seconds: 23);
+        handler.didChangeAppLifecycleState(AppLifecycleState.inactive);
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.pause),
+        );
+        await _settle();
+        session.interruptions.add(
+          AudioInterruptionEvent(false, AudioInterruptionType.pause),
+        );
+        await _settle();
+        await handler.seek(const Duration(seconds: 3));
+        deck.position = const Duration(seconds: 4);
+        await Future<void>.delayed(const Duration(seconds: 3));
+        expect(deck.sources, [_track.source]);
+        expect(deck.state, PlaybackDeckState.playing);
       });
     });
 

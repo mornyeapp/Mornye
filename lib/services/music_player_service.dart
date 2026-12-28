@@ -258,6 +258,8 @@ class MusicPlayerHandler extends BaseAudioHandler
   late final _MusicPrefetch _prefetch = _MusicPrefetch(this);
   late final _MusicFormats _formats = _MusicFormats(this);
   late final _MusicFailures _failures = _MusicFailures(this);
+  late final _AndroidBackgroundPlayback _backgroundPlayback =
+      _AndroidBackgroundPlayback(this);
   late final CueClipResolver _cue = CueClipResolver(
     _dependencies.parseCueSheet,
   );
@@ -807,7 +809,15 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     _updateAndroidVolume();
     _cast.initialize();
-    if (_dependencies.isIOS) WidgetsBinding.instance.addObserver(this);
+    if (_dependencies.isIOS || _dependencies.isAndroid) {
+      final binding = WidgetsBinding.instance;
+      binding.addObserver(this);
+      // A media button can start playback after the activity was hidden.
+      final state = binding.lifecycleState;
+      if (_dependencies.isAndroid && state != null) {
+        _backgroundPlayback.lifecycle(state);
+      }
+    }
   }
 
   /// Writes listening time every 10 s from the start of playback until a
@@ -830,6 +840,10 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_dependencies.isAndroid) {
+      _backgroundPlayback.lifecycle(state);
+      return;
+    }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       unawaited(_runtime.personalization.flush());
@@ -1027,6 +1041,14 @@ class MusicPlayerHandler extends BaseAudioHandler
             _userPaused = true;
             _pausedByInterruption = false;
             _playbackAutomation.cancelPendingActions();
+          }
+          // Keep the foreground service and wake lock through the internal
+          // pause. User pauses and route loss still reach the media session.
+          if (state == PlaybackDeckState.paused &&
+              _dependencies.isAndroid &&
+              !_userPaused &&
+              _backgroundPlayback.restarting) {
+            return;
           }
           if (_switchingGeneration != 0 &&
               (state == PlaybackDeckState.stopped ||
@@ -1918,6 +1940,7 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   void _handlePositionChanged(Duration position) {
     if (!_sourceReady || _switchingGeneration != 0) return;
+    if (_dependencies.isAndroid) _backgroundPlayback.observe(position);
     final readAt = _positionQueriedAt;
     _positionQueriedAt = null;
     _positionCheckDue = false;
@@ -4417,9 +4440,10 @@ class MusicPlayerHandler extends BaseAudioHandler
         player.state != PlaybackDeckState.playing;
     if (start == null || stale()) return;
     final now = await player.getCurrentPosition();
-    if (now == null || now > start || stale()) return;
-    _log.w('Playback did not move after a call; reloading the song');
-    await _playIndex(_index, recordHistory: false, startPosition: now);
+    // The listener can rewind during the check, including from the lock screen.
+    if (now != start || stale()) return;
+    _log.w('Playback did not move after a call, reloading the song');
+    await _playIndex(_index, recordHistory: false, startPosition: start);
   }
 
   @override
@@ -4528,6 +4552,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   Future<void> seek(Duration position) async {
     // A station plays live; there is nowhere to seek to.
     if (_currentKind.isLive) return;
+    if (_dependencies.isAndroid) _backgroundPlayback.reset();
     final generation = _playRequestGeneration;
     if (_player case ClipPlaybackDeck(
       reopensForSeek: true,
@@ -5221,7 +5246,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     await _cast.dispose();
     _runtime.personalization.finish();
     await _runtime.personalization.flush();
-    if (_dependencies.isIOS) WidgetsBinding.instance.removeObserver(this);
+    if (_dependencies.isIOS || _dependencies.isAndroid) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     if (identical(musicPlayerRuntime.handler, this)) {
       autoMixStatus.value = AutoMixStatus.idle;
       autoMixPreparing.value = false;
