@@ -5,6 +5,8 @@ import 'package:mornye/screens/listening_statistics/mornye/listening_look.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show detailHeaderEdgeInset;
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeSegmentedControl;
+import 'package:mornye/widgets/mornye_page_sheet.dart'
+    show MornyePageSheetScope;
 
 /// The switch between the last days and the years.
 class PeriodSwitch extends StatelessWidget {
@@ -28,7 +30,10 @@ class PeriodSwitch extends StatelessWidget {
     String title,
     ListeningLook look,
   ) {
-    if (look.phone) return null;
+    // A sheet's header has a title and buttons, and no place for it.
+    if (look.phone || MornyePageSheetScope.maybeOf(context) != null) {
+      return null;
+    }
     final painter = TextPainter(
       text: TextSpan(
         text: title,
@@ -73,6 +78,24 @@ class PeriodSwitch extends StatelessWidget {
       child: control,
     );
   }
+}
+
+/// The switch on a row of its own: a phone's whole width, and no wider than
+/// that in the middle of a larger page.
+class PeriodSwitchRow extends StatelessWidget {
+  const PeriodSwitchRow({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.textScalerOf(context).scale(420),
+      ),
+      child: child,
+    ),
+  );
 }
 
 /// The switch at the end of a tablet's title. It leaves with the title, before

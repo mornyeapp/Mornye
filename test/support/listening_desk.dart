@@ -178,6 +178,7 @@ Future<void> pumpListeningDesk(
   Duration wait = Duration.zero,
   bool Function()? fails,
   List<ListeningRewindPeriod>? periods,
+  Widget home = const ListeningStatisticsScreen(),
 }) async {
   debugDesktopPlatformOverride = desktop;
   ListeningDeskPage.debugNow = () => listeningToday;
@@ -220,7 +221,7 @@ Future<void> pumpListeningDesk(
               ? Directionality(textDirection: TextDirection.rtl, child: child!)
               : child!,
         ),
-        home: const ListeningStatisticsScreen(),
+        home: home,
       ),
     ),
   );

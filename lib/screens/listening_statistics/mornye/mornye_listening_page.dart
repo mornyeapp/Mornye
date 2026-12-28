@@ -345,7 +345,9 @@ class _MornyeListeningPageState extends ConsumerState<MornyeListeningPage> {
                         look.edge,
                         0,
                       ),
-                      sliver: SliverToBoxAdapter(child: switches),
+                      sliver: SliverToBoxAdapter(
+                        child: PeriodSwitchRow(child: switches),
+                      ),
                     ),
                   LoadedSliverFadeIn(
                     key: const ValueKey('listening-chart-state'),

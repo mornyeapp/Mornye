@@ -23,6 +23,7 @@ import 'package:mornye/services/listening_chart.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
+import 'package:mornye/widgets/mornye_page_sheet.dart';
 
 import 'support/listening_desk.dart';
 import 'support/listening_year.dart';
@@ -54,6 +55,7 @@ Future<void> _open(
   Locale locale = const Locale('en'),
   Duration wait = Duration.zero,
   bool Function()? fails,
+  Widget home = const ListeningStatisticsScreen(),
 }) {
   debugDesktopPlatformOverride = desktop;
   return pumpListeningDesk(
@@ -70,6 +72,7 @@ Future<void> _open(
     locale: locale,
     wait: wait,
     fails: fails,
+    home: home,
     overrides: [
       libraryArtistPictureProvider.overrideWith((ref, artist) async => null),
     ],
@@ -547,6 +550,31 @@ void main() {
       tester.getRect(find.byType(ListeningSongs)).top,
       greaterThan(tester.getRect(_chart).bottom),
     );
+  });
+
+  testWidgets('a sheet, as Settings on a tablet, keeps the periods', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      size: _tablet,
+      home: MornyePageSheetScope(
+        close: () {},
+        newScrollController: ScrollController.new,
+        child: const ListeningStatisticsScreen(),
+      ),
+    );
+    final periods = tester.getRect(find.byType(PeriodSwitch));
+    expect(periods.bottom, lessThan(tester.getRect(_chart).top));
+    expect(periods.width, lessThanOrEqualTo(420));
+    expect(periods.center.dx, closeTo(_tablet.width / 2, 1));
+    await tester.tap(find.text('30 days'));
+    await tester.pumpAndSettle();
+    expect(
+      _figure(tester),
+      _time(_sharesOf(ListeningWindow.thirtyDays(listeningToday)).time()),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a tablet fits the page at either interface scale', (
