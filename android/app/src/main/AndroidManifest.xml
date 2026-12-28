@@ -408,10 +408,10 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Ends with the task by itself, except when a new app icon removes it. -->
         <service
             android:name=".LinkConnectionService"
             android:exported="false"
-            android:stopWithTask="true"
             android:foregroundServiceType="connectedDevice" />
 
         <service

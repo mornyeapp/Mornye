@@ -207,8 +207,8 @@ void main() {
     );
     await PlatformBridge.stopLinkConnectionService();
     for (final step in ['home', 'sleep']) {
-      // Changing the active launcher alias used to destroy this task on
-      // Home. An earlier launch may already have a seasonal icon pending.
+      // A new icon removes this task on Home and must leave Link running.
+      // An earlier launch may already have a seasonal icon pending.
       final icons = AppIconService.instance;
       final initial = await icons.state();
       final chooseIcon = step == 'home' && initial.supported && initial.applied;
@@ -223,7 +223,10 @@ void main() {
       }
       debugPrint('LinkBackgroundTest ready $step');
       await _until(
-        () => binding.lifecycleState == AppLifecycleState.paused,
+        () => const {
+          AppLifecycleState.paused,
+          AppLifecycleState.detached,
+        }.contains(binding.lifecycleState),
         'pause for $step',
       );
       // Longer than the former 10 s grace, and a full ping for screen off.
@@ -236,12 +239,21 @@ void main() {
       expect(changes, isEmpty, reason: step);
       debugPrint('LinkBackgroundTest passed $step');
       await _until(
-        () => binding.lifecycleState == AppLifecycleState.resumed,
+        () => const {
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        }.contains(binding.lifecycleState),
         'return from $step',
+      );
+      // A new window gets no focus before this empty page draws in it.
+      await tester.pump();
+      await _until(
+        () => binding.lifecycleState == AppLifecycleState.resumed,
+        'focus after $step',
       );
       if (step == 'home' && initial.supported) {
         final after = await icons.state();
-        expect(after.applied, isFalse, reason: 'Link still owns the task');
+        expect(after.applied, isTrue, reason: 'Link does not hold the icon');
         if (chooseIcon) {
           expect((await icons.choose(initial.icon)).applied, isTrue);
         } else {

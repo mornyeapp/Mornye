@@ -44,6 +44,20 @@ class AppIconsTest {
     }
 
     @Test
+    fun aTaskRemovedByANewIconIsNotAPersonClearingRecents() {
+        assertTrue(AppIcons.removedWithEntry(brand, setOf(green)))
+        assertFalse(AppIcons.removedWithEntry(brand, setOf(brand)))
+        // Android keeps this task, so only the person can have cleared it.
+        assertFalse(AppIcons.removedWithEntry(blue, setOf(green)))
+        assertFalse(AppIcons.removedWithEntry("com.zarz.mornye.MornyeActivity", setOf(green)))
+        assertFalse(AppIcons.removedWithEntry(null, setOf(green)))
+        // Android would otherwise end Link before the service can tell them apart.
+        val link = parse(file("src/main/AndroidManifest.xml")).getElementsByTagName("service")
+            .elements().single { it.name() == ".LinkConnectionService" }
+        assertFalse(link.hasAttribute("android:stopWithTask"))
+    }
+
+    @Test
     fun releasesDoNotRunTheIconGeneratorThatReplacesEveryChoice() {
         val workflow = generateSequence(File("").absoluteFile) { it.parentFile }
             .map { File(it, ".github/workflows/release.yml") }

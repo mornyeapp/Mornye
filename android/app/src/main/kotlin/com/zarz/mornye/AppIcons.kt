@@ -28,6 +28,13 @@ internal object AppIcons {
 
     fun aliasOf(id: String?): String = aliases.getValue(normalize(id))
 
+    /**
+     * Whether a new icon removed the task started from [base], not the person. Android does so
+     * for an explicitly disabled entry, the brand's; the others return to their default state.
+     */
+    fun removedWithEntry(base: String?, enabled: Set<String>): Boolean =
+        base == aliases.getValue(BRAND) && base !in enabled
+
     data class Plan(val enable: Set<String>, val disable: Set<String>) {
         val isEmpty: Boolean get() = enable.isEmpty() && disable.isEmpty()
     }

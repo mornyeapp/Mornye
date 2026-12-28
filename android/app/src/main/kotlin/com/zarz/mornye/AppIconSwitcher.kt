@@ -155,15 +155,15 @@ internal fun MainActivity.repairAppIcon() {
 
 /** On stop: switches the icon once the person has left for the home screen or another app. */
 internal fun MainActivity.applyAppIconAfterLeaving() {
-    // Disabling the current alias removes the task, including the Link service
-    // that stops with it. Leave the icon pending until Link is no longer in use.
-    if (isChangingConfigurations || LinkConnectionService.requested) return
+    // The switch removes the task. Link goes on without it once its service runs.
+    if (isChangingConfigurations || !LinkConnectionService.outlivesTask) return
     try {
         val switcher = AppIconSwitcher(applicationContext)
         if (!switcher.pending() || !leftTheApp()) return
         switcher.reconcile {
             // The task removal that follows is not the person clearing Recents.
             appIconChannel?.invokeMethod("taskRemovalAhead", null)
+            LinkConnectionService.holdEngine()
         }
     } catch (error: Exception) {
         android.util.Log.w("AppIconSwitcher", "Could not switch the app icon", error)

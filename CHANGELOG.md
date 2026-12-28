@@ -15,6 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **App icon with Mornye Link**: On Android, a new app icon now also appears while the phone is paired with a computer or shares its music, and Link stays connected.
 - **A line on the lock screen player**: No dark line shows across the clock or the cover any more while you open and close the lyrics.
 - **Lyrics after a start from headphones**: On Android, a song you start from your headphones or the car while Mornye is closed now shows the lyrics from the *.lrc* file beside it.
 

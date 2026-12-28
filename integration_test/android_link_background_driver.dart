@@ -32,7 +32,13 @@ Future<void> main() async {
   Future<void> showApp() async {
     await key('KEYCODE_WAKEUP');
     await shell(['wm', 'dismiss-keyguard']);
-    await shell(['am', 'start', '-n', '$package/com.zarz.mornye.MainActivity']);
+    // Not a launcher entry: the test changes the icon.
+    await shell([
+      'am',
+      'start',
+      '-n',
+      '$package/com.zarz.mornye.MornyeActivity',
+    ]);
   }
 
   Future<bool> sharing() async => (await shell([

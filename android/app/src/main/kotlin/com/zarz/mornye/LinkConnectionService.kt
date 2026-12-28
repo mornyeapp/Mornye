@@ -4,14 +4,17 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import com.ryanheise.audioservice.AudioService
 
 /** One connected-device notification for two independent roles, all on the main thread. */
 class LinkConnectionService : Service() {
@@ -32,7 +35,16 @@ class LinkConnectionService : Service() {
         private var host: Host? = null
         private var instance: LinkConnectionService? = null
 
-        internal val requested: Boolean get() = clientName != null || host != null
+        private val requested: Boolean get() = clientName != null || host != null
+
+        /** Whether Link can lose the app's task; not while its service still starts. */
+        internal val outlivesTask: Boolean
+            get() = !requested || instance?.inForeground == true
+
+        /** Keeps the Flutter engine Link runs in while the app has no task. */
+        internal fun holdEngine() {
+            instance?.bindPlayer()
+        }
 
         private val description: String?
             get() {
@@ -122,7 +134,29 @@ class LinkConnectionService : Service() {
     private val workLock = ForegroundWorkLock(this, "Mornye:LinkHost", TAG)
     private val renew = Runnable { updateWorkLock() }
 
+    // The player's service owns the shared engine and destroys it when it ends.
+    private var playerBound = false
+    private val player = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {}
+
+        override fun onServiceDisconnected(name: ComponentName?) {}
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun bindPlayer() {
+        if (playerBound || !inForeground || stopRequested) return
+        playerBound = bindService(Intent(this, AudioService::class.java), player, BIND_AUTO_CREATE)
+    }
+
+    /** Link ends when the person clears the app from Recents, not when a new icon does. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val base = rootIntent?.component?.className
+        if (AppIcons.removedWithEntry(base, AppIconSwitcher(this).enabledAliases())) return
+        stopRequested = true
+        // A start still on its way stops itself once it is in the foreground.
+        if (starting) dropRequests() else stopSelf()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -180,6 +214,8 @@ class LinkConnectionService : Service() {
         }
         if (inForeground) stopForeground(STOP_FOREGROUND_REMOVE)
         inForeground = false
+        if (playerBound) unbindService(player)
+        playerBound = false
         super.onDestroy()
     }
 
