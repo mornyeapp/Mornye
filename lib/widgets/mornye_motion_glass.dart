@@ -49,21 +49,25 @@ class _MornyeMotionGlassState extends State<MornyeMotionGlass> {
     if (program == null || !ui.ImageFilter.isShaderFilterSupported) {
       return widget.fallback;
     }
-    final radius = widget.sigma * MediaQuery.devicePixelRatioOf(context) * 1.5;
+    final sigma = widget.sigma;
     final tint = widget.tint;
-    final parameters = (radius, tint, widget.saturation, widget.bodyShade);
+    final parameters = (sigma, tint, widget.saturation, widget.bodyShade);
     if (parameters != _parameters) {
       _parameters = parameters;
       // The engine supplies the input size and backdrop sampler.
       final shader = program.fragmentShader()
-        ..setFloat(2, radius)
-        ..setFloat(3, tint.r)
-        ..setFloat(4, tint.g)
-        ..setFloat(5, tint.b)
-        ..setFloat(6, tint.a)
-        ..setFloat(7, widget.saturation)
-        ..setFloat(8, widget.bodyShade);
-      _filter = ui.ImageFilter.shader(shader, filterQuality: FilterQuality.low);
+        ..setFloat(2, tint.r)
+        ..setFloat(3, tint.g)
+        ..setFloat(4, tint.b)
+        ..setFloat(5, tint.a)
+        ..setFloat(6, widget.saturation)
+        ..setFloat(7, widget.bodyShade);
+      // Color first: with a shader after the blur the engine draws the whole
+      // screen once more.
+      _filter = ui.ImageFilter.compose(
+        outer: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+        inner: ui.ImageFilter.shader(shader, filterQuality: FilterQuality.low),
+      );
     }
     return BackdropFilter.grouped(
       filter: _filter!,
