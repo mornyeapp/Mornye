@@ -17,6 +17,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Widgets and lock screen in the Cupertino style**: The widgets, the lock screen player on Android and the idle screen on computers now have a look of their own in the Cupertino style; the widgets have one *Play* or *Pause* button, and larger ones a list you can play from.
 - **Choose your animations**: Mornye leaves out some animations on slower devices. In *Settings > Appearance*, *Animations* can now turn on all of them anyway, or only the parts you pick, such as the player or the lyrics.
+- **Stereo Dolby on a USB DAC**: With *USB DAC* as the output on Android 14 or later, stereo AC-4 and E-AC-3 songs now reach the DAC without the system's resampling, if your phone can decode them.
 - **Date added and date modified**: The Library can now sort songs and albums by either date, and songs you add from now on keep the day they came in after a rescan or a change to their tags.
 
 ### Improved
@@ -39,6 +40,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Settings on tablets**: In the Cupertino style, the list of subjects now stays beside the page you open.
 - **Albums and playlists on tablets**: In the Cupertino style, the title and the buttons stand beside the cover, so the songs start higher on the page.
 - **A shorter sort menu**: The Library's sort menu now names each order once; choose it again to turn it around.
+- **Dolby surround beside a USB DAC**: On Android, Dolby songs with more than two channels now go straight to the playback engine with spatial audio while a DAC or the hi-res player is set as the output.
 
 ### Fixed
 
@@ -52,6 +54,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Drag handles that always answer**: In every list you can put in order, dragging from the edge of the handle now moves the row instead of scrolling the page.
 - **Headings in the Cupertino style**: On Android, Windows and Linux, the letters of larger headings no longer stand too far apart.
 - **Albums without a name**: The Library calls them *Unknown Album* now instead of leaving the title empty.
+- **Signal path in the audio information**: While a song goes to a USB DAC past Android's mixer, the page no longer says *System mixer*.
 - **Italian sort menu**: *Release date*, newest and oldest, no longer have each other's names.
 
 ## [5.6.1] - 2026-12-28

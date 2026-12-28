@@ -222,7 +222,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     private fun probeFailure(path: String?): Map<String, Any>? {
         if (path == null) return null
         return try {
-            if (!DsdSource.isDsd(path)) UsbPcmSource.probe(path, decodeCompressed = true)
+            if (!DsdSource.isDsd(path)) UsbPcmSource.probe(path, UsbDirectFormats.DIRECT_DECODE)
             null
         } catch (error: Exception) {
             if (error !is UsbDirectException && (error !is IOException || error is FileNotFoundException)) null
@@ -277,7 +277,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 dsd = DsdSource.open(path)
                 isDsd = isDsd || dsd != null
                 if (isDsd) requireNotNull(dsd) { "DSD decoder unavailable" }
-                if (!isDsd) pcm = UsbPcmSource(path, decodeCompressed = true, deadline = deadline)
+                if (!isDsd) pcm = UsbPcmSource(path, UsbDirectFormats.DIRECT_DECODE, deadline)
                 info = pcm?.info
                 val rate = dsd?.rate ?: requireNotNull(pcm).rate
                 val channels = dsd?.channels ?: requireNotNull(pcm).channels

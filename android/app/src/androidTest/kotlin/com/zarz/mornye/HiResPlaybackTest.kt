@@ -100,7 +100,8 @@ class HiResPlaybackTest {
             }
             val expected = firstBlock(flac.path)
             asRefusedLease(flac) { path ->
-                assertEquals("FLAC", UsbPcmSource.probe(path, decodeCompressed = false).codec)
+                assertEquals("FLAC", UsbPcmSource.probe(path, emptySet()).codec)
+                assertEquals(2, AudioRouteInfo.channels(InstrumentationRegistry.getInstrumentation().targetContext, path))
                 assertArrayEquals(expected, firstBlock(path))
             }
             asRefusedLease(dsd) { path ->

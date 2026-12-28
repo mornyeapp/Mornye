@@ -11,6 +11,10 @@ internal object BitPerfectPcm {
         return holding.filter { it >= least }.minOrNull() ?: holding.maxOrNull()
     }
 
+    /** A lossy song has no depth of its own, so a DAC with 16 bits only may take it. */
+    fun lossyOutputBits(sourceBits: Int, supported: List<Int>, least: Int = 0): Int? =
+        outputBits(sourceBits, supported, least) ?: outputBits(16, supported)
+
     fun convert(input: ByteBuffer, inputBits: Int, sourceBits: Int, outputBits: Int, floating: Boolean, reuse: ByteBuffer? = null): ByteBuffer {
         require(sourceBits in listOf(16, 24, 32) && outputBits in listOf(16, 24, 32) && outputBits >= sourceBits)
         require(if (floating) inputBits == 32 && sourceBits <= 24 else inputBits >= sourceBits)

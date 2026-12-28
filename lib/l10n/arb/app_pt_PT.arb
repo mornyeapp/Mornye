@@ -9109,6 +9109,7 @@
   "audioInfoPathSystem": "System mixer",
   "audioInfoPathDirect": "Direct USB, bypasses the system mixer",
   "audioInfoPathExclusive": "Exclusive output, bypasses the system mixer",
+  "audioInfoPathAndroidUsb": "USB do Android, sem passar pelo mixer do sistema",
   "audioInfoDecoder": "Decoder",
   "audioInfoHardware": "Hardware",
   "audioInfoSoftware": "Software",

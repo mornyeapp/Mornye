@@ -9166,6 +9166,7 @@
   "audioInfoPathSystem": "시스템 믹서",
   "audioInfoPathDirect": "다이렉트 USB, 시스템 믹서 우회",
   "audioInfoPathExclusive": "시스템 믹서를 우회하는 전용 출력",
+  "audioInfoPathAndroidUsb": "Android USB, 시스템 믹서 우회",
   "audioInfoDecoder": "디코더",
   "audioInfoHardware": "하드웨어",
   "audioInfoSoftware": "소프트웨어",

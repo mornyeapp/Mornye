@@ -23,7 +23,7 @@ internal class UsbCodecStream(
     mime: String,
     deadline: Long,
 ) : Closeable {
-    val lossy = mime in UsbDirectFormats.LOSSY_DECODE
+    val lossy = UsbDirectFormats.isLossy(mime)
     val info: UsbSourceInfo
     /** The integer container for lossless output; lossy output asks the DAC for 24 bits. */
     val containerBits: Int
@@ -288,7 +288,7 @@ internal class UsbCodecStream(
          * Returns the description, the integer container and the decoder.
          */
         fun inspect(track: MediaFormat, mime: String): Triple<UsbSourceInfo, Int, String> {
-            val lossy = mime in UsbDirectFormats.LOSSY_DECODE
+            val lossy = UsbDirectFormats.isLossy(mime)
             val codecName = UsbDirectFormats.codecName(mime)
             val channels = track.integer(MediaFormat.KEY_CHANNEL_COUNT)
             val sourceBits = if (lossy) 0 else losslessBits(track, mime)

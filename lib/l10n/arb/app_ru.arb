@@ -9307,6 +9307,7 @@
   "audioInfoPathSystem": "System mixer",
   "audioInfoPathDirect": "Direct USB, bypasses the system mixer",
   "audioInfoPathExclusive": "Exclusive output, bypasses the system mixer",
+  "audioInfoPathAndroidUsb": "USB через Android, в обход системного микшера",
   "audioInfoDecoder": "Decoder",
   "audioInfoHardware": "Hardware",
   "audioInfoSoftware": "Software",

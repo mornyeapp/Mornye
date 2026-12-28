@@ -118,40 +118,50 @@ internal object AudioRouteInfo {
         spatializer.canBeSpatialized(attributes, format)
     }.getOrDefault(false)
 
+    /** How many channels the song at [path] has; null when it cannot be read. */
+    fun channels(context: Context, path: String?): Int? =
+        path?.let { runCatching { audioFormat(context, it) }.getOrNull() }?.int(MediaFormat.KEY_CHANNEL_COUNT)
+
     /** What the platform extractor and decoder see for the playing file. */
     private fun stream(context: Context, path: String): Map<String, Any?>? {
+        val format = audioFormat(context, path) ?: return null
+        val decoder = runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).findDecoderForFormat(format)
+        }.getOrNull()
+        val info = decoder?.let { name ->
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { it.name == name }
+        }
+        return mapOf(
+            "mime" to format.getString(MediaFormat.KEY_MIME),
+            "sampleRate" to format.int(MediaFormat.KEY_SAMPLE_RATE),
+            "channels" to format.int(MediaFormat.KEY_CHANNEL_COUNT),
+            "bitrate" to format.int(MediaFormat.KEY_BIT_RATE),
+            "pcmBits" to format.int(MediaFormat.KEY_PCM_ENCODING)?.let(::bits),
+            "durationUs" to if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else null,
+            "decoder" to decoder,
+            "hardwareDecoder" to if (Build.VERSION.SDK_INT >= 29) info?.isHardwareAccelerated else null,
+        )
+    }
+
+    /** The first audio track of a local file, or of a song in a chosen folder. */
+    private fun audioFormat(context: Context, path: String): MediaFormat? {
         if (!path.startsWith("/") && !path.startsWith("content://")) return null
         val extractor = MediaExtractor()
         try {
             if (path.startsWith("content://")) {
                 extractor.setDataSource(context, Uri.parse(path), null)
             } else {
-                extractor.setDataSource(path)
+                SongFile.open(path).use { extractor.setDataSource(it.fd) }
             }
-            val format = (0 until extractor.trackCount).map(extractor::getTrackFormat)
+            return (0 until extractor.trackCount).map(extractor::getTrackFormat)
                 .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
-                ?: return null
-            fun int(key: String) = if (format.containsKey(key)) runCatching { format.getInteger(key) }.getOrNull() else null
-            val decoder = runCatching {
-                MediaCodecList(MediaCodecList.REGULAR_CODECS).findDecoderForFormat(format)
-            }.getOrNull()
-            val info = decoder?.let { name ->
-                MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { it.name == name }
-            }
-            return mapOf(
-                "mime" to format.getString(MediaFormat.KEY_MIME),
-                "sampleRate" to int(MediaFormat.KEY_SAMPLE_RATE),
-                "channels" to int(MediaFormat.KEY_CHANNEL_COUNT),
-                "bitrate" to int(MediaFormat.KEY_BIT_RATE),
-                "pcmBits" to int(MediaFormat.KEY_PCM_ENCODING)?.let(::bits),
-                "durationUs" to if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else null,
-                "decoder" to decoder,
-                "hardwareDecoder" to if (Build.VERSION.SDK_INT >= 29) info?.isHardwareAccelerated else null,
-            )
         } finally {
             extractor.release()
         }
     }
+
+    private fun MediaFormat.int(key: String): Int? =
+        if (containsKey(key)) runCatching { getInteger(key) }.getOrNull() else null
 
     private fun bits(encoding: Int): Int? = when (encoding) {
         AudioFormat.ENCODING_PCM_8BIT -> 8

@@ -9337,6 +9337,7 @@
   "audioInfoPathSystem": "系統混音器",
   "audioInfoPathDirect": "USB 直接輸出，繞過系統混音器",
   "audioInfoPathExclusive": "獨佔輸出，繞過系統混音器",
+  "audioInfoPathAndroidUsb": "Android USB，繞過系統混音器",
   "audioInfoDecoder": "解碼器",
   "audioInfoHardware": "硬體",
   "audioInfoSoftware": "軟體",

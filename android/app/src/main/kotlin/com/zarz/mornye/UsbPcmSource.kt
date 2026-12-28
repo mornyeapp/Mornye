@@ -9,13 +9,13 @@ import java.nio.ByteBuffer
 
 /**
  * A source for the direct driver; decoding never passes through AudioTrack.
- * FLAC files use libFLAC and WAV its integer PCM. With [decodeCompressed],
- * ALAC, FLAC in MP4/Ogg and lossy codecs decode through [UsbCodecStream],
- * primed before [deadline] (elapsedRealtime milliseconds).
+ * FLAC files use libFLAC and WAV its integer PCM. The types in [decode],
+ * such as ALAC, FLAC in MP4/Ogg and lossy codecs, go through
+ * [UsbCodecStream], primed before [deadline] (elapsedRealtime milliseconds).
  */
 internal class UsbPcmSource(
     path: String,
-    decodeCompressed: Boolean = false,
+    decode: Set<String> = emptySet(),
     deadline: Long = Long.MAX_VALUE,
 ) : Closeable {
     private var extractor: MediaExtractor? = null
@@ -66,7 +66,7 @@ internal class UsbPcmSource(
                     inputBits = bits
                     info = rawInfo(rate, channels, encoding)
                 } else {
-                    if (!decodeCompressed || !decodable(mime)) throw unsupported(format, mime)
+                    if (mime !in decode) throw unsupported(format, mime)
                     val codec = UsbCodecStream(media, format, mime, deadline).also { stream = it }
                     rate = codec.rate
                     channels = codec.channels
@@ -96,8 +96,6 @@ internal class UsbPcmSource(
             media.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
         } ?: throw UsbDirectException(UsbDirectFormats.FORMAT, "No audio stream")
 
-        private fun decodable(mime: String) = mime in UsbDirectFormats.LOSSLESS_DECODE || mime in UsbDirectFormats.LOSSY_DECODE
-
         private fun precision(encoding: Int) = when (encoding) {
             AudioFormat.ENCODING_PCM_16BIT -> 16
             AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
@@ -113,7 +111,7 @@ internal class UsbPcmSource(
         private fun unsupported(format: MediaFormat, mime: String): UsbDirectException {
             val info = UsbSourceInfo(UsbDirectFormats.codecName(mime),
                 format.integer(MediaFormat.KEY_SAMPLE_RATE), 0, format.integer(MediaFormat.KEY_CHANNEL_COUNT),
-                mime in UsbDirectFormats.LOSSY_DECODE)
+                UsbDirectFormats.isLossy(mime))
             return UsbDirectException(UsbDirectFormats.FORMAT, "Direct USB cannot decode ${info.codec}", info)
         }
 
@@ -132,7 +130,7 @@ internal class UsbPcmSource(
          * the decoder list only; opens no decoder and no device. Throws
          * [UsbDirectException] when Direct USB cannot play it.
          */
-        fun probe(path: String, decodeCompressed: Boolean): UsbSourceInfo {
+        fun probe(path: String, decode: Set<String>): UsbSourceInfo {
             BitPerfectPcm.flacFormat(readHeader(path))?.let { (rate, channels, bits) ->
                 return UsbSourceInfo("FLAC", rate, bits, channels).also { checkPcm(it, channels, bits) }
             }
@@ -147,7 +145,7 @@ internal class UsbPcmSource(
                     val encoding = format.integer(MediaFormat.KEY_PCM_ENCODING)
                     return rawInfo(rate, channels, encoding).also { checkPcm(it, channels, precision(encoding)) }
                 }
-                if (!decodeCompressed || !decodable(mime)) throw unsupported(format, mime)
+                if (mime !in decode) throw unsupported(format, mime)
                 return UsbCodecStream.inspect(format, mime).first
             } finally { runCatching { media.release() } }
         }

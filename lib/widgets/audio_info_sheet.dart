@@ -36,6 +36,23 @@ import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+/// The way the sound takes to the output, whatever the song itself is.
+String audioInfoSignalPathLabel(
+  AppLocalizations l10n, {
+  required bool cast,
+  required bool direct,
+  required bool exclusive,
+  required String driver,
+}) {
+  if (cast) return l10n.audioInfoDeviceType('cast');
+  if (direct && driver == 'usb_direct') return l10n.audioInfoPathDirect;
+  if ((direct && driver == 'aaudio_exclusive') || exclusive) {
+    return l10n.audioInfoPathExclusive;
+  }
+  if (direct && driver == 'android') return l10n.audioInfoPathAndroidUsb;
+  return l10n.audioInfoPathSystem;
+}
+
 /// Technical details of the playing track, from the file through the
 /// processing chain to the output device. [linkSources] names the Mornye
 /// Link devices behind network sources (`linkSourceNamesProvider`).
@@ -863,17 +880,14 @@ class _AudioFacts {
   }
 
   List<_Fact> _processing() {
-    final String signalPath;
     final cast = processing?.castDevice != null;
-    if (cast) {
-      signalPath = l10n.audioInfoDeviceType('cast');
-    } else if (direct && usb.driver == 'usb_direct') {
-      signalPath = l10n.audioInfoPathDirect;
-    } else if ((direct && usb.driver == 'aaudio_exclusive') || exclusive) {
-      signalPath = l10n.audioInfoPathExclusive;
-    } else {
-      signalPath = l10n.audioInfoPathSystem;
-    }
+    final signalPath = audioInfoSignalPathLabel(
+      l10n,
+      cast: cast,
+      direct: direct,
+      exclusive: exclusive,
+      driver: usb.driver,
+    );
     final eq = !equalizer.enabled
         ? l10n.audioInfoOff
         : direct || cast
@@ -894,7 +908,7 @@ class _AudioFacts {
     return [
       _Fact(l10n.audioInfoPlayer, l10n.audioInfoPlayerValue),
       _Fact(l10n.audioInfoSignalPath, signalPath),
-      if (!cast && (settings.usbBitPerfect || usb.reason != 'idle'))
+      if (!cast && (settings.usbBitPerfect || direct))
         _Fact(l10n.usbBitPerfect, usbOutputStatusLabel(l10n, usb)),
       if (!cast && !direct && decoder != null)
         _Fact(

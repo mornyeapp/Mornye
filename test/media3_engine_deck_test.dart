@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
+import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/usb_output.dart';
 
 class _Deck implements PlaybackDeck, QueuedPlaybackDeck {
   _Deck(this.name);
@@ -195,6 +197,74 @@ void main() {
       expect(deck.activeDeck, same(audioplayers));
     },
   );
+
+  group('Dolby with a direct output on', () {
+    const route = MethodChannel('com.zarz.mornye/audio_route');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final asked = <String>[];
+
+    setUp(() {
+      asked.clear();
+      messenger.setMockMethodCallHandler(route, (call) async {
+        expect(call.method, 'channels');
+        final path = (call.arguments as Map)['path'] as String;
+        asked.add(path);
+        return path.contains('surround') ? 6 : 2;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(route, null);
+        usbAudioStatus.value = const UsbAudioStatus();
+        usbOutput.value = null;
+      });
+    });
+
+    test('stereo goes to the output, surround to media3', () async {
+      deck.rememberSourceFormat('/stereo.mp4', 'ac4');
+      await deck.setFileSource('/stereo.mp4', preferBitPerfect: true);
+      expect(deck.activeDeck, same(audioplayers));
+      deck.rememberSourceFormat('/surround.m4a', 'ec-3');
+      await deck.setFileSource('/surround.m4a', preferBitPerfect: true);
+      expect(deck.activeDeck, same(media3.single));
+      deck.rememberSourceFormat('/song.flac', 'flac');
+      await deck.setFileSource('/song.flac', preferBitPerfect: true);
+      expect(deck.activeDeck, same(audioplayers));
+      expect(audioplayers.calls.last, 'file /song.flac bit-perfect');
+      expect(asked, ['/stereo.mp4', '/surround.m4a']);
+    });
+
+    test('a file the library knows no codec of is looked into', () async {
+      await deck.setFileSource('/surround.ec3', preferBitPerfect: true);
+      expect(deck.activeDeck, same(media3.single));
+    });
+
+    test('without a direct output its channels are never asked for', () async {
+      deck.rememberSourceFormat('/surround.m4a', 'eac3');
+      await deck.setFileSource('/surround.m4a');
+      expect(deck.activeDeck, same(media3.single));
+      expect(asked, isEmpty);
+    });
+
+    test('says why the output rests, until the next song', () async {
+      await deck.setFileSource('/surround.ec3', preferBitPerfect: true);
+      expect(usbAudioStatus.value.reason, 'channels_unsupported');
+      expect(usbAudioStatus.value.channels, 6);
+      playbackMedia3Engine.value = true;
+      await deck.setNetworkSource('http://127.0.0.1/songs/1');
+      expect(usbAudioStatus.value.reason, 'idle');
+
+      usbOutput.value = const UsbOutput(connected: false);
+      await deck.setFileSource('/surround.ec3', preferBitPerfect: true);
+      expect(usbAudioStatus.value.reason, 'no_usb');
+      // The hi-res player is the phone's own output.
+      await deck.setFileSource(
+        '/surround.ec3',
+        preferBitPerfect: true,
+        dapExclusive: true,
+      );
+      expect(usbAudioStatus.value.reason, 'channels_unsupported');
+    });
+  });
 
   test('ALAC reaches media3 for local, network and queued songs', () async {
     await deck.setFileSource('/track.alac');

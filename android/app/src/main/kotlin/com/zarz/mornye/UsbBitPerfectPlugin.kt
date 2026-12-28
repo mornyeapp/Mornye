@@ -47,11 +47,15 @@ class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
         appContext = binding.applicationContext
         route = MethodChannel(binding.binaryMessenger, "com.zarz.mornye/audio_route")
         route.setMethodCallHandler { call, result ->
-            if (call.method != "read") return@setMethodCallHandler result.notImplemented()
+            val read: (Context, String?) -> Any? = when (call.method) {
+                "read" -> AudioRouteInfo::read
+                "channels" -> AudioRouteInfo::channels
+                else -> return@setMethodCallHandler result.notImplemented()
+            }
             val path = call.argument<String>("path")
             // Opening an extractor touches storage; keep it off the main thread.
             Thread {
-                val info = runCatching { AudioRouteInfo.read(appContext, path) }
+                val info = runCatching { read(appContext, path) }
                 main.post {
                     info.onSuccess(result::success)
                         .onFailure { result.error("audio_route", it.message, null) }
@@ -256,15 +260,20 @@ private class UsbPcmPlayback(context: Context, private val emit: (Map<String, An
             it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
         }
         if (supported.isEmpty()) throw Unavailable("unsupported")
-        val pcm = UsbPcmSource(path).also { source = it }
+        // Stereo Dolby reaches the DAC as decoded PCM, past the system's
+        // resampling. More channels are refused: they are for the spatializer.
+        val pcm = UsbPcmSource(path, UsbDirectFormats.DOLBY_DECODE,
+            android.os.SystemClock.elapsedRealtime() + 5000).also { source = it }
         rate = pcm.rate
         channels = pcm.channels
         sourceBits = pcm.bits
         durationUs = pcm.durationUs
         val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val matching = supported.filter { it.format.sampleRate == rate && it.format.channelMask == mask }
+        val depths = matching.map { bits(it.format.encoding) }
         // Android offers this DAC no bit-perfect mixer at the song's rate and depth.
-        outputBits = BitPerfectPcm.outputBits(sourceBits, matching.map { bits(it.format.encoding) }, tuning.usbBits)
+        outputBits = (if (pcm.info.lossy) BitPerfectPcm.lossyOutputBits(sourceBits, depths, tuning.usbBits)
+            else BitPerfectPcm.outputBits(sourceBits, depths, tuning.usbBits))
             ?: throw Unavailable(UsbDirectFormats.DAC_FORMAT)
         val selected = matching.first { bits(it.format.encoding) == outputBits }
         device = usb
@@ -292,8 +301,8 @@ private class UsbPcmPlayback(context: Context, private val emit: (Map<String, An
             decode()
             if (pending == null) Thread.sleep(2)
         }
-        return mapOf("ready" to true, "device" to usb.productName.toString(), "sampleRate" to rate,
-            "bitDepth" to outputBits, "sourceBitDepth" to sourceBits, "duration" to durationUs / 1000)
+        return pcm.info.toMap() + mapOf("ready" to true, "device" to usb.productName.toString(),
+            "sampleRate" to rate, "bitDepth" to outputBits, "duration" to durationUs / 1000)
     }
 
     private fun bits(encoding: Int): Int = when (encoding) {

@@ -9383,6 +9383,7 @@
   "audioInfoPathSystem": "Mezclador de sistema",
   "audioInfoPathDirect": "USB directo, sin pasar por el mezclador del sistema",
   "audioInfoPathExclusive": "Salida exclusiva, pasa por alto el mezclador del sistema",
+  "audioInfoPathAndroidUsb": "USB de Android, sin pasar por el mezclador del sistema",
   "audioInfoDecoder": "Decodificador",
   "audioInfoHardware": "Hardware",
   "audioInfoSoftware": "Software",

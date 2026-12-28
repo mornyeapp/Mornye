@@ -9353,6 +9353,7 @@
   "audioInfoPathSystem": "Bộ trộn âm hệ thống",
   "audioInfoPathDirect": "Direct USB, bỏ qua bộ trộn âm hệ thống",
   "audioInfoPathExclusive": "Đầu ra độc quyền (Exclusive), bỏ qua bộ trộn âm hệ thống",
+  "audioInfoPathAndroidUsb": "USB của Android, bỏ qua bộ trộn âm hệ thống",
   "audioInfoDecoder": "Bộ giải mã",
   "audioInfoHardware": "Phần cứng",
   "audioInfoSoftware": "Phần mềm",

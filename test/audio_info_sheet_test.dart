@@ -119,6 +119,27 @@ void main() {
     );
   });
 
+  test('names the way to the output, not the system mixer for each', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    String label(String driver, {bool direct = true, bool exclusive = false}) =>
+        audioInfoSignalPathLabel(
+          l10n,
+          cast: false,
+          direct: direct,
+          exclusive: exclusive,
+          driver: driver,
+        );
+    expect(label('android'), l10n.audioInfoPathAndroidUsb);
+    expect(label('usb_direct'), l10n.audioInfoPathDirect);
+    expect(label('aaudio_exclusive'), l10n.audioInfoPathExclusive);
+    expect(label('aaudio_shared'), l10n.audioInfoPathSystem);
+    expect(label('android', direct: false), l10n.audioInfoPathSystem);
+    expect(
+      label('android', direct: false, exclusive: true),
+      l10n.audioInfoPathExclusive,
+    );
+  });
+
   test('a direct path fed by a lossy decoder is not called bit-perfect', () {
     expect(
       audioBitPerfectStatus(

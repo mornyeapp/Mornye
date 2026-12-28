@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/services/audio_route_info.dart';
 import 'package:mornye/services/channel_playback_deck.dart';
 import 'package:mornye/services/dolby_audio_file.dart';
 import 'package:mornye/services/music_playback_deck.dart';
@@ -10,6 +11,7 @@ import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/streaming/stream_relay.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
+import 'package:mornye/services/usb_output.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -568,6 +570,9 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
   final _codecHints = <String, String>{};
   final _softwareDecoderSources = Expando<bool>();
 
+  /// The channels of a Dolby song that has more than the direct outputs take.
+  final _surroundSources = Expando<int>();
+
   AndroidMixer? get currentMixer => switch (currentSource) {
     _MixerFile(:final mixer) => mixer,
     _ => null,
@@ -657,6 +662,10 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
     // A descriptor number can be reused for a different song on its next load.
     final format = _codecHints.remove(source.location);
     if (source is _MixerFile) return;
+    if (source.preferBitPerfect && await _isDolby(source.location, format)) {
+      final channels = await readAudioChannels(source.location) ?? 0;
+      if (channels > 2) _surroundSources[source] = channels;
+    }
     if (const {'ac3', 'eac3', 'ac4', 'alac'}.contains(format)) {
       _softwareDecoderSources[source] = true;
       return;
@@ -666,6 +675,35 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
         ? (format == 'm4a' ||
               media3StreamFormat(source.location, unknownCodec: format == null))
         : await isMedia3AudioFile(source.location);
+  }
+
+  Future<bool> _isDolby(String location, String? format) async =>
+      const {'ac3', 'eac3', 'ac4'}.contains(format) ||
+      (format == null || format == 'm4a') &&
+          await isDolbyAudioFile(location, includeAc3: true);
+
+  /// The direct outputs never see a surround song, so its reason is told
+  /// here. Any other song on media3 clears what the one before was refused for.
+  @override
+  Future<void> loadSource(DeckSource source) async {
+    await super.loadSource(source);
+    if (source is _MixerFile ||
+        !identical(currentSource, source) ||
+        !wantsAlternate(source)) {
+      return;
+    }
+    if (_surroundSources[source] case final channels?) {
+      final usb = source.directUsb || !source.dapExclusive;
+      usbAudioStatus.value = usb && usbOutput.value?.connected == false
+          ? const UsbAudioStatus(reason: 'no_usb')
+          : UsbAudioStatus(
+              reason: 'channels_unsupported',
+              channels: channels,
+              lossy: true,
+            );
+    } else if (usbAudioStatus.value.isRefused) {
+      usbAudioStatus.value = const UsbAudioStatus();
+    }
   }
 
   @override
@@ -683,12 +721,15 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
       return source.mixer == AndroidMixer.compatibility &&
           Media3PlaybackDeck.isAvailable;
     }
+    // Media3 hands surround to the spatializer; no direct output takes it.
+    final surround = source != null && _surroundSources[source] != null;
     return (playbackMedia3Engine.value ||
+            surround ||
             (source != null &&
                 ((_softwareDecoderSources[source] ?? false) ||
                     StreamRelay.isLiveAddress(source.location)))) &&
         Media3PlaybackDeck.isAvailable &&
-        !(source?.needsNativeOutput ?? false) &&
+        (surround || !(source?.needsNativeOutput ?? false)) &&
         (source == null || media3CanFetch(source.location));
   }
 

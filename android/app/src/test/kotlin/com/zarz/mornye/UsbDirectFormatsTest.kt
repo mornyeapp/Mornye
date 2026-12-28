@@ -77,12 +77,22 @@ class UsbDirectFormatsTest {
     }
 
     @Test
+    fun dolbyIsLossyAndKeptOffDirectUsb() {
+        for (mime in UsbDirectFormats.DOLBY_DECODE) {
+            assertEquals(true, UsbDirectFormats.isLossy(mime))
+            assertEquals(false, mime in UsbDirectFormats.DIRECT_DECODE)
+        }
+        assertEquals(false, UsbDirectFormats.isLossy("audio/alac"))
+    }
+
+    @Test
     fun namesCodecsAndDescribesSources() {
         assertEquals("ALAC", UsbDirectFormats.codecName("audio/alac"))
         assertEquals("AAC", UsbDirectFormats.codecName("audio/mp4a-latm"))
         assertEquals("MP3", UsbDirectFormats.codecName("audio/mpeg"))
         assertEquals("Opus", UsbDirectFormats.codecName("audio/opus"))
         assertEquals("WMA", UsbDirectFormats.codecName("audio/x-wma"))
+        assertEquals("E-AC-3", UsbDirectFormats.codecName("audio/eac3-joc"))
         val info = UsbSourceInfo("ALAC", 96000, 24, 2)
         assertEquals("ALAC 24-bit 96000 Hz 2ch", info.describe())
         assertEquals(

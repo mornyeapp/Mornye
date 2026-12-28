@@ -9373,6 +9373,7 @@
   "audioInfoPathSystem": "Системний мікшер",
   "audioInfoPathDirect": "Direct USB, в обхід системного мікшера",
   "audioInfoPathExclusive": "Ексклюзивний вивід, в обхід системного мікшера",
+  "audioInfoPathAndroidUsb": "USB через Android, в обхід системного мікшера",
   "audioInfoDecoder": "Декодер",
   "audioInfoHardware": "Апаратне забезпечення",
   "audioInfoSoftware": "Програмне забезпечення",

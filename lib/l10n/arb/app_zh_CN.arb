@@ -9244,6 +9244,7 @@
   "audioInfoPathSystem": "系统混音器",
   "audioInfoPathDirect": "直接USB，绕过系统混音器",
   "audioInfoPathExclusive": "独占输出，绕过系统混音器",
+  "audioInfoPathAndroidUsb": "Android USB，绕过系统混音器",
   "audioInfoDecoder": "解码器",
   "audioInfoHardware": "硬件",
   "audioInfoSoftware": "软件",

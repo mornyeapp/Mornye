@@ -256,3 +256,18 @@ Future<AudioRouteInfo?> readAudioRouteInfo({String? path}) async {
     return null;
   }
 }
+
+/// How many channels the song at [path] has, read from the file by Android.
+/// Null where it cannot tell in time: a song never waits long for this.
+Future<int?> readAudioChannels(String path) async {
+  try {
+    return await _channel
+        .invokeMethod<int>('channels', {'path': path})
+        .timeout(const Duration(seconds: 2));
+  } on MissingPluginException {
+    return null;
+  } catch (error) {
+    _log.w('Failed to read the channels of a song: $error');
+    return null;
+  }
+}

@@ -52,6 +52,14 @@ internal object UsbDirectFormats {
     /** Decoded through MediaCodec and rounded to the DAC's precision. */
     val LOSSY_DECODE = setOf("audio/mp4a-latm", "audio/mpeg", "audio/opus", "audio/vorbis")
 
+    /** Stereo Dolby, for Android's bit-perfect output only: never tried on Direct USB. */
+    val DOLBY_DECODE = setOf("audio/ac4", "audio/eac3")
+
+    /** What Direct USB decodes. */
+    val DIRECT_DECODE = LOSSLESS_DECODE + LOSSY_DECODE
+
+    fun isLossy(mime: String): Boolean = mime in LOSSY_DECODE || mime in DOLBY_DECODE
+
     private val usbErrorCode = Regex("^USB error (-?\\d+)$")
 
     fun codecName(mime: String): String = when (val type = mime.lowercase()) {
@@ -63,7 +71,8 @@ internal object UsbDirectFormats {
         "audio/opus" -> "Opus"
         "audio/vorbis" -> "Vorbis"
         "audio/ac3" -> "AC-3"
-        "audio/eac3" -> "E-AC-3"
+        // Android gives E-AC-3 with Atmos a type of its own.
+        "audio/eac3", "audio/eac3-joc" -> "E-AC-3"
         "audio/ac4" -> "AC-4"
         "audio/3gpp" -> "AMR-NB"
         "audio/amr-wb" -> "AMR-WB"

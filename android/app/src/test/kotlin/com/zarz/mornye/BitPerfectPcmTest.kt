@@ -32,6 +32,15 @@ class BitPerfectPcmTest {
     }
 
     @Test
+    fun aLossySongFitsADacWithSixteenBitsOnly() {
+        assertEquals(24, BitPerfectPcm.lossyOutputBits(24, listOf(16, 24, 32)))
+        assertEquals(32, BitPerfectPcm.lossyOutputBits(24, listOf(16, 24, 32), least = 32))
+        assertEquals(16, BitPerfectPcm.lossyOutputBits(24, listOf(16)))
+        assertEquals(16, BitPerfectPcm.lossyOutputBits(24, listOf(16), least = 32))
+        assertNull(BitPerfectPcm.lossyOutputBits(24, emptyList()))
+    }
+
+    @Test
     fun preservesPacked24BitSamplesIncludingSignExtremes() {
         val samples = byteArrayOf(0, 0, -128, -1, -1, 127, -1, -1, -1, 1, 0, 0)
         val input = ByteBuffer.wrap(samples)
