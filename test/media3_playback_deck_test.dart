@@ -156,6 +156,35 @@ void main() {
     expect(native.count('setOutput'), 2);
   });
 
+  test(
+    'the mixer retry is local to one file and never enters the native queue',
+    () async {
+      final engine = Media3EngineDeck(
+        audioplayers: Media3PlaybackDeck(playerId: 'standby'),
+        createMedia3: () => deck,
+      );
+      addTearDown(engine.dispose);
+      addTearDown(() => playbackMedia3Engine.value = false);
+      playbackMedia3Engine.value = true;
+      await engine.retryFile('/proc/self/fd/8', AndroidMixer.compatibility);
+      expect(native.last('setSource'), {
+        'playerId': 'one',
+        'uri': '/proc/self/fd/8',
+        'isLocal': true,
+        'compatibility': true,
+      });
+      expect(engine.canQueueNextSource, isFalse);
+      expect(
+        await engine.queueNextSource('/next.flac', volume: 1, onStarted: () {}),
+        isFalse,
+      );
+      expect(native.count('queueNext'), 0);
+      await engine.setFileSource('/proc/self/fd/8');
+      expect(native.last('setSource'), isNot(contains('compatibility')));
+      expect(engine.canQueueNextSource, isTrue);
+    },
+  );
+
   test('without values set by hand nothing is sent', () async {
     await deck.setFileSource('/music/song.flac');
     expect(native.count('setOutput'), 0);

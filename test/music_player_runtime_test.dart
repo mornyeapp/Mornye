@@ -47,10 +47,11 @@ import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
-    show Media3EngineDeck;
+    show Media3EngineDeck, Media3PlaybackException;
 import 'package:mornye/services/music_playback_deck.dart'
     show
         AudioplayersPlaybackDeck,
+        HiResPlaybackFailure,
         UsbAudioStatus,
         UsbVolumeState,
         usbAudioStatus,
@@ -303,6 +304,61 @@ class _AlbumDeck extends _CastDeck {
   Future<void> dispose() async {
     await positions.close();
     await super.dispose();
+  }
+}
+
+class _AndroidDeck extends _AlbumDeck {
+  Object? openError;
+  Object? resumeError;
+  Object? seekError;
+  int plays = 0;
+
+  @override
+  bool get needsSourceReload => switch (resumeError) {
+    PlatformException(details: 'route_changed') => true,
+    _ => false,
+  };
+
+  @override
+  Future<void> setFileSource(
+    String path, {
+    bool preferBitPerfect = false,
+    bool directUsb = false,
+    bool allowDop = false,
+    bool requiresDsd = false,
+    bool allowFixedVolume = false,
+    bool dapExclusive = false,
+    int usbMaxSampleRate = 0,
+    bool usbDitherHighPass = false,
+  }) async {
+    await super.setFileSource(
+      path,
+      preferBitPerfect: preferBitPerfect,
+      dapExclusive: dapExclusive,
+      directUsb: directUsb,
+      allowDop: allowDop,
+      requiresDsd: requiresDsd,
+      allowFixedVolume: allowFixedVolume,
+      usbMaxSampleRate: usbMaxSampleRate,
+      usbDitherHighPass: usbDitherHighPass,
+    );
+    if (openError case final error?) throw error;
+  }
+
+  @override
+  Future<void> seek(Duration value) async {
+    if (seekError case final error?) {
+      seekError = null;
+      throw error;
+    }
+    await super.seek(value);
+  }
+
+  @override
+  Future<void> resume() async {
+    if (resumeError case final error?) throw error;
+    plays++;
+    await super.resume();
   }
 }
 
@@ -1301,6 +1357,282 @@ void main() {
     final other = _runtime();
     other.configure(other.settings.copyWith(media3Engine: true));
     expect(playbackMedia3Engine.value, isFalse);
+  });
+
+  group('Android mixer recovery', () {
+    late _AndroidDeck primary;
+    late List<_AndroidDeck> alternates;
+    late PlayableMedia song;
+    final unsupported = PlatformException(
+      code: 'AndroidAudioError',
+      message: 'Android could not play this audio.',
+      details: 'MEDIA_ERROR_UNKNOWN {what:1}, MEDIA_ERROR_UNSUPPORTED',
+    );
+    const decoder = Media3PlaybackException(
+      'Android could not play this audio.',
+      errorCode: 'ERROR_CODE_DECODING_FAILED',
+      prepared: true,
+    );
+
+    setUp(() async {
+      primary = _AndroidDeck();
+      alternates = [];
+      final folder = await Directory.systemTemp.createTemp('android-mixer-');
+      addTearDown(() => folder.delete(recursive: true));
+      final file = await File('${folder.path}/local.flac').create();
+      song = PlayableMedia(
+        id: 'local',
+        source: file.path,
+        title: 'Local',
+        artist: 'Artist',
+        format: 'FLAC',
+        sampleRate: 44100,
+        bitDepth: 16,
+        duration: const Duration(minutes: 4, seconds: 35),
+      );
+      addTearDown(() => playbackMedia3Engine.value = false);
+    });
+
+    MusicPlayerRuntime runtime({
+      bool media3 = false,
+      bool hiRes = false,
+      Future<String?> Function(String, String, AppSettings)? recover,
+      Future<ContentUriPlaybackLease?> Function(String)? openLease,
+    }) {
+      final settings = AppSettings(
+        media3Engine: media3,
+        pauseOnMute: false,
+        usbBitPerfect: hiRes,
+        dapExclusive: hiRes,
+      );
+      return _runtime(
+        isAndroid: true,
+        settings: settings,
+        recoverMovedDownload: recover,
+        openPlaybackLease: openLease,
+        createDeck: (_) => Media3EngineDeck(
+          audioplayers: primary,
+          createMedia3: () {
+            final deck = _AndroidDeck();
+            alternates.add(deck);
+            return deck;
+          },
+        ),
+      )..configure(settings);
+    }
+
+    test('a rejected mixer after Hi-Res falls back for one song', () async {
+      final app = runtime(hiRes: true);
+      final handler = await app.initialize();
+      primary.openError = unsupported;
+      await handler.setQueueAndPlay([song, _track]);
+      expect(primary.outputOptions!['exclusive'], isTrue);
+      expect(alternates, hasLength(1));
+      expect(alternates.single.sources, [song.source]);
+      expect(alternates.single.outputOptions!['bitPerfect'], isFalse);
+      expect(alternates.single.plays, 1);
+      expect(handler.playbackState.value.errorMessage, isNull);
+      expect(app.settings.dapExclusive, isTrue);
+      expect(playbackMedia3Engine.value, isFalse);
+      primary.openError = null;
+      await handler.skipToNext();
+      expect(primary.sources, [song.source, _track.source]);
+      expect(primary.outputOptions!['exclusive'], isTrue);
+      expect(primary.plays, 1);
+    });
+
+    test(
+      'a late decoder failure resumes at 0:56 without a retry loop',
+      () async {
+        final handler = await runtime(media3: true).initialize();
+        await handler.setQueueAndPlay([song]);
+        await handler.seek(const Duration(seconds: 56));
+        alternates.single.states
+          ..addError(decoder)
+          ..addError(decoder);
+        await until(() => primary.plays == 1);
+        expect(primary.sources, [song.source]);
+        expect(primary.position.inMilliseconds, closeTo(56000, 300));
+        expect(handler.playbackState.value.queueIndex, 0);
+        expect(handler.playbackState.value.errorMessage, isNull);
+        expect(playbackMedia3Engine.value, isTrue);
+
+        primary.states.addError(unsupported);
+        await until(() => alternates.length == 2 && alternates.last.plays == 1);
+        alternates.last.states.addError(decoder);
+        await until(() => handler.playbackState.value.errorMessage != null);
+        expect(primary.plays, 1);
+        expect(alternates, hasLength(2));
+        expect(handler.mediaItem.value?.id, song.id);
+      },
+    );
+
+    test('an error on first resume also switches engines', () async {
+      primary.resumeError = unsupported;
+      final handler = await runtime().initialize();
+      await handler.setQueueAndPlay([song]);
+      expect(alternates.single.plays, 1);
+      expect(handler.playbackState.value.errorMessage, isNull);
+    });
+
+    test('a failed AAudio seek reopens at the requested position', () async {
+      final handler = await runtime(hiRes: true).initialize();
+      await handler.setQueueAndPlay([song]);
+      primary.seekError = const HiResPlaybackFailure();
+      await handler.seek(const Duration(seconds: 56));
+      expect(primary.plays, 2);
+      expect(primary.position.inMilliseconds, closeTo(56000, 300));
+      expect(primary.outputOptions!['bitPerfect'], isFalse);
+      expect(handler.playbackState.value.errorMessage, isNull);
+    });
+
+    test(
+      'an AAudio decode failure reopens the document with a new lease',
+      () async {
+        var opens = 0;
+        const uri = 'content://music/document/42';
+        final handler = await runtime(
+          hiRes: true,
+          openLease: (source) async {
+            expect(source, uri);
+            opens++;
+            return ContentUriPlaybackLease(
+              path: '/proc/self/fd/${opens + 6}',
+              token: 'lease-$opens',
+              displayName: 'Song.flac',
+            );
+          },
+        ).initialize();
+        await handler.setQueueAndPlay([
+          PlayableMedia.fromJson({...song.toJson(), 'source': uri})!,
+        ]);
+        primary.isDirect = true;
+        await handler.seek(const Duration(seconds: 20));
+        primary.states.addError(const HiResPlaybackFailure());
+        await until(() => primary.plays == 2);
+        expect(primary.sources, ['/proc/self/fd/7', '/proc/self/fd/8']);
+        expect(primary.position.inMilliseconds, closeTo(20000, 300));
+        expect(primary.outputOptions!['bitPerfect'], isFalse);
+        expect(primary.outputOptions!['exclusive'], isFalse);
+        expect(alternates, isEmpty);
+        expect(handler.playbackState.value.errorMessage, isNull);
+      },
+    );
+
+    test('a removed headset never sends a document to the speaker', () async {
+      var opens = 0;
+      final handler = await runtime(
+        hiRes: true,
+        openLease: (_) async => ContentUriPlaybackLease(
+          path: '/proc/self/fd/7',
+          token: 'lease-${++opens}',
+          displayName: 'Song.flac',
+        ),
+      ).initialize();
+      primary.resumeError = PlatformException(
+        code: 'aaudio_exclusive',
+        details: 'route_changed',
+      );
+      await handler.setQueueAndPlay([
+        PlayableMedia.fromJson({
+          ...song.toJson(),
+          'source': 'content://music/document/42',
+        })!,
+      ]);
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(handler.playbackState.value.errorMessage, isNull);
+      expect(handler.queue.value, hasLength(1));
+      expect(primary.plays, 0);
+      expect(opens, 1);
+      expect(alternates, isEmpty);
+      primary.resumeError = null;
+      await handler.play();
+      expect(primary.plays, 1);
+      expect(opens, 2);
+    });
+
+    Future<(MusicPlayerHandler, Completer<String?>)> pendingRecovery() async {
+      final pending = Completer<void>();
+      final release = Completer<String?>();
+      var opens = 0;
+      final handler = await runtime(
+        recover: (path, _, _) async {
+          if (path == song.source && ++opens == 2) {
+            pending.complete();
+            return release.future;
+          }
+          return null;
+        },
+      ).initialize();
+      await handler.setQueueAndPlay([song, _track]);
+      await handler.seek(const Duration(seconds: 56));
+      primary.states.addError(unsupported);
+      await pending.future.timeout(const Duration(seconds: 5));
+      return (handler, release);
+    }
+
+    test('Next supersedes a pending recovery before it can play', () async {
+      final (handler, release) = await pendingRecovery();
+      final next = handler.skipToNext();
+      release.complete(null);
+      await next;
+      expect(handler.mediaItem.value?.id, _track.id);
+      expect(primary.sources, [song.source, _track.source]);
+      expect(alternates, isEmpty);
+    });
+
+    test('Pause during recovery preserves the playhead until Play', () async {
+      final (handler, release) = await pendingRecovery();
+      final paused = handler.pause();
+      release.complete(null);
+      await paused;
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(primary.plays, 1);
+      expect(alternates, isEmpty);
+      primary.position = Duration.zero;
+      await handler.play();
+      expect(primary.position.inMilliseconds, closeTo(56000, 300));
+    });
+
+    test('a decoder failure during Play after a pause can recover', () async {
+      final handler = await runtime().initialize();
+      await handler.setQueueAndPlay([song]);
+      await handler.pause();
+      primary.resumeError = unsupported;
+      await handler.play();
+      await until(() => alternates.isNotEmpty && alternates.single.plays == 1);
+      expect(handler.playbackState.value.errorMessage, isNull);
+    });
+
+    test('a paused song recovers without becoming audible', () async {
+      final handler = await runtime().initialize();
+      await handler.setQueueAndPlay([song]);
+      await handler.seek(const Duration(seconds: 17));
+      await handler.pause();
+      primary.states.addError(unsupported);
+      await until(
+        () =>
+            alternates.isNotEmpty && alternates.single.position > Duration.zero,
+      );
+      expect(alternates.single.plays, 0);
+      expect(handler.playbackState.value.playing, isFalse);
+      await handler.play();
+      expect(alternates.single.plays, 1);
+    });
+
+    test('lost file permission does not switch engines', () async {
+      final handler = await runtime(media3: true).initialize();
+      await handler.setQueueAndPlay([song]);
+      alternates.single.states.addError(
+        const Media3PlaybackException(
+          'Access denied',
+          errorCode: 'ERROR_CODE_IO_NO_PERMISSION',
+        ),
+      );
+      await until(() => handler.playbackState.value.errorMessage != null);
+      expect(primary.sources, isEmpty);
+      expect(alternates, hasLength(1));
+    });
   });
 
   test(

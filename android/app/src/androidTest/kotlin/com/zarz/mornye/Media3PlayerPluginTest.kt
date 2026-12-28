@@ -11,6 +11,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.audio.AudioSink
@@ -621,6 +622,76 @@ class Media3PlayerPluginTest {
         instrumentation.context.assets.open("gapless-a.flac").use { input ->
             outputStream().use { input.copyTo(it) }
         }
+    }
+
+    @OptIn(UnstableApi::class)
+    @Test fun mixerConversionForgetsAudioBeforeASeekAndDrainsTheLastBlock() {
+        val tuning = Media3Tuning()
+        val processor = MixerRateProcessor(tuning)
+        val source = AudioProcessor.AudioFormat(96000, 2, C.ENCODING_PCM_16BIT)
+        try {
+            assertEquals(AudioProcessor.AudioFormat.NOT_SET, processor.configure(source))
+            tuning.compatibility = true
+            assertEquals(48000, processor.configure(source).sampleRate)
+            processor.flush(AudioProcessor.StreamMetadata.DEFAULT)
+            val bytes = 9600 * source.bytesPerFrame
+            val before = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+            while (before.hasRemaining()) before.putShort(10000)
+            before.flip()
+            processor.queueInput(before)
+            processor.flush(AudioProcessor.StreamMetadata.DEFAULT)
+            processor.queueInput(ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder()))
+            processor.queueEndOfStream()
+            // Only silence and 16-bit dither may follow the seek.
+            val block = processor.output
+            assertEquals(bytes / 2, block.remaining())
+            while (block.hasRemaining()) assertTrue(block.short.toInt() in -2..2)
+            assertFalse(processor.isEnded)
+            val tail = processor.output
+            assertTrue(tail.hasRemaining())
+            while (tail.hasRemaining()) assertTrue(tail.short.toInt() in -2..2)
+            assertTrue(processor.isEnded)
+        } finally { processor.reset() }
+    }
+
+    @Test fun mixerRetryUsesBundledFlacAndRestoresTheNextOutput() {
+        assertTrue(FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_FLAC))
+        create()
+        call("setVolume", mapOf("volume" to 0.0)).success()
+        call("setOutput", mapOf("bits" to 32, "bufferMs" to 250)).success()
+        val formats = listOf(
+            Triple(16, 44100, 44100),
+            Triple(24, 96000, 48000),
+            Triple(24, 176400, 44100),
+            Triple(24, 192000, 48000),
+        )
+        for ((bits, rate, output) in formats) {
+            val source = wav("input-$rate.wav", 3.0, rate, bits)
+            val encoded = File(files, "retry-$rate.flac")
+            val result = NativeDownloadFinalizer.runFFmpegArguments(arrayOf(
+                "-v", "error", "-i", source.path, "-c:a", "flac", "-y", encoded.path,
+            ))
+            assertTrue(result.second, result.first)
+            messenger.outputTrace = ""
+            call("setSource", mapOf(
+                "uri" to encoded.path, "isLocal" to true, "compatibility" to true,
+            )).success()
+            call("play").success()
+            awaitEvent("trace", failOnError = true) {
+                val message = it["message"].toString()
+                message.startsWith("decoder ffmpeg") && message.endsWith("-flac")
+            }
+            awaitEvent("state", failOnError = true) { it["state"] == "playing" }
+            call("seek", mapOf("positionMs" to 1500)).success()
+            assertEquals(1500.0, position().toDouble(), 200.0)
+            awaitEvent("completed", seconds = 6, failOnError = true)
+            assertTrue(messenger.outputTrace, messenger.outputTrace.startsWith("output 16-bit $output Hz"))
+        }
+        messenger.outputTrace = ""
+        setSource(wav("ordinary.wav", 1.0, rate = 48000, bits = 24))
+        call("play").success()
+        awaitEvent("completed", seconds = 5, failOnError = true)
+        assertTrue(messenger.outputTrace, messenger.outputTrace.startsWith("output float 48000 Hz"))
     }
 
     @Test fun seekingNearTheEndOfFlacDrainsAndCanPlayAgain() {

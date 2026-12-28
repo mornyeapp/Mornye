@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
@@ -301,6 +302,41 @@ void main() {
         'url https://example.com/six.flac',
       ]),
     );
+  });
+
+  test('mixer recovery only retries local playback errors', () async {
+    playbackMedia3Engine.value = true;
+    final failedTrack = PlatformException(
+      code: 'source_error',
+      details: {'errorCode': 'ERROR_CODE_AUDIO_TRACK_INIT_FAILED'},
+    );
+    await deck.setNetworkSource('https://example.com/song.flac');
+    expect(deck.fallbackFor(failedTrack), isNull);
+    await deck.setFileSource('/song.dsf', requiresDsd: true);
+    expect(deck.fallbackFor(failedTrack), isNull);
+    await deck.setFileSource('/song.flac');
+    expect(deck.fallbackFor(failedTrack), AndroidMixer.mediaPlayer);
+    await deck.retryFile('/song.flac', AndroidMixer.mediaPlayer);
+    expect(deck.fallbackFor(failedTrack), isNull);
+    for (final reason in ['MEDIA_ERROR_IO', 'MEDIA_ERROR_TIMED_OUT']) {
+      expect(
+        deck.fallbackFor(
+          PlatformException(
+            code: 'AndroidAudioError',
+            details: 'MEDIA_ERROR_UNKNOWN {what:1}, $reason',
+          ),
+        ),
+        isNull,
+      );
+    }
+    final rejected = PlatformException(
+      code: 'AndroidAudioError',
+      details: 'MEDIA_ERROR_UNKNOWN {what:1}, MEDIA_ERROR_UNKNOWN {extra:-38}',
+    );
+    expect(deck.fallbackFor(rejected), AndroidMixer.compatibility);
+    await deck.retryFile('/song.flac', AndroidMixer.compatibility);
+    expect(deck.fallbackFor(rejected), isNull);
+    expect(deck.fallbackFor(failedTrack), isNull);
   });
 
   test('a change mid-song applies from the next song', () async {

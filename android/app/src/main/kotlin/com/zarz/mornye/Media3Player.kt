@@ -22,6 +22,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
+import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -69,6 +70,7 @@ internal fun media3AudioRenderers(
 ) = RenderersFactory { handler, _, audioListener, _, _ ->
     fun sink() = ParametricEqualizerSink(
         DefaultAudioSink.Builder(context)
+            .setAudioProcessors(arrayOf(MixerRateProcessor(tuning)))
             .setEnableFloatOutput(true)
             .setEnableAudioOutputPlaybackParameters(true)
             .setAudioTrackBufferSizeProvider(cappedSpeedBufferSize(tuning))
@@ -102,11 +104,26 @@ internal fun media3AudioRenderers(
  * thread as a decoder starts and as a track opens: from the next song on.
  */
 internal class Media3Tuning {
+    /** A single local file that already failed on the platform player. */
+    @Volatile var compatibility = false
+
     /** 16 for 16-bit PCM, 32 for float, 0 for what the song holds. */
     @Volatile var bits = 0
+        get() = if (compatibility) 16 else field
 
     /** The buffer at normal speed, 0 for media3's own size. */
     @Volatile var bufferMs = 0
+        get() = if (compatibility) 0 else field
+
+    // Keep the device decoder first unless it has already failed this
+    // song and the bundled renderer can decode the actual stream.
+    val selector = MediaCodecSelector { mime, secure, tunneling ->
+        if (compatibility && !secure && !tunneling && FfmpegLibrary.supportsFormat(mime)) {
+            emptyList()
+        } else {
+            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+        }
+    }
 }
 
 /**
@@ -141,7 +158,7 @@ private class Media3AudioRenderer(
     private val clock: Media3PositionClock,
     private val tuning: Media3Tuning,
     private val skipSilence: () -> Boolean,
-) : MediaCodecAudioRenderer(context, MediaCodecSelector.DEFAULT, handler, listener, sink) {
+) : MediaCodecAudioRenderer(context, tuning.selector, handler, listener, sink) {
     /** The mode the running decoder was configured with; playback thread only. */
     private var decoding16Bit: Boolean? = null
 
@@ -403,6 +420,7 @@ internal class Media3Player(
             "setSource" -> setSource(
                 call.argument<String>("uri") ?: return invalid(result, "uri is required"),
                 call.argument<Boolean>("isLocal") ?: false,
+                call.argument<Boolean>("compatibility") == true,
                 result,
             )
             "play" -> { play(); result.success(null) }
@@ -491,7 +509,7 @@ internal class Media3Player(
     private fun invalid(result: MethodChannel.Result, message: String) =
         result.error(Media3Errors.INVALID_ARGUMENT, message, null)
 
-    private fun setSource(uri: String, isLocal: Boolean, result: MethodChannel.Result) {
+    private fun setSource(uri: String, isLocal: Boolean, compatibility: Boolean, result: MethodChannel.Result) {
         supersede()
         stopped = false
         lastDurationMs = null
@@ -513,6 +531,7 @@ internal class Media3Player(
             return
         }
         val (item, source) = built
+        tuning.compatibility = compatibility && isLocal && kind !is Media3SourceKind.Network
         exo.setWakeMode(if (kind is Media3SourceKind.Network) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
         exo.playWhenReady = false
         exo.setMediaSource(source, true)
@@ -681,7 +700,9 @@ internal class Media3Player(
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         when (playbackState) {
+            Player.STATE_BUFFERING -> equalizer.beginBuffering()
             Player.STATE_READY -> {
+                updateEqualizerOutput { equalizer.ready() }
                 queue.current?.prepared = true
                 val prepared = pending ?: return
                 pending = null

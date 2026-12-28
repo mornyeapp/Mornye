@@ -4,8 +4,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.flutter.plugin.common.MethodCall
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Test
@@ -149,6 +151,42 @@ class HiResPlaybackTest {
             assertNull(error)
             assertEquals("format", (reply as Map<*, *>)["reason"])
             assertEquals(false, (reply as Map<*, *>)["fatal"])
+        } finally { playback.dispose(); file.delete() }
+    }
+
+    @Test
+    fun truncatedFlacReportsDecodeFailureInsteadOfRouteLoss() {
+        val file = fixture("gapless-a.flac")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val errors = LinkedBlockingQueue<Map<String, Any>>()
+        val playback = HiResPlayback(context) { if (it["event"] == "paused") errors.add(it) }
+        fun command(method: String, arguments: Map<String, Any>? = null, expectFailure: Boolean = false): Any? {
+            val latch = CountDownLatch(1)
+            var result: Any? = null
+            var error: String? = null
+            playback.command(MethodCall(method, arguments)) { value, failure ->
+                result = value
+                error = failure
+                latch.countDown()
+            }
+            assertTrue(latch.await(10, TimeUnit.SECONDS))
+            if (expectFailure) assertNotNull(error) else assertNull(error)
+            return result
+        }
+        try {
+            RandomAccessFile(file, "rw").use { it.setLength(it.length() - 1000) }
+            val ready = command("prepare", mapOf(
+                "path" to file.path, "token" to 7,
+                "tuning" to mapOf("aaudioSharing" to "shared", "aaudioFormat" to "float32"),
+            )) as Map<*, *>
+            assertEquals(ready.toString(), true, ready["ready"])
+            command("resume")
+            val paused = requireNotNull(errors.poll(6, TimeUnit.SECONDS))
+            assertEquals(7, paused["token"])
+            assertEquals("decode_failed", paused["reason"])
+            assertEquals("decode_failed", (command("status") as Map<*, *>)["reason"])
+            assertEquals("decode_failed", command("resume", expectFailure = true))
+            assertTrue(errors.isEmpty())
         } finally { playback.dispose(); file.delete() }
     }
 

@@ -46,7 +46,7 @@ import 'package:mornye/services/cast_playback_deck.dart'
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
-    show Media3EngineDeck, Media3PlaybackDeck;
+    show AndroidMixer, Media3EngineDeck, Media3PlaybackDeck;
 import 'package:mornye/services/media_kit_playback_deck.dart'
     show MediaKitFileException, MediaKitPlaybackDeck;
 import 'package:mornye/services/music_playback_deck.dart';
@@ -370,7 +370,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   int _callWait = 0;
   int _deniedFocusRetries = 0;
   bool _userPaused = false;
-  // Position saved with the restored session; applied on the first play().
+  // Position awaiting a successful restore or decoder recovery.
   Duration? _pendingRestorePosition;
 
   /// The song being deleted was playing, so the one after it plays too.
@@ -3331,6 +3331,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     bool startPaused = false,
     Duration startPosition = Duration.zero,
     bool resumeStored = true,
+    AndroidMixer? androidMixer,
   }) async {
     if (_disposed || index < 0 || index >= _media.length) return;
     if (_dependencies.sourceDeletionEvents.isDeleting(_media[index].source)) {
@@ -3355,11 +3356,13 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (!_completing && leaving != null && mediaItem.value?.id == leaving.id) {
       _saveProgress(leaving, playbackState.value.position);
     }
-    _runtime.personalization.finish(
-      skipped:
-          userSkip &&
-          mediaItem.value?.extras?['source'] != _media[index].source,
-    );
+    if (androidMixer == null) {
+      _runtime.personalization.finish(
+        skipped:
+            userSkip &&
+            mediaItem.value?.extras?['source'] != _media[index].source,
+      );
+    }
     _playbackAutomation.cancelPendingActions();
     // A normal track change supersedes a pending restore. A restored start
     // keeps it until the source is actually ready so a transient failure can
@@ -3397,6 +3400,7 @@ class MusicPlayerHandler extends BaseAudioHandler
           startPaused: startPaused,
           startPosition: startPosition,
           resumeStored: resumeStored,
+          androidMixer: androidMixer,
         );
       } finally {
         safPlayerLyrics.release(read);
@@ -3456,21 +3460,25 @@ class MusicPlayerHandler extends BaseAudioHandler
     bool startPaused = false,
     PlayableMedia? audio,
     PlaybackClip? clip,
+    AndroidMixer? androidMixer,
   }) async {
     final file = audio ?? media;
-    _rememberSourceFormat(_player, path, file);
+    if (androidMixer == null) _rememberSourceFormat(_player, path, file);
     if (_player case final ClipPlaybackDeck deck) deck.clip = clip;
     // AudioPlayer.play combines prepare/seek/resume without a cancellation
     // boundary. A late prepare from an old request could resume the wrong
     // source. Serialize preparation and recheck before making it audible.
     // Link may resolve a network song to its completed local copy.
     // A file still arriving resolves to its HTTP stream instead.
+    var opening = true;
     try {
       final streams = const {
         'http',
         'https',
       }.contains(Uri.tryParse(path)?.scheme);
-      if (_settings.usbBitPerfect && _dependencies.isAndroid) {
+      if (androidMixer == null &&
+          _settings.usbBitPerfect &&
+          _dependencies.isAndroid) {
         // The USB output plays whole local files only: a song that streams
         // goes through Android's mixer, at the level the DAC was left on.
         final scheme = Uri.tryParse(media.source)?.scheme ?? '';
@@ -3486,6 +3494,15 @@ class MusicPlayerHandler extends BaseAudioHandler
       }
       if (streams) {
         await _setNetworkSource(_player, path);
+      } else if (_player case final ClipPlaybackDeck deck
+          when androidMixer != null &&
+              deck.inner is Media3EngineDeck &&
+              !_requiresDsd(file)) {
+        final engine = deck.inner as Media3EngineDeck;
+        _log.i(
+          'Retrying local audio through the Android mixer (${androidMixer.name})',
+        );
+        await deck.loadSource(() => engine.retryFile(path, androidMixer));
       } else {
         await _player.setFileSource(
           path,
@@ -3499,8 +3516,40 @@ class MusicPlayerHandler extends BaseAudioHandler
           requiresDsd: _requiresDsd(file),
         );
       }
+      opening = false;
+      if (!_isCurrentPlayRequest(generation, media)) return path;
+      if (position != null) {
+        await _player.seek(position);
+        if (!_isCurrentPlayRequest(generation, media)) return path;
+      }
+      if (!startPaused) await _player.resume();
+      if (!_isCurrentPlayRequest(generation, media)) {
+        await _player.pause();
+      } else if (androidMixer != null &&
+          _settings.usbBitPerfect &&
+          _settings.dapExclusive &&
+          usbAudioStatus.value.reason == 'idle') {
+        // Closing AAudio cleared its status. The mixer is now handling
+        // this song, even though the output preference stays on Hi-Res.
+        usbAudioStatus.value = const UsbAudioStatus(reason: 'unsupported');
+      }
+      return path;
     } catch (error) {
       if (!_isCurrentPlayRequest(generation, media)) rethrow;
+      final mixer = _failures.androidFallback(file, path, error);
+      if (mixer != null) {
+        return _startResolvedSource(
+          path,
+          generation,
+          media,
+          position,
+          startPaused: startPaused,
+          audio: audio,
+          clip: clip,
+          androidMixer: mixer,
+        );
+      }
+      if (!opening) rethrow;
       final copy = await _formats.afterFailure(file, path, error, generation);
       if (copy == null || !_isCurrentPlayRequest(generation, media)) rethrow;
       return _startResolvedSource(
@@ -3513,14 +3562,6 @@ class MusicPlayerHandler extends BaseAudioHandler
         clip: clip,
       );
     }
-    if (!_isCurrentPlayRequest(generation, media)) return path;
-    if (position != null) {
-      await _player.seek(position);
-      if (!_isCurrentPlayRequest(generation, media)) return path;
-    }
-    if (!startPaused) await _player.resume();
-    if (!_isCurrentPlayRequest(generation, media)) await _player.pause();
-    return path;
   }
 
   /// The USB output plays whole files only. With it on and its output
@@ -3569,6 +3610,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     required Duration startPosition,
     bool startPaused = false,
     bool resumeStored = true,
+    AndroidMixer? androidMixer,
   }) async {
     await _cast.applyOutput();
     if (!_isCurrentPlayRequest(generation, media)) return;
@@ -3596,8 +3638,10 @@ class MusicPlayerHandler extends BaseAudioHandler
       requestedStart = await _storedResume(media);
       if (!_isCurrentPlayRequest(generation, media)) return;
     }
-    _pausedByInterruption = false;
-    _interruptionActive = false;
+    if (androidMixer == null) {
+      _pausedByInterruption = false;
+      _interruptionActive = false;
+    }
     _userPaused = startPaused;
 
     if (recordHistory) _recordPlayHistory(_index);
@@ -3606,15 +3650,17 @@ class MusicPlayerHandler extends BaseAudioHandler
       requestedStart,
       duration: media.duration,
     );
-    if (media.kind.isSong) {
-      _runtime.personalization.begin(_learningTrack(media));
-    } else {
-      // Nothing learns from a station, an episode or an audiobook file.
-      _runtime.personalization.finish();
+    if (androidMixer == null) {
+      if (media.kind.isSong) {
+        _runtime.personalization.begin(_learningTrack(media));
+      } else {
+        // Nothing learns from a station, an episode or an audiobook file.
+        _runtime.personalization.finish();
+      }
+      _playbackInstance++;
+      _covers.publish(_toMediaItem(media));
+      _becameCurrent(media);
     }
-    _playbackInstance++;
-    _covers.publish(_toMediaItem(media));
-    _becameCurrent(media);
     _lastBroadcastPosition = Duration.zero;
     _lastPositionBroadcastAt = null;
     _broadcastPosition(effectiveStartPosition, force: true);
@@ -3801,6 +3847,7 @@ class MusicPlayerHandler extends BaseAudioHandler
           startPaused: startPaused,
           audio: cue == null ? null : audio,
           clip: cue?.clip,
+          androidMixer: androidMixer,
         );
         if (playbackLease != null) {
           await PlatformBridge.closeContentUriPlaybackLease(
@@ -3809,11 +3856,28 @@ class MusicPlayerHandler extends BaseAudioHandler
           playbackLease = null;
         }
       } catch (directError) {
+        // A headset can disappear between preparation and the first
+        // samples. Copying a document and retrying would play on speaker.
+        if (_dependencies.isAndroid &&
+            _player.needsSourceReload &&
+            directError is! UsbOutputUnavailable &&
+            _isCurrentPlayRequest(generation, media)) {
+          _userPaused = true;
+          _broadcastState(playerState: PlaybackDeckState.paused);
+          return;
+        }
         if (directError is UsbOutputUnavailable ||
             playbackLease == null ||
             !_isCurrentPlayRequest(generation, media)) {
           rethrow;
         }
+        // A SAF copy changes how the file is read. Keep the mixer that
+        // already took over, so a decoder failure cannot restart the chain.
+        final mixer = switch (_player) {
+          ClipPlaybackDeck(inner: Media3EngineDeck(:final currentMixer)) =>
+            currentMixer,
+          _ => null,
+        };
         await PlatformBridge.closeContentUriPlaybackLease(playbackLease.token);
         playbackLease = null;
         _log.w(
@@ -3840,8 +3904,10 @@ class MusicPlayerHandler extends BaseAudioHandler
           generation,
           media,
           startAt,
+          startPaused: startPaused,
           audio: cue == null ? null : audio,
           clip: cue?.clip,
+          androidMixer: mixer,
         );
         safPlayerLyrics.release(_player);
       }
@@ -4282,6 +4348,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       return;
     }
     final generation = _playRequestGeneration;
+    Future<void>? recovery;
     await _serializeSourceChange(() async {
       if (generation != _playRequestGeneration || _disposed) return;
       if (_dependencies.isAndroid) {
@@ -4313,6 +4380,12 @@ class MusicPlayerHandler extends BaseAudioHandler
         if (generation != _playRequestGeneration || _disposed) return;
         if (_player.needsSourceReload) {
           _broadcastState(playerState: PlaybackDeckState.paused);
+        } else if (_player case ClipPlaybackDeck(
+          inner: final Media3EngineDeck engine,
+        ) when engine.fallbackFor(error) != null) {
+          // The same error can also arrive on the state stream. Share its
+          // guard and let the new load run outside this transport lock.
+          recovery = _failures.onRuntimeError(_player, error, stackTrace);
         } else {
           _reportPlaybackError(_player, error, stackTrace);
         }
@@ -4328,6 +4401,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         unawaited(_reloadIfStalled(generation));
       }
     });
+    await recovery;
   }
 
   /// Some phones resume the player after a call without it moving, while a
@@ -4503,6 +4577,12 @@ class MusicPlayerHandler extends BaseAudioHandler
       if (generation != _playRequestGeneration || _disposed) return;
       if (!waiting) _broadcastPosition(position, force: true);
       _saveProgress(_current, position, chose: true);
+    }).onError<HiResPlaybackFailure>((error, stackTrace) async {
+      if (generation != _playRequestGeneration || _disposed) return;
+      // Seek flushed the previous audio. Retry at the requested position,
+      // outside the transport lock that opens the next source.
+      _broadcastPosition(position, force: true);
+      await _failures.onRuntimeError(_player, error, stackTrace);
     });
   }
 

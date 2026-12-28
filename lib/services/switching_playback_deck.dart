@@ -158,6 +158,10 @@ abstract class SwitchingPlaybackDeck
   /// The deck playing now, for checks that need the engine's own type.
   PlaybackDeck get activeDeck => _active;
 
+  /// The current load, including a song that a native queue started.
+  @protected
+  DeckSource? get currentSource => _source;
+
   /// A native output picker must follow the actual engine, even when a
   /// setting requests another one but the switch cannot be made.
   VoidCallback? onActiveDeckChanged;
@@ -266,7 +270,8 @@ abstract class SwitchingPlaybackDeck
 
   /// Loads [source] on the deck it routes to, or on the active deck when
   /// the deck is picked before each source.
-  Future<void> _load(DeckSource source) async {
+  @protected
+  Future<void> loadSource(DeckSource source) async {
     _queueRevision++;
     _source = source;
     if (!routesEachSource) return source.loadOn(_active);
@@ -395,7 +400,7 @@ abstract class SwitchingPlaybackDeck
 
   @override
   Future<void> setNetworkSource(String url, {bool arriving = false}) =>
-      _load(DeckSource.network(url, arriving: arriving));
+      loadSource(DeckSource.network(url, arriving: arriving));
 
   @override
   Future<void> setFileSource(
@@ -408,7 +413,7 @@ abstract class SwitchingPlaybackDeck
     bool dapExclusive = false,
     int usbMaxSampleRate = 0,
     bool usbDitherHighPass = false,
-  }) => _load(
+  }) => loadSource(
     DeckSource.file(
       path,
       preferBitPerfect: preferBitPerfect,

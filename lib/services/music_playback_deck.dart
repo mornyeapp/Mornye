@@ -31,6 +31,12 @@ class UsbDsdUnavailable extends UsbOutputUnavailable {
   UsbDsdUnavailable() : super('DSD requires a compatible direct USB output');
 }
 
+/// A failed AAudio PCM source that the handler can reopen on the mixer.
+/// A lost audio route must instead leave playback paused.
+class HiResPlaybackFailure implements Exception {
+  const HiResPlaybackFailure();
+}
+
 /// Null outside direct USB; an unavailable control must not change phone volume.
 final usbHardwareVolume = ValueNotifier<UsbVolumeState?>(null);
 
@@ -655,6 +661,18 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   PlaybackDeckState _directState = PlaybackDeckState.stopped;
   UsbAudioStatus _preparedStatus = const UsbAudioStatus();
 
+  bool get _hiResPcm =>
+      _preparedStatus.driver.startsWith('aaudio_') &&
+      _preparedStatus.transport == 'pcm' &&
+      !_routeLost;
+
+  HiResPlaybackFailure _hiResFailure() {
+    _timer?.cancel();
+    _directState = PlaybackDeckState.paused;
+    usbAudioStatus.value = const UsbAudioStatus(reason: 'decode_failed');
+    return const HiResPlaybackFailure();
+  }
+
   /// How long a Direct USB song that is not playing keeps the DAC. Holding
   /// it leaves every other app without sound through that DAC.
   @visibleForTesting
@@ -967,6 +985,10 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
         if (usbAudioStatus.value.reason != reason) {
           usbAudioStatus.value = UsbAudioStatus(reason: reason as String);
         }
+      } else if (reason == 'decode_failed' && _hiResPcm) {
+        // The event stream or the next transport command owns recovery.
+        // Opening Audio info must never start a second attempt.
+        usbAudioStatus.value = const UsbAudioStatus(reason: 'decode_failed');
       } else if (reason == 'route_changed' || reason == 'idle') {
         if (!_routeLost) {
           _log.w('Native output paused: status read back as $reason');
@@ -996,6 +1018,10 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
         // A failed Direct USB output has closed and handed the DAC back.
         directUsbHandover.release(this);
         _timer?.cancel();
+        if (event['reason'] == 'decode_failed' && _hiResPcm) {
+          _states.addError(_hiResFailure());
+          return;
+        }
         // A source that stopped decoding is not a lost USB route. Constant
         // values keep a repeated report from notifying listeners again.
         _pauseLostRoute(
@@ -1111,20 +1137,21 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       );
     }
     final token = _token;
-    // Before first playback the SAF lease is still open. After playback starts,
-    // reconnect through the handler to obtain a fresh lease for the same song.
     try {
       if (_routeLost) throw PlatformException(code: 'route_changed');
       await _channel.invokeMethod<void>('resume');
-    } on PlatformException {
+    } on PlatformException catch (error) {
       if (token != _token || !_direct || _disposed) return;
+      if (_hiResPcm && error.details == 'decode_failed') {
+        throw _hiResFailure();
+      }
       if (_preparedStatus.driver == 'usb_direct') {
         _pauseLostRoute(const UsbAudioStatus(reason: 'route_changed'));
         throw UsbOutputUnavailable(
           'Direct USB output changed; reconnect before playing',
         );
       }
-      if (_nativeStarted) {
+      if (_nativeStarted || _routeLost || error.details == 'route_changed') {
         _pauseLostRoute(const UsbAudioStatus(reason: 'route_changed'));
         rethrow;
       }
@@ -1133,12 +1160,19 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
         throw UsbDsdUnavailable();
       }
       final source = _source;
+      // Even a first resume can come after a paused load released the
+      // descriptor. Let the handler resolve it again instead of reusing it.
+      if (_hiResPcm &&
+          source != null &&
+          source.path.startsWith('/proc/self/fd/')) {
+        throw const HiResPlaybackFailure();
+      }
       final position = await getCurrentPosition() ?? Duration.zero;
+      if (_disposed || token != _token || !_direct || _routeLost) return;
       await stop();
       usbAudioStatus.value = const UsbAudioStatus(reason: 'unsupported');
       if (source == null || _disposed) return;
-      _gain = 1;
-      await _ordinary.setVolume(playbackMixGain);
+      await _ordinary.setVolume(_playerVolume);
       await _setOrdinarySource(source);
       if (position > Duration.zero) await _ordinary.seek(position);
       return _ordinary.resume();
@@ -1190,9 +1224,20 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       return;
     }
     final token = _token;
-    await _channel.invokeMethod<void>('seek', {
-      'position': position.inMilliseconds,
-    });
+    try {
+      await _channel.invokeMethod<void>('seek', {
+        'position': position.inMilliseconds,
+      });
+    } on PlatformException catch (error) {
+      if (_disposed || token != _token || !_direct) return;
+      if (_hiResPcm && error.details == 'decode_failed') {
+        throw _hiResFailure();
+      }
+      if (_hiResPcm && error.details == 'route_changed') {
+        _pauseLostRoute(const UsbAudioStatus(reason: 'route_changed'));
+      }
+      rethrow;
+    }
     if (!_disposed && token == _token && _direct) _positions.add(position);
   }
 

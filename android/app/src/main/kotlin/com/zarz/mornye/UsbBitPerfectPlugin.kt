@@ -109,7 +109,7 @@ class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
             hiRes?.command(call) { value, error ->
                 main.post {
                     if (error == null) result.success(value)
-                    else result.error("aaudio_exclusive", error, null)
+                    else result.error("aaudio_exclusive", error, value)
                 }
             }
             return

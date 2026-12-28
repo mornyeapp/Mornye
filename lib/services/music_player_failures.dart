@@ -23,6 +23,25 @@ class _MusicFailures {
     _startedPath = path;
   }
 
+  AndroidMixer? androidFallback(
+    PlayableMedia media,
+    String? path,
+    Object error,
+  ) {
+    if (!handler._dependencies.isAndroid ||
+        handler._cast.active ||
+        !media.kind.isSong ||
+        path == null ||
+        !path.startsWith('/') ||
+        MusicPlayerHandler._requiresDsd(media)) {
+      return null;
+    }
+    final player = handler._player;
+    if (player is! ClipPlaybackDeck) return null;
+    final engine = player.inner;
+    return engine is Media3EngineDeck ? engine.fallbackFor(error) : null;
+  }
+
   Future<void> onRuntimeError(
     PlaybackDeck player,
     Object error,
@@ -47,6 +66,11 @@ class _MusicFailures {
         _startedMedia?.id == media.id && _startedMedia?.source == media.source
         ? _startedPath
         : null;
+    final mixer = androidFallback(media, resolved, error);
+    final position = handler.playbackState.value.position;
+    // Pause can cancel recovery before the new decoder has a playhead.
+    // The next Play must still resume the same song at this position.
+    if (mixer != null) handler._pendingRestorePosition = position;
     handler._sourceReady = false;
     _checkingGeneration = generation;
     try {
@@ -56,7 +80,7 @@ class _MusicFailures {
         resolved,
         generation,
         startPaused: startPaused,
-        sourceFailed: error is! UsbOutputUnavailable,
+        sourceFailed: mixer == null && error is! UsbOutputUnavailable,
       )) {
         return;
       }
@@ -67,6 +91,19 @@ class _MusicFailures {
             generation,
             startPaused: startPaused,
           )) {
+        return;
+      }
+      if (mixer != null) {
+        // A SAF descriptor was released after preparation. Resolve the
+        // song again, including a fresh lease, before changing engines.
+        await handler._playIndex(
+          handler._index,
+          recordHistory: false,
+          startPaused:
+              startPaused || handler._userPaused || handler._interruptionActive,
+          startPosition: position,
+          androidMixer: mixer,
+        );
         return;
       }
       // The native gapless queue can reject a file after its start hook.

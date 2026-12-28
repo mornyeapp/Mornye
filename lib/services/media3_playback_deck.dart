@@ -365,6 +365,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
     String uri, {
     required bool isLocal,
     bool requiresDsd = false,
+    bool compatibility = false,
   }) async {
     // ExoPlayer has no DSD decoder; the USB output on audioplayers plays it.
     if (requiresDsd) {
@@ -375,6 +376,7 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
       uri,
       isLocal: isLocal,
       beforeLoad: _resetBoost,
+      options: compatibility ? const {'compatibility': true} : null,
     );
     // The song must not start before the equalizer applies to it.
     if (ready) await _equalizerWrite;
@@ -514,6 +516,24 @@ class Media3PlaybackDeck extends ChannelPlaybackDeck
   }
 }
 
+/// A one-song retry through Android's mixer. The compatibility path asks
+/// media3 for 16-bit output and the bundled decoder where available.
+enum AndroidMixer { mediaPlayer, compatibility }
+
+class _MixerFile extends DeckSource {
+  const _MixerFile(super.location, this.mixer) : super.file();
+
+  final AndroidMixer mixer;
+
+  @override
+  Future<void> loadOn(PlaybackDeck deck) {
+    if (mixer == AndroidMixer.compatibility && deck is Media3PlaybackDeck) {
+      return deck.loadSource(location, isLocal: true, compatibility: true);
+    }
+    return super.loadOn(deck);
+  }
+}
+
 /// Android's music deck: audioplayers, or media3 while
 /// [playbackMedia3Engine] is on. ALAC and Dolby audio also take media3 for
 /// its bundled decoder. Live stations take media3 either way: the
@@ -537,6 +557,75 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
   final _codecHints = <String, String>{};
   final _softwareDecoderSources = Expando<bool>();
 
+  AndroidMixer? get currentMixer => switch (currentSource) {
+    _MixerFile(:final mixer) => mixer,
+    _ => null,
+  };
+
+  /// The handler owns the file lease. Only it may reopen a failed source,
+  /// and it always supplies a fresh path for a document.
+  Future<void> retryFile(String path, AndroidMixer mixer) =>
+      loadSource(_MixerFile(path, mixer));
+
+  /// A failed media3 song may try MediaPlayer, then the compatibility
+  /// decoder. A failed MediaPlayer song starts at the last step. Never
+  /// retry a compatibility load, a disconnection or a file access error.
+  AndroidMixer? fallbackFor(Object error) {
+    final source = currentSource;
+    if (source == null ||
+        source.network ||
+        source.requiresDsd ||
+        currentMixer == AndroidMixer.compatibility) {
+      return null;
+    }
+    if (error is HiResPlaybackFailure) {
+      return source.preferBitPerfect &&
+              source.dapExclusive &&
+              !source.directUsb &&
+              !needsSourceReload
+          ? AndroidMixer.mediaPlayer
+          : null;
+    }
+    if (isDirect || needsSourceReload) return null;
+    if (error is PlatformException && error.code == 'AndroidAudioError') {
+      final details = error.details;
+      if (details is! String ||
+          !details.startsWith('MEDIA_ERROR_UNKNOWN {what:') ||
+          !Media3PlaybackDeck.isAvailable) {
+        return null;
+      }
+      final reason = details.split(', ').last;
+      return reason == 'MEDIA_ERROR_MALFORMED' ||
+              reason == 'MEDIA_ERROR_UNSUPPORTED' ||
+              reason == 'MEDIA_ERROR_SYSTEM' ||
+              reason.startsWith('MEDIA_ERROR_UNKNOWN {extra:')
+          ? AndroidMixer.compatibility
+          : null;
+    }
+    if (currentMixer != null) return null;
+    final code = switch (error) {
+      Media3PlaybackException(:final errorCode) => errorCode,
+      PlatformException(
+        code: 'source_error',
+        details: {'errorCode': final String code},
+      ) =>
+        code,
+      _ => null,
+    };
+    return switch (code) {
+      'ERROR_CODE_DECODER_INIT_FAILED' ||
+      'ERROR_CODE_DECODER_QUERY_FAILED' ||
+      'ERROR_CODE_DECODING_FAILED' ||
+      'ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES' ||
+      'ERROR_CODE_DECODING_FORMAT_UNSUPPORTED' ||
+      'ERROR_CODE_PARSING_CONTAINER_MALFORMED' ||
+      'ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED' ||
+      'ERROR_CODE_AUDIO_TRACK_INIT_FAILED' ||
+      'ERROR_CODE_AUDIO_TRACK_WRITE_FAILED' => AndroidMixer.mediaPlayer,
+      _ => null,
+    };
+  }
+
   /// A stream gateway URL and an Android file descriptor can both lose the
   /// extension of the song. Use the library codec when it is known.
   void rememberSourceFormat(String location, String? codec) {
@@ -556,6 +645,7 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
   Future<void> inspectSource(DeckSource source) async {
     // A descriptor number can be reused for a different song on its next load.
     final format = _codecHints.remove(source.location);
+    if (source is _MixerFile) return;
     if (const {'ac3', 'eac3', 'ac4', 'alac'}.contains(format)) {
       _softwareDecoderSources[source] = true;
       return;
@@ -577,14 +667,25 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
   bool get routesEachSource => true;
 
   @override
-  bool wantsAlternate(DeckSource? source) =>
-      (playbackMedia3Engine.value ||
-          (source != null &&
-              ((_softwareDecoderSources[source] ?? false) ||
-                  StreamRelay.isLiveAddress(source.location)))) &&
-      Media3PlaybackDeck.isAvailable &&
-      !(source?.needsNativeOutput ?? false) &&
-      (source == null || media3CanFetch(source.location));
+  bool wantsAlternate(DeckSource? source) {
+    if (source is _MixerFile) {
+      return source.mixer == AndroidMixer.compatibility &&
+          Media3PlaybackDeck.isAvailable;
+    }
+    return (playbackMedia3Engine.value ||
+            (source != null &&
+                ((_softwareDecoderSources[source] ?? false) ||
+                    StreamRelay.isLiveAddress(source.location)))) &&
+        Media3PlaybackDeck.isAvailable &&
+        !(source?.needsNativeOutput ?? false) &&
+        (source == null || media3CanFetch(source.location));
+  }
+
+  // A native queue reuses the decoder configuration of the playing song.
+  // The following song must use the listener's original output settings.
+  @override
+  bool get canQueueNextSource =>
+      currentMixer == null && super.canQueueNextSource;
 
   /// Only media3 queues. A song it may not fetch is left to the ordinary
   /// handoff, which opens it on audioplayers.
@@ -594,7 +695,7 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
     required double volume,
     required void Function() onStarted,
   }) async {
-    if (!media3CanFetch(source)) return false;
+    if (currentMixer != null || !media3CanFetch(source)) return false;
     final next = DeckSource.queued(source);
     await inspectSource(next);
     if (!wantsAlternate(next)) return false;
@@ -602,5 +703,6 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
   }
 
   @override
-  bool alternateUnavailable(Object error) => error is MissingPluginException;
+  bool alternateUnavailable(Object error) =>
+      currentMixer == null && error is MissingPluginException;
 }

@@ -391,7 +391,7 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
     String url, {
     bool arriving = false,
     OnPlaybackFileReady? onFileReady,
-  }) => _load(
+  }) => loadSource(
     () => inner.setNetworkSource(url, arriving: arriving),
     arriving: arriving,
     onFileReady: onFileReady,
@@ -408,7 +408,7 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
     bool dapExclusive = false,
     int usbMaxSampleRate = 0,
     bool usbDitherHighPass = false,
-  }) => _load(
+  }) => loadSource(
     () => inner.setFileSource(
       path,
       preferBitPerfect: preferBitPerfect,
@@ -422,7 +422,8 @@ class ClipPlaybackDeck implements QueuedPlaybackDeck {
     ),
   );
 
-  Future<void> _load(
+  /// Keeps the same clip boundaries when an engine needs a custom load.
+  Future<void> loadSource(
     Future<void> Function() load, {
     bool arriving = false,
     OnPlaybackFileReady? onFileReady,

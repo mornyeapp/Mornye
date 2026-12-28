@@ -70,6 +70,40 @@ class EqualizerSettingsTest {
     }
 
     @Test
+    fun aSeekDefersOnlyTheSessionEffectUntilTheOutputIsReady() {
+        val effects = mutableListOf<Effect>()
+        val eq = OutputEqualizer { Effect(it).also(effects::add) }
+        val preset = requireNotNull(EqualizerSettings.parse(configuration()))
+        var gain = 1f
+        val volume = EqualizerVolume { left, _ -> gain = left }
+        eq.opened(7)
+        eq.beginBuffering()
+        volume.configure(preset.copy(inputGain = -24f), updateEffect = eq::configure)
+        assertEquals(0.06309573f, gain, 0.000001f)
+        assertTrue(effects.isEmpty())
+        eq.opened(8)
+        eq.closed()
+        eq.ready()
+        assertEquals(8, effects.single().session)
+        assertEquals(preset, effects.single().settings)
+
+        // A retained output has no second opened callback. Only the
+        // latest preset should attach, without keeping the old boost.
+        eq.beginBuffering()
+        eq.configure(preset.copy(inputGain = 4f))
+        eq.configure(preset.copy(inputGain = 2f))
+        assertTrue(effects.single().closed)
+        eq.ready()
+        assertEquals(2, effects.size)
+        assertEquals(2f, effects.last().settings!!.inputGain, 0f)
+        eq.beginBuffering()
+        eq.configure(null)
+        eq.ready()
+        assertTrue(effects.last().closed)
+        assertEquals(2, effects.size)
+    }
+
+    @Test
     fun aLateReleaseDoesNotDetachTheNewOutputOrBindSessionZero() {
         val effects = mutableListOf<Effect>()
         val eq = OutputEqualizer { Effect(it).also(effects::add) }

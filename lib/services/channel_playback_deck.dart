@@ -226,6 +226,7 @@ abstract class ChannelPlaybackDeck implements PlaybackDeck {
     String uri, {
     required bool isLocal,
     VoidCallback? beforeLoad,
+    Map<String, Object>? options,
   }) async {
     if (disposed) return false;
     final token = _abandonSource();
@@ -239,6 +240,7 @@ abstract class ChannelPlaybackDeck implements PlaybackDeck {
       if (token != _token) return null;
       beforeLoad?.call();
       return invoke<Map<Object?, Object?>>('setSource', {
+        ...?options,
         'uri': uri,
         'isLocal': isLocal,
       }, token);
