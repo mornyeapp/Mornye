@@ -10515,6 +10515,7 @@
   "recognizeStillListening": "계속 듣는 중…",
   "recognizeStillListeningMessage": "이 노래는 조금 더 걸립니다.",
   "recognizeKeptMessage": "이 페이지를 열어 두는 동안 소리가 보관됩니다. 다시 온라인 상태가 되면 다시 보내세요.",
+  "recognizeKeptShort": "다시 온라인 상태가 되면 다시 보내세요.",
   "recognizeSendAgain": "다시 보내기",
   "recognizeInLibrary": "라이브러리에 있음",
   "recognizeNotInLibrary": "아직 라이브러리에 없음",

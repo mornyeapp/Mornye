@@ -10976,6 +10976,7 @@
   "recognizeStillListening": "仍在聆听…",
   "recognizeStillListeningMessage": "这首歌需要多一点时间。",
   "recognizeKeptMessage": "此页面打开期间会保留录音。恢复联网后请重新发送。",
+  "recognizeKeptShort": "恢复联网后请重新发送。",
   "recognizeSendAgain": "重新发送",
   "recognizeInLibrary": "已在乐库中",
   "recognizeNotInLibrary": "尚未加入乐库",

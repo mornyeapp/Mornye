@@ -10458,6 +10458,7 @@
   "recognizeStillListening": "Ainda ouvindo…",
   "recognizeStillListeningMessage": "Esta demora um pouco mais.",
   "recognizeKeptMessage": "O som fica guardado enquanto esta página estiver aberta. Envie de novo quando voltar a ficar online.",
+  "recognizeKeptShort": "Envie de novo quando voltar a ficar online.",
   "recognizeSendAgain": "Enviar de novo",
   "recognizeInLibrary": "Na sua Biblioteca",
   "recognizeNotInLibrary": "Ainda não está na sua Biblioteca",

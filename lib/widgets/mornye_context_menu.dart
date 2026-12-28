@@ -1222,6 +1222,19 @@ class _MenuSurface extends StatelessWidget {
   }
 }
 
+/// A menu's glass around something other than rows.
+class MornyeMenuPanel extends StatelessWidget {
+  const MornyeMenuPanel({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: MornyeTheme.fromContext(context),
+    child: _MenuSurface(clear: false, child: child),
+  );
+}
+
 class MornyeMenuAction {
   const MornyeMenuAction({
     required this.icon,

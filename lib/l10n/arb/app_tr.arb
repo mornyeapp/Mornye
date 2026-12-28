@@ -10697,6 +10697,7 @@
   "recognizeStillListening": "Hâlâ dinleniyor…",
   "recognizeStillListeningMessage": "Bu biraz daha uzun sürüyor.",
   "recognizeKeptMessage": "Bu sayfa açık olduğu sürece ses saklanır. Yeniden çevrimiçi olduğunuzda tekrar gönderin.",
+  "recognizeKeptShort": "Yeniden çevrimiçi olduğunuzda tekrar gönderin.",
   "recognizeSendAgain": "Tekrar Gönder",
   "recognizeInLibrary": "Kitaplığınızda",
   "recognizeNotInLibrary": "Henüz kitaplığınızda değil",

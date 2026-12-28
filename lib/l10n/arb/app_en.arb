@@ -18343,6 +18343,10 @@
   "@recognizeKeptMessage": {
     "description": "Hint when identification failed because there is no connection; what was heard can be sent again"
   },
+  "recognizeKeptShort": "Send it again when you're back online.",
+  "@recognizeKeptShort": {
+    "description": "Short form of recognizeKeptMessage for a small sheet, over the Send Again button"
+  },
   "recognizeSendAgain": "Send Again",
   "@recognizeSendAgain": {
     "description": "Button that sends what the microphone heard once more, without listening again"

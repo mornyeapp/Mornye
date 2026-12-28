@@ -159,6 +159,8 @@ import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_settings_page.dart';
 import 'package:mornye/screens/settings/places/settings_place.dart';
 import 'package:mornye/screens/settings/places/settings_place_route.dart';
+import 'package:mornye/screens/recognition/mornye/identify_route.dart'
+    show IdentifyButtonLight;
 import 'package:mornye/screens/recognition/recognition_route.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/screens/now_playing_screen.dart';

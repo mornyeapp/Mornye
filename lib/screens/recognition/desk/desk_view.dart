@@ -1,19 +1,16 @@
 import 'dart:async';
 
-import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/recognized_song.dart';
-import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/music_recognition_provider.dart';
 import 'package:mornye/screens/home_first/home_places.dart' show HomePlaceArt;
 import 'package:mornye/screens/recognition/desk/desk_cell.dart';
 import 'package:mornye/screens/recognition/desk/desk_keys.dart';
 import 'package:mornye/screens/recognition/desk/desk_layout.dart';
-import 'package:mornye/screens/recognition/desk/desk_menu.dart';
 import 'package:mornye/screens/recognition/desk/desk_row.dart';
 import 'package:mornye/screens/recognition/desk/desk_say.dart';
 import 'package:mornye/screens/recognition/desk/desk_song.dart';
@@ -24,7 +21,6 @@ import 'package:mornye/screens/recognition/recognition_parts.dart';
 import 'package:mornye/screens/recognition/recognition_stage.dart';
 import 'package:mornye/screens/recognition/recognition_swaps.dart';
 import 'package:mornye/services/music_recognition.dart';
-import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -33,7 +29,6 @@ import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_actions.dart';
 import 'package:mornye/widgets/page_ground.dart';
-import 'package:mornye/widgets/playlist_picker_sheet.dart';
 
 /// Identify Song on a computer: words at the side, one large shape beside
 /// them and the latest songs at the foot.
@@ -236,50 +231,8 @@ class _RecognitionDeskState extends RecognitionFlowState<RecognitionDesk>
   // ---- a song's menu
 
   @override
-  Future<void> openMenu(
-    RecognizedSong song,
-    Offset at,
-    BuildContext from,
-  ) async {
-    final match = song == this.song && looked
-        ? this.match
-        : await widget.onFind(song);
-    if (!mounted || !from.mounted) return;
-    showDeskSongMenu(
-      from,
-      song: song,
-      at: at,
-      play: match == null
-          ? null
-          : playOf(
-              song,
-              match,
-              ref.read(
-                mediaItemPlaybackUiProvider((id: match.path, path: match.path)),
-              ),
-              hasPlayer: ref.read(playerUiEnabledProvider),
-            ),
-      search: match == null && searches ? searchOf(song) : null,
-      shazam: shazamOf(song),
-      onAddToPlaylist: match == null
-          ? null
-          : () => unawaited(_addToPlaylist(match)),
-    );
-  }
-
-  Future<void> _addToPlaylist(RecognitionLibraryMatch match) async {
-    final track = await ref.read(
-      playerCollectionTrackProvider(
-        MediaItem(
-          id: match.path,
-          title: match.title,
-          artist: match.artist,
-          album: match.album,
-        ),
-      ).future,
-    );
-    if (mounted) await showAddTracksToPlaylistSheet(context, ref, [track]);
-  }
+  Future<void> openMenu(RecognizedSong song, Offset at, BuildContext from) =>
+      openSongMenu(song, at, from, isPageSong: song == this.song);
 
   // ---- drawing
 

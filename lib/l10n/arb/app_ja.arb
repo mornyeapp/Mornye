@@ -10391,6 +10391,7 @@
   "recognizeStillListening": "まだ聴き取り中…",
   "recognizeStillListeningMessage": "この曲はもう少し時間がかかります。",
   "recognizeKeptMessage": "このページを開いている間、音は保持されます。オンラインに戻ったら、もう一度送信してください。",
+  "recognizeKeptShort": "オンラインに戻ったら、もう一度送信してください。",
   "recognizeSendAgain": "もう一度送信",
   "recognizeInLibrary": "ライブラリにあります",
   "recognizeNotInLibrary": "まだライブラリにありません",

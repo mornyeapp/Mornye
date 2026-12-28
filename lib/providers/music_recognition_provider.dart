@@ -12,6 +12,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/services/song_beats.dart';
+import 'package:mornye/services/sound_bands.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -205,6 +206,7 @@ class MusicRecognitionState {
     this.canOpenSettings = false,
     this.progress = 0,
     this.level = 0,
+    this.bands = const [],
     this.shape,
     this.isFaint = false,
     this.canSendAgain = false,
@@ -222,6 +224,10 @@ class MusicRecognitionState {
 
   /// The microphone level, 0 to 1.
   final double level;
+
+  /// The low, middle and high part of the sound that came in last, in steps
+  /// of [SoundBands.hopSeconds].
+  final List<SoundBand> bands;
 
   /// What the music has drawn so far, null before anything was heard.
   final SongShape? shape;
@@ -243,7 +249,8 @@ class MusicRecognitionState {
 /// once.
 class MusicRecognitionController extends Notifier<MusicRecognitionState> {
   static const checkpoints = [
-    Duration(seconds: 4),
+    Duration(seconds: 3),
+    Duration(seconds: 5),
     Duration(seconds: 8),
     Duration(seconds: 12),
   ];
@@ -264,6 +271,7 @@ class MusicRecognitionController extends Notifier<MusicRecognitionState> {
   bool _micOpen = false;
   final _captured = BytesBuilder();
   var _beats = SongBeats();
+  var _bands = SoundBands();
   int _sentBytes = 0;
   String? _pendingRequest;
   RecognitionMiss? _lastMiss;
@@ -287,6 +295,7 @@ class MusicRecognitionController extends Notifier<MusicRecognitionState> {
     final session = ++_session;
     _captured.clear();
     _beats = SongBeats();
+    _bands = SoundBands();
     _sentBytes = 0;
     _lastMiss = null;
     state = const MusicRecognitionState(phase: RecognitionPhase.listening);
@@ -376,6 +385,7 @@ class MusicRecognitionController extends Notifier<MusicRecognitionState> {
       phase: RecognitionPhase.listening,
       progress: _captured.length / _bytes(maxListen),
       level: pcmLevel(chunk),
+      bands: _bands.add(chunk),
       shape: changed ? _beats.shape : state.shape,
       isFaint: _beats.isFaint,
     );

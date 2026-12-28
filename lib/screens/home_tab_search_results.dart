@@ -1351,10 +1351,12 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
             child: GlyphSwap(
               value: hasText,
               child: !hasText
-                  ? AppIconButton(
-                      icon: const AppIcon.adaptive(Icons.mic),
-                      onPressed: _openMusicRecognition,
-                      tooltip: context.l10n.recognizeSearchTooltip,
+                  ? IdentifyButtonLight(
+                      child: AppIconButton(
+                        icon: const AppIcon.adaptive(Icons.mic),
+                        onPressed: _openMusicRecognition,
+                        tooltip: context.l10n.recognizeSearchTooltip,
+                      ),
                     )
                   : compact
                   ? IconButton(

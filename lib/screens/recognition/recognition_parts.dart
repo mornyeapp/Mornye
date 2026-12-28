@@ -373,7 +373,8 @@ class _SongShapePainter extends CustomPainter {
 }
 
 /// The day of a recognition as a heading: today, yesterday or its date.
-String recognitionDay(BuildContext context, DateTime at) {
+/// [short] leaves the weekday out, for the end of a row.
+String recognitionDay(BuildContext context, DateTime at, {bool short = false}) {
   final day = at.toLocal();
   final now = DateTime.now();
   final days = DateTime.utc(
@@ -385,7 +386,8 @@ String recognitionDay(BuildContext context, DateTime at) {
   return switch (days) {
     <= 0 => context.l10n.dateToday,
     1 => context.l10n.dateYesterday,
-    _ when day.year == now.year => dates.formatMediumDate(day),
+    _ when day.year == now.year =>
+      short ? dates.formatShortMonthDay(day) : dates.formatMediumDate(day),
     _ => dates.formatShortDate(day),
   };
 }

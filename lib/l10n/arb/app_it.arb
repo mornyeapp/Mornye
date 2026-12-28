@@ -10684,6 +10684,7 @@
   "recognizeStillListening": "Ascolto ancora in corso...",
   "recognizeStillListeningMessage": "Questo richiede un po' più di tempo.",
   "recognizeKeptMessage": "L'audio resta salvato finché questa pagina è aperta. Invialo di nuovo quando torni online.",
+  "recognizeKeptShort": "Invialo di nuovo quando torni online.",
   "recognizeSendAgain": "Invia di nuovo",
   "recognizeInLibrary": "Nella tua Libreria",
   "recognizeNotInLibrary": "Non ancora nella tua Libreria",

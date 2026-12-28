@@ -10656,6 +10656,7 @@
   "recognizeStillListening": "Всё ещё слушаю…",
   "recognizeStillListeningMessage": "Этот трек требует чуть больше времени.",
   "recognizeKeptMessage": "Звук хранится, пока открыта эта страница. Отправьте его снова, когда появится подключение.",
+  "recognizeKeptShort": "Отправьте снова, когда появится подключение.",
   "recognizeSendAgain": "Отправить снова",
   "recognizeInLibrary": "В вашей медиатеке",
   "recognizeNotInLibrary": "Ещё нет в вашей медиатеке",

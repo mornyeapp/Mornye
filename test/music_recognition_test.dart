@@ -21,11 +21,10 @@ import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/theme/material_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
-import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/painted_objects.dart';
@@ -162,6 +161,9 @@ class FakeLibrary implements RecognitionLibrary {
 }
 
 const miss = RecognitionMissed(RecognitionMiss.noMatch);
+
+/// The seconds from one try to the next, to the end of the recording.
+const betweenTries = [3, 2, 3, 4];
 const quiet = RecognitionMissed(RecognitionMiss.quiet);
 
 /// Answers only when told to.
@@ -453,22 +455,25 @@ void main() {
       await flush();
     }
 
-    test('asks after 4, 8 and 12 seconds and stops at the match', () async {
+    test('asks after 3, 5, 8 and 12 seconds and stops at the match', () async {
       await listen();
       expect(state().phase, RecognitionPhase.listening);
-      await feed(3);
+      await feed(2);
       expect(recognizer.requests, isEmpty);
-      expect(state().progress, closeTo(0.25, 1e-9));
+      expect(state().progress, closeTo(2 / 12, 1e-9));
       expect(state().level, greaterThan(0.5));
       await feed(1);
-      expect(recognizer.sentSeconds, [4]);
+      expect(recognizer.sentSeconds, [3]);
       await reply(miss);
-      await feed(4);
-      expect(recognizer.sentSeconds, [4, 8]);
+      await feed(2);
+      expect(recognizer.sentSeconds, [3, 5]);
+      await reply(miss);
+      await feed(3);
+      expect(recognizer.sentSeconds, [3, 5, 8]);
       await reply(miss);
       await feed(4);
       // Twelve seconds is the whole listen: the microphone turns off.
-      expect(recognizer.sentSeconds, [4, 8, 12]);
+      expect(recognizer.sentSeconds, [3, 5, 8, 12]);
       expect(mic.stops, 1);
       expect(state().phase, RecognitionPhase.processing);
       await reply(RecognitionMatched(song(key: 'found')));
@@ -492,15 +497,15 @@ void main() {
       await listen();
       await feed(4);
       await feed(5);
-      expect(recognizer.sentSeconds, [4]);
+      expect(recognizer.sentSeconds, [3]);
       await reply(miss);
-      expect(recognizer.sentSeconds, [4, 9]);
+      expect(recognizer.sentSeconds, [3, 9]);
     });
 
     test('no match after the whole listen', () async {
       await listen();
-      for (var i = 0; i < 3; i++) {
-        await feed(4);
+      for (final seconds in betweenTries) {
+        await feed(seconds);
         await reply(miss);
       }
       expect(state().phase, RecognitionPhase.noMatch);
@@ -509,8 +514,8 @@ void main() {
 
     test('a quiet room is not enough audio', () async {
       await listen();
-      for (var i = 0; i < 3; i++) {
-        await feed(4);
+      for (final seconds in betweenTries) {
+        await feed(seconds);
         await reply(quiet);
       }
       expect(state().phase, RecognitionPhase.failed);
@@ -536,7 +541,7 @@ void main() {
       controller().sendAgain();
       await flush();
       expect(state().phase, RecognitionPhase.processing);
-      expect(recognizer.sentSeconds, [4, 5]);
+      expect(recognizer.sentSeconds, [3, 5]);
       expect(mic.stops, 1);
       controller().sendAgain();
       await flush();
@@ -692,7 +697,8 @@ void main() {
   group('screen', () {
     for (final (style, reduceMotion) in [
       ('material', false),
-      ('mornye', false),
+      // The still page, which only a television shows.
+      ('television', false),
       ('material', true),
     ]) {
       final name = '$style${reduceMotion ? ', reduced motion' : ''}';
@@ -704,6 +710,8 @@ void main() {
         bool listens = false,
       }) async {
         SharedPreferences.setMockInitialValues({});
+        debugAndroidTvOverride = style == 'television';
+        addTearDown(() => debugAndroidTvOverride = null);
         tester.view.physicalSize = const Size(393, 1400);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
@@ -724,7 +732,7 @@ void main() {
                 playerUiEnabledProvider.overrideWithValue(false),
             ],
             child: MaterialApp(
-              theme: style == 'mornye'
+              theme: style == 'television'
                   ? MornyeTheme.build(Brightness.light)
                   : ThemeData(),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -757,7 +765,7 @@ void main() {
         return (mic, recognizer, popped);
       }
 
-      if (style == 'mornye') {
+      if (style == 'television') {
         testWidgets('opens on Listening, with no word of the start', (
           tester,
         ) async {
@@ -782,13 +790,13 @@ void main() {
           await container.read(recognitionHistoryProvider.notifier).add(song());
           await tester.tap(find.bySemanticsLabel('Start listening'));
           await settle(tester);
-          for (var i = 0; i < 2; i++) {
-            mic.feed(4);
+          for (final seconds in betweenTries.take(3)) {
+            mic.feed(seconds);
             await settle(tester);
             recognizer.reply(miss);
             await settle(tester);
           }
-          mic.feed(4);
+          mic.feed(betweenTries.last);
           await settle(tester);
           double top() =>
               tester.getTopLeft(find.text('Recently Identified')).dy;
@@ -841,12 +849,8 @@ void main() {
         });
       }
 
-      if (style == 'mornye') {
-        testWidgets('desktop levels leave the page alone ($name)', (
-          tester,
-        ) async {
-          debugDesktopPlatformOverride = true;
-          addTearDown(() => debugDesktopPlatformOverride = null);
+      if (style == 'television') {
+        testWidgets('levels leave the page alone ($name)', (tester) async {
           final (mic, _, _) = await open(tester);
           await tester.tap(find.bySemanticsLabel('Start listening'));
           await settle(tester);
@@ -926,13 +930,13 @@ void main() {
         await settle(tester);
         final cancel = tester.getRect(find.text('Cancel'));
         // Twelve seconds heard with no match closes the microphone.
-        for (var i = 0; i < 2; i++) {
-          mic.feed(4);
+        for (final seconds in betweenTries.take(3)) {
+          mic.feed(seconds);
           await settle(tester);
           recognizer.reply(miss);
           await settle(tester);
         }
-        mic.feed(4);
+        mic.feed(betweenTries.last);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 32));
         expect(find.semantics.byLabel('Searching…'), findsOneWidget);
@@ -943,7 +947,7 @@ void main() {
           find.semantics.byLabel('Keep the music playing near your device.'),
           findsNothing,
         );
-        // A phone keeps the message's room; Mornye closes it as before.
+        // A phone keeps the message's room; a television closes it.
         final now = tester.getRect(find.text('Cancel'));
         expect((now.center - cancel.center).distance < .1, style == 'material');
         semantics.dispose();
@@ -990,8 +994,8 @@ void main() {
         final (mic, recognizer, _) = await open(tester);
         await tester.tap(find.bySemanticsLabel('Start listening'));
         await settle(tester);
-        for (var i = 0; i < 3; i++) {
-          mic.feed(4);
+        for (final seconds in betweenTries) {
+          mic.feed(seconds);
           await settle(tester);
           recognizer.reply(miss);
           await settle(tester);
@@ -1048,91 +1052,6 @@ void main() {
         expect(find.text('Microphone access is off'), findsOneWidget);
       });
     }
-
-    testWidgets('a Mornye computer sets a calm centered state in small type', (
-      tester,
-    ) async {
-      SharedPreferences.setMockInitialValues({});
-      debugDesktopPlatformOverride = true;
-      addTearDown(() => debugDesktopPlatformOverride = null);
-      tester.view.physicalSize = const Size(1200, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final mic = FakeMicrophone();
-      final recognizer = FakeRecognizer();
-      final theme = MornyeTheme.build(Brightness.dark);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            recognitionMicrophoneProvider.overrideWithValue(mic),
-            musicRecognizerProvider.overrideWithValue(recognizer),
-            recognitionLibraryProvider.overrideWithValue(FakeLibrary()),
-            playbackPlayingProvider.overrideWith((ref) => false),
-          ],
-          child: MaterialApp(
-            theme: theme,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const MusicRecognitionScreen(listenOnOpen: false),
-          ),
-        ),
-      );
-      await settle(tester);
-      // The window keeps its own gray instead of the black settings page.
-      expect(
-        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor ??
-            Theme.of(
-              tester.element(find.byType(Scaffold)),
-            ).scaffoldBackgroundColor,
-        theme.scaffoldBackgroundColor,
-      );
-      final title = tester.widget<Text>(find.text("What's playing?"));
-      expect(title.style?.fontSize, 15);
-      expect(
-        tester.getSize(find.bySemanticsLabel('Start listening')).width,
-        96,
-      );
-
-      await tester.tap(find.bySemanticsLabel('Start listening'));
-      await settle(tester);
-      mic.feed(4);
-      await settle(tester);
-      recognizer.reply(
-        RecognitionMatched(
-          RecognizedSong(
-            key: '9',
-            title: 'Found Song',
-            artist: 'Found Artist',
-            album: 'Found Album',
-            recognizedAt: DateTime.utc(2026),
-          ),
-        ),
-      );
-      await settle(tester);
-      expect(find.text('Search in Mornye'), findsOneWidget);
-      // One line as an album page's actions: the capsule, then round
-      // buttons named by their help tags.
-      final shazam = findByTooltip('Open in Shazam');
-      final again = findByTooltip('Listen Again');
-      expect(shazam, findsOneWidget);
-      expect(again, findsOneWidget);
-      expect(find.text('Open in Shazam'), findsNothing);
-      final line = tester.getCenter(find.text('Search in Mornye')).dy;
-      expect(tester.getCenter(shazam).dy, moreOrLessEquals(line, epsilon: 1));
-      expect(tester.getCenter(again).dy, moreOrLessEquals(line, epsilon: 1));
-      expect(
-        tester.getCenter(find.text('Search in Mornye')).dx,
-        lessThan(tester.getCenter(shazam).dx),
-      );
-      expect(find.text('Found Album'), findsOneWidget);
-      // Details and history sit on hairlines, not in filled groups.
-      expect(find.byType(SettingsGroup), findsNothing);
-      expect(find.byType(ListTile), findsNothing);
-      expect(find.text('Recently Identified'), findsOneWidget);
-      final history = tester.widget<Text>(find.text('Found Song').last);
-      expect(history.style?.fontSize, 13);
-      expect(tester.takeException(), isNull);
-    });
   });
 
   group('moving page', () {
@@ -1186,7 +1105,7 @@ void main() {
       expect(painted, isNot(contains(behind)));
       expect(painted, contains(ahead));
       expect(find.text('Listening…'), findsOneWidget);
-      await page.hear(4);
+      await page.hear(5);
       expect(find.text('Still listening…'), findsOneWidget);
       await page.back();
       expect(page.mic.stops, 1);
@@ -1448,10 +1367,14 @@ void main() {
     ) async {
       final page = _MovingPage(tester);
       await page.open(history: _heard(3), listens: true);
-      for (var i = 0; i < 3; i++) {
-        await page.hear(4);
-        await page.reply(miss);
+      for (final seconds in betweenTries) {
+        page.mic.feed(seconds);
+        await tester.pump();
+        await tester.pump();
+        page.recognizer.reply(miss);
+        await tester.pump();
       }
+      await page.wait();
       final old = find.text('Try Again');
       final before = tester.getCenter(old);
       await tester.tap(old);

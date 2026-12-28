@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/screens/music_recognition_screen.dart';
+import 'package:mornye/screens/recognition/mornye/identify_route.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/motion/material_motion_route.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -47,6 +50,13 @@ Future<String?> openMusicRecognition(
   bool listenOnOpen = true,
   BuildContext? from,
 }) async {
+  if (context.isMornye && !isAndroidTv) {
+    return openIdentify(
+      context,
+      page: MusicRecognitionScreen(listenOnOpen: listenOnOpen),
+      from: from,
+    );
+  }
   final moves = recognitionMoves(context);
   // The moving page covers a phone's navigation bar and mini player. A
   // computer opens it beside the sidebar, as every page there.

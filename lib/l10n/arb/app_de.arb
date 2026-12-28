@@ -10437,6 +10437,7 @@
   "recognizeStillListening": "Hört weiter zu…",
   "recognizeStillListeningMessage": "Dieser Song dauert etwas länger.",
   "recognizeKeptMessage": "Der Ton bleibt erhalten, solange diese Seite offen ist. Sende ihn erneut, wenn du wieder online bist.",
+  "recognizeKeptShort": "Sende den Ton erneut, wenn du wieder online bist.",
   "recognizeSendAgain": "Erneut senden",
   "recognizeInLibrary": "In deiner Bibliothek",
   "recognizeNotInLibrary": "Noch nicht in deiner Bibliothek",

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -8,6 +9,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/music_recognition_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/recognition/desk/desk_menu.dart';
 import 'package:mornye/screens/recognition/recognition_flow.dart';
 import 'package:mornye/screens/recognition/recognition_song.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
@@ -16,6 +18,7 @@ import 'package:mornye/screens/settings/places/settings_place_route.dart';
 import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/widgets/expressive_actions.dart';
+import 'package:mornye/widgets/playlist_picker_sheet.dart';
 
 /// Whether a song that is not in Mornye can be searched for.
 final _searchesProvider = Provider.autoDispose<bool>(
@@ -36,8 +39,8 @@ typedef RecognitionSongOffers = ({
 
 /// What the page says in each state, and what can be done then.
 mixin RecognitionOffers<T extends RecognitionFlow> on ConsumerState<T> {
-  // Past the first try, which comes after four seconds.
-  static const longListen = 4.5 / 12;
+  // Past the second try, which comes after five seconds.
+  static const longListen = 5.5 / 12;
 
   MusicRecognitionController get controller =>
       ref.read(musicRecognitionProvider.notifier);
@@ -56,6 +59,10 @@ mixin RecognitionOffers<T extends RecognitionFlow> on ConsumerState<T> {
   /// Whether the page's song plays.
   @protected
   void onPlays(bool plays);
+
+  /// Opens another page or sheet with [open].
+  @protected
+  void leadTo(void Function(BuildContext context) open) => open(context);
 
   @protected
   ({String message, String thanks, String closer, String missed, String quiet})
@@ -261,10 +268,12 @@ mixin RecognitionOffers<T extends RecognitionFlow> on ConsumerState<T> {
     final extensions = ExpressiveAction(
       icon: Icons.extension,
       label: context.l10n.searchGetExtensions,
-      onTap: () => openSettingsPart(
-        context,
-        SettingsPart.extensions,
-        page: (_) => const ExtensionsPage(),
+      onTap: () => leadTo(
+        (context) => openSettingsPart(
+          context,
+          SettingsPart.extensions,
+          page: (_) => const ExtensionsPage(),
+        ),
       ),
     );
     final again = ExpressiveAction(
@@ -303,4 +312,55 @@ mixin RecognitionOffers<T extends RecognitionFlow> on ConsumerState<T> {
 
   /// Whether a song that is not in Mornye can be searched for.
   bool get searches => ref.read(_searchesProvider);
+
+  /// Opens the menu of [song] on a computer, for the widget of [from].
+  @protected
+  Future<void> openSongMenu(
+    RecognizedSong song,
+    Offset at,
+    BuildContext from, {
+    required bool isPageSong,
+  }) async {
+    final match = isPageSong && looked ? this.match : await widget.onFind(song);
+    if (!mounted || !from.mounted) return;
+    showDeskSongMenu(
+      from,
+      song: song,
+      at: at,
+      play: match == null
+          ? null
+          : playOf(
+              song,
+              match,
+              ref.read(
+                mediaItemPlaybackUiProvider((id: match.path, path: match.path)),
+              ),
+              hasPlayer: ref.read(playerUiEnabledProvider),
+            ),
+      search: match == null && searches ? searchOf(song) : null,
+      shazam: shazamOf(song),
+      onAddToPlaylist: match == null
+          ? null
+          : () => unawaited(addToPlaylist(match)),
+    );
+  }
+
+  @protected
+  Future<void> addToPlaylist(RecognitionLibraryMatch match) async {
+    final track = await ref.read(
+      playerCollectionTrackProvider(
+        MediaItem(
+          id: match.path,
+          title: match.title,
+          artist: match.artist,
+          album: match.album,
+        ),
+      ).future,
+    );
+    if (!mounted) return;
+    leadTo(
+      (context) =>
+          unawaited(showAddTracksToPlaylistSheet(context, ref, [track])),
+    );
+  }
 }

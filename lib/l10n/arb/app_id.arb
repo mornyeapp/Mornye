@@ -13255,6 +13255,7 @@
   "recognizeStillListening": "Masih mendengarkan…",
   "recognizeStillListeningMessage": "Yang ini butuh waktu sedikit lebih lama.",
   "recognizeKeptMessage": "Suaranya disimpan selama halaman ini terbuka. Kirim lagi saat kamu kembali online.",
+  "recognizeKeptShort": "Kirim lagi saat kamu kembali online.",
   "recognizeSendAgain": "Kirim Lagi",
   "recognizeInLibrary": "Ada di Koleksi",
   "recognizeNotInLibrary": "Belum ada di Koleksi",

@@ -10532,6 +10532,7 @@
   "recognizeStillListening": "Écoute toujours en cours…",
   "recognizeStillListeningMessage": "Ce morceau demande un peu plus de temps.",
   "recognizeKeptMessage": "Le son est conservé tant que cette page est ouverte. Renvoyez-le quand vous serez de nouveau en ligne.",
+  "recognizeKeptShort": "Renvoyez-le quand vous serez de nouveau en ligne.",
   "recognizeSendAgain": "Renvoyer",
   "recognizeInLibrary": "Dans votre Bibliothèque",
   "recognizeNotInLibrary": "Pas encore dans votre Bibliothèque",

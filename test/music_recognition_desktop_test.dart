@@ -15,7 +15,7 @@ import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/page_ground.dart';
 
-import 'music_recognition_test.dart' show FakeLibrary, miss;
+import 'music_recognition_test.dart' show FakeLibrary, betweenTries, miss;
 import 'support/recognition_window.dart';
 
 final l10n = lookupAppLocalizations(const Locale('en'));
@@ -41,14 +41,12 @@ Finder _button(String label) =>
 
 Object? get _focused => FocusManager.instance.primaryFocus?.debugLabel;
 
-/// Three requests are made of one recording before it is given up.
+/// Every try of one recording, until it is given up.
 Future<void> _miss(RecognitionWindow window) async {
-  for (var i = 0; i < 4; i++) {
-    window.mic.feed(4);
+  for (final seconds in betweenTries) {
+    window.mic.feed(seconds);
     await window.settle(2);
-    if (window.recognizer.requests.any((request) => !request.$3.isCompleted)) {
-      window.recognizer.reply(miss);
-    }
+    window.recognizer.reply(miss);
     await window.settle(2);
   }
   await window.settle();
@@ -98,12 +96,6 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await window.settle();
       expect(strip(), before);
-    });
-
-    testWidgets('the other style keeps its page', (tester) async {
-      final window = await RecognitionWindow.pump(tester, mornye: true);
-      await window.open(listens: false);
-      expect(find.byType(RecognitionDesk), findsNothing);
     });
   });
 

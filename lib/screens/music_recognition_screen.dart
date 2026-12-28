@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:math';
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -10,7 +8,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/music_recognition_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/screens/recognition/desk/desk_view.dart';
-import 'package:mornye/screens/recognition/recognition_route.dart';
+import 'package:mornye/screens/recognition/mornye/mornye_identify.dart';
 import 'package:mornye/screens/recognition/recognition_view.dart';
 import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
@@ -18,9 +16,9 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
-import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -29,12 +27,9 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
-import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/shelf_tile_ink.dart';
-import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Identifies a song playing nearby through the microphone.
@@ -135,8 +130,10 @@ class _MusicRecognitionScreenState
 
   @override
   Widget build(BuildContext context) {
-    if (recognitionMoves(context)) {
-      final page = isDesktopPlatform
+    if (!isAndroidTv) {
+      final page = context.isMornye
+          ? MornyeIdentify.new
+          : isDesktopPlatform
           ? RecognitionDesk.new
           : RecognitionView.new;
       return page(
@@ -201,7 +198,6 @@ class _MusicRecognitionScreenState
       ),
     };
 
-    final quiet = _quiet(context);
     final room = AppMotion.surface(context);
     final swap = AnimatedSwitcher(
       duration: motion.duration,
@@ -237,6 +233,7 @@ class _MusicRecognitionScreenState
             child: swap,
           );
     final page = Scaffold(
+      // Only a television still shows this page.
       body: CustomScrollView(
         slivers: [
           AppSliverHeader.page(
@@ -254,61 +251,10 @@ class _MusicRecognitionScreenState
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(inset, 8, inset, 16),
-              child: quiet
-                  // A computer keeps the state in a narrow centered column.
-                  ? LayoutBuilder(
-                      builder: (context, constraints) => Center(
-                        child: SizedBox(
-                          width: min(constraints.maxWidth, _desktopColumn),
-                          child: switcher,
-                        ),
-                      ),
-                    )
-                  : switcher,
+              child: switcher,
             ),
           ),
-          if (history.isNotEmpty && quiet)
-            SliverLayoutInfoBuilder<double>(
-              select: (constraints) => constraints.crossAxisExtent,
-              builder: (context, width) {
-                final side = max(inset, (width - _desktopColumn) / 2);
-                return SliverPadding(
-                  padding: EdgeInsets.fromLTRB(side, 24, side, 24),
-                  sliver: SliverMainAxisGroup(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            l10n.recognizeHistory,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface,
-                                ),
-                          ),
-                        ),
-                      ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
-                      SliverList.builder(
-                        itemCount: history.length,
-                        itemBuilder: (context, index) => _DesktopHistoryRow(
-                          song: history[index],
-                          last: index == history.length - 1,
-                          onTap: state.isBusy
-                              ? null
-                              : () => controller.show(history[index]),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            )
-          else if (history.isNotEmpty) ...[
+          if (history.isNotEmpty) ...[
             SliverToBoxAdapter(
               child: SettingsSectionHeader(title: l10n.recognizeHistory),
             ),
@@ -339,8 +285,7 @@ class _MusicRecognitionScreenState
         ],
       ),
     );
-    // A computer keeps the window's own background.
-    return quiet ? page : MornyeSettingsTheme(child: page);
+    return MornyeSettingsTheme(child: page);
   }
 
   Widget _failureStage(RecognitionFailure? failure) {
@@ -433,105 +378,8 @@ Future<void> _openSongPage(BuildContext context, String url) async {
   }
 }
 
-/// The Mornye style on a computer, which sets this page as a calm centered
-/// state in small type instead of a phone page.
-bool _quiet(BuildContext context) => context.isMornye && isDesktopPlatform;
-
-/// The width of the centered column on a computer.
-const double _desktopColumn = 520;
-
-/// 13 pt body text and 11 or 12 pt gray secondary text on a computer.
-TextStyle? _desktopBody(BuildContext context, {bool secondary = false}) {
-  final theme = Theme.of(context);
-  return theme.textTheme.bodyMedium?.copyWith(
-    fontSize: secondary ? 12 : 13,
-    height: secondary ? 16 / 12 : 18 / 13,
-    color: secondary
-        ? theme.colorScheme.onSurfaceVariant
-        : theme.colorScheme.onSurface,
-  );
-}
-
-/// A recognized song in the history on a computer: a 48 pt row with a 34 pt
-/// cover, the title over the artist and a hairline, as Up Next sets them.
-class _DesktopHistoryRow extends StatelessWidget {
-  const _DesktopHistoryRow({
-    required this.song,
-    required this.last,
-    required this.onTap,
-  });
-
-  final RecognizedSong song;
-  final bool last;
-
-  /// Null while the page is busy listening.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Opacity(
-      opacity: onTap == null ? 0.5 : 1,
-      child: ShelfTileInk(
-        onTap: onTap,
-        borderRadius: BorderRadius.zero,
-        child: SizedBox(
-          height: 48,
-          child: Stack(
-            children: [
-              if (!last)
-                PositionedDirectional(
-                  start: 46,
-                  end: 0,
-                  bottom: 0,
-                  height: 1,
-                  child: ColoredBox(
-                    color: albumCompactSeparatorSide(scheme).color,
-                  ),
-                ),
-              Row(
-                children: [
-                  _Cover(url: song.coverUrl, size: 34, thumb: true),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          song.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: _desktopBody(
-                            context,
-                          )?.copyWith(height: 16 / 13),
-                        ),
-                        Text(
-                          song.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: _desktopBody(
-                            context,
-                            secondary: true,
-                          )?.copyWith(fontSize: 11, height: 14 / 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// The large round microphone control, with the listening progress around
-/// it and a halo that follows the microphone level. A computer draws it
-/// smaller, with no ripple.
+/// it and a halo that follows the microphone level.
 class _MicrophoneButton extends StatelessWidget {
   const _MicrophoneButton({
     this.onPressed,
@@ -551,9 +399,8 @@ class _MicrophoneButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
-    final quiet = _quiet(context);
-    final size = quiet ? 96.0 : 152.0;
-    final ringSize = quiet ? 124.0 : 200.0;
+    const size = 152.0;
+    const ringSize = 200.0;
     final animate = !MediaQuery.disableAnimationsOf(context);
     final fill = mornye || listening ? scheme.primary : scheme.primaryContainer;
     final glyph = mornye || listening
@@ -565,18 +412,10 @@ class _MicrophoneButton extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onPressed,
-        splashFactory: quiet ? NoSplash.splashFactory : null,
-        hoverColor: quiet ? Colors.transparent : null,
-        // A press dims the disc instead of spreading ink.
-        highlightColor: quiet ? Colors.black.withValues(alpha: 0.15) : null,
         child: SizedBox.square(
           dimension: size,
           child: Center(
-            child: AppIcon.adaptive(
-              Icons.mic,
-              size: quiet ? 40 : 64,
-              color: glyph,
-            ),
+            child: AppIcon.adaptive(Icons.mic, size: 64, color: glyph),
           ),
         ),
       ),
@@ -607,10 +446,7 @@ class _MicrophoneButton extends StatelessWidget {
               // Searching spins unless motion is reduced.
               child: AppProgressIndicator.circular(
                 value: progress ?? (animate ? null : 1),
-                strokeWidth: quiet ? 3 : null,
-                trackColor: quiet
-                    ? scheme.onSurface.withValues(alpha: 0.1)
-                    : scheme.secondaryContainer,
+                trackColor: scheme.secondaryContainer,
               ),
             ),
           Semantics(
@@ -648,7 +484,6 @@ class _Headline extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = context.tokens;
-    final quiet = _quiet(context);
     Widget swap(Widget child) => stage == null
         ? child
         : StepSwap(value: stage, alignment: Alignment.center, child: child);
@@ -658,13 +493,9 @@ class _Headline extends StatelessWidget {
         : Text(
             message,
             textAlign: TextAlign.center,
-            style: quiet
-                ? _desktopBody(
-                    context,
-                  )?.copyWith(color: theme.colorScheme.onSurfaceVariant)
-                : theme.textTheme.bodyLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           );
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -673,20 +504,13 @@ class _Headline extends StatelessWidget {
           Text(
             title,
             textAlign: TextAlign.center,
-            // A computer titles the state as a 15 pt section heading.
-            style: quiet
-                ? theme.textTheme.titleMedium?.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  )
-                : theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         if (messageText != null) ...[
-          SizedBox(height: quiet ? 4 : tokens.gapSm),
+          SizedBox(height: tokens.gapSm),
           swap(
             messageShown
                 ? messageText
@@ -713,22 +537,20 @@ class _IdleStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = context.tokens;
-    final quiet = _quiet(context);
     return Column(
       children: [
         SizedBox(height: tokens.gapXl),
         _MicrophoneButton(onPressed: onListen),
-        SizedBox(height: quiet ? 20 : tokens.gapXl),
+        SizedBox(height: tokens.gapXl),
         _Headline(
           title: context.l10n.recognizeIdleTitle,
           message: context.l10n.recognizeIdleMessage,
         ),
-        SizedBox(height: quiet ? 16 : tokens.gapLg),
+        SizedBox(height: tokens.gapLg),
         Text(
           context.l10n.recognizeServiceNote,
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
-            fontSize: quiet ? 11 : null,
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
@@ -775,14 +597,13 @@ class _ListeningStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final quiet = _quiet(context);
     // A phone steps from listening to searching; the Cancel button stays.
     final phone = materialPhoneLayout(context);
     return Column(
       children: [
         SizedBox(height: tokens.gapXl),
         const _ListeningMicrophone(),
-        SizedBox(height: quiet ? 20 : tokens.gapXl),
+        SizedBox(height: tokens.gapXl),
         Semantics(
           liveRegion: true,
           child: _Headline(
@@ -796,21 +617,13 @@ class _ListeningStage extends StatelessWidget {
             stage: phone ? searching : null,
           ),
         ),
-        SizedBox(height: quiet ? 20 : tokens.gapXl),
-        if (quiet)
-          HeaderFilledButton(
-            tonal: true,
-            icon: CupertinoIcons.xmark,
-            label: context.l10n.dialogCancel,
-            onPressed: onCancel,
-          )
-        else
-          AppActionButton(
-            outlined: true,
-            onPressed: onCancel,
-            icon: const Icon(Icons.close),
-            label: Text(context.l10n.dialogCancel),
-          ),
+        SizedBox(height: tokens.gapXl),
+        AppActionButton(
+          outlined: true,
+          onPressed: onCancel,
+          icon: const Icon(Icons.close),
+          label: Text(context.l10n.dialogCancel),
+        ),
       ],
     );
   }
@@ -836,41 +649,17 @@ class _MessageStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    child: _quiet(context)
-        ? _buildDesktop(context)
-        : EmptyState(
-            icon: icon,
-            title: title,
-            message: message,
-            action: AppActionButton(
-              onPressed: onAction,
-              icon: Icon(actionIcon),
-              label: Text(actionLabel),
-            ),
-          ),
-  );
-
-  /// A small gray glyph over a 15 pt title, the message in 13 pt gray and
-  /// one capsule.
-  Widget _buildDesktop(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48),
-      child: Column(
-        children: [
-          AppIcon.adaptive(icon, size: 28, color: scheme.onSurfaceVariant),
-          const SizedBox(height: 12),
-          _Headline(title: title, message: message),
-          const SizedBox(height: 20),
-          HeaderFilledButton(
-            icon: actionIcon,
-            label: actionLabel,
-            onPressed: onAction,
-          ),
-        ],
+    child: EmptyState(
+      icon: icon,
+      title: title,
+      message: message,
+      action: AppActionButton(
+        onPressed: onAction,
+        icon: Icon(actionIcon),
+        label: Text(actionLabel),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _ResultStage extends ConsumerStatefulWidget {
@@ -944,10 +733,6 @@ class _ResultStageState extends ConsumerState<_ResultStage> {
       if (song.label case final label?) (l10n.trackLabel, label),
       if (song.isrc case final isrc?) (l10n.editMetadataFieldIsrc, isrc),
     ];
-    if (_quiet(context)) {
-      return _buildDesktop(context, playLabel, webUrl, details);
-    }
-
     final primary = _primary(
       (match, resolved) => AppActionButton(
         onPressed: !resolved
@@ -1042,115 +827,6 @@ class _ResultStageState extends ConsumerState<_ResultStage> {
                 ),
             ],
           ),
-        ],
-      ],
-    );
-  }
-
-  /// The song as a computer sets it: the cover, a 17 pt title over the
-  /// artist, a row of small capsules and the details as hairline rows.
-  Widget _buildDesktop(
-    BuildContext context,
-    String playLabel,
-    String? webUrl,
-    List<(String, String)> details,
-  ) {
-    final song = widget.song;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final l10n = context.l10n;
-    final primary = _primary(
-      (match, resolved) => HeaderFilledButton(
-        onPressed: !resolved
-            ? null
-            : match != null
-            ? () => _play(match)
-            : () => Navigator.of(context).pop(song.searchQuery),
-        icon: match != null ? CupertinoIcons.play_fill : CupertinoIcons.search,
-        label: match != null ? playLabel : l10n.recognizeSearch,
-      ),
-    );
-    return Column(
-      children: [
-        const SizedBox(height: 16),
-        _Cover(url: song.coverUrl, size: 168),
-        const SizedBox(height: 16),
-        Semantics(
-          liveRegion: true,
-          child: Column(
-            children: [
-              Text(
-                song.title,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontSize: 17,
-                  height: 22 / 17,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                ),
-              ),
-              Text(
-                song.artist,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: _desktopBody(
-                  context,
-                )?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        // One line, as an album page's actions: the inverse capsule, then
-        // round buttons.
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 12,
-          children: [
-            Flexible(child: primary),
-            if (webUrl != null)
-              HeaderCircleButton(
-                tonal: true,
-                icon: CupertinoIcons.arrow_up_right_square,
-                tooltip: l10n.recognizeOpenInShazam,
-                onPressed: () => _openInShazam(webUrl),
-              ),
-            HeaderCircleButton(
-              tonal: true,
-              icon: CupertinoIcons.mic,
-              tooltip: l10n.recognizeListenAgain,
-              onPressed: widget.onListenAgain,
-            ),
-          ],
-        ),
-        if (details.isNotEmpty) ...[
-          const SizedBox(height: 28),
-          for (final (index, (label, value)) in details.indexed)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                border: index < details.length - 1
-                    ? Border(bottom: albumCompactSeparatorSide(scheme))
-                    : null,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 120,
-                    child: Text(
-                      label,
-                      style: _desktopBody(context, secondary: true),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(value, style: _desktopBody(context))),
-                ],
-              ),
-            ),
         ],
       ],
     );

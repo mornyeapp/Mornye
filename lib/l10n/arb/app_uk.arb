@@ -10729,6 +10729,7 @@
   "recognizeStillListening": "Досі слухаю…",
   "recognizeStillListeningMessage": "Ця пісня потребує трохи більше часу.",
   "recognizeKeptMessage": "Звук зберігається, поки ця сторінка відкрита. Надішліть його ще раз, коли з’явиться з’єднання.",
+  "recognizeKeptShort": "Надішліть ще раз, коли з’явиться з’єднання.",
   "recognizeSendAgain": "Надіслати ще раз",
   "recognizeInLibrary": "У вашій бібліотеці",
   "recognizeNotInLibrary": "Ще немає у вашій бібліотеці",
