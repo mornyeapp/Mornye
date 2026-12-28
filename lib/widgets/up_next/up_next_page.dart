@@ -144,10 +144,13 @@ class UpNextHostState extends State<UpNextHost> with TickerProviderStateMixin {
             ValueListenableBuilder(
               valueListenable: stage.awake,
               builder: (context, awake, _) => awake && widget.enabled
-                  ? PageRecede(
-                      fill: Theme.of(context).colorScheme.surface,
-                      child: SleepTimerDim(
-                        child: UpNextPage(stage: stage, opened: opened),
+                  ? UpNextUnfolded(
+                      stage: stage,
+                      child: PageRecede(
+                        fill: Theme.of(context).colorScheme.surface,
+                        child: SleepTimerDim(
+                          child: UpNextPage(stage: stage, opened: opened),
+                        ),
                       ),
                     )
                   : const SizedBox.shrink(),

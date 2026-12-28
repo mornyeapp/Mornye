@@ -518,6 +518,68 @@ void main() {
     expect(scene.flow, greaterThan(stopped));
   });
 
+  testWidgets('a finger holding the player shut sees its texts once', (
+    tester,
+  ) async {
+    await pumpQueuePlayer(tester, _player()..playing = false);
+    await tester.pump(const Duration(seconds: 1));
+    final before = await _screen(tester);
+    final stage = upNextHost(tester).stage..startPull();
+    await tester.pump();
+    expect(find.byType(UpNextPage), findsOneWidget);
+    expect(await _screen(tester), before);
+    stage.pull(-100);
+    await tester.pump();
+    expect(await _screen(tester), isNot(before));
+    // Shut again, with the finger still down.
+    stage.pull(100);
+    await tester.pump();
+    expect(stage.awake.value, isTrue);
+    expect(await _screen(tester), before);
+    stage.release(0);
+    await queueFrames(tester);
+  });
+
+  testWidgets('a title of two lines keeps its light into the queue', (
+    tester,
+  ) async {
+    const title = 'A song with a title that needs a second line here';
+    await pumpQueuePlayer(
+      tester,
+      QueuePlayer([queueSong(title), queueSong('Two')])..playing = false,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    final stage = upNextHost(tester).stage..startPull();
+    await tester.pump();
+    final ink = Theme.of(
+      tester.element(find.byType(UpNextPage)),
+    ).colorScheme.onSurface.toARGB32();
+    // Its glyphs are blocks in a test, in the ink of the title.
+    Future<int> inked() async {
+      final pixels = await _screen(tester);
+      bool near(int channel, int shift) =>
+          (channel - (ink >> shift & 255)).abs() < 30;
+      var count = 0;
+      for (var i = 0; i < pixels.length; i += 4) {
+        if (near(pixels[i], 16) &&
+            near(pixels[i + 1], 8) &&
+            near(pixels[i + 2], 0)) {
+          count++;
+        }
+      }
+      return count;
+    }
+
+    final whole = await inked();
+    for (var fold = .02; fold < .14; fold += .02) {
+      stage.pull(-.02 * stage.travel);
+      await tester.pump();
+      expect(await inked(), greaterThan(whole / 5), reason: '$fold');
+    }
+    stage.release(0);
+    await queueFrames(tester);
+  });
+
   testWidgets('the queue rests the hidden player until a pull uncovers it', (
     tester,
   ) async {

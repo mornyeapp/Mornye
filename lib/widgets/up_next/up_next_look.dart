@@ -162,30 +162,43 @@ class UpNextText {
     FontWeight weight,
     Color color,
     double maxWidth,
-    bool tabular,
-  ) {
-    final key = (text, size, weight, color.toARGB32(), maxWidth, tabular);
+    bool tabular, {
+    TextStyle? own,
+    double share = 0,
+    int lines = 1,
+  }) {
+    final key = (
+      (text, size, weight, color.toARGB32(), maxWidth, tabular),
+      share > 0 ? own : null,
+      share,
+      lines,
+    );
     final known = _laid.remove(key);
     if (known != null) return _laid[key] = known;
     if (_laid.length >= _most) {
       _laid.remove(_laid.keys.first)!.dispose();
     }
+    var style = _style.copyWith(
+      fontSize: size,
+      fontWeight: _bold ? FontWeight.w800 : weight,
+      color: color,
+      height: 1.2,
+      letterSpacing: size > 19 ? -.012 * size : 0,
+      fontFeatures: tabular ? const [ui.FontFeature.tabularFigures()] : null,
+    );
+    if (own != null && share > 0) {
+      final leaves = own.copyWith(
+        fontSize: size,
+        fontWeight: _bold ? FontWeight.w700 : null,
+        color: color,
+        letterSpacing: (own.letterSpacing ?? 0) * size / (own.fontSize ?? size),
+      );
+      style = TextStyle.lerp(style, leaves, share)!;
+    }
     final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: _style.copyWith(
-          fontSize: size,
-          fontWeight: _bold ? FontWeight.w800 : weight,
-          color: color,
-          height: 1.2,
-          letterSpacing: size > 19 ? -.012 * size : 0,
-          fontFeatures: tabular
-              ? const [ui.FontFeature.tabularFigures()]
-              : null,
-        ),
-      ),
+      text: TextSpan(text: text, style: style),
       textDirection: _direction,
-      maxLines: 1,
+      maxLines: lines,
       ellipsis: '\u2026',
     )..layout(maxWidth: maxWidth);
     return _laid[key] = painter;
@@ -213,7 +226,65 @@ class UpNextText {
     return _steps.last;
   }
 
-  /// Draws [text] with its baseline at [at] and returns its width.
+  /// Draws a title that has two lines in the player, [lineWidth] wide, on
+  /// its way into the one line of the card: the first line keeps its light,
+  /// the second leaves with [second], and what follows the first in the card
+  /// comes in with [rest]. [paintLine] draws the card's line.
+  void paintFolding(
+    Canvas canvas,
+    String text,
+    Offset at,
+    double size,
+    Color color,
+    TextStyle own, {
+    required double lineWidth,
+    required double ownSize,
+    required double second,
+    required double rest,
+    required void Function(double alpha) paintLine,
+  }) {
+    final painter = _layOut(
+      text,
+      ownSize,
+      FontWeight.w700,
+      color.withValues(alpha: color.a * second),
+      lineWidth,
+      false,
+      own: own,
+      share: 1,
+      lines: 2,
+    );
+    final scale = size / ownSize;
+    final lines = painter.computeLineMetrics();
+    final rtl = _direction == TextDirection.rtl;
+    final first = lines.first;
+    final edge = at.dx + first.width * scale;
+    const far = 1e4;
+    void clipped(Rect area, VoidCallback draw) {
+      canvas
+        ..save()
+        ..clipRect(area);
+      draw();
+      canvas.restore();
+    }
+
+    if (lines.length < 2) return paintLine(1);
+    clipped(Rect.fromLTRB(-far, -far, edge, far), () => paintLine(1));
+    if (rest > 0) {
+      clipped(Rect.fromLTRB(edge, -far, far, far), () => paintLine(rest));
+    }
+    if (second <= 0) return;
+    final top = at.dy - first.baseline * scale;
+    final foot = (first.baseline + first.descent) * scale;
+    clipped(Rect.fromLTRB(-far, top + foot, far, far), () {
+      canvas.translate(at.dx + (rtl ? painter.width * scale : 0), top);
+      canvas.scale(rtl ? -scale : scale, scale);
+      painter.paint(canvas, Offset.zero);
+    });
+  }
+
+  /// Draws [text] with its baseline at [at] and returns its width. With
+  /// [share] it still wears that much of its [own] style.
   double paint(
     Canvas canvas,
     String text,
@@ -224,6 +295,8 @@ class UpNextText {
     double maxWidth = double.infinity,
     TextSide side = TextSide.start,
     bool tabular = false,
+    TextStyle? own,
+    double share = 0,
   }) {
     if (text.isEmpty || size < 1 || color.a < .01) return 0;
     final step = _stepOf(size);
@@ -233,7 +306,16 @@ class UpNextText {
         ? (maxWidth / scale / 3).ceilToDouble() * 3
         : maxWidth;
     if (room <= 0) return 0;
-    final painter = _layOut(text, step, weight, color, room, tabular);
+    final painter = _layOut(
+      text,
+      step,
+      weight,
+      color,
+      room,
+      tabular,
+      own: own,
+      share: share,
+    );
     final width = painter.width * scale;
     final start =
         at.dx -

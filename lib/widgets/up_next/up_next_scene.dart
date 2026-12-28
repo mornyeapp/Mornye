@@ -2289,38 +2289,59 @@ class UpNextScene extends ChangeNotifier {
         rows;
     if (words < .01) return;
     final onCard = song.home ? 0.0 : now * open.clamp(0.0, 1.0);
-    // A title of two lines cannot shrink into one: it gives way instead.
     final title = partOf(UpNextPartRole.title);
-    final wraps =
-        title != null && title.rect.height >= title.fontSize * 2 && song.plays;
-    texts
-      ..paint(
+    final comes = title == null && song.plays ? segment(open, .1, .32) : 1.0;
+    // They leave the player in its own style; in steps, as each is laid out.
+    final share = song.plays
+        ? ((1 - segment(open, 0, .3)) * 6).round() / 6
+        : 0.0;
+    final ink = inkOn(fill, colors.text, colors.onCard, onCard);
+    void line(double alpha) => texts.paint(
+      canvas,
+      song.item.title,
+      face.words,
+      face.titleSize,
+      FontWeight.w700,
+      _faded(ink, words * comes * alpha),
+      maxWidth: face.wordsWidth,
+      own: title?.style,
+      share: share,
+    );
+    final own = title?.style;
+    if (song.plays &&
+        open < .4 &&
+        own != null &&
+        title!.rect.height >= title.fontSize * 2) {
+      texts.paintFolding(
         canvas,
         song.item.title,
         face.words,
         face.titleSize,
-        FontWeight.w700,
-        _faded(
-          inkOn(fill, colors.text, colors.onCard, onCard),
-          words *
-              (wraps || title == null && song.plays
-                  ? segment(open, .1, .32)
-                  : 1),
-        ),
-        maxWidth: face.wordsWidth,
-      )
-      ..paint(
-        canvas,
-        song.artist,
-        face.words + Offset(0, face.artistDrop),
-        face.artistSize,
-        FontWeight.w500,
-        _faded(
-          inkOn(fill, colors.quiet, colors.onCardQuiet, onCard),
-          words * (title == null && song.plays ? segment(open, .1, .32) : 1),
-        ),
-        maxWidth: face.wordsWidth,
+        _faded(ink, words),
+        own,
+        lineWidth: title.rect.width.ceilToDouble() + 1,
+        ownSize: title.fontSize,
+        second: 1 - segment(open, 0, .16),
+        rest: segment(open, .14, .38),
+        paintLine: line,
       );
+    } else {
+      line(1);
+    }
+    texts.paint(
+      canvas,
+      song.artist,
+      face.words + Offset(0, face.artistDrop),
+      face.artistSize,
+      FontWeight.w500,
+      _faded(
+        inkOn(fill, colors.quiet, colors.onCardQuiet, onCard),
+        words * comes,
+      ),
+      maxWidth: face.wordsWidth,
+      own: partOf(UpNextPartRole.artist)?.style,
+      share: share,
+    );
   }
 
   void _paintCover(

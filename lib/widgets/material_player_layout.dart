@@ -612,6 +612,14 @@ class MaterialPlayerLayout extends StatelessWidget {
                 ? Theme.of(context).textTheme.bodyLarge
                 : Theme.of(context).textTheme.titleMedium)
             ?.copyWith(color: colorScheme.onSurfaceVariant);
+    final titleStyle =
+        (compact
+                ? Theme.of(context).textTheme.titleLarge
+                : Theme.of(context).textTheme.headlineSmall)
+            ?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: colorScheme.onSurface,
+            );
     final titleSize = MediaQuery.textScalerOf(context).scale(
       (compact
                   ? Theme.of(context).textTheme.titleLarge
@@ -653,21 +661,11 @@ class MaterialPlayerLayout extends StatelessWidget {
                             UpNextPart(
                               role: UpNextPartRole.title,
                               fontSize: titleSize,
+                              style: titleStyle,
                               child: PlayerMetadataTitle(
                                 mediaItem: mediaItem,
                                 metadata: metadata,
-                                style:
-                                    (compact
-                                            ? Theme.of(
-                                                context,
-                                              ).textTheme.titleLarge
-                                            : Theme.of(
-                                                context,
-                                              ).textTheme.headlineSmall)
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: colorScheme.onSurface,
-                                        ),
+                                style: titleStyle,
                                 textAlign: TextAlign.start,
                                 maxLines: compact ? 1 : 2,
                               ),
@@ -677,6 +675,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                             UpNextPart(
                               role: UpNextPartRole.artist,
                               fontSize: subtitleSize,
+                              style: subtitleStyle,
                               child: !kind.isSong
                                   ? PlayerKindSubtitle(
                                       item: mediaItem,
