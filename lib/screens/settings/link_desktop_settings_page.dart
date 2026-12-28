@@ -10,6 +10,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/link_device_permissions_page.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/services/link/desktop/link_firewall_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -41,6 +42,7 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
     final host = ref.watch(linkDesktopHostProvider);
     final notifier = ref.read(linkDesktopHostProvider.notifier);
     final server = host.server;
+    final openFirewall = ref.watch(linkFirewallSettingsProvider);
     final phones = [
       for (final device in host.devices)
         if (!device.isSubsonicApp) device,
@@ -49,6 +51,30 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
       for (final device in host.devices)
         if (device.isSubsonicApp) device,
     ];
+
+    // Only a user-initiated start can show the dialog. Restoring sharing
+    // on app startup or restarting the server after a rename stays quiet.
+    Future<void> startSharing({bool retry = false}) async {
+      await (retry ? notifier.retry() : notifier.setEnabled(true));
+      if (openFirewall == null || !await shouldExplainLinkFirewall()) return;
+      if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final current = ref.read(linkDesktopHostProvider);
+      if (!current.enabled || !current.running) return;
+      final review = showAppConfirmDialog(
+        context,
+        title: l10n.linkWindowsFirewallTitle,
+        message: l10n.linkWindowsFirewallMessage,
+        confirmLabel: l10n.linkOpenFirewall,
+        cancelLabel: l10n.dialogClose,
+        cancelIsDefault: true,
+      );
+      unawaited(markLinkFirewallPromptShown());
+      if (await review && context.mounted) {
+        await _reviewFirewall(context, openFirewall);
+      }
+    }
+
+    void retry() => unawaited(startSharing(retry: true));
 
     return Scaffold(
       body: CustomScrollView(
@@ -64,8 +90,9 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
                   titleTrailing: const BetaBadge(),
                   subtitle: _status(context, host),
                   value: host.enabled,
-                  onChanged: (enabled) =>
-                      unawaited(notifier.setEnabled(enabled)),
+                  onChanged: (enabled) => unawaited(
+                    enabled ? startSharing() : notifier.setEnabled(false),
+                  ),
                   showDivider: false,
                 ),
               ],
@@ -82,20 +109,26 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
                 action: MornyeSettingsForm.of(context)
                     ? SettingsFormPushButton(
                         title: l10n.dialogRetry,
-                        onPressed: () => unawaited(notifier.retry()),
+                        onPressed: retry,
                       )
                     : TextButton(
-                        onPressed: () => unawaited(notifier.retry()),
+                        onPressed: retry,
                         child: Text(l10n.dialogRetry),
                       ),
               ),
             )
-          else if (host.enabled)
+          else if (host.enabled &&
+              (openFirewall == null || !phones.any((phone) => phone.connected)))
             SliverToBoxAdapter(
               child: SettingsInfoCard(
                 key: const ValueKey('link-firewall-hint'),
                 icon: Icons.security_outlined,
-                message: l10n.linkDesktopFirewallHint,
+                message: openFirewall == null
+                    ? l10n.linkDesktopFirewallHint
+                    : l10n.linkWindowsFirewallHint,
+                action: openFirewall == null || !host.running
+                    ? null
+                    : _firewallButton(context, openFirewall),
               ),
             ),
           ...settingsSectionSlivers(
@@ -163,6 +196,26 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _reviewFirewall(
+    BuildContext context,
+    Future<bool> Function() open,
+  ) async {
+    if (!await open() && context.mounted) {
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.linkFirewallOpenFailed),
+      );
+    }
+  }
+
+  Widget _firewallButton(BuildContext context, Future<bool> Function() open) {
+    void onPressed() => unawaited(_reviewFirewall(context, open));
+    final label = context.l10n.linkOpenFirewall;
+    return MornyeSettingsForm.of(context)
+        ? SettingsFormPushButton(title: label, onPressed: onPressed)
+        : TextButton(onPressed: onPressed, child: Text(label));
   }
 
   String _status(BuildContext context, LinkDesktopHostState host) =>
