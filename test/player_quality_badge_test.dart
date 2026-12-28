@@ -15,8 +15,10 @@ import 'package:mornye/services/link/link_source_names.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:mornye/utils/page_choices.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/centered_between.dart';
 import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_playback_time.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
@@ -306,6 +308,64 @@ void main() {
       closeTo(target.center.dy, 0.5),
     );
     expect(tester.getRect(find.text('0:00')).center.dy, target.center.dy);
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('the pill stands in the middle of the line, whatever the '
+        'clocks beside it take (Mornye: $mornye)', (tester) async {
+      await pumpControls(
+        tester,
+        file: cd,
+        mode: AppSettings.libraryQualityLabelBitDepthOnly,
+        mornye: mornye,
+        phoneLayout: !mornye,
+      );
+      final line = tester.getRect(find.byType(PlayerPlaybackControls));
+      final pill = find.ancestor(
+        of: find.textContaining(mornye ? 'Lossless' : 'FLAC'),
+        matching: find.byType(InkWell),
+      );
+      expect(tester.getRect(pill).center.dx, closeTo(line.center.dx, 0.01));
+      if (mornye) return;
+      // Counting down adds a minus on one side only.
+      await tester.tap(find.text('3:00'));
+      await tester.pumpAndSettle();
+      expect(find.text('\u22123:00'), findsOneWidget);
+      expect(tester.getRect(pill).center.dx, closeTo(line.center.dx, 0.01));
+      PageChoices.debugReset();
+    });
+  }
+
+  testWidgets('a center too wide for the middle stays clear of the ends', (
+    tester,
+  ) async {
+    Widget box(String key, double width, double height) =>
+        SizedBox(key: ValueKey(key), width: width, height: height);
+    Future<void> pump(double center) => tester.pumpWidget(
+      Center(
+        child: SizedBox(
+          width: 300,
+          child: CenteredBetween(
+            left: box('left', 30, 10),
+            center: box('center', center, 40),
+            right: box('right', 90, 20),
+          ),
+        ),
+      ),
+    );
+    Rect of(String key) => tester.getRect(find.byKey(ValueKey(key)));
+    await pump(80);
+    expect(of('center').center.dx, 400);
+    expect(of('left').left, 250);
+    expect(of('right').right, 550);
+    expect(of('left').center.dy, of('center').center.dy);
+    expect(of('right').center.dy, of('center').center.dy);
+    await pump(160);
+    expect(of('center').right, of('right').left);
+    expect(of('center').width, 160);
+    await pump(400);
+    expect(of('center').left, of('left').right);
+    expect(of('center').right, of('right').left);
   });
 
   testWidgets('a Material phone draws the pill as a quiet tint', (

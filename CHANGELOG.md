@@ -40,6 +40,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Lyrics after a start from headphones**: On Android, a song you start from your headphones or the car while Mornye is closed now shows the lyrics from the *.lrc* file beside it.
 - **The title on its way to the queue**: In the Material style on phones, the title and artist no longer darken for a moment while you open and close *Up next* in the player.
 - **The artist on the way to the player**: In the Material style on phones, the artist no longer fades out and back in while the player opens from the mini player or closes into it, and the title's letters change smoothly.
+- **The quality label in the middle**: In the player, a label such as *Lossless* stands in the middle between the two times again.
 - **Albums without a name**: The Library calls them *Unknown Album* now instead of leaving the title empty.
 
 ## [5.6.1] - 2026-12-28

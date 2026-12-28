@@ -22,6 +22,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/audio_info_sheet.dart';
 import 'package:mornye/widgets/automix_status_badge.dart';
+import 'package:mornye/widgets/centered_between.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
@@ -94,34 +95,36 @@ Widget playerTimelineClocks({
         ),
       ),
     );
-    return labels = Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: mornye && center != null
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
-      children: [
-        if (mornye)
-          clock(false)
-        else
-          ScrubTime(
+    final elapsed = mornye
+        ? clock(false)
+        : ScrubTime(
             format(seconds),
             style: style,
             scrubbing: scrubbing,
             alignment: Alignment.centerLeft,
-          ),
-        if (center != null) Expanded(child: Center(child: center)),
-        if (mornye)
-          clock(true)
-        else
-          PlayerLengthClock(
+          );
+    final end = mornye
+        ? clock(true)
+        : PlayerLengthClock(
             seconds: seconds,
             length: duration.inSeconds,
             format: format,
             style: style,
             scrubbing: scrubbing,
-          ),
-      ],
-    );
+          );
+    // The end clock is wider than the elapsed one, for a finger or by its
+    // minus, and must not push the pill off the middle.
+    return labels = center == null
+        ? Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [elapsed, end],
+          )
+        : CenteredBetween(
+            left: elapsed,
+            center: center,
+            right: end,
+            alignTop: mornye,
+          );
   }
 
   Widget clocks(Duration? preview) => Consumer(
