@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/rendering.dart'
+    show RenderParagraph, RenderRepaintBoundary;
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -456,6 +457,18 @@ void main() {
     expect(find.textContaining('Lossless'), findsWidgets);
     await _save(tester, 'phone-recent-format');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a tablet names the date column in full', (tester) async {
+    await pumpSongs(tester, size: const Size(1280, 800), sort: 'latest');
+    final date = find.text('Date added');
+    final words = tester.renderObject<RenderParagraph>(date);
+    expect(words.didExceedMaxLines, isFalse);
+    expect(
+      tester.getTopRight(date).dx,
+      closeTo(tester.getTopRight(find.text('Jan 1').first).dx, 1),
+    );
+    await _save(tester, 'tablet-date');
   });
 
   testWidgets('a tablet gives the artist and album columns', (tester) async {

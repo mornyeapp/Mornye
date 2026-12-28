@@ -134,7 +134,14 @@ class MornyeSongColumnHeader extends StatelessWidget {
           title: name(title),
           artist: name(artist),
           album: name(album),
-          end: name(end, atEnd: true),
+          // Longer than what stands under it, into the album's free end.
+          end: OverflowBox(
+            fit: OverflowBoxFit.deferToChild,
+            alignment: AlignmentDirectional.centerEnd,
+            minWidth: 0,
+            maxWidth: 150,
+            child: name(end, atEnd: true),
+          ),
         ),
       ),
     );
