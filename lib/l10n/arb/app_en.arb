@@ -15622,6 +15622,26 @@
   "@linkDesktopFirewallHint": {
     "description": "Hint shown while the phone link server is on, about the operating system firewall prompt"
   },
+  "linkWindowsFirewallHint": "If Windows asks, allow Mornye on private networks you trust. Windows may treat a new hotspot or USB connection as public, where private access doesn’t apply.",
+  "@linkWindowsFirewallHint": {
+    "description": "Shown on Windows when Link is on and no phone is connected"
+  },
+  "linkWindowsFirewallTitle": "Windows Firewall and Mornye Link",
+  "@linkWindowsFirewallTitle": {
+    "description": "Title of the one-time explanation when sharing starts on Windows"
+  },
+  "linkWindowsFirewallMessage": "Windows may ask to let your phone connect to Mornye. Allow access only on private networks you trust. If your phone already connects, no changes are needed.",
+  "@linkWindowsFirewallMessage": {
+    "description": "Explains the Windows firewall prompt and when to review access"
+  },
+  "linkOpenFirewall": "Review firewall access",
+  "@linkOpenFirewall": {
+    "description": "Opens the Allowed apps page in Windows Firewall"
+  },
+  "linkFirewallOpenFailed": "Open Windows Security, then choose Firewall & network protection and Allow an app through firewall.",
+  "@linkFirewallOpenFailed": {
+    "description": "Fallback directions if Windows cannot open its Allowed apps page"
+  },
   "linkDesktopSectionComputer": "This computer",
   "@linkDesktopSectionComputer": {
     "description": "Section of the phone link settings about this computer's name and address"

@@ -8,10 +8,12 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/services/link/desktop/link_firewall_settings.dart';
 import 'package:mornye/services/link/link_pairing_code.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/link/link_pairing_qr.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
@@ -50,6 +52,7 @@ void main() {
     Locale? locale,
     bool? trustNetwork,
     List<String>? trustedSubnets,
+    Future<bool> Function()? openFirewall,
   }) async {
     SharedPreferences.setMockInitialValues({
       linkDesktopEnabledKey: enabled,
@@ -64,6 +67,7 @@ void main() {
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(_Settings.new),
+          linkFirewallSettingsProvider.overrideWithValue(openFirewall),
           ...linkHostOverrides(backend: backend, player: FakeLinkPlayer()),
         ],
         child: MaterialApp(
@@ -104,6 +108,84 @@ void main() {
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
 
+    testWidgets('$style: Windows explains sharing once and keeps inline help', (
+      tester,
+    ) async {
+      var opens = 0;
+      final en = lookupAppLocalizations(const Locale('en'));
+      await pumpPage(
+        tester,
+        mornye: mornye,
+        enabled: false,
+        openFirewall: () async {
+          opens++;
+          return false;
+        },
+      );
+      final review = find.text(en.linkOpenFirewall);
+      expect(review, findsNothing);
+      await tester.tap(find.byKey(const ValueKey('link-enable')));
+      await settle(tester);
+      expect(find.text(en.linkWindowsFirewallHint), findsOneWidget);
+      expect(find.text(en.linkWindowsFirewallTitle), findsOneWidget);
+      expect(opens, 0);
+      await tester.tap(find.text(en.dialogClose));
+      await settle(tester);
+      expect(opens, 0);
+      expect(backend.running, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      expect(prefs.getBool(linkFirewallPromptShownKey), isTrue);
+      for (final enabled in [false, true]) {
+        await tester.tap(find.byKey(const ValueKey('link-enable')));
+        await settle(tester);
+        expect(backend.running, enabled);
+        expect(find.text(en.linkWindowsFirewallTitle), findsNothing);
+      }
+      expect(opens, 0);
+      await tester.tap(review);
+      await settle(tester);
+      expect(opens, 1);
+      expect(find.text(en.linkFirewallOpenFailed), findsOneWidget);
+    });
+
+    testWidgets(
+      '$style: a failed start defers the firewall dialog until retry',
+      (tester) async {
+        final en = lookupAppLocalizations(const Locale('en'));
+        var opens = 0;
+        backend.startError = StateError('Server could not start');
+        await pumpPage(
+          tester,
+          mornye: mornye,
+          enabled: false,
+          openFirewall: () async {
+            opens++;
+            return true;
+          },
+        );
+        await tester.tap(find.byKey(const ValueKey('link-enable')));
+        await settle(tester);
+        expect(find.text(en.linkWindowsFirewallTitle), findsNothing);
+        backend.startError = null;
+        await tester.tap(find.text(en.dialogRetry));
+        await settle(tester);
+        expect(find.text(en.linkWindowsFirewallTitle), findsOneWidget);
+        expect(opens, 0);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AppAlertDialog),
+            matching: find.text(en.linkOpenFirewall),
+          ),
+        );
+        await settle(tester);
+        expect(opens, 1);
+        expect(find.text(en.linkWindowsFirewallTitle), findsNothing);
+        expect(find.text(en.linkOpenFirewall), findsOneWidget);
+        expect(find.text(en.linkFirewallOpenFailed), findsNothing);
+      },
+    );
+
     testWidgets('$style: the switch starts the server and shows its status', (
       tester,
     ) async {
@@ -123,6 +205,7 @@ void main() {
       await settle(tester);
 
       expect(backend.calls, contains('start:Studio'));
+      expect(find.byType(AppAlertDialog), findsNothing);
       expect(find.text('On, no phone connected'), findsOneWidget);
       expect(find.byKey(const ValueKey('link-firewall-hint')), findsOneWidget);
       expect(find.text('https://192.168.1.5:47710'), findsOneWidget);
@@ -143,7 +226,9 @@ void main() {
     testWidgets('$style: the pairing dialog closes when a phone pairs', (
       tester,
     ) async {
-      await pumpPage(tester, mornye: mornye);
+      await pumpPage(tester, mornye: mornye, openFirewall: () async => true);
+      expect(find.byKey(const ValueKey('link-firewall-hint')), findsOneWidget);
+      expect(find.byType(AppAlertDialog), findsNothing);
       await tester.tap(find.byKey(const ValueKey('link-pair')));
       await settle(tester);
 
@@ -190,6 +275,7 @@ void main() {
 
       expect(pin(), findsNothing);
       expect(find.text('Paired with Pixel'), findsOneWidget);
+      expect(find.byKey(const ValueKey('link-firewall-hint')), findsNothing);
       expect(find.byKey(const ValueKey('link-device-p1')), findsOneWidget);
       expect(backend.calls, isNot(contains('endPairing')));
       expect(tester.takeException(), isNull);
