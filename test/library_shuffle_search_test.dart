@@ -367,11 +367,15 @@ void main() {
       final l10n = l10nOf(tester);
       await tester.tap(
         (mornye
-                ? find.text(l10n.libraryFilterTitle)
+                ? findByTooltip(l10n.libraryFilterTitle)
                 : toolButton(l10n.libraryFilterTitle))
             .hitTestable(),
       );
       await settle(tester, 20);
+      if (mornye) {
+        await tester.tap(find.text(l10n.mornyeMoreFilters));
+        await settle(tester, 20);
+      }
       await tester.tap(find.text(l10n.libraryFilterDownloaded).last);
       await tester.ensureVisible(find.text(l10n.libraryFilterApply));
       await tester.pump();
@@ -521,7 +525,8 @@ void main() {
   }
 
   for (final desktop in [false, true]) {
-    for (final mornye in [false, true]) {
+    // Songs of a Mornye phone keeps its field at the top alone.
+    for (final mornye in [false, if (desktop) true]) {
       for (final reduceMotion in [false, true]) {
         testWidgets('a hidden search field comes back from the header '
             '(desktop: $desktop, Mornye: $mornye, '

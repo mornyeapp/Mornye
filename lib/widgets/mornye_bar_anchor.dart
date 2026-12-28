@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/mornye_pick_motion.dart';
 
 /// Holds a Mornye phone page's glass toolbar button where it rests while the
 /// page slides in or out, as the platform's bar does: the page moves under
 /// it, and the buttons of the page leaving and of the page arriving
-/// cross-fade in place.
+/// cross-fade in place. While items are picked it gives way to Select All
+/// and Done.
 class MornyeBarAnchor extends StatelessWidget {
   const MornyeBarAnchor({super.key, required this.child});
 
@@ -18,28 +20,49 @@ class MornyeBarAnchor extends StatelessWidget {
     final route = context.isMornye && !isDesktopPlatform
         ? ModalRoute.of(context)
         : null;
-    return route is PageRoute ? _BarAnchor(route: route, child: child) : child;
+    if (route is! PageRoute) return child;
+    final pick = MornyePickState.maybeOf(context);
+    return _BarAnchor(
+      route: route,
+      picking: pick?.motion.shape,
+      // Select All and Done stand here then, for a screen reader too.
+      child: ExcludeSemantics(excluding: pick?.picking ?? false, child: child),
+    );
   }
 }
 
 class _BarAnchor extends SingleChildRenderObjectWidget {
-  const _BarAnchor({required this.route, super.child});
+  const _BarAnchor({required this.route, required this.picking, super.child});
 
   final ModalRoute<dynamic> route;
 
+  /// 1 while the picking controls stand in the toolbar.
+  final Animation<double>? picking;
+
   @override
   _RenderBarAnchor createRenderObject(BuildContext context) =>
-      _RenderBarAnchor(route);
+      _RenderBarAnchor(route, picking);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderBarAnchor renderObject,
-  ) => renderObject.route = route;
+  ) => renderObject
+    ..picking = picking
+    ..route = route;
 }
 
 class _RenderBarAnchor extends RenderProxyBox {
-  _RenderBarAnchor(this._route);
+  _RenderBarAnchor(this._route, this._picking);
+
+  Animation<double>? _picking;
+  set picking(Animation<double>? value) {
+    if (identical(value, _picking)) return;
+    if (attached) _unlisten();
+    _picking = value;
+    if (attached) _listen();
+    markNeedsPaint();
+  }
 
   ModalRoute<dynamic> _route;
   set route(ModalRoute<dynamic> value) {
@@ -69,7 +92,7 @@ class _RenderBarAnchor extends RenderProxyBox {
     final primary = _route.animation;
     final secondary = _route.secondaryAnimation;
     if (primary == null || secondary == null) return;
-    _ticks = Listenable.merge([primary, secondary])
+    _ticks = Listenable.merge([primary, secondary, _picking])
       ..addListener(markNeedsPaint);
   }
 
@@ -131,7 +154,8 @@ class _RenderBarAnchor extends RenderProxyBox {
     final child = this.child;
     if (child == null) return;
     _shift = _pageShift(_route);
-    _presence = _presenceIn(_route);
+    _presence =
+        _presenceIn(_route) * (1 - (_picking?.value ?? 0).clamp(0.0, 1.0));
     if (_presence <= 0) {
       _layer.layer = null;
       return;

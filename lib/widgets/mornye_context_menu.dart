@@ -1229,6 +1229,7 @@ class MornyeMenuAction {
     required this.onPressed,
     this.subtitle,
     this.selected = false,
+    this.checked,
     this.destructive = false,
     this.disclosure = false,
   });
@@ -1239,10 +1240,87 @@ class MornyeMenuAction {
   final String? subtitle;
   final VoidCallback? onPressed;
   final bool selected;
+
+  /// One of several choices, with a tick or its empty place for an icon.
+  final bool? checked;
   final bool destructive;
 
   /// Marks a row that leads to more choices with a trailing chevron.
   final bool disclosure;
+}
+
+/// A question in a menu's place beside the control that asks it. A tap
+/// outside answers no, so it has the one button.
+class MornyeMenuQuestion extends StatelessWidget {
+  const MornyeMenuQuestion({
+    super.key,
+    required this.title,
+    required this.content,
+    required this.confirmLabel,
+    required this.onConfirm,
+  });
+
+  final String title;
+  final Widget? content;
+  final String confirmLabel;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = MornyeTheme.fromContext(context);
+    final scheme = theme.colorScheme;
+    return Theme(
+      data: theme,
+      child: _MenuSurface(
+        clear: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+              ),
+              if (content != null) ...[
+                const SizedBox(height: 4),
+                DefaultTextStyle.merge(
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 14,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  child: content!,
+                ),
+              ],
+              const SizedBox(height: 14),
+              CupertinoButton(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                minimumSize: const Size(44, 50),
+                borderRadius: BorderRadius.circular(25),
+                color: CupertinoColors.systemRed.color,
+                onPressed: onConfirm,
+                child: Text(
+                  confirmLabel,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// One frosted popover, with compact shortcuts and separated action groups.
@@ -1251,14 +1329,23 @@ class MornyeContextMenu extends StatelessWidget {
     super.key,
     this.quickActions = const [],
     required this.groups,
+    this.captions = const [],
     this.inheritSurface = false,
     this.clearGlass = false,
     this.dense = false,
+    this.resizes = false,
   });
 
   final List<MornyeMenuAction> quickActions;
   final List<List<MornyeMenuAction>> groups;
+
+  /// A name over each of [groups], null for none. Not on a computer.
+  final List<String?> captions;
   final bool inheritSurface;
+
+  /// Eases to a new height when its rows change, as when a row turns to
+  /// another page.
+  final bool resizes;
 
   /// Clear glass that takes its colour from the page behind it, for a menu
   /// over artwork. Other menus keep a neutral tint, which reads the same on
@@ -1297,7 +1384,13 @@ class MornyeContextMenu extends StatelessWidget {
               ],
             ),
           );
-    final actions = Padding(
+    final named = groups.length == captions.length
+        ? [
+            for (final (index, group) in groups.indexed)
+              if (group.isNotEmpty) captions[index],
+          ]
+        : null;
+    Widget actions = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1322,11 +1415,36 @@ class MornyeContextMenu extends StatelessWidget {
                   ),
                 ),
               ),
+            if (named?[i] case final caption?)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 2),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      caption,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 13,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             for (final action in visibleGroups[i]) _action(theme, action),
           ],
         ],
       ),
     );
+    if (resizes && !MediaQuery.disableAnimationsOf(context)) {
+      actions = AnimatedSize(
+        duration: MornyeMotion.standard.duration,
+        curve: MornyeMotion.standard.curve,
+        alignment: Alignment.topCenter,
+        child: actions,
+      );
+    }
     return Theme(
       data: theme,
       child: _MenuSurface(
@@ -1409,7 +1527,11 @@ class MornyeContextMenu extends StatelessWidget {
         : action.selected
         ? theme.colorScheme.primary
         : theme.colorScheme.onSurface;
-    final icon = action.icon == null
+    final icon = action.checked != null
+        ? action.checked!
+              ? Icon(CupertinoIcons.checkmark, size: 22, color: color)
+              : const SizedBox(width: 22)
+        : action.icon == null
         ? null
         : Icon(
             mornyeIconFor(action.icon!),
@@ -1430,7 +1552,7 @@ class MornyeContextMenu extends StatelessWidget {
       ),
     );
     return Semantics(
-      selected: action.selected,
+      selected: action.checked ?? action.selected,
       child: CupertinoButton(
         // The system's row height; the quick actions keep the larger target.
         minimumSize: compact ? const Size(48, 48) : const Size(44, 44),

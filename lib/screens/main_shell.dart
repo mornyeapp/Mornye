@@ -90,6 +90,8 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/mornye_selection_bar.dart'
+    show MornyePickPillSeat;
 import 'package:mornye/widgets/mornye_tablet_player.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/mornye_tablet_shell.dart';
@@ -2000,7 +2002,9 @@ class _MainShellState extends ConsumerState<MainShell>
                           : double.infinity,
                     ),
                     child: mornyeTablet
-                        ? const MiniPlayer(wide: true, bottomPadding: 0)
+                        ? const MornyePickPillSeat(
+                            child: MiniPlayer(wide: true, bottomPadding: 0),
+                          )
                         : useNavigationRail
                         ? const MiniPlayer()
                         : _KeyboardOpenProvider(

@@ -11585,5 +11585,14 @@
   "lockPlayerIdleSubtitle": "Kimse bilgisayarı kullanmazken çalan şarkı",
   "lockPlayerIdleShow": "Bilgisayar boştayken göster",
   "lockPlayerIdleShowSubtitle": "Mornye penceresinde bir şarkı çalarken. Herhangi bir hareket kapatır.",
-  "lockPlayerIdleAfter": "Şu süre sonra göster"
+  "lockPlayerIdleAfter": "Şu süre sonra göster",
+  "mornyeEditFile": "Dosyayı Düzenle",
+  "mornyeEditFiles": "Dosyaları Düzenle",
+  "mornyeSelectSongs": "Şarkı Seç",
+  "mornyeSelectSong": "Seç",
+  "mornyeShowFormat": "Biçimi Göster",
+  "mornyeSortBy": "Sıralama ölçütü",
+  "mornyeShowSongs": "Göster",
+  "mornyeAllSongs": "Tüm Şarkılar",
+  "mornyeMoreFilters": "Diğer Filtreler…"
 }

@@ -44,13 +44,14 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
-    show HeaderCircleButton, MornyeActionCapsule;
+    show MornyeActionCapsule;
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/mornye_song_list.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/cover_restack.dart';
 import 'package:mornye/widgets/error_card.dart' show StateBadge;
@@ -281,8 +282,17 @@ void main() {
   AppLocalizations l10nOf(WidgetTester tester) =>
       AppLocalizations.of(tester.element(find.byType(QueueTab)));
 
-  /// What opens the sort choices: Material's Sort tool, Mornye's Filters
-  /// button, which on a computer is the toolbar's Filters disc.
+  /// Opens the Songs menu of a Mornye phone and the sheet behind it.
+  Future<void> openMoreFilters(WidgetTester tester) async {
+    final l10n = l10nOf(tester);
+    await tester.tap(findByTooltip(l10n.libraryFilterTitle).hitTestable());
+    await pumpFrames(tester);
+    await tester.tap(find.text(l10n.mornyeMoreFilters));
+    await pumpFrames(tester);
+  }
+
+  /// What opens the sort choices: Material's Sort tool, or the Filters disc
+  /// of Mornye's toolbar on a computer.
   Finder sortMenuButton(
     WidgetTester tester, {
     required bool desktop,
@@ -292,9 +302,18 @@ void main() {
     if (desktop && mornye) {
       return findByTooltip(l10n.libraryFilterTitle).hitTestable();
     }
-    return find
-        .text(mornye ? l10n.libraryFilterTitle : l10n.libraryFilterSortLatest)
-        .hitTestable();
+    return find.text(l10n.libraryFilterSortLatest).hitTestable();
+  }
+
+  /// Opens the sort choices, which a Mornye phone keeps with its filters.
+  Future<void> openSorts(
+    WidgetTester tester, {
+    required bool desktop,
+    required bool mornye,
+  }) async {
+    if (mornye && !desktop) return openMoreFilters(tester);
+    await tester.tap(sortMenuButton(tester, desktop: desktop, mornye: mornye));
+    await pumpFrames(tester, 10);
   }
 
   /// Picks a sort choice in the open sheet. Mornye on a computer keeps the
@@ -358,7 +377,7 @@ void main() {
         .byItemId
         .values
         .single;
-    final rows = find.byType(TrackCard).evaluate().toSet();
+    final rows = find.byType(MornyeSongRow).evaluate().toSet();
     expect(rows, isNotEmpty);
     var rebuilds = 0;
     final previous = debugOnRebuildDirtyWidget;
@@ -399,8 +418,11 @@ void main() {
           listeningStatisticsEnabled: false,
         ),
       );
-      bool isCard(Widget widget) =>
-          view == 'grid' ? _isCoverCell(widget) : widget is TrackCard;
+      bool isCard(Widget widget) => view == 'grid'
+          ? _isCoverCell(widget)
+          : mornye
+          ? widget is MornyeSongRow
+          : widget is TrackCard;
       expect(find.byWidgetPredicate(isCard), findsWidgets);
       var builds = 0;
       final previous = debugOnRebuildDirtyWidget;
@@ -420,8 +442,10 @@ void main() {
       expect(builds, 0);
 
       await tester.longPress(find.text('Song 0').hitTestable());
-      for (var i = 0; i < 12; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
+      await pumpFrames(tester, 12);
+      if (mornye) {
+        await tester.tap(find.text(l10nOf(tester).mornyeSelectSong));
+        await pumpFrames(tester);
       }
       final bar = find.byType(LibraryTrackSelectionBar);
       expect(bar, findsOneWidget);
@@ -548,11 +572,13 @@ void main() {
         final scroll = tester
             .state<NestedScrollViewState>(find.byType(NestedScrollView))
             .innerController;
-        final first = find.byType(TrackCard).first;
+        String titleOf(Widget row) =>
+            row is MornyeSongRow ? row.title : (row as TrackCard).title;
+        final first = find.byType(mornye ? MornyeSongRow : TrackCard).first;
         const target = 8130.25;
         scroll.jumpTo(target);
         await tester.pump();
-        final title = tester.widget<TrackCard>(first).title;
+        final title = titleOf(tester.widget(first));
         final position = tester.getTopLeft(first);
         // Overlapping steps lay out each intervening song with all controls.
         for (var y = 0.0; y < target; y += 650) {
@@ -561,7 +587,7 @@ void main() {
         }
         scroll.jumpTo(target);
         await tester.pump();
-        expect(tester.widget<TrackCard>(first).title, title);
+        expect(titleOf(tester.widget(first)), title);
         expect(tester.getTopLeft(first), position);
       },
     );
@@ -577,7 +603,10 @@ void main() {
       final scroll = tester.state<NestedScrollViewState>(
         find.byType(NestedScrollView),
       );
-      final first = tester.widget<TrackCard>(find.byType(TrackCard).first);
+      String titleOf(Widget row) =>
+          row is MornyeSongRow ? row.title : (row as TrackCard).title;
+      final type = mornye ? MornyeSongRow : TrackCard;
+      final first = titleOf(tester.widget(find.byType(type).first));
       final covers = <String>{};
       final builtCards = <String>{};
       var artistRows = 0;
@@ -585,14 +614,14 @@ void main() {
       debugOnRebuildDirtyWidget = (element, builtOnce) {
         saved?.call(element, builtOnce);
         final widget = element.widget;
-        if (widget is TrackCard) builtCards.add(widget.title);
+        if (widget.runtimeType == type) builtCards.add(titleOf(widget));
         if (widget is ClickableArtistName && !builtOnce) artistRows++;
         if (widget is Hero && widget.tag.toString().startsWith('cover_lib_')) {
           covers.add(widget.tag.toString());
         }
       };
       addTearDown(() => debugOnRebuildDirtyWidget = saved);
-      final cards = find.byType(TrackCard, skipOffstage: false);
+      final cards = find.byType(type, skipOffstage: false);
       // Follow a long jump with a smaller one just beyond the cache.
       for (final offset in [12000.25, 13900.25]) {
         covers.clear();
@@ -600,20 +629,26 @@ void main() {
         artistRows = 0;
         scroll.innerController.jumpTo(offset);
         await tester.pump();
-        final retained = tester.widgetList<TrackCard>(cards).toList();
+        final retained = tester.widgetList(cards).toList();
         expect(retained.length, inInclusiveRange(1, 30));
         expect(covers.length, inInclusiveRange(1, retained.length + 1));
         expect(builtCards.length, inInclusiveRange(1, retained.length + 1));
         // All skipped songs credit the same artist. One layout is enough.
-        expect(artistRows, inInclusiveRange(1, retained.length + 2));
-        for (final card in retained) {
-          expect(card.leading, mornye ? isA<Hero>() : isA<RestackCover>());
+        // A Mornye row has no artist link.
+        expect(
+          artistRows,
+          inInclusiveRange(mornye ? 0 : 1, retained.length + 2),
+        );
+        for (final card in retained.whereType<TrackCard>()) {
+          expect(card.leading, isA<RestackCover>());
           expect(card.onTap, isNotNull);
         }
       }
       debugOnRebuildDirtyWidget = saved;
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text(first.title), findsNothing);
+      expect(find.text(first), findsNothing);
+      // Mornye's Songs has its field at the top and no button for it.
+      if (mornye) return;
 
       final built = <String>{};
       final previous = debugOnRebuildDirtyWidget;
@@ -628,15 +663,15 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(scroll.outerController.offset, 0);
       expect(scroll.innerController.offset, 0);
-      expect(find.text(first.title), findsOneWidget);
-      expect(built, contains(first.title));
+      expect(find.text(first), findsOneWidget);
+      expect(built, contains(first));
       expect(built.length, lessThan(25));
 
       // A second drag can resume inside the range measured before search.
       built.clear();
       scroll.innerController.jumpTo(8000.25);
       await tester.pump();
-      expect(find.text(first.title), findsNothing);
+      expect(find.text(first), findsNothing);
       expect(built.length, inInclusiveRange(1, 24));
     });
   }
@@ -649,9 +684,9 @@ void main() {
       of: find.byType(SliverAppBar),
       matching: find.byType(MornyeActionCapsule),
     );
-    // The search button's glass is away with it while the field shows.
-    expect(buttons, findsOneWidget);
-    final back = tester.element(buttons);
+    // Back stands alone, Filters and More share a capsule.
+    expect(buttons, findsNWidgets(2));
+    final back = tester.element(buttons.first);
     final liquid = GlassBackdropGroup.keyOf(back);
     final frosted = BackdropGroup.of(back);
     expect(liquid, isNotNull);
@@ -663,12 +698,9 @@ void main() {
     await tester.drag(find.text('Song 0'), const Offset(0, -300));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    final search = tester.element(
-      find.byKey(const ValueKey('library-search-action')),
-    );
-    expect(search.widget, isA<HeaderCircleButton>());
-    expect(GlassBackdropGroup.keyOf(search), same(liquid));
-    expect(BackdropGroup.of(search), same(frosted));
+    final actions = tester.element(buttons.last);
+    expect(GlassBackdropGroup.keyOf(actions), same(liquid));
+    expect(BackdropGroup.of(actions), same(frosted));
   });
 
   testWidgets('a Material phone playlist page grows out of its cell', (
@@ -870,12 +902,7 @@ void main() {
           '(desktop: $desktop, Mornye: $mornye)', (tester) async {
         await pumpLibrary(tester, desktop: desktop, mornye: mornye);
         final l10n = l10nOf(tester);
-        await tester.tap(
-          sortMenuButton(tester, desktop: desktop, mornye: mornye),
-        );
-        for (var i = 0; i < 10; i++) {
-          await tester.pump(const Duration(milliseconds: 50));
-        }
+        await openSorts(tester, desktop: desktop, mornye: mornye);
         await chooseSort(
           tester,
           l10n.searchSortTitleAZ,
@@ -925,12 +952,7 @@ void main() {
           ),
           findsNothing,
         );
-        await tester.tap(
-          sortMenuButton(tester, desktop: desktop, mornye: mornye),
-        );
-        for (var i = 0; i < 10; i++) {
-          await tester.pump(const Duration(milliseconds: 50));
-        }
+        await openSorts(tester, desktop: desktop, mornye: mornye);
         if (mornye && !desktop) {
           await tester.ensureVisible(
             find.text(l10n.libraryFilterSortSizeLargest),
@@ -1058,12 +1080,7 @@ void main() {
               ? l10n.libraryFilterSortYearDesc
               : l10n.libraryFilterSortYearAsc;
           final mode = newest ? 'year-desc' : 'year-asc';
-          await tester.tap(
-            sortMenuButton(tester, desktop: desktop, mornye: mornye),
-          );
-          for (var i = 0; i < 10; i++) {
-            await tester.pump(const Duration(milliseconds: 50));
-          }
+          await openSorts(tester, desktop: desktop, mornye: mornye);
           await chooseSort(tester, label, desktop: desktop, mornye: mornye);
           if (mornye) {
             await tester.ensureVisible(find.text(l10n.libraryFilterApply));
@@ -2568,12 +2585,12 @@ void main() {
         tester.element(find.byType(QueueTab)),
       );
       container.read(settingsProvider.notifier).setHistorySortMode('oldest');
-      await tester.tap(
-        mornye
-            ? find.text(l10n.libraryFilterTitle).hitTestable()
-            : toolButton(l10n.libraryFilterTitle),
-      );
-      await pumpFrames(tester);
+      if (mornye) {
+        await openMoreFilters(tester);
+      } else {
+        await tester.tap(toolButton(l10n.libraryFilterTitle));
+        await pumpFrames(tester);
+      }
       await tester.tap(find.text(l10n.libraryFilterQualityHiRes));
       await tester.ensureVisible(find.text(l10n.libraryFilterApply));
       await tester.pump();
@@ -2658,7 +2675,7 @@ void main() {
     final l10n = l10nOf(tester);
 
     expect(find.byType(M3EButtonGroup), findsNothing);
-    expect(find.text(l10n.libraryFilterTitle), findsOneWidget);
+    expect(findByTooltip(l10n.libraryFilterTitle), findsOneWidget);
   });
 
   for (final mornye in [false, true]) {
@@ -3405,14 +3422,16 @@ void main() {
         }
       }
 
-      await tester.tap(
-        !mornye
-            ? toolButton(l10n.libraryFilterTitle)
-            : desktop
-            ? findByTooltip(l10n.libraryFilterTitle).hitTestable()
-            : find.text(l10n.libraryFilterTitle).hitTestable(),
-      );
-      await settle();
+      if (mornye && !desktop) {
+        await openMoreFilters(tester);
+      } else {
+        await tester.tap(
+          mornye
+              ? findByTooltip(l10n.libraryFilterTitle).hitTestable()
+              : toolButton(l10n.libraryFilterTitle),
+        );
+        await settle();
+      }
       final away = l10n.librarySourceUnavailable('Shelf');
       if (desktop) {
         await tester.tap(

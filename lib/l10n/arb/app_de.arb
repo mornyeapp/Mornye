@@ -11326,5 +11326,14 @@
   "lockPlayerIdleSubtitle": "Der laufende Song, während niemand den Computer benutzt",
   "lockPlayerIdleShow": "Zeigen, wenn der Computer ruht",
   "lockPlayerIdleShowSubtitle": "Während ein Song im Mornye-Fenster läuft. Jede Bewegung schließt ihn.",
-  "lockPlayerIdleAfter": "Zeigen nach"
+  "lockPlayerIdleAfter": "Zeigen nach",
+  "mornyeEditFile": "Datei bearbeiten",
+  "mornyeEditFiles": "Dateien bearbeiten",
+  "mornyeSelectSongs": "Titel auswählen",
+  "mornyeSelectSong": "Auswählen",
+  "mornyeShowFormat": "Format anzeigen",
+  "mornyeSortBy": "Sortieren nach",
+  "mornyeShowSongs": "Anzeigen",
+  "mornyeAllSongs": "Alle Titel",
+  "mornyeMoreFilters": "Weitere Filter …"
 }

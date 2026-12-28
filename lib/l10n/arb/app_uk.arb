@@ -11609,5 +11609,14 @@
   "lockPlayerIdleSubtitle": "Пісня, що грає, поки комп'ютером ніхто не користується",
   "lockPlayerIdleShow": "Показувати, коли комп'ютер простоює",
   "lockPlayerIdleShowSubtitle": "Поки пісня грає у вікні Mornye. Будь-який рух закриває його.",
-  "lockPlayerIdleAfter": "Показувати через"
+  "lockPlayerIdleAfter": "Показувати через",
+  "mornyeEditFile": "Редагувати файл",
+  "mornyeEditFiles": "Редагувати файли",
+  "mornyeSelectSongs": "Вибрати пісні",
+  "mornyeSelectSong": "Вибрати",
+  "mornyeShowFormat": "Показувати формат",
+  "mornyeSortBy": "Сортування",
+  "mornyeShowSongs": "Показати",
+  "mornyeAllSongs": "Усі пісні",
+  "mornyeMoreFilters": "Інші фільтри…"
 }

@@ -11578,5 +11578,14 @@
   "lockPlayerIdleSubtitle": "Il brano in riproduzione mentre nessuno usa il computer",
   "lockPlayerIdleShow": "Mostra quando il computer è inattivo",
   "lockPlayerIdleShowSubtitle": "Mentre un brano suona nella finestra di Mornye. Qualsiasi movimento lo chiude.",
-  "lockPlayerIdleAfter": "Mostra dopo"
+  "lockPlayerIdleAfter": "Mostra dopo",
+  "mornyeEditFile": "Modifica file",
+  "mornyeEditFiles": "Modifica file",
+  "mornyeSelectSongs": "Seleziona brani",
+  "mornyeSelectSong": "Seleziona",
+  "mornyeShowFormat": "Mostra formato",
+  "mornyeSortBy": "Ordina per",
+  "mornyeShowSongs": "Mostra",
+  "mornyeAllSongs": "Tutti i brani",
+  "mornyeMoreFilters": "Altri filtri…"
 }

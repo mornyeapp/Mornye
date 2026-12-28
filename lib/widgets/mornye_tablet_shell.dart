@@ -19,6 +19,8 @@ import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
+import 'package:mornye/widgets/mornye_pick_motion.dart';
+import 'package:mornye/widgets/mornye_selection_bar.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -125,6 +127,15 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
 
   bool get _shown => _beside! ? mornyeTabletSidebar.value : _over;
 
+  /// Turns the tabs into Select All, the count and Done.
+  MornyePickState? _pick;
+
+  void _leavePick() {
+    _pick?.motion
+      ?..framesTitle = false
+      ..removeBar();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -135,6 +146,14 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final pick = MornyePickState.maybeOf(context);
+    if (pick?.motion != _pick?.motion) {
+      _leavePick();
+      pick?.motion
+        ?..framesTitle = true
+        ..addBar();
+    }
+    _pick = pick;
     final beside = MornyeTabletFrame.holdsSidebar(MediaQuery.widthOf(context));
     if (beside == _beside) return;
     // A turned tablet starts from the page alone or its kept sidebar.
@@ -145,6 +164,7 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
 
   @override
   void dispose() {
+    _leavePick();
     mornyeTabletSidebar.removeListener(_follow);
     _open.dispose();
     super.dispose();
@@ -260,8 +280,10 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
         onClose: _toggle,
       ),
     );
+    final pick = _pick;
+    final content = MornyePickBarContent.maybeOf(context);
     return AnimatedBuilder(
-      animation: _open,
+      animation: Listenable.merge([_open, pick?.motion.tabs]),
       child: widget.child,
       builder: (context, child) {
         final open = _open.value.clamp(0.0, 1.0);
@@ -269,6 +291,12 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
         final start = beside ? width * open : 0.0;
         // The tabs go as the sidebar comes, well before it is all there.
         final tabs = (1 - open * 2.5).clamp(0.0, 1.0);
+        // Picking takes the middle of their row; on a row of their own they
+        // rest as the page's other controls do.
+        final unpicked = pick?.motion.tabs.value ?? 1.0;
+        final tabOpacity =
+            tabs * (sharesRow ? unpicked : lerpDouble(0.3, 1, unpicked)!);
+        final picking = pick?.picking ?? false;
         final besideNow = beside && _open.value > 0;
         var page = media.copyWith(
           size: Size(media.size.width - start, media.size.height),
@@ -317,12 +345,12 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
               top: media.padding.top + MornyeTabletTabBar.top,
               height: MornyeTabletTabBar.height,
               child: Offstage(
-                offstage: tabs == 0,
+                offstage: tabOpacity == 0,
                 child: IgnorePointer(
-                  ignoring: tabs < 1,
+                  ignoring: tabs < 1 || picking,
                   child: Center(
                     child: Opacity(
-                      opacity: tabs,
+                      opacity: tabOpacity,
                       child: Transform.scale(
                         scale: lerpDouble(0.9, 1, tabs)!,
                         child: bar,
@@ -332,6 +360,21 @@ class _MornyeTabletFrameState extends ConsumerState<MornyeTabletFrame>
                 ),
               ),
             ),
+            if (pick != null && content?.bar != null)
+              PositionedDirectional(
+                start: start,
+                end: 0,
+                top: 0,
+                child: MediaQuery(
+                  data: page,
+                  child: MornyePickTitleBar(
+                    motion: pick.motion,
+                    picking: picking,
+                    covers: content!.coversTop,
+                    child: const MornyePickBarHost(),
+                  ),
+                ),
+              ),
             if (!beside && open > 0)
               Positioned.fill(
                 child: GestureDetector(

@@ -79,6 +79,33 @@ Route<T> appDialogRoute<T>({
   );
 }
 
+/// Lets a control that was just pressed show the question its action asks
+/// beside itself instead of in a dialog.
+abstract final class AnchoredQuestion {
+  static Future<bool?> Function(SheetQuestionPage question)? _open;
+
+  /// Runs [action]; the first question it asks goes to [open].
+  static Future<void> during(
+    Future<bool?> Function(SheetQuestionPage question) open,
+    VoidCallback action,
+  ) async {
+    _open = open;
+    try {
+      // Actions are typed void; most still hand back the work they started.
+      final Object? work = Function.apply(action, const []);
+      if (work is Future<Object?>) await work;
+    } finally {
+      if (identical(_open, open)) _open = null;
+    }
+  }
+
+  static Future<bool?>? _take(SheetQuestionPage question) {
+    final open = _open;
+    _open = null;
+    return open?.call(question);
+  }
+}
+
 /// Asks a yes/no question: the cancel action pops false, the confirm action
 /// pops true, and dismissing the dialog counts as cancel. [content] replaces
 /// the plain [message] text; the flags map onto the two [AppDialogAction]s.
@@ -129,7 +156,8 @@ Future<bool> showAppConfirmDialog(
   // Asked by a row of a menu or by a page of a sheet, it is the card that
   // sheet becomes. A menu beside its row asks it in there.
   if (SheetPagesController.takeQuestion(question) ??
-          SheetFlow.confirm(context, question)
+          SheetFlow.confirm(context, question) ??
+          AnchoredQuestion._take(question)
       case final answer?) {
     return await answer ?? false;
   }

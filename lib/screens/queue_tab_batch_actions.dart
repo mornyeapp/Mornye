@@ -58,6 +58,8 @@ extension _QueueTabBatchActions on _QueueTabState {
       _selectedItemsFromAll(allItems),
       onExitSelectionMode: _exitSelectionMode,
       onSheetOpen: () {
+        // A sheet rises over Mornye's bar, which is part of the shell.
+        if (mornyePicksInChrome(this.context)) return;
         _suppressSelectionOverlay = true;
         _hideSelectionOverlay();
         _hidePlaylistSelectionOverlay();
@@ -94,6 +96,7 @@ extension _QueueTabBatchActions on _QueueTabState {
       onExitSelectionMode: _exitSelectionMode,
       remove: remove,
       onConfirmOpen: () {
+        if (mornyePicksInChrome(context)) return;
         _suppressSelectionOverlay = true;
         _hideSelectionOverlay();
         _hidePlaylistSelectionOverlay();

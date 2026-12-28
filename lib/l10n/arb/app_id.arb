@@ -13810,5 +13810,14 @@
   "lockPlayerIdleSubtitle": "Lagu yang diputar saat komputer tidak dipakai",
   "lockPlayerIdleShow": "Tampilkan saat komputer tidak dipakai",
   "lockPlayerIdleShowSubtitle": "Selama lagu diputar di jendela Mornye. Gerakan apa pun menutupnya.",
-  "lockPlayerIdleAfter": "Tampilkan setelah"
+  "lockPlayerIdleAfter": "Tampilkan setelah",
+  "mornyeEditFile": "Edit File",
+  "mornyeEditFiles": "Edit File",
+  "mornyeSelectSongs": "Pilih Lagu",
+  "mornyeSelectSong": "Pilih",
+  "mornyeShowFormat": "Tampilkan Format",
+  "mornyeSortBy": "Urutkan menurut",
+  "mornyeShowSongs": "Tampilkan",
+  "mornyeAllSongs": "Semua Lagu",
+  "mornyeMoreFilters": "Filter Lainnya…"
 }

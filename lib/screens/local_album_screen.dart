@@ -47,6 +47,8 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/library_album_rows.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/mornye_selection_bar.dart'
+    show mornyePicksInChrome;
 
 final _log = AppLogger('LocalAlbum');
 
@@ -680,6 +682,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       task: task,
       isActive: () => mounted,
       onSelectionHide: () async {
+        // The sheet rises over Mornye's bar, a part of the shell.
+        if (mornyePicksInChrome(context)) return;
         setState(() => isSelectionMode = false);
         // Allow the selection bar's 250 ms slide-out to finish.
         await Future<void>.delayed(const Duration(milliseconds: 300));

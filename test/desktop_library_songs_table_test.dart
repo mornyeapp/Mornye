@@ -41,6 +41,7 @@ import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/mornye_song_list.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -1403,8 +1404,13 @@ void main() {
   ]) {
     final grid = view == 'grid';
     // A song's cell: its cover and the name under it, or its row.
-    final card = grid ? ExpressivePressable : TrackCard;
-    for (final tapPlays in [true, false]) {
+    final card = grid
+        ? ExpressivePressable
+        : mornye
+        ? MornyeSongRow
+        : TrackCard;
+    // A tap in Mornye's Songs always plays.
+    for (final tapPlays in [true, if (!mornye) false]) {
       testWidgets('a phone Songs row ${tapPlays ? 'plays' : 'opens details'} '
           'on a tap (mornye: $mornye, $view)', (tester) async {
         final playback = LibraryPlaybackRecorder();
@@ -1421,7 +1427,7 @@ void main() {
         final row = find.widgetWithText(card, 'Alpha');
         expect(
           find.descendant(of: row, matching: findByTooltip('Show details')),
-          tapPlays ? findsOneWidget : findsNothing,
+          tapPlays && !mornye ? findsOneWidget : findsNothing,
         );
         expect(
           find.descendant(
@@ -1444,10 +1450,6 @@ void main() {
           expect(find.byType(TrackMetadataScreen), findsNothing);
         } else {
           expect(playback.paths, isEmpty);
-          // Material extracts the embedded cover first; see the desktop test.
-          if (mornye) {
-            expectAlphaDetails(tester);
-          }
         }
       });
     }
@@ -1467,6 +1469,10 @@ void main() {
       await _settle(tester);
       await tester.longPress(find.text('Alpha'));
       await _settle(tester);
+      if (mornye) {
+        await tester.tap(find.text('Select'));
+        await _settle(tester);
+      }
       expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
       await tester.tap(find.text('Bravo'));
       await _settle(tester);
@@ -1488,6 +1494,8 @@ void main() {
               .hitTestable(),
           findsNothing,
         );
+      } else if (mornye) {
+        expect(tester.widget<MornyeSongRow>(selected).picked, isTrue);
       } else {
         expect(tester.widget<TrackCard>(selected).isSelected, isTrue);
       }
@@ -1509,7 +1517,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 500));
     }
-    final row = find.widgetWithText(TrackCard, 'Alpha');
+    final row = find.widgetWithText(MornyeSongRow, 'Alpha');
     final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
     expect(
       find.descendant(

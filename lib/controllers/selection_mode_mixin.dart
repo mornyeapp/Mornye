@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/drag_select.dart';
+import 'package:mornye/widgets/mornye_selection_bar.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 
 /// Shared multi-select state for list screens: enter/exit selection mode,
@@ -44,6 +45,14 @@ mixin SelectionModeMixin<T extends StatefulWidget> on State<T> {
       selectionAnchorId = null;
     });
   }
+
+  /// Takes every mark away. Mornye stays ready to pick until Done.
+  void deselectAll() => mornyePicksInChrome(context)
+      ? setState(() {
+          selectedIds.clear();
+          selectionAnchorId = null;
+        })
+      : exitSelectionMode();
 
   /// Marks [child] as the row of [itemId] for a finger sliding over the list.
   Widget slideSelectRow(String itemId, Widget child) =>
@@ -138,7 +147,7 @@ mixin SelectionModeMixin<T extends StatefulWidget> on State<T> {
     setState(() {
       if (selectedIds.contains(itemId)) {
         selectedIds.remove(itemId);
-        if (selectedIds.isEmpty) {
+        if (selectedIds.isEmpty && !mornyePicksInChrome(context)) {
           isSelectionMode = false;
         }
       } else {
@@ -173,7 +182,7 @@ mixin SelectionModeMixin<T extends StatefulWidget> on State<T> {
       allSelected: allSelected,
       onClose: exitSelectionMode,
       onToggleSelectAll: allSelected
-          ? onDeselectAll ?? exitSelectionMode
+          ? onDeselectAll ?? deselectAll
           : () => selectAll(ids),
       bottomPadding: bottomPadding,
       allSelectedLabel: allSelectedLabel,
@@ -193,11 +202,13 @@ mixin SelectionModeMixin<T extends StatefulWidget> on State<T> {
     bool exitIfEmpty = true,
   }) {
     bool missing(String id) => !contains(id);
+    final had = selectedIds.isNotEmpty;
     selectedIds.removeWhere(missing);
     // A continuing slide restores its starting selection on each move.
     // Drop rows that left the list from both snapshots.
     _slideSelectBase?.removeWhere(missing);
-    if (exitIfEmpty && selectedIds.isEmpty && isSelectionMode) {
+    // Nothing picked yet is not a selection whose items are gone.
+    if (exitIfEmpty && had && selectedIds.isEmpty && isSelectionMode) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && selectedIds.isEmpty && isSelectionMode) {
           setState(() => isSelectionMode = false);

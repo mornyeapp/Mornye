@@ -291,8 +291,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     // collections lead All Playlists.
     final desktopSections =
         context.isMornye && isDesktopPlatform && !rootLibrary;
+    // So is a phone's and a tablet's.
+    final mornyeSongs = _mornyeSongs(context);
     final collectionEntries =
-        filterMode == 'all' && !rootLibrary && !desktopSections
+        filterMode == 'all' && !rootLibrary && !context.isMornye
         ? [
             ..._specialCollectionEntries(collectionState),
             for (var i = 0; i < collectionState.playlistCount; i++)
@@ -301,7 +303,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         : const <_CollectionEntry>[];
     final collectionCount = collectionEntries.length;
     final specialEntries =
-        filterMode == 'playlists' && (rootLibrary || desktopSections)
+        filterMode == 'playlists' && (rootLibrary || context.isMornye)
         ? _specialCollectionEntries(collectionState)
         : const <_CollectionEntry>[];
     // Material lists group rows under pinned sections.
@@ -579,6 +581,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         (filterMode == 'all' || filterMode == 'singles') &&
         !covers &&
         !songsTable &&
+        !mornyeSongs &&
         totalTrackCount == 0 &&
         // Songs read before their count get the count's row instead.
         (allFilteredUnifiedItems.isEmpty
@@ -680,7 +683,11 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         };
 
     final counted =
-        totalTrackCount > 0 && filterMode == 'all' && !songsTable && !covers;
+        totalTrackCount > 0 &&
+        filterMode == 'all' &&
+        !songsTable &&
+        !mornyeSongs &&
+        !covers;
     // The page's first read, or one in another order. Collections wait for the
     // songs under them, and both for the rows a count puts over them.
     final reading =
@@ -736,6 +743,17 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
           ),
 
+        if (mornyeSongs &&
+            totalTrackCount > 0 &&
+            pageRef.watch(playerUiEnabledProvider))
+          _restsWhilePicking(
+            context,
+            _mornyeSongButtons(
+              context,
+              songs: filteredUnifiedItems,
+              onShuffle: shuffleSongs,
+            ),
+          ),
         // The rows over the list fade in with it.
         if (!covers)
           LoadedSliverFadeIn(
@@ -955,6 +973,13 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             (filterMode == 'singles' &&
                 (filteredUnifiedItems.isNotEmpty || leadCount > 0 || reading)))
           arriving(() {
+            if (mornyeSongs) {
+              return _mornyeSongList(
+                context,
+                songs: visible,
+                openAction: openAction,
+              );
+            }
             if (historyViewMode == 'grid') {
               return DesktopGridKeys(
                 order: () => visible.order,
@@ -1072,8 +1097,13 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           SliverToBoxAdapter(
             child: ValueListenableBuilder(
               valueListenable: _loadingMore,
-              builder: (_, loadingMore, _) =>
-                  loadingMore ? loadingMark() : const SizedBox.shrink(),
+              builder: (_, loadingMore, _) => loadingMore
+                  ? loadingMark()
+                  : mornyeSongs &&
+                        filteredUnifiedItems.isNotEmpty &&
+                        filteredUnifiedItems.length >= totalTrackCount
+                  ? _mornyeSongsFooter(context, filteredUnifiedItems)
+                  : const SizedBox.shrink(),
             ),
           ),
 
@@ -1147,7 +1177,9 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         notification: notification,
         filterMode: filterMode,
       ),
-      child: _libraryPageScroller(labelAt: labelAt, child: content),
+      child: mornyeSongs
+          ? _mornyeSongsScroller(context, content)
+          : _libraryPageScroller(labelAt: labelAt, child: content),
     );
 
     // Without a grid the listener stays, so the page keeps its state as it

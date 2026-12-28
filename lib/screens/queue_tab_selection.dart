@@ -101,7 +101,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
         selected: _selectedIds,
         target: itemId,
       );
-      if (_selectedIds.isEmpty) {
+      if (_selectedIds.isEmpty && !mornyePicksInChrome(context)) {
         _isSelectionMode = false;
         shouldHideOverlay = true;
       }
@@ -111,12 +111,20 @@ extension _QueueTabSelectionActions on _QueueTabState {
     }
   }
 
+  /// Takes every mark away. Mornye stays ready to pick until Done.
+  void _deselectAll() => mornyePicksInChrome(context)
+      ? _setState(() {
+          _selectedIds.clear();
+          _selectionAnchorId = null;
+        })
+      : _exitSelectionMode();
+
   Future<void> _selectAll(List<UnifiedLibraryItem> items) async {
     if (_pendingSelectAll != null) return;
     if (_hasMoreSelectableTracks) {
       final request = Object();
       _setState(() => _pendingSelectAll = request);
-      _hideSelectionOverlay();
+      if (!mornyePicksInChrome(context)) _hideSelectionOverlay();
       final settings = ref.read(settingsProvider);
       final mode = widget.librarySection ?? settings.historyFilterMode;
       final refresh = _pageRefresh;
@@ -265,8 +273,9 @@ extension _QueueTabSelectionActions on _QueueTabState {
     required double bottomPadding,
   }) {
     if (!mounted) return;
-    if (_pendingSelectAll != null ||
-        _suppressSelectionOverlay ||
+    // A sheet rises over Mornye's bar, which is part of the shell.
+    if ((_pendingSelectAll != null || _suppressSelectionOverlay) &&
+            !mornyePicksInChrome(context) ||
         _contextMenuSelection ||
         _isDraggingLibraryTrack ||
         !_isSelectionMode ||
@@ -318,7 +327,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
     required double bottomPadding,
   }) {
     if (!mounted) return;
-    if (_suppressSelectionOverlay ||
+    if (_suppressSelectionOverlay && !mornyePicksInChrome(context) ||
         !_isPlaylistSelectionMode ||
         _isSelectionMode) {
       _hidePlaylistSelectionOverlay();
@@ -363,7 +372,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
     _setState(() {
       if (_selectedPlaylistIds.contains(playlistId)) {
         _selectedPlaylistIds.remove(playlistId);
-        if (_selectedPlaylistIds.isEmpty) {
+        if (_selectedPlaylistIds.isEmpty && !mornyePicksInChrome(context)) {
           _isPlaylistSelectionMode = false;
           shouldHideOverlay = true;
         }
@@ -540,7 +549,9 @@ extension _QueueTabSelectionActions on _QueueTabState {
       onClose: _exitPlaylistSelectionMode,
       onToggleSelectAll: () {
         if (allSelected) {
-          _exitPlaylistSelectionMode();
+          mornyePicksInChrome(context)
+              ? _setState(_selectedPlaylistIds.clear)
+              : _exitPlaylistSelectionMode();
         } else {
           _selectAllPlaylists(playlists);
         }
@@ -550,7 +561,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
       tapToSelectLabel: context.l10n.selectionTapPlaylistsToSelect,
       // The refreshed bar lays out plain actions; its title carries the
       // count.
-      children: materialRefreshedLayout(context)
+      children: context.isMornye || materialRefreshedLayout(context)
           ? [
               SelectionActionButton(
                 id: SelectionActionId.download,

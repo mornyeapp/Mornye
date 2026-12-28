@@ -11347,5 +11347,14 @@
   "lockPlayerIdleSubtitle": "A música a tocar enquanto ninguém usa o computador",
   "lockPlayerIdleShow": "Mostrar quando o computador está inativo",
   "lockPlayerIdleShowSubtitle": "Enquanto uma música toca na janela do Mornye. Qualquer movimento fecha-o.",
-  "lockPlayerIdleAfter": "Mostrar após"
+  "lockPlayerIdleAfter": "Mostrar após",
+  "mornyeEditFile": "Editar ficheiro",
+  "mornyeEditFiles": "Editar ficheiros",
+  "mornyeSelectSongs": "Selecionar músicas",
+  "mornyeSelectSong": "Selecionar",
+  "mornyeShowFormat": "Mostrar formato",
+  "mornyeSortBy": "Ordenar por",
+  "mornyeShowSongs": "Mostrar",
+  "mornyeAllSongs": "Todas as músicas",
+  "mornyeMoreFilters": "Mais filtros…"
 }

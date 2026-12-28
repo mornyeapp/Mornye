@@ -24,6 +24,8 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
+import 'package:mornye/widgets/desktop/mornye_selection_line.dart';
+import 'package:mornye/widgets/mornye_selection_bar.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/settings_group.dart' show SettingsDimmed;
@@ -833,7 +835,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(DesktopSelectionLine), findsNothing);
         if (mornye) {
-          expect(find.text('Delete 3 songs'), findsOneWidget);
+          expect(find.byType(MornyeSelectionLine), findsOneWidget);
         } else {
           expect(find.byType(FloatingChromeSurface), findsOneWidget);
           expect(_inBar('Re-enrich'), findsNothing);
@@ -843,14 +845,18 @@ void main() {
     }
   });
 
-  testWidgets('Mornye keeps its panel', (tester) async {
+  testWidgets('Mornye has its own bar of actions and a round bin', (
+    tester,
+  ) async {
     _phone(tester);
     await tester.pumpWidget(_app(_libraryBar(), mornye: true));
     await tester.pumpAndSettle();
-    expect(find.text('Edit Metadata'), findsOneWidget);
-    expect(find.text('Delete 3 songs'), findsOneWidget);
-    expect(find.text('Convert 3 songs'), findsOneWidget);
-    expect(findByTooltip('More'), findsNothing);
+    expect(find.byType(MornyeSelectionBar), findsOneWidget);
+    expect(findByTooltip('Delete'), findsOneWidget);
+    expect(find.text('Convert Format'), findsNothing);
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Convert Format'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

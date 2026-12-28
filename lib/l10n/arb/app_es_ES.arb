@@ -11650,5 +11650,14 @@
   "lockPlayerIdleSubtitle": "La canción que suena mientras nadie usa el ordenador",
   "lockPlayerIdleShow": "Mostrar cuando el ordenador está en reposo",
   "lockPlayerIdleShowSubtitle": "Mientras suena una canción en la ventana de Mornye. Cualquier movimiento la cierra.",
-  "lockPlayerIdleAfter": "Mostrar después de"
+  "lockPlayerIdleAfter": "Mostrar después de",
+  "mornyeEditFile": "Editar archivo",
+  "mornyeEditFiles": "Editar archivos",
+  "mornyeSelectSongs": "Seleccionar canciones",
+  "mornyeSelectSong": "Seleccionar",
+  "mornyeShowFormat": "Mostrar formato",
+  "mornyeSortBy": "Ordenar por",
+  "mornyeShowSongs": "Mostrar",
+  "mornyeAllSongs": "Todas las canciones",
+  "mornyeMoreFilters": "Más filtros…"
 }

@@ -11569,5 +11569,14 @@
   "lockPlayerIdleSubtitle": "電腦沒人使用時顯示正在播放的歌曲",
   "lockPlayerIdleShow": "電腦閒置時顯示",
   "lockPlayerIdleShowSubtitle": "在 Mornye 視窗中播放歌曲時顯示，任何動作都會將其關閉。",
-  "lockPlayerIdleAfter": "多久後顯示"
+  "lockPlayerIdleAfter": "多久後顯示",
+  "mornyeEditFile": "編輯檔案",
+  "mornyeEditFiles": "編輯檔案",
+  "mornyeSelectSongs": "選擇歌曲",
+  "mornyeSelectSong": "選擇",
+  "mornyeShowFormat": "顯示格式",
+  "mornyeSortBy": "排序方式",
+  "mornyeShowSongs": "顯示",
+  "mornyeAllSongs": "所有歌曲",
+  "mornyeMoreFilters": "更多篩選…"
 }

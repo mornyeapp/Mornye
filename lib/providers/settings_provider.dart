@@ -1406,6 +1406,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setDesktopSongsTable(bool enabled) =>
       _commit(state.copyWith(desktopSongsTable: enabled));
 
+  void setMornyeSongFormat(bool shown) =>
+      _commit(state.copyWith(mornyeSongFormat: shown));
+
   void setDesktopPlayerExpanded(bool enabled) =>
       _commit(state.copyWith(desktopPlayerExpanded: enabled));
 

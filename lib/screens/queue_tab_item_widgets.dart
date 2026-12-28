@@ -85,7 +85,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       onClose: _exitSelectionMode,
       onToggleSelectAll: () {
         if (allSelected) {
-          _exitSelectionMode();
+          _deselectAll();
         } else {
           _selectAll(unifiedItems);
         }
@@ -1016,7 +1016,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     ColorScheme colorScheme, [
     double? size,
     double radius = 8,
-    int gridCacheWidth = 200,
+    int? cacheWidth,
   ]) {
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     // Grid badges line up with the card's other corner overlays.
@@ -1045,7 +1045,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
               isDownloaded,
               size,
               radius,
-              gridCacheWidth,
+              cacheWidth,
             ),
           ),
         ),
@@ -1062,7 +1062,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
           isDownloaded,
           size,
           radius,
-          gridCacheWidth,
+          cacheWidth,
         ),
       ),
     );
@@ -1074,10 +1074,10 @@ extension _QueueTabItemWidgets on _QueueTabState {
     bool isDownloaded, [
     double? size,
     double radius = 8,
-    int gridCacheWidth = 200,
+    int? cacheWidth,
   ]) {
     final corners = BorderRadius.circular(radius);
-    final cacheSize = size != null ? (size * 2).toInt() : gridCacheWidth;
+    final cacheSize = cacheWidth ?? (size != null ? (size * 2).toInt() : 200);
     final iconSize = size != null ? size * 0.4 : 32.0;
 
     Widget buildPlaceholder({

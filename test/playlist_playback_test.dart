@@ -37,7 +37,6 @@ import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
-import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
@@ -476,10 +475,13 @@ Future<Finder> _selectionAction(WidgetTester tester, String label) async {
     );
     if (named.evaluate().isNotEmpty) return named;
   }
-  await tester.tap(findByTooltip('More'));
+  // Mornye writes the word under its button.
+  final more = inBar('More');
+  await tester.tap(more.evaluate().isEmpty ? findByTooltip('More') : more);
   await tester.pumpAndSettle();
   final row = find.text(label);
-  return row.evaluate().isNotEmpty ? row : find.text(plain);
+  // The page under the menu may have a button of the same name.
+  return (row.evaluate().isNotEmpty ? row : find.text(plain)).last;
 }
 
 Future<void> _selectAllTracks(WidgetTester tester) async {
@@ -818,13 +820,13 @@ void main() {
           ),
         );
         await _selectAllTracks(tester);
-        // Mornye phones end the selection bar with the full-width delete
-        // button; the Material phone bar lists it last in More.
+        // Mornye has a round bin beside its bar; the Material phone bar
+        // lists Delete last in More.
         Future<void> tapDelete() async {
           final delete = mornye
-              ? find.widgetWithText(
-                  DestructiveSelectionButton,
-                  'Delete 2 songs',
+              ? find.descendant(
+                  of: find.byType(SelectionBottomBar),
+                  matching: findByTooltip('Delete 2 songs'),
                 )
               : await _selectionAction(tester, 'Delete 2 songs');
           await tester.ensureVisible(delete);
@@ -839,7 +841,10 @@ void main() {
           findsOneWidget,
         );
         expect(files.every((file) => file.existsSync()), isTrue);
-        await tester.tap(find.text('Cancel'));
+        // Mornye's question goes away with a tap beside it.
+        await (mornye
+            ? tester.tapAt(const Offset(8, 8))
+            : tester.tap(find.text('Cancel')));
         await tester.pumpAndSettle();
         expect(library.removedFiles, isEmpty);
         expect(history.removedFiles, isEmpty);
@@ -886,10 +891,8 @@ void main() {
       );
       await _selectAllTracks(tester);
       if (mornye) {
-        final next = tester.widget<SelectionActionButton>(
-          find.widgetWithText(SelectionActionButton, 'Play next'),
-        );
-        expect(next.onPressed, isNotNull);
+        expect(find.text('Play next').hitTestable(), findsOneWidget);
+        expect(findByTooltip('Delete 4 songs'), findsNothing);
       } else {
         final next = tester.widget<ExpressiveIconButton>(
           find.ancestor(
@@ -924,7 +927,13 @@ void main() {
       await _selectAllTracks(tester);
       expect(find.text('Play next'), findsNothing);
       expect(find.text('Add to queue'), findsNothing);
-      expect(find.textContaining('Add to playlist'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SelectionBottomBar),
+          matching: find.text(mornye ? 'Playlist' : 'Add to playlist'),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   }
@@ -1150,11 +1159,9 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Unavailable'));
           await tester.pumpAndSettle();
-          // The Material phone bar lists removal in its More sheet.
-          if (!mornye) {
-            await tester.tap(findByTooltip('More'));
-            await tester.pumpAndSettle();
-          }
+          // Both bars list removal behind More.
+          await tester.tap(mornye ? find.text('More') : findByTooltip('More'));
+          await tester.pumpAndSettle();
           final remove = mornye
               ? find.byIcon(mornyeIconFor(Icons.remove_circle_outline))
               : findAppIcon(Icons.remove_circle_outline);

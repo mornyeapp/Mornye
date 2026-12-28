@@ -307,6 +307,8 @@ extension _QueueTabFilterSheet on _QueueTabState {
 
   List<(String?, String)> _filterQualityOptions(BuildContext context) => [
     (null, context.l10n.libraryFilterAll),
+    // The Songs menu's Lossless, which the sheet shows as it stands.
+    if (_mornyeSongs(context)) ('lossless', context.l10n.audioInfoLossless),
     ('hires', context.l10n.libraryFilterQualityHiRes),
     ('cd', context.l10n.libraryFilterQualityCD),
     ('lossy', context.l10n.libraryFilterQualityLossy),

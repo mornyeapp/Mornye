@@ -21777,5 +21777,41 @@
   "lockPlayerIdleAfter": "Show after",
   "@lockPlayerIdleAfter": {
     "description": "Idle screen settings: how many minutes without mouse or keyboard before it shows"
+  },
+  "mornyeEditFile": "Edit File",
+  "@mornyeEditFile": {
+    "description": "Row of a song menu that leads to the tools that change its file"
+  },
+  "mornyeEditFiles": "Edit Files",
+  "@mornyeEditFiles": {
+    "description": "Button of the bar for picked songs: a menu of the tools that change their files"
+  },
+  "mornyeSelectSongs": "Select Songs",
+  "@mornyeSelectSongs": {
+    "description": "Row of the Songs menu that starts picking songs"
+  },
+  "mornyeSelectSong": "Select",
+  "@mornyeSelectSong": {
+    "description": "Row of a song menu that starts picking songs with this one"
+  },
+  "mornyeShowFormat": "Show Format",
+  "@mornyeShowFormat": {
+    "description": "Switch in the Songs menu: names each file format after its artist"
+  },
+  "mornyeSortBy": "Sort by",
+  "@mornyeSortBy": {
+    "description": "Caption over the sort orders of the Songs menu"
+  },
+  "mornyeShowSongs": "Show",
+  "@mornyeShowSongs": {
+    "description": "Caption over the choice of which songs the Songs page lists"
+  },
+  "mornyeAllSongs": "All Songs",
+  "@mornyeAllSongs": {
+    "description": "Songs menu: lists every song, not only the downloaded or lossless ones"
+  },
+  "mornyeMoreFilters": "More Filters…",
+  "@mornyeMoreFilters": {
+    "description": "Row of the Songs menu that opens every filter"
   }
 }

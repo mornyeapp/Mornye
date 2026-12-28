@@ -2,13 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'tooltip_finder.dart';
 
-/// Taps the selection bar action [label]. The panel shows every action; the
-/// Material bar keeps some under More, where a row drops a "(n)" count that
-/// its title already shows.
+/// Taps the selection bar action [label]. The bars keep some actions under
+/// More, where a row drops a "(n)" count that the title already shows.
 Future<void> tapSelectionAction(WidgetTester tester, String label) async {
   var action = find.text(label);
   if (action.evaluate().isEmpty) {
-    await tester.tap(findByTooltip('More'));
+    // Mornye writes the word under its button.
+    final word = find.text('More');
+    await tester.tap(
+      word.evaluate().isEmpty ? findByTooltip('More') : word.last,
+    );
     await tester.pumpAndSettle();
     action = find.text(label);
     if (action.evaluate().isEmpty) {

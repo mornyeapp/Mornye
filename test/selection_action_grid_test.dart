@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,9 +8,10 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton;
-import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
+
+import 'support/tooltip_finder.dart';
 
 Widget _app(bool mornye, Widget child) => ProviderScope(
   child: MaterialApp(
@@ -75,80 +77,77 @@ void main() {
       });
     }
 
-    testWidgets('selection grid retains conditional actions ($mornye)', (
-      tester,
-    ) async {
-      // Material shows the panel only on a TV; elsewhere it has the
-      // floating bar.
-      if (!mornye) {
+    if (!mornye) {
+      testWidgets('selection grid retains conditional actions', (tester) async {
+        // Material shows the panel only on a TV; elsewhere it has the
+        // floating bar.
         debugAndroidTvOverride = true;
         addTearDown(() => debugAndroidTvOverride = null);
-      }
-      var queued = false;
-      var converted = false;
-      for (final (selectedCount, eligibleCount, canQueue) in [
-        (0, 0, true),
-        (1, 0, true),
-        (1, 1, false),
-        (1, 1, true),
-        (0, 0, true),
-      ]) {
-        converted = false;
-        await tester.pumpWidget(
-          _app(
-            mornye,
-            LibraryTrackSelectionBar(
-              selectedCount: selectedCount,
-              allSelected: false,
-              onClose: () {},
-              onToggleSelectAll: () {},
-              bottomPadding: 0,
-              onReEnrich: (_) {},
-              onConvert: () => converted = true,
-              onReplayGain: ({required remove}) {},
-              onDelete: () {},
-              flacEligibleCount: eligibleCount,
-              onQueueFlac: canQueue ? () => queued = true : null,
+        var queued = false;
+        var converted = false;
+        for (final (selectedCount, eligibleCount, canQueue) in [
+          (0, 0, true),
+          (1, 0, true),
+          (1, 1, false),
+          (1, 1, true),
+          (0, 0, true),
+        ]) {
+          converted = false;
+          await tester.pumpWidget(
+            _app(
+              false,
+              LibraryTrackSelectionBar(
+                selectedCount: selectedCount,
+                allSelected: false,
+                onClose: () {},
+                onToggleSelectAll: () {},
+                bottomPadding: 0,
+                onReEnrich: (_) {},
+                onConvert: () => converted = true,
+                onReplayGain: ({required remove}) {},
+                onDelete: () {},
+                flacEligibleCount: eligibleCount,
+                onQueueFlac: canQueue ? () => queued = true : null,
+              ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        final queue = find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectionActionButton &&
-              widget.icon == Icons.download_for_offline_outlined,
-        );
-        final hasQueue = eligibleCount > 0 && canQueue;
-        expect(queue, hasQueue ? findsOneWidget : findsNothing);
-        expect(
-          find.byType(SelectionActionButton),
-          findsNWidgets(hasQueue ? 7 : 6),
-        );
-        await tester.tap(
-          find.byWidgetPredicate(
+          );
+          await tester.pumpAndSettle();
+          final queue = find.byWidgetPredicate(
             (widget) =>
                 widget is SelectionActionButton &&
-                widget.icon == Icons.swap_horiz,
-          ),
-        );
-        expect(converted, selectedCount > 0);
-        if (hasQueue) {
-          await tester.tap(queue);
-          expect(queued, isTrue);
+                widget.icon == Icons.download_for_offline_outlined,
+          );
+          final hasQueue = eligibleCount > 0 && canQueue;
+          expect(queue, hasQueue ? findsOneWidget : findsNothing);
+          expect(
+            find.byType(SelectionActionButton),
+            findsNWidgets(hasQueue ? 7 : 6),
+          );
+          await tester.tap(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is SelectionActionButton &&
+                  widget.icon == Icons.swap_horiz,
+            ),
+          );
+          expect(converted, selectedCount > 0);
+          if (hasQueue) {
+            await tester.tap(queue);
+            expect(queued, isTrue);
+          }
+          expect(tester.takeException(), isNull);
         }
-        expect(tester.takeException(), isNull);
-      }
-    });
+      });
+    }
 
-    // A Material computer has the floating bar, with Delete under More.
     if (mornye) {
-      testWidgets('desktop delete leads the Remove RG row', (tester) async {
-        debugDesktopPlatformOverride = true;
-        addTearDown(() => debugDesktopPlatformOverride = null);
-        tester.view.physicalSize = const Size(1280, 800);
+      testWidgets('Mornye keeps every action in its bar, More or the bin', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        var deleted = false;
+        final done = <String>[];
         await tester.pumpWidget(
           _app(
             mornye,
@@ -160,40 +159,44 @@ void main() {
                 onClose: () {},
                 onToggleSelectAll: () {},
                 bottomPadding: 0,
-                onReEnrich: (_) {},
-                onConvert: () {},
-                onReplayGain: ({required remove}) {},
-                onDelete: () => deleted = true,
+                onReEnrich: (_) => done.add('tags'),
+                onConvert: () => done.add('convert'),
+                onReplayGain: ({required remove}) =>
+                    done.add(remove ? 'gain off' : 'gain'),
+                onDelete: () => done.add('delete'),
+                flacEligibleCount: 1,
+                onQueueFlac: () => done.add('flac'),
               ),
             ),
           ),
         );
         await tester.pumpAndSettle();
-        Rect button(IconData icon) => tester.getRect(
-          find.byWidgetPredicate(
-            (widget) => widget is SelectionActionButton && widget.icon == icon,
-          ),
-        );
-        final delete = button(Icons.delete_outline);
-        final removeGain = button(Icons.remove_circle_outline);
-        expect(delete.top, removeGain.top);
-        expect(delete.height, removeGain.height);
-        expect(delete.right, lessThan(removeGain.left));
-        final lowest = tester
-            .widgetList<SelectionActionButton>(
-              find.byType(SelectionActionButton),
-            )
-            .map((widget) => button(widget.icon).top)
-            .reduce((a, b) => a > b ? a : b);
-        expect(lowest, delete.top);
-        await tester.tap(find.text('Delete 1 song'));
-        expect(deleted, isTrue);
+        final l10n = lookupAppLocalizations(const Locale('en'));
+        Future<void> run(String label) async {
+          var action = find.text(label);
+          if (action.evaluate().isEmpty) {
+            await tester.tap(find.text('More'));
+            await tester.pumpAndSettle();
+            action = find.text(label);
+          }
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+        }
+
+        await run(l10n.trackConvertFormat);
+        await run(l10n.trackReplayGain);
+        await run(l10n.trackRemoveReplayGain);
+        await run(l10n.queueFlacAction);
+        await tester.tap(findByTooltip('Delete'));
+        await tester.pumpAndSettle();
+        expect(done, ['convert', 'gain', 'gain off', 'flac', 'delete']);
         expect(tester.takeException(), isNull);
       });
     }
 
-    testWidgets('a computer selection bar is small capsules only in Mornye '
-        '($mornye)', (tester) async {
+    testWidgets('a Mornye computer has one line of glass ($mornye)', (
+      tester,
+    ) async {
       debugDesktopPlatformOverride = true;
       addTearDown(() => debugDesktopPlatformOverride = null);
       tester.view.physicalSize = const Size(1280, 800);
@@ -201,6 +204,7 @@ void main() {
       addTearDown(tester.view.reset);
       var closed = false;
       var toggled = false;
+      var deleted = false;
       await tester.pumpWidget(
         _app(
           mornye,
@@ -215,31 +219,28 @@ void main() {
               onReEnrich: (_) {},
               onConvert: () {},
               onReplayGain: ({required remove}) {},
-              onDelete: () {},
+              onDelete: () => deleted = true,
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      final capsules = find.byType(DesktopPushButton);
+      final line = find.byKey(const ValueKey('mornye-selection-line'));
       if (!mornye) {
-        expect(capsules, findsNothing);
+        expect(line, findsNothing);
         expect(find.byType(DesktopGlyphButton), findsNothing);
         return;
       }
-      // Every action is a 28 pt capsule; delete keeps a gray one, in red.
-      expect(capsules, findsNWidgets(7));
-      for (final capsule in capsules.evaluate()) {
-        expect(capsule.size!.height, DesktopPushButton.height);
-      }
-      final delete = tester.widget<DesktopPushButton>(
-        find.widgetWithText(DesktopPushButton, 'Delete 2 songs'),
-      );
-      expect(delete.destructive, isTrue);
-      expect(delete.accent, isFalse);
+      expect(tester.getSize(line).height, 44);
+      await tester.tap(findByTooltip('Delete'));
+      expect(deleted, isTrue);
       expect(tester.widget<Text>(find.text('2 selected')).style?.fontSize, 13);
-      await tester.tap(find.byType(DesktopGlyphButton));
+      await tester.tap(findByTooltip('Close'));
+      // Select All is the last row of the line's menu.
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Select All'));
+      await tester.pumpAndSettle();
       expect(closed, isTrue);
       expect(toggled, isTrue);
       expect(tester.takeException(), isNull);

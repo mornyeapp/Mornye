@@ -11404,5 +11404,14 @@
   "lockPlayerIdleSubtitle": "컴퓨터를 쓰지 않는 동안 재생 중인 곡 표시",
   "lockPlayerIdleShow": "컴퓨터를 쓰지 않을 때 표시",
   "lockPlayerIdleShowSubtitle": "Mornye 창에서 곡이 재생되는 동안 표시됩니다. 움직이면 닫힙니다.",
-  "lockPlayerIdleAfter": "표시까지 걸리는 시간"
+  "lockPlayerIdleAfter": "표시까지 걸리는 시간",
+  "mornyeEditFile": "파일 편집",
+  "mornyeEditFiles": "파일 편집",
+  "mornyeSelectSongs": "노래 선택",
+  "mornyeSelectSong": "선택",
+  "mornyeShowFormat": "형식 표시",
+  "mornyeSortBy": "정렬 기준",
+  "mornyeShowSongs": "표시",
+  "mornyeAllSongs": "모든 노래",
+  "mornyeMoreFilters": "필터 더 보기…"
 }

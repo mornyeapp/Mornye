@@ -33,6 +33,8 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/library_album_rows.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/mornye_selection_bar.dart'
+    show mornyePicksInChrome;
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 
@@ -402,6 +404,8 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       task: task,
       isActive: () => mounted,
       onSelectionHide: () async {
+        // The sheet rises over Mornye's bar, a part of the shell.
+        if (mornyePicksInChrome(context)) return;
         setState(() => isSelectionMode = false);
         await Future<void>.delayed(const Duration(milliseconds: 300));
       },

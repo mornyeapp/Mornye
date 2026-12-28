@@ -16,6 +16,7 @@ import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/queue_tab.dart';
+import 'package:mornye/widgets/mornye_song_list.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -446,41 +447,25 @@ void main() {
     await close(tester);
   });
 
-  for (final lateCount in [false, true]) {
-    testWidgets('playlists over the Mornye songs come in where they stay '
-        '(late count: $lateCount)', (tester) async {
-      await open(tester, section: 'all', lateCount: lateCount);
-      final list = find.text('Playlist');
-      final tops = <double>{};
-      final shown = <double>[];
-      for (var i = 0; i < 90; i++) {
-        await live(tester);
-        if (list.evaluate().isEmpty) continue;
-        tops.add(tester.getTopLeft(list).dy);
-        shown.add(strength(tester, list));
-      }
-      expect(tops, hasLength(1));
-      expect(between(shown), greaterThan(3));
-      expect(shown.last, 1);
-      await close(tester);
-    });
-  }
-
-  testWidgets('picking songs in Mornye slides the list, never jumps it', (
+  testWidgets('picking songs in Mornye slides the rows, never jumps them', (
     tester,
   ) async {
     await open(tester, section: 'all');
     await live(tester, 60);
-    final list = find.text('Playlist');
-    final rest = tester.getTopLeft(list).dy;
-    await tester.longPress(find.text('Song 1'));
-    final tops = <double>{rest};
+    final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
+    final song = find.text('Song 1');
+    final rest = tester.getTopLeft(song);
+    await tester.tap(find.byTooltip('More').first);
+    await live(tester, 60);
+    await tester.tap(find.text(l10n.mornyeSelectSongs));
+    final starts = <double>{rest.dx};
     for (var i = 0; i < 60; i++) {
       await live(tester);
-      tops.add(tester.getTopLeft(list).dy);
+      starts.add(tester.getTopLeft(song).dx);
+      expect(tester.getTopLeft(song).dy, rest.dy);
     }
-    expect(tops.last, lessThan(rest - 40));
-    expect(tops.length, greaterThan(6));
+    expect(starts.last, rest.dx + MornyeSongMetrics.pickShift);
+    expect(starts.length, greaterThan(6));
     await close(tester);
   });
 

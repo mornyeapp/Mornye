@@ -109,6 +109,11 @@ class QueueLibraryPager<
     }
   }
 
+  /// Moves [filterMode] on by a page that has been read.
+  void turnPage(String filterMode) {
+    _pageOffsetByFilter[filterMode] = pageOffsetFor(filterMode) + pageSize;
+  }
+
   void _loadMore({
     required String filterMode,
     required bool hasMoreLibrary,

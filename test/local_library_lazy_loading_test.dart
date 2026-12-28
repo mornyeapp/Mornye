@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,8 +23,10 @@ import 'package:mornye/services/library_search.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart' show AppDialogAction;
+import 'package:mornye/widgets/mornye_context_menu.dart'
+    show MornyeMenuQuestion;
 import 'package:mornye/widgets/selection_bottom_bar.dart'
-    show SelectionBottomBar;
+    show SelectionBottomBar, SelectionOverlayHost;
 
 import 'support/pump_frames.dart';
 
@@ -174,17 +177,17 @@ class _SelectionCollections extends LibraryCollectionsNotifier {
   }
 }
 
-/// The playlist bar's download and delete actions. The refreshed Material
-/// bar names its pills plainly, as its title carries the count.
+/// The playlist bar's download and delete actions, which are named plainly
+/// as its title carries the count. Mornye's delete is a round bin.
 Finder _downloadPlaylists(AppLocalizations l10n, bool mornye, int count) =>
-    _barAction(
-      mornye ? l10n.bulkDownloadPlaylistsButton(count) : l10n.dialogDownload,
-    );
+    _barAction(l10n.dialogDownload);
 
-Finder _deletePlaylists(AppLocalizations l10n, bool mornye, int count) =>
-    _barAction(
-      mornye ? l10n.selectionDeletePlaylistsCount(count) : l10n.dialogDelete,
-    );
+Finder _deletePlaylists(AppLocalizations l10n, bool mornye, int count) => mornye
+    ? find.descendant(
+        of: find.byType(SelectionBottomBar),
+        matching: find.byTooltip(l10n.dialogDelete),
+      )
+    : _barAction(l10n.dialogDelete);
 
 Finder _barAction(String label) => find.descendant(
   of: find.byType(SelectionBottomBar),
@@ -192,8 +195,16 @@ Finder _barAction(String label) => find.descendant(
 );
 
 /// A confirmation's button, not the bar pill that may share its name.
-Finder _dialogAction(String label) =>
-    find.widgetWithText(AppDialogAction, label);
+/// The answer in the dialog, or in Mornye's question over the bin.
+Finder _dialogAction(String label) {
+  final question = find.byType(MornyeMenuQuestion);
+  return question.evaluate().isEmpty
+      ? find.widgetWithText(AppDialogAction, label)
+      : find.descendant(
+          of: question,
+          matching: find.widgetWithText(CupertinoButton, label),
+        );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -396,7 +407,10 @@ void main() {
                 : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(body: QueueTab(librarySection: 'playlists')),
+            // Its question opens over the bar, as in the app's shell.
+            home: const SelectionOverlayHost(
+              child: Scaffold(body: QueueTab(librarySection: 'playlists')),
+            ),
           ),
         ),
       );
@@ -414,7 +428,12 @@ void main() {
         find.text(l10n.collectionDeletePlaylistsMessage(2)),
         findsOneWidget,
       );
-      await tester.tap(find.text(l10n.dialogCancel));
+      // Mornye's question has the one button: a tap beside it answers no.
+      if (mornye) {
+        await tester.tapAt(const Offset(4, 4));
+      } else {
+        await tester.tap(find.text(l10n.dialogCancel));
+      }
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
       expect(find.text('First'), findsOneWidget);
@@ -456,7 +475,10 @@ void main() {
                 : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(body: QueueTab(librarySection: 'playlists')),
+            // Its question opens over the bar, as in the app's shell.
+            home: const SelectionOverlayHost(
+              child: Scaffold(body: QueueTab(librarySection: 'playlists')),
+            ),
           ),
         ),
       );

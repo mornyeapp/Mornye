@@ -70,6 +70,8 @@ import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/mornye_selection_bar.dart'
+    show mornyePicksInChrome;
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/row_player.dart' show RowPlayerHeroes;
@@ -559,7 +561,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       selectedCount: selectedIds.length,
       allSelected: allSelected,
       onClose: exitSelectionMode,
-      onToggleSelectAll: allSelected ? exitSelectionMode : () => selectAll(ids),
+      onToggleSelectAll: allSelected ? deselectAll : () => selectAll(ids),
       bottomPadding: bottomPadding,
       covers: menuCoversOf(items),
       playbackActions: LibrarySelectionPlaybackActions(
@@ -593,6 +595,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     task: task,
     isActive: () => mounted,
     onSelectionHide: () async {
+      // The sheet rises over Mornye's bar, a part of the shell.
+      if (mornyePicksInChrome(context)) return;
       setState(() => isSelectionMode = false);
       // Allow the selection bar's 250 ms slide-out to finish.
       await Future<void>.delayed(const Duration(milliseconds: 300));

@@ -11421,5 +11421,14 @@
   "lockPlayerIdleSubtitle": "Le titre en cours quand personne n'utilise l'ordinateur",
   "lockPlayerIdleShow": "Afficher quand l'ordinateur est inactif",
   "lockPlayerIdleShowSubtitle": "Pendant qu'un titre joue dans la fenêtre de Mornye. Le moindre mouvement le ferme.",
-  "lockPlayerIdleAfter": "Afficher après"
+  "lockPlayerIdleAfter": "Afficher après",
+  "mornyeEditFile": "Modifier le fichier",
+  "mornyeEditFiles": "Modifier les fichiers",
+  "mornyeSelectSongs": "Sélectionner des titres",
+  "mornyeSelectSong": "Sélectionner",
+  "mornyeShowFormat": "Afficher le format",
+  "mornyeSortBy": "Trier par",
+  "mornyeShowSongs": "Afficher",
+  "mornyeAllSongs": "Tous les titres",
+  "mornyeMoreFilters": "Plus de filtres…"
 }

@@ -694,7 +694,7 @@ mixin LibraryAlbumRows<W extends ConsumerStatefulWidget, T extends Object>
       allSelected: allSelected,
       onClose: exitSelectionMode,
       onToggleSelectAll: allSelected
-          ? exitSelectionMode
+          ? deselectAll
           : () => selectAll(slideSelectIds),
       bottomPadding: bottomPadding,
       albumDelete: true,

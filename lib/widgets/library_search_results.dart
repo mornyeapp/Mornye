@@ -59,6 +59,7 @@ class LibrarySearchResults extends ConsumerStatefulWidget {
     this.shelves = false,
     this.songList,
     this.source,
+    this.kind,
   });
 
   final String query;
@@ -67,6 +68,9 @@ class LibrarySearchResults extends ConsumerStatefulWidget {
   /// The part of the Library searched, a `LibrarySource` value: the
   /// Library's own search follows the source its lists show.
   final String? source;
+
+  /// What the search starts with, null for every kind.
+  final LibrarySearchKind? kind;
 
   /// The Library list a played song continues into, from the song on, as a
   /// tap in that list plays. Without it a song plays on its own.
@@ -87,7 +91,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults>
   /// The largest overview page: a shelf in the cover layout.
   static const _overviewPageLimit = 20;
 
-  LibrarySearchKind? _kind;
+  late LibrarySearchKind? _kind = widget.kind;
   late LibrarySearchQuery _query = LibrarySearchQuery(widget.query);
   int _pages = 1;
   int _playRequest = 0;

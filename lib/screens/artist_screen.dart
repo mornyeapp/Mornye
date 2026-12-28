@@ -70,6 +70,7 @@ import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
     show LoadedSliverFadeIn;
@@ -1179,6 +1180,16 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
         ? context.l10n.tracksCount(totalTracks)
         : null;
 
+    void addToPlaylist() {
+      exitSelectionMode();
+      _fetchAndQueueAlbums(
+        selectedAlbums,
+        ref.read(settingsProvider).defaultService,
+        null,
+        addToPlaylist: true,
+      );
+    }
+
     return buildSelectionBar(
       ids: [for (final album in allAlbums) album.id],
       onDeselectAll: () => setState(selectedIds.clear),
@@ -1186,40 +1197,54 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
       allSelectedLabel: tracksLabel,
       tapToSelectLabel:
           tracksLabel ?? context.l10n.discographySelectAlbumsSubtitle,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: ExpressiveButton(
-            onPressed: selectedCount > 0 && !_isFetchingDiscography
-                ? () {
-                    exitSelectionMode();
-                    _fetchAndQueueAlbums(
-                      selectedAlbums,
-                      ref.read(settingsProvider).defaultService,
-                      null,
-                      addToPlaylist: true,
-                    );
-                  }
-                : null,
-            icon: const Icon(Icons.playlist_add),
-            child: Text(context.l10n.collectionAddToPlaylist),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: ExpressiveButton(
+      children: context.isMornye
+          ? [
+              SelectionActionButton(
+                id: SelectionActionId.addToPlaylist,
+                icon: Icons.playlist_add,
+                label: context.l10n.collectionAddToPlaylist,
+                onPressed: selectedCount > 0 && !_isFetchingDiscography
+                    ? addToPlaylist
+                    : null,
+                colorScheme: colorScheme,
+              ),
+              SelectionActionButton(
+                id: SelectionActionId.download,
+                icon: Icons.download_rounded,
+                label: context.l10n.dialogDownload,
                 onPressed: selectedCount > 0
                     ? () => _downloadSelectedAlbums(context, selectedAlbums)
                     : null,
-                icon: const Icon(Icons.download, size: 18),
-                child: Text(context.l10n.discographyDownloadSelected),
+                colorScheme: colorScheme,
               ),
-            ),
-          ],
-        ),
-      ],
+            ]
+          : [
+              SizedBox(
+                width: double.infinity,
+                child: ExpressiveButton(
+                  onPressed: selectedCount > 0 && !_isFetchingDiscography
+                      ? addToPlaylist
+                      : null,
+                  icon: const Icon(Icons.playlist_add),
+                  child: Text(context.l10n.collectionAddToPlaylist),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: ExpressiveButton(
+                      onPressed: selectedCount > 0
+                          ? () =>
+                                _downloadSelectedAlbums(context, selectedAlbums)
+                          : null,
+                      icon: const Icon(Icons.download, size: 18),
+                      child: Text(context.l10n.discographyDownloadSelected),
+                    ),
+                  ),
+                ],
+              ),
+            ],
     );
   }
 

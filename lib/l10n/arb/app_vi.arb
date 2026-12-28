@@ -11590,5 +11590,14 @@
   "lockPlayerIdleSubtitle": "Bài hát đang phát khi không ai dùng máy tính",
   "lockPlayerIdleShow": "Hiện khi máy tính không được dùng",
   "lockPlayerIdleShowSubtitle": "Khi một bài hát đang phát trong cửa sổ Mornye. Mọi thao tác đều đóng màn hình này.",
-  "lockPlayerIdleAfter": "Hiện sau"
+  "lockPlayerIdleAfter": "Hiện sau",
+  "mornyeEditFile": "Sửa tệp",
+  "mornyeEditFiles": "Sửa các tệp",
+  "mornyeSelectSongs": "Chọn bài hát",
+  "mornyeSelectSong": "Chọn",
+  "mornyeShowFormat": "Hiện định dạng",
+  "mornyeSortBy": "Sắp xếp theo",
+  "mornyeShowSongs": "Hiển thị",
+  "mornyeAllSongs": "Tất cả bài hát",
+  "mornyeMoreFilters": "Bộ lọc khác…"
 }

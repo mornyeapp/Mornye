@@ -26,6 +26,8 @@ import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
 
+import 'support/tooltip_finder.dart';
+
 Widget _app(
   Widget child, {
   Brightness brightness = Brightness.dark,
@@ -119,9 +121,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _tapVisible(tester, find.text('Select All'));
-    await _tapVisible(tester, find.text('Convert 1 track'));
-    await _tapVisible(tester, find.byIcon(CupertinoIcons.trash));
-    await _tapVisible(tester, find.byIcon(CupertinoIcons.xmark));
+    await _tapVisible(tester, find.textContaining('Convert'));
+    await _tapVisible(tester, findByTooltip('Delete 1 song'));
+    await _tapVisible(tester, findByTooltip('Done'));
     expect((selectedAll, converted, deleted, closed), (true, true, true, true));
     expect(tester.takeException(), isNull);
   });

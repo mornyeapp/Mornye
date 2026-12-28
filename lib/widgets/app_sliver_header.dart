@@ -21,6 +21,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopOwnTitleBarFor, desktopTitleBarHeightFor, desktopWindowActive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/mornye_pick_motion.dart';
 import 'package:mornye/widgets/mornye_tablet_scope.dart';
 import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -898,7 +899,10 @@ class AppSliverHeader extends StatelessWidget {
                     )!,
               bottom: tokens.gapLg,
             ),
-            title: Semantics(header: true, child: titleWidget),
+            title: MornyePickFade(
+              amount: 1 - expandRatio,
+              child: Semantics(header: true, child: titleWidget),
+            ),
           );
           final bar = titleTrailing == null
               ? flexibleBar

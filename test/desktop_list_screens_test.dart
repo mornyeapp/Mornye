@@ -21,6 +21,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/mornye_selection_line.dart';
 import 'package:mornye/widgets/collection_hero/hero_buttons.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
@@ -314,6 +315,12 @@ void main() {
           : LogicalKeyboardKey.controlLeft;
       await tester.sendKeyDownEvent(toggle);
       await _click(tester, find.text('Alpha'));
+      if (mornye) {
+        // One picked song has its menu and keys; two have a line of actions.
+        await tester.pumpAndSettle();
+        expect(find.byType(MornyeSelectionLine), findsNothing);
+        await _click(tester, find.text('Bravo'));
+      }
       await tester.sendKeyUpEvent(toggle);
       await tester.pumpAndSettle();
 
@@ -327,18 +334,19 @@ void main() {
         return;
       }
 
-      // The bar's ends sit inside a 640pt column centered on the page.
+      final line = find.byType(MornyeSelectionLine);
       final close = tester.getRect(
         find.descendant(
-          of: find.byType(SelectionBottomBar),
+          of: line,
           matching: findByTooltip(
             const DefaultMaterialLocalizations().closeButtonTooltip,
           ),
         ),
       );
-      final selectAll = tester.getRect(find.text('Select All'));
-      expect(close.left, greaterThanOrEqualTo(1280 / 2 - 320));
-      expect(selectAll.right, lessThanOrEqualTo(1280 / 2 + 320));
+      expect(find.textContaining('2 songs'), findsOneWidget);
+      expect(close.bottom, lessThan(900));
+      expect(close.right, lessThan(1280));
+      expect(find.text('Edit Files'), findsOneWidget);
     });
 
     testWidgets('desktop album header and rows are compact (mornye: $mornye)', (

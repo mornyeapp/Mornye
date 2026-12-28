@@ -14,6 +14,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
+import 'package:mornye/widgets/mornye_pick_motion.dart';
+import 'package:mornye/widgets/mornye_selection_bar.dart';
 
 /// Deliberate vertical drags minimize the chrome until the page returns to its
 /// top. Horizontal rows, programmatic scrolling and bounce must not minimize it.
@@ -105,14 +107,25 @@ class MornyeBottomBar extends ConsumerStatefulWidget {
 }
 
 class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// Runs past 0 and 1 by the Liquid Glass morph spring's subtle overshoot.
   late final _controller = AnimationController.unbounded(
     vsync: this,
     value: widget.collapsed ? 1 : 0,
   );
   late double _target = widget.collapsed ? 1 : 0;
-  late final _tabOpacity = _controller.drive(const _TabOpacity());
+
+  /// The shell's picking controls, which take the tabs' place in the bar.
+  MornyePickState? _pick;
+  bool get _picking => _pick?.picking ?? false;
+  bool get _collapsed => widget.collapsed && !_picking;
+  late final _bin = MornyeBinMotion(this);
+  bool _hasBin = false;
+
+  /// Without a bin the bar keeps its whole width.
+  static const _binRoom = 72.0;
+  Animation<double> _tabsShown = kAlwaysCompleteAnimation;
+  late Animation<double> _tabOpacity;
   static const _foldedThreshold = 0.995;
   late final _tabFold = ValueNotifier<double>(_controller.value);
   late final _tabAnimation = Animation<double>.fromValueListenable(_tabFold);
@@ -174,7 +187,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   }
 
   void _updateCollapse() {
-    final target = widget.collapsed ? 1.0 : 0.0;
+    final target = _collapsed ? 1.0 : 0.0;
     if (MediaQuery.disableAnimationsOf(context)) {
       _target = target;
       _controller.value = target;
@@ -190,7 +203,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
         _controller.velocity,
         // Only the 52 pt buttons still stretch at the end of a collapse.
         // Keep the full-width bar's settling motion when expanding.
-        tolerance: widget.collapsed
+        tolerance: _collapsed
             ? Tolerance(velocity: 0.02 / MotionPace.timeScale)
             : Tolerance.defaultTolerance,
         snapToEnd: true,
@@ -201,7 +214,31 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final pick = MornyePickState.maybeOf(context);
+    if (pick?.motion != _pick?.motion || _pick == null) {
+      _pick?.motion.removeBar();
+      pick?.motion.addBar();
+      _tabsShown = pick?.motion.tabs ?? kAlwaysCompleteAnimation;
+      _tabOpacity = AnimationMin<double>(
+        _controller.drive(const _TabOpacity()),
+        _tabsShown,
+      );
+    }
+    _pick = pick;
     _updateCollapse();
+    _updateBin();
+  }
+
+  void _updateBin() => _bin.show(
+    _picking && _hasBin,
+    still: MediaQuery.disableAnimationsOf(context),
+  );
+
+  void _setBin(bool value) {
+    // Kept as the controls leave, so the bin closes with them.
+    if (!mounted || !_picking || value == _hasBin) return;
+    _hasBin = value;
+    _updateBin();
   }
 
   @override
@@ -218,6 +255,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
 
   @override
   void dispose() {
+    _pick?.motion.removeBar();
+    _bin.dispose();
     _tabFold.dispose();
     _controller.dispose();
     super.dispose();
@@ -243,7 +282,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
 
   @override
   Widget build(BuildContext context) {
-    final collapsed = widget.collapsed;
+    final collapsed = _collapsed;
+    final picking = _picking;
     final destinations = widget.destinations;
     final selectedIndex = widget.selectedIndex;
     final onSelected = widget.onSelected;
@@ -331,6 +371,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
           liquidGlass: liquidGlass,
           contentOpacity: _tabOpacity,
           fold: _tabAnimation,
+          split: _bin.animation,
+          splitWidth: _binRoom,
           hiddenIconIndices: hideMovingIcons
               ? {leadingIndex, destinations.length - 1}
               : const {},
@@ -342,6 +384,34 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     // to the moving overlays only while folding, at the same coordinates.
     final fullTabs = tabs(hideMovingIcons: false);
     final foldingTabs = tabs(hideMovingIcons: true);
+    final pick = _pick;
+    Widget withActions(Widget tabs) => pick == null
+        ? tabs
+        : Stack(
+            clipBehavior: Clip.none,
+            children: [
+              IgnorePointer(
+                ignoring: picking,
+                child: ExcludeSemantics(excluding: picking, child: tabs),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !picking,
+                  child: MornyePickSlot(
+                    place: MornyePickPlace.bar,
+                    motion: pick.motion,
+                    binShown: _bin.animation,
+                    onBin: _setBin,
+                    floating: glassTabs,
+                    blurEnabled: phoneCapsule,
+                    child: const MornyePickBarHost(),
+                  ),
+                ),
+              ),
+            ],
+          );
+    final fullBar = withActions(fullTabs);
+    final foldingBar = withActions(foldingTabs);
     // The compact buttons stay the same through a fold; only their place,
     // size and glass follow it, so each frame keeps the made button.
     final compactButtons = <(bool, bool), Widget>{};
@@ -367,8 +437,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             height: _compactSize,
           ),
           color: index == selectedIndex ? scheme.primary : inactiveIconColor,
-          icon: Opacity(
-            opacity: shown ? 1 : 0,
+          icon: FadeTransition(
+            opacity: shown ? _tabsShown : kAlwaysDismissedAnimation,
             child: destinations[index].icon,
           ),
           onPressed: leading
@@ -524,7 +594,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                               ignoring: amount > 0.5,
                               child: ExcludeSemantics(
                                 excluding: amount > 0.5,
-                                child: amount == 0 ? fullTabs : foldingTabs,
+                                child: amount == 0 ? fullBar : foldingBar,
                               ),
                             ),
                           ),

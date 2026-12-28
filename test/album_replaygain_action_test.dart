@@ -103,13 +103,8 @@ void main() {
               asksInMenu ? SheetQuestionPage : AppAlertDialog,
             );
             Future<void> openConfirmation() async {
-              // The refreshed bar lists it under More, named as a song's
-              // own action; Mornye's panel shows the count.
-              final label = mornye
-                  ? remove
-                        ? l10n.selectionRemoveReplayGainCount(1)
-                        : l10n.selectionReplayGainCount(1)
-                  : remove
+              // The bars list it under More, named as a song's own action.
+              final label = remove
                   ? l10n.trackRemoveReplayGain
                   : l10n.trackReplayGain;
               await tapSelectionAction(tester, label);

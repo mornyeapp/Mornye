@@ -12,6 +12,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
+import 'package:mornye/widgets/mornye_selection_bar.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart'
     show reEnrichTaskTitle;
 import 'package:mornye/widgets/selection_action_button.dart';
@@ -50,7 +51,8 @@ mixin LibraryTrackSelectionMixin<T extends ConsumerStatefulWidget>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (showsSelectionBar && !_suppressed) {
-        _overlay.show(context, _buildBar);
+        // A search field stands where Mornye puts Select All and Done.
+        _overlay.show(context, _buildBar, coversTop: true);
       } else {
         _overlay.hide();
       }
@@ -58,6 +60,10 @@ mixin LibraryTrackSelectionMixin<T extends ConsumerStatefulWidget>
   }
 
   void _hide() {
+    // A sheet rises over Mornye's bar, which is part of the shell.
+    if (mornyePicksInChrome(context) && SelectionOverlayHost.holds(context)) {
+      return;
+    }
     _suppressed = true;
     _overlay.hide();
   }
@@ -223,6 +229,21 @@ class LibraryTrackSelectionBar extends StatelessWidget {
   /// downloaded album labels.
   final bool albumDelete;
 
+  String? _summary(BuildContext context) {
+    if (playbackActions case LibrarySelectionPlaybackActions(:final items)) {
+      final seconds = items.fold(
+        0,
+        (sum, item) => sum + item.toTrack().duration,
+      );
+      if (items.length != selectedCount || seconds < 60) return null;
+      return context.l10n.albumFooterLength(
+        selectedCount,
+        (seconds / 60).round(),
+      );
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -235,8 +256,9 @@ class LibraryTrackSelectionBar extends StatelessWidget {
         : (hasSelection
               ? context.l10n.selectionDeleteTracksCount(selectedCount)
               : context.l10n.selectionSelectToDelete);
-    // The refreshed bar, at every Material size, gets the phone's entries.
-    final phone = materialRefreshedLayout(context);
+    // Mornye's bars and the refreshed Material one lay the entries out
+    // themselves, at every size.
+    final phone = context.isMornye || materialRefreshedLayout(context);
     Widget replayGain({required bool remove}) => SelectionActionButton(
       id: remove
           ? SelectionActionId.removeReplayGain
@@ -330,6 +352,8 @@ class LibraryTrackSelectionBar extends StatelessWidget {
       onToggleSelectAll: onToggleSelectAll,
       bottomPadding: bottomPadding,
       covers: covers,
+      summary: isDesktopPlatform ? _summary(context) : null,
+      quietForOne: true,
       children: [
         ?playbackActions,
         if (!phone && playbackActions != null)
@@ -338,15 +362,9 @@ class LibraryTrackSelectionBar extends StatelessWidget {
             // A muted caption, so the group name is not read as a button.
             child: Text(
               context.l10n.trackEditMetadata,
-              // A computer's group caption is a small gray line.
-              style: context.isMornye && isDesktopPlatform
-                  ? Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontSize: 11,
-                      color: colorScheme.onSurfaceVariant,
-                    )
-                  : Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         // The refreshed bar groups actions itself in the More sheet.

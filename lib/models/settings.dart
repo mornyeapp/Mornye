@@ -619,6 +619,10 @@ class AppSettings {
   /// brings back the earlier inset list with fewer columns.
   final bool desktopSongsTable;
 
+  /// Mornye on a phone or tablet: Songs names each file's format after its
+  /// artist.
+  final bool mornyeSongFormat;
+
   /// Material on a computer: the player at the bottom stays open with its
   /// controls, instead of only under the pointer.
   final bool desktopPlayerExpanded;
@@ -966,6 +970,7 @@ class AppSettings {
     this.hideStatusBar = false,
     this.seasonalDecoration = true,
     this.desktopSongsTable = true,
+    this.mornyeSongFormat = false,
     this.desktopPlayerExpanded = false,
     this.borderlessTitleBarAutoHide = BorderlessTitleBarAutoHide.nowPlaying,
     this.desktopCloseBehavior = DesktopCloseBehavior.quit,
@@ -1229,6 +1234,7 @@ class AppSettings {
     bool? hideStatusBar,
     bool? seasonalDecoration,
     bool? desktopSongsTable,
+    bool? mornyeSongFormat,
     bool? desktopPlayerExpanded,
     BorderlessTitleBarAutoHide? borderlessTitleBarAutoHide,
     DesktopCloseBehavior? desktopCloseBehavior,
@@ -1491,6 +1497,7 @@ class AppSettings {
       hideStatusBar: hideStatusBar ?? this.hideStatusBar,
       seasonalDecoration: seasonalDecoration ?? this.seasonalDecoration,
       desktopSongsTable: desktopSongsTable ?? this.desktopSongsTable,
+      mornyeSongFormat: mornyeSongFormat ?? this.mornyeSongFormat,
       desktopPlayerExpanded:
           desktopPlayerExpanded ?? this.desktopPlayerExpanded,
       borderlessTitleBarAutoHide:

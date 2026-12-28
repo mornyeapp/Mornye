@@ -11280,5 +11280,14 @@
   "lockPlayerIdleSubtitle": "パソコンを使っていない間、再生中の曲を表示",
   "lockPlayerIdleShow": "パソコンを使っていないときに表示",
   "lockPlayerIdleShowSubtitle": "Mornye のウィンドウで曲を再生している間。何か操作すると閉じます。",
-  "lockPlayerIdleAfter": "表示するまでの時間"
+  "lockPlayerIdleAfter": "表示するまでの時間",
+  "mornyeEditFile": "ファイルを編集",
+  "mornyeEditFiles": "ファイルを編集",
+  "mornyeSelectSongs": "曲を選択",
+  "mornyeSelectSong": "選択",
+  "mornyeShowFormat": "形式を表示",
+  "mornyeSortBy": "並べ替え",
+  "mornyeShowSongs": "表示",
+  "mornyeAllSongs": "すべての曲",
+  "mornyeMoreFilters": "その他のフィルタ…"
 }

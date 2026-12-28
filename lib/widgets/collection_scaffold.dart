@@ -21,6 +21,7 @@ import 'package:mornye/widgets/cached_cover_image.dart' show OpeningCovers;
 import 'package:mornye/widgets/collection_hero/collection_link.dart';
 import 'package:mornye/widgets/collection_hero/hero_scope.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
+import 'package:mornye/widgets/mornye_selection_bar.dart';
 import 'package:mornye/widgets/page_ground.dart';
 import 'package:mornye/widgets/row_player.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
@@ -366,7 +367,10 @@ class _CollectionScaffoldState extends State<CollectionScaffold> {
     }
     _selectionOverlay.show(
       context,
-      (_) => KeyedSubtree(key: _selectionBarKey, child: bar),
+      // Mornye builds the bar again in the page's toolbar.
+      (context) => MornyePickSlot.maybeOf(context)?.place == MornyePickPlace.top
+          ? bar
+          : KeyedSubtree(key: _selectionBarKey, child: bar),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !widget.isSelectionMode) return;

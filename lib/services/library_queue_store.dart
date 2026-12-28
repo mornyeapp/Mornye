@@ -1684,6 +1684,9 @@ class LibraryQueueStore {
         case 'cd':
           where.add(isCd);
           break;
+        case 'lossless':
+          where.add('($isHiRes OR $isCd)');
+          break;
         case 'lossy':
           where.add('NOT ($isHiRes OR $isCd)');
           break;
