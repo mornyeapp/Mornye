@@ -377,20 +377,21 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
               ? type.navLargeTitleTextStyle.fontFamily
               : 'Inter'),
     );
+    // SF's own tracking opens these sizes up, which leaves Inter loose.
+    TextStyle heading(double size, double? tracking) => display.copyWith(
+      fontSize: size,
+      letterSpacing: display.fontFamily == 'Inter' ? -0.02 * size : tracking,
+    );
     // Supply complete styles: replacing a Material role with a bare TextStyle
     // loses its system family and retains Material tracking in other roles.
     final typography = TextTheme(
-      displayLarge: display.copyWith(fontSize: 57),
-      displayMedium: display.copyWith(fontSize: 45),
-      displaySmall: display.copyWith(fontSize: 36),
-      headlineLarge: display,
-      headlineMedium: display.copyWith(fontSize: 28, letterSpacing: 0.36),
-      headlineSmall: display.copyWith(fontSize: 22, letterSpacing: 0.35),
-      titleLarge: display.copyWith(
-        fontSize: 20,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.38,
-      ),
+      displayLarge: heading(57, null),
+      displayMedium: heading(45, null),
+      displaySmall: heading(36, null),
+      headlineLarge: heading(34, null),
+      headlineMedium: heading(28, 0.36),
+      headlineSmall: heading(22, 0.35),
+      titleLarge: heading(20, 0.38).copyWith(fontWeight: FontWeight.w600),
       titleMedium: text.copyWith(fontWeight: FontWeight.w500),
       titleSmall: text.copyWith(
         fontSize: 15,

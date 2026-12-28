@@ -126,6 +126,17 @@ void main() {
           theme.textTheme.headlineLarge?.fontFamily,
           apple ? 'CupertinoSystemDisplay' : 'Inter',
         );
+        // SF opens its large sizes up; Inter reads loose without tightening.
+        for (final role in [
+          theme.textTheme.headlineLarge,
+          theme.textTheme.headlineSmall,
+          theme.textTheme.titleLarge,
+        ]) {
+          expect(
+            role?.letterSpacing,
+            apple ? greaterThan(0) : closeTo(-0.02 * role!.fontSize!, 0.001),
+          );
+        }
       },
       variant: const TargetPlatformVariant({
         TargetPlatform.iOS,

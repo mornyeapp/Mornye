@@ -44,6 +44,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Covers on Discord sooner**: *Discord Rich Presence* now shows a song's cover as soon as it is found, most often together with the title, instead of up to 15 seconds later.
 - **The quality label in the middle**: In the player, a label such as *Lossless* stands in the middle between the two times again.
 - **Drag handles that always answer**: In every list you can put in order, dragging from the edge of the handle now moves the row instead of scrolling the page.
+- **Headings in the Cupertino style**: On Android, Windows and Linux, the letters of larger headings no longer stand too far apart.
 - **Albums without a name**: The Library calls them *Unknown Album* now instead of leaving the title empty.
 
 ## [5.6.1] - 2026-12-28
