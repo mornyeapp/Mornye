@@ -118,9 +118,11 @@ void main() {
       await tester.pump();
       expect(calls.where((c) => c.method == 'update'), hasLength(1));
       player.mediaItem.add(track('Second'));
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 300));
+      player.mediaItem.add(track('Third'));
+      await tester.pump(const Duration(milliseconds: 300));
       player.mediaItem.add(track('Latest'));
-      await tester.pump(const Duration(seconds: 12));
+      await tester.pump(const Duration(milliseconds: 400));
       final updates = calls.where((c) => c.method == 'update').toList();
       expect(updates, hasLength(2));
       expect((updates.last.arguments as Map)['title'], 'Latest');
@@ -198,11 +200,16 @@ void main() {
       await tester.pump();
       player.mediaItem.add(track('Second'));
       await tester.pump();
+      // No cover yet: the song goes out without one after a second.
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls.where((call) => call.method == 'update'), hasLength(1));
       requests['First']!.complete('https://example.com/first.jpg');
       requests['Second']!.complete('https://example.com/second.jpg');
-      await tester.pump(const Duration(seconds: 15));
+      await tester.pump(const Duration(seconds: 1));
       final updates = calls.where((call) => call.method == 'update').toList();
       expect(updates, hasLength(2));
+      expect((updates.first.arguments as Map)['title'], 'Second');
+      expect((updates.first.arguments as Map)['artwork'], '');
       expect((updates.last.arguments as Map)['title'], 'Second');
       expect(
         (updates.last.arguments as Map)['artwork'],
@@ -227,6 +234,141 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
     },
   );
+
+  /// A service that shows First, with every call and when it was made.
+  Future<
+    ({
+      DiscordPresenceService service,
+      BaseAudioHandler player,
+      List<({MethodCall call, DateTime at})> calls,
+    })
+  >
+  showing(
+    WidgetTester tester, {
+    Future<String?> Function(MediaItem)? resolveArtwork,
+  }) async {
+    final calls = <({MethodCall call, DateTime at})>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add((call: call, at: tester.binding.clock.now()));
+      return call.method == 'initialize' ? true : null;
+    });
+    final service = DiscordPresenceService(
+      channel: channel,
+      requiresLink: false,
+      now: tester.binding.clock.now,
+      resolveArtwork: resolveArtwork ?? (_) async => null,
+    );
+    final player = BaseAudioHandler();
+    service.bind(player);
+    player.mediaItem.add(track('First'));
+    player.playbackState.add(playing(tester.binding.clock.now()));
+    await service.setEnabled(true);
+    await tester.pump();
+    return (service: service, player: player, calls: calls);
+  }
+
+  testWidgets('a cover found at once goes out with its song', (tester) async {
+    final shown = await showing(
+      tester,
+      resolveArtwork: (item) => Future.delayed(
+        const Duration(milliseconds: 400),
+        () => 'https://example.com/${item.title}.jpg',
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 30));
+    final update = shown.calls.where((c) => c.call.method == 'update').single;
+    expect(
+      (update.call.arguments as Map)['artwork'],
+      'https://example.com/First.jpg',
+    );
+    await tester.runAsync(shown.service.dispose);
+    messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  testWidgets('skipping and pausing stay within Discord\'s limit', (
+    tester,
+  ) async {
+    final shown = await showing(tester);
+    for (var i = 0; i < 24; i++) {
+      await tester.pump(const Duration(milliseconds: 1500));
+      shown.player.mediaItem.add(track('Song $i'));
+      if (i % 8 == 7) {
+        shown.player.playbackState.add(PlaybackState());
+        await tester.pump(const Duration(milliseconds: 200));
+        shown.player.playbackState.add(playing(tester.binding.clock.now()));
+      }
+    }
+    await tester.pump(const Duration(seconds: 20));
+    final sent = [
+      for (final c in shown.calls)
+        if (c.call.method != 'initialize') c,
+    ];
+    for (final first in sent) {
+      expect(
+        sent.where(
+          (c) =>
+              !c.at.isBefore(first.at) &&
+              c.at.difference(first.at) < const Duration(seconds: 20),
+        ),
+        hasLength(lessThanOrEqualTo(5)),
+      );
+    }
+    expect((sent.last.call.arguments as Map)['title'], 'Song 23');
+    await tester.runAsync(shown.service.dispose);
+    messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  testWidgets('a song that loads does not blink, one that hangs is cleared', (
+    tester,
+  ) async {
+    final shown = await showing(tester);
+    List<String> methods() => [
+      for (final c in shown.calls.skip(1)) c.call.method,
+    ];
+    void load() => shown.player.playbackState.add(
+      PlaybackState(
+        playing: true,
+        processingState: AudioProcessingState.loading,
+      ),
+    );
+    expect(methods(), ['update']);
+    await tester.pump(const Duration(seconds: 5));
+    shown.player.mediaItem.add(track('Second'));
+    load();
+    await tester.pump(const Duration(seconds: 2));
+    shown.player.playbackState.add(playing(tester.binding.clock.now()));
+    await tester.pump(const Duration(seconds: 5));
+    expect(methods(), ['update', 'update']);
+    load();
+    await tester.pump(const Duration(seconds: 4));
+    expect(methods(), ['update', 'update', 'clear']);
+    // A pause never waits.
+    shown.player.playbackState.add(playing(tester.binding.clock.now()));
+    await tester.pump(const Duration(seconds: 1));
+    load();
+    shown.player.playbackState.add(PlaybackState());
+    await tester.pump();
+    expect(methods(), ['update', 'update', 'clear', 'update', 'clear']);
+    await tester.runAsync(shown.service.dispose);
+    messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  testWidgets('an update that waited while it was turned off still follows', (
+    tester,
+  ) async {
+    final shown = await showing(tester);
+    shown.player.mediaItem.add(track('Second'));
+    await tester.pump();
+    await shown.service.setEnabled(false);
+    await shown.service.setEnabled(true);
+    await tester.pump();
+    shown.player.mediaItem.add(track('Third'));
+    await tester.pump(const Duration(seconds: 1));
+    expect((shown.calls.last.call.arguments as Map)['title'], 'Third');
+    await tester.runAsync(shown.service.dispose);
+    messenger.setMockMethodCallHandler(channel, null);
+  });
 
   testWidgets(
     'iOS never opens authorization automatically; disabling ignores a late login',
