@@ -29,7 +29,9 @@ import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/link_client_fakes.dart';
 import 'support/link_fakes.dart';
 import 'support/painted_rect.dart';
 import 'support/pump_frames.dart';
@@ -258,6 +260,7 @@ void main() {
     Widget? child,
     _Together? together,
     _DeviceController? controller,
+    LinkClientHarness? harness,
     Map<String, LinkHandoff>? handoffs,
     LinkConnectDevicesState? devices,
   }) {
@@ -271,7 +274,12 @@ void main() {
     final lookup = FakeLibraryLookup();
     return ProviderScope(
       overrides: [
-        if (controller == null)
+        if (harness != null) ...harness.overrides,
+        if (harness != null)
+          linkPhoneClientProvider.overrideWith(
+            (ref) => ref.watch(linkActiveClientProvider),
+          )
+        else if (controller == null)
           linkPhoneClientProvider.overrideWithValue(client),
         if (controller != null)
           linkClientControllerProvider.overrideWith(() => controller),
@@ -359,6 +367,105 @@ void main() {
         : AppTheme.light();
 
     group('$style Devices sheet', () {
+      for (final (typed, master) in [
+        (false, true),
+        (true, true),
+        (false, false),
+        (true, false),
+      ]) {
+        testWidgets('recovers a PC without changing playback or preferences '
+            '(typed: $typed, master: $master)', (tester) async {
+          SharedPreferences.setMockInitialValues({});
+          final harness = LinkClientHarness()..onWifi = false;
+          final handoffs = <String, LinkHandoff>{};
+          final calls = <String>[];
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              item: phoneItem,
+              phonePlaying: true,
+              harness: harness,
+              handoffs: handoffs,
+              devices: const LinkConnectDevicesState(),
+            ),
+          );
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(Scaffold).first),
+          );
+          final controller = container.read(
+            linkClientControllerProvider.notifier,
+          );
+          await controller.ensureLoaded();
+          await controller.refreshLocalNetwork();
+          final paired = await controller.pair(
+            linkTestTarget('a'),
+            '123456',
+            typed: typed,
+          );
+          if (!master) await controller.setAutoRediscovery(false);
+          final needsApproval = !master || !paired.autoRediscover;
+          final session = harness.sessions.single;
+          handoffs['a'] = _RecordingHandoff(session, calls);
+          await pumpFrames(tester, 5);
+          expect(harness.browser.started, 0);
+          await open(tester);
+          expect(harness.browser.started, 1);
+          final action = find.text('Use new address');
+          expect(action, findsNothing);
+          harness.browser.resolve('a', '192.168.42.7');
+          await pumpFrames(tester, 5);
+          expect(find.text('Find automatically'), findsNothing);
+          if (needsApproval) {
+            expect(session.server.address, paired.address);
+            expect(row(tester, 'link-device-desktop-a').onTap, isNull);
+            harness.pairing.targets['192.168.42.7'] = linkTestTarget(
+              'a',
+              host: '192.168.42.7',
+              pairing: false,
+            );
+            await tester.tap(action);
+            await pumpFrames(tester, 10);
+            expect(
+              harness.pairing.probes.single.expectedFingerprint,
+              paired.fingerprint,
+            );
+          }
+          expect(action, findsNothing);
+          expect(session.server.address, 'https://192.168.42.7:47710');
+          expect(session.server.typedAddress, isFalse);
+          expect(session.server.connectionId, paired.connectionId);
+          expect(session.server.autoRediscover, paired.autoRediscover);
+          expect(
+            container.read(linkClientControllerProvider).autoRediscovery,
+            master,
+          );
+          expect(harness.pairing.pins, ['123456']);
+          if (needsApproval) {
+            // Accepting the first move must not approve a later one.
+            harness.browser.resolve('a', '192.168.42.8');
+            await pumpFrames(tester, 5);
+            expect(action, findsOneWidget);
+            expect(session.server.address, 'https://192.168.42.7:47710');
+            session.emit(LinkConnectionState.connected);
+            await pumpFrames(tester, 10);
+            await tester.runAsync(pumpEventQueue);
+            await tester.pump();
+            expect(harness.browser.stopped, 1);
+            expect(row(tester, 'link-device-desktop-a').onTap, isNotNull);
+          }
+          expect(calls, isEmpty);
+          expect(playsOnDesktop(tester), isFalse);
+          expect(row(tester, 'link-device-phone').selected, isTrue);
+          Navigator.of(tester.element(find.byType(LinkDevicesSheet))).pop();
+          await pumpFrames(tester, 40);
+          // Stopping the browser awaits cancellation of the event stream.
+          await tester.runAsync(pumpEventQueue);
+          await tester.pump();
+          expect(harness.browser.stopped, 1);
+          await tester.pumpWidget(const SizedBox());
+        });
+      }
+
       testWidgets('lists this phone, the desktop and its downloads', (
         tester,
       ) async {

@@ -27,6 +27,7 @@ import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
+import 'package:mornye/widgets/link/link_new_address_button.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart'
     show linkTransferPercent;
@@ -168,6 +169,11 @@ class LinkDevicesSheet extends ConsumerWidget {
         linkState.servers.isEmpty
         ? remote.connection
         : linkState.connectionFor(server.serverId);
+    // A connected player needs no search. Release it once every host is back.
+    if (linkState.servers.any(linkState.canRediscover)) {
+      ref.watch(linkDiscoveryProvider);
+    }
+
     String nameOf(LinkServerRecord server) {
       final serverClient =
           ref.watch(linkClientForServerProvider(server.serverId)) ??
@@ -224,6 +230,7 @@ class LinkDevicesSheet extends ConsumerWidget {
       required IconData icon,
       required String title,
       String? subtitle,
+      Widget? footer,
       required bool chosen,
       required VoidCallback? onTap,
     }) => refreshed
@@ -232,6 +239,7 @@ class LinkDevicesSheet extends ConsumerWidget {
             icon: icon,
             title: title,
             subtitle: subtitle,
+            footer: footer,
             selected: chosen,
             onTap: onTap,
           )
@@ -240,6 +248,7 @@ class LinkDevicesSheet extends ConsumerWidget {
             icon: icon,
             title: title,
             subtitle: subtitle,
+            footer: footer,
             trailing: chosen ? check : const SizedBox.shrink(),
             selected: chosen,
             onTap: onTap,
@@ -314,6 +323,7 @@ class LinkDevicesSheet extends ConsumerWidget {
     SettingsItem desktopRow(LinkServerRecord server) {
       final chosen = desktopChosen && selectedServerId == server.serverId;
       final connection = connectionOf(server);
+      final found = linkState.addressForApproval(server);
       return deviceRow(
         key: ValueKey('link-device-desktop-${server.serverId}'),
         icon: server.isPhone ? Icons.phone_android : Icons.computer,
@@ -323,6 +333,14 @@ class LinkDevicesSheet extends ConsumerWidget {
           LinkConnectionState.connecting => l10n.linkConnectionConnecting,
           LinkConnectionState.disconnected => l10n.linkConnectionDisconnected,
         },
+        footer: found == null
+            ? null
+            : LinkNewAddressButton(
+                server: server,
+                found: found,
+                enabled: !moving,
+                enableAutoRediscovery: false,
+              ),
         chosen: chosen,
         onTap: moving || connection != LinkConnectionState.connected || chosen
             ? null

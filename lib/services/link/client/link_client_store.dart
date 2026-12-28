@@ -17,6 +17,7 @@ class LinkClientStore {
   static const serversKey = 'link_client_servers';
   static const deviceIdKey = 'link_client_device_id';
   static const activeServerKey = 'link_client_active_server';
+  static const autoRediscoveryKey = 'link_client_auto_rediscovery';
 
   final Future<SharedPreferences> Function() _preferences;
   final Random _random;
@@ -48,6 +49,16 @@ class LinkClientStore {
   }
 
   Future<List<LinkServerRecord>> servers() async => _read(await _preferences());
+
+  Future<bool> autoRediscovery() async =>
+      (await _preferences()).getBool(autoRediscoveryKey) ?? true;
+
+  Future<void> setAutoRediscovery(bool enabled) => _mutate(() async {
+    final preferences = await _preferences();
+    if (!await preferences.setBool(autoRediscoveryKey, enabled)) {
+      throw StateError('Could not save automatic rediscovery');
+    }
+  });
 
   List<LinkServerRecord> _read(SharedPreferences preferences) {
     final raw = preferences.getString(serversKey);
@@ -98,11 +109,16 @@ class LinkClientStore {
     String serverId,
     String address, {
     bool typed = false,
+    bool? autoRediscover,
   }) => _write(
     (current) => [
       for (final record in current)
         record.serverId == serverId
-            ? record.copyWith(address: address, typedAddress: typed)
+            ? record.copyWith(
+                address: address,
+                typedAddress: typed,
+                autoRediscover: autoRediscover ?? !typed,
+              )
             : record,
     ],
   );

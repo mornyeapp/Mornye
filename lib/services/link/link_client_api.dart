@@ -13,13 +13,14 @@ class LinkServerRecord {
     required this.address,
     required this.fingerprint,
     this.typedAddress = false,
+    bool? autoRediscover,
     this.platform = '',
     this.features,
     this.publicAddress,
     this.suggestedPublicAddress,
     this.publicAddressInvalid = false,
     this.libraryId,
-  });
+  }) : autoRediscover = autoRediscover ?? !typedAddress;
 
   final String serverId;
   final String name;
@@ -32,9 +33,12 @@ class LinkServerRecord {
   final String address;
   final String fingerprint;
 
-  /// The person typed [address], so discovery never replaces it: a VPN
-  /// address is not one the local network could find.
+  /// The person typed [address], for example a VPN address.
   final bool typedAddress;
+
+  /// Whether discovery may update the saved address. A manual address
+  /// stays fixed by default, including for pairings from earlier versions.
+  final bool autoRediscover;
 
   /// The host's platform as it announced it, empty for an older host.
   final String platform;
@@ -68,6 +72,7 @@ class LinkServerRecord {
     String? name,
     String? address,
     bool? typedAddress,
+    bool? autoRediscover,
     String? platform,
     Object? features = _keepFeatures,
     Object? publicAddress = _keepPublicAddress,
@@ -81,6 +86,7 @@ class LinkServerRecord {
     address: address ?? this.address,
     fingerprint: fingerprint,
     typedAddress: typedAddress ?? this.typedAddress,
+    autoRediscover: autoRediscover ?? this.autoRediscover,
     platform: platform ?? this.platform,
     features: identical(features, _keepFeatures)
         ? this.features
@@ -124,6 +130,7 @@ class LinkServerRecord {
     'address': address,
     'fingerprint': fingerprint,
     if (typedAddress) 'typedAddress': true,
+    'autoRediscover': autoRediscover,
     if (platform.isNotEmpty) 'platform': platform,
     'features': ?features,
     'publicAddress': ?publicAddress,
@@ -151,6 +158,7 @@ class LinkServerRecord {
       address: address,
       fingerprint: fingerprint,
       typedAddress: json['typedAddress'] == true,
+      autoRediscover: json['autoRediscover'] as bool?,
       platform: json['platform'] as String? ?? '',
       features: linkHostFeaturesFromJson(json['features']),
       publicAddress: linkPublicUrl(json['publicAddress']),
