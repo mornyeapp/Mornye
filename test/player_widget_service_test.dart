@@ -68,6 +68,7 @@ class _WidgetService extends PlayerWidgetService {
     required super.extractCover,
     super.lyricLine,
     super.onWidgetPresent,
+    super.coverPatience = Duration.zero,
   });
 
   int publishes = 0;
@@ -126,6 +127,19 @@ void main() {
 
   Future<Object?> command(String action) => nativeEvent('command', action);
 
+  _WidgetService serve([
+    Duration coverPatience = Duration.zero,
+  ]) => _WidgetService(
+    channel: channel,
+    loadArtwork: (uri) async => uri == null
+        ? null
+        : (images[uri.toString()] ??= Completer<PlayerWidgetArtwork?>()).future,
+    extractCover: (source) async => fileCovers[source],
+    lyricLine: lyricLine,
+    onWidgetPresent: widgetPresent.add,
+    coverPatience: coverPatience,
+  )..bind(player);
+
   setUp(() {
     updates = [];
     images = {};
@@ -141,16 +155,7 @@ void main() {
     player = _Player();
     lyricLine = ValueNotifier(null);
     widgetPresent = [];
-    service = _WidgetService(
-      channel: channel,
-      loadArtwork: (uri) async => uri == null
-          ? null
-          : (images[uri.toString()] ??= Completer<PlayerWidgetArtwork?>())
-                .future,
-      extractCover: (source) async => fileCovers[source],
-      lyricLine: lyricLine,
-      onWidgetPresent: widgetPresent.add,
-    )..bind(player);
+    service = serve();
   });
 
   tearDown(() async {
@@ -750,6 +755,54 @@ void main() {
       'repeat none',
       PlaybackNotification.favoriteAction,
     ]);
+  });
+
+  group('a new song', () {
+    final cover = PlayerWidgetArtwork(Uint8List.fromList([1]), 0xff223344);
+
+    Future<void> follow(Duration coverPatience) async {
+      await service.dispose();
+      service = serve(coverPatience);
+      player.mediaItem.add(item('one'));
+      await settle();
+      images['file:///artwork/one.png']!.complete(cover);
+      await settle();
+      expect(updates.last['artwork'], isNotNull);
+      updates.clear();
+      player.mediaItem.add(item('two'));
+      await player.pause();
+      await settle();
+    }
+
+    test('reaches the widget together with its cover', () async {
+      await follow(const Duration(minutes: 1));
+      final sent = service.publish(force: true);
+      await settle();
+      expect(updates, isEmpty);
+      images['file:///artwork/two.png']!.complete(cover);
+      // A command from the widget ends once the new song is there.
+      await sent;
+      expect(updates.single['id'], 'two');
+      expect(updates.single['playing'], isFalse);
+      expect(updates.single['artwork'], isNotNull);
+    });
+
+    test('does not wait long for a slow cover', () async {
+      await follow(const Duration(milliseconds: 20));
+      await service.publish();
+      expect(updates.single['id'], 'two');
+      expect(updates.single['artworkKey'], isEmpty);
+      images['file:///artwork/two.png']!.complete(cover);
+      await settle();
+      expect(updates.last['artwork'], isNotNull);
+    });
+
+    test('without a cover is shown at once', () async {
+      await follow(const Duration(minutes: 1));
+      player.mediaItem.add(const MediaItem(id: 'three', title: 'Track three'));
+      await settle();
+      expect(updates.single['id'], 'three');
+    });
   });
 
   test('quality reads lossless detail, lossy bitrate or the format', () {

@@ -58,12 +58,14 @@ class PlayerWidgetService {
     Future<String?> Function(String source)? extractCover,
     ValueListenable<PlacedLyricLine?>? lyricLine,
     void Function(bool present)? onWidgetPresent,
+    Duration coverPatience = const Duration(milliseconds: 400),
   }) : _channel = channel,
        _loadArtwork = loadArtwork ?? ((uri) => readArtwork(uri, side: 512)),
        _extractCover =
            extractCover ?? DownloadedEmbeddedCoverResolver.resolveOrExtract,
        _lyricLine = lyricLine ?? widgetLyricLine,
-       _onWidgetPresent = onWidgetPresent ?? setLyricWidgetPresent;
+       _onWidgetPresent = onWidgetPresent ?? setLyricWidgetPresent,
+       _coverPatience = coverPatience;
 
   static final instance = PlayerWidgetService();
   static final _log = AppLogger('PlayerWidget');
@@ -172,6 +174,12 @@ class PlayerWidgetService {
   int? _installedWidgetCount;
   Future<void>? _consumerQuery;
   int _artworkGeneration = 0;
+
+  /// How long a new song waits for its cover, so that the widget changes
+  /// once instead of showing a placeholder in between.
+  final Duration _coverPatience;
+  Timer? _coverTimer;
+  Completer<void>? _coverWait;
   Future<void> _writes = Future.value();
   Timer? _groupCooldown;
   bool _retriedWidgetWrite = false;
@@ -244,6 +252,7 @@ class PlayerWidgetService {
       _artworkGeneration++;
       _artwork = null;
       _lastArtworkKey = null;
+      _endCoverWait();
       await publish();
     } else if (wasAbsent) {
       final generation = ++_artworkGeneration;
@@ -290,6 +299,13 @@ class PlayerWidgetService {
           _artUri = item?.artUri;
           _artwork = null;
           final generation = ++_artworkGeneration;
+          if (_artUri == null) {
+            _endCoverWait();
+          } else if ((_installedWidgetCount ?? 0) > 0 &&
+              _coverPatience > Duration.zero) {
+            _coverWait ??= Completer<void>();
+            _coverTimer ??= Timer(_coverPatience, _endCoverWait);
+          }
           unawaited(() async {
             await _refreshConsumers();
             if (_installedWidgetCount != 0 &&
@@ -353,10 +369,22 @@ class PlayerWidgetService {
         return;
       }
       _artwork = artwork;
+      _endCoverWait();
       await publish();
     } catch (error) {
       _log.w('Widget artwork unavailable: $error');
+      if (generation == _artworkGeneration) _endCoverWait();
     }
+  }
+
+  /// Sends what waited for a cover, with the cover if it came in time.
+  void _endCoverWait() {
+    _coverTimer?.cancel();
+    _coverTimer = null;
+    final wait = _coverWait;
+    if (wait == null) return;
+    _coverWait = null;
+    wait.complete(publish());
   }
 
   void _lyricLineChanged() => unawaited(publish());
@@ -393,6 +421,7 @@ class PlayerWidgetService {
   Future<void> publish({bool force = false}) {
     final handler = _handler;
     if (handler == null) return Future.value();
+    if (_coverWait case final wait?) return wait.future;
     if (!force && _groupCooldown != null) return _writes;
     final item = handler.mediaItem.value;
     final state = handler.playbackState.value;
@@ -569,6 +598,7 @@ class PlayerWidgetService {
     _recentRead++;
     _timeline = null;
     _transport = null;
+    _endCoverWait();
     await _writes;
     _groupCooldown?.cancel();
     _groupCooldown = null;

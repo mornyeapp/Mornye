@@ -59,6 +59,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Listening time while the computer sleeps**: Hours of sleep or hibernation with a song open no longer count as listening.
 - **Loved songs that lost their mark**: A song now stays loved after its file moves or its tags change, and a song you loved in *Search* is also loved in your Library.
+- **Widgets on a new song**: The player widget no longer flashes a note before the cover of the next song appears.
 - **App icon with Mornye Link**: On Android, a new app icon now also appears while the phone is paired with a computer or shares its music, and Link stays connected.
 - **A line on the lock screen player**: No dark line shows across the clock or the cover any more while you open and close the lyrics.
 - **Lock screen player after an update**: When the app was updated while its player was on the lock screen, the player now shows again on the next lock.
