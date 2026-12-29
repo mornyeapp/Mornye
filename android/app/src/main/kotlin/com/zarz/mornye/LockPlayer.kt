@@ -134,7 +134,9 @@ internal object LockPlayer : FlutterEngine.EngineLifecycleListener {
         page.show(mapOf("awake" to true))
         // A page that cannot start must not cover the phone's lock screen.
         if (!page.ready) {
-            Handler(Looper.getMainLooper()).postDelayed({ if (!page.ready) page.leave() }, 2500)
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (this.page === page && !page.ready) page.leave()
+            }, 2500)
         }
     }
 

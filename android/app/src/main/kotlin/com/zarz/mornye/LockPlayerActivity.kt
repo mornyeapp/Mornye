@@ -86,8 +86,10 @@ class LockPlayerActivity : FlutterActivity() {
     /** Goes at once, without the system's animation. */
     internal fun leave() {
         LockPlayer.closed(this)
-        if (isFinishing) return
-        finishAndRemoveTask()
+        if (isFinishing || isDestroyed) return
+        // This single-activity task is already excluded from Recents. Removing
+        // it explicitly tells audio and Link services the user cleared the app.
+        finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
     }
