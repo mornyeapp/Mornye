@@ -660,6 +660,19 @@ class _MornyeLibraryArtistPageState
     ),
   );
 
+  /// [picture] with its ends on whole pixels: between two, it would show as a
+  /// line under its shade.
+  static Rect _onPixels(BuildContext context, Rect picture) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    double snap(double value) => (value * ratio).round() / ratio;
+    return Rect.fromLTRB(
+      picture.left,
+      snap(picture.top),
+      picture.right,
+      snap(picture.bottom),
+    );
+  }
+
   Widget _buildPhonePicture(BuildContext context, ArtistFlight? flight) {
     final surface = Theme.of(context).colorScheme.surface;
     final m = _alone;
@@ -683,7 +696,10 @@ class _MornyeLibraryArtistPageState
           clipBehavior: Clip.hardEdge,
           children: [
             Positioned.fromRect(
-              rect: place.shift(Offset(0, -0.5 * scrolled * t)),
+              rect: _onPixels(
+                context,
+                place.shift(Offset(0, -0.5 * scrolled * t)),
+              ),
               child: Opacity(
                 // Without a round picture to come out of, it comes up.
                 opacity: from == null ? t : 1,
@@ -742,14 +758,18 @@ class _MornyeLibraryArtistPageState
         final m = ArtistMeasures.lerp(_beside, _alone, _full);
         final scrolled = math.max(0.0, _offset.value);
         final pulled = math.max(0.0, -_offset.value);
+        final place = _onPixels(
+          context,
+          Rect.fromLTWH(0, -0.5 * scrolled, 0, m.hero),
+        );
         return Stack(
           clipBehavior: Clip.hardEdge,
           children: [
             Positioned(
               left: 0,
               right: 0,
-              top: -0.5 * scrolled,
-              height: m.hero,
+              top: place.top,
+              height: place.height,
               child: Transform.scale(
                 alignment: Alignment.topCenter,
                 scale: 1 + pulled / m.hero,

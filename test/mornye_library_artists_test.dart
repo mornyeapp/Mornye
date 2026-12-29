@@ -387,6 +387,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a scrolled picture ends on a whole pixel, without a line', (
+    tester,
+  ) async {
+    await _pump(tester, _phone);
+    await _openMira(tester);
+    final page = find.descendant(
+      of: _page,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    );
+    final picture = find
+        .descendant(of: _page, matching: find.byType(ClipRRect))
+        .first;
+    final ratio = tester.view.devicePixelRatio;
+    final position = tester.state<ScrollableState>(page.first).position;
+    for (final offset in const [0.0, 1.3, 7.7, 33.1, 80.9]) {
+      position.jumpTo(offset);
+      await tester.pump();
+      final end = tester.getRect(picture).bottom * ratio;
+      expect(end, moreOrLessEquals(end.roundToDouble(), epsilon: 0.001));
+    }
+    expect(tester.getRect(picture).top, lessThan(-30));
+  });
+
   testWidgets('the list stands still until the page grows out of it', (
     tester,
   ) async {
